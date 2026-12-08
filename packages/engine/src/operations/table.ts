@@ -1,5 +1,5 @@
-import { appendRunText, characterInTree, visibleText } from '../ooxml/paragraph-text';
-import { markProperties, writeCellText } from '../ooxml/run-model';
+import { appendRunText, visibleText } from '../ooxml/paragraph-text';
+import { writeCellText } from '../ooxml/run-model';
 import { DocumentAST, Node, calculateNodeChecksum } from '../ast';
 import { BaseOperation, validateVersion } from './base';
 import type { StyleGuideConfig } from '../style-guide/types';
@@ -12,6 +12,7 @@ import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { applyRowHeights, applyTableWidth, parseRowHeights, parseTableWidth } from './table-layout';
+import { rowLike } from './table-row';
 import { colourForms, requireBorderSize, requireColour, resolveColourInput } from './colour';
 
 function isTableReproducible(): boolean {
@@ -551,31 +552,6 @@ function assertColumnInRange(opName: string, param: string, zeroBased: number, c
   }
 }
 
-/** Empties a cell copied from another row and writes `text` into it, with the formatting the cell already had. */
-function fillCopiedCell(tc: Element, text: string): void {
-  for (const el of Array.from(tc.getElementsByTagName('*')) as Element[]) {
-    if (el.tagName === 'w:t') el.textContent = '';
-    else if (characterInTree(el)) el.parentNode?.removeChild(el);
-  }
-  if (!text) return;
-  const doc = tc.ownerDocument!;
-  let paragraph = directChildren(tc, 'w:p')[0];
-  if (!paragraph) {
-    paragraph = createWordElement(doc, 'w:p');
-    tc.appendChild(paragraph);
-  }
-  const written = (Array.from(paragraph.getElementsByTagName('w:r')) as Element[]).find((run) => directChildren(run, 'w:t').length > 0);
-  const run = written ?? createWordElement(doc, 'w:r');
-  if (written) {
-    for (const t of directChildren(written, 'w:t')) written.removeChild(t);
-  } else {
-    const mark = markProperties(paragraph);
-    if (mark) run.appendChild(mark);
-    paragraph.appendChild(run);
-  }
-  appendRunText(run, text);
-}
-
 /** The widest row, counting the columns a merge covers. */
 function widestRow(rows: Element[]): number {
   let widest = 0;
@@ -898,19 +874,8 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       const { afterIndex } = P;
       if (pick('afterIndex', op.afterIndex) !== undefined) assertRowInRange('addRow', 'afterIndex', afterIndex, rows.length);
       const refRow = rows[afterIndex] || rows[rows.length - 1];
-      const newRow = refRow.cloneNode(true) as Element;
-      // A verbatim clone would duplicate the source row's native w14:paraIds
-      // — two paragraphs sharing one id is ambiguous downstream and the
-      // save guard refuses it. Stripped ids are re-minted on the next load,
-      // so the row keeps a reload-stable identity.
-      const clonedParas = newRow.getElementsByTagName('w:p');
-      for (let pIdx = 0; pIdx < clonedParas.length; pIdx++) {
-        (clonedParas[pIdx] as unknown as Element).removeAttribute('w14:paraId');
-      }
-      // The copied row gives the formatting; its text goes.
-      const given = Array.isArray(P.cells) ? P.cells : [];
-      directChildren(newRow, 'w:tc').forEach((tc, cIdx) => fillCopiedCell(tc, String(given[cIdx] ?? '')));
-      // B-6 pagination hygiene: a cloned data row keeps cantSplit but must
+      const newRow = rowLike(refRow, Array.isArray(P.cells) ? P.cells : []);
+      // B-6 pagination hygiene: a new data row keeps cantSplit but must
       // never inherit tblHeader (only the true header row repeats).
       let newTrPr = directChildren(newRow, 'w:trPr')[0];
       if (!newTrPr) {

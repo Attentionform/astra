@@ -17,6 +17,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - Markdown and HTML export no longer split a word that Word stores in several pieces: a table cell no longer gets a space inside it, and bold or italic text no longer gets stray asterisks around spell-check marks, bookmarks, comments or tracked changes. Tabs and breaks are kept in footnotes and cells.
 - Text moved with Track Changes is read once, at the place it was moved to; `inspect`, `search` and Markdown export showed it at both places. HTML export marks the two places as deleted and inserted.
 - `DocxParser.deleteTrackedChange` keeps the formatting, tabs and breaks of the paragraph, so rejecting the change restores it. It now refuses a node that is not a paragraph; before, it replaced a table with loose deleted text.
+- `table addRow` gives the new row the formatting of the row above and none of its content, as Word does. It copied bookmarks, comments and tracked changes, which repeated their ids and made the file invalid, and footnote marks, pictures and fields.
 - `replace` with `preserveFormatting: false` or `resetStyle: true` keeps pictures in place, and in a tracked change the deleted text keeps its formatting, so rejecting the change restores it.
 
 ## [0.5.4] - 2026-11-21

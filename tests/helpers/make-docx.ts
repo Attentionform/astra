@@ -21,6 +21,7 @@ export interface DocxParts {
   body: string;
   styles?: string;
   footnotes?: string;
+  comments?: string;
   header?: string;
   /** Adds word/media/logo.png with relationship id rIdLogo. */
   logo?: boolean;
@@ -55,6 +56,7 @@ export function makeDocx(parts: DocxParts): Buffer {
       '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>';
     part('footnotes', 'footnotes', xml('footnotes', separators + parts.footnotes));
   }
+  if (parts.comments !== undefined) part('comments', 'comments', xml('comments', parts.comments));
   let sectPr = '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>';
   if (parts.header !== undefined) {
     part('header1', 'header', xml('hdr', parts.header));
