@@ -145,7 +145,7 @@ function asGitUndoPackage(mod: unknown): GitUndoPackage {
 /** Narrow parser snapshot capability without `as any` duck-typing. */
 interface PackageSnapshotCapable {
   capturePackageSnapshot?: () => Map<string, Buffer>;
-  restorePackageSnapshot?: (snap: Map<string, Buffer>, options?: { registerCoreProperties?: boolean }) => void;
+  restorePackageSnapshot?: (snap: Map<string, Buffer>, options?: { registerCoreProperties?: boolean; asSaved?: boolean }) => void;
 }
 
 function asPackageSnapshotCapable(parser: unknown): PackageSnapshotCapable {
@@ -157,7 +157,7 @@ function asPackageSnapshotCapable(parser: unknown): PackageSnapshotCapable {
   }
   if (typeof rec['restorePackageSnapshot'] === 'function') {
     out.restorePackageSnapshot = (
-      rec['restorePackageSnapshot'] as (snap: Map<string, Buffer>, options?: { registerCoreProperties?: boolean }) => void
+      rec['restorePackageSnapshot'] as (snap: Map<string, Buffer>, options?: { registerCoreProperties?: boolean; asSaved?: boolean }) => void
     ).bind(parser);
   }
   return out;
@@ -594,7 +594,7 @@ export class DocumentManager {
     for (const entry of new AdmZip(this.lastPersistedBuf).getEntries()) {
       if (!entry.isDirectory) entries.set(entry.entryName, entry.getData());
     }
-    this.parser.restorePackageSnapshot(entries);
+    this.parser.restorePackageSnapshot(entries, { asSaved: true });
   }
 
   /**
@@ -827,7 +827,7 @@ export class DocumentManager {
         for (const [k, v] of extra) merged.set(k, v);
         merged.set('word/document.xml', Buffer.from(reversedXml, 'utf8'));
         const restoreFn = parserCaps.restorePackageSnapshot;
-        restoreFn(merged, { registerCoreProperties: legacyRestore });
+        restoreFn(merged, { registerCoreProperties: legacyRestore, asSaved: true });
       } else {
         this.parser.reloadDocumentXml(reversedXml);
       }

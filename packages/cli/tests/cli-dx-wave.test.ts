@@ -802,7 +802,7 @@ describe('heading, stats and clear round-trips', () => {
     const zip = new AdmZip(fs.readFileSync(file));
     expect(zip.getEntry('word/styles.xml')).not.toBeNull();
     const xml = docXml(file);
-    expect((xml.match(/<w:p[\s>]/g) ?? []).length).toBe(1);
+    expect((xml.match(/<w:p[\s/>]/g) ?? []).length).toBe(1);
     expect(xml).toContain('w:sectPr');
     const stats = (await runCli(['stats', file]));
     expect(stats.stdout).toContain('words=0');

@@ -20,7 +20,9 @@
  * changed because a save keeps word/numbering.xml byte for byte when no list changed
  * (python-docx/three-sections: the saved bytes, "noop"). A third value changed on purpose: `firstSectionPageSetup`
  * now also holds the page size exactly as the file gives it (pageWidthTwips, pageHeightTwips) and the column count
- * when there is more than one, so width arithmetic uses the real page; no other output changed. To rewrite the
+ * when there is more than one, so width arithmetic uses the real page; no other output changed. A fourth change,
+ * "noop" in most entries: a save with no edits now keeps every part byte for byte, and the input hash of
+ * new/blank: a new document now declares the Word extensions it uses; no other output changed. To rewrite the
  * golden file after an intended change: ASTRA_UPDATE_GOLDEN=1 npx vitest run tests/unit/sections-characterization.test.ts
  */
 import { describe, it, expect, afterAll } from 'vitest';

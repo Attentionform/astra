@@ -50,7 +50,7 @@ function reinjectAndRebuild(parser: DocxParser, xml: string, extra: Map<string, 
     merged.set(k, v);
   }
   merged.set('word/document.xml', Buffer.from(xml, 'utf8'));
-  parser.restorePackageSnapshot(merged);
+  parser.restorePackageSnapshot(merged, { asSaved: true }); // as revert does
   return parser.rezip();
 }
 

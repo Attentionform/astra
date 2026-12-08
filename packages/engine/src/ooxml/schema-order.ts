@@ -15,6 +15,7 @@ import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from './dom-parser';
 import { createWordLike, isWordElement, schemaKey, setWordAttr } from './word-dom';
 import { assertNoXxe } from './xxe-guard';
+import { authoredKey } from './preserve';
 
 /**
  * Strict sequence for child elements of <w:rPr> (Run Properties)
@@ -416,7 +417,13 @@ export function ensureTableGrid(tbl: Element): void {
 /**
  * Recursively canonicalizes all elements in a DOM tree to adhere strictly to ECMA-376.
  */
-export function canonicalizeDocumentDom(doc: Document): void {
+export function canonicalizeDocumentDom(doc: Document, authored?: ReadonlySet<string>, repairs?: string[]): void {
+  const sortReported = (el: Element, order: readonly string[]) => {
+    const before = repairs ? authoredKey(el) : '';
+    sortChildrenBySchema(el, order);
+    if (repairs && authoredKey(el) !== before) repairs.push(`Reordered ${el.tagName} into schema order`);
+  };
+
   // 1. Canonicalize all Run Properties (<w:rPr>)
   for (const el of snapshot(doc, 'w:rPr')) {
     sortChildrenBySchema(el, RPR_CHILD_ORDER);
@@ -433,12 +440,12 @@ export function canonicalizeDocumentDom(doc: Document): void {
   }
 
   for (const el of snapshot(doc, 'w:tblBorders')) {
-    sortChildrenBySchema(el, TBLBORDERS_CHILD_ORDER);
+    sortReported(el, TBLBORDERS_CHILD_ORDER);
   }
 
   // 4. Canonicalize all Table Cell Properties (<w:tcPr>) & Table Row Properties (<w:trPr>)
   for (const el of snapshot(doc, 'w:trPr')) {
-    sortChildrenBySchema(el, TRPR_CHILD_ORDER);
+    if (!authored?.has(authoredKey(el))) sortReported(el, TRPR_CHILD_ORDER);
   }
 
   for (const el of snapshot(doc, 'w:tcPr')) {
@@ -448,6 +455,7 @@ export function canonicalizeDocumentDom(doc: Document): void {
   // 5. Ensure Table Cell Margins (<w:tcMar> and <w:tblCellMar>) have required w:type="dxa"
   for (const tagName of ['w:tcMar', 'w:tblCellMar']) {
     for (const mar of snapshot(doc, tagName)) {
+      if (authored?.has(authoredKey(mar))) continue;
       for (let j = 0; j < mar.childNodes.length; j++) {
         const child = mar.childNodes[j];
         if (child.nodeType === 1) {
@@ -462,19 +470,22 @@ export function canonicalizeDocumentDom(doc: Document): void {
 
   // 6. Ensure all Tables (<w:tbl>) have a valid <w:tblGrid>
   for (const tbl of snapshot(doc, 'w:tbl')) {
+    const had = tbl.getElementsByTagName('w:tblGrid').length;
     ensureTableGrid(tbl);
+    if (repairs && had === 0 && tbl.getElementsByTagName('w:tblGrid').length > 0) repairs.push('Added the missing w:tblGrid');
   }
 
   // 7. Normalize invalid justification ('justify' -> 'both') according to ECMA-376 ST_Jc
   for (const jc of snapshot(doc, 'w:jc')) {
     if (jc.getAttribute('w:val') === 'justify') {
       jc.setAttribute('w:val', 'both');
+      repairs?.push('Rewrote w:jc "justify" as "both"');
     }
   }
 
   // 8. Canonicalize all Numbering Properties (<w:numPr>)
   for (const el of snapshot(doc, 'w:numPr')) {
-    sortChildrenBySchema(el, NUMPR_CHILD_ORDER);
+    sortReported(el, NUMPR_CHILD_ORDER);
   }
 
   // 9. Sanitize internal id leakage in w14:paraId (e.g. 'p_001', 'p_002')
@@ -487,62 +498,47 @@ export function canonicalizeDocumentDom(doc: Document): void {
     }
   }
 
-  // 10. A-2: deduplicate legacy drawing ids (pristine demo.docx ships dup id 1).
+  // 10. A-2: deduplicate drawing ids (pristine demo.docx ships dup id 1).
   dedupeDrawingDocPrIds(doc);
 }
 
 /**
- * A-2 rezip normalization: enforces unique wp:docPr/pic:cNvPr ids within the
- * part (validator rule Sem_UniqueAttributeValue). First occurrence of each id
- * keeps it; later duplicates are renumbered from max+1. All id attributes
- * within one w:drawing (wp:docPr + pic:cNvPr, conventionally equal) are kept
- * in sync. Valid documents are untouched.
+ * A-2 rezip normalization: makes wp:docPr ids unique within the part (validator rule Sem_UniqueAttributeValue).
+ * The first drawing with an id keeps it; a later one with the same id is numbered from max+1, and its pic:cNvPr
+ * follows when it carried the same number. Nothing else changes: Word writes pic:cNvPr id="0" on every picture,
+ * and that is valid.
  */
 export function dedupeDrawingDocPrIds(doc: Document): void {
-  // The closest w:drawing above an element owns it. A drawing inside a text box therefore owns its own
-  // ids, and the outer drawing does not renumber them again on every pass.
-  const nearestDrawing = (el: Element): Element | null => {
-    let node: Node | null = el.parentNode;
-    while (node && (node as Element).tagName !== 'w:drawing') node = node.parentNode;
-    return node as Element | null;
-  };
   const idOf = (el: Element): number => {
     const raw = parseInt(el.getAttribute('id') || '0', 10);
     return isNaN(raw) ? 0 : raw;
   };
-  // Seed max from every drawing id in the part.
+  const names = snapshot(doc, 'wp:docPr');
   let maxId = 0;
-  for (const tag of ['wp:docPr', 'pic:cNvPr']) {
-    const els = doc.getElementsByTagName(tag);
-    for (let i = 0; i < els.length; i++) {
-      const v = idOf(els[i] as unknown as Element);
-      if (v > maxId) maxId = v;
-    }
-  }
-  if (maxId === 0) return;
-
+  for (const el of [...names, ...snapshot(doc, 'pic:cNvPr')]) maxId = Math.max(maxId, idOf(el));
+  // The closest w:drawing above an element owns it, so a drawing inside a text box keeps its own ids.
+  const drawingOf = (el: Element): Node | null => {
+    let node: Node | null = el.parentNode;
+    while (node && (node as Element).tagName !== 'w:drawing') node = node.parentNode;
+    return node;
+  };
   const used = new Set<number>();
-  for (const drawing of snapshot(doc, 'w:drawing')) {
-    const owned: Element[] = [];
-    for (const tag of ['wp:docPr', 'pic:cNvPr']) {
-      const els = drawing.getElementsByTagName(tag);
-      for (let j = 0; j < els.length; j++) {
-        const el = els[j] as unknown as Element;
-        if (nearestDrawing(el) === drawing) owned.push(el);
-      }
+  for (const docPr of names) {
+    const had = docPr.hasAttribute('id');
+    const id = idOf(docPr);
+    if (had && !used.has(id)) {
+      used.add(id);
+      continue;
     }
-    if (owned.length === 0) continue;
-    const current = idOf(owned[0]);
-    if (current > 0 && !used.has(current)) {
-      used.add(current);
-      // Keep the drawing's pair in sync when one side drifted.
-      for (let k = 1; k < owned.length; k++) {
-        if (idOf(owned[k]) !== current) owned[k].setAttribute('id', String(current));
-      }
-    } else {
-      maxId += 1;
-      used.add(maxId);
-      for (const el of owned) el.setAttribute('id', String(maxId));
+    maxId += 1;
+    used.add(maxId);
+    docPr.setAttribute('id', String(maxId));
+    const drawing = drawingOf(docPr);
+    const pictures = (drawing as Element | null)?.getElementsByTagName('pic:cNvPr');
+    for (let i = 0; pictures && i < pictures.length; i++) {
+      const picture = pictures[i] as unknown as Element;
+      const follows = had ? idOf(picture) === id : !picture.hasAttribute('id');
+      if (follows && drawingOf(picture) === drawing) picture.setAttribute('id', String(maxId));
     }
   }
 }
@@ -550,7 +546,7 @@ export function dedupeDrawingDocPrIds(doc: Document): void {
 /**
  * Canonicalizes an XML string (e.g. document.xml, styles.xml, header1.xml, footer1.xml).
  */
-export function canonicalizePartXml(xmlContent: string): string {
+export function canonicalizePartXml(xmlContent: string, authored?: ReadonlySet<string>, repairs?: string[]): string {
   if (!xmlContent || !xmlContent.includes('<')) return xmlContent;
   assertNoXxe(xmlContent, 'XML part');
 
@@ -567,7 +563,7 @@ export function canonicalizePartXml(xmlContent: string): string {
   if (hasError || parserError.length > 0) {
     return xmlContent;
   }
-  canonicalizeDocumentDom(doc);
+  canonicalizeDocumentDom(doc, authored, repairs);
 
   const serializer = new XMLSerializer();
   return serializer.serializeToString(doc);

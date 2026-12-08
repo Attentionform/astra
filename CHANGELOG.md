@@ -6,6 +6,11 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving rewrites only what an edit changed. A header, footer, style sheet or body that no edit touched keeps its bytes, and a save with no edits keeps every part. Markup the schema does not allow is still repaired, wherever it is, and listed in the normalization log. Two kinds of valid markup are no longer rewritten: the order of row properties and cell margins without `w:type`.
+- Every part that ASTra writes lists the Word extension namespaces it uses in `mc:Ignorable`, so it also validates at the Office 2007 level.
+
 ## [0.5.4] - 2026-11-21
 
 Library use, designed templates and the validator for other Office files. There is no migration step: nothing repairs or converts files written by earlier versions.

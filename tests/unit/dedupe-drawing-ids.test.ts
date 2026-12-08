@@ -55,6 +55,14 @@ describe('dedupeDrawingDocPrIds', () => {
     expect(xml(doc)).toBe(once);
   });
 
+  it("leaves Word's own numbering of the picture inside a drawing alone", () => {
+    const word = (docPr: string) => drawing(docPr).replace(`<pic:cNvPr id="${docPr}"`, '<pic:cNvPr id="0"');
+    const doc = parse(word('11') + word('12'));
+    const before = xml(doc);
+    dedupeDrawingDocPrIds(doc);
+    expect(xml(doc)).toBe(before);
+  });
+
   it('follows the same rule in a header part', () => {
     const doc = parse(drawing('3', drawing('4')), 'w:hdr');
     dedupeDrawingDocPrIds(doc);

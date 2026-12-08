@@ -10,6 +10,8 @@ import { DOMParser } from './ooxml/dom-parser';
 import { DocumentAST, Node as AstNode, calculateNodeChecksum, calculateNodeChecksumSync } from './ast';
 import { canonicalizeDocumentDom, canonicalizePartXml, generateValidParaId } from './ooxml/schema-order';
 import { normalizeDocumentDom, normalizePartXml, previewDocumentDom } from './ooxml/normalize';
+import { collectAuthoredMarkup, declareIgnorableExtensions, withoutSessionIds } from './ooxml/preserve';
+import { crc32 } from 'node:zlib';
 import { createWordElement, stampRevision } from './ooxml/ns';
 import { ommlToLatex } from './ooxml/omml';
 import { validateDocxBuffer, ValidationResult, type OfficeVersion } from './ooxml/validator-gate';
@@ -259,6 +261,16 @@ function canonicaliseText(xml: string, part: string): string {
   }
 }
 
+export interface RestoreOptions {
+  /** Registers a core properties part that an incomplete older snapshot leaves unlisted. */
+  registerCoreProperties?: boolean;
+  /**
+   * The snapshot is a state that was saved before (a revert or redo target), so the next save keeps its bytes.
+   * A rollback of unsaved edits leaves this off, so their parts are still normalised when saved.
+   */
+  asSaved?: boolean;
+}
+
 /**
  * Opens a .docx file and gives access to its contents. The package is read once; edits go through `OperationEngine` and are written out with `rezip()`.
  *
@@ -297,6 +309,12 @@ export class DocxParser {
   private documentDom: Document;
   private stylesDom: Document | null = null;
   private parser: DOMParser;
+  /** Checksum and length of every Word XML part as last read or written: a part that still matches is unchanged. */
+  private storedParts = new Map<string, string>();
+  /** The document and styles DOMs as they were then, serialized, to tell whether a save would change them. */
+  private storedDoms: { document: string; styles: string | null } = { document: '', styles: null };
+  /** Valid markup the file held that saving would otherwise rewrite (see ooxml/preserve). */
+  private readonly authoredMarkup = new Set<string>();
   private serializer: XMLSerializer;
   /** Public so operation executors can register synthesized nodes (partial
    * test doubles may also carry this map; call sites tolerate absence). */
@@ -694,7 +712,47 @@ export class DocxParser {
       assertNoXxeAdjacent(stylesXml, 'word/styles.xml');
       this.stylesDom = this.parser.parseFromString(stylesXml, "text/xml");
     }
+    this.collectAuthored();
     this.assignStableIds();
+    this.rememberStoredState();
+  }
+
+  private collectAuthored(): void {
+    collectAuthoredMarkup(this.documentDom, this.authoredMarkup);
+    if (this.stylesDom) collectAuthoredMarkup(this.stylesDom, this.authoredMarkup);
+    for (const entry of this.zip.getEntries()) {
+      if (!/^word\/(header|footer)\d*\.xml$/.test(entry.entryName)) continue;
+      const xml = entry.getData().toString('utf8');
+      if (!/<w:(trPr|tcMar|tblCellMar)[\s>]/.test(xml)) continue;
+      collectAuthoredMarkup(this.parser.parseFromString(xml, 'text/xml'), this.authoredMarkup);
+    }
+  }
+
+  private static partFingerprint(data: Buffer): string {
+    return `${data.length}:${crc32(data)}`;
+  }
+
+  /** True while a part holds exactly the bytes it had when last read or written. */
+  private isStoredPart(name: string): boolean {
+    const entry = this.zip.getEntry(name);
+    return !!entry && this.storedParts.get(name) === DocxParser.partFingerprint(entry.getData());
+  }
+
+  private rememberStoredParts(): void {
+    this.storedParts.clear();
+    for (const entry of this.zip.getEntries()) {
+      const name = entry.entryName;
+      if (name.startsWith('word/') && name.endsWith('.xml')) this.storedParts.set(name, DocxParser.partFingerprint(entry.getData()));
+    }
+  }
+
+  /** Takes the package and the DOMs as they stand as the state a save has nothing to add to. */
+  private rememberStoredState(): void {
+    this.rememberStoredParts();
+    this.storedDoms = {
+      document: declareIgnorableExtensions(withoutSessionIds(this.serializer.serializeToString(this.documentDom))),
+      styles: this.stylesDom ? this.serializer.serializeToString(this.stylesDom) : null,
+    };
   }
 
   public reloadDocumentXml(xmlStr: string): void {
@@ -945,7 +1003,7 @@ export class DocxParser {
    * and stylesDom are reloaded and stable IDs re-assigned. The restored package is exactly the snapshot;
    * only a restore that mixes a pre-0.4.2 commit with live parts passes `registerCoreProperties`.
    */
-  public restorePackageSnapshot(snapshot: Map<string, Buffer>, options?: { registerCoreProperties?: boolean }): void {
+  public restorePackageSnapshot(snapshot: Map<string, Buffer>, options?: RestoreOptions): void {
     snapshot = canonicaliseSnapshot(snapshot);
     // Remove entries added since the snapshot
     for (const entry of [...this.zip.getEntries()]) {
@@ -1021,6 +1079,10 @@ export class DocxParser {
     // BX-03: same invalidation as reloadDocumentXml — the zip numbering part
     // may have been rewound; the cached AST reference is now stale.
     this.lastAstForNumbering = null;
+    if (options?.asSaved) {
+      this.collectAuthored();
+      this.rememberStoredState();
+    }
   }
 
   private assignStableIds() {
@@ -2699,6 +2761,17 @@ export class DocxParser {
   }
 
   public readDocumentXml(): string {
+    const live = this.serializeDocument();
+    // While the DOM still says what the stored part says, a save keeps that part, so its bytes are the answer.
+    // History records and compares this, so it must be what the file holds.
+    if (live === this.storedDoms.document && this.isStoredPart('word/document.xml')) {
+      return this.zip.getEntry('word/document.xml')!.getData().toString('utf8');
+    }
+    return live;
+  }
+
+  /** The DOM as a save writes it. */
+  private serializeDocument(repairs?: string[]): string {
     const cleanDom = this.documentDom.cloneNode(true) as Document;
     // Recursively strip temporary 'data-astra-id' attributes from all elements
     const stripAstraId = (el: Element) => {
@@ -2712,8 +2785,8 @@ export class DocxParser {
       stripAstraId(cleanDom.documentElement);
     }
     // Canonicalize DOM schema order (rPr, pPr, tblPr, tblBorders, tcPr, tblGrid, w14:paraId)
-    canonicalizeDocumentDom(cleanDom);
-    return this.serializer.serializeToString(cleanDom);
+    canonicalizeDocumentDom(cleanDom, this.authoredMarkup, repairs);
+    return declareIgnorableExtensions(this.serializer.serializeToString(cleanDom));
   }
 
   /**
@@ -2952,35 +3025,52 @@ export class DocxParser {
     // Allowlist normalizer (ooxml/normalize.ts): verified renames, whitelisted
     // default infills, and schema-sequence sorts run on the live DOMs BEFORE
     // canonicalization and the strict gate. Syntax errors already failed
-    // closed in the integrity guard above. No-op passes mutate nothing, so
-    // clean documents serialize byte-identical with an empty log.
+    // closed in the integrity guard above.
+    // Parts an edit changed are rewritten. A part no edit changed keeps its bytes, unless it holds markup the
+    // schema does not allow: that is repaired and reported.
     const normalized: string[] = [...renumbered];
-    normalized.push(...normalizeDocumentDom(this.documentDom));
-    if (this.stylesDom) {
-      for (const line of normalizeDocumentDom(this.stylesDom)) normalized.push(`word/styles.xml: ${line}`);
-    }
+    const report = (name: string, lines: string[]) => {
+      for (const line of lines) normalized.push(name === 'word/document.xml' ? line : `${name}: ${line}`);
+    };
 
     // 2. Remove temporary 'data-astra-id' attributes and canonicalize XML according to ECMA-376
-    const finalXmlStr = this.readDocumentXml();
-    this.zip.updateFile('word/document.xml', Buffer.from(finalXmlStr, 'utf8'));
+    report('word/document.xml', normalizeDocumentDom(this.documentDom));
+    const documentRepairs: string[] = [];
+    const documentXml = this.serializeDocument(documentRepairs);
+    report('word/document.xml', documentRepairs);
+    if (!this.isStoredPart('word/document.xml') || documentXml !== this.storedDoms.document) {
+      this.zip.updateFile('word/document.xml', Buffer.from(documentXml, 'utf8'));
+      this.storedDoms.document = documentXml;
+      this.storedParts.delete('word/document.xml');
+    }
 
     // 3. Canonicalize styles DOM if present
     if (this.stylesDom) {
-      canonicalizeDocumentDom(this.stylesDom);
+      report('word/styles.xml', normalizeDocumentDom(this.stylesDom));
+      const stylesRepairs: string[] = [];
+      canonicalizeDocumentDom(this.stylesDom, this.authoredMarkup, stylesRepairs);
+      report('word/styles.xml', stylesRepairs);
       const stylesXml = this.serializer.serializeToString(this.stylesDom);
-      this.zip.updateFile('word/styles.xml', Buffer.from(stylesXml, 'utf8'));
+      if (!this.isStoredPart('word/styles.xml') || stylesXml !== this.storedDoms.styles) {
+        this.zip.updateFile('word/styles.xml', Buffer.from(stylesXml, 'utf8'));
+        this.storedDoms.styles = stylesXml;
+        this.storedParts.delete('word/styles.xml');
+      }
     }
 
-    // 4. Canonicalize any auxiliary headers/footers in the package
+    // 4. Canonicalize the headers and footers
     const entries = this.zip.getEntries();
     for (const entry of entries) {
       const name = entry.entryName;
       if (name.startsWith('word/') && (name.includes('header') || name.includes('footer')) && name.endsWith('.xml')) {
         const raw = entry.getData().toString('utf8');
         const part = normalizePartXml(name, raw);
-        for (const line of part.normalized) normalized.push(`${name}: ${line}`);
-        const canon = canonicalizePartXml(part.xml);
+        const repairs: string[] = [];
+        const canon = canonicalizePartXml(part.xml, this.authoredMarkup, repairs);
+        report(name, [...part.normalized, ...repairs]);
+        if (this.isStoredPart(name) && part.normalized.length === 0 && repairs.length === 0) continue;
         this.zip.updateFile(name, Buffer.from(canon, 'utf8'));
+        this.storedParts.delete(name);
       }
     }
     this.lastNormalizations = normalized;
@@ -3014,6 +3104,15 @@ export class DocxParser {
     // so a blocked name staged mid-save cannot reach the output bytes.
     this.purgeRogueZipEntries();
 
+    // Every part this save wrote declares the Word extensions it uses.
+    for (const entry of this.zip.getEntries()) {
+      const name = entry.entryName;
+      if (!name.startsWith('word/') || !name.endsWith('.xml') || this.isStoredPart(name)) continue;
+      const xml = entry.getData().toString('utf8');
+      const declared = declareIgnorableExtensions(xml);
+      if (declared !== xml) this.zip.updateFile(name, Buffer.from(declared, 'utf8'));
+    }
+
     // 5. Automated Post-Assembly XML Integrity Validation Guard on all package entries
     if (!skipValidation) {
       const validation = this.validateZipIntegrity();
@@ -3037,7 +3136,9 @@ export class DocxParser {
       } catch { /* best-effort — never block save */ }
       this.unpinDeterministicRevisionDates();
     }
-    return this.zip.toBuffer();
+    const bytes = this.zip.toBuffer();
+    this.rememberStoredParts();
+    return bytes;
   }
 
   /**
@@ -3092,7 +3193,7 @@ export class DocxParser {
       // The document was written from the same DOM a moment ago; write it again only if a date changed.
       if (datesChanged) {
         try {
-          this.zip.updateFile('word/document.xml', Buffer.from(this.readDocumentXml(), 'utf8'));
+          this.zip.updateFile('word/document.xml', Buffer.from(this.serializeDocument(), 'utf8'));
         } catch { /* best-effort — never block save */ }
       }
     } catch { /* best-effort — never block save */ }
@@ -3159,7 +3260,7 @@ export class DocxParser {
         }
         if (touched) {
           try {
-            this.zip.updateFile('word/document.xml', Buffer.from(this.readDocumentXml(), 'utf8'));
+            this.zip.updateFile('word/document.xml', Buffer.from(this.serializeDocument(), 'utf8'));
           } catch { /* best-effort — never block save */ }
         }
       }
@@ -4005,6 +4106,8 @@ export class DocxParser {
     zip.updateFile('docProps/core.xml', Buffer.from(core, 'utf8'));
     if (pinned) clampZipEntryTimes(zip, resolveDeterministicZipDate());
     const parser = new DocxParser(zip.toBuffer());
+    // A new document is ASTra's own writing, so its first save normalises every part.
+    parser.storedParts.clear();
     parser.getStructuralSummary();
     parser.newDocumentWarnings = warnings;
     return parser;

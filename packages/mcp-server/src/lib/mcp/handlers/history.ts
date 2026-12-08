@@ -362,7 +362,7 @@ export async function handleRevertDocument(
       let writeAttempted = false;
       let commitPhase = false;
       try {
-        handle.parser.restorePackageSnapshot(merged, { registerCoreProperties: !target.complete });
+        handle.parser.restorePackageSnapshot(merged, { registerCoreProperties: !target.complete, asSaved: true });
         await refreshHandleAstInPlace(handle);
         const buf = handle.parser.rezip();
         const candidate = await validateForBaseline(buf);
@@ -577,7 +577,7 @@ export async function handleRedoDocument(
       let writeAttempted = false;
       let commitPhase = false;
       try {
-        handle.parser.restorePackageSnapshot(new Map<string, Buffer>(snap));
+        handle.parser.restorePackageSnapshot(new Map<string, Buffer>(snap), { asSaved: true });
         await refreshHandleAstInPlace(handle);
         const buf = handle.parser.rezip();
         const candidate = await validateForBaseline(buf);
