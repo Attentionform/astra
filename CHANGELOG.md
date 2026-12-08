@@ -18,6 +18,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - Text moved with Track Changes is read once, at the place it was moved to; `inspect`, `search` and Markdown export showed it at both places. HTML export marks the two places as deleted and inserted.
 - `DocxParser.deleteTrackedChange` keeps the formatting, tabs and breaks of the paragraph, so rejecting the change restores it. It now refuses a node that is not a paragraph; before, it replaced a table with loose deleted text.
 - `table addRow` gives the new row the formatting of the row above and none of its content, as Word does. It copied bookmarks, comments and tracked changes, which repeated their ids and made the file invalid, and footnote marks, pictures and fields.
+- Styling a match, or adding a footnote or endnote, inside text with a tracked formatting change no longer writes the same revision id twice.
 - `replace` with `preserveFormatting: false` or `resetStyle: true` keeps pictures in place, and in a tracked change the deleted text keeps its formatting, so rejecting the change restores it.
 
 ## [0.5.4] - 2026-11-21

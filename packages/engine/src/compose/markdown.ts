@@ -184,6 +184,7 @@ import { createWordElement } from '../ooxml/ns';
 import { latexToOmml } from '../ooxml/omml';
 import { assertSafeLatex, assertValidConvertedParagraph } from '../operations/equation';
 import { insertRunAtOffset } from '../operations/footnote';
+import { takeRevisionId } from '../ooxml/revision-ids';
 import { HYPERLINK_REL_TYPE } from '../operations/hyperlink';
 import { allocateSafeHyperlinkRId } from '../manipulators/relationships';
 import { auditExternalRelTarget } from '../ooxml/xxe-guard';
@@ -481,7 +482,7 @@ function applyInlineSpans(
     for (let i = 0; i < refSibs.length; i++) {
       const refEl = refSibs[i];
       const op = noteOps[i] as { offset?: number } | undefined;
-      insertRunAtOffset(para, refEl, op?.offset);
+      insertRunAtOffset(para, refEl, op?.offset, () => takeRevisionId(ast as unknown as { nextChangeId: number }));
     }
     node.version += 1;
   }

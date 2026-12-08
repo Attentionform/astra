@@ -42,6 +42,15 @@ function copyProperties(properties: Element, nextId: () => number): Element {
   return copy;
 }
 
+/** After one run was split into `parts`, gives the pending formatting change of every part but the first a new id. */
+export function renumberSplitRuns(parts: Element[], nextId: () => number): void {
+  for (const part of parts.slice(1)) {
+    for (const properties of kids(part).filter(el => name(el) === 'rPr')) {
+      for (const change of kids(properties)) if (name(change) === 'rPrChange') change.setAttributeNS(WORD_NS, 'w:id', String(nextId()));
+    }
+  }
+}
+
 /** Copy of a run's properties for new text: the new text was not reformatted by a reviewer, so no formatting change is carried over. */
 function propertiesForNewText(properties: Element): Element {
   const copy = properties.cloneNode(true) as Element;

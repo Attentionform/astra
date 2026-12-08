@@ -1,5 +1,7 @@
 import { createWordElement } from '../ooxml/ns';
 import { characterOf, isRemoved, runText } from '../ooxml/paragraph-text';
+import { takeRevisionId } from '../ooxml/revision-ids';
+import { renumberSplitRuns } from '../ooxml/run-model';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, createTextElement, validateVersion, findNode } from './base';
 import { RPR_CHILD_ORDER, PPR_CHILD_ORDER, appendInSchemaOrder, sortChildrenBySchema } from '../ooxml/schema-order';
@@ -461,7 +463,13 @@ function cloneRunShell(doc: Document, src: Element): Element {
  * never moved. Returns the segments in order with the matched one marked.
  * Sibling runs are never merged: middle-run formatting survives.
  */
-function partitionRun(doc: Document, runEl: Element, cuts: number[], matchedSeg: number): { segments: Element[]; matched: Element } {
+function partitionRun(
+  doc: Document,
+  runEl: Element,
+  cuts: number[],
+  matchedSeg: number,
+  nextId: () => number
+): { segments: Element[]; matched: Element } {
   const kids = Array.from(runEl.childNodes);
   const lens = kids.map((k) => (k.nodeType === 1 ? characterOf(k as unknown as Element)?.length ?? 0 : 0));
   const total = lens.reduce((a, b) => a + b, 0);
@@ -507,6 +515,7 @@ function partitionRun(doc: Document, runEl: Element, cuts: number[], matchedSeg:
   if (segments.length === 0) return { segments: [runEl], matched: runEl };
   for (const s of segments) parent.insertBefore(s, runEl);
   parent.removeChild(runEl);
+  renumberSplitRuns(segments, nextId);
   const clamped = Math.min(Math.max(matchedSeg, 0), segments.length - 1);
   return { segments, matched: segments[clamped] };
 }
@@ -517,7 +526,8 @@ function applySingleSpan(
   span: MatchSpan,
   props: StyleProperties,
   nodeId: string,
-  match: string
+  match: string,
+  nextId: () => number
 ): void {
   const touched = spanRuns(runs, span, nodeId, match);
   if (touched.length === 1) {
@@ -531,7 +541,7 @@ function applySingleSpan(
     const cuts: number[] = [];
     if (a > 0) cuts.push(a);
     if (b < t.text.length) cuts.push(b);
-    const { matched } = partitionRun(doc, t.run, cuts, a > 0 ? 1 : 0);
+    const { matched } = partitionRun(doc, t.run, cuts, a > 0 ? 1 : 0, nextId);
     applyRunProps(doc, matched, props);
     return;
   }
@@ -541,7 +551,7 @@ function applySingleSpan(
   if (headCut <= 0) {
     applyRunProps(doc, first.run, props);
   } else {
-    const { matched } = partitionRun(doc, first.run, [headCut], 1);
+    const { matched } = partitionRun(doc, first.run, [headCut], 1, nextId);
     applyRunProps(doc, matched, props);
   }
   for (let k = 1; k < touched.length - 1; k++) {
@@ -551,7 +561,7 @@ function applySingleSpan(
   if (tailCut >= last.text.length) {
     applyRunProps(doc, last.run, props);
   } else {
-    const { matched } = partitionRun(doc, last.run, [tailCut], 0);
+    const { matched } = partitionRun(doc, last.run, [tailCut], 0, nextId);
     applyRunProps(doc, matched, props);
   }
 }
@@ -570,7 +580,8 @@ function applySpanStyle(
   match: string,
   matchAll: boolean,
   matchCase: boolean,
-  hasRunProps: boolean
+  hasRunProps: boolean,
+  nextId: () => number
 ): void {
   if (!pEl || (pEl as Element).tagName !== 'w:p') {
     throw toError(
@@ -587,7 +598,7 @@ function applySpanStyle(
   if (!hasRunProps) return;
   const ordered = [...spans].sort((a, b) => b.start - a.start);
   for (const s of ordered) {
-    applySingleSpan(doc, buildRunMap(pEl).runs, s, props, nodeId, match);
+    applySingleSpan(doc, buildRunMap(pEl).runs, s, props, nodeId, match, nextId);
   }
 }
 
@@ -846,7 +857,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
 
     // Apply Run Properties (Bold, Italic, Underline, Strikethrough, Color, FontSize, FontFamily, Highlight, VertAlign)
     if (matchOpts.match !== undefined) {
-      applySpanStyle(doc, targetNode.xml, targetNode.id, props, matchOpts.match, matchOpts.matchAll, matchOpts.matchCase, hasRunProps);
+      applySpanStyle(doc, targetNode.xml, targetNode.id, props, matchOpts.match, matchOpts.matchAll, matchOpts.matchCase, hasRunProps, () => takeRevisionId(ast));
     } else if (hasRunProps) {
       const runs = targetNode.xml.getElementsByTagName('w:r');
       for (let i = 0; i < runs.length; i++) {

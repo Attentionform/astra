@@ -291,6 +291,24 @@ describe('exports read the same text', () => {
     expect(documentXml(doc.parser).match(/<w:b\/>/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
+  it.each([false, true])('keeps revision ids unique when styling part of a reformatted run (tracked: %s)', async (trackChanges) => {
+    const doc = await load(`<w:p>${run(t('alpha beta gamma'), `<w:b/><w:rPrChange w:id="5" ${by}><w:rPr/></w:rPrChange>`)}</w:p>`);
+    await doc.run({ action: 'style', target: doc.id, match: 'beta', properties: { italic: true }, trackChanges });
+    const ids = [...documentXml(doc.parser).matchAll(/<w:rPrChange [^>]*w:id="(\d+)"/g)].map((m) => m[1]);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+    expect((await validateDocxBuffer(doc.parser.rezip())).errors).toEqual([]);
+  });
+
+  it('keeps revision ids unique when a note mark splits a reformatted run', async () => {
+    const doc = await load(`<w:p>${run(t('alpha beta gamma'), `<w:b/><w:rPrChange w:id="5" ${by}><w:rPr/></w:rPrChange>`)}</w:p>`);
+    await doc.run({ action: 'footnote', anchor: doc.id, text: 'note', offset: 8 });
+    const ids = [...documentXml(doc.parser).matchAll(/<w:rPrChange [^>]*w:id="(\d+)"/g)].map((m) => m[1]);
+    expect(ids.length).toBe(2);
+    expect(new Set(ids).size).toBe(2);
+    expect((await validateDocxBuffer(doc.parser.rezip())).errors).toEqual([]);
+  });
+
   it('puts a space for a tab and a new line for a break', async () => {
     const doc = await load(`<w:p>${run(t('Name:') + '<w:tab/>' + t('Priya') + '<w:br/>' + t('Bristol'))}</w:p>`);
     expect(convertAstToMarkdown(doc.ast, doc.parser)).toContain('Name: Priya\nBristol');

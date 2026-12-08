@@ -1,4 +1,6 @@
 import { characterOf, runText } from '../ooxml/paragraph-text';
+import { takeRevisionId } from '../ooxml/revision-ids';
+import { renumberSplitRuns } from '../ooxml/run-model';
 import { createWordElement } from '../ooxml/ns';
 import { DocumentAST, Node } from '../ast';
 import { DocxParser, DocxZipAdapter } from '../parser';
@@ -510,7 +512,7 @@ function collectLeafRuns(pEl: Element): LeafRun[] {
   return result;
 }
 
-function splitRunAt(doc: Document, runEl: Element, cut: number): { left: Element; right: Element } {
+function splitRunAt(doc: Document, runEl: Element, cut: number, nextId: () => number): { left: Element; right: Element } {
   const left = createWordElement(doc, 'w:r');
   const right = createWordElement(doc, 'w:r');
 
@@ -580,6 +582,7 @@ function splitRunAt(doc: Document, runEl: Element, cut: number): { left: Element
     }
   }
 
+  renumberSplitRuns([left, right], nextId);
   return { left, right };
 }
 
@@ -591,7 +594,7 @@ function getTopChild(pEl: Element, node: Element): Element {
   return curr;
 }
 
-export function insertRunAtOffset(pEl: Element, runEl: Element, offset?: number): void {
+export function insertRunAtOffset(pEl: Element, runEl: Element, offset: number | undefined, nextId: () => number): void {
   if (offset === undefined || offset === null || offset < 0) {
     pEl.appendChild(runEl);
     return;
@@ -625,7 +628,7 @@ export function insertRunAtOffset(pEl: Element, runEl: Element, offset?: number)
   if (offset > target.start) {
     const cut = offset - target.start;
     const doc = pEl.ownerDocument || runEl.ownerDocument;
-    const { left, right } = splitRunAt(doc, target.run, cut);
+    const { left, right } = splitRunAt(doc, target.run, cut, nextId);
     target.parent.insertBefore(left, target.run);
     target.parent.insertBefore(runEl, target.run);
     target.parent.insertBefore(right, target.run);
@@ -712,7 +715,7 @@ export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?
 
   // No package sync without a parser: in-memory DOM append only.
   if (!parser) {
-    insertRunAtOffset(targetNode.xml, run, op.offset);
+    insertRunAtOffset(targetNode.xml, run, op.offset, () => takeRevisionId(ast));
     targetNode.version += 1;
     return;
   }
@@ -890,7 +893,7 @@ export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?
 
   // All zip writes committed: now join the live DOM.
   ensureNoteStyles(parser, 'Footnote');
-  insertRunAtOffset(targetNode.xml, run, op.offset);
+  insertRunAtOffset(targetNode.xml, run, op.offset, () => takeRevisionId(ast));
   targetNode.version += 1;
 }
 
@@ -965,7 +968,7 @@ export function executeEndnote(op: EndnoteOperation, ast: DocumentAST, parser?: 
 
   // No package sync without a parser: in-memory DOM append only.
   if (!parser) {
-    insertRunAtOffset(targetNode.xml, run, op.offset);
+    insertRunAtOffset(targetNode.xml, run, op.offset, () => takeRevisionId(ast));
     targetNode.version += 1;
     return;
   }
@@ -1143,6 +1146,6 @@ export function executeEndnote(op: EndnoteOperation, ast: DocumentAST, parser?: 
 
   // All zip writes committed: now join the live DOM.
   ensureNoteStyles(parser, 'Endnote');
-  insertRunAtOffset(targetNode.xml, run, op.offset);
+  insertRunAtOffset(targetNode.xml, run, op.offset, () => takeRevisionId(ast));
   targetNode.version += 1;
 }
