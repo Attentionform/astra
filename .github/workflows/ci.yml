@@ -129,6 +129,8 @@ jobs:
       - name: Install LibreOffice and Poppler (macOS)
         if: runner.os == 'macOS'
         run: |
+          # The runner's cask list can be older than the file LibreOffice currently serves (checksum mismatch).
+          brew update
           brew install --cask libreoffice
           brew install poppler
       - name: Install LibreOffice and Poppler (Windows)
