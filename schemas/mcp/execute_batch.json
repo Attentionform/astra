@@ -351,6 +351,10 @@
               "preserveFormatting": {
                 "type": "boolean"
               },
+              "removeFields": {
+                "type": "boolean",
+                "description": "Allows turning a field (page number, reference, date) into plain text."
+              },
               "trackChanges": {
                 "type": "boolean"
               },
@@ -713,7 +717,7 @@
                 "maxLength": 256
               },
               "operation": {
-                "description": "Parameters each operation reads (row and col count from 1): updateCell(row,col,text,author,date); setCaption(captionText,captionPosition); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col); setBorder(border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.",
+                "description": "Parameters each operation reads (row and col count from 1): updateCell(row,col,text,author,date,removeFields); setCaption(captionText,captionPosition,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col); setBorder(border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.",
                 "allOf": [
                   {
                     "$ref": "#/definitions/__schema37"
@@ -773,6 +777,10 @@
               "text": {
                 "type": "string",
                 "maxLength": 100000
+              },
+              "removeFields": {
+                "type": "boolean",
+                "description": "updateCell, setCaption: as in replace."
               },
               "cells": {
                 "maxItems": 100,
@@ -1915,6 +1923,9 @@
               "captionText": {
                 "type": "string",
                 "maxLength": 5000
+              },
+              "removeFields": {
+                "type": "boolean"
               },
               "altText": {
                 "type": "string",

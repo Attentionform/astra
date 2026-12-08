@@ -136,7 +136,7 @@ describe('mixed formatting edits', () => {
   it('replaces an entire field as a tracked change without nesting the insertion inside a deletion', async () => {
     const field = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
     const {parser, ast, engine, id} = await fromParagraph(`<w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r>${field}<w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p>`);
-    const out = await engine.executeBatch({operations:[{action:'replace',target:id,text:'Before 2 after',trackChanges:true}]} as never);
+    const out = await engine.executeBatch({operations:[{action:'replace',target:id,text:'Before 2 after',trackChanges:true,removeFields:true}]} as never);
     expect(out.success, JSON.stringify(out.errors)).toBe(true);
     expect((await validateDocxBuffer(parser.rezip(ast))).ok).toBe(true);
     const undone = await engine.executeBatch({operations:[{action:'trackedChange',operation:'reject',ids:out.revisionIds}]} as never);

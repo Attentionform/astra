@@ -310,14 +310,15 @@ describe('Operation Schema & F4 Alignment Negative Tests', () => {
       const capNode = ast.sections[0].nodes[2];
       const doc = capNode.xml.ownerDocument;
       // Artificially append additional runs simulating Word/split runs
-      const r2 = doc.createElement('w:r');
-      const t2 = doc.createElement('w:t');
+      const word = (tag: string) => doc.createElementNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', tag);
+      const r2 = word('w:r');
+      const t2 = word('w:t');
       t2.textContent = ' and Part 2';
       r2.appendChild(t2);
       capNode.xml.appendChild(r2);
 
-      const r3 = doc.createElement('w:r');
-      const t3 = doc.createElement('w:t');
+      const r3 = word('w:r');
+      const t3 = word('w:t');
       t3.textContent = ' and Part 3';
       r3.appendChild(t3);
       capNode.xml.appendChild(r3);
@@ -335,9 +336,8 @@ describe('Operation Schema & F4 Alignment Negative Tests', () => {
         ast
       );
 
-      const runsAfter = capNode.xml.getElementsByTagName('w:r');
-      expect(runsAfter.length).toBe(1);
-      expect(runsAfter[0].getElementsByTagName('w:t')[0].textContent).toBe('Consolidated Single Caption');
+      const texts = Array.from(capNode.xml.getElementsByTagName('w:t')).map((t) => (t as Element).textContent);
+      expect(texts.join('')).toBe('Consolidated Single Caption');
     });
 
     it('Defect 1.4: throws fail-fast error when target node is detached from XML DOM parent', () => {

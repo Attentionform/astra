@@ -20,6 +20,8 @@ export interface ReplaceOperation extends BaseOperation {
   author?: string;
   date?: string;
   resetStyle?: boolean;
+  /** Lets the edit replace a field, such as a page reference, with plain text. Without it such an edit is refused. */
+  removeFields?: boolean;
   fontSize?: number | string;
   sz?: number | string;
   params?: Record<string, unknown>;
@@ -132,7 +134,14 @@ export function executeReplace(op: ReplaceOperation, ast: DocumentAST): ReplaceO
   const revisionIds = writeParagraphText(
     paragraph,
     text,
-    { tracked: trackOn, ...stamp, plain, notes: warnings, nextId: () => takeRevisionId(ast) },
+    {
+      tracked: trackOn,
+      ...stamp,
+      plain,
+      fields: pick('removeFields', op.removeFields) === true ? 'replace' : undefined,
+      notes: warnings,
+      nextId: () => takeRevisionId(ast),
+    },
     targetNode.metadata.text,
   );
   if (trackOn && revisionIds.length) targetNode.metadata.hasTrackedChanges = true;

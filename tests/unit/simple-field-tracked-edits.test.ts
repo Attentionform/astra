@@ -36,7 +36,7 @@ type Operation = Record<string, unknown>;
 const EDITS: Record<string, (doc: Doc) => Operation> = {
   'tracked delete of the field result': doc => ({ action: 'trackedChange', operation: 'delete', target: doc.id, text: '2026' }),
   'tracked delete of the whole paragraph': doc => ({ action: 'delete', target: doc.id, trackChanges: true }),
-  'tracked replace that covers the field': doc => ({ action: 'replace', target: doc.id, text: 'before X after', trackChanges: true }),
+  'tracked replace that covers the field': doc => ({ action: 'replace', target: doc.id, text: 'before X after', trackChanges: true, removeFields: true }),
 };
 
 async function run(doc: Doc, operation: Operation) {
@@ -149,7 +149,7 @@ describe('the converted field keeps what the simple field had', () => {
     const field = '<w:fldSimple w:instr=" AUTHOR "><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">Ann </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>Lee</w:t></w:r></w:fldSimple>';
     const doc = await open(`<w:p>${r('by ')}${field}${r(' today')}</w:p>${SECOND}`);
     expect(doc.text).toBe('by Ann Lee today');
-    expect((await run(doc, { action: 'replace', target: doc.id, text: 'by nobody today', trackChanges: true })).success).toBe(true);
+    expect((await run(doc, { action: 'replace', target: doc.id, text: 'by nobody today', trackChanges: true, removeFields: true })).success).toBe(true);
     const { xml, errors } = await afterResolve(doc.parser, 'rejectAll');
     expect(errors).toEqual([]);
     expect(textOf(xml)).toBe('by Ann Lee today');
@@ -228,7 +228,7 @@ describe('what stays as it was', () => {
 
   it('an untracked edit that removes the field removes it without writing a complex field', async () => {
     const doc = await open(BODY);
-    const result = await run(doc, { action: 'replace', target: doc.id, text: 'before X after' });
+    const result = await run(doc, { action: 'replace', target: doc.id, text: 'before X after', removeFields: true });
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
     const xml = xmlOf(doc.parser);
     expect(xml).not.toMatch(/fldSimple|fldChar|instrText/);
@@ -243,8 +243,8 @@ describe('what stays as it was', () => {
     const ids = doc.ast.nextChangeId;
     const result = await run(doc, { action: 'replace', target: doc.id, text: 'by Ann Kim today', trackChanges: true });
     expect(result.success).toBe(false);
-    expect(JSON.stringify(result.errors)).toMatch(/cuts through field/);
-    expect(JSON.stringify(result.errors)).toMatch(/change all of the text of the field in the same edit, or edit the text outside the field/);
+    expect(JSON.stringify(result.errors)).toMatch(/would change the AUTHOR field/);
+    expect(JSON.stringify(result.errors)).toMatch(/keep the text of the field as it reads, or pass removeFields: true/);
     expect(JSON.stringify(result.errors)).not.toMatch(/replace the paragraph explicitly/);
     expect(xmlOf(doc.parser)).toBe(before);
     expect(doc.ast.nextChangeId).toBe(ids);
@@ -255,7 +255,7 @@ describe('what stays as it was', () => {
     const doc = await open(`<w:p>${r('before ')}${field}${r(' after')}</w:p>${SECOND}`);
     const before = xmlOf(doc.parser);
     const ids = doc.ast.nextChangeId;
-    const result = await run(doc, { action: 'replace', target: doc.id, text: 'before X after', trackChanges: true });
+    const result = await run(doc, { action: 'replace', target: doc.id, text: 'before X after', trackChanges: true, removeFields: true });
     expect(result.success).toBe(false);
     const message = JSON.stringify(result.errors);
     expect(message).toMatch(/simple field/);
@@ -280,7 +280,7 @@ describe('what stays as it was', () => {
     expect(doc.text).toBe('before 2026INSIDE-SDT after');
     const before = xmlOf(doc.parser);
     const ids = doc.ast.nextChangeId;
-    const result = await run(doc, { action: 'replace', target: doc.id, text: 'before INSIDE after', trackChanges: true });
+    const result = await run(doc, { action: 'replace', target: doc.id, text: 'before INSIDE after', trackChanges: true, removeFields: true });
     expect(result.success).toBe(false);
     expect(xmlOf(doc.parser)).toBe(before);
     expect(xmlOf(doc.parser)).toContain(FIELD);
@@ -315,7 +315,7 @@ describe('a field of several words', () => {
 
   it('a replace that changes every word of the field converts it', async () => {
     const doc = await open(body);
-    const result = await run(doc, { action: 'replace', target: doc.id, text: 'Printed on soon by the office.', trackChanges: true });
+    const result = await run(doc, { action: 'replace', target: doc.id, text: 'Printed on soon by the office.', trackChanges: true, removeFields: true });
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
     expect(xmlOf(doc.parser)).not.toContain('<w:fldSimple');
     expect(await errorIds(doc.parser)).toEqual([]);
@@ -323,17 +323,20 @@ describe('a field of several words', () => {
     expect(textOf(rejected.xml)).toBe('Printed on November 9, 2026 by the office.');
   });
 
-  it('a replace that keeps a word or a space of the field splits the change, is refused with a remedy that works, and following it succeeds', async () => {
+  it('a replace that keeps a word or a space of the field is refused, and removeFields lets it through', async () => {
     const doc = await open(body);
     const before = xmlOf(doc.parser);
-    const refused = await run(doc, { action: 'replace', target: doc.id, text: 'Printed on January 1 by the office.', trackChanges: true });
+    const text = 'Printed on January 1 by the office.';
+    const refused = await run(doc, { action: 'replace', target: doc.id, text, trackChanges: true });
     expect(refused.success).toBe(false);
-    expect(JSON.stringify(refused.errors)).toMatch(/change all of the text of the field in the same edit/);
+    expect(JSON.stringify(refused.errors)).toMatch(/pass removeFields: true/);
     expect(xmlOf(doc.parser)).toBe(before);
-    // The remedy: put the whole new text where the whole field text was, as one change.
-    const done = await run(doc, { action: 'replace', target: doc.id, text: 'Printed on January-1 by the office.', trackChanges: true });
+    const done = await run(doc, { action: 'replace', target: doc.id, text, trackChanges: true, removeFields: true });
     expect(done.success, JSON.stringify(done.errors)).toBe(true);
+    expect(xmlOf(doc.parser)).not.toContain('<w:fldSimple');
     expect(await errorIds(doc.parser)).toEqual([]);
+    const rejected = await afterResolve(doc.parser, 'rejectAll');
+    expect(textOf(rejected.xml)).toBe('Printed on November 9, 2026 by the office.');
   });
 
   it('a tracked delete of the whole field text converts it', async () => {
@@ -348,7 +351,7 @@ describe('a field of several words', () => {
 describe('the converted field round-trips through save and reopen', () => {
   it('the saved file opens, shows the tracked deletion, and a selective reject by id restores the field', async () => {
     const doc = await open(BODY);
-    const result = await run(doc, { action: 'replace', target: doc.id, text: 'before X after', trackChanges: true });
+    const result = await run(doc, { action: 'replace', target: doc.id, text: 'before X after', trackChanges: true, removeFields: true });
     expect(result.success).toBe(true);
     const saved = new DocxParser(doc.parser.rezip(doc.ast));
     const ast = await saved.getAST();

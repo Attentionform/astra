@@ -17,6 +17,12 @@ export interface RunModel { paragraph: Element; segments: Segment[]; opaque: Opa
 export interface RunEditOptions { tracked: boolean; author: string; date: string; nextId: () => number; includeEmptyFields?: boolean;
   /** A tracked delete of the whole paragraph may wrap a run that holds a text box or drawing that contains text. */
   allowObjectDelete?: boolean;
+  /**
+   * What may happen to a field (a page number, a date, a cross-reference). By default nothing: an edit that reaches one
+   * is refused. 'delete' lets a field go when all of its text is deleted. 'replace' lets a change that reaches a field
+   * turn all of it into plain text.
+   */
+  fields?: 'delete' | 'replace';
   /** New text takes no run formatting. */
   plain?: boolean;
   /** Receives advice for the caller about what the edit could not keep in place. */
@@ -78,7 +84,8 @@ const GENERIC_REMEDY = 'Remedy: edit around the affected structure or replace th
 const INLINE_OBJECT_REMEDY = 'Remedy: edit the text outside the content control or equation, delete the whole paragraph with trackChanges false, or make the change in Word.';
 const SIMPLE_FIELD_REMEDY = 'Remedy: edit the text outside the field, or make the change in Word.';
 // A changed span that covers only part of a field. Replacing the paragraph again would give the same span, so the remedy is to take in all of the field text.
-const FIELD_CUT_REMEDY = 'Remedy: change all of the text of the field in the same edit, or edit the text outside the field.';
+const FIELD_CUT_REMEDY = 'Remedy: delete all of the text of the field or none of it.';
+const FIELD_EDIT_REMEDY = 'Remedy: keep the text of the field as it reads, or pass removeFields: true to replace the field with plain text.';
 const RUBY_REMEDY = 'Remedy: edit the text outside the ruby text, delete the whole paragraph with trackChanges false, or make the change in Word.';
 
 /** Refuses an edit before anything changes. `remedy` is the full sentence; `null` means the reason already says what to do. */
@@ -245,7 +252,7 @@ function narrow(chunks: DiffChunk[], runEnds: ReadonlySet<number>): DiffChunk[] 
 
 /** The places in the paragraph text where one run ends and another begins. */
 export function runBoundaries(model: RunModel): Set<number> {
-  return new Set(model.segments.flatMap(segment => [segment.start, segment.end]));
+  return new Set([...model.segments, ...model.opaque].flatMap(part => [part.start, part.end]));
 }
 
 /** Trim identical whole tokens before the existing bounded word diff, then narrow each difference. */
@@ -377,8 +384,62 @@ function isPlainText(value: string): boolean {
   return Array.from(value).every(c => c >= ' ' && c !== NO_BREAK_HYPHEN && c !== SOFT_HYPHEN && c !== '\ufffe' && c !== '\uffff');
 }
 
-/** Apply a prepared edit after verifying its old-text coordinates. */
-export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEditOptions): number[] {
+/** The field type, such as PAGEREF, from its instruction. */
+function fieldType(elements: Element[]): string {
+  const instruction = elements.map(el => name(el) === 'fldSimple'
+    ? el.getAttributeNS(WORD_NS, 'instr') || el.getAttribute('w:instr') || ''
+    : Array.from(el.getElementsByTagName('w:instrText')).map(part => part.textContent ?? '').join('')).join('');
+  return instruction.trim().split(/\s+/)[0].toUpperCase();
+}
+
+function refuseFieldEdit(model: RunModel, field: Opaque, removed: boolean): never {
+  const shown = model.text.slice(field.start, field.end);
+  const reads = shown ? `shown as ${JSON.stringify(shown.length > 60 ? `${shown.slice(0, 60)}...` : shown)}` : 'which shows no text';
+  unsupported(`the edit would ${removed ? 'remove' : 'change'} the ${fieldType(field.elements)} field, ${reads}`, FIELD_EDIT_REMEDY);
+}
+
+/** Part of a field cannot be kept, so a change that reaches into one is widened to take in all of its text. */
+function widenToFields(chunks: DiffChunk[], model: RunModel): DiffChunk[] {
+  // The differences as spans of the old text with what takes their place.
+  let changes: { from: number; to: number; text: string }[] = [];
+  let at = 0;
+  for (const chunk of chunks) {
+    if (chunk.type === 'equal') { at += chunk.text.length; continue; }
+    let last = changes[changes.length - 1];
+    if (!last || last.to !== at) changes.push(last = { from: at, to: at, text: '' });
+    if (chunk.type === 'insert') last.text += chunk.text;
+    else last.to = at += chunk.text.length;
+  }
+  for (const field of model.opaque.filter(item => item.kind === 'field' && item.end > item.start)) {
+    const reaching = changes.filter(change => change.from < field.end && change.to > field.start);
+    if (!reaching.length) continue;
+    const from = Math.min(field.start, reaching[0].from);
+    const to = Math.max(field.end, reaching[reaching.length - 1].to);
+    let text = '';
+    let copied = from;
+    for (const change of reaching) {
+      text += model.text.slice(copied, change.from) + change.text;
+      copied = change.to;
+    }
+    text += model.text.slice(copied, to);
+    changes = [...changes.filter(change => !reaching.includes(change)), { from, to, text }].sort((a, b) => a.from - b.from);
+  }
+  const out: DiffChunk[] = [];
+  let done = 0;
+  const push = (type: DiffChunk['type'], text: string): void => { if (text) out.push({ type, text }); };
+  for (const change of changes) {
+    push('equal', model.text.slice(done, change.from));
+    push('delete', model.text.slice(change.from, change.to));
+    push('insert', change.text);
+    done = change.to;
+  }
+  push('equal', model.text.slice(done));
+  return out;
+}
+
+/** Everything that can refuse an edit. Nothing in the document changes. */
+function checkChunks(model: RunModel, requested: DiffChunk[], options: RunEditOptions) {
+  const chunks = options.fields === 'replace' ? widenToFields(requested, model) : requested;
   const expected = chunks.filter(chunk => chunk.type !== 'insert').map(chunk => chunk.text).join('');
   if (expected !== model.text) unsupported('the requested text spans do not match the paragraph');
   const positions: {type: DiffChunk['type']; text: string; at: number}[] = [];
@@ -420,6 +481,7 @@ export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEd
       }
       if (item.kind === 'ruby') unsupported('the changed span would cut or remove ruby text (furigana)', RUBY_REMEDY);
       const wholeField = chunk.type === 'delete' && item.kind === 'field' && chunk.at <= item.start && end >= item.end;
+      if (item.kind === 'field' && !options.fields) refuseFieldEdit(model, item, wholeField);
       if (!wholeField) {
         if (item.kind === 'math' || item.kind === 'sdt') unsupported(item.kind === 'math' ? 'paragraph contains math in the changed span' : 'the changed span cuts through sdt', INLINE_OBJECT_REMEDY);
         unsupported(`the changed span cuts through ${item.kind}`, FIELD_CUT_REMEDY);
@@ -432,6 +494,12 @@ export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEd
       }
     }
   }
+  return { positions, toConvert };
+}
+
+/** Apply a prepared edit after verifying its old-text coordinates. */
+export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEditOptions): number[] {
+  const { positions, toConvert } = checkChunks(model, chunks, options);
   if (!positions.some(chunk => chunk.type !== 'equal' && (chunk.text.length || (chunk.type === 'delete' && options.includeEmptyFields && model.opaque.some(item => item.kind === 'field' && item.start === item.end))))) return [];
   for (const item of toConvert) item.elements = expandSimpleField(item.elements.find(el => name(el) === 'fldSimple')!);
   // A paragraph whose visible text is entirely in one plain text run can be
@@ -603,12 +671,17 @@ export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEd
  * run formatting. `expectedText` is the text the caller read, when the document may have moved on since.
  */
 export function writeParagraphText(paragraph: Element, text: string, options: RunEditOptions, expectedText?: string): number[] {
+  const { model, chunks } = planParagraphText(paragraph, text, options, expectedText);
+  return applyChunks(model, chunks, options);
+}
+
+function planParagraphText(paragraph: Element, text: string, options: RunEditOptions, expectedText?: string) {
   const model = buildRunModel(paragraph, expectedText);
   const wanted = normalizeLineEnds(text);
   const chunks: DiffChunk[] = options.plain
     ? [{type:'delete' as const, text:model.text}, {type:'insert' as const, text:wanted}].filter(chunk => chunk.text)
     : diffForEdit(model.text, wanted, runBoundaries(model));
-  return applyChunks(model, chunks, options);
+  return { model, chunks };
 }
 
 /** Gives a table cell the new text: it goes in the cell's first paragraph, and the text of the others is removed. */
@@ -621,6 +694,7 @@ export function writeCellText(cell: Element, text: string, options: RunEditOptio
   }
   if (!options.plain && paragraphs.map(visibleText).join('') === normalizeLineEnds(text)) return [];
   // Every paragraph is checked before any is changed, so a refusal leaves the cell as it was.
-  for (const paragraph of paragraphs) buildRunModel(paragraph);
-  return paragraphs.flatMap((paragraph, index) => writeParagraphText(paragraph, index === 0 ? text : '', options));
+  const plans = paragraphs.map((paragraph, index) => planParagraphText(paragraph, index === 0 ? text : '', options));
+  for (const { model, chunks } of plans) checkChunks(model, chunks, options);
+  return plans.flatMap(({ model, chunks }) => applyChunks(model, chunks, options));
 }

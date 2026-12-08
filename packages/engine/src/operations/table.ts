@@ -1,5 +1,5 @@
-import { appendRunText, visibleText } from '../ooxml/paragraph-text';
-import { writeCellText } from '../ooxml/run-model';
+import { visibleText } from '../ooxml/paragraph-text';
+import { writeCellText, writeParagraphText } from '../ooxml/run-model';
 import { DocumentAST, Node, calculateNodeChecksum } from '../ast';
 import { BaseOperation, validateVersion } from './base';
 import type { StyleGuideConfig } from '../style-guide/types';
@@ -266,7 +266,7 @@ async function refreshTableNode(node: Node, tblEl: Element): Promise<void> {
   node.checksum = await calculateNodeChecksum(new XMLSerializer().serializeToString(tblEl));
 }
 export type TableParams =
-  | { op: "updateCell", rowIndex: number, colIndex: number, text: string }
+  | { op: "updateCell", rowIndex: number, colIndex: number, text: string, removeFields?: boolean }
   | { op: "setCaption", captionText: string, captionPosition?: string }
   | { op: "addRow", afterIndex?: number, cells?: string[] }
   | { op: "deleteRow", index: number }
@@ -308,6 +308,8 @@ export interface TableOperation extends BaseOperation {
   row?: number;
   col?: number;
   text?: string;
+  /** updateCell: lets the edit replace a field, such as a page reference, with plain text. */
+  removeFields?: boolean;
   /** Caption text for setCaption (flat alias; also accepted nested in params). */
   captionText?: string;
   /** Caption placement for setCaption: 'above' (default) | 'below'. */
@@ -733,7 +735,8 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       const tc = resolveTableCell(tr, colIndex, 'updateCell');
       // Only this cell's own paragraphs count — never a nested table's. A tracked edit is recorded on the text;
       // w:cellIns and w:cellDel are for cells that are added or removed.
-      const revisionIdsOfCell = writeCellText(tc, text, { tracked: trackOn, ...stamp, nextId: takeId });
+      const fields = pick('removeFields', op.removeFields) === true ? 'replace' as const : undefined;
+      const revisionIdsOfCell = writeCellText(tc, text, { tracked: trackOn, fields, ...stamp, nextId: takeId });
       if (trackOn && revisionIdsOfCell.length) tableNode.metadata.hasTrackedChanges = true;
       await refreshTableNode(tableNode, tblEl);
       break;
@@ -841,14 +844,12 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           checksum: '',
         };
       }
-      // Rewrite runs (pPr preserved) so re-sets replace, never append.
+      // Only what differs changes, so a numbering field or a bookmark in the caption stays where it is.
       const capEl = capNode.xml as Element;
-      for (const k of Array.from(capEl.childNodes)) {
-        if (k.nodeType === 1 && (k as Element).tagName === 'w:r') capEl.removeChild(k);
-      }
-      const rNode = createWordElement(doc, 'w:r');
-      appendRunText(rNode, captionText);
-      capEl.appendChild(rNode);
+      writeParagraphText(capEl, captionText, {
+        tracked: false, author: '', date: '', nextId: () => takeRevisionId(ast),
+        fields: pick('removeFields', op.removeFields) === true ? 'replace' : undefined,
+      });
       // Reposition in DOM + AST (remove-then-insert converges moves and
       // fresh nodes through one path).
       if (capEl.parentNode) capEl.parentNode.removeChild(capEl);

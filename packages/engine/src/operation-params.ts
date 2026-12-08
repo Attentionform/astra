@@ -22,8 +22,8 @@ const COL = ['colIndex', 'col', 'columnIndex'] as const;
  * the schema without an entry here.
  */
 export const TABLE_SUBOP_KEYS: Readonly<Record<string, readonly string[]>> = {
-  updateCell: [...ROW, ...COL, 'text', 'author', 'date'],
-  setCaption: ['captionText', 'captionPosition'],
+  updateCell: [...ROW, ...COL, 'text', 'author', 'date', 'removeFields'],
+  setCaption: ['captionText', 'captionPosition', 'removeFields'],
   addRow: ['afterIndex', 'cells'],
   deleteRow: ['index', ...ROW],
   addColumn: ['afterIndex', 'width'],

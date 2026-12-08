@@ -25,6 +25,11 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 Library use, designed templates and the validator for other Office files. There is no migration step: nothing repairs or converts files written by earlier versions.
 
+### Changed
+
+- **`replace`, `table updateCell` and `setCaption` no longer turn a field into plain text without being asked.** An edit that would change or remove a page number, cross-reference, date, caption number or other field is refused and names the field. Keep the field's text as it reads, or pass `removeFields: true`. Before, the field was replaced silently and stopped updating. Deleting the text still removes the field.
+- `setCaption` changes only what differs in an existing caption, so its numbering field, bookmarks and formatting stay.
+
 ### Added
 
 - **Any paper size and full margin control.** `pageSetup` takes `paperSize` (Letter, Legal, Tabloid, Executive, Statement, Folio, A3, A4, A5, A6, B4, B5, B6, or any size such as `"148x210mm"` from 1 in to 22 in a side), `orientation`, `margins` (one length, or top, bottom, left, right, header, footer and gutter), `gutterPosition` and `mirrorMargins`, in twips or with a unit (`mm`, `cm`, `in`, `pt`), for the whole document or one section. A request that leaves under 0.75 in of text width or 0.5 in of text height, or a side outside 1 in to 22 in, is refused with the number that failed; files that already have a smaller text area still open and can be edited. `inspect_document` reports the page. Images, inserted table grids and table-of-contents tab stops follow the text area of the section they land in. The new library API is `describePage`, `PAPER_NAMES`, `parseLength` and the page helpers.

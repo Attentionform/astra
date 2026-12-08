@@ -1,4 +1,6 @@
 import { appendRunText } from '../ooxml/paragraph-text';
+import { takeRevisionId } from '../ooxml/revision-ids';
+import { writeParagraphText } from '../ooxml/run-model';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, validateVersion } from './base';
 import { RelationshipsManipulator } from '../manipulators/relationships';
@@ -40,6 +42,8 @@ export interface ImageOperation extends BaseOperation {
   height?: number; // In EMUs
   wrapMode?: ImageWrapMode;
   captionText?: string;
+  /** setCaption: lets the new text replace a field of the old caption, such as its number, with plain text. */
+  removeFields?: boolean;
   altText?: string;
 }
 
@@ -393,25 +397,11 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     }
 
     if (isCaptionSibling && nextNode) {
-      // Update existing caption run: clear trailing runs and consolidate into first run
-      const runs = Array.from(nextNode.xml.getElementsByTagName('w:r'));
-      if (runs.length > 0) {
-        for (let i = 1; i < runs.length; i++) {
-          runs[i].parentNode?.removeChild(runs[i]);
-        }
-        for (const child of Array.from(runs[0].childNodes) as Element[]) {
-          if (child.tagName !== 'w:rPr') runs[0].removeChild(child);
-        }
-        appendRunText(runs[0] as Element, op.captionText);
-      } else {
-        const doc = nextNode.xml.ownerDocument;
-        let r = nextNode.xml.getElementsByTagName('w:r')[0];
-        if (!r) {
-          r = createWordElement(doc, 'w:r');
-          nextNode.xml.appendChild(r);
-        }
-        appendRunText(r as Element, op.captionText);
-      }
+      // Only what differs changes, so a numbering field or a bookmark in the caption stays where it is.
+      writeParagraphText(nextNode.xml as Element, op.captionText, {
+        tracked: false, author: '', date: '', nextId: () => takeRevisionId(ast),
+        fields: op.removeFields === true ? 'replace' : undefined,
+      });
       nextNode.metadata = {
         ...nextNode.metadata,
         text: op.captionText,

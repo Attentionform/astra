@@ -4002,6 +4002,7 @@ export class DocxParser {
     // The runs are marked where they are, so rejecting the change brings back their formatting, tabs and breaks.
     writeParagraphText(target, '', {
       tracked: true,
+      fields: 'delete',
       author,
       date: date ?? deterministicRevisionIso(reproducible),
       nextId: () => Number(this.nextTrackedChangeId(idFactory)),
