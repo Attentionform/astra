@@ -58,6 +58,18 @@ jobs:
 
     - name: Run unit tests
       run: npx vitest run
+      env:
+        # The end-to-end scenarios keep the documents they produce here, for review.
+        ASTRA_E2E_ARTIFACTS: ${{ runner.temp }}/e2e-documents
+
+    - name: Keep the documents of the end-to-end scenarios
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: e2e-documents
+        path: ${{ runner.temp }}/e2e-documents
+        if-no-files-found: ignore
+        retention-days: 14
 
     - name: Template page counts and page sizes (LibreOffice, metric-compatible fonts)
       run: ASTRA_RUN_SLOW=1 npx vitest run packages/engine/tests/templates-layout.slow.test.ts packages/engine/tests/page-size-render.slow.test.ts
