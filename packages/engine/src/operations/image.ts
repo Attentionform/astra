@@ -1,3 +1,4 @@
+import { appendRunText } from '../ooxml/paragraph-text';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, validateVersion } from './base';
 import { RelationshipsManipulator } from '../manipulators/relationships';
@@ -398,12 +399,10 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
         for (let i = 1; i < runs.length; i++) {
           runs[i].parentNode?.removeChild(runs[i]);
         }
-        let t = runs[0].getElementsByTagName('w:t')[0];
-        if (!t) {
-          t = createWordElement(nextNode.xml.ownerDocument, 'w:t');
-          runs[0].appendChild(t);
+        for (const child of Array.from(runs[0].childNodes) as Element[]) {
+          if (child.tagName !== 'w:rPr') runs[0].removeChild(child);
         }
-        t.textContent = op.captionText;
+        appendRunText(runs[0] as Element, op.captionText);
       } else {
         const doc = nextNode.xml.ownerDocument;
         let r = nextNode.xml.getElementsByTagName('w:r')[0];
@@ -411,9 +410,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
           r = createWordElement(doc, 'w:r');
           nextNode.xml.appendChild(r);
         }
-        const t = createWordElement(doc, 'w:t');
-        t.textContent = op.captionText;
-        r.appendChild(t);
+        appendRunText(r as Element, op.captionText);
       }
       nextNode.metadata = {
         ...nextNode.metadata,
@@ -462,9 +459,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       p.appendChild(pPr);
 
       const r = createWordElement(doc, 'w:r');
-      const t = createWordElement(doc, 'w:t');
-      t.textContent = op.captionText;
-      r.appendChild(t);
+      appendRunText(r, op.captionText);
       p.appendChild(r);
 
       targetNode.xml.parentNode.insertBefore(p, targetNode.xml.nextSibling);

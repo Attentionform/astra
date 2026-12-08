@@ -1,3 +1,4 @@
+import { appendRunText } from '../ooxml/paragraph-text';
 import { createWordElement } from '../ooxml/ns';
 import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
 import { BaseOperation, InsertChainHost } from './base';
@@ -239,9 +240,7 @@ export async function executeCallout(op: CalloutOperation, ast: DocumentAST, par
     titleRPr.appendChild(titleColor);
     titleR.appendChild(titleRPr);
 
-    const titleT = createWordElement(ownerDoc, 'w:t');
-    titleT.textContent = resolvedTitle.trim();
-    titleR.appendChild(titleT);
+    appendRunText(titleR, resolvedTitle.trim());
     titleP.appendChild(titleR);
     tc.appendChild(titleP);
   }
@@ -261,9 +260,7 @@ export async function executeCallout(op: CalloutOperation, ast: DocumentAST, par
   bodyRPr.appendChild(bodyColor);
   bodyR.appendChild(bodyRPr);
 
-  const bodyT = createWordElement(ownerDoc, 'w:t');
-  bodyT.textContent = resolvedText;
-  bodyR.appendChild(bodyT);
+  appendRunText(bodyR, resolvedText);
   bodyP.appendChild(bodyR);
   tc.appendChild(bodyP);
 

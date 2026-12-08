@@ -1,8 +1,9 @@
+import { appendRunText } from '../ooxml/paragraph-text';
 import { createWordElement } from '../ooxml/ns';
 import { toError } from '../errors';
 import { DocumentAST, Node } from '../ast';
 import { DocxParser } from '../parser';
-import { BaseOperation, createTextElement, findNode } from './base';
+import { BaseOperation, findNode } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import { assertNoXxe } from '../ooxml/xxe-guard';
@@ -112,7 +113,7 @@ export function executeHyperlink(op: HyperlinkOperation, ast: DocumentAST, parse
     rPr.appendChild(color);
     rPr.appendChild(underline);
     run.appendChild(rPr);
-    run.appendChild(createTextElement(doc, text));
+    appendRunText(run, text);
 
     hyperlink.appendChild(run);
     targetNode.xml.appendChild(hyperlink);
@@ -201,7 +202,7 @@ export function executeHyperlink(op: HyperlinkOperation, ast: DocumentAST, parse
   rPr.appendChild(color);
   rPr.appendChild(underline);
   run.appendChild(rPr);
-  run.appendChild(createTextElement(doc, text));
+  appendRunText(run, text);
 
   hyperlink.appendChild(run);
   targetNode.xml.appendChild(hyperlink);

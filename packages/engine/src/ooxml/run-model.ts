@@ -1,18 +1,33 @@
 import { ommlToLatex } from './omml';
 import { WORD_NS, createWordElement, stampRevision } from './ns';
 import { wordDiff } from './track-changes-emitter';
+import {NO_BREAK_HYPHEN, SOFT_HYPHEN, appendRunText, characterOf, markRunDeleted, normalizeLineEnds, runText, visibleText} from './paragraph-text';
 
 type DiffChunk = { type: 'equal' | 'delete' | 'insert'; text: string };
 interface Segment { run: Element; start: number; end: number }
-interface Opaque { kind: 'field' | 'math' | 'sdt' | 'object' | 'hidden' | 'ruby'; start: number; end: number; elements: Element[] }
-export interface RunModel { paragraph: Element; segments: Segment[]; opaque: Opaque[]; text: string }
+interface Opaque { kind: 'field' | 'math' | 'sdt' | 'object' | 'ruby'; start: number; end: number; elements: Element[] }
+/**
+ * Something with a place in the paragraph but no characters: a picture or note mark (`object`), or the start or end
+ * of a comment, bookmark or permission range. A replacement leaves it between the same unchanged neighbours.
+ */
+interface Anchor { element: Element; at: number; opens: boolean; object: boolean; picture?: boolean }
+export interface RunModel { paragraph: Element; segments: Segment[]; opaque: Opaque[]; text: string; anchors: Anchor[];
+  /** The element of every symbol character the paragraph holds. */
+  symbols: Map<string, Element> }
 export interface RunEditOptions { tracked: boolean; author: string; date: string; nextId: () => number; includeEmptyFields?: boolean;
   /** A tracked delete of the whole paragraph may wrap a run that holds a text box or drawing that contains text. */
-  allowObjectDelete?: boolean }
+  allowObjectDelete?: boolean;
+  /** New text takes no run formatting. */
+  plain?: boolean;
+  /** Receives advice for the caller about what the edit could not keep in place. */
+  notes?: string[] }
 
 const kids = (el: Element): Element[] => Array.from(el.childNodes).filter((n): n is Element => n.nodeType === 1);
 const name = (el: Element): string => el.localName || el.tagName.split(':').pop() || '';
-const textOf = (run: Element): string => kids(run).filter(el => name(el) === 't').map(el => el.textContent ?? '').join('');
+const propertiesOf = (run: Element): Element | undefined => kids(run).find(el => name(el) === 'rPr');
+const PICTURES = new Set(['drawing', 'pict', 'object', 'AlternateContent']);
+/** A run child that takes a place but is neither text nor a layout hint. */
+const isObjectPart = (el: Element): boolean => characterOf(el) === null && name(el) !== 'lastRenderedPageBreak';
 
 /**
  * Copy of a run's properties for a run that continues the same text (one half of a split). A tracked formatting
@@ -41,6 +56,8 @@ const SAFE_ATOMS = new Set([
   'footnoteReference', 'endnoteReference', 'commentReference',
   'AlternateContent', 'lastRenderedPageBreak', 'noBreakHyphen', 'softHyphen', 'sym', 'ptab',
   'footnoteRef', 'endnoteRef', 'annotationRef',
+  // Not allowed inside a run, but some files have them there; they keep their place like any mark.
+  'bookmarkStart', 'bookmarkEnd',
   'dayShort', 'monthShort', 'yearShort', 'dayLong', 'monthLong', 'yearLong',
 ]);
 
@@ -60,14 +77,25 @@ function unsupported(reason: string, remedy: string | null = GENERIC_REMEDY): ne
   throw Object.assign(new Error(`E_VALIDATION: Cannot edit this paragraph safely: ${reason}.${remedy ? ` ${remedy}` : ''}`), {code: 'E_VALIDATION'});
 }
 
+/** The formatting of the paragraph mark, which is what Word gives text typed into an empty paragraph. */
+export function markProperties(paragraph: Element): Element | null {
+  const pPr = kids(paragraph).find(el => name(el) === 'pPr');
+  const rPr = pPr && kids(pPr).find(el => name(el) === 'rPr');
+  if (!rPr) return null;
+  const copy = rPr.cloneNode(true) as Element;
+  for (const child of kids(copy)) if (['ins', 'del', 'moveFrom', 'moveTo', 'rPrChange'].includes(name(child))) copy.removeChild(child);
+  return kids(copy).length ? copy : null;
+}
+
 /** Build a text coordinate map without mutating the document. */
-export function buildRunModel(paragraph: Element, expectedText: string): RunModel {
+export function buildRunModel(paragraph: Element, expectedText?: string): RunModel {
   const segments: Segment[] = [];
   const opaque: Opaque[] = [];
+  const anchors: Anchor[] = [];
+  const symbols = new Map<string, Element>();
   let text = '';
   let field: Opaque | null = null;
   const safeAtoms = SAFE_ATOMS;
-  const wordText = (el: Element): string => Array.from(el.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 't')).map(t => t.textContent ?? '').join('');
   function visit(container: Element): void {
     for (const child of kids(container)) {
       const tag = name(child);
@@ -81,7 +109,7 @@ export function buildRunModel(paragraph: Element, expectedText: string): RunMode
         }
         if (field) {
           field.elements.push(child);
-          text += parts.filter(el => name(el) === 't').map(el => el.textContent ?? '').join('');
+          text += runText(child);
           if (end) { field.end = text.length; opaque.push(field); field = null; }
           continue;
         }
@@ -90,7 +118,7 @@ export function buildRunModel(paragraph: Element, expectedText: string): RunMode
           // Ruby text (furigana): the stored paragraph text counts the annotation and the base text, so the model counts both
           // as one block that no edit may cut. The text around it can be edited.
           if (parts.some(el => name(el) !== 'ruby' && name(el) !== 't') || parts.some(el => name(el) === 't')) unsupported('a run holds ruby text together with other content; edit the other runs', RUBY_REMEDY);
-          const hidden = parts.map(wordText).join('');
+          const hidden = parts.map(visibleText).join('');
           if (hidden) {
             opaque.push({kind:'ruby', start:text.length, end:text.length + hidden.length, elements:[child]});
             text += hidden;
@@ -99,10 +127,14 @@ export function buildRunModel(paragraph: Element, expectedText: string): RunMode
         }
         const unknown = parts.find(el => name(el) !== 't' && !safeAtoms.has(name(el)));
         if (unknown) unsupported(`a run contains an element that the editor does not model (w:${name(unknown)})`);
-        const content = parts.filter(el => name(el) === 't').map(el => el.textContent ?? '').join('');
+        const content = runText(child);
+        for (const part of parts) if (name(part) === 'sym') {
+          const character = characterOf(part);
+          if (character !== null) symbols.set(character, part);
+        }
         // A text box or drawing keeps its text in w:t elements below the run. The stored paragraph text
         // counts them, so the model counts them too, as one block that no edit may cut.
-        const hidden = parts.filter(el => name(el) !== 't').map(wordText).join('');
+        const hidden = parts.filter(el => characterOf(el) === null).map(visibleText).join('');
         if (hidden) {
           if (content) unsupported('a run holds both text and a text box or drawing with text; edit the other runs');
           opaque.push({kind:'object', start:text.length, end:text.length + hidden.length, elements:[child]});
@@ -110,9 +142,10 @@ export function buildRunModel(paragraph: Element, expectedText: string): RunMode
           continue;
         }
         if (content) segments.push({run:child, start:text.length, end:text.length + content.length});
+        else if (parts.some(isObjectPart)) anchors.push({element:child, at:text.length, opens:false, object:true, picture:parts.some(el => PICTURES.has(name(el)))});
         text += content;
       } else if (tag === 'fldSimple' || tag === 'sdt') {
-        const value = wordText(child);
+        const value = visibleText(child);
         opaque.push({kind:tag === 'sdt' ? 'sdt' : 'field', start:text.length, end:text.length + value.length, elements:[child]});
         text += value;
       } else if (child.namespaceURI === 'http://schemas.openxmlformats.org/officeDocument/2006/math' && (tag === 'oMath' || tag === 'oMathPara')) {
@@ -125,22 +158,18 @@ export function buildRunModel(paragraph: Element, expectedText: string): RunMode
         // inserts the new run into the run's own parent.
         visit(child);
       } else if (tag === 'AlternateContent') {
-        const hidden = wordText(child);
+        const hidden = visibleText(child);
         if (hidden) {
           opaque.push({kind:'object', start:text.length, end:text.length + hidden.length, elements:[child]});
           text += hidden;
         }
-      } else if (tag === 'del') {
-        // Text of an insertion inside a deletion is still counted by the stored paragraph text.
-        const hidden = wordText(child);
-        if (hidden) {
-          opaque.push({kind:'hidden', start:text.length, end:text.length + hidden.length, elements:[child]});
-          text += hidden;
-        }
       } else if (tag === 'moveFrom' || tag === 'moveTo' || tag.startsWith('moveFromRange') || tag.startsWith('moveToRange')) {
         unsupported(PARTIAL_MOVE, null);
-      } else if (tag === 'pPr' || tag === 'proofErr' || tag.startsWith('bookmark') || tag.startsWith('commentRange') || tag === 'permStart' || tag === 'permEnd') {
+      } else if (tag === 'pPr' || tag === 'proofErr' || tag === 'del') {
+        // A deletion adds nothing to the text, whatever it holds.
         continue;
+      } else if (tag.startsWith('bookmark') || tag.startsWith('commentRange') || tag === 'permStart' || tag === 'permEnd') {
+        anchors.push({element:child, at:text.length, opens:tag.endsWith('Start'), object:false});
       } else {
         unsupported(`unsupported ${child.tagName} structure`);
       }
@@ -148,14 +177,72 @@ export function buildRunModel(paragraph: Element, expectedText: string): RunMode
   }
   visit(paragraph);
   if (field) unsupported(FIELD_SPAN, null);
-  if (text !== expectedText) unsupported('the paragraph text and text map differ');
-  return {paragraph, segments, opaque, text};
+  if (expectedText !== undefined && text !== expectedText) unsupported('the paragraph text and text map differ');
+  return {paragraph, segments, opaque, text, anchors, symbols};
 }
 
-/** Trim identical whole tokens before the existing bounded word diff. */
-export function diffForEdit(oldText: string, newText: string): DiffChunk[] {
+const WORDS = new Intl.Segmenter('und', { granularity: 'word' });
+const MARK = /[\p{P}\p{S}\t\n\f\v­]/u;
+
+/** Places where a difference may start or end inside `text`: between words, and beside any punctuation. */
+function boundaries(text: string): Set<number> {
+  const out = new Set<number>([0, text.length]);
+  for (const piece of WORDS.segment(text)) out.add(piece.index);
+  for (let i = 1; i < text.length; i++) if (MARK.test(text[i - 1]) || MARK.test(text[i])) out.add(i);
+  return out;
+}
+
+/**
+ * Narrows each deleted and inserted pair to what really differs, so punctuation and neighbouring runs keep their
+ * own formatting. A cut may fall between words, beside punctuation, or where one run of the paragraph ends.
+ */
+function narrow(chunks: DiffChunk[], runEnds: ReadonlySet<number>): DiffChunk[] {
+  const out: DiffChunk[] = [];
+  const push = (type: DiffChunk['type'], text: string): void => {
+    if (!text) return;
+    if (out.length && out[out.length - 1].type === type) out[out.length - 1].text += text;
+    else out.push({type, text});
+  };
+  let at = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    const first = chunks[i];
+    const second = chunks[i + 1];
+    if (first.type === 'equal' || !second || second.type === 'equal' || second.type === first.type) {
+      push(first.type, first.text);
+      if (first.type !== 'insert') at += first.text.length;
+      continue;
+    }
+    const removed = first.type === 'delete' ? first.text : second.text;
+    const added = first.type === 'delete' ? second.text : first.text;
+    const inRemoved = boundaries(removed);
+    const inAdded = boundaries(added);
+    const fits = (r: number, a: number): boolean => (inRemoved.has(r) && inAdded.has(a)) || runEnds.has(at + r);
+    let same = 0;
+    while (same < removed.length && same < added.length && removed[same] === added[same]) same++;
+    while (same > 0 && !fits(same, same)) same--;
+    let tail = 0;
+    const room = Math.min(removed.length, added.length) - same;
+    while (tail < room && removed[removed.length - 1 - tail] === added[added.length - 1 - tail]) tail++;
+    while (tail > 0 && !fits(removed.length - tail, added.length - tail)) tail--;
+    push('equal', removed.slice(0, same));
+    push('delete', removed.slice(same, removed.length - tail));
+    push('insert', added.slice(same, added.length - tail));
+    push('equal', removed.slice(removed.length - tail));
+    at += removed.length;
+    i++;
+  }
+  return out;
+}
+
+/** The places in the paragraph text where one run ends and another begins. */
+export function runBoundaries(model: RunModel): Set<number> {
+  return new Set(model.segments.flatMap(segment => [segment.start, segment.end]));
+}
+
+/** Trim identical whole tokens before the existing bounded word diff, then narrow each difference. */
+export function diffForEdit(oldText: string, newText: string, runEnds: ReadonlySet<number> = new Set()): DiffChunk[] {
   const oldTokens = oldText.split(/(\s+)/);
-  const newTokens = newText.split(/(\s+)/);
+  const newTokens = normalizeLineEnds(newText).split(/(\s+)/);
   let prefix = 0;
   while (prefix < oldTokens.length && prefix < newTokens.length && oldTokens[prefix] === newTokens[prefix]) prefix++;
   let oldEnd = oldTokens.length;
@@ -170,16 +257,12 @@ export function diffForEdit(oldText: string, newText: string): DiffChunk[] {
   if (left) result.push({type:'equal', text:left});
   result.push(...wordDiff(oldMiddle, newMiddle));
   if (right) result.push({type:'equal', text:right});
-  return result;
+  return narrow(result, runEnds);
 }
 
-function setText(run: Element, text: string, deleted = false): void {
-  const doc = run.ownerDocument!;
-  for (const child of kids(run)) if (name(child) === 't' || name(child) === 'delText') run.removeChild(child);
-  const element = createWordElement(doc, deleted ? 'w:delText' : 'w:t');
-  if (/^\s|\s$/.test(text)) element.setAttribute('xml:space', 'preserve');
-  element.appendChild(doc.createTextNode(text));
-  run.appendChild(element);
+function setText(run: Element, text: string): void {
+  for (const child of kids(run)) if (name(child) !== 'rPr') run.removeChild(child);
+  appendRunText(run, text);
 }
 
 /** Split mixed text/object runs at child boundaries while retaining each atom. */
@@ -187,7 +270,7 @@ function separateMixedRuns(model: RunModel, changes: readonly {type: DiffChunk['
   for (const segment of [...model.segments]) {
     const run = segment.run;
     const parts = kids(run).filter(el => name(el) !== 'rPr');
-    if (!parts.some(el => name(el) !== 't')) continue;
+    if (parts.length < 2 || !parts.some(el => name(el) !== 't')) continue;
     const touched = changes.some(chunk => chunk.type === 'insert'
       ? chunk.at >= segment.start && chunk.at <= segment.end
       : chunk.type === 'delete' && chunk.at < segment.end && chunk.at + chunk.text.length > segment.start);
@@ -206,13 +289,14 @@ function separateMixedRuns(model: RunModel, changes: readonly {type: DiffChunk['
   const refreshed = buildRunModel(model.paragraph, model.text);
   model.segments = refreshed.segments;
   model.opaque = refreshed.opaque;
+  model.anchors = refreshed.anchors;
 }
 
 function splitAt(segments: Segment[], offset: number, nextId: () => number): void {
   const i = segments.findIndex(segment => segment.start < offset && offset < segment.end);
   if (i < 0) return;
   const segment = segments[i];
-  const current = textOf(segment.run);
+  const current = runText(segment.run);
   const index = offset - segment.start;
   const clone = segment.run.cloneNode(true) as Element;
   const cloneProps = kids(clone).find(el => name(el) === 'rPr');
@@ -279,6 +363,11 @@ function expandSimpleField(field: Element): Element[] {
   return expanded;
 }
 
+/** True when the text can go into one w:t as it is: no character that needs its own element, none XML cannot hold. */
+function isPlainText(value: string): boolean {
+  return Array.from(value).every(c => c >= ' ' && c !== NO_BREAK_HYPHEN && c !== SOFT_HYPHEN && c !== '\ufffe' && c !== '\uffff');
+}
+
 /** Apply a prepared edit after verifying its old-text coordinates. */
 export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEditOptions): number[] {
   const expected = chunks.filter(chunk => chunk.type !== 'insert').map(chunk => chunk.text).join('');
@@ -315,12 +404,10 @@ export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEd
       const emptyField = chunk.type === 'delete' && options.includeEmptyFields && item.kind === 'field' &&
         item.start === item.end && chunk.at <= item.start && end >= item.end;
       if (!cuts && !emptyField) continue;
-      if (item.kind === 'object' || item.kind === 'hidden') {
+      if (item.kind === 'object') {
         const covered = chunk.type === 'delete' && chunk.at <= item.start && end >= item.end;
         if (covered && options.allowObjectDelete) continue;
-        unsupported(item.kind === 'object'
-          ? 'the changed span would cut or remove a text box or drawing that contains text; edit the text outside it'
-          : 'the changed span reaches text inside a deleted revision; accept or reject that revision first');
+        unsupported('the changed span would cut or remove a text box or drawing that contains text; edit the text outside it');
       }
       if (item.kind === 'ruby') unsupported('the changed span would cut or remove ruby text (furigana)', RUBY_REMEDY);
       const wholeField = chunk.type === 'delete' && item.kind === 'field' && chunk.at <= item.start && end >= item.end;
@@ -341,20 +428,18 @@ export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEd
   // A paragraph whose visible text is entirely in one plain text run can be
   // edited in place. This keeps its surrounding anchors and existing run
   // structure without fragmenting a replacement into separate word runs.
-  if (!options.tracked && model.segments.length === 1 && model.opaque.length === 0) {
+  if (!options.tracked && !options.plain && model.segments.length === 1 && model.opaque.length === 0 && !model.anchors.some(anchor => anchor.object)) {
     const run = model.segments[0].run;
     const contents = kids(run).filter(el => name(el) !== 'rPr');
-    const textEls = contents.filter(el => name(el) === 't');
-    const nonTextEls = contents.filter(el => name(el) !== 't');
-    if (textEls.length === 1 && nonTextEls.every(el => SAFE_ATOMS.has(name(el)))) {
-      const value = chunks.filter(chunk => chunk.type !== 'delete').map(chunk => chunk.text).join('');
-      textEls[0].textContent = value;
-      if (/^\s|\s$/.test(value)) textEls[0].setAttribute('xml:space', 'preserve');
-      else textEls[0].removeAttribute('xml:space');
+    const value = chunks.filter(chunk => chunk.type !== 'delete').map(chunk => chunk.text).join('');
+    if (contents.length === 1 && name(contents[0]) === 't' && isPlainText(value)) {
+      contents[0].textContent = value;
+      if (/^\s|\s$/.test(value)) contents[0].setAttribute('xml:space', 'preserve');
+      else contents[0].removeAttribute('xml:space');
       return [];
     }
   }
-  const fieldInDelete = (item: Opaque, start: number, end: number): boolean => item.kind === 'hidden' ? false :
+  const fieldInDelete = (item: Opaque, start: number, end: number): boolean =>
     item.kind === 'object' ? item.start >= start && item.end <= end :
     item.kind === 'field' && item.start >= start && item.end <= end &&
     (item.start !== item.end || options.includeEmptyFields === true || (item.start > start && item.end < end));
@@ -368,11 +453,11 @@ export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEd
       const end = chunk.at + (chunk.type === 'delete' ? chunk.text.length : 0);
       const textCount = model.segments.reduce((total, segment) => {
         const parts = kids(segment.run).filter(el => name(el) !== 'rPr');
-        if (!parts.some(el => name(el) !== 't')) return total + Number(segment.start < end && segment.end > chunk.at);
+        if (parts.length < 2 || !parts.some(el => name(el) !== 't')) return total + Number(segment.start < end && segment.end > chunk.at);
         let offset = segment.start;
-        for (const part of parts) if (name(part) === 't') {
-          const next = offset + (part.textContent ?? '').length;
-          if (offset < end && next > chunk.at) total++;
+        for (const part of parts) {
+          const next = offset + (characterOf(part)?.length ?? 0);
+          if (next > offset && offset < end && next > chunk.at) total++;
           offset = next;
         }
         return total;
@@ -388,75 +473,145 @@ export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEd
   }
   separateMixedRuns(model, positions, options.nextId);
   const segments = model.segments;
-  for (const chunk of positions.reverse()) {
-    if (chunk.type === 'equal') continue;
-    const reserved = planned.get(chunk) ?? [];
-    let used = 0;
-    if (chunk.type === 'delete') {
-      const end = chunk.at + chunk.text.length;
-      splitAt(segments, chunk.at, options.nextId);
-      splitAt(segments, end, options.nextId);
-      const fieldElements = model.opaque
-        .filter(value => fieldInDelete(value, chunk.at, end))
-        .flatMap(value => value.elements.map(element => ({element, field:value.kind === 'field'})));
-      const textElements = segments
-        .filter(s => s.start >= chunk.at && s.end <= end && s.end > s.start)
-        .map(s => ({element:s.run, field:false}));
-      const isObject = new Set(model.opaque.filter(value => value.kind === 'object').flatMap(value => value.elements));
-      const order = new Map(Array.from(model.paragraph.getElementsByTagName('*')).map((el, i) => [el, i]));
-      const targets = [...fieldElements, ...textElements].sort((a,b) =>
-        (order.get(a.element) ?? -1) - (order.get(b.element) ?? -1)
-      );
-      for (const target of targets) {
-        const element = target.element;
-        const parent = element.parentNode;
-        if (!parent) continue;
-        if (options.tracked) {
-          const wrapper = createWordElement(model.paragraph.ownerDocument!, 'w:del');
-          const id = reserved[used++]; stamp(wrapper, options, id);
-          parent.insertBefore(wrapper, element);
-          wrapper.appendChild(element);
-          if (target.field) {
-            for (const [from, to] of [['w:t', 'w:delText'], ['w:instrText', 'w:delInstrText']]) {
-              for (const source of Array.from(element.getElementsByTagName(from))) {
-                const replacement = createWordElement(model.paragraph.ownerDocument!, to);
-                for (const attr of Array.from(source.attributes)) replacement.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
-                while (source.firstChild) replacement.appendChild(source.firstChild);
-                source.parentNode!.replaceChild(replacement, source);
-              }
-            }
-          } else if (!isObject.has(element)) setText(element, textOf(element), true);
-        } else parent.removeChild(element);
-      }
-    } else {
-      splitAt(segments, chunk.at, options.nextId);
-      const previous = segments.find(s => s.end === chunk.at && s.end > s.start);
-      const ref = previous ?? segments.find(s => s.start === chunk.at);
-      const doc = model.paragraph.ownerDocument!;
-      const run = createWordElement(doc, 'w:r');
-      const properties = ref && kids(ref.run).find(el => name(el) === 'rPr');
-      if (properties) run.appendChild(propertiesForNewText(properties));
-      setText(run, chunk.text);
-      let inserted: Element = run;
-      if (options.tracked) {
-        const wrapper = createWordElement(doc, 'w:ins');
-        const id = reserved[used++]; stamp(wrapper, options, id);
-        wrapper.appendChild(run); inserted = wrapper;
-      }
-      const fieldAtEnd = model.opaque.find(item => item.end === chunk.at && item.elements[item.elements.length - 1]?.parentNode);
-      const fieldAtStart = model.opaque.find(item => item.start === chunk.at && item.elements[0]?.parentNode);
-      const anchor = ref?.run.parentNode && name(ref.run.parentNode as Element) === 'del' ? ref.run.parentNode : ref?.run;
-      if (fieldAtEnd) {
-        const last = fieldAtEnd.elements[fieldAtEnd.elements.length - 1];
-        last.parentNode!.insertBefore(inserted, last.nextSibling);
-      } else if (fieldAtStart) {
-        const first = fieldAtStart.elements[0];
-        first.parentNode!.insertBefore(inserted, first);
-      } else if (previous && anchor?.parentNode) anchor.parentNode.insertBefore(inserted, anchor.nextSibling);
-      else if (anchor?.parentNode) anchor.parentNode.insertBefore(inserted, anchor);
-      else model.paragraph.appendChild(inserted);
+  type Positioned = typeof positions[number];
+  // A deletion and the insertion beside it are one replacement, which starts where the deletion starts.
+  const edits: {at: number; end: number; remove?: Positioned; add?: Positioned}[] = [];
+  let open: typeof edits[number] | null = null;
+  for (const chunk of positions) {
+    if (chunk.type === 'equal') { open = null; continue; }
+    if (!open) edits.push(open = {at:chunk.at, end:chunk.at});
+    if (chunk.type === 'delete') { open.remove = chunk; open.end = chunk.at + chunk.text.length; }
+    else open.add = chunk;
+  }
+  const doc = model.paragraph.ownerDocument!;
+
+  const insert = (edit: typeof edits[number], chunk: Positioned, id: number | undefined): void => {
+    const first = segments.find(s => s.start === edit.at && s.end > s.start);
+    const previous = segments.find(s => s.end === edit.at && s.end > s.start);
+    // Replacing text keeps the formatting of the first character replaced; adding text keeps that of the one before.
+    const ref = edit.remove ? first ?? previous : previous ?? first;
+    const run = createWordElement(doc, 'w:r');
+    const properties = options.plain ? null : ref ? propertiesOf(ref.run) : segments.length === 0 ? markProperties(model.paragraph) : null;
+    if (properties) run.appendChild(propertiesForNewText(properties));
+    appendRunText(run, chunk.text, model.symbols);
+    let inserted: Element = run;
+    if (options.tracked) {
+      const wrapper = createWordElement(doc, 'w:ins');
+      stamp(wrapper, options, id!);
+      wrapper.appendChild(run); inserted = wrapper;
     }
-    if (options.tracked && used !== reserved.length) throw new Error('Internal revision allocation mismatch');
+    const anchorOf = (r: Element): Element => (r.parentNode && name(r.parentNode as Element) === 'del' ? r.parentNode as Element : r);
+    const before = (el: Element): void => { el.parentNode!.insertBefore(inserted, el); };
+    const after = (el: Element): void => { el.parentNode!.insertBefore(inserted, el.nextSibling); };
+
+    // Where the new text goes: after what was replaced, but before anything that sat inside it.
+    const inside = edit.remove ? model.anchors.filter(a => a.at > edit.at && a.at <= edit.end) : [];
+    const stop = inside.length ? Math.min(...inside.map(a => a.at)) : edit.end;
+    if (inside.some(a => a.object && a.at < edit.end)) {
+      options.notes?.push('A picture or note mark sat inside the replaced text; it now follows the new text.');
+    }
+    const fieldAtEnd = model.opaque.find(item => item.end === stop && item.elements[item.elements.length - 1]?.parentNode);
+    const fieldAtStart = model.opaque.find(item => item.start === stop && item.elements[0]?.parentNode);
+    // Text added at one place goes after the pictures, marks and range ends there, so a note mark stays with its
+    // word, and before a range that opens there. A picture that ends the paragraph stays at the end.
+    const ending = edit.at === model.text.length && edit.at > 0;
+    const here = edit.remove ? [] : model.anchors.filter(a => a.at === edit.at && a.element.parentNode && !(a.picture && ending));
+    if (here.length) {
+      const opening = here.find(a => a.opens);
+      if (opening) before(opening.element);
+      else after(here[here.length - 1].element);
+    } else if (fieldAtEnd) after(fieldAtEnd.elements[fieldAtEnd.elements.length - 1]);
+    else if (fieldAtStart) before(fieldAtStart.elements[0]);
+    else if (edit.remove) {
+      const last = [...segments].reverse().find(s => s.end === stop && s.end > s.start && s.start >= edit.at);
+      // Text that began outside a link or other wrapper is not moved into it.
+      if (last && (!first || last.run.parentNode === first.run.parentNode)) after(anchorOf(last.run));
+      else if (first) before(anchorOf(first.run));
+      else model.paragraph.appendChild(inserted);
+    } else if (previous && previous.run.parentNode) after(anchorOf(previous.run));
+    else if (first && first.run.parentNode) before(anchorOf(first.run));
+    else model.paragraph.appendChild(inserted);
+  };
+
+  const remove = (chunk: Positioned, reserved: number[]): number => {
+    let used = 0;
+    const end = chunk.at + chunk.text.length;
+    const fieldElements = model.opaque
+      .filter(value => fieldInDelete(value, chunk.at, end))
+      .flatMap(value => value.elements.map(element => ({element, field:value.kind === 'field'})));
+    const textElements = segments
+      .filter(s => s.start >= chunk.at && s.end <= end && s.end > s.start)
+      .map(s => ({element:s.run, field:false}));
+    const isObject = new Set(model.opaque.filter(value => value.kind === 'object').flatMap(value => value.elements));
+    const order = new Map(Array.from(model.paragraph.getElementsByTagName('*')).map((el, i) => [el, i]));
+    const targets = [...fieldElements, ...textElements].sort((a,b) =>
+      (order.get(a.element) ?? -1) - (order.get(b.element) ?? -1)
+    );
+    for (const target of targets) {
+      const element = target.element;
+      const parent = element.parentNode;
+      if (!parent) continue;
+      if (options.tracked) {
+        const wrapper = createWordElement(doc, 'w:del');
+        stamp(wrapper, options, reserved[used++]);
+        parent.insertBefore(wrapper, element);
+        wrapper.appendChild(element);
+        if (target.field) {
+          for (const [from, to] of [['w:t', 'w:delText'], ['w:instrText', 'w:delInstrText']]) {
+            for (const source of Array.from(element.getElementsByTagName(from))) {
+              const replacement = createWordElement(doc, to);
+              for (const attr of Array.from(source.attributes)) replacement.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+              while (source.firstChild) replacement.appendChild(source.firstChild);
+              source.parentNode!.replaceChild(replacement, source);
+            }
+          }
+        } else if (!isObject.has(element)) markRunDeleted(element);
+      } else parent.removeChild(element);
+    }
+    return used;
+  };
+
+  for (const edit of edits.reverse()) {
+    splitAt(segments, edit.at, options.nextId);
+    splitAt(segments, edit.end, options.nextId);
+    // The insertion is placed first, while the runs it replaces are still there to place it by.
+    if (edit.add && edit.add.text) {
+      const reserved = planned.get(edit.add) ?? [];
+      insert(edit, edit.add, reserved[0]);
+      if (options.tracked && reserved.length !== 1) throw new Error('Internal revision allocation mismatch');
+    }
+    if (edit.remove) {
+      const reserved = planned.get(edit.remove) ?? [];
+      const used = remove(edit.remove, reserved);
+      if (options.tracked && used !== reserved.length) throw new Error('Internal revision allocation mismatch');
+    }
   }
   return ids;
+}
+
+/**
+ * Gives a paragraph the new text, changing only what differs. With `plain`, all of the text is written anew without
+ * run formatting. `expectedText` is the text the caller read, when the document may have moved on since.
+ */
+export function writeParagraphText(paragraph: Element, text: string, options: RunEditOptions, expectedText?: string): number[] {
+  const model = buildRunModel(paragraph, expectedText);
+  const wanted = normalizeLineEnds(text);
+  const chunks: DiffChunk[] = options.plain
+    ? [{type:'delete' as const, text:model.text}, {type:'insert' as const, text:wanted}].filter(chunk => chunk.text)
+    : diffForEdit(model.text, wanted, runBoundaries(model));
+  return applyChunks(model, chunks, options);
+}
+
+/** Gives a table cell the new text: it goes in the cell's first paragraph, and the text of the others is removed. */
+export function writeCellText(cell: Element, text: string, options: RunEditOptions): number[] {
+  const paragraphs = kids(cell).filter(el => name(el) === 'p');
+  if (paragraphs.length === 0) {
+    const created = createWordElement(cell.ownerDocument!, 'w:p');
+    cell.appendChild(created);
+    paragraphs.push(created);
+  }
+  if (!options.plain && paragraphs.map(visibleText).join('') === normalizeLineEnds(text)) return [];
+  // Every paragraph is checked before any is changed, so a refusal leaves the cell as it was.
+  for (const paragraph of paragraphs) buildRunModel(paragraph);
+  return paragraphs.flatMap((paragraph, index) => writeParagraphText(paragraph, index === 0 ? text : '', options));
 }

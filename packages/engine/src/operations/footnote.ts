@@ -1,3 +1,4 @@
+import { characterOf, runText } from '../ooxml/paragraph-text';
 import { createWordElement } from '../ooxml/ns';
 import { DocumentAST, Node } from '../ast';
 import { DocxParser, DocxZipAdapter } from '../parser';
@@ -473,19 +474,6 @@ function ensureNoteStyles(parser: DocxParser | undefined, kind: 'Footnote' | 'En
   }
 }
 
-function runVisibleText(run: Element): string {
-  let out = '';
-  const kids = run.childNodes;
-  for (let i = 0; i < kids.length; i++) {
-    const c = kids[i] as unknown as Element;
-    if (!c || c.nodeType !== 1) continue;
-    if (c.tagName === 'w:t') out += c.textContent || '';
-    else if (c.tagName === 'w:tab') out += '\t';
-    else if (c.tagName === 'w:br') out += '\n';
-  }
-  return out;
-}
-
 interface LeafRun {
   run: Element;
   parent: Element;
@@ -504,9 +492,10 @@ function collectLeafRuns(pEl: Element): LeafRun[] {
       const child = kids[i];
       if (child.nodeType !== 1) continue;
       const el = child as Element;
-      if (el.tagName === 'w:pPr') continue;
+      // Offsets count the text as it reads, so deleted content is not part of them.
+      if (el.tagName === 'w:pPr' || el.tagName === 'w:del' || el.tagName === 'w:moveFrom') continue;
       if (el.tagName === 'w:r') {
-        const text = runVisibleText(el);
+        const text = runText(el);
         const start = cum;
         const end = cum + text.length;
         result.push({ run: el, parent: node, text, start, end });
@@ -575,13 +564,13 @@ function splitRunAt(doc: Document, runEl: Element, cut: number): { left: Element
           right.appendChild(tRight);
         }
       }
-    } else if (el.tagName === 'w:tab' || el.tagName === 'w:br') {
+    } else if (characterOf(el) !== null) {
       if (textAcc < cut) {
         left.appendChild(el.cloneNode(true));
       } else {
         right.appendChild(el.cloneNode(true));
       }
-      textAcc += 1;
+      textAcc += characterOf(el)!.length;
     } else {
       if (textAcc <= cut) {
         left.appendChild(el.cloneNode(true));

@@ -116,7 +116,10 @@ export function askWord(docx, outDir, { images = false, timeoutSeconds = 90 } = 
   const hung = run.error?.code === 'ETIMEDOUT';
   if (hung) stopOwnWord(work);
   const reportFile = join(work, 'report.json');
-  const report = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, 'utf8').replace(/^\uFEFF/, '')) : { opened: false };
+  // No report at all means the script failed before it could ask Word; PowerShell's own message says why.
+  const report = existsSync(reportFile)
+    ? JSON.parse(readFileSync(reportFile, 'utf8').replace(/^\uFEFF/, ''))
+    : { opened: false, error: (run.stderr || run.error?.message || '').trim().slice(0, 500) };
   report.hung = hung;
   report.document = basename(docx);
   for (const form of ['opened', 'accepted', 'rejected']) {

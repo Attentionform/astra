@@ -168,6 +168,7 @@
  * insert text.
  */
 
+import { appendRunText } from '../ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import {
@@ -182,7 +183,6 @@ import type { DocxParser } from '../parser';
 import { createWordElement } from '../ooxml/ns';
 import { latexToOmml } from '../ooxml/omml';
 import { assertSafeLatex, assertValidConvertedParagraph } from '../operations/equation';
-import { createTextElement } from '../operations/base';
 import { insertRunAtOffset } from '../operations/footnote';
 import { HYPERLINK_REL_TYPE } from '../operations/hyperlink';
 import { allocateSafeHyperlinkRId } from '../manipulators/relationships';
@@ -402,7 +402,7 @@ function applyInlineSpans(
         sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
         run.appendChild(rPr);
       }
-      run.appendChild(createTextElement(doc, nlToSpace(seg.text)));
+      appendRunText(run, nlToSpace(seg.text));
       return run;
     };
     const contentEls: Element[] = [];

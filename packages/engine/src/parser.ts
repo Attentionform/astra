@@ -1,3 +1,4 @@
+import { writeParagraphText } from './ooxml/run-model';
 import { headingLevelOfStyle, headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
 import { relationshipElements, createRelationshipElement } from './ooxml/relationships-dom';
 import { firstFreeRevisionId, maxRevisionId, REVISION_TAGS, takeRevisionId } from './ooxml/revision-ids';
@@ -10,9 +11,10 @@ import { DOMParser } from './ooxml/dom-parser';
 import { DocumentAST, Node as AstNode, calculateNodeChecksum, calculateNodeChecksumSync } from './ast';
 import { canonicalizeDocumentDom, canonicalizePartXml, generateValidParaId } from './ooxml/schema-order';
 import { normalizeDocumentDom, normalizePartXml, previewDocumentDom } from './ooxml/normalize';
+import { appendRunText, characterInTree, hasWords, visibleText } from './ooxml/paragraph-text';
 import { collectAuthoredMarkup, declareIgnorableExtensions, withoutSessionIds } from './ooxml/preserve';
 import { crc32 } from 'node:zlib';
-import { createWordElement, stampRevision } from './ooxml/ns';
+import { createWordElement } from './ooxml/ns';
 import { ommlToLatex } from './ooxml/omml';
 import { validateDocxBuffer, ValidationResult, type OfficeVersion } from './ooxml/validator-gate';
 import { NumberingManipulator, NUMBERING_REL_TYPE } from './manipulators/numbering';
@@ -1494,11 +1496,7 @@ export class DocxParser {
       const rawXml = this.serializer.serializeToString(node);
       
       // Extract text
-      const textNodes = node.getElementsByTagName('w:t');
-      let text = '';
-      for (let i = 0; i < textNodes.length; i++) {
-        text += textNodes[i].textContent || '';
-      }
+      const text = visibleText(node);
 
       // Check if heading
       let isHeading = false;
@@ -1529,12 +1527,7 @@ export class DocxParser {
         if (firstTrTcs) {
           for (let c = 0; c < firstTrTcs.length; c++) {
             const tc = firstTrTcs[c];
-            const tcTexts = tc.getElementsByTagName('w:t');
-            let cellText = '';
-            for (let t = 0; t < tcTexts.length; t++) {
-              cellText += tcTexts[t].textContent || '';
-            }
-            headers.push(cellText.trim());
+            headers.push(visibleText(tc).trim());
           }
         }
 
@@ -1556,7 +1549,8 @@ export class DocxParser {
           tableDimensions: { rows, cols },
           caption
         };
-      } else if (node.tagName === 'w:p' && text.length === 0) {
+      // No words: nothing but a picture or a break, with or without tabs around it.
+      } else if (node.tagName === 'w:p' && !hasWords(text)) {
         if (node.getElementsByTagName('w:drawing').length > 0) {
           const isChart = node.getElementsByTagName('c:chart').length > 0 || rawXml.includes('drawingml/2006/chart');
           if (isChart) {
@@ -1868,11 +1862,7 @@ export class DocxParser {
       const checksum = calculateNodeChecksumSync(xmlStr);
       
       // Extract text content cleanly
-      const textNodes = element.getElementsByTagName('w:t');
-      let runText = '';
-      for (let i = 0; i < textNodes.length; i++) {
-        runText += textNodes[i].textContent || '';
-      }
+      const runText = visibleText(element);
       // Inline math (an m:oMath outside an m:oMathPara) reads as \(latex\) in the text of a paragraph that also has
       // run text, in document order with the runs around it. A paragraph that is only math (an equation node) keeps
       // its empty text, like a display equation, because exports read that text as the whole formula.
@@ -1880,12 +1870,13 @@ export class DocxParser {
       const inlineMath = Array.from(element.getElementsByTagName('m:oMath')).filter(
         (m) => !hasAncestorTag(m as Element, 'm:oMathPara')
       ) as Element[];
-      if (inlineMath.length > 0 && runText.length > 0) {
+      if (inlineMath.length > 0 && hasWords(runText)) {
         text = '';
         const all = element.getElementsByTagName('*');
         for (let i = 0; i < all.length; i++) {
           const el = all[i] as Element;
-          if (el.tagName === 'w:t' && !hasAncestorTag(el, 'm:oMath')) text += el.textContent || '';
+          const character = characterInTree(el);
+          if (character && !hasAncestorTag(el, 'm:oMath')) text += character;
           else if (el.tagName === 'm:oMath' && !hasAncestorTag(el, 'm:oMathPara')) {
             const latex = ommlToLatex(el) ?? Array.from(el.getElementsByTagName('m:t')).map((t) => t.textContent || '').join('');
             text += `\\(${latex}\\)`;
@@ -2081,10 +2072,10 @@ export class DocxParser {
         // runText, not text: math text must neither turn a pure equation paragraph into a paragraph nor hide an image.
         const hasDisplayMath = element.getElementsByTagName('m:oMathPara').length > 0;
         const hasInlineMath = element.getElementsByTagName('m:oMath').length > 0;
-        if (hasDisplayMath || (hasInlineMath && runText.length === 0)) {
+        if (hasDisplayMath || (hasInlineMath && !hasWords(runText))) {
           nodeType = 'equation';
         } else if (
-          runText.length === 0 &&
+          !hasWords(runText) &&
           element.getElementsByTagName('w:drawing').length > 0 &&
           element.getElementsByTagName('a:blip').length > 0
         ) {
@@ -2179,12 +2170,7 @@ export class DocxParser {
           assertNoXxe(xmlStr, entry.entryName);
           assertNoXxeAdjacent(xmlStr, entry.entryName);
           const doc = this.parser.parseFromString(xmlStr, 'text/xml');
-          const textNodes = doc.getElementsByTagName('w:t');
-          let text = '';
-          for (let i = 0; i < textNodes.length; i++) {
-            text += textNodes[i].textContent || '';
-          }
-          text = text.trim();
+          const text = visibleText(doc.documentElement).trim();
           const fileName = headerMatch[1];
           const matchedRelId = Object.keys(ast.relationships).find(id => {
             const target = ast.relationships[id].target;
@@ -2207,12 +2193,7 @@ export class DocxParser {
           assertNoXxe(xmlStr, entry.entryName);
           assertNoXxeAdjacent(xmlStr, entry.entryName);
           const doc = this.parser.parseFromString(xmlStr, 'text/xml');
-          const textNodes = doc.getElementsByTagName('w:t');
-          let text = '';
-          for (let i = 0; i < textNodes.length; i++) {
-            text += textNodes[i].textContent || '';
-          }
-          text = text.trim();
+          const text = visibleText(doc.documentElement).trim();
           const fileName = footerMatch[1];
           const matchedRelId = Object.keys(ast.relationships).find(id => {
             const target = ast.relationships[id].target;
@@ -2441,11 +2422,7 @@ export class DocxParser {
 
     if (!node && updatedElement) {
       // If node was inserted into DOM/nodeMap after AST snapshot, register into AST
-      const textNodes = updatedElement.getElementsByTagName('w:t');
-      let text = '';
-      for (let i = 0; i < textNodes.length; i++) {
-        text += textNodes[i].textContent || '';
-      }
+      const text = visibleText(updatedElement);
       node = {
         id: nodeId,
         type: 'paragraph',
@@ -2471,12 +2448,7 @@ export class DocxParser {
       node.checksum = await calculateNodeChecksum(newXml);
       
       // Re-extract text
-      const textNodes = updatedElement.getElementsByTagName('w:t');
-      let text = '';
-      for (let i = 0; i < textNodes.length; i++) {
-        text += textNodes[i].textContent || '';
-      }
-      node.metadata.text = text;
+      node.metadata.text = visibleText(updatedElement);
     }
   }
 
@@ -4005,10 +3977,7 @@ export class DocxParser {
     insEl.setAttributeNS(ns, 'w:date', stamp);
 
     const rEl = createWordElement(this.documentDom, 'w:r');
-    const tEl = createWordElement(this.documentDom, 'w:t');
-    tEl.setAttribute('xml:space', 'preserve');
-    tEl.appendChild(this.documentDom.createTextNode(text));
-    rEl.appendChild(tEl);
+    appendRunText(rEl, text);
     insEl.appendChild(rEl);
 
     if (target.tagName === 'w:p') {
@@ -4026,49 +3995,17 @@ export class DocxParser {
     if (!target) {
       throw new Error(`Node with ID "${targetNodeId}" not found in document.`);
     }
-
-    const stamp = date ?? deterministicRevisionIso(reproducible);
-    const changeId = this.nextTrackedChangeId(idFactory);
-    const delEl = createWordElement(this.documentDom, 'w:del');
-    stampRevision(delEl, changeId, author, stamp);
-
-    if (target.tagName === 'w:p') {
-      const runs = Array.from(target.getElementsByTagName('w:r'));
-      if (runs.length > 0) {
-        for (const run of runs) {
-          const tNodes = Array.from(run.getElementsByTagName('w:t'));
-          for (const t of tNodes) {
-            const delRun = createWordElement(this.documentDom, 'w:r');
-            const delText = createWordElement(this.documentDom, 'w:delText');
-            delText.setAttribute('xml:space', 'preserve');
-            delText.appendChild(this.documentDom.createTextNode(t.textContent || ''));
-            delRun.appendChild(delText);
-            delEl.appendChild(delRun);
-          }
-          if (run.parentNode === target) {
-            target.removeChild(run);
-          }
-        }
-        target.appendChild(delEl);
-      } else {
-        const delRun = createWordElement(this.documentDom, 'w:r');
-        const delText = createWordElement(this.documentDom, 'w:delText');
-        delText.setAttribute('xml:space', 'preserve');
-        delText.appendChild(this.documentDom.createTextNode(target.textContent || ''));
-        delRun.appendChild(delText);
-        delEl.appendChild(delRun);
-        target.appendChild(delEl);
-      }
-    } else if (target.parentNode) {
-      const delRun = createWordElement(this.documentDom, 'w:r');
-      const delText = createWordElement(this.documentDom, 'w:delText');
-      delText.setAttribute('xml:space', 'preserve');
-      delText.appendChild(this.documentDom.createTextNode(target.textContent || ''));
-      delRun.appendChild(delText);
-      delEl.appendChild(delRun);
-      target.parentNode.insertBefore(delEl, target);
-      target.parentNode.removeChild(target);
+    if (target.tagName !== 'w:p') {
+      throw toError('E_VALIDATION', `Node "${targetNodeId}" is not a paragraph.`, 'delete it with the delete action and trackChanges');
     }
+
+    // The runs are marked where they are, so rejecting the change brings back their formatting, tabs and breaks.
+    writeParagraphText(target, '', {
+      tracked: true,
+      author,
+      date: date ?? deterministicRevisionIso(reproducible),
+      nextId: () => Number(this.nextTrackedChangeId(idFactory)),
+    });
     this._bumpNodePagesRevision();
   }
 

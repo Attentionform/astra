@@ -1,3 +1,4 @@
+import { appendRunText, runText } from '../ooxml/paragraph-text';
 import { z } from 'zod';
 import * as crypto from 'crypto';
 import { createWordElement } from '../ooxml/ns';
@@ -159,8 +160,7 @@ export function extractHeadingTextExcludingFootnoteRefs(
       ) {
         continue;
       }
-      const ts = run.getElementsByTagName('w:t');
-      for (let j = 0; j < ts.length; j++) text += ts[j].textContent || '';
+      text += runText(run as Element);
     }
     const trimmed = text.trim();
     return trimmed || fallback;
@@ -336,9 +336,7 @@ export class TOCManipulator {
     titleRPr.appendChild(szEl);
     titleR.appendChild(titleRPr);
 
-    const titleT = createWordElement(doc, 'w:t');
-    titleT.textContent = title;
-    titleR.appendChild(titleT);
+    appendRunText(titleR, title);
     tocContainer.appendChild(titleR);
 
     // The TOC field is not written here. A field that ends in another paragraph cannot be a w:fldSimple, so
@@ -462,9 +460,8 @@ export class TOCManipulator {
         textRPr.appendChild(createWordElement(doc, 'w:b'));
         textR.appendChild(textRPr);
       }
-      const textT = createWordElement(doc, 'w:t');
-      textT.textContent = entry.headingText;
-      textR.appendChild(textT);
+      // An entry is one line with one tab before the page number, so a tab or a break in the heading reads as a space.
+      appendRunText(textR, entry.headingText.replace(/[\t\n\f\v]+/g, ' '));
       hyperlink.appendChild(textR);
 
       // Dot Leader Tab Run

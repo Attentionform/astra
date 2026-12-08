@@ -1,3 +1,4 @@
+import { appendRunText, blockText } from './paragraph-text';
 import type { DocxZipAdapter } from '../parser';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from './dom-parser';
@@ -165,7 +166,7 @@ export function listComments(zip: DocxZipAdapter): CommentRecord[] {
       ...(parent ? {paraIdParent:parent} : {}),
       author:el.getAttributeNS(W, 'author') ?? '', date:el.getAttributeNS(W, 'date') ?? '',
       resolved:['1','true','on'].includes(ex?.getAttributeNS(W15, 'done') ?? ''),
-      text:Array.from(el.getElementsByTagNameNS(W, 't')).map(t => t.textContent ?? '').join(''),
+      text:blockText(el, '\n'),
     };
   });
 }
@@ -591,9 +592,7 @@ function addCommentElement(
   p.appendChild(refRun);
 
   const textRun = commentsDoc.createElementNS(wNs, 'w:r');
-  const t = commentsDoc.createElementNS(wNs, 'w:t');
-  t.appendChild(commentsDoc.createTextNode(params.text));
-  textRun.appendChild(t);
+  appendRunText(textRun, params.text);
   p.appendChild(textRun);
 
   commentEl.appendChild(p);

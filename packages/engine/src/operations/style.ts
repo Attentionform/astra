@@ -1,4 +1,5 @@
 import { createWordElement } from '../ooxml/ns';
+import { characterOf, isRemoved, runText } from '../ooxml/paragraph-text';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, createTextElement, validateVersion, findNode } from './base';
 import { RPR_CHILD_ORDER, PPR_CHILD_ORDER, appendInSchemaOrder, sortChildrenBySchema } from '../ooxml/schema-order';
@@ -321,29 +322,13 @@ interface MatchSpan {
   end: number;
 }
 
-/**
- * Visible text of one run: w:t concatenation with tabs/breaks counted as one
- * character each so match offsets stay aligned with the run-boundary map.
- */
-function runVisibleText(run: Element): string {
-  let out = '';
-  const kids = run.childNodes;
-  for (let i = 0; i < kids.length; i++) {
-    const c = kids[i] as unknown as Element;
-    if (!c || c.nodeType !== 1) continue;
-    if (c.tagName === 'w:t') out += c.textContent || '';
-    else if (c.tagName === 'w:tab') out += '\t';
-    else if (c.tagName === 'w:br') out += '\n';
-  }
-  return out;
-}
-
 function buildRunMap(pEl: Element): { runs: MappedRun[]; text: string } {
   const els = Array.from(pEl.getElementsByTagName('w:r')) as unknown as Element[];
   const runs: MappedRun[] = [];
   let text = '';
   for (const run of els) {
-    const t = runVisibleText(run);
+    // A match is looked for in the text as it reads, without what a tracked change took out.
+    const t = isRemoved(run) ? '' : runText(run);
     runs.push({ run, text: t, start: text.length, end: text.length + t.length });
     text += t;
   }
@@ -436,7 +421,8 @@ function assertSurrogateSafe(text: string, match: string, spans: MatchSpan[], no
  * runs under different containers (hyperlink/field boundary cross).
  */
 function spanRuns(runs: MappedRun[], span: MatchSpan, nodeId: string, match: string): MappedRun[] {
-  const touched = runs.filter((r) => r.start < span.end && r.end > span.start);
+  // Removed runs have no text; one that lies inside the span must not count as a boundary.
+  const touched = runs.filter((r) => r.start < span.end && r.end > span.start && !isRemoved(r.run));
   if (touched.length === 0) throw notFoundError(match, nodeId);
   const anchor: unknown = touched[0].run.parentNode;
   if (touched.some((t) => (t.run.parentNode as unknown) !== anchor)) throw boundaryError(match, nodeId);
@@ -477,13 +463,7 @@ function cloneRunShell(doc: Document, src: Element): Element {
  */
 function partitionRun(doc: Document, runEl: Element, cuts: number[], matchedSeg: number): { segments: Element[]; matched: Element } {
   const kids = Array.from(runEl.childNodes);
-  const lens = kids.map((k) => {
-    const el = k as unknown as Element;
-    if (k.nodeType !== 1) return 0;
-    if (el.tagName === 'w:t') return (el.textContent || '').length;
-    if (el.tagName === 'w:tab' || el.tagName === 'w:br') return 1;
-    return 0;
-  });
+  const lens = kids.map((k) => (k.nodeType === 1 ? characterOf(k as unknown as Element)?.length ?? 0 : 0));
   const total = lens.reduce((a, b) => a + b, 0);
   const edges = [0, ...cuts.filter((c) => c > 0 && c < total).sort((a, b) => a - b), total]
     .filter((b, i, arr) => i === 0 || b !== arr[i - 1]);

@@ -1,12 +1,14 @@
+import { appendRunText, characterInTree, visibleText } from '../ooxml/paragraph-text';
+import { markProperties, writeCellText } from '../ooxml/run-model';
 import { DocumentAST, Node, calculateNodeChecksum } from '../ast';
-import { BaseOperation, createTextElement, validateVersion } from './base';
+import { BaseOperation, validateVersion } from './base';
 import type { StyleGuideConfig } from '../style-guide/types';
 import { XMLSerializer } from '@xmldom/xmldom';
 import * as crypto from 'crypto';
 import { resolveReproducibleMode } from '../zip-hardening';
 import { ensureTableGrid, sortChildrenBySchema, RPR_CHILD_ORDER, TCPR_CHILD_ORDER, TRPR_CHILD_ORDER, TBLPR_CHILD_ORDER, PPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { createWordElement } from '../ooxml/ns';
-import { emitTrackedCellReplace, resolveRevisionStamp } from '../ooxml/track-changes-emitter';
+import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { applyRowHeights, applyTableWidth, parseRowHeights, parseTableWidth } from './table-layout';
@@ -256,12 +258,7 @@ async function refreshTableNode(node: Node, tblEl: Element): Promise<void> {
   if (tblEl.ownerDocument) {
     ensureTableGrid(tblEl);
   }
-  const textNodes = tblEl.getElementsByTagName('w:t');
-  let text = '';
-  for (let i = 0; i < textNodes.length; i++) {
-    text += textNodes[i].textContent || '';
-  }
-  node.metadata.text = text;
+  node.metadata.text = visibleText(tblEl);
   const rows = directChildren(tblEl, 'w:tr');
   node.metadata.tableDimensions = { rows: rows.length, cols: rows.length > 0 ? directChildren(rows[0], 'w:tc').length : 0 };
   node.version += 1;
@@ -554,6 +551,31 @@ function assertColumnInRange(opName: string, param: string, zeroBased: number, c
   }
 }
 
+/** Empties a cell copied from another row and writes `text` into it, with the formatting the cell already had. */
+function fillCopiedCell(tc: Element, text: string): void {
+  for (const el of Array.from(tc.getElementsByTagName('*')) as Element[]) {
+    if (el.tagName === 'w:t') el.textContent = '';
+    else if (characterInTree(el)) el.parentNode?.removeChild(el);
+  }
+  if (!text) return;
+  const doc = tc.ownerDocument!;
+  let paragraph = directChildren(tc, 'w:p')[0];
+  if (!paragraph) {
+    paragraph = createWordElement(doc, 'w:p');
+    tc.appendChild(paragraph);
+  }
+  const written = (Array.from(paragraph.getElementsByTagName('w:r')) as Element[]).find((run) => directChildren(run, 'w:t').length > 0);
+  const run = written ?? createWordElement(doc, 'w:r');
+  if (written) {
+    for (const t of directChildren(written, 'w:t')) written.removeChild(t);
+  } else {
+    const mark = markProperties(paragraph);
+    if (mark) run.appendChild(mark);
+    paragraph.appendChild(run);
+  }
+  appendRunText(run, text);
+}
+
 /** The widest row, counting the columns a merge covers. */
 function widestRow(rows: Element[]): number {
   let widest = 0;
@@ -733,84 +755,10 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         );
       }
       const tc = resolveTableCell(tr, colIndex, 'updateCell');
-      // Only this cell's own paragraphs count — never descend into a nested table.
-      const cellPs = directChildren(tc, 'w:p');
-      // Collect ALL w:t in this cell's own paragraphs (multi-w:t cells have
-      // one w:t per run; writing only the first leaves stale tail text).
-      const allT: Element[] = [];
-      for (const p of cellPs) {
-        const runs = directChildren(p, 'w:r');
-        for (const r of runs) {
-          const ts = directChildren(r, 'w:t');
-          for (const t of ts) allT.push(t);
-        }
-        // Runs nested in hyperlink/ins/del wrappers inside this paragraph.
-        for (const tag of ['w:hyperlink', 'w:ins', 'w:del']) {
-          const wraps = directChildren(p, tag);
-          for (const wEl of wraps) {
-            const wRuns = wEl.getElementsByTagName('w:r');
-            for (let i = 0; i < wRuns.length; i++) {
-              const wts = directChildren(wRuns[i] as Element, 'w:t');
-              for (const t of wts) allT.push(t);
-            }
-          }
-        }
-      }
-      if (allT.length === 0) {
-        let pNode = cellPs[0];
-        if (!pNode) {
-          pNode = createWordElement(tblEl.ownerDocument, 'w:p');
-          tc.appendChild(pNode);
-        }
-        // Tracking on an empty cell: the inserted text is still a revision
-        // (w:ins), mirroring Word. See emitTrackedCellReplace docs for why
-        // whole-cell w:cellIns/w:cellDel markers do not apply to text edits.
-        const trackEmpty = trackOn;
-        if (trackEmpty && text.length > 0) {
-          const hasRevs = emitTrackedCellReplace(
-            tc,
-            '',
-            text,
-            stamp.author,
-            stamp.date,
-            { getNextId: takeId }
-          );
-          if (hasRevs) {
-            tableNode.metadata.hasTrackedChanges = true;
-          }
-        } else {
-          const rNode = createWordElement(tblEl.ownerDocument, 'w:r');
-          const tNode = createWordElement(tblEl.ownerDocument, 'w:t');
-          tNode.setAttribute('xml:space', 'preserve');
-          tNode.textContent = text;
-          rNode.appendChild(tNode);
-          pNode.appendChild(rNode);
-        }
-      } else if (
-        trackOn &&
-        allT.map(t => t.textContent || '').join('') !== text
-      ) {
-        // Tracked cell edit: paragraph-level w:ins/w:del revisions scoped to
-        // this cell's own paragraphs (documented equivalent of cellIns/
-        // cellDel, which Word reserves for structural cell insert/delete).
-        const oldCellText = allT.map(t => t.textContent || '').join('');
-        const hasRevs = emitTrackedCellReplace(
-          tc,
-          oldCellText,
-          text,
-          stamp.author,
-          stamp.date,
-          { getNextId: takeId }
-        );
-        if (hasRevs) {
-          tableNode.metadata.hasTrackedChanges = true;
-        }
-      } else {
-        // Replace first w:t + clear extras (never concat-loss/duplication).
-        allT[0].textContent = text;
-        try { allT[0].setAttribute('xml:space', 'preserve'); } catch { /* ignore */ }
-        for (let i = 1; i < allT.length; i++) allT[i].textContent = '';
-      }
+      // Only this cell's own paragraphs count — never a nested table's. A tracked edit is recorded on the text;
+      // w:cellIns and w:cellDel are for cells that are added or removed.
+      const revisionIdsOfCell = writeCellText(tc, text, { tracked: trackOn, ...stamp, nextId: takeId });
+      if (trackOn && revisionIdsOfCell.length) tableNode.metadata.hasTrackedChanges = true;
       await refreshTableNode(tableNode, tblEl);
       break;
     }
@@ -923,7 +871,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         if (k.nodeType === 1 && (k as Element).tagName === 'w:r') capEl.removeChild(k);
       }
       const rNode = createWordElement(doc, 'w:r');
-      rNode.appendChild(createTextElement(doc, captionText));
+      appendRunText(rNode, captionText);
       capEl.appendChild(rNode);
       // Reposition in DOM + AST (remove-then-insert converges moves and
       // fresh nodes through one path).
@@ -959,54 +907,9 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       for (let pIdx = 0; pIdx < clonedParas.length; pIdx++) {
         (clonedParas[pIdx] as unknown as Element).removeAttribute('w14:paraId');
       }
-      // Clear cell texts in new row
-      const tNodes = Array.from(newRow.getElementsByTagName('w:t'));
-      tNodes.forEach(t => { t.textContent = ''; });
-      if (Array.isArray(P.cells)) {
-        const rowCells = directChildren(newRow, 'w:tc');
-        for (let cIdx = 0; cIdx < rowCells.length && cIdx < P.cells.length; cIdx++) {
-          const tc = rowCells[cIdx];
-          const textVal = String(P.cells[cIdx] ?? '');
-          const cellPs = directChildren(tc, 'w:p');
-          const allT: Element[] = [];
-          for (const p of cellPs) {
-            const runs = directChildren(p, 'w:r');
-            for (const r of runs) {
-              const ts = directChildren(r, 'w:t');
-              for (const t of ts) allT.push(t);
-            }
-            for (const tag of ['w:hyperlink', 'w:ins', 'w:del']) {
-              const wraps = directChildren(p, tag);
-              for (const wEl of wraps) {
-                const wRuns = wEl.getElementsByTagName('w:r');
-                for (let i = 0; i < wRuns.length; i++) {
-                  const wts = directChildren(wRuns[i] as Element, 'w:t');
-                  for (const t of wts) allT.push(t);
-                }
-              }
-            }
-          }
-          if (allT.length === 0) {
-            let pNode = cellPs[0];
-            if (!pNode) {
-              pNode = createWordElement(tblEl.ownerDocument, 'w:p');
-              tc.appendChild(pNode);
-            }
-            const rNode = createWordElement(tblEl.ownerDocument, 'w:r');
-            const tNode = createWordElement(tblEl.ownerDocument, 'w:t');
-            tNode.setAttribute('xml:space', 'preserve');
-            tNode.textContent = textVal;
-            rNode.appendChild(tNode);
-            pNode.appendChild(rNode);
-          } else {
-            allT[0].setAttribute('xml:space', 'preserve');
-            allT[0].textContent = textVal;
-            for (let i = 1; i < allT.length; i++) {
-              allT[i].textContent = '';
-            }
-          }
-        }
-      }
+      // The copied row gives the formatting; its text goes.
+      const given = Array.isArray(P.cells) ? P.cells : [];
+      directChildren(newRow, 'w:tc').forEach((tc, cIdx) => fillCopiedCell(tc, String(given[cIdx] ?? '')));
       // B-6 pagination hygiene: a cloned data row keeps cantSplit but must
       // never inherit tblHeader (only the true header row repeats).
       let newTrPr = directChildren(newRow, 'w:trPr')[0];

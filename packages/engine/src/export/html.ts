@@ -1,3 +1,4 @@
+import { blockText, exportBlockText, exportCharacter, visibleText } from '../ooxml/paragraph-text';
 import { DocumentAST } from '../ast';
 import type { DocxParser } from '../parser';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -216,23 +217,16 @@ function renderRun(r: Element, ast?: DocumentAST): string {
     }
   }
 
-  const tEls = Array.from(r.getElementsByTagName('w:t')).concat(
-    Array.from(r.getElementsByTagName('w:delText'))
-  );
   let text = '';
-  for (const t of tEls) {
-    text += t.textContent || '';
+  for (let child = r.firstChild; child; child = child.nextSibling) {
+    if (child.nodeType !== 1) continue;
+    const el = child as Element;
+    text += el.tagName === 'w:delText' ? el.textContent || '' : exportCharacter(el) ?? '';
   }
+  if (!text) return '';
 
-  if (!text) {
-    if (r.getElementsByTagName('w:br').length > 0) return '<br/>';
-    return '';
-  }
-
-  if (styles.length > 0) {
-    return `<span style="${styles.join(' ')}">${escapeHtml(text)}</span>`;
-  }
-  return escapeHtml(text);
+  const html = escapeHtml(text).replace(/\n/g, '<br/>');
+  return styles.length > 0 && text !== '\n' ? `<span style="${styles.join(' ')}">${html}</span>` : html;
 }
 
 function escapeAttr(str: string): string {
@@ -320,12 +314,12 @@ function renderParagraphChild(
   if (tag === 'w:delText') {
     return escapeHtml(el.textContent || '');
   }
-  if (tag === 'w:del') {
+  if (tag === 'w:del' || tag === 'w:moveFrom') {
     const inner = renderXmlChildren(el, ctx, ast);
     if (!inner) return '';
     return `<del class="tracked-del">${wrapTrackedMeta(el, inner, 'Deleted')}</del>`;
   }
-  if (tag === 'w:ins') {
+  if (tag === 'w:ins' || tag === 'w:moveTo') {
     const inner = renderXmlChildren(el, ctx, ast);
     if (!inner) return '';
     return `<ins class="tracked-ins">${wrapTrackedMeta(el, inner, 'Inserted')}</ins>`;
@@ -504,9 +498,9 @@ function codeBlockText(xml: Element | null | undefined): string {
       if (!ch || (ch as unknown as Element).nodeType !== 1) continue;
       const tag = (ch as Element).tagName || '';
       if (tag === 'w:del' || tag === 'w:delText' || tag === 'w:fldChar' || tag === 'w:instrText') continue;
-      if (tag === 'w:t') out += (ch as Element).textContent || '';
-      else if (tag === 'w:br') out += '\n';
-      else if (tag === 'w:tab') out += ' ';
+      // Code keeps its tabs: they are its indentation.
+      const character = tag === 'w:tab' ? '\t' : exportCharacter(ch as Element);
+      if (character !== null) out += character;
       else if (tag === 'w:drawing' || tag === 'wp:inline' || tag === 'wp:anchor') continue;
       else walk(ch as Element);
     }
@@ -554,8 +548,7 @@ export function renderCallout(node: ExportNodeLike): string {
       const paras = Array.from((xml as Element).getElementsByTagName('w:p'));
       const parts: string[] = [];
       for (const p of paras) {
-        const runs = Array.from((p as Element).getElementsByTagName('w:t'));
-        const joined = runs.map((t: Element) => t.textContent || '').join('').trim();
+        const joined = visibleText(p as Element).trim();
         if (joined) parts.push(joined);
       }
       text = parts.join(' ').trim();
@@ -571,8 +564,7 @@ export function renderCallout(node: ExportNodeLike): string {
 
 /** Text, background and text colour of one table cell, as the table export shows them. */
 function tableCellFacts(tc: Element): { text: string; bg?: string; color?: string } {
-  const textEls = Array.from(tc.getElementsByTagName('w:t'));
-  const text = textEls.map((t: Element) => t.textContent || '').join(' ').trim();
+  const text = blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim();
 
   // Shading (<w:shd>)
   let bg: string | undefined = undefined;
@@ -914,43 +906,7 @@ function extractHtmlNoteBodies(parser?: DocxParser, ast?: DocumentAST): Map<stri
           const type = el.getAttribute('w:type');
           if (type === 'separator' || type === 'continuationSeparator') continue;
 
-          const paras = Array.from(el.getElementsByTagName('w:p'));
-          const pTexts: string[] = [];
-          if (paras.length > 0) {
-            for (const p of paras) {
-              const runs = Array.from(p.getElementsByTagName('w:r'));
-              const runParts: string[] = [];
-              for (const r of runs) {
-                if (r.getElementsByTagName('w:footnoteRef').length > 0 || r.getElementsByTagName('w:endnoteRef').length > 0) {
-                  continue;
-                }
-                const ts = Array.from(r.getElementsByTagName('w:t'));
-                for (const t of ts) {
-                  runParts.push(t.textContent || '');
-                }
-                if (r.getElementsByTagName('w:br').length > 0) runParts.push('\n');
-                if (r.getElementsByTagName('w:tab').length > 0) runParts.push(' ');
-              }
-              const pText = runParts.join('').trim();
-              if (pText) pTexts.push(pText);
-            }
-          }
-          let noteText = pTexts.join(' ').trim();
-          if (!noteText) {
-            const runs = Array.from(el.getElementsByTagName('w:r')).filter(
-              r => r.getElementsByTagName('w:footnoteRef').length === 0 && r.getElementsByTagName('w:endnoteRef').length === 0
-            );
-            const ts: string[] = [];
-            for (const r of runs) {
-              for (const t of Array.from(r.getElementsByTagName('w:t'))) {
-                ts.push(t.textContent || '');
-              }
-            }
-            noteText = ts.join('').trim();
-            if (!noteText) {
-              noteText = Array.from(el.getElementsByTagName('w:t')).map(t => t.textContent || '').join('').trim();
-            }
-          }
+          const noteText = exportBlockText(el);
           if (noteText) {
             bodies.set(`${prefix}:${id}`, noteText);
           }

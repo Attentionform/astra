@@ -361,7 +361,12 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
           expect(parser.validateZipIntegrity().isValid).toBe(true);
           validatorOk += 1;
           const exported = parser.rezip();
-          expect(exported.length).toBeGreaterThan(1000);
+          const written = new AdmZip(exported).readAsText('word/document.xml');
+          expect(written).toContain('<w:sectPr');
+          // A sequential batch that failed was rolled back: the document is written as it was loaded.
+          if (!iterSucceeded && sequential) {
+            expect(written).toBe(new AdmZip(createSoakDocBuffer(6 + (iter % 4))).readAsText('word/document.xml'));
+          }
           if (iterSucceeded) successBatches++;
         }
 

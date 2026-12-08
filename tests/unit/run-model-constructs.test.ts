@@ -84,7 +84,9 @@ describe('a deletion that contains an insertion', () => {
     const result = await doc.engine.executeBatch({ operations: [{ action: 'replace', target: doc.id, text: doc.text.replace('keep this', 'keep that') }] } as never);
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
     const xml = bodyXml(doc.parser);
-    expect(xml).toMatch(/<w:t[^>]*>that<\/w:t>/);
+    // The deleted text, including the insertion inside it, is not part of what the caller reads or sends.
+    expect(doc.text).toBe('keep this ');
+    expect(xml).toMatch(/<w:t[^>]*>keep that <\/w:t>/);
     expect(xml).toContain('inner');
     expect((await validateDocxBuffer(doc.parser.rezip(doc.ast))).ok).toBe(true);
   });

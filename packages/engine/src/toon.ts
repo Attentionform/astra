@@ -1,3 +1,4 @@
+import { visibleText } from './ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { toError } from './errors';
 import { DocumentAST, Section, Node, HeadingNode } from './ast';
@@ -148,6 +149,7 @@ export const TOON_FLAG_LEGEND: Readonly<Record<string, string>> = {
   'Page Break': 'page-break placeholder',
   Table: 'empty-table placeholder [Table RxC] (populated tables render grid cells instead)',
   Chart: '2D chart head [Chart type] title | cats | series (read from the chart part)',
+  '\\': 'in Text and Header: JSON string escapes, \\t tab, \\n line break, \\f page break, \\u000b column break, \\\\ backslash',
   '3D Chart': '3D chart head [3D Chart type] title | cats | series (read from the chart part)',
 };
 
@@ -415,9 +417,7 @@ function cellTextOf(tc: Element): string {
   try {
     const paras = directKids(tc, 'w:p');
     for (const p of paras) {
-      let text = '';
-      const ts = p.getElementsByTagName('w:t');
-      for (let i = 0; i < ts.length; i++) text += (ts[i] as Element).textContent || '';
+      const text = visibleText(p);
       if (text.trim().length > 0) parts.push(text);
     }
   } catch {
@@ -867,17 +867,26 @@ const OUTLINE_HEADERS = ['ID', 'L', 'Style', 'Text', 'Section'] as const;
 /** The `outline` tier cuts a heading's text here unless the caller sets `maxTextLength`. */
 export const OUTLINE_DEFAULT_TEXT_LENGTH = 80;
 /**
- * A heading's text can hold the column separator, a backslash or a line break. In the outline's cells (`Text`,
- * `Style`, `Section`) a backslash is written `\\`, a pipe `\|`, a line break `\n` (and a return `\r`, a tab `\t`), so a
- * reader can split a row on ` | ` and decode each cell.
+ * One row is one line, so the characters of a paragraph that would break the line or look like a space are written
+ * as JSON string escapes: a backslash `\\`, a tab `\t`, a line break `\n`, a page break `\f`, a column break
+ * `\u000b` (and a return `\r`). Copied into the JSON of an operation, they mean the same characters again.
  */
-export function escapeOutlineCell(value: string): string {
+function escapeLineText(value: string): string {
   return value
     .replace(/\\/g, '\\\\')
-    .replace(/\|/g, '\\|')
     .replace(/\n/g, '\\n')
     .replace(/\r/g, '\\r')
-    .replace(/\t/g, '\\t');
+    .replace(/\t/g, '\\t')
+    .replace(/\f/g, '\\f')
+    .replace(/\v/g, '\\u000b');
+}
+
+/**
+ * A heading's text can also hold the column separator. In the outline's cells (`Text`, `Style`, `Section`) a pipe is
+ * written `\|`, and the rest as in every row (see above), so a reader can split a row on ` | ` and decode each cell.
+ */
+export function escapeOutlineCell(value: string): string {
+  return escapeLineText(value).replace(/\|/g, '\\|');
 }
 
 /** One ancestor heading in a `Section` cell: escaped like a cell, and a `>` is written `\>` because ` > ` joins the parts. */
@@ -1057,7 +1066,8 @@ export class ToonGenerator {
       const sectionHeader = section.heading?.text || '';
 
       for (const node of section.nodes) {
-        let rawText = node.metadata.text.trim() || this.generatePlaceholderText(node);
+        // Only spaces are trimmed: a tab or a break at either end is part of the text an edit has to keep.
+        let rawText = node.metadata.text.trim() ? node.metadata.text.replace(/^ +| +$/g, '') : this.generatePlaceholderText(node);
         // Grid readability: table rows render delimited cells with coordinates
         // (r1c1 value | r1c2 value), spans marked (span2), merge covers tagged
         // hidden-cover — every tier, compact included, stays terse by design.
@@ -1576,8 +1586,9 @@ export class ToonGenerator {
       rowParts.push(row.id);
       rowParts.push(row.version.toString());
       if (!omits.has('path')) rowParts.push(row.path);
-      if (!omits.has('header')) rowParts.push(row.header);
+      if (!omits.has('header')) rowParts.push(escapeLineText(row.header));
       if (!omits.has('style')) rowParts.push(row.style);
+      textVal = escapeLineText(textVal);
       rowParts.push(textVal);
       if (!omits.has('flags')) rowParts.push(row.flags);
       if (wantsDetail) {

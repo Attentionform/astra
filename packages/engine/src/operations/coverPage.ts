@@ -1,6 +1,7 @@
+import { appendRunText } from '../ooxml/paragraph-text';
 import { createWordElement } from '../ooxml/ns';
 import { DocumentAST, Node } from '../ast';
-import { BaseOperation, createTextElement } from './base';
+import { BaseOperation } from './base';
 import { DocxParser, upsertSectPrChild } from '../parser';
 import { resolveDeterministicZipDate, resolveReproducibleMode } from '../zip-hardening';
 import { generateValidParaId } from '../ooxml/schema-order';
@@ -209,7 +210,7 @@ export function executeCoverPage(op: CoverPageOperation, ast: DocumentAST, parse
   titleRPr.appendChild(titleColor);
   titleRPr.appendChild(titleSz);
   titleRun.appendChild(titleRPr);
-  titleRun.appendChild(createTextElement(doc, titleText));
+  appendRunText(titleRun, titleText);
   titleP.appendChild(titleRun);
   coverNodes.push({
     id: titleP.getAttribute('data-astra-id')!,
@@ -239,7 +240,7 @@ export function executeCoverPage(op: CoverPageOperation, ast: DocumentAST, parse
     subRPr.appendChild(subColor);
     subRPr.appendChild(subSz);
     subRun.appendChild(subRPr);
-    subRun.appendChild(createTextElement(doc, subtitleText));
+    appendRunText(subRun, subtitleText);
     subP.appendChild(subRun);
     coverNodes.push({
       id: subP.getAttribute('data-astra-id')!,
@@ -297,7 +298,7 @@ export function executeCoverPage(op: CoverPageOperation, ast: DocumentAST, parse
   metaRun.appendChild(metaRPr);
 
   const metaLines = [authorText, orgText, dateText].filter(Boolean).join(' • ');
-  metaRun.appendChild(createTextElement(doc, metaLines || dateText));
+  appendRunText(metaRun, metaLines || dateText);
   metaP.appendChild(metaRun);
   coverNodes.push({
     id: metaP.getAttribute('data-astra-id')!,

@@ -19,7 +19,7 @@ import { useReproducibleOutput } from '../helpers/reproducible';
 
 const GOLDEN: Record<string, { summary: string; rezip: string }> = {
     "test-gallery/T1_coffee_onepager.docx": { summary: "9cb989099abd7e6b086e1e87be1579ab064dbaa7488cd5320ce90c9808c414e3", rezip: "bd0b62ac859b4592a354ad08560ad28b84a9fe8ebc986c290216c34d086cf1fb" },
-    "test-gallery/T2_edit_target.docx": { summary: "401ffe27e3958ec89458c115acc33ff8ae00dc499c14bf06d96de03482a14763", rezip: "6fbf34a25e41f040d97ea00a494a94775af80ab11baca64bd22d87a06377c7b7" },
+    "test-gallery/T2_edit_target.docx": { summary: "a628560ffc352556dedde63f6b7bf5af8100df351fc2166f464dbb858afc50e3", rezip: "6fbf34a25e41f040d97ea00a494a94775af80ab11baca64bd22d87a06377c7b7" },
     "test-gallery/T3_proposal.docx": { summary: "28ac8edcca529108bf61e4206153fe895c9856adba9a634b60597356032a29be", rezip: "44d3a116f7aca06cf7891553d50dd2638233f1ea72ed988e81bc47c4911f9430" },
     "test-gallery/T4_budget.docx": { summary: "df13adbb1ccd5290708f00a4731256c4f5b0e6017f960c26d355a72931fd738e", rezip: "cdb2f787ae165a5c639d2ee7c99ab2e7847654d8047856c1c806e39cdc943757" },
     "test-gallery/T5_image_doc.docx": { summary: "6082e96492425947ef11f8eba807e3ba2cfcad6e7bf1c0ab290fb41dc42a7a9e", rezip: "34d996eb387c4ea977197923fbddca900f7353fbbaaf05c86720cab9471ce9bf" },
@@ -36,6 +36,7 @@ const OPT_OUT =
 
 // T1 and T2: the summary hashes changed once, when the page total stopped counting a page after the last node
 // (T1 reported 2 pages and T2 reported 6; they are 1 and 5). The rezip hashes did not change.
+// T2: and once more, when a page break became a character of the text (its paragraph reads "\f").
 // T8: the summary hash changed once more, when a Subtitle paragraph went from heading level 1 to 2.
 // T1 to T7 and T9: the rezip hashes changed once, when saving stopped rewriting parts no edit had changed.
 useReproducibleOutput();

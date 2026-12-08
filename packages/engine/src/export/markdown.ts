@@ -1,3 +1,4 @@
+import { blockText, exportBlockText, exportCharacter } from '../ooxml/paragraph-text';
 import { DocumentAST, Node, NodeMetadata } from '../ast';
 import { DocxParser } from '../parser';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -122,16 +123,17 @@ interface RunFlags {
   italic: boolean;
 }
 
-/** Text of a run that holds nothing but text and tabs; null when it holds anything else (a break, a note reference, math). */
+/** Text of a run that holds nothing but text, tabs and hyphens; null when it holds anything else (a break, a note reference, math). */
 function simpleRunText(run: Element): string | null {
   let text = '';
   for (let i = 0; i < run.childNodes.length; i++) {
     const c = run.childNodes[i] as Element;
     if (!c || c.nodeType !== 1) continue;
-    if (c.tagName === 'w:rPr') continue;
-    if (c.tagName === 'w:t') text += c.textContent || '';
-    else if (c.tagName === 'w:tab') text += ' ';
-    else return null;
+    // Where Word last broke the page is not content, and must not split a word's emphasis.
+    if (c.tagName === 'w:rPr' || c.tagName === 'w:lastRenderedPageBreak') continue;
+    const character = c.tagName === 'w:br' || c.tagName === 'w:cr' ? null : exportCharacter(c);
+    if (character === null) return null;
+    text += character;
   }
   return text;
 }
@@ -143,6 +145,19 @@ function styledRunText(runText: string, flags: RunFlags): string {
     return runText.replace(/\r\n|\r|\n/g, ' ');
   }
   return mdEscapeRunText(runText.replace(/\r\n|\r|\n/g, ' '));
+}
+
+/** Elements whose runs belong to the text around them. */
+const INLINE_WRAPPERS = new Set(['w:ins', 'w:moveTo', 'w:smartTag', 'w:customXml', 'w:sdt', 'w:sdtContent']);
+
+/** The children of `parent`, with the contents of inline wrappers in their place. */
+function inlineChildren(parent: Element, into: Element[] = []): Element[] {
+  for (let child = parent.firstChild; child; child = child.nextSibling) {
+    if (child.nodeType !== 1) continue;
+    if (INLINE_WRAPPERS.has((child as Element).tagName)) inlineChildren(child as Element, into);
+    else into.push(child as Element);
+  }
+  return into;
 }
 
 function mdChildrenText(
@@ -160,9 +175,7 @@ function mdChildrenText(
     out += styledRunText(pending.text, pending.flags);
     pending = null;
   };
-  for (let i = 0; i < parent.childNodes.length; i++) {
-    const ch = parent.childNodes[i] as Element;
-    if (!ch || ch.nodeType !== 1) continue;
+  for (const ch of inlineChildren(parent)) {
     if (!raw && ch.tagName === 'w:r') {
       const text = simpleRunText(ch);
       if (text !== null) {
@@ -177,8 +190,11 @@ function mdChildrenText(
         continue;
       }
     }
+    // A mark or a deletion writes nothing, so the span around it goes on.
+    const written = mdChildText(ch, ctx, ast, raw);
+    if (!written) continue;
     flushPending();
-    out += mdChildText(ch, ctx, ast, raw);
+    out += written;
   }
   flushPending();
   return out;
@@ -266,7 +282,7 @@ function mdChildText(
   raw = false
 ): string {
   const tag = el.tagName || '';
-  if (tag === 'w:del' || tag === 'w:delText') return '';
+  if (tag === 'w:del' || tag === 'w:delText' || tag === 'w:moveFrom' || tag === 'w:pPr') return '';
   if (tag === 'w:ins') return mdChildrenText(el, ctx, ast, raw);
   if (tag === 'w:r') {
     // A run holding only field codes (w:instrText, no w:t) yields ''.
@@ -297,13 +313,12 @@ function mdChildText(
     for (let i = 0; i < el.childNodes.length; i++) {
       const c = el.childNodes[i] as Element;
       if (!c || c.nodeType !== 1) continue;
-      if ((c as Element).tagName === 'w:t') {
-        runText += (c as Element).textContent || '';
-      } else if ((c as Element).tagName === 'w:tab') {
-        runText += ' ';
-      } else if ((c as Element).tagName === 'w:br') {
+      const character = exportCharacter(c);
+      if (character === '\n') {
         flushText();
         parts.push('\n');
+      } else if (character !== null) {
+        runText += character;
       } else {
         flushText();
         if ((c as Element).tagName === 'w:footnoteReference') {
@@ -799,44 +814,7 @@ function extractFootnoteBodies(parser?: DocxParser, ast?: DocumentAST): Map<stri
           if (type === 'separator' || type === 'continuationSeparator') continue;
 
           // Extract paragraph text
-          const paras = Array.from(el.getElementsByTagName('w:p'));
-          const pTexts: string[] = [];
-          if (paras.length > 0) {
-            for (const p of paras) {
-              const runs = Array.from(p.getElementsByTagName('w:r'));
-              const runParts: string[] = [];
-              for (const r of runs) {
-                // Ignore footnoteRef / endnoteRef runs
-                if (r.getElementsByTagName('w:footnoteRef').length > 0 || r.getElementsByTagName('w:endnoteRef').length > 0) {
-                  continue;
-                }
-                const ts = Array.from(r.getElementsByTagName('w:t'));
-                for (const t of ts) {
-                  runParts.push(t.textContent || '');
-                }
-                if (r.getElementsByTagName('w:br').length > 0) runParts.push('\n');
-                if (r.getElementsByTagName('w:tab').length > 0) runParts.push(' ');
-              }
-              const pText = runParts.join('').trim();
-              if (pText) pTexts.push(pText);
-            }
-          }
-          let noteText = pTexts.join(' ').trim();
-          if (!noteText) {
-            const runs = Array.from(el.getElementsByTagName('w:r')).filter(
-              r => r.getElementsByTagName('w:footnoteRef').length === 0 && r.getElementsByTagName('w:endnoteRef').length === 0
-            );
-            const ts: string[] = [];
-            for (const r of runs) {
-              for (const t of Array.from(r.getElementsByTagName('w:t'))) {
-                ts.push(t.textContent || '');
-              }
-            }
-            noteText = ts.join('').trim();
-            if (!noteText) {
-              noteText = Array.from(el.getElementsByTagName('w:t')).map(t => t.textContent || '').join('').trim();
-            }
-          }
+          const noteText = exportBlockText(el);
           if (noteText) {
             bodies.set(`${prefix}:${id}`, noteText);
           }
@@ -892,12 +870,7 @@ function mergedTableForMarkdown(xml: unknown): { headers: string[]; rows: string
       const text = cell.covered
         ? ''
         : [cell.tc, ...cell.absorbed]
-            .map((tc) =>
-              Array.from(tc.getElementsByTagName('w:t'))
-                .map((t: Element) => t.textContent || '')
-                .join(' ')
-                .trim(),
-            )
+            .map((tc) => blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim())
             .filter((t) => t.length > 0)
             .join(' ')
             .replace(/\|/g, '\\|');
@@ -981,8 +954,7 @@ export function renderTableMarkdown(node: MarkdownNodeLike): string {
       const tcs = ownElements(tr, 'w:tc');
       const rowCells: string[] = [];
       for (const tc of tcs) {
-        const textEls = Array.from(tc.getElementsByTagName('w:t'));
-        const cellText = textEls.map((t: Element) => t.textContent || '').join(' ').trim().replace(/\|/g, '\\|');
+        const cellText = blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim().replace(/\|/g, '\\|');
         rowCells.push(cellText);
       }
       if (rowCells.length > 0) {
@@ -1280,8 +1252,7 @@ export function convertAstToMarkdown(
             const tcs = ownElements(tr, 'w:tc');
             const rowCells: string[] = [];
             for (const tc of tcs) {
-              const textEls = Array.from(tc.getElementsByTagName('w:t'));
-              const cellText = textEls.map((t: Element) => t.textContent || '').join(' ').trim().replace(/\|/g, '\\|');
+              const cellText = blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim().replace(/\|/g, '\\|');
               rowCells.push(cellText);
             }
             if (rowCells.length > 0) {

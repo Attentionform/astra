@@ -1,3 +1,4 @@
+import { visibleText } from '../ooxml/paragraph-text';
 import { DOMParser } from '../ooxml/dom-parser';
 import { parseChartSize, resolveNewChartSize, chartLayoutWarning, contentBoxOf, columnLayoutNote, type ResolvedChartSize } from './chart-size';
 import { isChartDrawingFloating, readChartDrawingSize, setChartAltText, setChartDrawingSize } from '../manipulators/chart-drawing';
@@ -1343,10 +1344,7 @@ function chartParagraphTextOf(node: Node): string {
     if (!xml || typeof (xml as unknown as { getElementsByTagName?: unknown }).getElementsByTagName !== 'function') {
       return typeof metaText === 'string' ? metaText : '';
     }
-    const parts: string[] = [];
-    const ts = (xml as Element).getElementsByTagName('w:t');
-    for (let i = 0; i < ts.length; i++) parts.push((ts[i] as Element).textContent || '');
-    const joined = parts.join('');
+    const joined = visibleText(xml as Element);
     return joined || (typeof metaText === 'string' ? metaText : '');
   } catch {
     return typeof metaText === 'string' ? metaText : '';

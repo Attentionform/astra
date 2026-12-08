@@ -276,9 +276,10 @@ describe('mixed formatting edits', () => {
 
   it('preserves a tab inside a mixed run when tracking a deletion', async () => {
     const {parser, ast, engine, id} = await fromParagraph('<w:p><w:r><w:t>one</w:t><w:tab/><w:t>two</w:t></w:r></w:p>');
-    const out = await engine.executeBatch({operations:[{action:'trackedChange',operation:'delete',target:id,text:'onetwo'}]} as never);
+    const out = await engine.executeBatch({operations:[{action:'trackedChange',operation:'delete',target:id,text:'one\ttwo'}]} as never);
     expect(out.success, JSON.stringify(out.errors)).toBe(true);
-    expect(out.revisionIds).toHaveLength(2);
+    // The tab is part of the text, so it is deleted with it: both words and the tab are revisions.
+    expect(out.revisionIds).toHaveLength(3);
     expect(parser.getDocumentDom().getElementsByTagName('w:tab').length).toBe(1);
     expect((await validateDocxBuffer(parser.rezip(ast))).ok).toBe(true);
   });
@@ -286,7 +287,7 @@ describe('mixed formatting edits', () => {
   it('does not rewrite an untouched mixed text and tab run', async () => {
     const {parser, engine, id} = await fromParagraph('<w:p><w:r><w:t>first</w:t><w:tab/><w:t xml:space="preserve"> segment </w:t></w:r><w:r><w:t>target</w:t></w:r></w:p>');
     const before = parser.getDocumentDom().getElementsByTagName('w:r')[0].toString();
-    const out = await engine.executeBatch({operations:[{action:'replace',target:id,text:'first segment revised',trackChanges:false}]} as never);
+    const out = await engine.executeBatch({operations:[{action:'replace',target:id,text:'first\t segment revised',trackChanges:false}]} as never);
     expect(out.success, JSON.stringify(out.errors)).toBe(true);
     expect(parser.getDocumentDom().getElementsByTagName('w:r')[0].toString()).toBe(before);
   });

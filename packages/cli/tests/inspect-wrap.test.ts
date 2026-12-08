@@ -46,7 +46,7 @@ function toonLines(): string[] {
       const t = l.trim();
       if (t === '') return false;
       if (/^(rows|words)=/.test(t)) return false;
-      if (t.startsWith('Flags:') || t.startsWith('Units:')) return false;
+      if (t.startsWith('Flags:') || t.startsWith('Units:') || t.startsWith('Escapes:')) return false;
       return true;
     });
 }
@@ -251,12 +251,12 @@ describe('inspect wrap round-trip limits', () => {
     expect(unwrapped).not.toContain('  ');
   });
 
-  it('tab separators rejoin as single spaces', () => {
+  it('writes a tab as an escape, which wrapping keeps', () => {
     const tabbed = `alpha\tbravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey extra words here`;
     const { wrapped, def } = renderWithText(tabbed);
     const unwrapped = unwrapToonText(wrapped);
-    expect(unwrapped).not.toBe(def);
-    expect(def).toContain('\t');
-    expect(unwrapped).not.toContain('\t');
+    expect(def).toContain('alpha\\tbravo');
+    expect(def).not.toContain('\t');
+    expect(unwrapped).toBe(def);
   });
 });

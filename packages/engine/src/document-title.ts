@@ -1,3 +1,4 @@
+import { visibleText } from './ooxml/paragraph-text';
 import type { DocumentAST } from './ast';
 import type { DocxParser } from './parser';
 import { CorePropertiesManipulator } from './manipulators/core-properties';
@@ -58,9 +59,7 @@ export function deriveTitleFromContent(ast: DocumentAST): DerivedTitle | null {
     return pStyle?.getAttribute('w:val') ?? node.metadata?.namedStyle ?? undefined;
   };
   const textOf = (node: AstNode): string => {
-    const runs = node.xml.getElementsByTagName('w:t');
-    let text = '';
-    for (let i = 0; i < runs.length; i++) text += runs[i].textContent ?? '';
+    const text = visibleText(node.xml);
     return text !== '' ? text : (node.metadata?.text ?? '');
   };
   const pick = (match: (node: AstNode) => boolean, from: DerivedTitle['from']): DerivedTitle | null => {

@@ -1,3 +1,4 @@
+import { visibleText } from '../ooxml/paragraph-text';
 import { findDirectChild } from './dom-utils';
 
 /**
@@ -42,10 +43,7 @@ function directChildren(parent: Element, tag: string): Element[] {
 }
 
 function paraText(para: Element): string {
-  const runs = para.getElementsByTagName('w:t');
-  let text = '';
-  for (let i = 0; i < runs.length; i++) text += runs[i].textContent || '';
-  return text;
+  return visibleText(para);
 }
 
 export function detectPersistedCallout(tbl: Element): PersistedCallout | undefined {

@@ -8,7 +8,7 @@ import AdmZip from 'adm-zip';
 import { validateDocxBuffer } from '@attentionform/astra-engine';
 import { inlinePicture, makeDocx } from '../helpers/make-docx';
 import { visibleShape } from '../helpers/same-content';
-import { Workspace, knownDefect, paragraphs } from './harness';
+import { Workspace, paragraphs } from './harness';
 
 const label = (text: string) => `<w:r><w:rPr><w:b/></w:rPr><w:t>${text}</w:t></w:r>`;
 const value = (text: string) => `<w:r><w:t>${text}</w:t></w:r>`;
@@ -67,33 +67,39 @@ describe('filling in a new-starter form', () => {
     ws.keep('form', 'f2.docx');
   });
 
-  knownDefect(3, 'keeps the tab between a label and its value', async () => {
-    // The caller's text has no tab, exactly as `inspect` shows it today.
-    await fill('form.docx', 'tab.docx', 'FULLNAME', 'Name:Priya');
-    expect(line('tab.docx', 'Priya').text).toBe('Name:\tPriya');
+  it('shows the tabs and line breaks of the form when it is inspected', async () => {
+    const { stdout } = await ws.ok(['inspect', 'form.docx']);
+    expect(stdout).toContain('Name:\\\\tFULLNAME');
+    expect(stdout).toContain('Address:\\\\nSTREET\\\\nCITY');
   });
 
-  knownDefect(4, 'writes a new line in a value as a line break', async () => {
+  it('keeps the tab between a label and its value', async () => {
+    await fill('form.docx', 'tab.docx', 'FULLNAME', 'Name:\tPriya');
+    expect(line('tab.docx', 'Priya').text).toBe('Name:\tPriya');
+    expect(xml('tab.docx')).toContain('<w:tab/>');
+  });
+
+  it('writes a new line in a value as a line break', async () => {
     await fill('form.docx', 'addr.docx', 'STREET', 'Address:\n12 Quay Street\nBristol');
     expect(xml('addr.docx')).not.toMatch(/<w:t[^>]*>[^<]*\n[^<]*<\/w:t>/);
   });
 
-  knownDefect(3, 'leaves the footnote mark between its label and the value', async () => {
+  it('leaves the footnote mark between its label and the value', async () => {
     await fill('form.docx', 'note.docx', 'LEGALNAME', 'Legal name:Priya');
     expect(line('note.docx', 'Priya').text).toBe('Legal name:[footnoteReference]Priya');
   });
 
-  knownDefect(3, 'leaves the signature picture between its label and the name', async () => {
+  it('leaves the signature picture between its label and the name', async () => {
     await fill('form.docx', 'logo.docx', 'SIGNER', 'Signed:P.Raman');
     expect(line('logo.docx', 'Raman').text).toBe('Signed:[drawing]P.Raman');
   });
 
-  knownDefect(6, 'keeps the label bold when the value after it changes', async () => {
+  it('keeps the label bold when the value after it changes', async () => {
     await fill('form.docx', 'bold.docx', 'LEGALNAME', 'Legal name:Priya');
     expect(line('bold.docx', 'Priya').bold).toBe('Legal name:');
   });
 
-  knownDefect(7, 'uses the font of an empty cell for the text typed into it', async () => {
+  it('uses the font of an empty cell for the text typed into it', async () => {
     const { json } = await ws.ok(['search', 'form.docx', 'Department']);
     const table = String(json.hits[0].id).split(':')[0];
     await ws.batch('form.docx', [{ action: 'table', operation: 'updateCell', target: table, rowIndex: 1, columnIndex: 2, text: 'Finance' }], ['--out', 'dept.docx']);

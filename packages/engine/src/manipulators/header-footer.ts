@@ -1,3 +1,4 @@
+import { runContentXml } from '../ooxml/paragraph-text';
 import { createWordElement } from '../ooxml/ns';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -234,7 +235,7 @@ export class HeaderFooterManipulator {
             .map((part) =>
               part === '{PAGE}' ? fieldRun('PAGE')
               : part === '{NUMPAGES}' ? fieldRun('NUMPAGES')
-              : `<w:r><w:t xml:space="preserve">${part}</w:t></w:r>`)
+              : `<w:r>${runContentXml(part, true)}</w:r>`)
             .join('');
           partXmlStr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <${rootTag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -248,7 +249,7 @@ export class HeaderFooterManipulator {
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:p>
     <w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jcVal}"/></w:pPr>
-    <w:r><w:t xml:space="preserve">${isPageLabel ? 'Page' : safeText} </w:t></w:r>
+    <w:r>${runContentXml(`${isPageLabel ? 'Page' : safeText} `, true)}</w:r>
     <w:r><w:fldChar w:fldCharType="begin"/></w:r>
     <w:r><w:instrText xml:space="preserve"> PAGE${numFormatStr} </w:instrText></w:r>
     <w:r><w:fldChar w:fldCharType="end"/></w:r>
@@ -263,7 +264,7 @@ export class HeaderFooterManipulator {
 <w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:p>
     <w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jcVal}"/></w:pPr>
-    <w:r><w:t>${safeText}</w:t></w:r>
+    <w:r>${runContentXml(safeText, false)}</w:r>
   </w:p>
 </w:hdr>`;
         } else {
@@ -271,7 +272,7 @@ export class HeaderFooterManipulator {
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:p>
     <w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jcVal}"/></w:pPr>
-    <w:r><w:t>${safeText}</w:t></w:r>
+    <w:r>${runContentXml(safeText, false)}</w:r>
   </w:p>
 </w:ftr>`;
         }

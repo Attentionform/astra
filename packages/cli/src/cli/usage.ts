@@ -134,6 +134,7 @@ export function commandHelpText(cmd: string): string | undefined {
       'Tmp: visual work dir is 0700 under $ASTRA_TMPDIR (default os.tmpdir()), removed on success, kept + path logged on failure; rendered page images are 0600 in outDir (retained, path printed).',
       'Exit 0 ok · 1 unreadable/corrupt docx · 2 bad flag/args. Node ids feed `batch` targets; a table cell is `<tableId>:r<row>c<col>` (1-based, as the r1c1 grid prints).',
       'Flags: [B]=bold [I]=italic [C:hex]=color [SZ:n]=half-points [RS:n]=run style [J:v]=just [N:]=numbering [TBL]=table [IMG]=image [EQ]=equation [CITE]=citation [CMT]=comment [TRK]=tracked [LNK]=link [BKMK]=bookmark [L#]=list level (from 1) [+ADDED]/[~MODIFIED]=diff [HDR]/[ZEBRA]=table look [CH:t]/[CH:?]=chart type/? [RID:id]=chart rel-id (spanN)/hidden-cover grid; placeholders [Image]/[Equation]/[Field]/[Page Break]/[Table RxC]/[Chart]/[3D Chart].',
+      'Escapes: Text and Header write tabs and breaks as JSON string escapes (\\t tab, \\n line break, \\f page break, \\u000b column break, \\\\ backslash); keep them in the text of an operation, or the edit removes them.',
       '  Units: [SZ:28]=14pt (SZ is w:sz half-points); fontSize/sz bare numbers are half-points (24->w:sz 24); points only via "Npt" strings ("12pt"->w:sz 24).',
     ].join('\n'),
     validate: [

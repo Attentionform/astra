@@ -16,11 +16,11 @@ import {
   replaceText,
   executeTable,
   wordDiff,
-  emitTrackedCellReplace,
   validateOperationStrict,
 } from '@attentionform/astra-engine';
 import { validateDocxBuffer } from '../../packages/engine/src/ooxml/validator-gate';
 import { seededBlank } from '../helpers/seeded-blank';
+import { writeCellText } from '../../packages/engine/src/ooxml/run-model';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const serializer = new XMLSerializer();
@@ -1010,14 +1010,18 @@ describe('replace reset style clears inherited text properties', () => {
     expect(xml).toMatch(italicMark);
   });
 
+  // The deleted text keeps its formatting, so that rejecting the change brings back what was there.
+  const inserted = (xml: string): string => (xml.match(/<w:ins\b[\s\S]*?<\/w:ins>/g) ?? []).join('');
+
   it('drops color and italic on marked rewrite when reset is requested', () => {
     const ast = styledAst(true);
     executeReplace({ action: 'replace', target: 'p_1', text: 'new text', resetStyle: true } as any, ast);
     const xml = nodeXml(ast);
     expect(xml).toContain('<w:del');
-    expect(xml).toContain('<w:ins');
-    expect(xml).not.toContain('FF00FF');
-    expect(xml).not.toMatch(italicMark);
+    expect(inserted(xml)).toContain('new text');
+    expect(inserted(xml)).not.toContain('FF00FF');
+    expect(inserted(xml)).not.toMatch(italicMark);
+    expect(xml).toContain('FF00FF');
   });
 
   it('keeps footnote anchor while dropping styling on marked rewrite when reset is requested', () => {
@@ -1033,9 +1037,9 @@ describe('replace reset style clears inherited text properties', () => {
     executeReplace({ action: 'replace', target: 'p_1', text: 'plain', resetStyle: true } as any, ast);
     const xml = nodeXml(ast);
     expect(xml).toContain('<w:del');
-    expect(xml).toContain('<w:ins');
-    expect(xml).not.toContain('FF00FF');
-    expect(xml).not.toMatch(italicMark);
+    expect(inserted(xml)).toContain('plain');
+    expect(inserted(xml)).not.toContain('FF00FF');
+    expect(inserted(xml)).not.toMatch(italicMark);
     expect(xml).toContain('w:footnoteReference');
     expect(xml).toContain('w:id="11"');
     expect(xml).toContain('plain');
@@ -1051,15 +1055,14 @@ describe('tracked replace keeps boundary whitespace visible in print output', ()
     return out;
   }
 
-  it('tab between adjacent revision runs carries xml:space preserve', () => {
+  it('writes a tab between adjacent revision runs as a tab element', () => {
     const ast = makeReplaceAst('a b');
     executeReplace({ action: 'replace', target: 'p_1', text: 'a\tb' } as any, ast);
     const xml = nodeXml(ast);
     // The space and the tab sit in adjacent del/ins runs.
     expect(xml).toMatch(/<w:del\b[\s\S]*?<\/w:del><w:ins\b/);
-    // The tab run is preserved so print/PDF keeps the separation.
-    expect(xml).toContain('xml:space="preserve">\t</w:t>');
-    expect(visibleText(xml)).toBe('a\tb');
+    expect(xml).toMatch(/<w:ins\b[^>]*><w:r><w:tab\/><\/w:r><\/w:ins>/);
+    expect(visibleText(xml)).toBe('ab');
   });
 
   it('plain space boundaries keep preserve markers and exact visible text', () => {
@@ -1169,7 +1172,8 @@ describe('tracked replace keeps the original text exact', () => {
     const xml = nodeXml(ast);
     expect(visibleText(xml)).toBe('surroundings, deliberating');
     expect(originalText(xml)).toBe('environment, deliberating');
-    expect(delTexts(xml).join('')).toBe('environment,');
+    // The comma did not change, so it is not part of the revision.
+    expect(delTexts(xml).join('')).toBe('environment');
   });
 
   it('table cell tracked replace keeps original text exact', () => {
@@ -1178,9 +1182,7 @@ describe('tracked replace keeps the original text exact', () => {
       'text/xml',
     ).documentElement as unknown as Element;
     let nextId = 1;
-    emitTrackedCellReplace(tc, 'cell old text', 'cell new text', 'ASTra', '2026-04-18T00:00:00Z', {
-      getNextId: () => nextId++,
-    });
+    writeCellText(tc, 'cell new text', { tracked: true, author: 'ASTra', date: '2026-04-18T00:00:00Z', nextId: () => nextId++ });
     const xml = serializer.serializeToString(tc);
     expect(visibleText(xml)).toBe('cell new text');
     expect(originalText(xml)).toBe('cell old text');

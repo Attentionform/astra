@@ -1,3 +1,4 @@
+import { appendRunText } from '../ooxml/paragraph-text';
 import { marked } from 'marked';
 import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
 import { BaseOperation, InsertChainHost, createTextElement, validateVersion } from './base';
@@ -544,7 +545,7 @@ function populateTableCell(
       rPr.appendChild(createWordElement(doc, 'w:b'));
       r.appendChild(rPr);
     }
-    r.appendChild(createTextElement(doc, cellText));
+    appendRunText(r, cellText);
     p.appendChild(r);
     return;
   }
@@ -559,7 +560,7 @@ function populateTableCell(
       rPr.appendChild(createWordElement(doc, 'w:b'));
       r.appendChild(rPr);
     }
-    r.appendChild(createTextElement(doc, cellText));
+    appendRunText(r, cellText);
     p.appendChild(r);
     return;
   }
@@ -585,7 +586,7 @@ function populateTableCell(
         sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
         r.appendChild(rPr);
       }
-      r.appendChild(createTextElement(doc, seg.text));
+      appendRunText(r, seg.text);
       p.appendChild(r);
       i++;
     } else {
@@ -653,7 +654,7 @@ function populateTableCell(
 
         sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
         r.appendChild(rPr);
-        r.appendChild(createTextElement(doc, lSeg.text));
+        appendRunText(r, lSeg.text);
         linkEl.appendChild(r);
         i++;
       }
@@ -900,7 +901,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
             sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
             run.appendChild(rPr);
           }
-          run.appendChild(createTextElement(doc, lines[li]));
+          appendRunText(run, lines[li]);
           contentRuns.push(run);
         }
       }

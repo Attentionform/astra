@@ -525,6 +525,10 @@ function visibleText(parts: Record<string, string>): string {
     if (!/^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/.test(name)) continue;
     const d = doc.parseFromString(parts[name], 'text/xml');
     for (const tag of ['w:t', 'w:delText', 'a:t', 'm:t']) for (const el of snapshot(d, tag)) out.push(textOf(el));
+    // Tabs, breaks, hyphens and symbols are text too. A w:tab outside a run is a tab stop, which is not.
+    for (const tag of ['w:tab', 'w:br', 'w:cr', 'w:noBreakHyphen', 'w:softHyphen', 'w:sym']) {
+      for (const el of snapshot(d, tag)) if ((el.parentNode as Element | null)?.tagName === 'w:r') out.push(tag);
+    }
   }
   return out.join('\u0001');
 }

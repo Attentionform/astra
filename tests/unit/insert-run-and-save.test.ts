@@ -12,8 +12,16 @@ useReproducibleOutput();
 
 type Op = Record<string, unknown>;
 
-/** First 16 hex digits of the SHA-256 of the document XML. */
-const digest = (xml: string): string => crypto.createHash('sha256').update(xml).digest('hex').slice(0, 16);
+/**
+ * First 16 hex digits of the SHA-256 of the document XML, without the mc:Ignorable declaration that later
+ * versions add to the root: everything else must still be what v0.1.0 wrote.
+ */
+const digest = (xml: string): string =>
+  crypto
+    .createHash('sha256')
+    .update(xml.replace(/ xmlns:mc="[^"]*"/, '').replace(/ mc:Ignorable="[^"]*"/, ''))
+    .digest('hex')
+    .slice(0, 16);
 
 // Digests of the document XML written by the unpatched v0.1.0 engine for the same operations, so these
 // tests fail if the shared scan ever changes an id or the order of anything.
@@ -93,7 +101,7 @@ describe('run of inserts', () => {
 describe('save', () => {
   it('writes the main document once when no revision date is pinned', async () => {
     const s = await session(3);
-    const spy = vi.spyOn(s.parser, 'readDocumentXml');
+    const spy = vi.spyOn(s.parser as unknown as { serializeDocument: () => string }, 'serializeDocument');
     s.parser.rezip({ reproducible: false });
     expect(spy).toHaveBeenCalledTimes(1);
   });

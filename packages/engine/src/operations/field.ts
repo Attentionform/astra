@@ -1,7 +1,8 @@
+import { appendRunText } from '../ooxml/paragraph-text';
 import { textWidthTwipsOf } from './chart-size';
 import { createWordElement } from '../ooxml/ns';
 import { DocumentAST, Node, calculateNodeChecksum } from '../ast';
-import { BaseOperation, createTextElement } from './base';
+import { BaseOperation } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
 import * as crypto from 'crypto';
 import { TOCManipulator } from '../manipulators/toc';
@@ -311,7 +312,7 @@ function buildHeaderFooterFieldParagraph(
 
   const addTextRun = (text: string): void => {
     const r = createWordElement(doc, 'w:r');
-    r.appendChild(createTextElement(doc, text));
+    appendRunText(r, text);
     p.appendChild(r);
   };
   const addField = (instr: string): void => {

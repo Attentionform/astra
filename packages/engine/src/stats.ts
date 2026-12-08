@@ -7,6 +7,7 @@
  * `packages/cli/src/cli/io.ts` (which now re-exports them) and extended
  * with table / image tallies for the agent census.
  */
+import { characterInTree } from './ooxml/paragraph-text';
 
 /** Nearest enclosing ancestor with the given tag name, or null. For a given
  *  tag each node has exactly one nearest owner, which is what makes per-owner
@@ -46,7 +47,7 @@ export function tableCellTextSpaced(node: { metadata?: { text?: string }; xml?: 
           // Nested-table paragraphs belong to a closer w:tc and are counted by
           // that cell's own iteration — skip them here.
           if (nearestOwner(para, 'w:tc') !== tc) continue;
-          const runs = para.getElementsByTagName('w:t');
+          const runs = para.getElementsByTagName('*');
           let t = '';
           for (let r = 0; r < runs.length; r++) {
             const run = runs[r] as Element;
@@ -57,18 +58,18 @@ export function tableCellTextSpaced(node: { metadata?: { text?: string }; xml?: 
             // skips them here so the textbox w:p's own iteration counts each
             // w:t exactly once instead of twice.
             if (nearestOwner(run, 'w:p') !== para) continue;
-            t += run.textContent || '';
+            t += characterInTree(run);
           }
           if (t.trim().length > 0) parts.push(t.trim());
         }
         if (parts.length > 0) cells.push(parts.join(' '));
       } else {
-        const runs = tc.getElementsByTagName('w:t');
+        const runs = tc.getElementsByTagName('*');
         let t = '';
         for (let r = 0; r < runs.length; r++) {
           const run = runs[r] as Element;
           if (nearestOwner(run, 'w:tc') !== tc) continue;
-          t += run.textContent || '';
+          t += characterInTree(run);
         }
         if (t.trim().length > 0) cells.push(t.trim());
       }

@@ -10,6 +10,14 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 - Saving rewrites only what an edit changed. A header, footer, style sheet or body that no edit touched keeps its bytes, and a save with no edits keeps every part. Markup the schema does not allow is still repaired, wherever it is, and listed in the normalization log. Two kinds of valid markup are no longer rewritten: the order of row properties and cell margins without `w:type`.
 - Every part that ASTra writes lists the Word extension namespaces it uses in `mc:Ignorable`, so it also validates at the Office 2007 level.
+- Tabs, line, page and column breaks, special hyphens and symbols are characters of a paragraph's text, for every edit and every reader. `replace` and cell edits keep them where they are, pictures, footnote marks and comment anchors no longer move to the end of the line, and a new line or tab in any text you send is written as a Word line break or tab.
+- `inspect` shows tabs and breaks, written as `\t`, `\n`, `\f` and `\u000b`; a backslash is written `\\`.
+- An edit changes only the part of the text that differs, so a label keeps its formatting when the value beside it changes, and one value is one tracked deletion and one insertion.
+- Text typed into an empty paragraph or table cell takes the formatting of that paragraph.
+- Markdown and HTML export no longer split a word that Word stores in several pieces: a table cell no longer gets a space inside it, and bold or italic text no longer gets stray asterisks around spell-check marks, bookmarks, comments or tracked changes. Tabs and breaks are kept in footnotes and cells.
+- Text moved with Track Changes is read once, at the place it was moved to; `inspect`, `search` and Markdown export showed it at both places. HTML export marks the two places as deleted and inserted.
+- `DocxParser.deleteTrackedChange` keeps the formatting, tabs and breaks of the paragraph, so rejecting the change restores it. It now refuses a node that is not a paragraph; before, it replaced a table with loose deleted text.
+- `replace` with `preserveFormatting: false` or `resetStyle: true` keeps pictures in place, and in a tracked change the deleted text keeps its formatting, so rejecting the change restores it.
 
 ## [0.5.4] - 2026-11-21
 

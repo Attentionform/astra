@@ -1,3 +1,4 @@
+import { visibleText } from '../ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DocumentAST, Node, NodeMetadata, calculateNodeChecksum } from '../ast';
 import { createWordElement } from '../ooxml/ns';
@@ -115,13 +116,6 @@ function elementChildren(parent: Element, tag: string): Element[] {
 
 function cellAddressError(message: string, remedy: string): Error {
   return toError('E_VALIDATION', message, remedy);
-}
-
-function paragraphText(p: Element): string {
-  const parts = p.getElementsByTagName('w:t');
-  let text = '';
-  for (let i = 0; i < parts.length; i++) text += parts[i].textContent ?? '';
-  return text;
 }
 
 function cellMergeState(tc: Element): { span: number; covered: boolean } {
@@ -244,7 +238,7 @@ function resolveCellParagraph(table: Node, addr: CellAddress): Element {
   if (paragraphs.length === 0) {
     throw cellAddressError(`Cell address ${label} has no paragraph to edit.`, 'Fill the cell with the table operation updateCell first.');
   }
-  const listing = paragraphs.map((p, i) => `:p${i + 1} "${paragraphText(p).slice(0, 30)}"`).join(', ');
+  const listing = paragraphs.map((p, i) => `:p${i + 1} "${visibleText(p).slice(0, 30)}"`).join(', ');
   throw cellAddressError(
     `Cell address ${label} has ${paragraphs.length} paragraphs (${listing}); which one?`,
     `Add the paragraph number, for example ${label}:p1.`
@@ -262,7 +256,7 @@ function standInFor(ast: DocumentAST, table: Node, addr: CellAddress, p: Element
   const flags = (needle: string): boolean => p.getElementsByTagName(needle).length > 0;
   const styleEl = p.getElementsByTagName('w:pStyle')[0];
   const metadata: NodeMetadata = {
-    text: paragraphText(p),
+    text: visibleText(p),
     hasCitation: false,
     hasComment: flags('w:commentReference'),
     hasBookmark: flags('w:bookmarkStart'),
@@ -342,7 +336,7 @@ export function cellAddressesMatching(table: Node, test: (text: string) => boole
       for (let i = 0; i < paragraphs.length; i++) {
         let hit = false;
         try {
-          hit = test(paragraphText(paragraphs[i]));
+          hit = test(visibleText(paragraphs[i]));
         } catch {
           hit = false;
         }
@@ -363,7 +357,7 @@ export async function syncCellStandIns(ast: DocumentAST): Promise<void> {
   for (const table of pending) {
     const tbl = table.xml as Element;
     const xml = new XMLSerializer().serializeToString(tbl);
-    table.metadata.text = paragraphText(tbl);
+    table.metadata.text = visibleText(tbl);
     // The executors set these flags on the cell's stand-in; derive them for the table the way the parser does.
     table.metadata.hasComment = xml.includes('w:commentReference');
     table.metadata.hasBookmark = xml.includes('w:bookmarkStart');
