@@ -1,6 +1,6 @@
 {
   "_comment": "Read by .github/workflows/benchmarks.yml on every push to a bench/** branch. Edit, commit, push to run. A manual dispatch can override each field.",
-  "target_ref": "feat/original-recovery-clean",
+  "target_ref": "efc49f3abc287ae552163237dc20c72a6b4d7218",
   "baseline": "published",
   "experiments": "e6"
 }
