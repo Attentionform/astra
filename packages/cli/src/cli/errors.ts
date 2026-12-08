@@ -269,6 +269,8 @@ export function failWithCode(
   const body = remIdx >= 0 ? cleaned.slice(0, remIdx).trim() : cleaned;
   const bare = body
     .replace(`[${code}]`, '')
+    // The engine writes the code as a prefix, also in the middle of a sentence of the CLI's own.
+    .replace(`${code}: `, '')
     .replace(code, '')
     .replace(/\s+/g, ' ')
     .trim()

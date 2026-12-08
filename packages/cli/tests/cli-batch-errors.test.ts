@@ -274,3 +274,14 @@ describe('stream quota classification (must agree with the single-batch gate)', 
     expect(acks[0].code).toBe('E_VALIDATION');
   });
 });
+
+describe('an engine refusal reads as one sentence', () => {
+  it('does not leave a stray colon where the error code was', async () => {
+    const file = writeBlankDocx();
+    const id = await firstParagraphId(file);
+    const ops = writeOps([{ action: 'replace', target: id, text: 'a\u0000b' }]);
+    await run(['batch', file, ops, '--out', tmpPath('astra-cli-errors-out')]);
+    expect(stderrText()).toContain('[E_VALIDATION] batch failed (rollback=true): ');
+    expect(stderrText()).not.toMatch(/: :/);
+  });
+});
