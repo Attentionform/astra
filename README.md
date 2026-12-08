@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://attentionform.com"><img src="https://img.shields.io/badge/Website-attentionform.com-0b0b0c" alt="Website: attentionform.com" /></a>
-  <a href="https://discord.gg/YmJrmXUNF"><img src="https://img.shields.io/badge/Discord-Join_the_server-5865F2?logo=discord&logoColor=white" alt="Join the ASTra Discord server" /></a>
+  <a href="https://discord.gg/QRuq6w7UV"><img src="https://img.shields.io/badge/Discord-Join_the_server-5865F2?logo=discord&logoColor=white" alt="Join the ASTra Discord server" /></a>
   <a href="https://x.com/attentionform"><img src="https://img.shields.io/badge/X-%40attentionform-000000?logo=x&logoColor=white" alt="Follow @attentionform on X" /></a>
 </p>
 
