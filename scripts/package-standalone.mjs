@@ -19,6 +19,16 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TARGETS = ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64', 'win32-x64', 'win32-arm64'];
 
+/**
+ * The tar to run. On Windows a runner can have GNU tar first on PATH (from Git for Windows), which reads `C:\\dir\\file` as a file on a host named `C`;
+ * the tar of Windows itself (bsdtar, in System32) takes Windows paths and also writes zip files.
+ */
+function tarProgram() {
+  if (process.platform !== 'win32') return 'tar';
+  const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
+  return existsSync(system) ? system : 'tar';
+}
+
 function option(name) {
   const i = process.argv.indexOf(name);
   return i >= 0 ? process.argv[i + 1] : undefined;
@@ -51,7 +61,7 @@ try {
     run('npm', ['pack', `@attentionform/ooxml-validator-${target}@${version}`, '--pack-destination', work, '--silent'], work);
     const tgz = readdirSync(work).find((f) => f.endsWith('.tgz'));
     if (!tgz) fail(`npm gave no package for @attentionform/ooxml-validator-${target}@${version}`);
-    run('tar', ['-xzf', tgz], work);
+    run(tarProgram(), ['-xzf', tgz], work);
     validator = path.join(work, 'package', windows ? 'ooxml-validator.exe' : 'ooxml-validator');
     notices = ['NOTICE', 'THIRD_PARTY_NOTICES.md', 'DOTNET-LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT'].map((n) => path.join(work, 'package', n)).filter(existsSync);
   }
@@ -75,8 +85,8 @@ try {
   const archive = `${name}.${windows ? 'zip' : 'tar.gz'}`;
   const archivePath = path.join(outDir, archive);
   rmSync(archivePath, { force: true });
-  if (!windows) run('tar', ['-czf', archivePath, '-C', work, name], work);
-  else if (process.platform === 'win32') run('tar', ['-a', '-c', '-f', archivePath, '-C', work, name], work);
+  if (!windows) run(tarProgram(), ['-czf', archivePath, '-C', work, name], work);
+  else if (process.platform === 'win32') run(tarProgram(), ['-a', '-c', '-f', archivePath, '-C', work, name], work);
   else run('zip', ['-q', '-r', '-X', archivePath, name], work);
 
   const sum = createHash('sha256').update(readFileSync(archivePath)).digest('hex');

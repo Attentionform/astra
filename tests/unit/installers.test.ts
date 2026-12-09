@@ -51,7 +51,7 @@ describe('release archives', () => {
   it.runIf(unix)('holds the program, the validator and the licences, and SHA256SUMS matches', () => {
     const release = makeRelease(path.join(dir, 'a'), hostTarget, ['1.2.3'], '1.2.3');
     const archive = path.join(release, 'download', 'v1.2.3', `astra-1.2.3-${hostTarget}.tar.gz`);
-    const listing = spawnSync('tar', ['-tzf', archive], { encoding: 'utf8' }).stdout;
+    const listing = spawnSync(process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-tzf', archive], { encoding: 'utf8' }).stdout;
     for (const f of ['astra', 'ooxml-validator', 'LICENSE', 'NOTICE']) expect(listing).toContain(`astra-1.2.3-${hostTarget}/${f}\n`);
     const sums = readFileSync(path.join(release, 'download', 'v1.2.3', 'SHA256SUMS'), 'utf8');
     const sha = spawnSync('sha256sum', [archive], { encoding: 'utf8' }).stdout.split(' ')[0];
@@ -182,7 +182,8 @@ describe.runIf(powershell !== null)('install.ps1', () => {
 
   it('installs, pins, upgrades, refuses a bad checksum and uninstalls', () => {
     const bin = path.join(dir, 'bin');
-    expect(ps(['-Dir', `'${win(bin)}'`, '-NoPath']).status).toBe(0);
+    const first = ps(['-Dir', `'${win(bin)}'`, '-NoPath']);
+    expect(first.status, `${first.stdout}\n${first.stderr}`).toBe(0);
     expect(existsSync(path.join(bin, 'astra.exe'))).toBe(true);
     expect(existsSync(path.join(bin, 'ooxml-validator.exe'))).toBe(true);
     expect(ps(['-Version', '1.0.0', '-Dir', `'${win(bin)}'`, '-NoPath']).status).toBe(0);

@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * Entry of the `astra-mcp-server` program (`node dist/index.js`). All of the server is in `server.ts`, which has no side effects when imported;
  * `serve.ts` is the same library for a program that embeds the server, such as `astra mcp`.
