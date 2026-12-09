@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -169,19 +169,38 @@ describe.runIf(powershell !== null)('install.ps1', () => {
   const wsl = process.platform === 'linux' && powershell === 'powershell.exe';
   let dir: string;
   let release: string;
+  // PowerShell 7 has no file: downloads (Windows PowerShell has), so there the releases are served over HTTP by a small server in another process.
+  let server: ChildProcess | null = null;
+  let httpBase = '';
   const win = (p: string) => (wsl ? spawnSync('wslpath', ['-w', p], { encoding: 'utf8' }).stdout.trim() : p);
+  const baseOf = (folder: string): string => (httpBase ? `${httpBase}/${path.basename(folder)}` : `file:///${win(folder).replace(/\\/g, '/')}`);
   const ps = (args: string[], base?: string) => {
     const script = win(INSTALL_PS1);
-    const cmd = `$env:ASTRA_DOWNLOAD_BASE='${base ?? `file:///${win(release).replace(/\\/g, '/')}`}'; $env:ASTRA_VERSION=''; & '${script}' ${args.join(' ')}; exit $LASTEXITCODE`;
+    const cmd = `$env:ASTRA_DOWNLOAD_BASE='${base ?? baseOf(release)}'; $env:ASTRA_VERSION=''; & '${script}' ${args.join(' ')}; exit $LASTEXITCODE`;
     return spawnSync(powershell as string, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { encoding: 'utf8' });
   };
 
-  beforeAll(() => {
+  beforeAll(async () => {
     const parent = wsl ? '/mnt/c/Windows/Temp' : tmpdir();
     dir = mkdtempSync(path.join(parent, 'astra-ps-test-'));
     release = makeRelease(path.join(dir, 'rel'), windowsTarget, ['1.0.0', '1.1.0'], '1.1.0');
+    if (powershell === 'pwsh') {
+      const code =
+        "const http=require('http'),fs=require('fs'),path=require('path');const root=process.argv[1];" +
+        "http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(q.url.split('?')[0]));" +
+        "if(!f.startsWith(root)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){r.writeHead(404);r.end();return;}r.writeHead(200);fs.createReadStream(f).pipe(r);})" +
+        ".listen(0,'127.0.0.1',function(){console.log(this.address().port)})";
+      server = spawn(process.execPath, ['-e', code, dir], { stdio: ['ignore', 'pipe', 'inherit'] });
+      httpBase = await new Promise<string>((resolve, reject) => {
+        server!.stdout!.once('data', (d) => resolve(`http://127.0.0.1:${String(d).trim()}`));
+        server!.once('error', reject);
+      });
+    }
   });
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  afterAll(() => {
+    server?.kill();
+    rmSync(dir, { recursive: true, force: true });
+  });
 
   it('installs, pins, upgrades, refuses a bad checksum and uninstalls', () => {
     const bin = path.join(dir, 'bin');
@@ -200,7 +219,7 @@ describe.runIf(powershell !== null)('install.ps1', () => {
     copyFileSync(path.join(release, 'download', 'v1.1.0', 'SHA256SUMS'), path.join(bad, 'SHA256SUMS'));
     writeFileSync(path.join(bad, `astra-1.1.0-${windowsTarget}.zip`), 'not the archive');
     const before = readFileSync(path.join(bin, 'astra.exe'));
-    const r = ps(['-Version', '1.1.0', '-Dir', `'${win(bin)}'`, '-NoPath'], `file:///${win(path.join(dir, 'bad')).replace(/\\/g, '/')}`);
+    const r = ps(['-Version', '1.1.0', '-Dir', `'${win(bin)}'`, '-NoPath'], baseOf(path.join(dir, 'bad')));
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('checksum mismatch');
     expect(readFileSync(path.join(bin, 'astra.exe')).equals(before)).toBe(true);
