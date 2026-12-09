@@ -245,3 +245,14 @@ export function trackDeletedBlock(block: Element, ctx: RevisionContext): number[
   visit(block);
   return ids;
 }
+
+/**
+ * Mark the content of a paragraph (runs and math, not the paragraph mark) as deleted, keeping the content in place with its
+ * text stored as deleted text. Returns the revision ids it made.
+ */
+export function trackDeletedContent(paragraph: Element, ctx: RevisionContext): number[] {
+  const ids: number[] = [];
+  wrapRunsInInsertion(paragraph, ctx, ids, 'del');
+  toDeletedText(paragraph);
+  return ids;
+}

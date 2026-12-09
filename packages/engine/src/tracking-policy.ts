@@ -68,7 +68,7 @@ export const TRACKING_TABLE: Readonly<Record<string, TrackingEntry>> = {
   'field.insertTOC': content,
   'field.insertPageNumber': content,
   'field.insertWordCount': content,
-  'field.updateFields': content,
+  'field.updateFields': not('updateFields only sets the document setting that makes Word recalculate fields when it opens the file, which has no revision mark in Word'),
   'equation.insert': content,
   'equation.replace': content,
   'list.create': property,
@@ -131,8 +131,6 @@ export const NOT_RECORDED_YET: Readonly<Record<string, string>> = {
   'table.deleteColumn': 'ASTra does not record row and column edits as tracked changes yet',
   'table.mergeCells': 'ASTra does not record cell merges and splits as tracked changes yet',
   'table.splitCell': 'ASTra does not record cell merges and splits as tracked changes yet',
-  'field.updateFields': 'ASTra does not record the result of a field update as a tracked change yet',
-  'equation.replace': 'ASTra does not record a replaced equation as a tracked change yet',
 };
 
 /** The key of an operation in TRACKING_TABLE (`action` or `action.operation`), or '' when it is not in the table. */

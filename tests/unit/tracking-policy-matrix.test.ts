@@ -164,6 +164,7 @@ const CASES: Record<string, Record<string, Ops>> = {
   'headerFooter.remove': { remove: () => [{ action: 'headerFooter', operation: 'remove', targetType: 'header' }] },
   watermark: { text: () => [{ action: 'watermark', text: 'DRAFT' }] },
   'section.merge': { merge: () => [{ action: 'section', operation: 'merge', sectionIndex: 1 }] },
+  'equation.replace': { latex: (i) => [{ action: 'equation', operation: 'replace', target: i.p[1], latex: 'a+b=c' }] },
   'image.delete': { picture: () => [{ action: 'image', operation: 'delete', target: 'pic1' }] },
   'image.setCaption': { picture: () => [{ action: 'image', operation: 'setCaption', target: 'pic1', captionText: 'A caption' }] },
   'image.insert': { picture: (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG }] },
@@ -237,6 +238,7 @@ describe('edits Word has no revision mark for are applied and reported as not tr
   /** The setup runs untracked; the last operation is the one under test. */
   const cases: Record<string, (i: Ids) => unknown[]> = {
     'bookmark.insert': (i) => [{ action: 'bookmark', operation: 'insert', target: i.p[0], name: 'mark1' }],
+    'field.updateFields': () => [{ action: 'field', operation: 'updateFields' }],
     'comment.insert': (i) => [{ action: 'comment', operation: 'insert', target: i.p[0], text: 'A comment', author: 'Reviewer' }],
     'image.resize': (i) => [picture(i), { action: 'image', operation: 'resize', target: 'pic1', width: 600000, height: 600000 }],
     'image.reposition': (i) => [picture(i), { action: 'image', operation: 'reposition', target: 'pic1', wrapMode: 'square', offsetX: 100000, offsetY: 100000 }],
@@ -252,7 +254,7 @@ describe('edits Word has no revision mark for are applied and reported as not tr
         if (explicit) ops[ops.length - 1] = { ...ops[ops.length - 1], trackChanges: true };
         const { result, bytes } = await apply(build(!explicit), ops);
         expect(result.success, JSON.stringify(result.errors)).toBe(true);
-        expect(result.notTracked).toEqual([{ operationIndex: ops.length - 1, action: key, reason: expect.stringMatching(/no revision mark in Word|writes no revision mark/) }]);
+        expect(result.notTracked).toEqual([{ operationIndex: ops.length - 1, action: key, reason: expect.stringMatching(/no revision mark in Word|writes no revision mark|has no revision mark/) }]);
         expect(marks(bytes)).toBe(0);
       });
     }

@@ -1,4 +1,8 @@
 import { createWordElement, createMathElement } from '../ooxml/ns';
+import { takeRevisionId } from '../ooxml/revision-ids';
+import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
+import { trackDeletedContent, trackInsertedRuns } from '../ooxml/tracked-marks';
+import { trackingRequested } from '../tracking-policy';
 import { toError } from '../errors';
 import { latexToOmml } from '../ooxml/omml';
 import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
@@ -42,6 +46,8 @@ export interface EquationOperation extends BaseOperation {
  */
 export interface EquationResult {
   id: string;
+  /** The tracked changes a tracked replacement made. */
+  revisionIds?: number[];
 }
 
 // Module-level counter so generated ids stay unique even within the same millisecond.
@@ -366,14 +372,25 @@ export async function executeEquation(
     );
   }
   const pPr = targetEl.getElementsByTagName('w:pPr')[0];
-  while (targetEl.firstChild) targetEl.removeChild(targetEl.firstChild);
-  if (pPr) targetEl.appendChild(pPr);
-  // appendChild MOVES the already-validated node out of the probe.
-  targetEl.appendChild(replacement);
+  const tracked = trackingRequested(op, ast.settings.trackChanges);
+  const revisionIds: number[] = [];
+  if (tracked) {
+    // The old equation stays and is marked deleted; the new one follows as an insertion.
+    const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+    const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
+    revisionIds.push(...trackDeletedContent(targetEl, ctx));
+    targetEl.appendChild(replacement);
+    revisionIds.push(...trackInsertedRuns([replacement], ctx));
+  } else {
+    while (targetEl.firstChild) targetEl.removeChild(targetEl.firstChild);
+    if (pPr) targetEl.appendChild(pPr);
+    // appendChild MOVES the already-validated node out of the probe.
+    targetEl.appendChild(replacement);
+  }
 
   found.node.metadata.text = latex;
   found.node.metadata.hasEquation = true;
   found.node.type = 'equation';
   found.node.version += 1;
-  return { id: found.node.id };
+  return tracked ? { id: found.node.id, revisionIds } : { id: found.node.id };
 }
