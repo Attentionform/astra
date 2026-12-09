@@ -30,6 +30,7 @@ import { FootnoteOperation, EndnoteOperation, executeFootnote, executeEndnote } 
 import { WatermarkOperation, executeWatermark } from './operations/watermark';
 import { PageBorderOperation, executePageBorder } from './operations/pageBorder';
 import { CoverPageOperation, executeCoverPage } from './operations/coverPage';
+import { redirectRemovedAnchor } from './operations/removed-anchors';
 import { anchorAliasOf } from './anchor-alias';
 import { HyperlinkOperation, executeHyperlink } from './operations/hyperlink';
 import { MetadataOperation, executeMetadata } from './operations/metadata';
@@ -664,6 +665,9 @@ export class OperationEngine {
         try {
           // 4.1 Layer 8 Validation
           this.validateOperation(op);
+          // An anchor that names a placeholder an earlier operation removed (the paragraph under a new cover page) means where it was.
+          const redirected = redirectRemovedAnchor(this.ast, op);
+          if (redirected && !result.warnings.includes(redirected)) result.warnings.push(redirected);
           // Anchor 'start'/'end' resolves here — execution time, after prior
           // ops in this batch applied (order-sensitive by design).
           this.resolveAnchorAlias(op);

@@ -8,6 +8,7 @@ import { generateValidParaId } from '../ooxml/schema-order';
 import { toError } from '../errors';
 import { loneEmptyParagraphIds } from '../compose/pristine-seed';
 import { executeDelete } from './delete';
+import { recordRemovedNodes } from './removed-anchors';
 import { applyDocumentIdentity } from '../document-title';
 
 function isCoverReproducible(explicit?: boolean, env?: NodeJS.ProcessEnv): boolean {
@@ -352,6 +353,10 @@ export function executeCoverPage(op: CoverPageOperation, ast: DocumentAST, parse
   // The cover is in place, so the placeholder content can go: the document is never empty on the way.
   if (seedIds !== null && seedIds.length > 0) {
     executeDelete({ action: 'delete', target: seedIds }, ast, parser);
+    // An anchor that still names the placeholder means where it was: the start of what follows the cover.
+    const coverIds = new Set(coverNodes.map((n) => n.id));
+    const after = ast.sections.flatMap((section) => section.nodes).find((n) => !coverIds.has(n.id));
+    recordRemovedNodes(ast, seedIds, after?.id);
   }
 
   // The cover page title is the document's title while dc:title is still a template placeholder.
