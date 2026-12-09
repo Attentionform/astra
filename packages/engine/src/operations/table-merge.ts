@@ -273,15 +273,20 @@ export function mergeCellRange(tbl: Element, asked: MergeRange): MergeRange {
   for (const source of sources) moveContent(source.tc, target.tc);
   endWithParagraph(target.tc);
 
+  // A table whose cells carry no width takes it from the grid: one cell with a width among them makes Word lay the row out unevenly.
+  const widthOf = (tc: Element): { width?: number } => {
+    const tcPr = child(tc, 'w:tcPr');
+    return tcPr && child(tcPr, 'w:tcW') ? { width: total } : {};
+  };
   inRange.forEach((cells, index) => {
     const row = grid.rows[top + index];
     const [first, ...rest] = cells;
     if (index === 0) {
-      setCellLayout(target.tc, { width: total, span, vMerge: height > 1 ? 'restart' : null });
+      setCellLayout(target.tc, { ...widthOf(target.tc), span, vMerge: height > 1 ? 'restart' : null });
     } else {
       // The leftmost cell of the range stays as the continuation of the merge; its content moved to the target.
       endWithParagraph(first.tc);
-      setCellLayout(first.tc, { width: total, span, vMerge: 'continue' });
+      setCellLayout(first.tc, { ...widthOf(first.tc), span, vMerge: 'continue' });
     }
     for (const cell of rest) removeWithEmptyWrappers(cell.tc, row.tr);
   });

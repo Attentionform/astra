@@ -11,6 +11,7 @@ import { createWordElement } from '../ooxml/ns';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { trackDeletedCell, trackDeletedRow, trackInsertedCell, trackInsertedRow } from '../ooxml/tracked-marks';
 import { trackPropertyChanges } from '../ooxml/property-tracker';
+import { trackRowReplacements } from '../ooxml/row-replacement';
 import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { applyRowHeights, applyTableWidth, parseRowHeights, parseTableWidth } from './table-layout';
@@ -370,50 +371,6 @@ export interface TableOperationResult {
   revisionIds?: number[];
 }
 
-/**
- * Fail-closed gate for content-structural table ops under an explicit
- * per-op trackChanges:true.
- *
- * These ops (row/column insert/delete, merge/split) have no paragraph-level
- * revision form: Word tracks them with structural markers (w:cellIns,
- * w:cellDel, w:cellMerge, trPr change records), which this engine does not
- * emit. Applying them anyway would silently drop the revision — the change
- * would vanish from review — so they throw E_VALIDATION naming the missing
- * marker instead. updateCell is NOT gated: cell text edits already emit
- * paragraph-level w:ins/w:del via emitTrackedCellReplace. Property-only ops
- * (shading, alignment, padding, widths, borders, header repeat, cantSplit,
- * keep-together, cell text color)
- * are NOT gated either: they alter no text runs, so there is no deletion
- * or insertion to revision-mark.
- *
- * Only an explicit per-op flag (flat `trackChanges` or nested in params)
- * triggers the gate. Ambient settings.trackChanges stays on the legacy
- * path (apply directly): the default blank document ships with tracking
- * enabled, and flipping every structural edit to a throw on that signal
- * alone would break the established table suites.
- */
-function assertStructuralTrackingAllowed(opName: string): void {
-  const markerByOp: Record<string, string> = {
-    mergeCells: 'cell merge requires structural revision markers (w:cellMerge / tracked w:tcPr) which the engine does not emit',
-    splitCell: 'cell split requires structural revision markers (tracked w:tcPr change) which the engine does not emit',
-  };
-  const limitation = markerByOp[opName];
-  if (!limitation) return;
-  throw Object.assign(
-    new Error(
-      `E_VALIDATION: ${opName} under trackChanges:true is not supported: ${limitation}; ` +
-      `applying it would silently drop the revision. ` +
-      `Remedy: re-run with trackChanges:false to apply the structural change outright, ` +
-      `or use updateCell for paragraph-level tracked text edits.`
-    ),
-    {
-      code: 'E_VALIDATION' as const,
-      retryable: false as const,
-      remedy: 'Re-run with trackChanges:false to apply the structural change outright, or use updateCell for paragraph-level tracked text edits.',
-    }
-  );
-}
-
 // Row/column short-alias precedence — uniform across updateCell/splitCell/
 // deleteColumn/setCellShading/setCellAlignment/setCellPadding/setVerticalAlign
 // (and the P-chain that feeds updateCell/splitCell):
@@ -667,12 +624,6 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
   const warnings: string[] = [];
   const revisionIds: number[] = [];
   const warnedContrastPairs = new Set<string>();
-
-  // Structural tracking gate (explicit per-op flag only; see helper docs).
-  const explicitTrack = op.trackChanges ?? raw.trackChanges;
-  if (explicitTrack === true) {
-    assertStructuralTrackingAllowed(resolvedOp);
-  }
 
   // Explicit text color for the shading ops (validated up-front so a bad
   // value fails closed before any mutation). Applies to the header row for
@@ -1217,7 +1168,16 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           `E_VALIDATION: mergeCells range runs backwards (from ${shown(fromRow)},${shown(fromCol)} to ${shown(toRow)},${shown(toCol)}). Remedy: pass fromRow <= toRow and fromCol <= toCol, counting from 1.`
         );
       }
-      const merged = mergeCellRange(tblEl, { top: fromRow, left: fromCol, bottom: toRow, right: toCol });
+      const doMerge = () => mergeCellRange(tblEl, { top: fromRow, left: fromCol, bottom: toRow, right: toCol });
+      let merged: ReturnType<typeof mergeCellRange>;
+      if (rowTracking()) {
+        const out = await trackRowReplacements(tblEl, rowContext(), doMerge);
+        merged = out.result;
+        revisionIds.push(...out.ids);
+        tableNode.metadata.hasTrackedChanges = true;
+      } else {
+        merged = doMerge();
+      }
       if (merged.top !== fromRow || merged.left !== fromCol || merged.bottom !== toRow || merged.right !== toCol) {
         warnings.push(
           `mergeCells grew the range to include the merged cells it cut through: rows ${merged.top + 1} to ${merged.bottom + 1}, columns ${merged.left + 1} to ${merged.right + 1} were merged.`
@@ -1245,12 +1205,19 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           `E_VALIDATION: splitCell column index ${shown(colIndex)} out of bounds (table has ${grid.columns} grid columns). Remedy: pass colIndex in [1, ${grid.columns}], counting from 1.`
         );
       }
-      splitTableCell(tblEl, {
+      const doSplit = () => splitTableCell(tblEl, {
         row: rowIndex,
         col: colIndex,
         columns: pick<number>('columns', undefined),
         rows: pick<number>('rows', undefined),
       });
+      if (rowTracking()) {
+        const out = await trackRowReplacements(tblEl, rowContext(), doSplit);
+        revisionIds.push(...out.ids);
+        tableNode.metadata.hasTrackedChanges = true;
+      } else {
+        doSplit();
+      }
       await refreshTableNode(tableNode, tblEl);
       break;
     }

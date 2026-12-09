@@ -588,7 +588,7 @@ function repairAfterTableRemoval(parent: Element, at: Node | null): void {
 }
 
 /** After a row that started a vertical merge is removed, the row below starts it, and a merge of one row is a plain cell. */
-function repairVerticalMerge(table: Element, removed: { col: number; span: number; restart: boolean }[], below: Element | undefined): void {
+function repairVerticalMerge(removed: { col: number; span: number; restart: boolean }[], below: Element | undefined): void {
   if (!below) return;
   const places = rowPlaces(below);
   for (const gone of removed) {
@@ -597,7 +597,10 @@ function repairVerticalMerge(table: Element, removed: { col: number; span: numbe
     const mark = place && verticalMerge(place.tc);
     if (mark && !mark.getAttributeNS(W_NS, 'val')) mark.setAttributeNS(W_NS, mark.prefix ? `${mark.prefix}:val` : 'val', 'restart');
   }
-  // A restart that no longer has a continue below it is a plain cell.
+}
+
+/** A restart that no longer has a continue below it is a plain cell. Runs once every row of the batch is resolved. */
+function dropLoneRestarts(table: Element): void {
   const rows = throughWrappers(table, 'tr');
   rows.forEach((row, i) => {
     for (const place of rowPlaces(row)) {
@@ -620,6 +623,9 @@ function gridEdges(grid: Element): number[] {
  * The grid was put back to an earlier one. Cells and empty grid areas that were counted in the old columns are counted
  * again in the restored ones, by where their edges lie, so every row still covers the grid.
  */
+/** Rows with a tracked deletion mark when the pass began: their mark may be resolved before the grid change is. */
+let rowsPendingDeletion = new WeakSet<Element>();
+
 function respan(table: Element, was: number[], now: number[]): void {
   if (!was.length || !now.length) return;
   // A boundary between columns of the old grid (0 is the left edge) as a boundary of the restored grid.
@@ -633,6 +639,8 @@ function respan(table: Element, was: number[], now: number[]): void {
   const name = (el: Element, tag: string) => (el.prefix ? `${el.prefix}:${tag}` : tag);
   for (const row of throughWrappers(table, 'tr')) {
     const properties = children(row).find(el => el.localName === 'trPr');
+    // A row that was pending deletion when this pass began was made for the old grid and keeps its cells as they are.
+    if (rowsPendingDeletion.has(row)) continue;
     const lead = properties && children(properties).find(el => el.localName === 'gridBefore');
     const tail = properties && children(properties).find(el => el.localName === 'gridAfter');
     const before = lead ? Number(lead.getAttributeNS(W_NS, 'val')) || 0 : 0;
@@ -756,11 +764,12 @@ function resolveWholeRows(doc: Document, ctx: BlockContext): void {
       removeWithWrappers(table!);
       repairAfterTableRemoval(parent, after);
     } else {
-      repairVerticalMerge(table!, removed, below);
+      repairVerticalMerge(removed, below);
       touched.add(table!);
     }
   }
   // A table with a pending grid change is tidied when that change is resolved.
+  for (const table of touched) if (table.parentNode) dropLoneRestarts(table);
   for (const table of touched) if (table.parentNode && !revisionElementsIn(table).some(el => el.localName === 'tblGridChange')) tidyGrid(table);
 }
 
@@ -936,6 +945,9 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
       if (stale.size) result.staleLinks = [...stale].map(([bookmark, count]) => ({ bookmark, count }));
     }
     const elements = Array.from(doc.getElementsByTagName('*')).filter(el => el.namespaceURI === W_NS && REVISION_NAMES.has(el.localName));
+    rowsPendingDeletion = new WeakSet(
+      elements.filter(el => el.localName === 'del' && local(el.parentNode) === 'trPr').map(el => (el.parentNode as Element).parentNode as Element)
+    );
     for (const el of elements.reverse()) {
       if (options.selected && !options.selected.has(el)) continue;
       if (!el.parentNode || !isAttached(el)) continue;

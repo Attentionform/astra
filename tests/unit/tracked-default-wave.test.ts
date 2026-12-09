@@ -436,7 +436,7 @@ describe('tracked changes wave 1B fixes', () => {
   });
 });
 
-describe('tracked structural table ops: rows and columns are tracked, merges and splits fail closed under explicit trackChanges:true', () => {
+describe('tracked structural table ops: every structural edit is tracked under explicit trackChanges:true', () => {
   function liveRowCount(ast: any, tableId: string): number {
     const node = ast.sections[0].nodes.find((n: any) => n.id === tableId);
     return Array.from((node.xml as Element).childNodes).filter(
@@ -453,33 +453,6 @@ describe('tracked structural table ops: rows and columns are tracked, merges and
     return Array.from(firstTr.childNodes).filter(
       (n) => n.nodeType === 1 && (n as Element).tagName === 'w:tc',
     ).length;
-  }
-
-  async function expectFailClosed(
-    opName: string,
-    params: Record<string, unknown>,
-    marker: RegExp,
-  ): Promise<void> {
-    const { ast, tableId } = await freshTable(true);
-    const rowsBefore = liveRowCount(ast, tableId);
-    const colsBefore = liveColCount(ast, tableId);
-    const textBefore: string = ast.sections[0].nodes.find((n: any) => n.id === tableId).metadata.text;
-    let caught: any = null;
-    try {
-      await executeTable({ action: 'table', target: tableId, trackChanges: true, params: { op: opName, ...params } } as any, ast);
-    } catch (err: any) {
-      caught = err;
-    }
-    expect(caught).not.toBeNull();
-    expect(String(caught.message)).toMatch(/E_VALIDATION/);
-    expect(String(caught.message)).toMatch(/trackChanges/);
-    expect(String(caught.message)).toMatch(marker);
-    expect(caught.code).toBe('E_VALIDATION');
-    expect(caught.retryable).toBe(false);
-    // Fail-closed means nothing applied: shape and text identical.
-    expect(liveRowCount(ast, tableId)).toBe(rowsBefore);
-    expect(liveColCount(ast, tableId)).toBe(colsBefore);
-    expect(ast.sections[0].nodes.find((n: any) => n.id === tableId).metadata.text).toBe(textBefore);
   }
 
   it('addRow with trackChanges:true adds an inserted row', async () => {
@@ -514,32 +487,27 @@ describe('tracked structural table ops: rows and columns are tracked, merges and
     expect(out.revisionIds.length).toBeGreaterThan(0);
   });
 
-  it('mergeCells names the missing structural marker and changes nothing', async () => {
-    await expectFailClosed(
-      'mergeCells',
-      { fromRow: 1, fromCol: 1, toRow: 2, toCol: 2 },
-      /cellMerge/,
-    );
-  });
-
-  it('splitCell names the missing structural marker and changes nothing', async () => {
-    await expectFailClosed('splitCell', { rowIndex: 1, colIndex: 1 }, /tcPr/);
-  });
-
-  it('params-nested trackChanges:true also fails closed', async () => {
-    const { ast, tableId } = await freshTable(true);
+  it('mergeCells with trackChanges:true replaces the merged rows and keeps the old ones as deleted', async () => {
+    const { ast, tableId } = await freshTable(false);
     const rowsBefore = liveRowCount(ast, tableId);
-    let caught: any = null;
-    try {
-      await executeTable({ action: 'table', target: tableId, params: { op: 'mergeCells', fromRow: 1, fromCol: 1, toRow: 1, toCol: 2, trackChanges: true } } as any, ast);
-    } catch (err: any) {
-      caught = err;
-    }
-    expect(caught).not.toBeNull();
-    expect(String(caught.message)).toMatch(/E_VALIDATION.*trackChanges/);
-    expect(caught.code).toBe('E_VALIDATION');
-    expect(caught.retryable).toBe(false);
-    expect(liveRowCount(ast, tableId)).toBe(rowsBefore);
+    const out: any = await executeTable({ action: 'table', target: tableId, trackChanges: true, params: { op: 'mergeCells', fromRow: 1, fromCol: 1, toRow: 1, toCol: 2 } } as any, ast);
+    expect(liveRowCount(ast, tableId)).toBe(rowsBefore + 1);
+    expect(out.revisionIds.length).toBeGreaterThan(0);
+  });
+
+  it('splitCell into columns with trackChanges:true replaces every row and keeps the old ones as deleted', async () => {
+    const { ast, tableId } = await freshTable(false);
+    const rowsBefore = liveRowCount(ast, tableId);
+    const out: any = await executeTable({ action: 'table', target: tableId, trackChanges: true, params: { op: 'splitCell', rowIndex: 1, colIndex: 1, columns: 2 } } as any, ast);
+    // A new grid column changes every row, so every row is replaced.
+    expect(liveRowCount(ast, tableId)).toBe(rowsBefore * 2);
+    expect(out.revisionIds.length).toBeGreaterThan(0);
+  });
+
+  it('a trackChanges:true nested in params tracks a merge too', async () => {
+    const { ast, tableId } = await freshTable(false);
+    const out: any = await executeTable({ action: 'table', target: tableId, params: { op: 'mergeCells', fromRow: 1, fromCol: 1, toRow: 1, toCol: 2, trackChanges: true } } as any, ast);
+    expect(out.revisionIds.length).toBeGreaterThan(0);
   });
 
   it('explicit trackChanges:false still applies structural ops outright', async () => {
