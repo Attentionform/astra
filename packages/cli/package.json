@@ -44,8 +44,8 @@
   },
   "dependencies": {
     "@attentionform/astra-engine": "^0.5.4",
-    "@attentionform/astra-mcp-server": "^0.5.4",
     "@attentionform/ooxml-validator": "^0.5.4",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@xmldom/xmldom": "0.8.15",
     "adm-zip": "0.6.1",
     "isomorphic-git": "^1.25.0",
