@@ -174,6 +174,14 @@ const CASES: Record<string, Record<string, Ops>> = {
   'image.insert': { picture: (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG }] },
   'chart.insert': { column: (i) => [{ action: 'chart', operation: 'insert', anchor: i.p[1], position: 'after', chartType: 'column', title: 'Sales', categories: ['A', 'B'], series: [{ name: 'S1', values: [1, 2] }] }] },
   'section.split': { split: (i) => [{ action: 'section', operation: 'split', target: i.p[1] }] },
+  'table.addRow': {
+    'after the first row': (i) => [{ action: 'table', target: i.tbl, params: { op: 'addRow', afterIndex: 1, cells: ['x', 'y'] } }],
+    'after the last row': (i) => [{ action: 'table', target: i.tbl, params: { op: 'addRow', afterIndex: 2, cells: ['x', 'y'] } }],
+  },
+  'table.deleteRow': {
+    'the first row': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteRow', index: 1 } }],
+    'the last row': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteRow', index: 2 } }],
+  },
   'table.updateCell': { updateCell: (i) => [{ action: 'table', target: i.tbl, operation: 'updateCell', params: { row: 1, col: 1, text: 'changed' } }] },
 };
 
@@ -272,15 +280,15 @@ describe('edits Word has no revision mark for are applied and reported as not tr
 });
 
 describe('edits ASTra does not record yet are applied and reported, never left out silently', () => {
-  it('a table row, and the page-number format of a header, say they were not tracked', async () => {
+  it('a table column, and the page-number format of a header, say they were not tracked', async () => {
     const where = await ids();
     const withHeader = (await apply(build(false), [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }])).bytes;
     const { result } = await apply(withTracking(withHeader), [
-      { action: 'table', target: where.tbl, params: { op: 'addRow', afterIndex: 1, cells: ['x', 'y'] } },
+      { action: 'table', target: where.tbl, params: { op: 'addColumn', afterIndex: 1 } },
       { action: 'headerFooter', operation: 'set', targetType: 'header', numberFormat: 'lowerRoman' },
     ]);
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
-    expect((result.notTracked ?? []).map((n: { action: string }) => n.action)).toEqual(['table.addRow', 'headerFooter.set']);
+    expect((result.notTracked ?? []).map((n: { action: string }) => n.action)).toEqual(['table.addColumn', 'headerFooter.set']);
     for (const item of result.notTracked ?? []) expect(item.reason).toMatch(/does not record/);
   });
 });

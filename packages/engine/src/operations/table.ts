@@ -9,6 +9,7 @@ import { resolveReproducibleMode } from '../zip-hardening';
 import { ensureTableGrid, sortChildrenBySchema, RPR_CHILD_ORDER, TCPR_CHILD_ORDER, TRPR_CHILD_ORDER, TBLPR_CHILD_ORDER, PPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { createWordElement } from '../ooxml/ns';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
+import { trackDeletedRow, trackInsertedRow } from '../ooxml/tracked-marks';
 import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { applyRowHeights, applyTableWidth, parseRowHeights, parseTableWidth } from './table-layout';
@@ -392,8 +393,6 @@ export interface TableOperationResult {
  */
 function assertStructuralTrackingAllowed(opName: string): void {
   const markerByOp: Record<string, string> = {
-    addRow: 'row insertion requires structural revision markers (w:cellIns / tracked w:trPr) which the engine does not emit',
-    deleteRow: 'row deletion requires structural revision markers (w:cellDel) which the engine does not emit',
     addColumn: 'column insertion requires structural revision markers (w:cellIns) which the engine does not emit',
     deleteColumn: 'column deletion requires structural revision markers (w:cellDel) which the engine does not emit',
     mergeCells: 'cell merge requires structural revision markers (w:cellMerge / tracked w:tcPr) which the engine does not emit',
@@ -708,6 +707,13 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       : undefined;
   };
 
+  // Row edits follow the document's Track Changes setting; an explicit trackChanges on the operation wins.
+  const rowTracking = (): boolean => (op.trackChanges ?? raw.trackChanges ?? ast.settings.trackChanges) === true;
+  const rowContext = () => {
+    const stamp = resolveRevisionStamp(pick('author', op.author), pick('date', op.date), ast.settings.defaultAuthor);
+    return { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
+  };
+
   switch (P.op) {
     case 'updateCell': {
       const { rowIndex, colIndex, text } = P;
@@ -915,6 +921,11 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       // The new row goes beside the row it is added after, so a row inside a content control gets its neighbour there.
       (refRow.parentNode as Element).insertBefore(newRow, refRow.nextSibling);
       if (zebra) restripe(tblEl, zebra);
+      if (rowTracking()) {
+        // Word marks a new row as an inserted row with its content inserted.
+        revisionIds.push(...trackInsertedRow(newRow, rowContext()));
+        tableNode.metadata.hasTrackedChanges = true;
+      }
       await refreshTableNode(tableNode, tblEl);
       break;
     }
@@ -936,8 +947,37 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       }
       // Stripes are painted cell by cell, so removing a body row leaves the rows below it one fill out of step.
       const zebra = index > 0 ? detectZebra(rows) : null;
-      deleteTableRow(tblEl, index);
-      if (zebra) restripe(tblEl, zebra);
+      if (rowTracking()) {
+        const row = rows[index];
+        const ctx = rowContext();
+        const mark = (name: string): Element | undefined => {
+          const trPr = directChildren(row, 'w:trPr')[0];
+          return trPr ? directChildren(trPr, name)[0] : undefined;
+        };
+        const authorOf = (el: Element | undefined): string => el?.getAttribute('w:author') ?? '';
+        if (mark('w:del')) {
+          throw new Error(`E_VALIDATION: deleteRow row ${index + 1} is already deleted by a tracked change. Remedy: accept or reject that change first.`);
+        }
+        if (mark('w:ins') && authorOf(mark('w:ins')) === ctx.author) {
+          // A row this author added and now deletes was never anyone else's: it goes without a trace, as in Word.
+          deleteTableRow(tblEl, index);
+        } else {
+          const grid = readTableGrid(tblEl);
+          const cells = grid.rows[index]?.cells ?? [];
+          if (cells.some((cell, i) => cell.vMerge === 'restart' && grid.rows[index + 1] && cellCovering(grid.rows[index + 1], cells[i].col)?.vMerge === 'continue')) {
+            throw new Error(
+              `E_VALIDATION: deleteRow row ${index + 1} starts a vertically merged cell, and a tracked delete of it needs the merge repaired on accept, which is not supported yet. ` +
+                `Remedy: re-run with trackChanges:false, or unmerge the cell first.`
+            );
+          }
+          // Word marks a deleted row as a deleted row with its content deleted; rejecting brings it back whole.
+          revisionIds.push(...trackDeletedRow(row, ctx));
+          tableNode.metadata.hasTrackedChanges = true;
+        }
+      } else {
+        deleteTableRow(tblEl, index);
+        if (zebra) restripe(tblEl, zebra);
+      }
       await refreshTableNode(tableNode, tblEl);
       break;
     }

@@ -256,3 +256,33 @@ export function trackDeletedContent(paragraph: Element, ctx: RevisionContext): n
   toDeletedText(paragraph);
   return ids;
 }
+
+function ensureTrPr(row: Element): Element {
+  let trPr = elementChildren(row).find((c) => nameOf(c) === 'trPr');
+  if (!trPr) {
+    trPr = createWordElement(row.ownerDocument!, 'w:trPr');
+    const after = elementChildren(row).find((c) => nameOf(c) === 'tblPrEx');
+    row.insertBefore(trPr, after ? after.nextSibling : row.firstChild);
+  }
+  return trPr;
+}
+
+/** A new table row: the row mark inserted, and the content of every cell inserted. Returns the revision ids. */
+export function trackInsertedRow(row: Element, ctx: RevisionContext): number[] {
+  const ids: number[] = [];
+  const trPr = ensureTrPr(row);
+  trPr.appendChild(newMark(row.ownerDocument!, 'ins', ctx, ids));
+  sortChildrenBySchema(trPr, TRPR_CHILD_ORDER);
+  for (const cell of elementChildren(row).filter((c) => nameOf(c) === 'tc')) for (const inner of elementChildren(cell)) ids.push(...trackInsertedBlock(inner, ctx));
+  return ids;
+}
+
+/** A table row that goes: the row mark deleted, and the content of every cell deleted. Returns the revision ids. */
+export function trackDeletedRow(row: Element, ctx: RevisionContext): number[] {
+  const ids: number[] = [];
+  const trPr = ensureTrPr(row);
+  trPr.appendChild(newMark(row.ownerDocument!, 'del', ctx, ids));
+  sortChildrenBySchema(trPr, TRPR_CHILD_ORDER);
+  for (const cell of elementChildren(row).filter((c) => nameOf(c) === 'tc')) for (const inner of elementChildren(cell)) ids.push(...trackDeletedBlock(inner, ctx));
+  return ids;
+}

@@ -2,11 +2,12 @@
  * An accounts clerk reworks an invoice: corrects quantities, adds and removes lines, adds a tax column, builds a
  * heading band across the table and then lets a manager review a late change.
  */
+import AdmZip from 'adm-zip';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { validateDocxBuffer } from '@attentionform/astra-engine';
 import { visibleShape, type Shape } from '../helpers/same-content';
 import { makeDocx } from '../helpers/make-docx';
-import { Workspace, knownDefect } from './harness';
+import { Workspace } from './harness';
 
 const INVOICE = `# Invoice 2026-0417
 
@@ -100,9 +101,11 @@ describe('reworking an invoice', () => {
     expect(tableOf('band-col.docx').rows.map((row) => row.map((c) => c.span))).toEqual([[5], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]);
   });
 
-  knownDefect(29, 'a late line added for the manager to review is a tracked row', async () => {
+  it('a late line added for the manager to review is a tracked row', async () => {
     const ops = ws.write('late.json', JSON.stringify([op('addRow', { afterIndex: 5, cells: ['Rush fee', '1', '200.00', '200.00'], trackChanges: true })]));
     const result = await ws.cli(['batch', 'lines.docx', ops, '--out', 'late.docx', '--force']);
     expect(result.code, result.stderr).toBe(0);
+    const xml = new AdmZip(ws.read('late.docx')).readAsText('word/document.xml');
+    expect(xml).toMatch(/<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*<w:ins /);
   });
 });

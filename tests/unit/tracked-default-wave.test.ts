@@ -436,7 +436,7 @@ describe('tracked changes wave 1B fixes', () => {
   });
 });
 
-describe('tracked structural table ops fail closed under explicit trackChanges:true', () => {
+describe('tracked structural table ops: rows are tracked, the rest fail closed under explicit trackChanges:true', () => {
   function liveRowCount(ast: any, tableId: string): number {
     const node = ast.sections[0].nodes.find((n: any) => n.id === tableId);
     return Array.from((node.xml as Element).childNodes).filter(
@@ -482,12 +482,20 @@ describe('tracked structural table ops fail closed under explicit trackChanges:t
     expect(ast.sections[0].nodes.find((n: any) => n.id === tableId).metadata.text).toBe(textBefore);
   }
 
-  it('addRow names the missing structural marker and changes nothing', async () => {
-    await expectFailClosed('addRow', { afterIndex: 1 }, /cellIns/);
+  it('addRow with trackChanges:true adds an inserted row', async () => {
+    const { ast, tableId } = await freshTable(false);
+    const rowsBefore = liveRowCount(ast, tableId);
+    const out: any = await executeTable({ action: 'table', target: tableId, trackChanges: true, params: { op: 'addRow', afterIndex: 1 } } as any, ast);
+    expect(liveRowCount(ast, tableId)).toBe(rowsBefore + 1);
+    expect(out.revisionIds.length).toBeGreaterThan(0);
   });
 
-  it('deleteRow names the missing structural marker and changes nothing', async () => {
-    await expectFailClosed('deleteRow', { index: 1 }, /cellDel/);
+  it('deleteRow with trackChanges:true keeps the row and marks it deleted', async () => {
+    const { ast, tableId } = await freshTable(false);
+    const rowsBefore = liveRowCount(ast, tableId);
+    const out: any = await executeTable({ action: 'table', target: tableId, trackChanges: true, params: { op: 'deleteRow', index: 1 } } as any, ast);
+    expect(liveRowCount(ast, tableId)).toBe(rowsBefore);
+    expect(out.revisionIds.length).toBeGreaterThan(0);
   });
 
   it('addColumn names the missing structural marker and changes nothing', async () => {
@@ -515,7 +523,7 @@ describe('tracked structural table ops fail closed under explicit trackChanges:t
     const rowsBefore = liveRowCount(ast, tableId);
     let caught: any = null;
     try {
-      await executeTable({ action: 'table', target: tableId, params: { op: 'addRow', afterIndex: 1, trackChanges: true } } as any, ast);
+      await executeTable({ action: 'table', target: tableId, params: { op: 'addColumn', afterIndex: 1, trackChanges: true } } as any, ast);
     } catch (err: any) {
       caught = err;
     }
@@ -533,13 +541,10 @@ describe('tracked structural table ops fail closed under explicit trackChanges:t
     expect(liveRowCount(ast, tableId)).toBe(rowsBefore + 1);
   });
 
-  it('ambient settings tracking without a per-op flag keeps the legacy apply path', async () => {
-    // The default blank document ships with tracking enabled; structural ops
-    // without an explicit per-op flag apply directly (documented compat).
+  it('ambient settings tracking without a per-op flag tracks a row edit', async () => {
     const { ast, tableId } = await freshTable(true);
-    const rowsBefore = liveRowCount(ast, tableId);
-    await executeTable({ action: 'table', target: tableId, params: { op: 'addRow', afterIndex: 1 } } as any, ast);
-    expect(liveRowCount(ast, tableId)).toBe(rowsBefore + 1);
+    const out: any = await executeTable({ action: 'table', target: tableId, params: { op: 'addRow', afterIndex: 1 } } as any, ast);
+    expect(out.revisionIds.length).toBeGreaterThan(0);
   });
 
   it('updateCell with an explicit per-op flag still emits paragraph-level revisions', async () => {
