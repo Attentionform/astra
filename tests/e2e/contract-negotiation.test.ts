@@ -126,9 +126,12 @@ describe('a contract negotiation between two reviewers', () => {
     ws.keep('contract', 'redline-2.docx');
   });
 
-  knownDefect(71, 'a search of the redline does not offer the deleted clause as if it were still there', async () => {
+  it('a search of the redline does not offer the deleted clause as if it were still there, and finds it on request', async () => {
     const { json } = await ws.ok(['search', 'redline-2.docx', 'during the first year']);
     expect(json.hits).toHaveLength(0);
+    const withDeleted = await ws.ok(['search', 'redline-2.docx', 'during the first year', '--include-deleted']);
+    expect(withDeleted.json.hits.length).toBeGreaterThan(0);
+    for (const hit of withDeleted.json.hits) expect(['deleted', 'changed']).toContain(hit.revision);
   });
 
   it('we accept our own changes and reject theirs, one author at a time', async () => {

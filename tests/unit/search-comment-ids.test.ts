@@ -20,24 +20,32 @@ function docWith(paragraphs: number, withComment: boolean): Buffer {
 }
 
 describe('search_content (FX-12)', () => {
-  it('flags truncation when more than 50 nodes match, literal and regex', async () => {
+  it('returns 50 hits and the total, and the next page by offset, literal and regex', async () => {
     const store = createMcpSessionStore();
     const handle = await store.openBuffer(docWith(60, false), 'many.docx');
     for (const extra of [{}, {regex: true}]) {
-      const result = await handleSearchContent(store, {sessionId: handle.sessionId, query: 'needle', ...extra});
-      if (!result.ok) throw new Error(JSON.stringify(result));
-      expect(result.matches).toHaveLength(50);
-      expect((result as {truncated?: boolean}).truncated).toBe(true);
+      const first = await handleSearchContent(store, {sessionId: handle.sessionId, query: 'needle', ...extra});
+      if (!first.ok) throw new Error(JSON.stringify(first));
+      expect(first.matches).toHaveLength(50);
+      expect(first.total).toBe(60);
+      expect(first.nextOffset).toBe(50);
+      const second = await handleSearchContent(store, {sessionId: handle.sessionId, query: 'needle', offset: first.nextOffset, ...extra});
+      if (!second.ok) throw new Error(JSON.stringify(second));
+      expect(second.matches).toHaveLength(10);
+      expect(second.nextOffset).toBeUndefined();
+      const ids = [...first.matches, ...second.matches].map((m) => m.id);
+      expect(new Set(ids).size).toBe(60);
     }
   });
 
-  it('does not flag truncation when everything fits', async () => {
+  it('has no next page when everything fits', async () => {
     const store = createMcpSessionStore();
     const handle = await store.openBuffer(docWith(3, false), 'few.docx');
     const result = await handleSearchContent(store, {sessionId: handle.sessionId, query: 'needle'});
     if (!result.ok) throw new Error(JSON.stringify(result));
     expect(result.matches).toHaveLength(3);
-    expect((result as {truncated?: boolean}).truncated).toBeFalsy();
+    expect(result.total).toBe(3);
+    expect(result.nextOffset).toBeUndefined();
   });
 
   it('a comment id from search can be resolved and deleted with no conversion', async () => {
@@ -45,7 +53,8 @@ describe('search_content (FX-12)', () => {
     const handle = await store.openBuffer(docWith(0, true), 'comment.docx');
     const found = await handleSearchContent(store, {sessionId: handle.sessionId, query: 'needle comment', scope: 'comments'});
     if (!found.ok) throw new Error(JSON.stringify(found));
-    expect(found.matches).toEqual([{id: 'comment:0', preview: 'needle comment'}]);
+    expect(found.matches).toHaveLength(1);
+    expect(found.matches[0]).toMatchObject({id: 'comment:0', preview: 'needle comment', part: 'word/comments.xml', kind: 'comment'});
     const id = found.matches[0].id;
     const resolved = await handleExecuteBatch(store, {sessionId: handle.sessionId, operations: [{action: 'comment', operation: 'resolve', target: id}]});
     expect(resolved.ok, JSON.stringify(resolved)).toBe(true);

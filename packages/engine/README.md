@@ -120,7 +120,7 @@ The package has four supported entry points. Everything else is internal.
 | `@attentionform/astra-engine` | 44 functions, classes and constants, and 163 types: create and open documents, edit with operations, compose Markdown, export and render, validate, sanitize, history and original recovery, style guides, read a document, errors | Documented, semantic versioning |
 | `@attentionform/astra-engine/history` | The recorded history of a document: start it, record a state, list states, read a state back (14 functions and constants, 3 types) | Documented, semantic versioning |
 | `@attentionform/astra-engine/ooxml` | `normalizePackage` and `previewNormalizations`: fix the structure of a package that another producer wrote | Documented, semantic versioning |
-| `@attentionform/astra-engine/search` | `grepNodes`: search a list of nodes that you prepared. It is not a search of a whole document | Documented, semantic versioning |
+| `@attentionform/astra-engine/search` | `searchDocument(parser, ast, query, options)`: search a whole document (body, table cells, headers, footers, notes, charts, equations, comments on request) with plain text or a regular expression, paging and heading paths | Documented, semantic versioning |
 | `@attentionform/astra-engine/internal` and `/internal/*` | Everything the command-line tool and the MCP server need, and more | **No promise.** For ASTra's own packages. Names and shapes can change in any release |
 
 The exact names are in [`api-surface.json`](./api-surface.json). CI installs the packed package in a clean project and checks that every

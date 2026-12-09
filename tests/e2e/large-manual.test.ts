@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { validateDocxBuffer } from '@attentionform/astra-engine';
 import { untouchedDifferences } from '../helpers/same-content';
-import { Agent, Workspace, knownDefect, paragraphs } from './harness';
+import { Agent, Workspace, paragraphs } from './harness';
 
 const CHAPTERS = 120;
 const FILLER = 'Operators record each action in the shift log and confirm the reading with a second person before continuing. ';
@@ -47,11 +47,21 @@ describe('maintaining a long manual', () => {
     await agent.ok('close_document', { sessionId });
   }, 60_000);
 
-  knownDefect(19, 'can reach every one of the mentions of the team', async () => {
+  it('can reach every one of the mentions of the team, page by page', async () => {
     const { sessionId } = await agent.ok('open_document', { path: ws.path('manual.docx'), summaryOnly: true });
-    const { matches } = await agent.ok('search_content', { sessionId, query: 'Facilities Desk' });
+    const ids: string[] = [];
+    let offset = 0;
+    let total = 0;
+    for (;;) {
+      const page = await agent.ok('search_content', { sessionId, query: 'Facilities Desk', offset });
+      total = page.total;
+      ids.push(...page.matches.map((m: { id: string }) => m.id));
+      if (page.nextOffset === undefined) break;
+      offset = page.nextOffset;
+    }
     await agent.ok('close_document', { sessionId });
-    expect(matches).toHaveLength(CHAPTERS);
+    expect(total).toBe(CHAPTERS);
+    expect(new Set(ids).size).toBe(CHAPTERS);
   });
 
   it('renames the team in every chapter in one batch', async () => {

@@ -30,28 +30,28 @@ describe('cli search cells', () => {
   });
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  it('prints [cells: ...] on a table hit and nothing extra on a paragraph hit', () => {
+  it('prints [cell: ...] on a table hit and nothing extra on a paragraph hit', () => {
     const table = runCli(['search', docx, 'South']);
     expect(table.status).toBe(0);
-    expect(table.stdout).toMatch(/\[cells: \S+:r3c1\]/);
+    expect(table.stdout).toMatch(/\[cell: \S+:r3c1\]/);
     const prose = runCli(['search', docx, 'Opening']);
     expect(prose.status).toBe(0);
-    expect(prose.stdout).not.toContain('[cells:');
+    expect(prose.stdout).not.toContain('[cell:');
   });
 
-  it('puts cells in the JSON hit', () => {
+  it('puts the cell in the JSON hit', () => {
     const res = runCli(['--json', 'search', docx, 'North']);
     expect(res.status).toBe(0);
     const payload = JSON.parse(res.stdout.trim().split('\n').filter((l) => l.startsWith('{')).pop() as string) as {
-      hits?: Array<{ id: string; type: string; cells?: string[] }>;
+      hits?: Array<{ id: string; kind: string; cell?: string }>;
     };
-    const hit = (payload.hits ?? []).find((h) => h.type === 'table');
-    expect(hit?.cells).toEqual([`${hit?.id}:r2c1`]);
+    const hit = (payload.hits ?? []).find((h) => h.kind === 'cell');
+    expect(hit?.cell).toBe(`${hit?.id}:r2c1`);
   });
 
   it('batch accepts the address from search as a target', () => {
     const found = runCli(['search', docx, 'South']);
-    const address = /\[cells: (\S+?)\]/.exec(found.stdout)?.[1];
+    const address = /\[cell: (\S+?)\]/.exec(found.stdout)?.[1];
     expect(address).toBeDefined();
     const ops = path.join(dir, 'ops.json');
     fs.writeFileSync(ops, JSON.stringify([{ action: 'replace', target: address, text: 'South-East' }]));

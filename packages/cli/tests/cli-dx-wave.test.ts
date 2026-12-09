@@ -476,7 +476,7 @@ describe('search', () => {
     expect(lines[0]).toMatch(/[0-9A-F]{4,} .*accountability/i);
     expect(r.stdout).toMatch(/match(es)?/);
   });
-  it('--json carries hits with id + snippet', async () => {
+  it('--json carries hits with id, preview and match offsets', async () => {
     const dir = tmpDir('dx-search-json');
     const file = copyGallery(dir);
     const r = (await runCli(['--json', 'search', file, 'accountability']));
@@ -484,7 +484,9 @@ describe('search', () => {
     const payload = JSON.parse(r.stdout);
     expect(payload.count).toBeGreaterThan(0);
     expect(payload.hits[0].id).toMatch(/[0-9A-F]+/);
-    expect(String(payload.hits[0].snippet).toLowerCase()).toContain('accountability');
+    expect(String(payload.hits[0].preview).toLowerCase()).toContain('accountability');
+    const { start, end } = payload.hits[0].match;
+    expect(String(payload.hits[0].preview).slice(start, end).toLowerCase()).toBe('accountability');
   });
   it('zero matches still exits 0', async () => {
     const dir = tmpDir('dx-search-empty');

@@ -23,6 +23,8 @@ export interface DocxParts {
   footnotes?: string;
   comments?: string;
   header?: string;
+  footer?: string;
+  endnotes?: string;
   /** Adds word/media/logo.png with relationship id rIdLogo. */
   logo?: boolean;
   settings?: string;
@@ -45,7 +47,7 @@ export function makeDocx(parts: DocxParts): Buffer {
   const part = (name: string, type: string, text: string) => {
     add(`word/${name}.xml`, text);
     overrides.push(`<Override PartName="/word/${name}.xml" ContentType="${CT}.${type}+xml"/>`);
-    relationships.push(`<Relationship Id="rId_${name}" Type="${REL}/${type === 'header' ? 'header' : name}" Target="${name}.xml"/>`);
+    relationships.push(`<Relationship Id="rId_${name}" Type="${REL}/${type === 'header' || type === 'footer' ? type : name}" Target="${name}.xml"/>`);
   };
 
   if (parts.styles !== undefined) part('styles', 'styles', xml('styles', parts.styles));
@@ -56,11 +58,21 @@ export function makeDocx(parts: DocxParts): Buffer {
       '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>';
     part('footnotes', 'footnotes', xml('footnotes', separators + parts.footnotes));
   }
+  if (parts.endnotes !== undefined) {
+    const separators =
+      '<w:endnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:endnote>' +
+      '<w:endnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>';
+    part('endnotes', 'endnotes', xml('endnotes', separators + parts.endnotes));
+  }
   if (parts.comments !== undefined) part('comments', 'comments', xml('comments', parts.comments));
   let sectPr = '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>';
   if (parts.header !== undefined) {
     part('header1', 'header', xml('hdr', parts.header));
     sectPr = sectPr.replace('<w:sectPr>', '<w:sectPr><w:headerReference w:type="default" r:id="rId_header1"/>');
+  }
+  if (parts.footer !== undefined) {
+    part('footer1', 'footer', xml('ftr', parts.footer));
+    sectPr = sectPr.replace('<w:sectPr>', '<w:sectPr><w:footerReference w:type="default" r:id="rId_footer1"/>');
   }
   if (parts.logo) {
     add('word/media/logo.png', PIXEL);

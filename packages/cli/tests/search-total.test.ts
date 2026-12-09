@@ -32,7 +32,7 @@ describe('search total', () => {
     expect(r.status).toBe(0);
     const lines = r.stdout.trim().split('\n');
     expect(lines).toHaveLength(4);
-    expect(lines[3]).toBe('3 of 7 matches; raise --limit (1..100) to see more');
+    expect(lines[3]).toBe('3 of 7 matches (from 1); --offset 3 shows the next ones');
   });
 
   it('a limit that is not reached keeps the plain footer', () => {
@@ -43,21 +43,22 @@ describe('search total', () => {
   });
 
   it('a limit of one shows 1 of M', () => {
-    expect(run(['search', doc, 'needle', '--limit', '1']).stdout.trim().split('\n').pop()).toBe('1 of 7 matches; raise --limit (1..100) to see more');
+    expect(run(['search', doc, 'needle', '--limit', '1']).stdout.trim().split('\n').pop()).toBe('1 of 7 matches (from 1); --offset 1 shows the next ones');
   });
 
   it('--json carries total and truncated next to count', () => {
     const cut = JSON.parse(run(['--json', 'search', doc, 'needle', '--limit', '2']).stdout);
-    expect(cut).toMatchObject({ ok: true, count: 2, total: 7, truncated: true });
+    expect(cut).toMatchObject({ ok: true, count: 2, total: 7, nextOffset: 2 });
     expect(cut.hits).toHaveLength(2);
     const whole = JSON.parse(run(['--json', 'search', doc, 'needle']).stdout);
-    expect(whole).toMatchObject({ count: 7, total: 7, truncated: false });
+    expect(whole).toMatchObject({ count: 7, total: 7 });
+    expect(whole.nextOffset).toBeUndefined();
     const none = JSON.parse(run(['--json', 'search', doc, 'absent-word']).stdout);
-    expect(none).toMatchObject({ count: 0, total: 0, truncated: false });
+    expect(none).toMatchObject({ count: 0, total: 0 });
   });
 
   it('the help describes the footer and the new fields', () => {
     const help = run(['search', '--help']).stdout.replace(/\s+/g, ' ');
-    expect(help).toContain('the footer reads `N of M matches` and --json carries `total` (all matches) and `truncated`');
+    expect(help).toContain('The footer reads `N of M matches`; --json carries `total` and `nextOffset`');
   });
 });

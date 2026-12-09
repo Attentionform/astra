@@ -51,16 +51,16 @@ describe('search_content cell addresses', () => {
     const { store, sessionId } = await composed();
     const found = (await LEAN6_HANDLERS.search_content(store, { sessionId, query: 'South' })) as {
       ok: boolean;
-      matches: Array<{ id: string; cells?: string[] }>;
+      matches: Array<{ id: string; cell?: string }>;
     };
     expect(found.ok).toBe(true);
-    const hit = found.matches.find((m) => m.cells !== undefined);
+    const hit = found.matches.find((m) => m.cell !== undefined);
     expect(hit).toBeDefined();
-    expect(hit?.cells).toEqual([`${hit?.id}:r3c1`]);
+    expect(hit?.cell).toBe(`${hit?.id}:r3c1`);
 
     const edited = (await LEAN6_HANDLERS.execute_batch(store, {
       sessionId,
-      operations: [{ action: 'replace', target: hit?.cells?.[0], text: 'South-East' }],
+      operations: [{ action: 'replace', target: hit?.cell, text: 'South-East' }],
     })) as { ok: boolean };
     expect(edited.ok).toBe(true);
     const xml = new AdmZip(store.get(sessionId).parser.rezip()).readAsText('word/document.xml');
@@ -72,17 +72,17 @@ describe('search_content cell addresses', () => {
     const { store, sessionId } = await composed();
     const found = (await LEAN6_HANDLERS.search_content(store, { sessionId, query: 'North|South', regex: true })) as {
       ok: boolean;
-      matches: Array<{ id: string; preview: string; cells?: string[] }>;
+      matches: Array<{ id: string; preview: string; cell?: string }>;
     };
     expect(found.ok).toBe(true);
-    const tableHit = found.matches.find((m) => m.cells !== undefined);
-    expect(tableHit?.cells).toEqual([`${tableHit?.id}:r2c1`, `${tableHit?.id}:r3c1`]);
+    const tableHits = found.matches.filter((m) => m.cell !== undefined);
+    expect(tableHits.map((m) => m.cell)).toEqual([`${tableHits[0]?.id}:r2c1`, `${tableHits[0]?.id}:r3c1`]);
 
     const prose = (await LEAN6_HANDLERS.search_content(store, { sessionId, query: 'Closing' })) as {
-      matches: Array<{ cells?: string[] }>;
+      matches: Array<{ cell?: string }>;
     };
     expect(prose.matches.length).toBeGreaterThan(0);
-    expect(prose.matches.every((m) => m.cells === undefined)).toBe(true);
+    expect(prose.matches.every((m) => m.cell === undefined)).toBe(true);
   });
 });
 
@@ -90,7 +90,7 @@ describe('tool descriptions', () => {
   it('tell the caller how to address a cell', () => {
     expect(LEAN6_DESCRIPTIONS.inspect_document).toContain('<tableId>:r<row>c<col>');
     expect(LEAN6_DESCRIPTIONS.inspect_document).toContain('1-based');
-    expect(LEAN6_DESCRIPTIONS.search_content).toContain('cells');
+    expect(LEAN6_DESCRIPTIONS.search_content).toContain('cell');
   });
 });
 

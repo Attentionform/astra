@@ -2,7 +2,8 @@
 // Zero logic edits.
 import * as path from 'path';
 import { type BaseOperation, type OperationInput, getEngineErrorCode } from '@attentionform/astra-engine';
-import { assertEngineQuotas, BatchOperationsSchema, cellAddressesMatching, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, operationIssueRemedy, revisionsRemedy, validateOperationsStrict } from '@attentionform/astra-engine/internal';
+import { searchDocument, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '@attentionform/astra-engine/search';
+import { assertEngineQuotas, BatchOperationsSchema, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, operationIssueRemedy, revisionsRemedy, validateOperationsStrict } from '@attentionform/astra-engine/internal';
 import { canonicalizeForMcp, getMcpAllowedRoots, type McpSessionStore } from '../../session-store';
 import { assertPathAllowed, resolveMcpStyleGuide } from '../../../tools/compose-document';
 import { readEngineNormalized, readParserNormalizations, mergeNormalized } from '../normalize-read';
@@ -20,20 +21,7 @@ import {
 import type { BatchOpCreatedIds } from '../diff';
 import { SearchContentSchema, ExecuteBatchSchema } from '../schemas';
 
-/**
- * Phase C-3 bounds: regex patterns longer than this are rejected
- * fail-closed (the base query cap is 500; regex gets a tighter bound).
- */
-export const SEARCH_REGEX_MAX_PATTERN = 200;
-/** Phase C-3: wall-clock budget for one regex evaluation pass over the AST. */
-export const SEARCH_REGEX_TIME_BUDGET_MS = 500;
-/** Hint rule: only queries that look like a pattern trigger the regex hint.
- * A plain decimal dot is a `.` with an ASCII digit immediately before OR
- * after it (covers `847.2`, `3.14`, `.5`, `5.`): literal number noise, not
- * pattern intent, so it never triggers the hint by itself. Any other
- * regex metachar (`*+?^${}()|[]\`) or a dot with no digit neighbor
- * (as in `foo.bar` or `foo.*` via `*`) does trigger the hint.
- * The `regex:true` path is unaffected. */
+/** Hint rule: a query that looks like a pattern, run as plain text, gets a hint that `regex:true` exists. */
 const SEARCH_HINT_METACHAR_RE = /[*+?^${}()|[\]\\]/;
 function queryLooksLikeRegexPattern(query: string): boolean {
   if (SEARCH_HINT_METACHAR_RE.test(query)) return true;
@@ -48,14 +36,19 @@ function queryLooksLikeRegexPattern(query: string): boolean {
   return false;
 }
 
-/** Generic remedy for regex search failures (no pattern echo, no hit hint). */
-export const SEARCH_REGEX_GENERIC_REMEDY =
-  'Fix the regular-expression syntax and retry, or omit regex:true for a literal substring search.';
-/** For a table hit: the cell addresses (`t_001:r2c3`) that hold the match, usable as edit targets. */
-function cellsOf(node: Parameters<typeof cellAddressesMatching>[0], test: (cellText: string) => boolean): { cells?: string[] } {
-  if (node.type !== 'table') return {};
-  const cells = cellAddressesMatching(node, test);
-  return cells.length > 0 ? { cells } : {};
+export interface SearchMatch {
+  /** The node to use as a target (or `comment:<id>` for a comment); absent for a header, footer or note that no body node holds. */
+  id?: string;
+  /** For a comment: the node it is attached to. */
+  nodeId?: string;
+  /** For a table: the address of the cell that holds the match, such as `t_001:r3c1`. */
+  cell?: string;
+  part: string;
+  kind: string;
+  headingPath: string[];
+  preview: string;
+  match: { start: number; end: number };
+  revision?: 'deleted' | 'inserted' | 'changed';
 }
 
 export async function handleSearchContent(
@@ -65,11 +58,12 @@ export async function handleSearchContent(
   | {
       ok: true;
       sessionId: string;
-      matches: Array<{ id: string; preview: string; cells?: string[] }>;
-      results: Array<{ id: string; preview: string; cells?: string[] }>;
+      /** All hits, not only the ones in this page. */
+      total: number;
+      matches: SearchMatch[];
+      /** The `offset` that returns the next page, when there is one. */
+      nextOffset?: number;
       hint?: string;
-      /** True when more than 50 items matched and the list was cut at 50. */
-      truncated?: boolean;
     }
   | McpErrorShape
 > {
@@ -78,104 +72,50 @@ export async function handleSearchContent(
     const detail = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
     return invalidInput(`search_content: invalid input. ${detail}`);
   }
-  const useRegex = parsed.data.regex ?? false;
+  const { query, regex, scope, caseSensitive, section, includeDeleted, offset, limit } = parsed.data;
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
-      if (useRegex) {
-        // Bounded pattern length (fail-closed before compile).
-        if (parsed.data.query.length > SEARCH_REGEX_MAX_PATTERN) {
-          throw Object.assign(new Error('search_content: invalid regex query.'), {
-            code: 'E_VALIDATION',
-            remedy: SEARCH_REGEX_GENERIC_REMEDY,
-          });
-        }
-        let re: RegExp;
-        try {
-          // Case-insensitive, matching the literal path's semantics.
-          re = new RegExp(parsed.data.query, 'i');
-        } catch {
-          throw Object.assign(new Error('search_content: invalid regex query.'), {
-            code: 'E_VALIDATION',
-            remedy: SEARCH_REGEX_GENERIC_REMEDY,
-          });
-        }
-        // Execution timeout guard: poll a wall-clock deadline while
-        // scanning (ReDoS-prone patterns abort fail-closed, never hang).
-        const deadline = Date.now() + SEARCH_REGEX_TIME_BUDGET_MS;
-        const matches: Array<{ id: string; preview: string; cells?: string[] }> = [];
-        let scanned = 0;
-        for (const sec of parsed.data.scope === 'comments' ? [] : handle.ast.sections) {
-          for (const n of sec.nodes) {
-            const text = String(n.metadata.text ?? '');
-            let hit = false;
-            try {
-              hit = re.test(text);
-            } catch {
-              hit = false;
-            }
-            if (hit) {
-              matches.push({ id: n.id, preview: text.slice(0, 120), ...cellsOf(n, (cell) => Date.now() < deadline && re.test(cell)) });
-              if (matches.length > 50) {
-                const page = matches.slice(0, 50);
-                return { ok: true as const, sessionId: handle.sessionId, matches: page, results: page, truncated: true };
-              }
-            }
-            scanned += 1;
-            if ((scanned & 31) === 0 && Date.now() > deadline) {
-              throw Object.assign(new Error('search_content: regex query could not be completed.'), {
-                code: 'E_QUOTA',
-                remedy: SEARCH_REGEX_GENERIC_REMEDY,
-              });
-            }
-          }
-        }
-        if (parsed.data.scope === 'comments' || parsed.data.scope === 'all') {
-          for (const comment of handle.parser.listPackageComments()) {
-            if (Date.now() > deadline) throw Object.assign(new Error('search_content: regex query could not be completed.'), {code:'E_QUOTA', remedy:SEARCH_REGEX_GENERIC_REMEDY});
-            if (re.test(comment.text)) matches.push({id:`comment:${comment.id}`, preview:comment.text.slice(0,120)});
-            if (matches.length > 50) break;
-          }
-        }
-        const truncated = matches.length > 50;
-        const page = truncated ? matches.slice(0, 50) : matches;
-        return { ok: true as const, sessionId: handle.sessionId, matches: page, results: page, ...(truncated ? { truncated: true } : {}) };
-      }
-      // Literal path: current behavior, unchanged.
-      const hits = parsed.data.scope === 'comments' ? [] : handle.parser.searchNodesInAST(handle.ast, parsed.data.query);
-      const needle = parsed.data.query.toLowerCase();
-      const matches = hits.slice(0, 51).map((n) => ({
-        id: n.id,
-        preview: String(n.metadata.text ?? '').slice(0, 120),
-        ...cellsOf(n, (cell) => cell.toLowerCase().includes(needle)),
-      }));
-      if (parsed.data.scope === 'comments' || parsed.data.scope === 'all') {
-        for (const comment of handle.parser.listPackageComments()) {
-          if (matches.length > 50) break;
-          if (comment.text.toLowerCase().includes(needle)) matches.push({id:`comment:${comment.id}`, preview:comment.text.slice(0,120)});
-        }
-      }
-      const truncated = matches.length > 50;
-      if (truncated) matches.length = 50;
-      const out: {
-        ok: true;
-        sessionId: string;
-        matches: Array<{ id: string; preview: string; cells?: string[] }>;
-        results: Array<{ id: string; preview: string; cells?: string[] }>;
-        hint?: string;
-        /** True when more than 50 items matched and the list was cut at 50. */
-        truncated?: boolean;
-      } = {
+      const result = await searchDocument(handle.parser, handle.ast, query, {
+        regex,
+        scope,
+        caseSensitive,
+        section,
+        includeDeleted,
+        offset,
+        limit,
+      });
+      const matches: SearchMatch[] = result.hits.map((h) => {
+        const id = h.commentId !== undefined ? `comment:${h.commentId}` : h.nodeId;
+        return {
+          ...(id ? { id } : {}),
+          ...(h.commentId !== undefined && h.nodeId ? { nodeId: h.nodeId } : {}),
+          ...(h.cell ? { cell: h.cell } : {}),
+          part: h.part,
+          kind: h.kind,
+          headingPath: h.headingPath,
+          preview: h.preview,
+          match: h.match,
+          ...(h.revision ? { revision: h.revision } : {}),
+        };
+      });
+      const out = {
         ok: true as const,
         sessionId: handle.sessionId,
+        total: result.total,
         matches,
-        results: matches,
-        ...(truncated ? { truncated: true } : {}),
+        ...(result.nextOffset !== undefined ? { nextOffset: result.nextOffset } : {}),
+      } as {
+        ok: true;
+        sessionId: string;
+        total: number;
+        matches: SearchMatch[];
+        nextOffset?: number;
+        hint?: string;
       };
-      if (queryLooksLikeRegexPattern(parsed.data.query)) {
+      if (!regex && queryLooksLikeRegexPattern(query)) {
         out.hint =
           'Query contains regex metacharacters but search ran as a literal substring (default). ' +
-          'Pass {"regex":true} to interpret the query as a regular expression ' +
-          `(bounded: pattern <=${SEARCH_REGEX_MAX_PATTERN} chars, ~${SEARCH_REGEX_TIME_BUDGET_MS}ms budget, case-insensitive).`;
+          `Pass {"regex":true} to interpret the query as a regular expression (pattern <=${SEARCH_REGEX_MAX_PATTERN} chars, ~${SEARCH_REGEX_TIME_BUDGET_MS}ms budget).`;
       }
       return out;
     });

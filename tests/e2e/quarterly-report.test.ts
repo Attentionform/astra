@@ -83,9 +83,10 @@ describe('building a quarterly report', () => {
     expect(text.split('Findings').length - 1).toBe(2);
   });
 
-  knownDefect(20, 'finds the confidentiality line in the running header', async () => {
+  it('finds the confidentiality line in the running header', async () => {
     const { matches } = await agent.ok('search_content', { sessionId, query: 'Confidential', scope: 'all' });
     expect(matches.length).toBeGreaterThan(0);
+    expect(matches.some((m: { part: string }) => /header|footer/.test(m.part))).toBe(true);
   });
 
   knownDefect(10, 'keeps the chart inside its column after switching to two columns', async () => {

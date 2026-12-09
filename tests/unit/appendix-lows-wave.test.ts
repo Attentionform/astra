@@ -106,7 +106,7 @@ describe('Wave 2E: Appendix Lows Sweep (T-4, L-4, L-3, L-8, L-13, T-13)', () => 
   // L-4: MCP search_content Field Harmonization (matches & results)
   // =========================================================================
   describe('L-4: MCP search_content Field Harmonization', () => {
-    it('returns both matches and results: matches for literal query', async () => {
+    it('returns the hits under matches with a total: literal query', async () => {
       const store = createMcpSessionStore();
       const h = await store.openBuffer(blankDocxBuf(), 'search-test.docx');
       const pId = h.ast.sections[0].nodes[0]?.id;
@@ -135,14 +135,13 @@ describe('Wave 2E: Appendix Lows Sweep (T-4, L-4, L-3, L-8, L-13, T-13)', () => 
       expect(res.ok).toBe(true);
       if (res.ok) {
         expect(res.matches).toBeDefined();
-        expect(res.results).toBeDefined();
         expect(res.matches.length).toBeGreaterThanOrEqual(1);
-        expect(res.results).toEqual(res.matches);
+        expect((res as { total: number }).total).toBe(res.matches.length);
         expect(res.matches[0].preview).toContain('Harmonized');
       }
     });
 
-    it('returns both matches and results: matches for regex query', async () => {
+    it('returns the hits under matches with a total: regex query', async () => {
       const store = createMcpSessionStore();
       const h = await store.openBuffer(blankDocxBuf(), 'search-regex.docx');
       const pId = h.ast.sections[0].nodes[0]?.id;
@@ -171,14 +170,13 @@ describe('Wave 2E: Appendix Lows Sweep (T-4, L-4, L-3, L-8, L-13, T-13)', () => 
       expect(res.ok).toBe(true);
       if (res.ok) {
         expect(res.matches).toBeDefined();
-        expect(res.results).toBeDefined();
         expect(res.matches.length).toBe(1);
-        expect(res.results).toEqual(res.matches);
+        expect((res as { total: number }).total).toBe(res.matches.length);
         expect(res.matches[0].preview).toContain('AlphaBeta123PatternFound');
       }
     });
 
-    it('returns empty matches and results arrays on no match', async () => {
+    it('returns an empty matches array and total 0 on no match', async () => {
       const store = createMcpSessionStore();
       const h = await store.openBuffer(blankDocxBuf(), 'search-none.docx');
 
@@ -190,7 +188,7 @@ describe('Wave 2E: Appendix Lows Sweep (T-4, L-4, L-3, L-8, L-13, T-13)', () => 
       expect(res.ok).toBe(true);
       if (res.ok) {
         expect(res.matches).toEqual([]);
-        expect(res.results).toEqual([]);
+        expect(res.total).toBe(0);
       }
     });
   });

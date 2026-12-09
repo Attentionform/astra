@@ -82,6 +82,13 @@ export const SearchContentSchema = z
     // bounded pattern length + an evaluation time budget.
     regex: z.boolean().optional().default(false),
     scope: z.enum(['body', 'comments', 'all']).optional(),
+    caseSensitive: z.boolean().optional(),
+    // Keep only hits below a heading whose text holds this text.
+    section: z.string().min(1).max(200).optional(),
+    // Also read text that a tracked change deleted; such hits say revision:"deleted".
+    includeDeleted: z.boolean().optional(),
+    offset: z.number().int().min(0).optional(),
+    limit: z.number().int().min(1).max(200).optional(),
   })
   .strict();
 

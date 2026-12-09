@@ -13,7 +13,7 @@ export * from './read-cache';
 export * from './git';
 export * from './original';
 export * from './recovery';
-export * from './grep';
+export * from './search';
 export * from './validator';
 export * from './sanitizer';
 export * from './package-report';

@@ -1,26 +1,32 @@
 import { DocxParser } from '@attentionform/astra-engine';
-import { cellAddressesMatching } from '@attentionform/astra-engine/internal';
+import { searchDocument, SEARCH_MAX_LIMIT } from '@attentionform/astra-engine/search';
 import { EXIT_OK, type GlobalOpts, print, printJson } from './output';
 import { failHuman } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
-import { buildSnippet, macroFlagsUsageError, macroOptsFromFlags, readDocx } from './io';
+import { macroFlagsUsageError, macroOptsFromFlags, readDocx } from './io';
+
+const SEARCH_VALUE_FLAGS = ['--limit', '--offset', '--section', '--scope'] as const;
 
 export async function cmdSearch(out: GlobalOpts, args: string[]): Promise<number> {
   if (hasHelpFlag(args)) return printCommandHelp(out, 'search');
   let file: string | undefined;
   let query: string | undefined;
-  let limitRaw: string | undefined;
+  const values: Record<string, string> = {};
+  let regex = false;
+  let caseSensitive = false;
+  let includeDeleted = false;
   let allowMacros = false;
   let stripMacros = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '--limit') {
+    if ((SEARCH_VALUE_FLAGS as readonly string[]).includes(a)) {
       const next = args[i + 1];
-      if (next === undefined || next.length === 0 || next.startsWith('-')) {
-        return usage(out, 'search --limit requires a value (integer 1..100)');
-      }
-      limitRaw = args[++i];
+      if (next === undefined || next.length === 0 || next.startsWith('-')) return usage(out, `search ${a} requires a value`);
+      values[a] = args[++i];
     }
+    else if (a === '--regex') regex = true;
+    else if (a === '--case-sensitive') caseSensitive = true;
+    else if (a === '--include-deleted') includeDeleted = true;
     else if (a === '--allow-macros') allowMacros = true;
     else if (a === '--strip-macros') stripMacros = true;
     else if (a.startsWith('--')) return usage(out, `search: unknown flag "${a}"`);
@@ -30,14 +36,18 @@ export async function cmdSearch(out: GlobalOpts, args: string[]): Promise<number
   }
   if (!file || !query) return usage(out, 'search requires <docx> <query>');
   if (allowMacros && stripMacros) return usage(out, macroFlagsUsageError());
-  let limit = 20;
-  if (limitRaw !== undefined) {
-    const n = Number(limitRaw);
-    if (!Number.isInteger(n) || n < 1 || n > 100) {
-      return usage(out, 'search --limit must be an integer 1..100');
-    }
-    limit = n;
-  }
+  const integer = (flag: string, min: number, max: number, fallback: number): number | string => {
+    const raw = values[flag];
+    if (raw === undefined) return fallback;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= min && n <= max ? n : `search ${flag} must be an integer ${min}..${max}`;
+  };
+  const limit = integer('--limit', 1, SEARCH_MAX_LIMIT, 20);
+  if (typeof limit === 'string') return usage(out, limit);
+  const offset = integer('--offset', 0, Number.MAX_SAFE_INTEGER, 0);
+  if (typeof offset === 'string') return usage(out, offset);
+  const scope = values['--scope'];
+  if (scope !== undefined && scope !== 'body' && scope !== 'comments' && scope !== 'all') return usage(out, 'search --scope must be body, comments or all');
   let buf: Buffer;
   try {
     buf = await readDocx(file);
@@ -45,34 +55,25 @@ export async function cmdSearch(out: GlobalOpts, args: string[]): Promise<number
     return failHuman(out, err, { file, fallbackCode: 'E_IO' });
   }
   try {
-    // Engine-side search is the single source of truth for node identity:
-    // DocxParser.searchNodesInAST matches the same AST the batch engine acts
-    // on, so hit ids are directly usable as batch targets. The CLI only adds
-    // snippet windowing + output shaping (no new cross-package edges).
+    // One engine search for every surface: the ids are the ones `inspect` and `batch` use, and a table hit names its cell.
     const parser = new DocxParser(buf, macroOptsFromFlags({ allowMacros, stripMacros }));
     const ast = await parser.getAST();
-    const allHits = parser.searchNodesInAST(ast, query);
-    const total = allHits.length;
-    const hits = allHits.slice(0, limit);
-    const needle = query.toLowerCase();
-    const shaped = hits.map((h) => {
-      const cells = h.type === 'table' ? cellAddressesMatching(h, (cell) => cell.toLowerCase().includes(needle)) : [];
-      return {
-        id: h.id,
-        type: h.type,
-        snippet: buildSnippet(h.metadata?.text ?? '', query),
-        ...(cells.length > 0 ? { cells } : {}),
-      };
-    });
-    for (const h of shaped) print(out, `${h.id} ${h.snippet}${h.cells ? ` [cells: ${h.cells.join(', ')}]` : ''}`);
-    // `--limit` cuts the list, not the count: say how many there are, so a cut list is not read as the whole.
-    if (total > shaped.length) {
-      const advice = limit < 100 ? 'raise --limit (1..100) to see more' : 'the limit is 100';
-      print(out, `${shaped.length} of ${total} matches; ${advice}`);
-    } else {
-      print(out, shaped.length === 1 ? '1 match' : `${shaped.length} matches`);
+    const result = await searchDocument(parser, ast, query, { regex, caseSensitive, includeDeleted, section: values['--section'], scope, offset, limit });
+    const hits = result.hits.map((h) => ({ ...h, id: h.commentId !== undefined ? `comment:${h.commentId}` : h.nodeId }));
+    for (const h of hits) {
+      const where = h.id ?? h.part;
+      const tags = [h.cell ? `cell: ${h.cell}` : '', h.revision ?? '', h.headingPath.length > 0 ? `in: ${h.headingPath.join(' > ')}` : '', h.id === undefined || h.part !== 'word/document.xml' ? h.kind : ''].filter(Boolean);
+      print(out, `${where} ${h.preview.replace(/\s+/g, ' ')}${tags.map((t) => ` [${t}]`).join('')}`);
     }
-    printJson(out, { ok: true, file, query, count: shaped.length, total, truncated: total > shaped.length, hits: shaped });
+    // `--limit` cuts the list, not the count: say how many there are, so a cut list is not read as the whole.
+    const shown = offset + hits.length;
+    if (result.total > shown || offset > 0) {
+      const next = result.nextOffset !== undefined ? `; --offset ${result.nextOffset} shows the next ones` : '';
+      print(out, `${hits.length} of ${result.total} matches (from ${offset + 1})${next}`);
+    } else {
+      print(out, hits.length === 1 ? '1 match' : `${hits.length} matches`);
+    }
+    printJson(out, { ok: true, file, query, count: hits.length, total: result.total, offset, ...(result.nextOffset !== undefined ? { nextOffset: result.nextOffset } : {}), hits });
     return EXIT_OK;
   } catch (err: unknown) {
     return failHuman(out, err, { file, fallbackCode: 'E_VALIDATION' });

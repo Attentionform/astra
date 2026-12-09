@@ -6,6 +6,15 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ## [Unreleased]
 
+### Changed
+
+- **Search reads the whole document, the same way everywhere.** `searchDocument(parser, ast, query, options)` (new, in `@attentionform/astra-engine/search`) is the one search behind `astra search`, the MCP tool `search_content` and the library. It reads body paragraphs, table cells (each hit names its cell, such as `t_001:r2c3`), headers, footers, footnotes, endnotes, chart text and equations, and comments with `scope`. Plain and regular-expression search read the same text, so the same words give the same hits (before, regular expressions missed footnotes, endnotes, charts, equations and deleted text, and nothing found headers or footers).
+- The preview is centred on the match and the hit says where the match is inside it (`match: {start, end}`); the hit carries the heading path and can be limited with a `section`. `total` counts every hit, `offset` and `limit` reach all of them, and `nextOffset` names the next page. `astra search` gains `--regex`, `--case-sensitive`, `--section`, `--scope`, `--include-deleted`, `--offset`, and `--limit` up to 500.
+- Text that a tracked change deleted is left out of search by default and returned with `includeDeleted`, marked `revision: "deleted"` (or `"changed"` when a paragraph holds both).
+- A regular expression runs in a worker thread that is stopped when it takes longer than about 500 ms (`E_QUOTA`), so a pattern such as `(a+)+$` can no longer freeze the MCP server; the session stays usable and the worker never keeps a process alive. A pattern is limited to 200 characters.
+- The `search_content` result is now `{ ok, sessionId, total, matches, nextOffset?, hint? }`. The `results` copy of `matches`, the `truncated` flag and the `cells` list are gone: a table hit is one hit per cell, with `cell`. Each match has `part` and `kind`, and a header or footer hit has no node id because it is not a body node.
+- `grepNodes` is removed from `@attentionform/astra-engine/search`: given a document's own nodes it found nothing, and it could not see a single table cell. `searchDocument` takes its place.
+
 ### Fixed
 
 - Saving rewrites only what an edit changed. A header, footer, style sheet or body that no edit touched keeps its bytes, and a save with no edits keeps every part. Markup the schema does not allow is still repaired, wherever it is, and listed in the normalization log. Two kinds of valid markup are no longer rewritten: the order of row properties and cell margins without `w:type`.

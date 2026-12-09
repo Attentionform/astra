@@ -286,7 +286,7 @@ describe('phase C MCP hardening', () => {
     if (!badRe.ok) {
       expect(badRe.code).toBe('E_VALIDATION');
       expect(badRe.message).not.toContain('(');
-      expect(badRe.remedy).toMatch(/omit regex:true/);
+      expect(badRe.remedy).toMatch(/omit regex/);
     }
     const longRe = await LEAN6_HANDLERS.search_content(store, {
       sessionId: h.sessionId,
@@ -297,7 +297,7 @@ describe('phase C MCP hardening', () => {
     if (!longRe.ok) {
       expect(longRe.code).toBe('E_VALIDATION');
       expect(longRe.message).not.toContain('x|y');
-      expect(longRe.remedy).toMatch(/omit regex:true/);
+      expect(longRe.remedy).toMatch(/Use a shorter pattern/);
     }
   });
 

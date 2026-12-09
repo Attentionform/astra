@@ -168,11 +168,24 @@ Inspects document structure using Token-Optimized Outline Notation (TOON).
 ---
 
 ### `search_content`
-Fast text search returning matching stable node IDs and text snippets.
+Search the whole document and return matching stable node IDs with text previews: body paragraphs, table cells, headers, footers, footnotes, endnotes, chart text and equations. Comments are searched with `scope`.
 
 **Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
+| `sessionId` | `string` | Yes | Active session identifier. |
+| `query` | `string` | Yes | Search query string (1–500 characters). |
+| `regex` | `boolean` | No | Treat query as a JavaScript regular expression, at most 200 characters (default: `false`). A pattern that takes longer than about 500 ms is stopped with `E_QUOTA`. |
+| `scope` | `string` | No | `"body"` (default, everything except comments), `"comments"`, or `"all"`. |
+| `caseSensitive` | `boolean` | No | Match case (default: `false`). |
+| `section` | `string` | No | Keep only hits below a heading that holds this text. |
+| `includeDeleted` | `boolean` | No | Also read text that a tracked change deleted; such hits say `revision: "deleted"`. |
+| `offset` | `number` | No | Skip this many hits (default `0`). |
+| `limit` | `number` | No | Hits to return, 1–200 (default `50`). |
+
+**Returns:** `{ ok: true, sessionId, total, matches: [{ id?, nodeId?, cell?, part, kind, headingPath, preview, match: { start, end }, revision? }], nextOffset?, hint? }`. One hit per paragraph or cell, at its first match. `total` counts every hit; `nextOffset` is the `offset` of the next page. `preview` is centred on the match and `match` gives its offsets inside the preview. `headingPath` lists the headings above the hit. A table hit has `cell`, a cell address such as `t_001:r3c1`, that you can pass as the `target` of `replace`, `style`, `namedStyle`, `clearFormat`, `hyperlink`, `bookmark` or `comment`. Cell addresses are `<tableId>:r<row>c<col>`, 1-based as `inspect_document` prints the grid (add `:p<n>` for a cell with several paragraphs). A note hit carries the id of the body node that holds its reference. A header or footer hit has no `id`; `part` names it. A comment hit has the id `comment:<n>`.
+
+---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `query` | `string` | Yes | Search query string (1–500 characters). |
 | `regex` | `boolean` | No | Treat query as regular expression (default: `false`). |

@@ -316,13 +316,20 @@ export function findNode(ast: DocumentAST, id: unknown): Node | undefined {
   return standInFor(ast, table, addr, resolveCellParagraph(table, addr));
 }
 
+/** One paragraph of a table cell, with the address an edit can use for it (`t_001:r2c3`, plus `:p2` when the cell has several paragraphs). */
+export interface CellParagraph {
+  address: string;
+  paragraph: Element;
+  row: Element;
+  cell: Element;
+}
+
 /**
- * Cell addresses in a table node whose paragraph text passes `test` (at most
- * `limit`), in reading order. A cell with several paragraphs reports the
- * matching paragraph (`:p<n>`); a merged-away cell is skipped.
+ * The paragraphs of the cells of a table, in reading order. A cell that a vertical merge covers is left out, and a
+ * cell that spans columns is addressed by its first column.
  */
-export function cellAddressesMatching(table: Node, test: (text: string) => boolean, limit = 5): string[] {
-  const out: string[] = [];
+export function tableCellParagraphs(table: Node): CellParagraph[] {
+  const out: CellParagraph[] = [];
   const tbl = table.xml as Element | undefined;
   if (!tbl || tbl.tagName !== 'w:tbl') return out;
   const rows = tableRows(tbl);
@@ -335,17 +342,26 @@ export function cellAddressesMatching(table: Node, test: (text: string) => boole
       if (state.covered) continue;
       const paragraphs = elementChildren(tc, 'w:p');
       for (let i = 0; i < paragraphs.length; i++) {
-        let hit = false;
-        try {
-          hit = test(visibleText(paragraphs[i]));
-        } catch {
-          hit = false;
-        }
-        if (!hit) continue;
-        out.push(`${table.id}:r${r + 1}c${start}${paragraphs.length > 1 ? `:p${i + 1}` : ''}`);
-        if (out.length >= limit) return out;
+        out.push({ address: `${table.id}:r${r + 1}c${start}${paragraphs.length > 1 ? `:p${i + 1}` : ''}`, paragraph: paragraphs[i], row: rows[r], cell: tc });
       }
     }
+  }
+  return out;
+}
+
+/** For a table hit: the cell addresses (`t_001:r2c3`) whose text passes `test`, usable as edit targets. */
+export function cellAddressesMatching(table: Node, test: (text: string) => boolean, limit = 5): string[] {
+  const out: string[] = [];
+  for (const { address, paragraph } of tableCellParagraphs(table)) {
+    let hit = false;
+    try {
+      hit = test(visibleText(paragraph));
+    } catch {
+      hit = false;
+    }
+    if (!hit) continue;
+    out.push(address);
+    if (out.length >= limit) break;
   }
   return out;
 }

@@ -437,11 +437,11 @@ describe('Wave-2D docs honesty (P1-7)', () => {
     expect(desc).toContain('limit (1-200, default 50)');
   });
 
-  it('search description discloses chart blind spot, caps, and realistic ids', () => {
+  it('search description says what is searched, how paging works, and shows a realistic id', () => {
     const desc = LEAN6_DESCRIPTIONS.search_content;
-    expect(desc).toContain('NOT matched by search');
-    expect(desc).toContain('inspect TOON chart rows');
-    expect(desc).toContain('first 50 hits');
+    expect(desc).toContain('headers, footers, footnotes, endnotes');
+    expect(desc).toContain('nextOffset');
+    expect(desc).toContain('includeDeleted');
     expect(desc).toContain('3F2A9C1B');
     expect(desc).not.toContain('p_001');
   });
