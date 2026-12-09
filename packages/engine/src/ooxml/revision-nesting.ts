@@ -25,7 +25,6 @@ function ancestorIns(el: Element): Element | null {
  */
 export function settleNestedRevisions(paragraph: Element, author: string, ids: number[], nextId: () => number, date: string): number[] {
   const gone = new Set<number>();
-  const added: number[] = [];
   const revisions = (name: string): Element[] => Array.from(paragraph.getElementsByTagNameNS(W, name));
 
   // Own text deleted: it was never anyone else's, so it goes without a trace.
@@ -49,18 +48,19 @@ export function settleNestedRevisions(paragraph: Element, author: string, ids: n
       ins.parentNode!.removeChild(ins);
     } else if (ins.parentNode === outer) {
       // Another author's insertion is split around this one: the text after it goes into a copy of that insertion.
+      // The copy belongs to the other author, so its id is not one of the ids this edit reports.
       const after = outer.cloneNode(false) as Element;
-      const id = nextId();
-      stampRevision(after, id, authorOf(outer), outer.getAttributeNS(W, 'date') ?? date);
-      added.push(id);
       while (ins.nextSibling) after.appendChild(ins.nextSibling);
       outer.parentNode!.insertBefore(ins, outer.nextSibling);
-      if (kids(after).length) ins.parentNode!.insertBefore(after, ins.nextSibling);
+      if (kids(after).length) {
+        stampRevision(after, nextId(), authorOf(outer), outer.getAttributeNS(W, 'date') ?? date);
+        ins.parentNode!.insertBefore(after, ins.nextSibling);
+      }
       if (!kids(outer).length) outer.parentNode!.removeChild(outer);
     }
   }
   const kept = ids.filter((id) => !gone.has(id));
-  return [...kept, ...added];
+  return kept;
 }
 
 /**

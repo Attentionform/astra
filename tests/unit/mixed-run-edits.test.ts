@@ -222,7 +222,7 @@ describe('mixed formatting edits', () => {
   });
 
   it('refuses a whole-paragraph delete when its mark already has a revision', async () => {
-    const {parser, ast, engine, id} = await fromParagraph('<w:p><w:pPr><w:rPr><w:ins w:id="3" w:author="A"/></w:rPr></w:pPr><w:r><w:t>text</w:t></w:r></w:p>');
+    const {parser, ast, engine, id} = await fromParagraph('<w:p><w:pPr><w:rPr><w:del w:id="3" w:author="A"/></w:rPr></w:pPr><w:r><w:t>text</w:t></w:r></w:p>');
     const before = parser.getDocumentDom().toString();
     const nextId = ast.nextChangeId;
     const out = await engine.executeBatch({operations:[{action:'trackedChange',operation:'delete',target:id}]} as never);

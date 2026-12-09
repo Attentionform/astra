@@ -701,7 +701,8 @@ describe('Sprint 2 Moat Capabilities (MOAT-1, MOAT-2, MOAT-3, MOAT-0)', () => {
       const insEls = Array.from(dom.getElementsByTagName('w:ins'));
       const delEls = Array.from(dom.getElementsByTagName('w:del'));
       const allChanges = [...insEls, ...delEls];
-      expect(insEls.length).toBe(3);
+      // The last insertion is deleted by its own author, so it goes without a trace, as in Word.
+      expect(insEls.length).toBe(2);
       expect(delEls.length).toBeGreaterThanOrEqual(3);
       expect(delEls.filter(el => (el.parentNode as Element | null)?.localName === 'rPr').length).toBe(3);
 
