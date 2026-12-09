@@ -45,6 +45,27 @@ describe.skipIf(!hasBun || !built)('the standalone program', () => {
     expect(run(['inspect', file, '--outline']).status).toBe(0);
   });
 
+  it('searches with a regular expression, and stops a runaway pattern with E_QUOTA', () => {
+    const file = path.join(dir, 'r.docx');
+    expect(run(['create', file]).status).toBe(0);
+    expect(run(['batch', file, '--append', 'alpha beta gamma']).status).toBe(0);
+    const ok = run(['search', file, 'b[a-z]+', '--regex']);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toContain('alpha beta gamma');
+    const bad = run(['search', file, '(', '--regex']);
+    expect(bad.status).not.toBe(0);
+    expect(`${bad.stdout}${bad.stderr}`).toMatch(/E_VALIDATION|invalid regular expression/);
+    expect(`${bad.stdout}${bad.stderr}`).not.toMatch(/require is not defined/);
+    const evil = path.join(dir, 'e.docx');
+    expect(run(['create', evil]).status).toBe(0);
+    expect(run(['batch', evil, '--append', `${'a'.repeat(40)}!`]).status).toBe(0);
+    const started = Date.now();
+    const runaway = run(['search', evil, '(a+)+$', '--regex']);
+    expect(runaway.signal).toBeNull();
+    expect(Date.now() - started).toBeLessThan(30_000);
+    expect(`${runaway.stdout}${runaway.stderr}`).toMatch(/E_QUOTA|took too long/);
+  });
+
   it('uses the style guides that are inside it', () => {
     const file = path.join(dir, 'g.docx');
     const r = run(['create', file, '--style-guide', 'legal']);

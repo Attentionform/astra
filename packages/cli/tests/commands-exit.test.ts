@@ -49,6 +49,15 @@ describe('every command exits', () => {
     ['import', ['import', 'seed.md', '-o', 'imported.docx', '--force']],
     ['create', ['create', 'new.docx', '--force']],
     ['history', ['history', 'seed.docx']],
+    // A history sidecar is created, edited, reverted and redone in turn, so every history command runs against a real one.
+    ['history setup: create', ['create', 'hist.docx', '--from-md', 'seed.md', '--force']],
+    ['history --init', ['history', 'hist.docx', '--init']],
+    ['history edit', ['batch', 'hist.docx', 'ops.json', '--out', 'hist.docx', '--force']],
+    ['history after init', ['history', 'hist.docx']],
+    ['preview-revert', ['preview-revert', 'hist.docx']],
+    ['revert', ['revert', 'hist.docx']],
+    ['redo', ['redo', 'hist.docx']],
+    ['visual', ['visual', 'seed.docx', '--out', 'page.png', '--force']],
     ['a command that fails', ['validate', 'missing.docx']],
   ];
 
@@ -57,5 +66,5 @@ describe('every command exits', () => {
     expect(r.signal, `${args.join(' ')} did not exit within ${LIMIT_MS} ms\n${r.out}`).toBeNull();
     expect(r.error, String(r.error)).toBeUndefined();
     expect(r.status).not.toBeNull();
-  });
+  }, LIMIT_MS + 30_000);
 });
