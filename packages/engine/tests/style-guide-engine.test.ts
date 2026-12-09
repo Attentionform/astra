@@ -63,7 +63,7 @@ function tableNodeOf(ast: { sections: Array<{ nodes: Node[] }> }): Node {
   return found;
 }
 
-async function insertTable(engine: OperationEngine, anchor: string) {
+async function insertTable(engine: OperationEngine, anchor: string, extra: Record<string, unknown> = {}) {
   await engine.execute({
     action: 'insert',
     type: 'table',
@@ -74,6 +74,7 @@ async function insertTable(engine: OperationEngine, anchor: string) {
       ['Alpha', '1'],
       ['Beta', '2'],
     ],
+    ...extra,
   } as never);
 }
 
@@ -145,7 +146,8 @@ describe('table taste defaulting', () => {
   it('computes the contrast ratio instead of matching the header fill', async () => {
     const { parser, ast } = await freshDoc();
     const engine = new OperationEngine(ast, parser, { styleGuide: freshGuide() });
-    await insertTable(engine, lastNodeId(ast));
+    // The header starts light (the guide's dark header fill is overridden), so no guide text is applied yet.
+    await insertTable(engine, lastNodeId(ast), { headerFill: 'F8FAFC' });
     const table = tableNodeOf(ast);
     // Light fill: dark text already contrasts, so no guide text is applied.
     await engine.execute({

@@ -1,4 +1,5 @@
 import { describeSections, sectionIndexOfTarget } from './section-target';
+import { fitMediaToSection } from './media-fit';
 import { createWordElement } from '../ooxml/ns';
 import { markParagraphMark } from '../ooxml/tracked-marks';
 import { takeRevisionId } from '../ooxml/revision-ids';
@@ -39,10 +40,12 @@ export interface SectionOperation extends BaseOperation {
   columns?: number;
   spacing?: number; // DXA gutter spacing between columns (default 720 = 0.5 in)
   separator?: boolean; // Toggles vertical dividing rule between columns (w:sep="1")
+  /** Resize pictures and charts that no longer fit the narrower columns (default true). */
+  fitMedia?: boolean;
   params?: Record<string, unknown>;
 }
 
-export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: DocxParser): { revisionIds: number[]; notTracked?: string } | void {
+export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: DocxParser): { revisionIds: number[]; notTracked?: string; warnings?: string[] } | void {
   // OP-16: accept args nested under params:{} or flat (mirrors table.ts pick).
   const raw = (op.params || {}) as Record<string, unknown>;
   const pick = <T>(key: string, flat: T | undefined): T | undefined =>
@@ -135,7 +138,10 @@ export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: 
     }
 
     targetSection.version += 1;
-    return;
+    // Pictures and charts that were sized for the wider text area are made to fit the columns.
+    const fitMedia = pick('fitMedia', op.fitMedia) !== false;
+    const notes = fitMedia ? fitMediaToSection(ast, namedIndex) : [];
+    return notes.length > 0 ? { revisionIds: [], warnings: notes } : undefined;
   }
 
   if (resolvedOperation === 'split') {

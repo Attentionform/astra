@@ -617,7 +617,7 @@ export async function composeDocument(
       preBatchSnapshot = parser.capturePackageSnapshot();
     }
   } catch { preBatchSnapshot = null; }
-  const engine = new OperationEngine(ast, parser, styleGuide ? { styleGuide } : undefined);
+  const engine = new OperationEngine(ast, parser, styleGuide ? { styleGuide, guideHeadingStyles: options?.styleGuide !== undefined } : undefined);
   const aggregate: ExecutionResult = {
     success: true,
     appliedCount: 0,

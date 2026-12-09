@@ -291,6 +291,9 @@ const insertOp = z.object({
   // Table inserts only: bold the header row text. Explicit wins; otherwise the guide's
   // tables.headerBold applies; otherwise bold.
   headerBold: z.boolean().optional(),
+  // Table inserts only: header fill and the fill of every other body row (hex). Explicit wins over the guide's tables.headerFill and alternatingFill.
+  headerFill: colourField({}, 32).optional(),
+  zebraFill: colourField({}, 32).optional(),
   altText: z.string().max(5_000).optional(),
   // Paragraph inserts may opt into revision markup (runs wrapped in w:ins);
   // the engine honors it for type:'paragraph' and fails closed otherwise.
@@ -496,6 +499,7 @@ const sectionOp = z.object({
   columns: z.number().int().min(1).max(12).optional(),
   spacing: z.number().optional(),
   separator: z.boolean().optional(),
+  fitMedia: z.boolean().optional(),
   expectedVersion,
   params: nestedParams,
 }).strict();
@@ -536,6 +540,7 @@ const pageSetupFields = {
   columns: z.number().int().min(1).max(12).optional(),
   sectionIndex: sectionNumber.optional(),
   target: z.string().min(1).max(256).optional(),
+  fitMedia: z.boolean().optional(),
 };
 const pageSetupOp = z.object({
   action: z.literal('pageSetup'),

@@ -1,8 +1,8 @@
 # Style Guide: Corporate
 
 <!-- Guide ref `report` ↔ display title `Corporate` (summaries show `Corporate`). -->
-<!-- Rendering today: tables.headerFill/headerText/keepTogether, callouts.defaultTheme, codeBlocks.*, chart palette. -->
-<!-- Advisory-only (parsed, linted, never rendered): palette base colors, typography, tables.alternatingFill/borderColor, callouts.preferredThemes, layout.*. -->
+<!-- Rendering today: tables.headerFill/headerText/headerBold/alternatingFill/borderColor/keepTogether, typography.fontFamily and heading1/heading2 (the Heading 1 and Heading 2 styles), callouts.defaultTheme/tagThemes, codeBlocks.*, chart palette, layout.preventOrphanHeadings. -->
+<!-- Advisory-only (parsed, linted, never rendered): palette base colors, typography.codeFont, callouts.preferredThemes, layout.margin and layout.widowControl. -->
 
 Executive reporting theme emphasizing authority, clarity, and high contrast for board-level documents.
 

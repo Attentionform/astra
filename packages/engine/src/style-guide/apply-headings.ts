@@ -1,0 +1,58 @@
+/**
+ * The heading look of a style guide, written into the styles of the document.
+ *
+ * `typography.heading1` and `heading2` give a colour and a weight, and `typography.fontFamily` the font. They go into the
+ * Heading 1 and Heading 2 paragraph styles, so every heading of that level, new or old, follows the guide and a person who
+ * edits the document in Word sees the same styles. A style the document does not define is left alone.
+ */
+import type { StyleGuideConfig } from './types';
+import { createWordElement } from '../ooxml/ns';
+import { RPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
+
+const hasHeadingStyle = (text: string): boolean => /heading\s?[12]\b/i.test(text);
+
+/** True when an operation names a Heading 1 or Heading 2 style, so the guide's heading look is due. */
+export function mentionsGuidedHeading(op: unknown): boolean {
+  try {
+    return hasHeadingStyle(JSON.stringify(op));
+  } catch {
+    return false;
+  }
+}
+
+function child(parent: Element, tag: string): Element {
+  const found = Array.from(parent.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).tagName === tag);
+  if (found) return found;
+  const el = createWordElement(parent.ownerDocument as Document, tag);
+  parent.appendChild(el);
+  return el;
+}
+
+/** Writes the heading colours, weights and the font of the guide into Heading1 and Heading2. Returns true when a style changed. */
+export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, guide: StyleGuideConfig | undefined): boolean {
+  if (!stylesDom || !guide) return false;
+  let changed = false;
+  const styles = Array.from(stylesDom.getElementsByTagName('w:style'));
+  for (const level of [1, 2] as const) {
+    const look = guide.typography?.[`heading${level}` as 'heading1' | 'heading2'];
+    const font = guide.typography?.fontFamily;
+    if (!look && !font) continue;
+    const style = styles.find((s) => s.getAttribute('w:styleId') === `Heading${level}` && s.getAttribute('w:type') === 'paragraph');
+    if (!style) continue;
+    const rPr = child(style as Element, 'w:rPr');
+    const set = (tag: string, attrs: Record<string, string>): void => {
+      const el = child(rPr, tag);
+      for (const [k, v] of Object.entries(attrs)) if (el.getAttribute(k) !== v) { el.setAttribute(k, v); changed = true; }
+    };
+    if (look?.color) set('w:color', { 'w:val': look.color });
+    if (look && look.bold !== undefined) {
+      const b = child(rPr, 'w:b');
+      if (look.bold) {
+        if (b.hasAttribute('w:val')) { b.removeAttribute('w:val'); changed = true; }
+      } else if (b.getAttribute('w:val') !== '0') { b.setAttribute('w:val', '0'); changed = true; }
+    }
+    if (font) set('w:rFonts', { 'w:ascii': font, 'w:hAnsi': font, 'w:cs': font });
+    sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
+  }
+  return changed;
+}

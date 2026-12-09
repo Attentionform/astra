@@ -1,7 +1,7 @@
 # Style Guide: Technical
 
-<!-- Rendering today: tables.headerFill/headerText/keepTogether, callouts.defaultTheme, codeBlocks.*, chart palette. -->
-<!-- Advisory-only (parsed, linted, never rendered): palette base colors, typography, tables.alternatingFill/borderColor, callouts.preferredThemes, layout.*. -->
+<!-- Rendering today: tables.headerFill/headerText/headerBold/alternatingFill/borderColor/keepTogether, typography.fontFamily and heading1/heading2 (the Heading 1 and Heading 2 styles), callouts.defaultTheme/tagThemes, codeBlocks.*, chart palette, layout.preventOrphanHeadings. -->
+<!-- Advisory-only (parsed, linted, never rendered): palette base colors, typography.codeFont, callouts.preferredThemes, layout.margin and layout.widowControl. -->
 
 Engineering documentation theme with monospace typography, shaded code blocks, and compact tables for API references and design docs.
 

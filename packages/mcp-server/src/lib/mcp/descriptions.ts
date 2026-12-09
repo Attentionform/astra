@@ -95,8 +95,8 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
   execute_batch: withSharedDocs(
     'Apply 1..500 strictly-typed operations atomically (strict discriminatedUnion per action; sequential:true default preserves document order; ' +
       'Tracked edits return revisionIds; ones Word cannot track (comment, bookmark, style, properties) return notTracked; trackedChange accept/reject selects by ids, author or target and reports revisionResolution {resolved,unresolved,removedBookmarks,removedComments,staleLinks}. Comment operations include resolve, unresolve and delete and take an id as 3 or comment:3. ' +
-      'single edit = 1-item batch). Caps 500 ops / 200MB throw E_QUOTA with remedy (maxSteps is an optional positive integer, unbounded when omitted). ' +
-      'Client-supplied op ids are honored where the schema allows (insert/equation/footnote/chart accept `id`; strict schemas reject it elsewhere). ' +
+      'single edit = 1-item batch). Caps 500 ops / 200MB throw E_QUOTA with remedy (maxSteps: optional positive integer). ' +
+      'Client-supplied ids: insert/equation/footnote/chart accept `id`; other operations reject it. ' +
       'Style ops support word-level spans: `match` styles only the matched substring (run splitting; `matchAll` styles ' +
       'every occurrence, `matchCase:false` matches case-insensitively); an absent match fails with E_NOT_FOUND. ' +
       'Returns {ok:true,appliedCount,revision,skippedIds,createdNodeIds,results:[{index,action,createdNodeIds}],revisionsPending,revisionsUnresolved?,revisionsRemedy?} where createdNodeIds ' +

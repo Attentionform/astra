@@ -4,6 +4,7 @@ import { BaseOperation } from './base';
 import { DocxParser, upsertSectPrChild } from '../parser';
 import { sectionPosition } from './section-number';
 import { sectionIndexOfTarget } from './section-target';
+import { fitMediaToSection } from './media-fit';
 import { orientPageDimensions, readPageDimensions, readPageOrientation } from '../ooxml/page-size';
 import { pageSetupFromSectPr } from '../parser/sections';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -30,6 +31,8 @@ export type PageSetupFields = {
   columns?: number;
   /** The section to change, counted from 1. Without it, and without `target` (a section id or the id of a block in the section), every section changes. */
   sectionIndex?: number;
+  /** Resize pictures and charts that no longer fit the changed page or columns (default true). */
+  fitMedia?: boolean;
 };
 
 /**
@@ -95,7 +98,7 @@ interface SectionPlan {
 }
 
 /** The names of the fields a page setup takes. */
-const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'sectionIndex', 'target'] as const;
+const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'sectionIndex', 'target', 'fitMedia'] as const;
 
 /** Names that an earlier version took, and what replaces each. They are refused, never ignored. */
 const REPLACED: Record<string, string> = {
@@ -285,6 +288,12 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
     else delete merged.gutterAtTop;
     section.pageSetup = merged;
     section.version += 1;
+  }
+  // Pictures and charts that were sized for the old text area are made to fit the new one.
+  if (f.fitMedia !== false && (changesPage || columns !== undefined || f.gutterPosition !== undefined)) {
+    ast.sections.forEach((_, i) => {
+      if (sectionIndex === undefined || changesAllSections || sectionIndex === i) warnings.push(...fitMediaToSection(ast, i));
+    });
   }
   return { warnings };
 }

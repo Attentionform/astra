@@ -30,6 +30,7 @@ import { FootnoteOperation, EndnoteOperation, executeFootnote, executeEndnote } 
 import { WatermarkOperation, executeWatermark } from './operations/watermark';
 import { PageBorderOperation, executePageBorder } from './operations/pageBorder';
 import { CoverPageOperation, executeCoverPage } from './operations/coverPage';
+import { applyGuideHeadingStyles, mentionsGuidedHeading } from './style-guide/apply-headings';
 import { redirectRemovedAnchor } from './operations/removed-anchors';
 import { anchorAliasOf } from './anchor-alias';
 import { HyperlinkOperation, executeHyperlink } from './operations/hyperlink';
@@ -415,6 +416,11 @@ export interface OperationEngineOptions {
    * With no guide, the built-in values apply. Replace the guide with `setStyleGuide`.
    */
   styleGuide?: StyleGuideConfig;
+  /**
+   * Write the guide's heading colours, weights and font into the Heading 1 and Heading 2 styles when a heading is inserted (default true).
+   * A compose that was given no guide of its own uses the built-in guide for tables and callouts and sets this to false, so a template keeps its designed styles.
+   */
+  guideHeadingStyles?: boolean;
 }
 
 /**
@@ -434,6 +440,7 @@ export class OperationEngine {
   private parser?: DocxParser;
   private engineAllowedDir?: string;
   private activeGuide?: StyleGuideConfig;
+  private guideHeadingStyles = true;
 
   // Sorting order for operations to prevent conflicts during batch execution
   private sortOrder: Record<string, number> = {
@@ -472,6 +479,7 @@ export class OperationEngine {
     this.parser = parser;
     this.engineAllowedDir = options?.allowedDir;
     this.activeGuide = options?.styleGuide;
+    this.guideHeadingStyles = options?.guideHeadingStyles !== false;
   }
 
   /**
@@ -660,11 +668,17 @@ export class OperationEngine {
     this.owedRevisionRefresh = null;
 
     try {
+      let guidedHeadings = false;
       for (let i = 0; i < sortedOps.length; i++) {
         const op = sortedOps[i];
         try {
           // 4.1 Layer 8 Validation
           this.validateOperation(op);
+          // A heading of level 1 or 2 takes the guide's colour, weight and font: written once into the document's heading styles.
+          if (this.activeGuide && this.guideHeadingStyles && !guidedHeadings && mentionsGuidedHeading(op)) {
+            guidedHeadings = true;
+            applyGuideHeadingStyles(this.parser?.getStylesDom(), this.activeGuide);
+          }
           // An anchor that names a placeholder an earlier operation removed (the paragraph under a new cover page) means where it was.
           const redirected = redirectRemovedAnchor(this.ast, op);
           if (redirected && !result.warnings.includes(redirected)) result.warnings.push(redirected);
@@ -1460,6 +1474,31 @@ export class OperationEngine {
     }
   }
 
+  /**
+   * A table that `insert` made takes the guide's header fill and alternating row fill (header text turns light on a dark fill),
+   * unless the operation names its own `headerFill` or `zebraFill`. Without a guide and without those fields the table stays
+   * plain.
+   */
+  private async shadeNewTable(op: Record<string, unknown>, known: Set<unknown>): Promise<void> {
+    const hex = (v: unknown): string | undefined => (typeof v === 'string' && /^#?[0-9A-Fa-f]{6}$/.test(v) ? v.replace(/^#/, '').toUpperCase() : undefined);
+    const params = (op['params'] as Record<string, unknown> | undefined) ?? {};
+    const headerFill = hex(params['headerFill'] ?? op['headerFill']) ?? hex(this.activeGuide?.tables?.headerFill);
+    const zebraFill = hex(params['zebraFill'] ?? op['zebraFill']) ?? hex(this.activeGuide?.tables?.alternatingFill);
+    if (!headerFill && !zebraFill) return;
+    const table = this.ast.sections.flatMap((s) => s.nodes).find((n) => !known.has(n) && n.type === 'table');
+    if (!table) return;
+    const rows = (table.xml as Element).getElementsByTagName('w:tr').length;
+    const cols = (table.xml as Element).getElementsByTagName('w:tr')[0]?.getElementsByTagName('w:tc').length ?? 0;
+    if (headerFill) {
+      for (let c = 1; c <= cols; c++) {
+        await executeTable({ action: 'table', target: table.id, operation: 'setCellShading', rowIndex: 1, colIndex: c, fill: headerFill } as unknown as TableOperation, this.ast, this.activeGuide);
+      }
+    }
+    if (zebraFill && rows > 2) {
+      await executeTable({ action: 'table', target: table.id, operation: 'setShading', fill: zebraFill, zebra: true } as unknown as TableOperation, this.ast, this.activeGuide);
+    }
+  }
+
   private freeBlockId(base: string): string {
     const taken = new Set(this.ast.sections.flatMap((section) => section.nodes.map((n) => n.id)));
     let id = base;
@@ -1594,6 +1633,7 @@ export class OperationEngine {
         if (insertType === 'table') {
           const known = this.blockNodes();
           const inserted = await executeInsert(op as InsertOperation, this.ast, this.parser, this.activeGuide, this.insertParaIds);
+          await this.shadeNewTable(op as unknown as Record<string, unknown>, known);
           await this.separateTouchingTables(known);
           return inserted;
         }

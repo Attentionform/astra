@@ -72,6 +72,8 @@ Other fields: `columns`. The flat names `marginTop`, `marginBottom`, `marginLeft
 
 `inspect_document` reports the page: the paper name or `Custom`, the size and each margin in millimetres and inches, the gutter and the columns, with one line per section when the sections differ.
 
+**A layout change refits pictures and charts.** After `setColumns`, or a `pageSetup` that changes the paper, orientation, margins or columns, every inline picture and chart of the changed sections that is wider than its column (or its table cell) or taller than the page is made smaller with the same proportions. Nothing is made larger, a floating picture is left alone, and each one that changed is named in the result's `warnings`. Pass `fitMedia: false` to keep the sizes.
+
 Everything ASTra writes follows the page of the section it lands in. Images are fitted to that section's text width and height (a 6 in by 9 in cap on a Letter page), tables inserted without widths fill its text width, and the right tab stop of a table of contents sits at its right margin. A page estimate assumes about a Letter text area; for a very different page, render it.
 
 **Templates are built for the page.** Create a document with the paper and margins you want and the template's tables, tab stops and cover fit it (`createNewDocument(name, { page })`, `new_document` with `page`, `astra create --page-size`). Changing the paper of a template that you already made does not resize the tables it holds, so compose then keeps the placeholder text and appends instead of replacing it.

@@ -146,12 +146,11 @@ export const COMPOSE_DOCUMENT_DESCRIPTION =
   'Guides cannot be detached: open a new session to work without a guide. ' +
   'With no guide, compose uses the built-in Default Corporate look (navy table header, bold white header text, striped rows). styleGuide "legacy" gives the older grey header for this call only and is not stored on the session. ' +
   'An italic-only line directly under the opening # title becomes the Subtitle; a [!NOTE]-style line outside a blockquote stays plain text and comes back in warnings. ' +
-  'Later batches inherit it, inspect_document shows its compact summary, save_document reports advisory styleWarnings. ' +
-  'Unknown names fail with E_VALIDATION naming the available set. ' +
+  'save_document reports advisory styleWarnings. ' +
   'Math: $$ ... $$ or \\[ ... \\] blocks become display equations and \\(...\\) becomes inline math (one line, up to 500 characters; refused inside links and table cells). Display blocks are top level only (inside a list item or alert body they fail closed). Optional dollarMath (default false) treats $...$ as inline math; off by default because prices and shell text can look like math. ' +
   'Workflow: open_document -> compose_document -> save_document. ' +
   'Example {"sessionId":"sess_abc","markdown":"# Plan\\n\\n- a\\n- b\\n"} (add "allowedDir":"<dir>" for image/chart refs, "template":"report" to check that the document is a fresh report template). ' +
-  'IDs are session-scoped: valid only in the issuing session, must not be stored across sessions. ' +
+  'IDs are session-scoped. ' +
   'When dc:title is still a template placeholder it is set from the first Title or Heading 1 (titleSetFrom says so); a title already set is kept. ' +
   'persistentIds maps each created paragraph id (md_0003) to the paragraph id the saved file carries, so a reopened session can be addressed with it (tables are renumbered t_001.. by position on reopen).';
 

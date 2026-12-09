@@ -117,13 +117,8 @@ function writePart(parser: DocxParser, ast: DocumentAST, targetType: 'header' | 
 function declareParagraphIdNamespace(dom: Document): void {
   const root = dom.documentElement;
   if (!root || root.hasAttribute('xmlns:w14')) return;
-  const paragraphs = root.getElementsByTagNameNS(W_NS, 'p');
-  for (let i = 0; i < paragraphs.length; i++) {
-    if (paragraphs[i].hasAttribute('w14:paraId')) {
-      root.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:w14', W14_NS);
-      return;
-    }
-  }
+  const carriesId = Array.from(root.getElementsByTagNameNS(W_NS, 'p')).some((p) => p.hasAttribute('w14:paraId'));
+  if (carriesId) root.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:w14', W14_NS);
 }
 
 const blocksOf = (root: Element): Element[] => Array.from(root.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).localName !== 'sectPr');
