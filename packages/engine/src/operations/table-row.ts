@@ -32,7 +32,7 @@ function isInside(el: Element, tagName: string, stop: Element): boolean {
   return false;
 }
 
-function propertiesCopy(properties: Element): Element {
+export function propertiesCopy(properties: Element): Element {
   const copy = properties.cloneNode(true) as Element;
   for (const el of Array.from(copy.getElementsByTagName('*')) as Element[]) {
     if (REVISION_MARKS.has(el.tagName)) el.parentNode?.removeChild(el);
@@ -82,7 +82,8 @@ function setMarkLook(paragraph: Element, look: Element | null): void {
   sortChildrenBySchema(pPr, PPR_CHILD_ORDER);
 }
 
-function cellLike(source: Element, text: string): Element {
+/** A new cell with the cell properties and the paragraph and run formatting of `source`, holding `text`. */
+export function cellLike(source: Element, text: string): Element {
   const doc = source.ownerDocument!;
   const cell = createWordElement(doc, 'w:tc');
   const tcPr = child(source, 'w:tcPr');

@@ -176,20 +176,27 @@ describe('cell addresses', () => {
       return f;
     }
 
-    it('edits the cell where the merge starts', async () => {
+    it('edits the cell where the merge starts, by paragraph: the merge moved the text of both cells into it', async () => {
       const f = await merged();
-      const result = await run(f, [{ action: 'replace', target: `${idOf(f)}:r2c1`, text: 'North + Revenue' }]);
+      const result = await run(f, [{ action: 'replace', target: `${idOf(f)}:r2c1:p1`, text: 'North + Revenue' }]);
       expect(result.success).toBe(true);
       expect(cellText(tableOf(f), 2, 1)).toContain('North + Revenue');
     });
 
-    it('refuses a cell the merge covers and points at the restart cell', async () => {
+    it('asks which paragraph when the merged cell holds the text of several cells', async () => {
+      const f = await merged();
+      const result = await run(f, [{ action: 'replace', target: `${idOf(f)}:r2c1`, text: 'x' }]);
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.errors)).toMatch(/has 2 paragraphs/);
+    });
+
+    it('refuses a cell the merge covers and points at the cell where the merge starts', async () => {
       const f = await merged();
       const result = await run(f, [{ action: 'replace', target: `${idOf(f)}:r2c2`, text: 'x' }]);
       expect(result.success).toBe(false);
       const message = JSON.stringify(result.errors);
-      expect(message).toMatch(/covered by a merged cell/);
-      expect(message).toMatch(/where the merge starts/);
+      expect(message).toMatch(/lies inside the merged cell that starts at column 1/);
+      expect(message).toContain(`Use ${idOf(f)}:r2c1.`);
     });
 
     it('names where a two-by-two merge starts, whichever covered cell is addressed', async () => {
@@ -203,9 +210,9 @@ describe('cell addresses', () => {
         const current = idOf(f);
         const result = await run(f, [{ action: 'replace', target: `${current}:${covered}`, text: 'x' }]);
         expect(result.success).toBe(false);
-        expect(JSON.stringify(result.errors), covered).toContain(`Use ${current}:r2c1, where the merge starts`);
+        expect(JSON.stringify(result.errors), covered).toContain(`Use ${current}:r2c1`);
       }
-      const ok = await run(f, [{ action: 'replace', target: `${idOf(f)}:r2c1`, text: 'Block' }]);
+      const ok = await run(f, [{ action: 'replace', target: `${idOf(f)}:r2c1:p1`, text: 'Block' }]);
       expect(ok.success).toBe(true);
     });
 
@@ -381,10 +388,11 @@ describe('cell addresses', () => {
       await run(f, [
         { action: 'table', operation: 'mergeCells', target: idOf(f), fromRow: 3, fromCol: 2, toRow: 3, toCol: 3 },
       ]);
-      // Row 3 now merges columns 2 and 3: the restart cell (r3c2) still answers, r3c3 is covered.
+      // Row 3 now merges columns 2 and 3: the merged cell (r3c2) holds both texts, so each paragraph answers; r3c3 is covered.
       const all = cellAddressesMatching(tableOf(f), () => true, 20);
-      expect(all).toContain(`${idOf(f)}:r3c2`);
-      expect(all).not.toContain(`${idOf(f)}:r3c3`);
+      expect(all).toContain(`${idOf(f)}:r3c2:p1`);
+      expect(all).toContain(`${idOf(f)}:r3c2:p2`);
+      expect(all.some((address) => address.startsWith(`${idOf(f)}:r3c3`))).toBe(false);
     });
 
     it('caps the list', async () => {

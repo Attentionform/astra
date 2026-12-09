@@ -961,7 +961,7 @@ describe('table operation error harmonization (deleteRow and deleteColumn E_VALI
         params: { op: 'deleteColumn', index: 3 },
       } as any, ast)
     ).rejects.toThrow(
-      'E_VALIDATION: deleteColumn column index 3 out of bounds (row has 2 logical columns). Remedy: pass index in [1, 2], counting from 1.'
+      'E_VALIDATION: deleteColumn column index 3 out of bounds (the table has 2 grid columns). Remedy: pass index in [1, 2], counting from 1.'
     );
 
     // Flat form with colIndex alias
@@ -973,7 +973,7 @@ describe('table operation error harmonization (deleteRow and deleteColumn E_VALI
         colIndex: 6,
       } as any, ast)
     ).rejects.toThrow(
-      'E_VALIDATION: deleteColumn column index 6 out of bounds (row has 2 logical columns). Remedy: pass index in [1, 2], counting from 1.'
+      'E_VALIDATION: deleteColumn column index 6 out of bounds (the table has 2 grid columns). Remedy: pass index in [1, 2], counting from 1.'
     );
 
     // Negative index
@@ -984,7 +984,7 @@ describe('table operation error harmonization (deleteRow and deleteColumn E_VALI
         params: { op: 'deleteColumn', index: -1 },
       } as any, ast)
     ).rejects.toThrow(
-      'E_VALIDATION: deleteColumn column index -1 out of bounds (row has 2 logical columns). Remedy: pass index in [1, 2], counting from 1.'
+      'E_VALIDATION: deleteColumn column index -1 out of bounds (the table has 2 grid columns). Remedy: pass index in [1, 2], counting from 1.'
     );
   });
 
@@ -997,7 +997,7 @@ describe('table operation error harmonization (deleteRow and deleteColumn E_VALI
         params: { op: 'deleteColumn', index: 4 },
       } as any, ast)
     ).rejects.toThrow(
-      'E_VALIDATION: deleteColumn column index 4 out of bounds (row has 3 logical columns). Remedy: pass index in [1, 3], counting from 1.'
+      'E_VALIDATION: deleteColumn column index 4 out of bounds (the table has 3 grid columns). Remedy: pass index in [1, 3], counting from 1.'
     );
 
     await expect(
@@ -1008,7 +1008,7 @@ describe('table operation error harmonization (deleteRow and deleteColumn E_VALI
         index: 11,
       } as any, ast)
     ).rejects.toThrow(
-      'E_VALIDATION: deleteColumn column index 11 out of bounds (row has 3 logical columns). Remedy: pass index in [1, 3], counting from 1.'
+      'E_VALIDATION: deleteColumn column index 11 out of bounds (the table has 3 grid columns). Remedy: pass index in [1, 3], counting from 1.'
     );
   });
 

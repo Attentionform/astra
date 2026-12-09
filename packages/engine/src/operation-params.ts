@@ -29,7 +29,7 @@ export const TABLE_SUBOP_KEYS: Readonly<Record<string, readonly string[]>> = {
   addColumn: ['afterIndex', 'width'],
   deleteColumn: ['index', ...COL],
   mergeCells: ['fromRow', 'fromCol', 'toRow', 'toCol'],
-  splitCell: [...ROW, ...COL],
+  splitCell: [...ROW, ...COL, 'columns', 'rows'],
   setBorder: ['border', 'color', 'sz', 'size', 'val'],
   setShading: ['fill', 'headerFill', 'zebra', 'textColor'],
   setColumnWidths: ['widths', 'columnWidths'],

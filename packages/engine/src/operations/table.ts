@@ -13,7 +13,9 @@ import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { applyRowHeights, applyTableWidth, parseRowHeights, parseTableWidth } from './table-layout';
 import { rowLike } from './table-row';
-import { readTableGrid, rowCells, tableRows } from '../ooxml/table-grid';
+import { deleteTableRow, mergeCellRange, setCellLayout, splitTableCell } from './table-merge';
+import { addGridColumn, deleteGridColumn, setGridColumnWidth, setGridColumnWidths } from './table-columns';
+import { cellCovering, readTableGrid, rowCells, tableRows } from '../ooxml/table-grid';
 import { colourForms, requireBorderSize, requireColour, resolveColourInput } from './colour';
 
 function isTableReproducible(): boolean {
@@ -255,17 +257,6 @@ function paintCellTextColor(tc: Element, doc: Document, normColor: string): void
   }
 }
 
-/** Removes a row or cell, and the content controls it leaves empty. */
-function removeWithEmptyWrappers(el: Element, stop: Element): void {
-  let parent = el.parentNode as Element;
-  parent.removeChild(el);
-  while (parent !== stop && !Array.from(parent.childNodes as unknown as Element[]).some((kid) => kid.nodeType === 1 && kid.tagName !== 'w:sdtPr' && kid.tagName !== 'w:sdtEndPr')) {
-    const up = parent.parentNode as Element;
-    up.removeChild(parent);
-    parent = up;
-  }
-}
-
 async function refreshTableNode(node: Node, tblEl: Element): Promise<void> {
   // Ensure ECMA-376 compliant tblGrid exists
   if (tblEl.ownerDocument) {
@@ -285,7 +276,7 @@ export type TableParams =
   | { op: "addColumn", afterIndex: number, width?: number }
   | { op: "deleteColumn", index: number }
   | { op: "mergeCells", fromRow: number, fromCol: number, toRow: number, toCol: number }
-  | { op: "splitCell", rowIndex: number, colIndex: number }
+  | { op: "splitCell", rowIndex: number, colIndex: number, columns?: number, rows?: number }
   | { op: "setCellShading", rowIndex: number, colIndex: number, fill: string }
   | { op: "setRowHeight", rowIndex: number, height: number, rule?: string }
   | { op: "setCellAlignment", rowIndex?: number, colIndex?: number, align: string }
@@ -362,6 +353,9 @@ export interface TableOperation extends BaseOperation {
   fromCol?: number;
   toRow?: number;
   toCol?: number;
+  /** splitCell: how many columns and rows to split the cell into. (`columns` is 'scale' or 'keep' for setTableWidth.) */
+  columns?: number | 'scale' | 'keep';
+  rows?: number;
 }
 
 /**
@@ -567,12 +561,6 @@ function assertColumnInRange(opName: string, param: string, zeroBased: number, c
 }
 
 /** The widest row, counting the columns a merge covers. */
-function widestRow(rows: Element[]): number {
-  let widest = 0;
-  for (const tr of rows) widest = Math.max(widest, findLogicalTableCell(tr, 0).logicalWidth);
-  return widest;
-}
-
 function shiftTableGridNumbers(op: TableOperation): TableOperation {
   const flat = shiftGridNumbers(op as unknown as Record<string, unknown>);
   const params = typeof op.params === 'object' && op.params !== null ? shiftGridNumbers(op.params as Record<string, unknown>) : op.params;
@@ -888,6 +876,28 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       if (pick('afterIndex', op.afterIndex) !== undefined) assertRowInRange('addRow', 'afterIndex', afterIndex, rows.length);
       const refRow = rows[afterIndex] || rows[rows.length - 1];
       const newRow = rowLike(refRow, Array.isArray(P.cells) ? P.cells : []);
+      {
+        // A vertical merge goes on through the new row only where the row below belongs to it; at the bottom of the
+        // merge, or beside it, the new cell is a plain cell (Word does the same).
+        const grid = readTableGrid(tblEl);
+        const refIndex = rows.indexOf(refRow);
+        const refCells = grid.rows[refIndex]?.cells ?? [];
+        const below = grid.rows[refIndex + 1];
+        rowCells(newRow).forEach((tc, i) => {
+          const source = refCells[i];
+          if (!source) return;
+          const under = below ? cellCovering(below, source.col) : undefined;
+          const continues = under?.vMerge === 'continue';
+          const given = Array.isArray(P.cells) ? P.cells[i] : undefined;
+          if (continues && given !== undefined && given !== null && String(given) !== '') {
+            throw new Error(
+              `E_VALIDATION: addRow cells[${i}] would sit inside a merged cell (grid column ${source.col + 1}), where text is hidden. ` +
+                `Remedy: leave that entry empty, or add the row after the merged cell ends.`
+            );
+          }
+          setCellLayout(tc, { vMerge: continues ? 'continue' : null });
+        });
+      }
       // B-6 pagination hygiene: a new data row keeps cantSplit but must
       // never inherit tblHeader (only the true header row repeats).
       let newTrPr = directChildren(newRow, 'w:trPr')[0];
@@ -924,10 +934,9 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           `E_VALIDATION: deleteRow row index ${shown(index)} out of bounds (table has ${rows.length} rows). Remedy: pass index in [1, ${rows.length}], counting from 1.`
         );
       }
-      const targetRow = rows[index];
       // Stripes are painted cell by cell, so removing a body row leaves the rows below it one fill out of step.
       const zebra = index > 0 ? detectZebra(rows) : null;
-      removeWithEmptyWrappers(targetRow, tblEl);
+      deleteTableRow(tblEl, index);
       if (zebra) restripe(tblEl, zebra);
       await refreshTableNode(tableNode, tblEl);
       break;
@@ -999,135 +1008,32 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           );
         }
       });
-      const pinned = widths as number[];
-      let tblGrid = directChildren(tblEl, 'w:tblGrid')[0];
-      if (!tblGrid) {
-        tblGrid = createWordElement(tblEl.ownerDocument, 'w:tblGrid');
-        tblEl.insertBefore(tblGrid, rows[0] || null);
-      }
-      // Honored exactly: rebuild the grid to exactly the requested entries —
-      // never averaged, padded, or rescaled.
-      while (tblGrid.firstChild) tblGrid.removeChild(tblGrid.firstChild);
-      for (const w of pinned) {
-        const gridCol = createWordElement(tblEl.ownerDocument, 'w:gridCol');
-        gridCol.setAttribute('w:w', String(w));
-        tblGrid.appendChild(gridCol);
-      }
-
-      for (const row of rows) {
-        const cells = rowCells(row);
-        cells.forEach((tc, colIdx) => {
-          const w = pinned[colIdx];
-          if (w !== undefined) {
-            let tcPr = directChildren(tc, 'w:tcPr')[0];
-            if (!tcPr) {
-              tcPr = createWordElement(tblEl.ownerDocument, 'w:tcPr');
-              tc.insertBefore(tcPr, tc.firstChild);
-            }
-            let tcW = tcPr.getElementsByTagName('w:tcW')[0];
-            if (!tcW) {
-              tcW = createWordElement(tblEl.ownerDocument, 'w:tcW');
-              tcPr.appendChild(tcW);
-            }
-            tcW.setAttribute('w:w', String(w));
-            tcW.setAttribute('w:type', 'dxa');
-            sortChildrenBySchema(tcPr, TCPR_CHILD_ORDER);
-          }
-        });
-      }
-      // Pinning: a fixed layout stops Word from re-averaging (autofit) the
-      // explicit widths on open. w:tblLayout sorts per TBLPR order.
-      let tblPr = directChildren(tblEl, 'w:tblPr')[0];
-      if (!tblPr) {
-        tblPr = createWordElement(tblEl.ownerDocument, 'w:tblPr');
-        tblEl.insertBefore(tblPr, tblEl.firstChild);
-      }
-      let tblLayout = tblPr.getElementsByTagName('w:tblLayout')[0];
-      if (!tblLayout) {
-        tblLayout = createWordElement(tblEl.ownerDocument, 'w:tblLayout');
-        tblPr.appendChild(tblLayout);
-      }
-      tblLayout.setAttribute('w:type', 'fixed');
-      sortChildrenBySchema(tblPr, TBLPR_CHILD_ORDER);
+      // One width per grid column; a merged cell takes the sum of the columns it covers.
+      setGridColumnWidths(tblEl, widths as number[]);
       await refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setColumnWidth': {
-      // Stays physical/grid-based because it mutates w:tblGrid/w:gridCol definitions
-      // and row-level tcW where multi-span cells aggregate width, avoiding Cover Policy A
-      // rejections during whole-column operations.
-      // Precedence per colIndexAlias: colIndex > col > columnIndex.
+      // Precedence per colIndexAlias: colIndex > col > columnIndex. The column is a grid column; every cell over it,
+      // merged or not, takes the new width.
       const colIdx = Number(colIndexAlias(raw, op) ?? P.colIndex ?? 0);
       const width = Number(raw.width ?? op.width ?? raw.w ?? op.w ?? 2000);
-      const tblGrid = directChildren(tblEl, 'w:tblGrid')[0];
       if (colIndexAlias(raw, op) !== undefined) {
-        const columnCount = tblGrid ? directChildren(tblGrid, 'w:gridCol').length : widestRow(rows);
+        const columnCount = readTableGrid(tblEl).columns;
         assertColumnInRange('setColumnWidth', 'colIndex', colIdx, columnCount, `table has ${columnCount} columns`);
       }
-      if (tblGrid) {
-        const gridCols = directChildren(tblGrid, 'w:gridCol');
-        if (gridCols[colIdx]) {
-          gridCols[colIdx].setAttribute('w:w', String(width));
-        }
-      }
-      for (const row of rows) {
-        const cells = rowCells(row);
-        const tc = cells[colIdx];
-        if (tc) {
-          let tcPr = directChildren(tc, 'w:tcPr')[0];
-          if (!tcPr) {
-            tcPr = createWordElement(tblEl.ownerDocument, 'w:tcPr');
-            tc.insertBefore(tcPr, tc.firstChild);
-          }
-          let tcW = tcPr.getElementsByTagName('w:tcW')[0];
-          if (!tcW) {
-            tcW = createWordElement(tblEl.ownerDocument, 'w:tcW');
-            tcPr.appendChild(tcW);
-          }
-          tcW.setAttribute('w:w', String(width));
-          tcW.setAttribute('w:type', 'dxa');
-          sortChildrenBySchema(tcPr, TCPR_CHILD_ORDER);
-        }
-      }
+      setGridColumnWidth(tblEl, colIdx, width);
       await refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'addColumn': {
-      const afterIdx = Number(pick<number>('afterIndex', undefined) ?? (rows[0] ? rowCells(rows[0]).length - 1 : 0));
-      if (pick<number>('afterIndex', undefined) !== undefined) {
-        const columnCount = widestRow(rows);
-        assertColumnInRange('addColumn', 'afterIndex', afterIdx, columnCount, `row has ${columnCount} logical columns`);
-      }
-      const width = Number(pick<number>('width', undefined) ?? 2000);
-      const tblGrid = directChildren(tblEl, 'w:tblGrid')[0];
-      if (tblGrid) {
-        const gridCols = directChildren(tblGrid, 'w:gridCol');
-        const newCol = createWordElement(tblEl.ownerDocument, 'w:gridCol');
-        newCol.setAttribute('w:w', String(width));
-        if (gridCols[afterIdx] && gridCols[afterIdx].nextSibling) {
-          tblGrid.insertBefore(newCol, gridCols[afterIdx].nextSibling);
-        } else {
-          tblGrid.appendChild(newCol);
-        }
-      }
-      for (const row of rows) {
-        const cells = rowCells(row);
-        const refCell = cells[afterIdx] || cells[cells.length - 1];
-        const newCell = createWordElement(tblEl.ownerDocument, 'w:tc');
-        const tcPr = createWordElement(tblEl.ownerDocument, 'w:tcPr');
-        const tcW = createWordElement(tblEl.ownerDocument, 'w:tcW');
-        tcW.setAttribute('w:w', String(width));
-        tcW.setAttribute('w:type', 'dxa');
-        tcPr.appendChild(tcW);
-        newCell.appendChild(tcPr);
-        newCell.appendChild(createWordElement(tblEl.ownerDocument, 'w:p'));
-
-        if (refCell && refCell.nextSibling) {
-          row.insertBefore(newCell, refCell.nextSibling);
-        } else {
-          row.appendChild(newCell);
-        }
-      }
+      const columnCount = readTableGrid(tblEl).columns;
+      const given = pick<number>('afterIndex', undefined);
+      const afterIdx = Number(given ?? columnCount - 1);
+      if (given !== undefined) assertColumnInRange('addColumn', 'afterIndex', afterIdx, columnCount, `table has ${columnCount} grid columns`);
+      const width = pick<number>('width', undefined);
+      const owner = ast.sections.find((section) => section.nodes.includes(tableNode as Node));
+      warnings.push(...addGridColumn(tblEl, afterIdx, width === undefined ? undefined : Number(width), owner?.pageSetup));
       await refreshTableNode(tableNode, tblEl);
       break;
     }
@@ -1147,79 +1053,14 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         );
       }
       {
-        const maxLogical = widestRow(rows);
+        const maxLogical = readTableGrid(tblEl).columns;
         if (targetCol < 0 || targetCol >= maxLogical) {
           throw new Error(
-            `E_VALIDATION: deleteColumn column index ${shown(targetCol)} out of bounds (row has ${maxLogical} logical columns). Remedy: pass index in [1, ${maxLogical}], counting from 1.`
+            `E_VALIDATION: deleteColumn column index ${shown(targetCol)} out of bounds (the table has ${maxLogical} grid columns). Remedy: pass index in [1, ${maxLogical}], counting from 1.`
           );
         }
       }
-      // OP-10: map logical column -> physical w:tc per row via gridSpan/hMerge.
-      // A cell with gridSpan=N covers N logical columns (shrink, don't remove);
-      // hMerge continue cells each occupy one logical column (remove one cell).
-      let gridRemoved = false;
-      const removeOneGridCol = () => {
-        if (gridRemoved) return;
-        const grid = directChildren(tblEl, 'w:tblGrid')[0];
-        if (grid) {
-          const gridCols = directChildren(grid, 'w:gridCol');
-          if (gridCols[targetCol]) grid.removeChild(gridCols[targetCol]);
-          else if (gridCols.length > 0) grid.removeChild(gridCols[gridCols.length - 1]);
-        }
-        gridRemoved = true;
-      };
-      for (const row of rows) {
-        const cells = rowCells(row);
-        let logical = 0;
-        let removed = false;
-        for (let ci = 0; ci < cells.length; ci++) {
-          const tc = cells[ci];
-          const hMerge = getHMergeVal(tc);
-          const isContinue = hMerge !== null && hMerge !== 'restart';
-          const span = isContinue ? 1 : getCellGridSpan(tc);
-          if (targetCol >= logical && targetCol < logical + span) {
-            if (span > 1) {
-              // Logical column lies inside a gridSpan: shrink the span, keep the cell.
-              const tcPr = directChildren(tc, 'w:tcPr')[0];
-              const gsEl = tcPr?.getElementsByTagName('w:gridSpan')[0] as Element | undefined;
-              if (gsEl && tcPr) {
-                if (span - 1 <= 1) tcPr.removeChild(gsEl);
-                else gsEl.setAttribute('w:val', String(span - 1));
-              }
-              removeOneGridCol();
-            } else {
-              // span == 1: remove the physical cell. If it was a merge restart,
-              // promote the following continue cell so the merge stays valid.
-              const wasRestart = hMerge === 'restart';
-              row.removeChild(tc);
-              if (wasRestart) {
-                const next = rowCells(row)[ci];
-                if (next && getHMergeVal(next) === 'continue') {
-                  const nextTcPr = directChildren(next, 'w:tcPr')[0];
-                  const nextHm = nextTcPr?.getElementsByTagName('w:hMerge')[0] as Element | undefined;
-                  if (nextHm && nextTcPr) {
-                    const after = rowCells(row)[ci + 1];
-                    if (after && getHMergeVal(after) === 'continue') {
-                      nextHm.setAttribute('w:val', 'restart');
-                    } else {
-                      nextTcPr.removeChild(nextHm);
-                    }
-                  }
-                }
-              }
-              removeOneGridCol();
-            }
-            removed = true;
-            break;
-          }
-          logical += span;
-        }
-        if (!removed) {
-          throw new Error(
-            `E_VALIDATION: deleteColumn column index ${shown(targetCol)} out of bounds (row has ${logical} logical columns). Remedy: pass index in [1, ${logical}], counting from 1.`
-          );
-        }
-      }
+      deleteGridColumn(tblEl, targetCol);
       await refreshTableNode(tableNode, tblEl);
       break;
     }
@@ -1275,64 +1116,30 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         }
       }
 
-      const columnCount = widestRow(rows);
+      const columnCount = readTableGrid(tblEl).columns;
       assertRowInRange('mergeCells', 'fromRow', fromRow, rows.length);
       assertRowInRange('mergeCells', 'toRow', toRow, rows.length);
-      assertColumnInRange('mergeCells', 'fromCol', fromCol, columnCount, `row has ${columnCount} logical columns`);
-      assertColumnInRange('mergeCells', 'toCol', toCol, columnCount, `row has ${columnCount} logical columns`);
+      assertColumnInRange('mergeCells', 'fromCol', fromCol, columnCount, `the table has ${columnCount} grid columns`);
+      assertColumnInRange('mergeCells', 'toCol', toCol, columnCount, `the table has ${columnCount} grid columns`);
       if (toRow < fromRow || toCol < fromCol) {
         throw new Error(
           `E_VALIDATION: mergeCells range runs backwards (from ${shown(fromRow)},${shown(fromCol)} to ${shown(toRow)},${shown(toCol)}). Remedy: pass fromRow <= toRow and fromCol <= toCol, counting from 1.`
         );
       }
-
-      for (let r = fromRow; r <= toRow; r++) {
-        const row = rows[r];
-        if (!row) continue;
-        const cells = rowCells(row);
-        for (let c = fromCol; c <= toCol; c++) {
-          const tc = cells[c];
-          if (!tc) continue;
-          let tcPr = directChildren(tc, 'w:tcPr')[0];
-          if (!tcPr) {
-            tcPr = createWordElement(tblEl.ownerDocument, 'w:tcPr');
-            tc.insertBefore(tcPr, tc.firstChild);
-          }
-          if (toCol > fromCol) {
-            let hMerge = tcPr.getElementsByTagName('w:hMerge')[0];
-            if (!hMerge) {
-              hMerge = createWordElement(tblEl.ownerDocument, 'w:hMerge');
-              tcPr.appendChild(hMerge);
-            }
-            hMerge.setAttribute('w:val', c === fromCol ? 'restart' : 'continue');
-          }
-          if (toRow > fromRow) {
-            let vMerge = tcPr.getElementsByTagName('w:vMerge')[0];
-            if (!vMerge) {
-              vMerge = createWordElement(tblEl.ownerDocument, 'w:vMerge');
-              tcPr.appendChild(vMerge);
-            }
-            vMerge.setAttribute('w:val', r === fromRow ? 'restart' : 'continue');
-          }
-          sortChildrenBySchema(tcPr, TCPR_CHILD_ORDER);
-        }
+      const merged = mergeCellRange(tblEl, { top: fromRow, left: fromCol, bottom: toRow, right: toCol });
+      if (merged.top !== fromRow || merged.left !== fromCol || merged.bottom !== toRow || merged.right !== toCol) {
+        warnings.push(
+          `mergeCells grew the range to include the merged cells it cut through: rows ${merged.top + 1} to ${merged.bottom + 1}, columns ${merged.left + 1} to ${merged.right + 1} were merged.`
+        );
       }
       await refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'splitCell': {
-      // Stays physical because its purpose is to directly strip w:hMerge/w:vMerge
-      // from specific <w:tc> DOM nodes (including continuation cells), where Cover Policy A
-      // rejection would prevent unmerging. Bounds still mirror resolveTableCell
-      // (logical width) but cover cells are allowed here; only OOB rejects.
+      // A column inside a merged cell names that cell; the cell is split into `columns` columns and `rows` rows.
       const { rowIndex, colIndex } = P;
-      if (!Number.isInteger(rowIndex) || rowIndex < 0) {
-        throw new Error(
-          `E_VALIDATION: splitCell row index ${shown(rowIndex)} out of bounds (table has ${rows.length} rows). Remedy: pass rowIndex in [1, ${rows.length}], counting from 1.`
-        );
-      }
-      const tr = rows[rowIndex];
-      if (!tr) {
+      const grid = readTableGrid(tblEl);
+      if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex >= grid.rows.length) {
         throw new Error(
           `E_VALIDATION: splitCell row index ${shown(rowIndex)} out of bounds (table has ${rows.length} rows). Remedy: pass rowIndex in [1, ${rows.length}], counting from 1.`
         );
@@ -1342,24 +1149,17 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           `E_VALIDATION: splitCell column index ${shown(colIndex)} out of bounds. Remedy: pass colIndex >= 1 (columns are numbered from 1).`
         );
       }
-      const { logicalWidth, tc: logicalTc } = findLogicalTableCell(tr, colIndex);
-      if (colIndex >= logicalWidth) {
+      if (colIndex >= grid.columns) {
         throw new Error(
-          `E_VALIDATION: splitCell column index ${shown(colIndex)} out of bounds (row has ${logicalWidth} logical columns). Remedy: pass colIndex in [1, ${logicalWidth}], counting from 1.`
+          `E_VALIDATION: splitCell column index ${shown(colIndex)} out of bounds (table has ${grid.columns} grid columns). Remedy: pass colIndex in [1, ${grid.columns}], counting from 1.`
         );
       }
-      {
-        const tc = rowCells(tr)[colIndex] ?? logicalTc;
-        if (tc) {
-          const tcPr = directChildren(tc, 'w:tcPr')[0];
-          if (tcPr) {
-            const hMerge = tcPr.getElementsByTagName('w:hMerge')[0];
-            if (hMerge) tcPr.removeChild(hMerge);
-            const vMerge = tcPr.getElementsByTagName('w:vMerge')[0];
-            if (vMerge) tcPr.removeChild(vMerge);
-          }
-        }
-      }
+      splitTableCell(tblEl, {
+        row: rowIndex,
+        col: colIndex,
+        columns: pick<number>('columns', undefined),
+        rows: pick<number>('rows', undefined),
+      });
       await refreshTableNode(tableNode, tblEl);
       break;
     }

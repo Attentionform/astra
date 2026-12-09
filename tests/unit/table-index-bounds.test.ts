@@ -85,7 +85,7 @@ describe('addColumn afterIndex', () => {
     const result = await table(f, { operation: 'addColumn', afterIndex });
     expect(result.success).toBe(false);
     expect(JSON.stringify(result.errors)).toMatch(
-      new RegExp(`addColumn column index ${afterIndex} out of bounds \\(row has 3 logical columns\\)\\. Remedy: pass afterIndex in \\[1, 3\\], counting from 1`),
+      new RegExp(`addColumn column index ${afterIndex} out of bounds \\(table has 3 grid columns\\)\\. Remedy: pass afterIndex in \\[1, 3\\], counting from 1`),
     );
     expect(shape(f)).toEqual(before);
     expect(gridWidths(f)).toHaveLength(3);

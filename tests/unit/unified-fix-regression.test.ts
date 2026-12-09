@@ -48,17 +48,17 @@ function mockTableAST(): any {
 }
 
 describe('Phase B fixes (B-1..B-7)', () => {
-  it('B-1: flat mergeCells resolves like params-nested (writes gridSpan/vMerge)', async () => {
+  it('B-1: flat mergeCells resolves like params-nested (merges the cells of the range)', async () => {
     const ast = mockTableAST();
     await executeTable({
       action: 'table', target: 't_001', operation: 'mergeCells',
       fromRow: 1, fromCol: 1, toRow: 2, toCol: 2,
     } as any, ast);
     const xml = serializer.serializeToString(ast.sections[0].nodes[0].xml);
-    expect(xml).toContain('w:hMerge');
-    expect(xml).toContain('w:val="restart"');
-    expect(xml).toContain('w:val="continue"');
-    expect(xml).toContain('w:vMerge');
+    // The range is the whole table: Word turns that into one cell that holds every paragraph, in reading order.
+    expect(xml).not.toContain('w:hMerge');
+    expect(xml.match(/<w:tc>/g)).toHaveLength(1);
+    expect(xml.match(/<w:t>(H1|H2|C1|C2)<\/w:t>/g)).toEqual(['<w:t>H1</w:t>', '<w:t>H2</w:t>', '<w:t>C1</w:t>', '<w:t>C2</w:t>']);
   });
 
   it('B-1 gate: batch that empties a table fails loud + rolls back (never success=true)', async () => {

@@ -100,7 +100,7 @@ describe('setTableWidth: scale (default)', () => {
     expect(rowCellWidths(t)[0]).toEqual(grid(t).map((w) => `${w}:dxa`));
   });
 
-  it('a gridSpan cell takes the sum of its columns; hMerge and vMerge cells keep the width of their own column', async () => {
+  it('a gridSpan cell takes the sum of its columns; a vMerge cell keeps the width of its own column', async () => {
     const s = await session();
     await s.run([insertTable(s.anchor, 4, 3), op('mergeCells', { fromRow: 3, fromCol: 1, toRow: 3, toCol: 2 }), op('mergeCells', { fromRow: 3, fromCol: 4, toRow: 4, toCol: 4 })]);
     // Row 2: one cell spanning columns 1-2 (gridSpan), as Word writes a merge.
@@ -120,9 +120,9 @@ describe('setTableWidth: scale (default)', () => {
     const rows = rowCellWidths(t);
     expect(rows[1][0]).toBe(`${g[0] + g[1]}:dxa`);
     expect(rows[1]).toHaveLength(3);
-    // hMerge cells (row 3, columns 1-2) keep their own column; vMerge cells (rows 3-4, column 4) keep column 4
-    expect(rows[2].slice(0, 2)).toEqual([`${g[0]}:dxa`, `${g[1]}:dxa`]);
-    expect(rows[2][3]).toBe(`${g[3]}:dxa`);
+    // The merge of row 3, columns 1-2 is one cell with gridSpan: it takes the sum of its columns. The vertical merge of
+    // column 4 (rows 3-4) keeps the width of column 4 in both rows.
+    expect(rows[2]).toEqual([`${g[0] + g[1]}:dxa`, `${g[2]}:dxa`, `${g[3]}:dxa`]);
     expect(rows[3][3]).toBe(`${g[3]}:dxa`);
     const docx = await validateDocxBuffer(s.parser.rezip(s.ast));
     expect(docx.errors).toEqual([]);

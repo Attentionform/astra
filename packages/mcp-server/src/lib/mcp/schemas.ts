@@ -13,8 +13,7 @@ export const OpenDocumentSchema = z
       .max(128)
       .optional()
       .describe(
-        'DEPRECATED: session ids are server-minted (sess_<uuid>); omit sessionId and use the returned id. ' +
-          'Client-supplied values are rejected with E_VALIDATION (deterministic ids are test-only via --allow-client-session-ids).'
+        'Do not send: session ids are server-minted (sess_<uuid>); a client-supplied value is refused (E_VALIDATION).'
       ),
     // Omitted/true selects the compact summary; false requests the full
     // structural summary including stylesXml. No wire-level default.

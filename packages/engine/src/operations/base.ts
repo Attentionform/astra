@@ -209,12 +209,6 @@ function resolveCellParagraph(table: Node, addr: CellAddress): Element {
       `Cell addresses are 1-based, as in the r1c1 grid inspect prints: use c1 to c${logical}, the same numbering the table operation's rowIndex and colIndex use.`
     );
   }
-  if (start !== addr.col) {
-    throw cellAddressError(
-      `Cell address ${label}: column ${addr.col} lies inside the merged cell that starts at column ${start}.`,
-      `Use ${addr.tableId}:r${addr.row}c${start}.`
-    );
-  }
   if (covered) {
     const restart = mergeRestart(rows, addr.row, addr.col);
     throw cellAddressError(
@@ -222,6 +216,12 @@ function resolveCellParagraph(table: Node, addr: CellAddress): Element {
       restart
         ? `Use ${addr.tableId}:r${restart.row}c${restart.col}, where the merge starts (inspect marks covered cells hidden-cover).`
         : 'Address the cell where the merge starts (inspect marks covered cells hidden-cover).'
+    );
+  }
+  if (start !== addr.col) {
+    throw cellAddressError(
+      `Cell address ${label}: column ${addr.col} lies inside the merged cell that starts at column ${start}.`,
+      `Use ${addr.tableId}:r${addr.row}c${start}.`
     );
   }
   const paragraphs = elementChildren(cell, 'w:p');

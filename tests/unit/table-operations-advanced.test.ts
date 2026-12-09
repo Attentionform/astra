@@ -163,9 +163,11 @@ describe('Advanced Table Operations', () => {
       }
     }, ast);
 
+    // Word's form of a horizontal merge: one cell that spans both columns (no w:hMerge), holding both texts.
     const firstCell = tblEl.getElementsByTagName('w:tc')[0];
-    const hMerge = firstCell.getElementsByTagName('w:hMerge')[0];
-    expect(hMerge.getAttribute('w:val')).toBe('restart');
+    expect(firstCell.getElementsByTagName('w:hMerge')).toHaveLength(0);
+    expect(firstCell.getElementsByTagName('w:gridSpan')[0].getAttribute('w:val')).toBe('2');
+    expect(firstCell.textContent).toBe('Header 1Header 2');
   });
 });
 
@@ -332,11 +334,9 @@ describe('columnIndex alias across cell/column paths', () => {
     const tblEl = ast.sections[0].nodes[0].xml as any;
     const trs = tblEl.getElementsByTagName('w:tr');
     const row0tcs = (trs[0] as any).getElementsByTagName('w:tc');
-    let hMerges = 0;
-    for (let i = 0; i < row0tcs.length; i++) {
-      hMerges += (row0tcs[i] as any).getElementsByTagName('w:hMerge').length;
-    }
-    expect(hMerges).toBe(0);
+    // The first split unmerged the cell into two, the second split a plain cell into two: four cells, none spanning.
+    expect(row0tcs.length).toBe(4);
+    expect((trs[0] as any).getElementsByTagName('w:gridSpan').length).toBe(0);
   });
 
   it('deleteColumn accepts columnIndex', async () => {
@@ -588,11 +588,9 @@ describe('row/col aliases across cell paths', () => {
     const tblEl = ast.sections[0].nodes[0].xml as any;
     const trs = tblEl.getElementsByTagName('w:tr');
     const row0tcs = (trs[0] as any).getElementsByTagName('w:tc');
-    let hMerges = 0;
-    for (let i = 0; i < row0tcs.length; i++) {
-      hMerges += (row0tcs[i] as any).getElementsByTagName('w:hMerge').length;
-    }
-    expect(hMerges).toBe(0);
+    // The first split unmerged the cell into two, the second split a plain cell into two: four cells, none spanning.
+    expect(row0tcs.length).toBe(4);
+    expect((trs[0] as any).getElementsByTagName('w:gridSpan').length).toBe(0);
   });
 
   it('splitCell rejects bad row/col', async () => {

@@ -717,7 +717,7 @@
                 "maxLength": 256
               },
               "operation": {
-                "description": "Parameters each operation reads (row and col count from 1): updateCell(row,col,text,author,date,removeFields); setCaption(captionText,captionPosition,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col); setBorder(border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.",
+                "description": "Parameters each operation reads (row and col count from 1): updateCell(row,col,text,author,date,removeFields); setCaption(captionText,captionPosition,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col,columns,rows); setBorder(border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.",
                 "allOf": [
                   {
                     "$ref": "#/definitions/__schema37"
@@ -788,7 +788,7 @@
                 "items": {
                   "$ref": "#/definitions/__schema38"
                 },
-                "description": "addRow: the text of the new cells, one entry per column from the first (also accepted inside params)."
+                "description": "addRow: the text of the new cells, from the first column."
               },
               "afterIndex": {
                 "type": "integer",
@@ -800,7 +800,7 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "deleteRow/deleteColumn: the row or column number to remove (counting from 1)."
+                "description": "deleteRow, deleteColumn: the number to remove."
               },
               "fill": {
                 "allOf": [
@@ -872,12 +872,21 @@
                 "maximum": 9007199254740991
               },
               "columns": {
-                "type": "string",
-                "enum": [
-                  "scale",
-                  "keep"
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/__schema42"
+                  },
+                  {
+                    "$ref": "#/definitions/__schema43"
+                  }
                 ],
-                "description": "setTableWidth: scale (default) resizes columns in proportion; keep changes only the table width."
+                "description": "setTableWidth: scale (default) or keep. splitCell: how many columns."
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 63,
+                "description": "splitCell: how many rows (a divisor of the rows a merged cell covers)."
               },
               "heightIn": {
                 "type": "number",
@@ -902,7 +911,7 @@
               "sz": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema42"
+                    "$ref": "#/definitions/__schema44"
                   }
                 ]
               },
@@ -913,14 +922,14 @@
               "align": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema43"
+                    "$ref": "#/definitions/__schema45"
                   }
                 ]
               },
               "alignment": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema43"
+                    "$ref": "#/definitions/__schema45"
                   }
                 ]
               },
@@ -940,25 +949,25 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "mergeCells: first row of the range (counting from 1)."
+                "description": "mergeCells: first row of the range."
               },
               "fromCol": {
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "mergeCells: first column of the range (counting from 1)."
+                "description": "mergeCells: first column of the range."
               },
               "toRow": {
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "mergeCells: last row of the range (counting from 1; default fromRow)."
+                "description": "mergeCells: last row (default fromRow)."
               },
               "toCol": {
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "mergeCells: last column of the range (counting from 1; default fromCol)."
+                "description": "mergeCells: last column (default fromCol)."
               },
               "captionText": {
                 "type": "string",
@@ -1042,49 +1051,49 @@
                 "type": "object",
                 "properties": {
                   "orientation": {
-                    "$ref": "#/definitions/__schema44"
+                    "$ref": "#/definitions/__schema46"
                   },
                   "paperSize": {
-                    "$ref": "#/definitions/__schema45"
-                  },
-                  "margins": {
                     "$ref": "#/definitions/__schema47"
                   },
-                  "gutterPosition": {
-                    "$ref": "#/definitions/__schema48"
-                  },
-                  "mirrorMargins": {
+                  "margins": {
                     "$ref": "#/definitions/__schema49"
                   },
-                  "columns": {
+                  "gutterPosition": {
                     "$ref": "#/definitions/__schema50"
                   },
-                  "sectionIndex": {
+                  "mirrorMargins": {
                     "$ref": "#/definitions/__schema51"
+                  },
+                  "columns": {
+                    "$ref": "#/definitions/__schema52"
+                  },
+                  "sectionIndex": {
+                    "$ref": "#/definitions/__schema53"
                   }
                 },
                 "additionalProperties": false
               },
               "orientation": {
-                "$ref": "#/definitions/__schema44"
+                "$ref": "#/definitions/__schema46"
               },
               "paperSize": {
-                "$ref": "#/definitions/__schema45"
-              },
-              "margins": {
                 "$ref": "#/definitions/__schema47"
               },
-              "gutterPosition": {
-                "$ref": "#/definitions/__schema48"
-              },
-              "mirrorMargins": {
+              "margins": {
                 "$ref": "#/definitions/__schema49"
               },
-              "columns": {
+              "gutterPosition": {
                 "$ref": "#/definitions/__schema50"
               },
-              "sectionIndex": {
+              "mirrorMargins": {
                 "$ref": "#/definitions/__schema51"
+              },
+              "columns": {
+                "$ref": "#/definitions/__schema52"
+              },
+              "sectionIndex": {
+                "$ref": "#/definitions/__schema53"
               },
               "expectedVersion": {
                 "$ref": "#/definitions/__schema21"
@@ -1435,7 +1444,7 @@
                 "description": "Update only. Removes the chart title and its text; not with title or titleFormat.",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema52"
+                    "$ref": "#/definitions/__schema54"
                   }
                 ]
               },
@@ -1443,7 +1452,7 @@
                 "description": "Update only. Allows a data change to replace a workbook ASTra did not generate, or copy a shared one. Default false: refused.",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema53"
+                    "$ref": "#/definitions/__schema55"
                   }
                 ]
               },
@@ -1451,7 +1460,7 @@
                 "description": "Update only. Series to remove: exact name or one-based position.",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema54"
+                    "$ref": "#/definitions/__schema56"
                   }
                 ]
               },
@@ -1474,14 +1483,14 @@
                 "maxItems": 1000,
                 "type": "array",
                 "items": {
-                  "$ref": "#/definitions/__schema56"
+                  "$ref": "#/definitions/__schema58"
                 }
               },
               "series": {
                 "maxItems": 100,
                 "type": "array",
                 "items": {
-                  "$ref": "#/definitions/__schema57"
+                  "$ref": "#/definitions/__schema59"
                 }
               },
               "style": {
@@ -1491,7 +1500,7 @@
                     "description": "Chart-wide font; size skips the title",
                     "allOf": [
                       {
-                        "$ref": "#/definitions/__schema59"
+                        "$ref": "#/definitions/__schema61"
                       }
                     ]
                   },
@@ -1531,14 +1540,14 @@
                   "chartArea": {
                     "allOf": [
                       {
-                        "$ref": "#/definitions/__schema60"
+                        "$ref": "#/definitions/__schema62"
                       }
                     ]
                   },
                   "plotArea": {
                     "allOf": [
                       {
-                        "$ref": "#/definitions/__schema60"
+                        "$ref": "#/definitions/__schema62"
                       }
                     ]
                   },
@@ -1546,7 +1555,7 @@
                     "description": "Size, bold, colour of the existing title; text stays in title",
                     "allOf": [
                       {
-                        "$ref": "#/definitions/__schema63"
+                        "$ref": "#/definitions/__schema65"
                       }
                     ]
                   },
@@ -1555,7 +1564,7 @@
                     "maxItems": 100,
                     "type": "array",
                     "items": {
-                      "$ref": "#/definitions/__schema64"
+                      "$ref": "#/definitions/__schema66"
                     }
                   },
                   "legend": {
@@ -1628,13 +1637,13 @@
                         "type": "object",
                         "properties": {
                           "labelSizePt": {
-                            "$ref": "#/definitions/__schema66"
+                            "$ref": "#/definitions/__schema68"
                           },
                           "labelRotationDeg": {
-                            "$ref": "#/definitions/__schema67"
+                            "$ref": "#/definitions/__schema69"
                           },
                           "showAxisLine": {
-                            "$ref": "#/definitions/__schema68"
+                            "$ref": "#/definitions/__schema70"
                           },
                           "title": {
                             "type": "string",
@@ -1670,13 +1679,13 @@
                         "type": "object",
                         "properties": {
                           "labelSizePt": {
-                            "$ref": "#/definitions/__schema66"
+                            "$ref": "#/definitions/__schema68"
                           },
                           "labelRotationDeg": {
-                            "$ref": "#/definitions/__schema67"
+                            "$ref": "#/definitions/__schema69"
                           },
                           "showAxisLine": {
-                            "$ref": "#/definitions/__schema68"
+                            "$ref": "#/definitions/__schema70"
                           },
                           "title": {
                             "type": "string",
@@ -1742,7 +1751,7 @@
                         "maxItems": 100,
                         "type": "array",
                         "items": {
-                          "$ref": "#/definitions/__schema69"
+                          "$ref": "#/definitions/__schema71"
                         }
                       },
                       "order": {
@@ -1827,7 +1836,7 @@
                 "description": "Inches, 0.1 to 22 (or widthEmu, not both).",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema70"
+                    "$ref": "#/definitions/__schema72"
                   }
                 ]
               },
@@ -1835,7 +1844,7 @@
                 "description": "Inches, 0.1 to 22 (or heightEmu, not both).",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema71"
+                    "$ref": "#/definitions/__schema73"
                   }
                 ]
               },
@@ -1843,7 +1852,7 @@
                 "description": "Alt text; update with \"\" clears it.",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema72"
+                    "$ref": "#/definitions/__schema74"
                   }
                 ]
               },
@@ -2097,14 +2106,14 @@
               "fontSize": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema73"
+                    "$ref": "#/definitions/__schema75"
                   }
                 ]
               },
               "sz": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema73"
+                    "$ref": "#/definitions/__schema75"
                   }
                 ]
               },
@@ -2139,7 +2148,7 @@
               "sz": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema42"
+                    "$ref": "#/definitions/__schema44"
                   }
                 ]
               },
@@ -2417,7 +2426,7 @@
                 "minItems": 1,
                 "type": "array",
                 "items": {
-                  "$ref": "#/definitions/__schema74"
+                  "$ref": "#/definitions/__schema76"
                 }
               },
               "target": {
@@ -2946,12 +2955,24 @@
         "type": "number"
       },
       "__schema42": {
+        "type": "string",
+        "enum": [
+          "scale",
+          "keep"
+        ]
+      },
+      "__schema43": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 63
+      },
+      "__schema44": {
         "type": "integer",
         "minimum": 1,
         "maximum": 96,
         "description": "Border width in eighths of a point (8 is 1 pt), a whole number from 1 to 96."
       },
-      "__schema43": {
+      "__schema45": {
         "type": "string",
         "enum": [
           "left",
@@ -2959,14 +2980,14 @@
           "right"
         ]
       },
-      "__schema44": {
+      "__schema46": {
         "type": "string",
         "enum": [
           "portrait",
           "landscape"
         ]
       },
-      "__schema45": {
+      "__schema47": {
         "anyOf": [
           {
             "type": "string"
@@ -2975,10 +2996,10 @@
             "type": "object",
             "properties": {
               "width": {
-                "$ref": "#/definitions/__schema46"
+                "$ref": "#/definitions/__schema48"
               },
               "height": {
-                "$ref": "#/definitions/__schema46"
+                "$ref": "#/definitions/__schema48"
               }
             },
             "required": [
@@ -2989,16 +3010,16 @@
           }
         ]
       },
-      "__schema46": {
+      "__schema48": {
         "type": [
           "number",
           "string"
         ]
       },
-      "__schema47": {
+      "__schema49": {
         "anyOf": [
           {
-            "$ref": "#/definitions/__schema46"
+            "$ref": "#/definitions/__schema48"
           },
           {
             "type": "object",
@@ -3006,49 +3027,49 @@
               "top": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema46"
+                    "$ref": "#/definitions/__schema48"
                   }
                 ]
               },
               "bottom": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema46"
+                    "$ref": "#/definitions/__schema48"
                   }
                 ]
               },
               "left": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema46"
+                    "$ref": "#/definitions/__schema48"
                   }
                 ]
               },
               "right": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema46"
+                    "$ref": "#/definitions/__schema48"
                   }
                 ]
               },
               "header": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema46"
+                    "$ref": "#/definitions/__schema48"
                   }
                 ]
               },
               "footer": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema46"
+                    "$ref": "#/definitions/__schema48"
                   }
                 ]
               },
               "gutter": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema46"
+                    "$ref": "#/definitions/__schema48"
                   }
                 ]
               }
@@ -3057,44 +3078,44 @@
           }
         ]
       },
-      "__schema48": {
+      "__schema50": {
         "type": "string",
         "enum": [
           "left",
           "top"
         ]
       },
-      "__schema49": {
+      "__schema51": {
         "type": "boolean"
       },
-      "__schema50": {
+      "__schema52": {
         "type": "integer",
         "minimum": 1,
         "maximum": 12
       },
-      "__schema51": {
+      "__schema53": {
         "allOf": [
           {
             "$ref": "#/definitions/__schema20"
           }
         ]
       },
-      "__schema52": {
+      "__schema54": {
         "type": "boolean",
         "const": true
       },
-      "__schema53": {
+      "__schema55": {
         "type": "boolean"
       },
-      "__schema54": {
+      "__schema56": {
         "minItems": 1,
         "maxItems": 100,
         "type": "array",
         "items": {
-          "$ref": "#/definitions/__schema55"
+          "$ref": "#/definitions/__schema57"
         }
       },
-      "__schema55": {
+      "__schema57": {
         "anyOf": [
           {
             "type": "string",
@@ -3108,11 +3129,11 @@
           }
         ]
       },
-      "__schema56": {
+      "__schema58": {
         "type": "string",
         "maxLength": 500
       },
-      "__schema57": {
+      "__schema59": {
         "type": "object",
         "properties": {
           "name": {
@@ -3123,7 +3144,7 @@
             "maxItems": 1000,
             "type": "array",
             "items": {
-              "$ref": "#/definitions/__schema58"
+              "$ref": "#/definitions/__schema60"
             }
           },
           "color": {
@@ -3150,10 +3171,10 @@
         ],
         "additionalProperties": {}
       },
-      "__schema58": {
+      "__schema60": {
         "type": "number"
       },
-      "__schema59": {
+      "__schema61": {
         "type": "object",
         "properties": {
           "family": {
@@ -3176,14 +3197,14 @@
         },
         "additionalProperties": false
       },
-      "__schema60": {
+      "__schema62": {
         "type": "object",
         "properties": {
           "fillColor": {
             "description": "Hex colour or \"none\"",
             "allOf": [
               {
-                "$ref": "#/definitions/__schema61"
+                "$ref": "#/definitions/__schema63"
               }
             ]
           },
@@ -3191,22 +3212,22 @@
             "description": "Hex colour or \"none\"",
             "allOf": [
               {
-                "$ref": "#/definitions/__schema62"
+                "$ref": "#/definitions/__schema64"
               }
             ]
           }
         },
         "additionalProperties": false
       },
-      "__schema61": {
-        "type": "string",
-        "maxLength": 16
-      },
-      "__schema62": {
-        "type": "string",
-        "maxLength": 16
-      },
       "__schema63": {
+        "type": "string",
+        "maxLength": 16
+      },
+      "__schema64": {
+        "type": "string",
+        "maxLength": 16
+      },
+      "__schema65": {
         "type": "object",
         "properties": {
           "sizePt": {
@@ -3227,7 +3248,7 @@
         },
         "additionalProperties": false
       },
-      "__schema64": {
+      "__schema66": {
         "type": "object",
         "properties": {
           "seriesNumber": {
@@ -3241,7 +3262,7 @@
             "maxItems": 1000,
             "type": "array",
             "items": {
-              "$ref": "#/definitions/__schema65"
+              "$ref": "#/definitions/__schema67"
             }
           }
         },
@@ -3250,7 +3271,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema65": {
+      "__schema67": {
         "type": "object",
         "properties": {
           "pointNumber": {
@@ -3269,36 +3290,36 @@
         ],
         "additionalProperties": false
       },
-      "__schema66": {
+      "__schema68": {
         "type": "number",
         "minimum": 1,
         "maximum": 400
       },
-      "__schema67": {
+      "__schema69": {
         "type": "number",
         "minimum": -90,
         "maximum": 90
       },
-      "__schema68": {
+      "__schema70": {
         "type": "boolean"
       },
-      "__schema69": {
+      "__schema71": {
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991,
         "description": "Series number, counting from 1 in the order the series appear"
       },
-      "__schema70": {
-        "type": "number"
-      },
-      "__schema71": {
-        "type": "number"
-      },
       "__schema72": {
+        "type": "number"
+      },
+      "__schema73": {
+        "type": "number"
+      },
+      "__schema74": {
         "type": "string",
         "maxLength": 5000
       },
-      "__schema73": {
+      "__schema75": {
         "anyOf": [
           {
             "type": "number",
@@ -3311,7 +3332,7 @@
           }
         ]
       },
-      "__schema74": {
+      "__schema76": {
         "type": "integer",
         "minimum": 0,
         "maximum": 9007199254740991

@@ -126,7 +126,7 @@ describe('table numbers count from 1', () => {
     ]);
     const out = await table(f, { operation: 'deleteColumn', index: 3 });
     expect(out.success).toBe(false);
-    expect(JSON.stringify(out.errors)).toMatch(/column index 3 out of bounds \(row has 2 logical columns\)\. Remedy: pass index in \[1, 2\], counting from 1/);
+    expect(JSON.stringify(out.errors)).toMatch(/column index 3 out of bounds \(the table has 2 grid columns\)\. Remedy: pass index in \[1, 2\], counting from 1/);
   });
 
   it('addRow afterIndex N inserts after row N; the default is after the last', async () => {
@@ -151,18 +151,23 @@ describe('table numbers count from 1', () => {
     const f = await withTable();
     expect((await table(f, { operation: 'mergeCells', fromRow: 2, fromCol: 1, toRow: 3, toCol: 2 })).success).toBe(true);
     const trs = Array.from((tableOf(f).xml as Element).getElementsByTagName('w:tr'));
-    const mergeAt = (row: number, col: number): string | null => {
-      const tcs = Array.from(trs[row].childNodes as unknown as Element[]).filter((c) => c.tagName === 'w:tc');
-      const tcPr = Array.from(tcs[col].childNodes as unknown as Element[]).find((c) => c.tagName === 'w:tcPr');
-      const h = tcPr ? Array.from(tcPr.childNodes as unknown as Element[]).find((c) => c.tagName === 'w:hMerge') : undefined;
-      return h ? (h.getAttribute('w:val') ?? '') : null;
+    const cellsOfRow = (row: number): Element[] => Array.from(trs[row].childNodes as unknown as Element[]).filter((c) => c.tagName === 'w:tc');
+    const prop = (tc: Element, tag: string): Element | undefined => {
+      const tcPr = Array.from(tc.childNodes as unknown as Element[]).find((c) => c.tagName === 'w:tcPr');
+      return tcPr ? Array.from(tcPr.childNodes as unknown as Element[]).find((c) => c.tagName === tag) : undefined;
     };
-    // The header row is untouched; rows 2 and 3, columns 1 and 2 are merged (restart at row 2, column 1).
-    expect(mergeAt(0, 0)).toBeNull();
-    expect(mergeAt(1, 0)).toBe('restart');
-    expect(mergeAt(1, 1)).toBe('continue');
-    expect(mergeAt(2, 1)).toBe('continue');
-    expect(mergeAt(1, 2)).toBeNull();
+    // The header row is untouched; rows 2 and 3, columns 1 and 2 are one cell that spans two columns and starts a
+    // vertical merge in row 2 (Word's form: gridSpan and vMerge, no hMerge).
+    expect(cellsOfRow(0)).toHaveLength(3);
+    expect(cellsOfRow(1)).toHaveLength(2);
+    expect(prop(cellsOfRow(1)[0], 'w:gridSpan')?.getAttribute('w:val')).toBe('2');
+    expect(prop(cellsOfRow(1)[0], 'w:vMerge')?.getAttribute('w:val')).toBe('restart');
+    expect(prop(cellsOfRow(2)[0], 'w:gridSpan')?.getAttribute('w:val')).toBe('2');
+    expect(prop(cellsOfRow(2)[0], 'w:vMerge')?.getAttribute('w:val') ?? '').toBe('');
+    expect(prop(cellsOfRow(2)[0], 'w:vMerge')).toBeDefined();
+    expect(prop(cellsOfRow(1)[0], 'w:hMerge')).toBeUndefined();
+    expect(cellsOfRow(1)[0].textContent).toBe('1245');
+    expect(cellsOfRow(1)[1].textContent).toBe('3');
   });
 
   it('setCellShading and setRowHeight address the same row and column numbers', async () => {
