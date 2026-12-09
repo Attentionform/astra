@@ -28,7 +28,21 @@ function dotnetRid(npmRid: string): string {
   return npmRid;
 }
 
-export function resolveBinaryDetails(): { binaryPath: string; platformPackage: string } {
+/** Names of the programs that run a script, as opposed to a program that has the script inside it. */
+const GENERIC_RUNTIMES = new Set(['node', 'nodejs', 'bun', 'deno']);
+
+/**
+ * The validator that a standalone install keeps beside its executable, or null. Only a program that has its own code inside (a single-file
+ * binary) looks here; a plain `node` or `bun` does not, so a file next to the runtime is never run by accident.
+ */
+function siblingValidator(execPath: string, binName: string): string | null {
+  const program = path.basename(execPath).replace(/\.exe$/i, '').toLowerCase();
+  if (GENERIC_RUNTIMES.has(program)) return null;
+  const candidate = path.join(path.dirname(execPath), binName);
+  return fs.existsSync(candidate) ? candidate : null;
+}
+
+export function resolveBinaryDetails(options: { execPath?: string } = {}): { binaryPath: string; platformPackage: string } {
   // 1. Explicit environment variable override
   const env = process.env.OOXML_VALIDATOR_CLI;
   if (env && env.trim().length > 0) {
@@ -42,7 +56,11 @@ export function resolveBinaryDetails(): { binaryPath: string; platformPackage: s
   const binName = npmRid.startsWith('win32-') ? 'ooxml-validator.exe' : 'ooxml-validator';
   const pkgName = `@attentionform/ooxml-validator-${npmRid}`;
 
-  // 2. Platform optionalDependency package
+  // 2. Beside the executable, for a standalone install that has no node_modules
+  const beside = siblingValidator(options.execPath ?? process.execPath, binName);
+  if (beside) return { binaryPath: beside, platformPackage: 'sibling:execPath' };
+
+  // 3. Platform optionalDependency package
   let requireErr: unknown;
   try {
     const resolved = require.resolve(`${pkgName}/${binName}`);
@@ -52,7 +70,7 @@ export function resolveBinaryDetails(): { binaryPath: string; platformPackage: s
     };
   } catch (e) {
     requireErr = e;
-    // 3. Local development fallback (built by dotnet publish into native/out/<rid>/)
+    // 4. Local development fallback (built by dotnet publish into native/out/<rid>/)
     const localRid = dotnetRid(npmRid);
     const localDevPath = path.resolve(__dirname, '..', 'native', 'out', localRid, binName);
     if (fs.existsSync(localDevPath)) {
@@ -71,6 +89,6 @@ export function resolveBinaryDetails(): { binaryPath: string; platformPackage: s
   }
 }
 
-export function resolveEmbeddedBinary(): string {
-  return resolveBinaryDetails().binaryPath;
+export function resolveEmbeddedBinary(options: { execPath?: string } = {}): string {
+  return resolveBinaryDetails(options).binaryPath;
 }

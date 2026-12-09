@@ -24,6 +24,7 @@ import type { StyleGuideConfig } from './types';
 import { createDefaultStyleGuide } from './defaults';
 import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
 import { toError } from '../errors';
+import { BUNDLED_GUIDE_SOURCES } from './bundled-guides.generated';
 
 /**
  * Options for `resolveStyleGuide`. `allowedDir` is the folder that file paths are resolved in.
@@ -115,7 +116,7 @@ function installedEngineDir(): string | undefined {
 
 /** The names of the style guides that ship with the engine: `report`, `legal` and `technical`. A name goes to `resolveStyleGuide`. */
 export function listBundledGuides(): string[] {
-  const out = new Set<string>();
+  const out = new Set<string>(Object.keys(BUNDLED_GUIDE_SOURCES));
   const dirs = [
     path.resolve(process.cwd(), 'packages/engine/templates/guides'),
     path.join(__dirname, '..', 'templates', 'guides'),
@@ -139,8 +140,17 @@ export function listBundledGuides(): string[] {
   return [...out].sort();
 }
 
+/** Where an embedded guide says it came from: it is not read from a file. */
+const embeddedGuidePath = (name: string): string => `(bundled) templates/guides/${name}.md`;
+
 function resolveBundledGuide(name: string): ResolvedStyleGuide {
   const trimmed = String(name ?? '').trim();
+  // The bundled guides are part of the program, so a binary with no files beside it finds them too.
+  const embedded = BUNDLED_GUIDE_SOURCES[trimmed.toLowerCase().replace(/\.md$/, '')];
+  if (embedded !== undefined) {
+    const { config, warnings } = parseStyleGuide(embedded);
+    return { config, warnings, filePath: embeddedGuidePath(trimmed.toLowerCase().replace(/\.md$/, '')) };
+  }
   for (const candidate of bundledGuideCandidates(trimmed)) {
     try {
       if (!fs.existsSync(candidate)) continue;

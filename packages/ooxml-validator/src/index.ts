@@ -55,6 +55,17 @@ function getDefaultWorker(): WorkerClient {
 }
 
 /**
+ * Stops the shared validator process and waits until it has exited. A command-line program calls this when its work is done, so that it
+ * returns to the shell on every runtime and does not rely on `unref` (a single-file binary treats it differently). Safe to call when no
+ * validation ran, and safe to call more than once; a later validation starts a new process.
+ */
+export async function closeDefaultWorker(): Promise<void> {
+  const worker = defaultWorker;
+  defaultWorker = null;
+  if (worker) await worker.close();
+}
+
+/**
  * Validates a single OOXML file from disk.
  * Defaults to 'Microsoft365' to match standard ECMA-376 / ISO-29500 behavior.
  */

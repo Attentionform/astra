@@ -4,6 +4,9 @@ import { describe, it, expect } from 'vitest';
 import { execFile } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const execFileAsync = promisify(execFile);
 // A file:// URL, because the child process imports it and a Windows path such as D:\... is not a valid import specifier.
@@ -65,5 +68,51 @@ describe('resolveEmbeddedBinary', () => {
     const res = JSON.parse(stdout);
     expect(res.binaryPath).toBe('/custom/path/bin');
     expect(res.platformPackage).toBe('env:OOXML_VALIDATOR_CLI');
+  });
+
+  describe('beside the executable (standalone install)', () => {
+    const binName = process.platform === 'win32' ? 'ooxml-validator.exe' : 'ooxml-validator';
+
+    async function inDir(exe: string, withValidator: boolean, env: Record<string, string> = {}) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-sibling-'));
+      try {
+        const execPath = path.join(dir, exe);
+        fs.writeFileSync(execPath, '');
+        if (withValidator) fs.writeFileSync(path.join(dir, binName), '');
+        const script = `
+          import(${JSON.stringify(RESOLVE)}).then(({ resolveBinaryDetails }) => {
+            try { console.log(JSON.stringify(resolveBinaryDetails({ execPath: ${JSON.stringify(execPath)} }))); }
+            catch (e) { console.log(JSON.stringify({ error: e.message })); }
+          });
+        `;
+        const { stdout } = await execFileAsync(process.execPath, ['--eval', script], { env: { ...process.env, OOXML_VALIDATOR_CLI: '', ...env } });
+        return { result: JSON.parse(stdout) as { binaryPath?: string; platformPackage?: string; error?: string }, dir };
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    it('a standalone executable finds the validator next to it', async () => {
+      const { result, dir } = await inDir('astra', true);
+      expect(result.platformPackage).toBe('sibling:execPath');
+      expect(result.binaryPath).toBe(path.join(dir, binName));
+    });
+
+    it('a plain node or bun never looks beside itself', async () => {
+      for (const runtime of ['node', 'bun', 'nodejs']) {
+        const { result } = await inDir(runtime, true);
+        expect(result.platformPackage, runtime).not.toBe('sibling:execPath');
+      }
+    });
+
+    it('OOXML_VALIDATOR_CLI still comes first', async () => {
+      const { result } = await inDir('astra', true, { OOXML_VALIDATOR_CLI: '/custom/validator' });
+      expect(result.platformPackage).toBe('env:OOXML_VALIDATOR_CLI');
+    });
+
+    it('without a validator beside it, the usual places are tried', async () => {
+      const { result } = await inDir('astra', false);
+      expect(result.platformPackage).not.toBe('sibling:execPath');
+    });
   });
 });

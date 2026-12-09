@@ -38,6 +38,7 @@ export * from './ooxml/schema-order';
 export * from './ooxml/styles';
 export * from './ooxml/typography';
 export * from './ooxml/validator-gate';
+export { closeNativeValidator } from './ooxml/validator-backend';
 export * from './ooxml/validation-baseline';
 export * from './ooxml/repair';
 export * from './ooxml/guideline-bank';
