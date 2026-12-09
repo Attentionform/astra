@@ -10,7 +10,6 @@ import { ensureTableGrid, sortChildrenBySchema, RPR_CHILD_ORDER, TCPR_CHILD_ORDE
 import { createWordElement } from '../ooxml/ns';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { trackDeletedCell, trackDeletedRow, trackInsertedCell, trackInsertedRow } from '../ooxml/tracked-marks';
-import { trackPropertyChanges } from '../ooxml/property-tracker';
 import { trackRowReplacements } from '../ooxml/row-replacement';
 import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
@@ -1024,21 +1023,18 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       const width = pick<number>('width', undefined);
       const owner = ast.sections.find((section) => section.nodes.includes(tableNode as Node));
       if (rowTracking()) {
-        // Word marks the cells of a new column as inserted cells and records the old grid and widths. A cell that spans the
-        // new column would have to be replaced as a whole row, which is not built yet.
-        const spanning = readTableGrid(tblEl).rows.some((row) => row.cells.some((cell) => cell.span > 1 && cell.col <= afterIdx && cell.col + cell.span > afterIdx + 1));
-        if (spanning) {
-          throw new Error(
-            `E_VALIDATION: addColumn at column ${afterIdx + 1} would cut through a merged cell, and a tracked insert there needs the merged row replaced, which is not supported yet. ` +
-              `Remedy: re-run with trackChanges:false, or add the column beside the merged cell.`
-          );
-        }
+        // Word marks the cells of a new column as inserted cells and records the old grid and widths. A row whose cell spans
+        // the new column is replaced as a whole (old row deleted, new row inserted).
+        const spanning = new Set(readTableGrid(tblEl).rows.filter((row) => row.cells.some((cell) => cell.span > 1 && cell.col <= afterIdx && cell.col + cell.span > afterIdx + 1)).map((row) => row.tr));
         const known = new Set(Array.from(tblEl.getElementsByTagName('w:tc')));
         const ctx = rowContext();
-        const tracked = await trackPropertyChanges([tblEl], ctx, () => addGridColumn(tblEl, afterIdx, width === undefined ? undefined : Number(width), owner?.pageSetup));
+        const tracked = await trackRowReplacements(tblEl, ctx, () => addGridColumn(tblEl, afterIdx, width === undefined ? undefined : Number(width), owner?.pageSetup), spanning);
         warnings.push(...tracked.result);
         revisionIds.push(...tracked.ids);
-        for (const cell of Array.from(tblEl.getElementsByTagName('w:tc'))) if (!known.has(cell)) revisionIds.push(trackInsertedCell(cell, ctx));
+        for (const cell of Array.from(tblEl.getElementsByTagName('w:tc'))) {
+          if (known.has(cell) || tracked.rows.has(cell.parentNode as Element)) continue;
+          revisionIds.push(trackInsertedCell(cell, ctx));
+        }
         tableNode.metadata.hasTrackedChanges = true;
       } else {
         warnings.push(...addGridColumn(tblEl, afterIdx, width === undefined ? undefined : Number(width), owner?.pageSetup));
@@ -1077,24 +1073,26 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           const tcPr = directChildren(tc, 'w:tcPr')[0];
           return tcPr ? directChildren(tcPr, name)[0] : undefined;
         };
-        if (hit.some((cell) => !cell || cell.span > 1) || grid.rows.some((row) => row.cells.length === 1)) {
-          throw new Error(
-            `E_VALIDATION: deleteColumn ${targetCol + 1} runs through a merged cell, a missing cell or a one-cell row, and a tracked delete there needs whole rows replaced, which is not supported yet. ` +
-              `Remedy: re-run with trackChanges:false, or unmerge the cells first.`
-          );
+        if (hit.some((cell) => !cell || cell.span > 1)) {
+          // The column runs through a merged cell or a gap: Word replaces every row (old rows deleted, new rows inserted).
+          const out = await trackRowReplacements(tblEl, ctx, () => deleteGridColumn(tblEl, targetCol));
+          revisionIds.push(...out.ids);
+          tableNode.metadata.hasTrackedChanges = true;
+          await refreshTableNode(tableNode, tblEl);
+          break;
         }
         const cells = hit.map((cell) => cell!.tc);
         if (cells.some((tc) => markOf(tc, 'w:cellDel'))) {
           throw new Error(`E_VALIDATION: deleteColumn ${targetCol + 1} is already deleted by a tracked change. Remedy: accept or reject that change first.`);
         }
-        const wholeOwn = cells.every((tc) => markOf(tc, 'w:cellIns')?.getAttribute('w:author') === ctx.author);
-        if (wholeOwn) {
-          // A column this author added and now deletes was never anyone else's: it goes without a trace, as in Word.
+        const pending = cells.filter((tc) => markOf(tc, 'w:cellIns')).length;
+        if (pending === cells.length) {
+          // A column that is still a pending insertion, by any author, goes without a trace: Word removes it outright.
           deleteGridColumn(tblEl, targetCol);
-        } else if (cells.some((tc) => markOf(tc, 'w:cellIns'))) {
+        } else if (pending > 0) {
           throw new Error(
-            `E_VALIDATION: deleteColumn ${targetCol + 1} is another author's pending column, and a cell cannot hold both an insertion and a deletion. ` +
-              `Remedy: accept or reject that column first.`
+            `E_VALIDATION: deleteColumn ${targetCol + 1} is only partly a pending insertion, and a cell cannot hold both an insertion and a deletion. ` +
+              `Remedy: accept or reject the tracked column change first.`
           );
         } else {
           for (const tc of cells) revisionIds.push(...trackDeletedCell(tc, ctx));

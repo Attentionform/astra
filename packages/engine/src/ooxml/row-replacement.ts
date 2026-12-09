@@ -21,7 +21,14 @@ function stripIdentity(root: Element): void {
   }
 }
 
-export async function trackRowReplacements<T>(tbl: Element, ctx: RevisionContext, mutate: () => Promise<T> | T): Promise<{ result: T; ids: number[] }> {
+/** `rows` holds every row that belongs to a replacement: the new rows and the old ones kept as deleted. */
+export async function trackRowReplacements<T>(
+  tbl: Element,
+  ctx: RevisionContext,
+  mutate: () => Promise<T> | T,
+  /** Rows that are replaced as a whole; other changed rows keep their own property changes. Default: every changed row. */
+  replaced?: ReadonlySet<Element>
+): Promise<{ result: T; ids: number[]; rows: Set<Element> }> {
   const before = new Map<Element, { copy: Element; xml: string }>();
   const serializer = new XMLSerializer();
   const text = (el: Element): string => serializer.serializeToString(el);
@@ -29,6 +36,8 @@ export async function trackRowReplacements<T>(tbl: Element, ctx: RevisionContext
 
   const tracked = await trackPropertyChanges([tbl], ctx, mutate);
   const ids = [...tracked.ids];
+  const newRows = new Set<Element>();
+  const dropped = new Set<number>();
   // Where each surviving row starts: at its deleted copy when it is replaced.
   const start = new Map<Element, Element>();
   for (const row of rowsOf(tbl)) {
@@ -36,11 +45,17 @@ export async function trackRowReplacements<T>(tbl: Element, ctx: RevisionContext
     if (!old) {
       // A row the edit added (a split into rows).
       ids.push(...trackInsertedRow(row, ctx));
+      newRows.add(row);
+      start.set(row, row);
+      continue;
+    }
+    if (replaced && !replaced.has(row)) {
       start.set(row, row);
       continue;
     }
     // Property changes the tracker wrote inside a row that is replaced belong to the replaced row.
     for (const el of Array.from(row.getElementsByTagNameNS(W, '*')).filter((e) => ['tcPrChange', 'trPrChange'].includes(local(e)))) {
+      dropped.add(Number(el.getAttributeNS(W, 'id') ?? el.getAttribute('w:id')));
       el.parentNode?.removeChild(el);
     }
     if (text(row) === old.xml) {
@@ -51,8 +66,10 @@ export async function trackRowReplacements<T>(tbl: Element, ctx: RevisionContext
     stripIdentity(deleted);
     row.parentNode!.insertBefore(deleted, row);
     start.set(row, deleted);
+    newRows.add(deleted);
     ids.push(...trackDeletedRow(deleted, ctx));
     ids.push(...trackInsertedRow(row, ctx));
+    newRows.add(row);
   }
   // A row the edit removed (its content went into a merged cell) stays, deleted, where it was.
   const original = [...before.keys()];
@@ -66,6 +83,7 @@ export async function trackRowReplacements<T>(tbl: Element, ctx: RevisionContext
     const lastRow = rowsOf(tbl).pop();
     tbl.insertBefore(gone, anchor ?? (lastRow ? lastRow.nextSibling : null));
     ids.push(...trackDeletedRow(gone, ctx));
+    newRows.add(gone);
   });
-  return { result: tracked.result, ids };
+  return { result: tracked.result, ids: ids.filter((id) => !dropped.has(id)), rows: newRows };
 }

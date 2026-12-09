@@ -119,3 +119,35 @@ describe('tables: own and other authors', () => {
     expect((s.xml().match(/<w:tr[ >]/g) ?? []).length).toBe(rowsBefore - 1);
   });
 });
+
+describe('columns: pending insertions', () => {
+  async function tableWithColumn(author: string) {
+    const zip = new AdmZip(createBlankDocxBuffer('blank'));
+    zip.updateFile('word/settings.xml', Buffer.from(zip.readAsText('word/settings.xml').replace(/(<w:zoom[^>]*\/>)/, '$1<w:trackRevisions/>')));
+    const parser = new DocxParser(zip.toBuffer());
+    const ast: any = await parser.getAST();
+    const engine = new OperationEngine(ast, parser);
+    await engine.executeBatch({ operations: [{ action: 'insert', type: 'table', anchor: ast.sections[0].nodes[0].id, position: 'after', headers: ['A', 'B'], rows: [['1', '2']], trackChanges: false }] } as never);
+    const tbl = ast.sections[0].nodes.find((n: any) => n.type === 'table').id;
+    const added: any = await engine.executeBatch({ operations: [{ action: 'table', target: tbl, params: { op: 'addColumn' }, author }] } as never);
+    expect(added.success, JSON.stringify(added.errors)).toBe(true);
+    return { engine, tbl, xml: () => new AdmZip(parser.rezip()).readAsText('word/document.xml') };
+  }
+
+  it("deleting another author's pending column removes it without a trace, as Word does", async () => {
+    const s = await tableWithColumn('Alice');
+    expect(s.xml()).toContain('<w:cellIns');
+    const out: any = await s.engine.executeBatch({ operations: [{ action: 'table', target: s.tbl, params: { op: 'deleteColumn', index: 3 }, author: 'Bob' }] } as never);
+    expect(out.success, JSON.stringify(out.errors)).toBe(true);
+    expect(s.xml()).not.toContain('<w:cellIns');
+    expect(s.xml()).not.toContain('<w:cellDel');
+    expect((s.xml().match(/<w:tc>/g) ?? []).length).toBe(4);
+  });
+
+  it('deleting a column nobody added keeps its cells and marks them deleted', async () => {
+    const s = await tableWithColumn('Alice');
+    const out: any = await s.engine.executeBatch({ operations: [{ action: 'table', target: s.tbl, params: { op: 'deleteColumn', index: 1 }, author: 'Bob' }] } as never);
+    expect(out.success, JSON.stringify(out.errors)).toBe(true);
+    expect((s.xml().match(/<w:cellDel/g) ?? []).length).toBe(2);
+  });
+});

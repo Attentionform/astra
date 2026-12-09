@@ -182,10 +182,12 @@ const CASES: Record<string, Record<string, Ops>> = {
   'table.addColumn': {
     'after the first column': (i) => [{ action: 'table', target: i.tbl, params: { op: 'addColumn', afterIndex: 1 } }],
     'at the end': (i) => [{ action: 'table', target: i.tbl, params: { op: 'addColumn' } }],
+    'inside a merged header': (i) => [{ action: 'table', target: i.tbl, params: { op: 'addColumn', afterIndex: 1 } }],
   },
   'table.deleteColumn': {
     'the first column': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteColumn', index: 1 } }],
     'the last column': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteColumn', index: 2 } }],
+    'through a merged header': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteColumn', index: 1 } }],
   },
   'table.mergeCells': {
     horizontal: (i) => [{ action: 'table', target: i.tbl, params: { op: 'mergeCells', fromRow: 1, fromCol: 1, toRow: 1, toCol: 2 } }],
@@ -243,7 +245,9 @@ describe('every tracked edit is recorded, rejects to the original and accepts to
           const where = await ids();
           let operations = make(where);
           // An edit of something that is already in the document starts from a document that has it, made untracked.
-          const setup = SETUP[key]?.(where) ?? [];
+          // These variants start from a table whose first row is one merged cell.
+          const merged = /merged header/.test(variant) ? [{ action: 'table', target: where.tbl, params: { op: 'mergeCells', fromRow: 1, fromCol: 1, toRow: 1, toCol: 2 } }] : [];
+          const setup = [...(SETUP[key]?.(where) ?? []), ...merged];
           const original = setup.length ? (await apply(build(false), setup)).bytes : build(false);
           if (setup.length && key.startsWith('image.')) operations = JSON.parse(JSON.stringify(operations).replaceAll('pic1', await pictureId(original)));
           const untracked = await apply(original, operations);
