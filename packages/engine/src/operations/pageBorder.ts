@@ -3,6 +3,7 @@ import { BaseOperation } from './base';
 import { DocxParser, upsertSectPrChild } from '../parser';
 import { createWordElement } from '../ooxml/ns';
 import { sectionPosition } from './section-number';
+import { sectionIndexOfTarget } from './section-target';
 import { toError } from '../errors';
 import { requireBorderSize, requireColour } from './colour';
 
@@ -16,13 +17,22 @@ export interface PageBorderOperation extends BaseOperation {
   color?: string;       // HEX without '#'
   marginOffset?: 'page' | 'text'; // default 'page'
   sectionIndex?: number;
+  /** A section id, or the id of a block in the section. With no target and no sectionIndex every section gets the border. */
+  target?: string;
 }
 
 export function executePageBorder(op: PageBorderOperation, ast: DocumentAST, parser?: DocxParser): void {
   // The number names a document section (a w:sectPr); the AST may hold fewer
   // sections than the file, so the AST lookup below falls back to the first.
   const sectionCount = Math.max(parser?.getSectPrElements().length ?? 0, ast.sections.length, 1);
-  const sectionIdx = sectionPosition('pageBorder', op.sectionIndex, sectionCount) ?? 0;
+  const numbered = sectionPosition('pageBorder', op.sectionIndex, sectionCount);
+  const named = sectionIndexOfTarget(ast, 'pageBorder', op.target, numbered);
+  // With no name the border goes round every page of the document, as pageSetup changes every section.
+  const indices = named !== undefined ? [named] : Array.from({ length: sectionCount }, (_, i) => i);
+  for (const index of indices) borderSection(op, ast, parser, index);
+}
+
+function borderSection(op: PageBorderOperation, ast: DocumentAST, parser: DocxParser | undefined, sectionIdx: number): void {
   const section = ast.sections[sectionIdx] ?? ast.sections[0];
 
   if (!section) throw new Error("Section not found for page border");

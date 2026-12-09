@@ -28,7 +28,7 @@ The three give the same file. This was checked by running one scenario through a
 
 - **A section is a run of pages with its own page setup.** Orientation, paper size, margins, columns, page border, header and footer belong to a section, not to the whole file.
 - **A section break ends a section.** In the file the break is a property of the last paragraph of that section. The last section has no break paragraph; its settings sit at the end of the document.
-- **Sections are numbered from 1**, in reading order, in every operation that takes `sectionIndex`. Leave `sectionIndex` out and the operation applies to the whole document (for `pageSetup`) or to the first section (for the others).
+- **Sections are numbered from 1**, in reading order, in every operation that takes `sectionIndex`. Instead of a number, `target` takes the id of any paragraph or table in the section (or a section id), so you do not have to count: `{ "action": "section", "operation": "setColumns", "target": "<paragraph id>", "columns": 2 }`. Leave both out and `pageSetup` and `pageBorder` apply to the whole document; `setColumns` applies when the document has one section and refuses when it has several, listing them, so a one-column cover page is never changed by accident. Headers and footers still take `sectionIndex`.
 - **Sections are read from the file.** If an edit adds, deletes or moves a section break, ASTra rebuilds its section list from the file, so the list never disagrees with what Word will show.
 - **Node IDs belong to a session.** A paragraph you insert gets the ID you give it in `id` for the rest of that batch. In a later command or session, read the IDs again with `astra inspect` or `astra search`.
 
@@ -115,6 +115,8 @@ Set a header or footer for one section:
   { "action": "pageBorder", "sectionIndex": 1, "style": "double", "sz": 12, "color": "1F4E79" }
 ]
 ```
+
+`setColumns`, `pageBorder` and `pageSetup` take either `sectionIndex` or `target` (the id of a paragraph in the section). If both are given they must name the same section.
 
 - `columns` sets the number of columns; `spacing` is the gap between them (default 720, half an inch) and `separator` draws a line between them.
 - **Content is sized to the column it lands in.** An image, chart or table that ASTra adds without a size of its own fits one column, using the real gap that the file gives (`w:space`, half an inch when it gives none). When a section lists columns of different widths, the engine cannot tell which column a block lands in, so it sizes the content to the narrowest column and returns a warning; give `widthIn` (or an image `width`) to place it in a wider one. A size you give is kept, and a chart wider than its column gets a warning that names the column width. Setting a column count with `pageSetup` or `section setColumns` makes the columns equal and removes a stored list of widths.

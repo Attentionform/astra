@@ -535,6 +535,7 @@ const pageSetupFields = {
   mirrorMargins: z.boolean().optional(),
   columns: z.number().int().min(1).max(12).optional(),
   sectionIndex: sectionNumber.optional(),
+  target: z.string().min(1).max(256).optional(),
 };
 const pageSetupOp = z.object({
   action: z.literal('pageSetup'),
@@ -840,6 +841,7 @@ const pageBorderOp = z.object({
   color: colourField({ allowAuto: true }).optional(),
   marginOffset: z.enum(['page', 'text']).optional(),
   sectionIndex: sectionNumber.optional(),
+  target: z.string().min(1).max(256).optional(),
   expectedVersion,
 }).strict();
 

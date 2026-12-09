@@ -1,6 +1,6 @@
 {
   "name": "execute_batch",
-  "description": "Apply 1..500 strictly-typed operations atomically (strict discriminatedUnion per action; sequential:true default preserves document order; Tracked edits return revisionIds; ones Word cannot track (comment, bookmark, style, properties) return notTracked; trackedChange accept/reject selects by ids, author or target and reports revisionResolution {resolved,unresolved,removedBookmarks,removedComments,staleLinks}. Comment operations include resolve, unresolve and delete and take an id as 3 or comment:3. single edit = 1-item batch). Caps 500 ops / 200MB throw E_QUOTA with remedy (maxSteps is an optional positive integer, unbounded when omitted). Client-supplied op ids are honored where the schema allows (insert/equation/footnote/chart accept `id`; strict schemas reject it elsewhere). Style ops support word-level spans: `match` styles only the matched substring (run splitting; `matchAll` styles every occurrence, `matchCase:false` matches case-insensitively); an absent match fails with E_NOT_FOUND. Returns {ok:true,appliedCount,revision,skippedIds,createdNodeIds,results:[{index,action,createdNodeIds}],revisionsPending,revisionsUnresolved?,revisionsRemedy?} where createdNodeIds After a trackedChange that left revisions it could not resolve, revisionsUnresolved counts them and revisionsRemedy lists kind, node and reason instead of repeating acceptAll. lists new node ids in document order (use them as anchors in the next batch without re-inspecting). A batch that drops a non-empty redo stack signals it (redoCleared:true + redoClearedWarning naming the depth): a fresh edit invalidates redo, so redo_document afterwards reports an empty stack. Example {\"sessionId\":\"sess_abc\",\"operations\":[{\"action\":\"replace\",\"target\":\"p_001\",\"text\":\"Hello\"}],\"sequential\":true} -> {\"ok\":true,\"appliedCount\":1,\"revision\":2}. On failure returns {ok:false,code,remedy} with a fix-and-retry hint. Image inserts take exactly one source: {action:\"image\",operation:\"insert\",anchor,fileData} for inline base64 bytes, or {action:\"image\",operation:\"insert\",anchor,filePath} for a file read from a directory jail (both together fail with E_VALIDATION). The jail resolves explicit allowedDir first, else the session anchor (dirname of the open document); outside-jail refs fail with E_SANDBOX, missing files with E_IO, oversize files with E_LIMIT; batch reads nothing otherwise. Callout themes (operations/callout.ts THEMES): indigo|emerald|amber|slate|rose (default indigo; unknown names render indigo). Optional styleGuide (bundled guide name or guide .md path, jailed like filePath: explicit allowedDir else the session anchor; remote URLs fail closed) overrides the session guide for this batch only; it never replaces or persists (to re-skin the session use compose_document with styleGuide). Omitted inherits the session guide. Guides cannot be detached: an empty styleGuide fails with E_VALIDATION; open a new session to work without a guide. Unknown names fail with E_VALIDATION naming the available set. Guide parse notes ride both server stderr and the client-visible warnings array. Layout operations: {action:\"section\",operation:\"setColumns\",columns,spacing,separator} (columns 1-12, spacing in twips, separator draws the dividing rule), {action:\"section\",operation:\"split\"|\"merge\",...}, and {action:\"pageSetup\",paperSize:\"A4\"|\"Letter\"|\"Legal\"|\"A3\"|\"A5\"|\"B5\"|\"148x210mm\"|{width,height},orientation,margins:\"25mm\"|{top,bottom,left,right,header,footer,gutter},gutterPosition,mirrorMargins,columns,sectionIndex} (lengths: twips or \"25mm\", \"1in\"; a side is 1 in to 22 in, text area at least 0.75 x 0.5 in; unnamed margins keep their value; sectionIndex from 1, omit for all; old marginTop etc. are refused, use margins). Section breaks: {action:\"insert\",type:\"sectionBreak\",anchor,position,breakType:\"nextPage\"|\"continuous\"|\"evenPage\"|\"oddPage\"|\"nextColumn\"}; the section before the break keeps the page setup and headers of the section it splits. Headers and footers: {action:\"headerFooter\",operation:\"set\",targetType:\"header\"|\"footer\",text,alignment,sectionIndex (from 1, default the first section)}; {PAGE} and {NUMPAGES} inside text become live page-number fields. Images: width and height are integers in EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi); give one and the other follows the image aspect ratio, give neither and the image keeps its own size fitted to the page. Tables created by insert type:\"table\" or by Markdown repeat their header row across pages by default. Equations: {action:\"equation\",operation:\"insert\"|\"replace\",latex,mode:\"auto\"|\"latex\"|\"plain\"}; LaTeX that contains a backslash, ^ or _ becomes a real Word equation, and mode:\"plain\" keeps the text exactly as written. IDs are session-scoped: valid only in the issuing session, must not be stored across sessions, and duplicate client-supplied ids are rejected. ECMA-376 essentials: colors are hex without # (e.g. 4F46E5, never #4F46E5); font sizes are half-points in w:sz (e.g. 28 = 14pt, 22 = 11pt); spacing/margins/cellMar use twips dxa (twentieths of a point, e.g. 240 = 12pt, 180 = 9pt); borders use eighths-of-a-point sz (e.g. 32 = 4pt left accent). Workflow: open_document -> inspect_document -> search_content -> execute_batch -> save_document -> close_document. Always inspect first, batch second, save third. Single edit = 1-item batch. Never call twice when once suffices.",
+  "description": "Apply 1..500 strictly-typed operations atomically (strict discriminatedUnion per action; sequential:true default preserves document order; Tracked edits return revisionIds; ones Word cannot track (comment, bookmark, style, properties) return notTracked; trackedChange accept/reject selects by ids, author or target and reports revisionResolution {resolved,unresolved,removedBookmarks,removedComments,staleLinks}. Comment operations include resolve, unresolve and delete and take an id as 3 or comment:3. single edit = 1-item batch). Caps 500 ops / 200MB throw E_QUOTA with remedy (maxSteps is an optional positive integer, unbounded when omitted). Client-supplied op ids are honored where the schema allows (insert/equation/footnote/chart accept `id`; strict schemas reject it elsewhere). Style ops support word-level spans: `match` styles only the matched substring (run splitting; `matchAll` styles every occurrence, `matchCase:false` matches case-insensitively); an absent match fails with E_NOT_FOUND. Returns {ok:true,appliedCount,revision,skippedIds,createdNodeIds,results:[{index,action,createdNodeIds}],revisionsPending,revisionsUnresolved?,revisionsRemedy?} where createdNodeIds After a trackedChange that left revisions it could not resolve, revisionsUnresolved counts them and revisionsRemedy lists kind, node and reason instead of repeating acceptAll. lists new node ids in document order (use them as anchors in the next batch without re-inspecting). A batch that drops a non-empty redo stack signals it (redoCleared:true + redoClearedWarning naming the depth): a fresh edit invalidates redo, so redo_document afterwards reports an empty stack. Example {\"sessionId\":\"s1\",\"operations\":[{\"action\":\"replace\",\"target\":\"p_001\",\"text\":\"Hi\"}]} -> {\"ok\":true,\"appliedCount\":1,\"revision\":2}. On failure returns {ok:false,code,remedy}. Image inserts take exactly one source: {action:\"image\",operation:\"insert\",anchor,fileData} for inline base64 bytes, or {action:\"image\",operation:\"insert\",anchor,filePath} for a file read from a directory jail. The jail resolves explicit allowedDir first, else the session anchor (dirname of the open document); outside-jail refs fail with E_SANDBOX, missing files with E_IO, oversize files with E_LIMIT. Callout themes: indigo|emerald|amber|slate|rose (default indigo). Optional styleGuide (bundled guide name or guide .md path, jailed like filePath; remote URLs fail closed) overrides the session guide for this batch only; it does not persist (to re-skin the session use compose_document with styleGuide). Omitted inherits the session guide. Guides cannot be detached: an empty styleGuide fails with E_VALIDATION; open a new session to work without a guide. Unknown names fail with E_VALIDATION. Guide parse notes go to stderr and warnings. Layout operations: {action:\"section\",operation:\"setColumns\",columns,spacing,separator} (columns 1-12, spacing in twips, separator draws the dividing rule), {action:\"section\",operation:\"split\"|\"merge\",...}, and {action:\"pageSetup\",paperSize:\"A4\"|\"Letter\"|\"Legal\"|\"A3\"|\"A5\"|\"B5\"|\"148x210mm\"|{width,height},orientation,margins:\"25mm\"|{top,bottom,left,right,header,footer,gutter},gutterPosition,mirrorMargins,columns,sectionIndex|target} (lengths: twips or \"25mm\", \"1in\"; a side is 1 in to 22 in, text area at least 0.75 x 0.5 in; unnamed margins keep their value; sectionIndex from 1 or target = id of a paragraph in the section, omit both for all; setColumns and pageBorder likewise, but setColumns with several sections needs one; old marginTop etc. are refused, use margins). Section breaks: {action:\"insert\",type:\"sectionBreak\",anchor,position,breakType:\"nextPage\"|\"continuous\"|\"evenPage\"|\"oddPage\"|\"nextColumn\"}; the section before the break keeps the page setup and headers of the section it splits. Headers and footers: {action:\"headerFooter\",operation:\"set\",targetType:\"header\"|\"footer\",text,alignment,sectionIndex (from 1, default the first section)}; {PAGE} and {NUMPAGES} inside text become live page-number fields. Images: width and height are integers in EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi); give one and the other follows the image aspect ratio, give neither and the image keeps its own size fitted to the page. Tables created by insert type:\"table\" or by Markdown repeat their header row across pages by default. Equations: {action:\"equation\",operation:\"insert\"|\"replace\",latex,mode:\"auto\"|\"latex\"|\"plain\"}; LaTeX that contains a backslash, ^ or _ becomes a real Word equation, and mode:\"plain\" keeps the text exactly as written. IDs are session-scoped: valid only in the issuing session, must not be stored across sessions, and duplicate client-supplied ids are rejected. ECMA-376 essentials: colors are hex without # (e.g. 4F46E5, never #4F46E5); font sizes are half-points in w:sz (e.g. 28 = 14pt, 22 = 11pt); spacing/margins/cellMar use twips dxa (twentieths of a point, e.g. 240 = 12pt, 180 = 9pt); borders use eighths-of-a-point sz (e.g. 32 = 4pt left accent). Workflow: open_document -> inspect_document -> search_content -> execute_batch -> save_document -> close_document. Always inspect first, batch second, save third. Single edit = 1-item batch. Never call twice when once suffices.",
   "parameters": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
@@ -1070,6 +1070,9 @@
                   },
                   "sectionIndex": {
                     "$ref": "#/definitions/__schema53"
+                  },
+                  "target": {
+                    "$ref": "#/definitions/__schema54"
                   }
                 },
                 "additionalProperties": false
@@ -1094,6 +1097,9 @@
               },
               "sectionIndex": {
                 "$ref": "#/definitions/__schema53"
+              },
+              "target": {
+                "$ref": "#/definitions/__schema54"
               },
               "expectedVersion": {
                 "$ref": "#/definitions/__schema21"
@@ -1444,7 +1450,7 @@
                 "description": "Update only. Removes the chart title and its text; not with title or titleFormat.",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema54"
+                    "$ref": "#/definitions/__schema55"
                   }
                 ]
               },
@@ -1452,7 +1458,7 @@
                 "description": "Update only. Allows a data change to replace a workbook ASTra did not generate, or copy a shared one. Default false: refused.",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema55"
+                    "$ref": "#/definitions/__schema56"
                   }
                 ]
               },
@@ -1460,7 +1466,7 @@
                 "description": "Update only. Series to remove: exact name or one-based position.",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema56"
+                    "$ref": "#/definitions/__schema57"
                   }
                 ]
               },
@@ -1483,14 +1489,14 @@
                 "maxItems": 1000,
                 "type": "array",
                 "items": {
-                  "$ref": "#/definitions/__schema58"
+                  "$ref": "#/definitions/__schema59"
                 }
               },
               "series": {
                 "maxItems": 100,
                 "type": "array",
                 "items": {
-                  "$ref": "#/definitions/__schema59"
+                  "$ref": "#/definitions/__schema60"
                 }
               },
               "style": {
@@ -1500,7 +1506,7 @@
                     "description": "Chart-wide font; size skips the title",
                     "allOf": [
                       {
-                        "$ref": "#/definitions/__schema61"
+                        "$ref": "#/definitions/__schema62"
                       }
                     ]
                   },
@@ -1540,14 +1546,14 @@
                   "chartArea": {
                     "allOf": [
                       {
-                        "$ref": "#/definitions/__schema62"
+                        "$ref": "#/definitions/__schema63"
                       }
                     ]
                   },
                   "plotArea": {
                     "allOf": [
                       {
-                        "$ref": "#/definitions/__schema62"
+                        "$ref": "#/definitions/__schema63"
                       }
                     ]
                   },
@@ -1555,7 +1561,7 @@
                     "description": "Size, bold, colour of the existing title; text stays in title",
                     "allOf": [
                       {
-                        "$ref": "#/definitions/__schema65"
+                        "$ref": "#/definitions/__schema66"
                       }
                     ]
                   },
@@ -1564,7 +1570,7 @@
                     "maxItems": 100,
                     "type": "array",
                     "items": {
-                      "$ref": "#/definitions/__schema66"
+                      "$ref": "#/definitions/__schema67"
                     }
                   },
                   "legend": {
@@ -1637,13 +1643,13 @@
                         "type": "object",
                         "properties": {
                           "labelSizePt": {
-                            "$ref": "#/definitions/__schema68"
-                          },
-                          "labelRotationDeg": {
                             "$ref": "#/definitions/__schema69"
                           },
-                          "showAxisLine": {
+                          "labelRotationDeg": {
                             "$ref": "#/definitions/__schema70"
+                          },
+                          "showAxisLine": {
+                            "$ref": "#/definitions/__schema71"
                           },
                           "title": {
                             "type": "string",
@@ -1679,13 +1685,13 @@
                         "type": "object",
                         "properties": {
                           "labelSizePt": {
-                            "$ref": "#/definitions/__schema68"
-                          },
-                          "labelRotationDeg": {
                             "$ref": "#/definitions/__schema69"
                           },
-                          "showAxisLine": {
+                          "labelRotationDeg": {
                             "$ref": "#/definitions/__schema70"
+                          },
+                          "showAxisLine": {
+                            "$ref": "#/definitions/__schema71"
                           },
                           "title": {
                             "type": "string",
@@ -1751,7 +1757,7 @@
                         "maxItems": 100,
                         "type": "array",
                         "items": {
-                          "$ref": "#/definitions/__schema71"
+                          "$ref": "#/definitions/__schema72"
                         }
                       },
                       "order": {
@@ -1836,7 +1842,7 @@
                 "description": "Inches, 0.1 to 22 (or widthEmu, not both).",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema72"
+                    "$ref": "#/definitions/__schema73"
                   }
                 ]
               },
@@ -1844,7 +1850,7 @@
                 "description": "Inches, 0.1 to 22 (or heightEmu, not both).",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema73"
+                    "$ref": "#/definitions/__schema74"
                   }
                 ]
               },
@@ -1852,7 +1858,7 @@
                 "description": "Alt text; update with \"\" clears it.",
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema74"
+                    "$ref": "#/definitions/__schema75"
                   }
                 ]
               },
@@ -2106,14 +2112,14 @@
               "fontSize": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema75"
+                    "$ref": "#/definitions/__schema76"
                   }
                 ]
               },
               "sz": {
                 "allOf": [
                   {
-                    "$ref": "#/definitions/__schema75"
+                    "$ref": "#/definitions/__schema76"
                   }
                 ]
               },
@@ -2179,6 +2185,11 @@
                     "$ref": "#/definitions/__schema20"
                   }
                 ]
+              },
+              "target": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
               },
               "expectedVersion": {
                 "$ref": "#/definitions/__schema21"
@@ -2426,7 +2437,7 @@
                 "minItems": 1,
                 "type": "array",
                 "items": {
-                  "$ref": "#/definitions/__schema76"
+                  "$ref": "#/definitions/__schema77"
                 }
               },
               "target": {
@@ -3101,21 +3112,26 @@
         ]
       },
       "__schema54": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "__schema55": {
         "type": "boolean",
         "const": true
       },
-      "__schema55": {
+      "__schema56": {
         "type": "boolean"
       },
-      "__schema56": {
+      "__schema57": {
         "minItems": 1,
         "maxItems": 100,
         "type": "array",
         "items": {
-          "$ref": "#/definitions/__schema57"
+          "$ref": "#/definitions/__schema58"
         }
       },
-      "__schema57": {
+      "__schema58": {
         "anyOf": [
           {
             "type": "string",
@@ -3129,11 +3145,11 @@
           }
         ]
       },
-      "__schema58": {
+      "__schema59": {
         "type": "string",
         "maxLength": 500
       },
-      "__schema59": {
+      "__schema60": {
         "type": "object",
         "properties": {
           "name": {
@@ -3144,7 +3160,7 @@
             "maxItems": 1000,
             "type": "array",
             "items": {
-              "$ref": "#/definitions/__schema60"
+              "$ref": "#/definitions/__schema61"
             }
           },
           "color": {
@@ -3171,10 +3187,10 @@
         ],
         "additionalProperties": {}
       },
-      "__schema60": {
+      "__schema61": {
         "type": "number"
       },
-      "__schema61": {
+      "__schema62": {
         "type": "object",
         "properties": {
           "family": {
@@ -3197,14 +3213,14 @@
         },
         "additionalProperties": false
       },
-      "__schema62": {
+      "__schema63": {
         "type": "object",
         "properties": {
           "fillColor": {
             "description": "Hex colour or \"none\"",
             "allOf": [
               {
-                "$ref": "#/definitions/__schema63"
+                "$ref": "#/definitions/__schema64"
               }
             ]
           },
@@ -3212,22 +3228,22 @@
             "description": "Hex colour or \"none\"",
             "allOf": [
               {
-                "$ref": "#/definitions/__schema64"
+                "$ref": "#/definitions/__schema65"
               }
             ]
           }
         },
         "additionalProperties": false
       },
-      "__schema63": {
-        "type": "string",
-        "maxLength": 16
-      },
       "__schema64": {
         "type": "string",
         "maxLength": 16
       },
       "__schema65": {
+        "type": "string",
+        "maxLength": 16
+      },
+      "__schema66": {
         "type": "object",
         "properties": {
           "sizePt": {
@@ -3248,7 +3264,7 @@
         },
         "additionalProperties": false
       },
-      "__schema66": {
+      "__schema67": {
         "type": "object",
         "properties": {
           "seriesNumber": {
@@ -3262,7 +3278,7 @@
             "maxItems": 1000,
             "type": "array",
             "items": {
-              "$ref": "#/definitions/__schema67"
+              "$ref": "#/definitions/__schema68"
             }
           }
         },
@@ -3271,7 +3287,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema67": {
+      "__schema68": {
         "type": "object",
         "properties": {
           "pointNumber": {
@@ -3290,36 +3306,36 @@
         ],
         "additionalProperties": false
       },
-      "__schema68": {
+      "__schema69": {
         "type": "number",
         "minimum": 1,
         "maximum": 400
       },
-      "__schema69": {
+      "__schema70": {
         "type": "number",
         "minimum": -90,
         "maximum": 90
       },
-      "__schema70": {
+      "__schema71": {
         "type": "boolean"
       },
-      "__schema71": {
+      "__schema72": {
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991,
         "description": "Series number, counting from 1 in the order the series appear"
       },
-      "__schema72": {
-        "type": "number"
-      },
       "__schema73": {
         "type": "number"
       },
       "__schema74": {
+        "type": "number"
+      },
+      "__schema75": {
         "type": "string",
         "maxLength": 5000
       },
-      "__schema75": {
+      "__schema76": {
         "anyOf": [
           {
             "type": "number",
@@ -3332,7 +3348,7 @@
           }
         ]
       },
-      "__schema76": {
+      "__schema77": {
         "type": "integer",
         "minimum": 0,
         "maximum": 9007199254740991

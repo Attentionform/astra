@@ -3,6 +3,7 @@ import { DocumentAST } from '../ast';
 import { BaseOperation } from './base';
 import { DocxParser, upsertSectPrChild } from '../parser';
 import { sectionPosition } from './section-number';
+import { sectionIndexOfTarget } from './section-target';
 import { orientPageDimensions, readPageDimensions, readPageOrientation } from '../ooxml/page-size';
 import { pageSetupFromSectPr } from '../parser/sections';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -27,7 +28,7 @@ export type PageSetupFields = {
   /** Mirror the inner and outer margins for facing pages. The setting is for the whole document, as Word keeps it. */
   mirrorMargins?: boolean;
   columns?: number;
-  /** The section to change, counted from 1. Without it every section changes. */
+  /** The section to change, counted from 1. Without it, and without `target` (a section id or the id of a block in the section), every section changes. */
   sectionIndex?: number;
 };
 
@@ -94,7 +95,7 @@ interface SectionPlan {
 }
 
 /** The names of the fields a page setup takes. */
-const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'sectionIndex'] as const;
+const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'sectionIndex', 'target'] as const;
 
 /** Names that an earlier version took, and what replaces each. They are refused, never ignored. */
 const REPLACED: Record<string, string> = {
@@ -160,7 +161,8 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
   const given = resolveMargins(f.margins);
   const givenNames = Object.keys(given) as MarginName[];
   const columns = f.columns;
-  const sectionIndex = sectionPosition('pageSetup', f.sectionIndex, sectPrs.length, 'omit it to change every section');
+  const numbered = sectionPosition('pageSetup', f.sectionIndex, sectPrs.length, 'omit it to change every section');
+  const sectionIndex = sectionIndexOfTarget(ast, 'pageSetup', (op.params as Record<string, unknown> | undefined)?.target ?? op.target, numbered);
   if (f.orientation !== undefined && f.orientation !== 'portrait' && f.orientation !== 'landscape') {
     throw toError('E_VALIDATION', `orientation '${String(f.orientation)}' is not portrait or landscape`, 'use portrait or landscape');
   }

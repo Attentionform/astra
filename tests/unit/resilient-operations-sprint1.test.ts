@@ -8,7 +8,6 @@ import {
   executePageSetup,
   executeTable,
   OperationEngine,
-  PageSetupOperation,
   TableOperation,
 } from '@attentionform/astra-engine';
 
@@ -554,7 +553,7 @@ describe('Sprint 1 Resilient Operations Unit Tests', () => {
           {
             action: 'pageSetup',
             margins: { header: 720, footer: 720, top: 720, bottom: 720 }
-          } as PageSetupOperation
+          } as never
         ]
       });
 

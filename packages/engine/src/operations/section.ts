@@ -1,3 +1,4 @@
+import { describeSections, sectionIndexOfTarget } from './section-target';
 import { createWordElement } from '../ooxml/ns';
 import { markParagraphMark } from '../ooxml/tracked-marks';
 import { takeRevisionId } from '../ooxml/revision-ids';
@@ -57,9 +58,20 @@ export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: 
     const colsCount = resolvedColumns || 2;
     const spacing = resolvedSpacing || 720;
 
-    const targetSection = (resolvedSectionIndex !== undefined && ast.sections[resolvedSectionIndex])
-      ? ast.sections[resolvedSectionIndex]
-      : (resolvedTarget ? ast.sections.find(s => s.id === resolvedTarget) : ast.sections[0]);
+    // The section is named by its number, by its id, or by a block that is in it. With no name a single section is the one;
+    // with several, changing the first one silently would leave the others as they were without a word, so the caller chooses.
+    let namedIndex = sectionIndexOfTarget(ast, 'section.setColumns', resolvedTarget, resolvedSectionIndex);
+    if (namedIndex === undefined) {
+      if (ast.sections.length > 1) {
+        throw toError(
+          'E_VALIDATION',
+          `section.setColumns: the document has ${ast.sections.length} sections and the request names none`,
+          `pass target (the id of a paragraph in the section) or sectionIndex (1 to ${ast.sections.length}). Sections: ${describeSections(ast)}`
+        );
+      }
+      namedIndex = 0;
+    }
+    const targetSection = ast.sections[namedIndex];
 
     if (!targetSection) throw new Error(`Target section not found`);
 
@@ -77,10 +89,7 @@ export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: 
       // OP-12: scope strictly to THIS section's sectPr — never sectPr[0].
       // Mirrors the HDRFTR per-section resolution (parser index, then local
       // search, then single-sectPr fallback).
-      const sectionIdx = resolvedSectionIndex !== undefined
-        ? resolvedSectionIndex
-        : (resolvedTarget ? ast.sections.findIndex(s => s.id === resolvedTarget) : 0);
-      const safeIdx = sectionIdx >= 0 ? sectionIdx : 0;
+      const safeIdx = namedIndex;
       let sectPr: Element | null = null;
       try {
         const sectPrs = parser?.getSectPrElements() ?? [];

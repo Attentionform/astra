@@ -47,7 +47,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'Macro/active content refuses by default (E_VALIDATION naming the parts): pass {"allowMacros":true} to preserve or {"stripMacros":true} to strip (never both). ' +
       'Session ids are server-minted (sess_<uuid>, DEPRECATED to supply sessionId: client-supplied values are ' +
       'rejected with E_VALIDATION; deterministic ids are test-only via --allow-client-session-ids). ' +
-      'IDs are session-scoped: valid only in the issuing session, must not be stored across sessions, and duplicate client-supplied ids are rejected.',
+      'IDs are session-scoped, not valid across sessions; duplicate client-supplied ids are rejected.',
     { workflow: true }
   ),
   inspect_document: withSharedDocs(
@@ -86,11 +86,11 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
   search_content: withSharedDocs(
     'Search the whole document: body, table cells, headers, footers, notes, charts, equations; scope:"comments"/"all" adds comments. ' +
       'Returns {total,matches:[{id,cell?,part,kind,headingPath,preview,match:{start,end},revision?}],nextOffset?}: one hit per paragraph or cell, 50 per page (limit<=200; pass offset/nextOffset for more). ' +
-      '`id` is the target node; a table hit has `cell` (t_001:r3c1), a target for replace/style/namedStyle/clearFormat/hyperlink/bookmark/comment; header and footer hits have no id. ' +
+      '`id` is the target node; a table hit has `cell` (t_001:r3c1), a target for replace/style/namedStyle/clearFormat/hyperlink/bookmark/comment; header and footer hits have a stable paragraphId instead of id. ' +
       'preview is centred on the match; headingPath lists the headings above; section:"Delivery" keeps hits below it. ' +
       'Deleted (tracked) text is left out unless includeDeleted:true, then revision is "deleted" or "changed". ' +
       'Literal, case-insensitive by default (caseSensitive:true); regex:true takes a JavaScript pattern (<=200 chars), stopped with E_QUOTA after ~500 ms. ' +
-      'Example {"query":"Executive Summary"} -> {"total":1,"matches":[{"id":"3F2A9C1B","preview":"Executive ..."}]}.'
+      'Example {"query":"Hi"} -> {"total":1,"matches":[{"id":"3F2A9C1B"}]}.'
   ),
   execute_batch: withSharedDocs(
     'Apply 1..500 strictly-typed operations atomically (strict discriminatedUnion per action; sequential:true default preserves document order; ' +
@@ -104,19 +104,18 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'lists new node ids in document order (use them as anchors in the next batch without re-inspecting). ' +
       'A batch that drops a non-empty redo stack signals it (redoCleared:true + redoClearedWarning naming the depth): ' +
       'a fresh edit invalidates redo, so redo_document afterwards reports an empty stack. ' +
-      'Example {"sessionId":"sess_abc","operations":[{"action":"replace","target":"p_001","text":"Hello"}],"sequential":true} -> ' +
-      '{"ok":true,"appliedCount":1,"revision":2}. On failure returns {ok:false,code,remedy} with a fix-and-retry hint. ' +
+      'Example {"sessionId":"s1","operations":[{"action":"replace","target":"p_001","text":"Hi"}]} -> {"ok":true,"appliedCount":1,"revision":2}. On failure returns {ok:false,code,remedy}. ' +
       'Image inserts take exactly one source: {action:"image",operation:"insert",anchor,fileData} for inline base64 bytes, ' +
-      'or {action:"image",operation:"insert",anchor,filePath} for a file read from a directory jail (both together fail with E_VALIDATION). ' +
+      'or {action:"image",operation:"insert",anchor,filePath} for a file read from a directory jail. ' +
       'The jail resolves explicit allowedDir first, else the session anchor (dirname of the open document); ' +
-      'outside-jail refs fail with E_SANDBOX, missing files with E_IO, oversize files with E_LIMIT; batch reads nothing otherwise. ' +
-      'Callout themes (operations/callout.ts THEMES): indigo|emerald|amber|slate|rose (default indigo; unknown names render indigo). ' +
-      'Optional styleGuide (bundled guide name or guide .md path, jailed like filePath: explicit allowedDir else the session anchor; remote URLs fail closed) ' +
-      'overrides the session guide for this batch only; it never replaces or persists (to re-skin the session use compose_document with styleGuide). ' +
+      'outside-jail refs fail with E_SANDBOX, missing files with E_IO, oversize files with E_LIMIT. ' +
+      'Callout themes: indigo|emerald|amber|slate|rose (default indigo). ' +
+      'Optional styleGuide (bundled guide name or guide .md path, jailed like filePath; remote URLs fail closed) ' +
+      'overrides the session guide for this batch only; it does not persist (to re-skin the session use compose_document with styleGuide). ' +
       'Omitted inherits the session guide. Guides cannot be detached: an empty styleGuide fails with E_VALIDATION; open a new session to work without a guide. ' +
-      'Unknown names fail with E_VALIDATION naming the available set. Guide parse notes ride both server stderr and the client-visible warnings array. ' +
+      'Unknown names fail with E_VALIDATION. Guide parse notes go to stderr and warnings. ' +
       'Layout operations: {action:"section",operation:"setColumns",columns,spacing,separator} (columns 1-12, spacing in twips, separator draws the dividing rule), ' +
-      '{action:"section",operation:"split"|"merge",...}, and {action:"pageSetup",paperSize:"A4"|"Letter"|"Legal"|"A3"|"A5"|"B5"|"148x210mm"|{width,height},orientation,margins:"25mm"|{top,bottom,left,right,header,footer,gutter},gutterPosition,mirrorMargins,columns,sectionIndex} (lengths: twips or "25mm", "1in"; a side is 1 in to 22 in, text area at least 0.75 x 0.5 in; unnamed margins keep their value; sectionIndex from 1, omit for all; old marginTop etc. are refused, use margins). ' +
+      '{action:"section",operation:"split"|"merge",...}, and {action:"pageSetup",paperSize:"A4"|"Letter"|"Legal"|"A3"|"A5"|"B5"|"148x210mm"|{width,height},orientation,margins:"25mm"|{top,bottom,left,right,header,footer,gutter},gutterPosition,mirrorMargins,columns,sectionIndex|target} (lengths: twips or "25mm", "1in"; a side is 1 in to 22 in, text area at least 0.75 x 0.5 in; unnamed margins keep their value; sectionIndex from 1 or target = id of a paragraph in the section, omit both for all; setColumns and pageBorder likewise, but setColumns with several sections needs one; old marginTop etc. are refused, use margins). ' +
       'Section breaks: {action:"insert",type:"sectionBreak",anchor,position,breakType:"nextPage"|"continuous"|"evenPage"|"oddPage"|"nextColumn"}; the section before the break keeps the page setup and headers of the section it splits. ' +
       'Headers and footers: {action:"headerFooter",operation:"set",targetType:"header"|"footer",text,alignment,sectionIndex (from 1, default the first section)}; {PAGE} and {NUMPAGES} inside text become live page-number fields. ' +
       'Images: width and height are integers in EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi); give one and the other follows the image aspect ratio, give neither and the image keeps its own size fitted to the page. ' +
