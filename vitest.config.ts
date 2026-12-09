@@ -30,7 +30,7 @@ export default defineConfig({
     alias: [
       { find: /^@attentionform\/astra-engine$/, replacement: path.resolve(__dirname, 'packages/engine/src/internal.ts') },
       { find: /^@attentionform\/astra-engine\/internal$/, replacement: path.resolve(__dirname, 'packages/engine/src/internal.ts') },
-      { find: /^@attentionform\/astra-engine\/(history|ooxml|search)$/, replacement: path.resolve(__dirname, 'packages/engine/src/api/$1.ts') },
+      { find: /^@attentionform\/astra-engine\/(agent|history|ooxml|search)$/, replacement: path.resolve(__dirname, 'packages/engine/src/api/$1.ts') },
       { find: /^@attentionform\/astra-engine\/internal\/(.*)$/, replacement: path.resolve(__dirname, 'packages/engine/src/$1') },
       { find: /^@attentionform\/astra-engine\/(.*)$/, replacement: path.resolve(__dirname, 'packages/engine/src/$1') },
       { find: '@attentionform/astra-mcp-server/serve', replacement: path.resolve(__dirname, 'packages/mcp-server/src/serve.ts') },

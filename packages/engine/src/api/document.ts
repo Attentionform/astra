@@ -19,6 +19,8 @@ import { resolveOfficeVersion } from '../ooxml/office-version';
 import type { OfficeVersion } from '../ooxml/office-version';
 import type { TemplateName } from '../ooxml/new-document-parts';
 import type { NewPageOptions } from '../templates/page';
+import { ToonGenerator } from '../toon';
+import type { ToonRequest } from '../toon';
 import { searchDocument } from '../search';
 import type { SearchOptions, SearchResult } from '../search';
 import { lintDocumentStyle } from '../style-guide/lint';
@@ -408,6 +410,18 @@ export class Document extends Editor {
       } finally {
         tx.end();
       }
+    });
+  }
+
+  /**
+   * The document as compact text for a reader that pays by the token: one row per paragraph, heading, table and so on, each with the id that an edit uses.
+   * `fidelity` is `outline` (headings only), `compact`, `standard` (the default) or `full`; `sectionId` limits the text to one section.
+   */
+  inspect(options: { fidelity?: 'outline' | 'compact' | 'standard' | 'full'; sectionId?: string; maxTextLength?: number } = {}): Promise<string> {
+    return this.enqueue(async () => {
+      const toon = new ToonGenerator();
+      const request: ToonRequest = { fidelity: options.fidelity ?? 'standard', ...(options.sectionId ? { sectionId: options.sectionId } : {}), ...(options.maxTextLength ? { maxTextLength: options.maxTextLength } : {}) };
+      return toon.renderToonText(toon.toon(this._ast, request));
     });
   }
 

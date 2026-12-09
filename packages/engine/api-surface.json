@@ -247,6 +247,19 @@
    "WatermarkOperation"
   ]
  },
+ "./agent": {
+  "values": [
+   "AgentToolkit",
+   "PathSandbox",
+   "createAgentToolkit"
+  ],
+  "types": [
+   "AgentToolkitOptions",
+   "ToolDefinition",
+   "ToolOutcome",
+   "ToolProfile"
+  ]
+ },
  "./history": {
   "values": [
    "HISTORY_DIR_ENV",

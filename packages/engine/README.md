@@ -143,6 +143,7 @@ The package has four supported entry points. Everything else is internal.
 | Import | What it holds | Promise |
 |--------|---------------|---------|
 | `@attentionform/astra-engine` | 61 functions, classes and constants, and 180 types: create and open documents, edit with operations, compose Markdown, export and render, validate, sanitize, history and original recovery, style guides, read a document, errors | Documented, semantic versioning |
+| `@attentionform/astra-engine/agent` | `createAgentToolkit`: tools for an AI agent that edits Word files, with no transport. Three profiles (`read`, `edit`, `full`), JSON Schema for each tool, one `call(name, args)` that never throws, and a folder sandbox for paths (3 functions and classes, 4 types) | Documented, semantic versioning |
 | `@attentionform/astra-engine/history` | The recorded history of a document: start it, record a state, list states, read a state back (14 functions and constants, 3 types) | Documented, semantic versioning |
 | `@attentionform/astra-engine/ooxml` | `normalizePackage` and `previewNormalizations`: fix the structure of a package that another producer wrote | Documented, semantic versioning |
 | `@attentionform/astra-engine/search` | `searchDocument(parser, ast, query, options)`: search a whole document (body, table cells, headers, footers, notes, charts, equations, comments on request) with plain text or a regular expression, paging and heading paths | Documented, semantic versioning |
@@ -185,6 +186,34 @@ including an image that a later state added, and reads the older document back a
 The engine does not export its zip helper. To look inside a `.docx` yourself, use any zip library, for example `adm-zip`.
 
 ---
+
+### Tools for an AI agent
+
+`@attentionform/astra-engine/agent` gives a model the tools to open, read, search, edit, validate and save a Word file. It needs no MCP server and no transport: pass the tool list to your model API and send each tool call to `call`.
+
+```typescript
+import Anthropic from '@anthropic-ai/sdk';
+import { createAgentToolkit } from '@attentionform/astra-engine/agent';
+
+// roots: the only folders the agent may read or write. profile: read (about 3 KB of tool text), edit (about 19 KB) or full (about 48 KB).
+const kit = createAgentToolkit({ roots: ['/srv/contracts'], profile: 'edit', author: 'Review bot' });
+const client = new Anthropic();
+const messages: Anthropic.MessageParam[] = [{ role: 'user', content: 'In nda.docx, change the governing law to Delaware and track the change.' }];
+
+for (;;) {
+  const reply = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 4096, tools: kit.asAnthropicTools(), messages });
+  messages.push({ role: 'assistant', content: reply.content });
+  const calls = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+  if (calls.length === 0) break;
+  const results = await Promise.all(
+    calls.map(async (c) => ({ type: 'tool_result' as const, tool_use_id: c.id, content: JSON.stringify(await kit.call(c.name, c.input)) })),
+  );
+  messages.push({ role: 'user', content: results });
+}
+await kit.closeAll();
+```
+
+`asOpenAITools()` gives the same list in the OpenAI format; `definitions` has the plain name, description and JSON Schema for any other framework. A failed call comes back as `{ ok: false, error: { code, message, remedy } }`, so the model can read the remedy and try again. `adopt(document)` hands the agent a `Document` that your code opened.
 
 ## How the engine works
 

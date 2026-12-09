@@ -33,6 +33,9 @@
       "@attentionform/astra-engine/internal/*": [
         "packages/engine/src/*"
       ],
+      "@attentionform/astra-engine/agent": [
+        "packages/engine/src/api/agent.ts"
+      ],
       "@attentionform/astra-engine/history": [
         "packages/engine/src/api/history.ts"
       ],

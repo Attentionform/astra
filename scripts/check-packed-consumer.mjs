@@ -180,6 +180,7 @@ writeFileSync(
   join(consumer, 'smoke.mjs'),
   `import { DocxParser, Document, composeDocument, TEMPLATE_NAMES, getEngineErrorCode } from '${PKG}';
 import { getHistory } from '${PKG}/history';
+import { createAgentToolkit } from '${PKG}/agent';
 const parser = DocxParser.createNewDocument('memo');
 const result = await composeDocument(parser, '# Title\\n\\nBody text.\\n');
 if (!result.success) throw new Error('compose failed');
@@ -194,6 +195,14 @@ await doc.addParagraph('Added.');
 const out = await doc.toBuffer();
 if (!(out.length > 1000) || (await doc.search('Globex')).total !== 1) throw new Error('the Document class did not edit and save');
 await doc.close();
+const kit = createAgentToolkit({ profile: 'edit' });
+const made = await kit.call('new_document', { markdown: '# Plan\\n\\nText.\\n' });
+if (!made.ok) throw new Error('agent new_document failed: ' + JSON.stringify(made));
+const seen = await kit.call('inspect_document', { sessionId: made.result.sessionId });
+if (!seen.ok || !seen.result.text.includes('Plan')) throw new Error('agent inspect_document failed');
+const refused = await kit.call('open_document', { path: 'x.docx' });
+if (refused.ok || refused.error.code !== 'E_VALIDATION') throw new Error('open_document must not exist without roots');
+await kit.closeAll();
 `,
 );
 // The validator binary of this version is not on npm before the release, so the program uses the one that this checkout resolves (the same file that the tests use).

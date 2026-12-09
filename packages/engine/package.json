@@ -36,6 +36,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./agent": {
+      "types": "./dist/api/agent.d.ts",
+      "import": "./dist/api/agent.js",
+      "default": "./dist/api/agent.js"
+    },
     "./history": {
       "types": "./dist/api/history.d.ts",
       "import": "./dist/api/history.js",

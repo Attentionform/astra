@@ -1,0 +1,149 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { mkdtempSync, rmSync, existsSync, symlinkSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createAgentToolkit, PathSandbox } from '@attentionform/astra-engine/agent';
+import type { AgentToolkit } from '@attentionform/astra-engine/agent';
+
+let dir: string;
+let outside: string;
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'astra-agent-'));
+  outside = mkdtempSync(join(tmpdir(), 'astra-agent-out-'));
+});
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(outside, { recursive: true, force: true });
+});
+
+const ok = async (kit: AgentToolkit, name: string, args: unknown): Promise<any> => {
+  const r = await kit.call(name, args);
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  return (r as { result: any }).result;
+};
+const bad = async (kit: AgentToolkit, name: string, args: unknown): Promise<any> => {
+  const r = await kit.call(name, args);
+  expect(r.ok, JSON.stringify(r)).toBe(false);
+  return (r as { error: any }).error;
+};
+
+describe('tool lists by profile (row 40)', () => {
+  it('the profiles grow, and the read profile is small', () => {
+    const size = (profile: 'read' | 'edit' | 'full') => JSON.stringify(createAgentToolkit({ roots: [dir], profile }).definitions).length;
+    const [read, edit, full] = [size('read'), size('edit'), size('full')];
+    expect(read).toBeLessThan(edit);
+    expect(edit).toBeLessThan(full);
+    expect(read).toBeLessThan(6_000);
+    expect(createAgentToolkit({ roots: [dir], profile: 'read' }).definitions.map((d) => d.name)).toEqual(['open_document', 'inspect_document', 'search_content', 'close_document']);
+  });
+
+  it('open_document is not offered without roots, and the tools come as Anthropic and OpenAI tools', () => {
+    const kit = createAgentToolkit({ profile: 'edit' });
+    expect(kit.definitions.map((d) => d.name)).not.toContain('open_document');
+    const withRoots = createAgentToolkit({ roots: [dir] });
+    expect(withRoots.asAnthropicTools()[0]).toMatchObject({ name: 'open_document', input_schema: { type: 'object' } });
+    expect(withRoots.asOpenAITools()[0]).toMatchObject({ type: 'function', function: { name: 'open_document', parameters: { type: 'object' } } });
+  });
+});
+
+describe('a whole job through the tools', () => {
+  it('creates, reads, searches, edits, tracks, validates, saves, closes and reopens', async () => {
+    const kit = createAgentToolkit({ roots: [dir], profile: 'edit', author: 'Agent' });
+    const made = await ok(kit, 'new_document', { markdown: '# Contract\n\nAcme pays Acme.\n\nSecond paragraph.\n' });
+    const sessionId = made.sessionId as string;
+    expect(sessionId).toMatch(/^sess_/);
+    const text = (await ok(kit, 'inspect_document', { sessionId, fidelity: 'standard' })).text as string;
+    expect(text).toContain('Acme pays Acme');
+    const found = await ok(kit, 'search_content', { sessionId, query: 'Second' });
+    expect(found.total).toBe(1);
+    const nodeId = found.hits[0].nodeId as string;
+    const dry = await ok(kit, 'execute_batch', { sessionId, dryRun: true, operations: [{ action: 'replace', target: nodeId, text: 'Changed.' }] });
+    expect(dry.dryRun).toBe(true);
+    expect((await ok(kit, 'search_content', { sessionId, query: 'Changed' })).total).toBe(0);
+    const applied = await ok(kit, 'execute_batch', { sessionId, operations: [{ action: 'replace', target: nodeId, text: 'Changed.' }], trackChanges: true });
+    expect(applied.success).toBe(true);
+    expect(applied.revisionsPending).toBeGreaterThan(0);
+    expect(await ok(kit, 'validate_document', { sessionId })).toEqual({ valid: true });
+    const saved = await ok(kit, 'save_document', { sessionId, path: 'contract.docx' });
+    expect(existsSync(join(dir, 'contract.docx'))).toBe(true);
+    expect(saved.bytes).toBeGreaterThan(1000);
+    await ok(kit, 'close_document', { sessionId });
+    expect((await bad(kit, 'inspect_document', { sessionId })).code).toBe('E_STATE');
+    const reopened = await ok(kit, 'open_document', { path: join(dir, 'contract.docx') });
+    expect(reopened.outline).toContain('Contract');
+    await kit.closeAll();
+  });
+
+  it('a failed batch is an outcome with the errors, and the document is unchanged', async () => {
+    const kit = createAgentToolkit({ roots: [dir] });
+    const { sessionId } = await ok(kit, 'new_document', { markdown: 'Alpha\n' });
+    const error = await bad(kit, 'execute_batch', { sessionId, operations: [{ action: 'replace', target: 'no-such-id', text: 'x' }] });
+    expect(error.code).toBe('E_VALIDATION');
+    expect(JSON.stringify(error.details)).toContain('operationIndex');
+    expect((await ok(kit, 'search_content', { sessionId, query: 'Alpha' })).total).toBe(1);
+    await kit.closeAll();
+  });
+
+  it('adopt gives the agent a document that the host opened, and the host reads it back', async () => {
+    const { Document } = await import('../../packages/engine/src/index');
+    const kit = createAgentToolkit({ profile: 'full' });
+    const doc = await Document.create({ markdown: 'Host text\n' });
+    const sessionId = kit.adopt(doc);
+    await ok(kit, 'execute_batch', { sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'Agent text' }] });
+    expect(kit.document(sessionId)).toBe(doc);
+    expect((await ok(kit, 'export_document', { sessionId, format: 'markdown' })).text).toContain('Agent text');
+    await kit.closeAll();
+  });
+});
+
+describe('profiles and arguments are enforced', () => {
+  it('the read profile has no edit tool, and the edit profile refuses an operation of the full profile', async () => {
+    const read = createAgentToolkit({ roots: [dir], profile: 'read' });
+    expect((await bad(read, 'execute_batch', { sessionId: 'x', operations: [] })).code).toBe('E_VALIDATION');
+    const edit = createAgentToolkit({ roots: [dir], profile: 'edit' });
+    const { sessionId } = await ok(edit, 'new_document', {});
+    const refused = await bad(edit, 'execute_batch', { sessionId, operations: [{ action: 'section', operation: 'insert' }] });
+    expect(refused.code).toBe('E_VALIDATION');
+    await edit.closeAll();
+  });
+
+  it('wrong arguments are E_VALIDATION with a remedy, an unknown session is E_STATE, and the session limit is E_QUOTA', async () => {
+    const kit = createAgentToolkit({ roots: [dir], maxSessions: 1 });
+    expect((await bad(kit, 'inspect_document', { sessionId: 'sess_nope', fidelity: 'huge' })).code).toBe('E_VALIDATION');
+    const state = await bad(kit, 'inspect_document', { sessionId: 'sess_nope' });
+    expect(state.code).toBe('E_STATE');
+    expect(state.remedy).toMatch(/open_document|new_document/);
+    expect((await bad(kit, 'inspect_document', { sessionId: 'x', extra: 1 })).code).toBe('E_VALIDATION');
+    await ok(kit, 'new_document', {});
+    expect((await bad(kit, 'new_document', {})).code).toBe('E_QUOTA');
+    await kit.closeAll();
+  });
+});
+
+describe('the path sandbox', () => {
+  it('refuses a path outside the roots, a link out of them, a hidden name and a wrong extension', async () => {
+    writeFileSync(join(outside, 'secret.docx'), 'x');
+    mkdirSync(join(dir, 'sub'), { recursive: true });
+    symlinkSync(outside, join(dir, 'sub', 'link'), 'dir');
+    const kit = createAgentToolkit({ roots: [dir] });
+    for (const [p, code] of [
+      [join(outside, 'secret.docx'), 'E_SANDBOX'],
+      ['sub/link/secret.docx', 'E_SANDBOX'],
+      ['../escape.docx', 'E_SANDBOX'],
+      ['.hidden/a.docx', 'E_SANDBOX'],
+      ['notes.txt', 'E_VALIDATION'],
+      ['a\0b.docx', 'E_SANDBOX'],
+    ] as const) {
+      expect((await bad(kit, 'open_document', { path: p })).code, p).toBe(code);
+    }
+    const { sessionId } = await ok(kit, 'new_document', {});
+    expect((await bad(kit, 'save_document', { sessionId, path: join(outside, 'out.docx') })).code).toBe('E_SANDBOX');
+    expect(existsSync(join(outside, 'out.docx'))).toBe(false);
+    await kit.closeAll();
+  });
+
+  it('needs roots, and resolves a relative path against the first root', () => {
+    expect(() => new PathSandbox([])).toThrow(/at least one folder/);
+    expect(new PathSandbox([dir]).resolve('a/b.docx')).toBe(join(dir, 'a', 'b.docx'));
+  });
+});
