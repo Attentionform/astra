@@ -13,8 +13,7 @@ export const MCP_ECMA_ESSENTIALS =
 
 export const MCP_WORKFLOW =
   'Workflow: open_document -> inspect_document -> search_content -> execute_batch -> save_document -> close_document. ' +
-  'Always inspect first, batch second, save third. ' +
-  'Single edit = 1-item batch. Never call twice when once suffices.';
+  'Always inspect first, batch second, save third.';
 
 export const MCP_ENVELOPE_NOTE = '';
 
@@ -81,7 +80,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'Use the palette style names verbatim (e.g. Corporate Callout); never invent styles. ' +
       'When the session carries a style guide, the envelope also includes its compact styleGuide summary ' +
       '{name,headerFill,headerText,chartPalette,calloutTheme}. ' +
-      'IDs are session-scoped: valid only in the issuing session, must not be stored across sessions, and duplicate client-supplied ids are rejected.'
+      'IDs are session-scoped; duplicate client-supplied ids are rejected.'
   ),
   search_content: withSharedDocs(
     'Search the whole document: body, table cells, headers, footers, notes, charts, equations; scope:"comments"/"all" adds comments. ' +
@@ -99,9 +98,10 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'Client-supplied ids: insert/equation/footnote/chart accept `id`; other operations reject it. ' +
       'Style ops support word-level spans: `match` styles only the matched substring (run splitting; `matchAll` styles ' +
       'every occurrence, `matchCase:false` matches case-insensitively); an absent match fails with E_NOT_FOUND. ' +
+      'replace with `find` (plus `occurrence` or `all`) changes only that text; target may be a cell, table id or "document". ' +
       'Returns {ok:true,appliedCount,revision,skippedIds,createdNodeIds,results:[{index,action,createdNodeIds}],revisionsPending,revisionsUnresolved?,revisionsRemedy?} where createdNodeIds ' +
-      'After a trackedChange that left revisions it could not resolve, revisionsUnresolved counts them and revisionsRemedy lists kind, node and reason instead of repeating acceptAll. ' +
       'lists new node ids in document order (use them as anchors in the next batch without re-inspecting). ' +
+      'A trackedChange that leaves revisions unresolved reports revisionsUnresolved and revisionsRemedy (kind, node, reason). ' +
       'A batch that drops a non-empty redo stack signals it (redoCleared:true + redoClearedWarning naming the depth): ' +
       'a fresh edit invalidates redo, so redo_document afterwards reports an empty stack. ' +
       'Example {"sessionId":"s1","operations":[{"action":"replace","target":"p_001","text":"Hi"}]} -> {"ok":true,"appliedCount":1,"revision":2}. On failure returns {ok:false,code,remedy}. ' +
@@ -121,7 +121,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'Images: width and height are integers in EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi); give one and the other follows the image aspect ratio, give neither and the image keeps its own size fitted to the page. ' +
       'Tables created by insert type:"table" or by Markdown repeat their header row across pages by default. ' +
       'Equations: {action:"equation",operation:"insert"|"replace",latex,mode:"auto"|"latex"|"plain"}; LaTeX that contains a backslash, ^ or _ becomes a real Word equation, and mode:"plain" keeps the text exactly as written. ' +
-      'IDs are session-scoped: valid only in the issuing session, must not be stored across sessions, and duplicate client-supplied ids are rejected.',
+      'IDs are session-scoped; duplicate client-supplied ids are rejected.',
     { workflow: true, ecma: true }
   ),
   save_document: withSharedDocs(
@@ -144,7 +144,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'advisory styleWarnings [{nodeId,rule,message}] (table contrast, chart duplicate colors, split-table orphans), never blocking. ' +
       'Example {"sessionId":"sess_abc"} -> {"ok":true,"path":"documents/report.docx"}. ' +
       'Always save after execute_batch; close afterwards. ' +
-      'IDs are session-scoped: valid only in the issuing session, must not be stored across sessions, and duplicate client-supplied ids are rejected.',
+      'IDs are session-scoped; duplicate client-supplied ids are rejected.',
     { workflow: true }
   ),
   close_document: withSharedDocs(

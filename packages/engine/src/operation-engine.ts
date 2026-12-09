@@ -32,6 +32,7 @@ import { PageBorderOperation, executePageBorder } from './operations/pageBorder'
 import { CoverPageOperation, executeCoverPage } from './operations/coverPage';
 import { applyGuideHeadingStyles, mentionsGuidedHeading } from './style-guide/apply-headings';
 import { redirectRemovedAnchor } from './operations/removed-anchors';
+import { runOnHeaderFooterParagraph } from './operations/part-paragraphs';
 import { anchorAliasOf } from './anchor-alias';
 import { HyperlinkOperation, executeHyperlink } from './operations/hyperlink';
 import { MetadataOperation, executeMetadata } from './operations/metadata';
@@ -296,6 +297,14 @@ function applyRevisionReport(result: ExecutionResult, pending: number, resolutio
   if (stuck > 0) result.revisionsUnresolved = stuck; else delete result.revisionsUnresolved;
   const remedy = revisionsRemedy(pending, resolution?.unresolved);
   if (remedy) result.revisionsRemedy = remedy; else delete result.revisionsRemedy;
+}
+
+/**
+ * The text of an error for `errors[].error`: the message, which names the problem and the fix. The stack, with the local file paths of the
+ * machine that ran it, is added only when the `ASTRA_DEBUG` environment variable is set.
+ */
+function errorText(err: unknown, message: string): string {
+  return process.env.ASTRA_DEBUG && err instanceof Error && err.stack ? err.stack : message;
 }
 
 /** Extracts advisory warnings from a routed op result (table/callout ops). */
@@ -775,7 +784,7 @@ export class OperationEngine {
           batch.onProgress?.(result.appliedCount, sortedOps.length, 'processing');
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
-          const stack = err instanceof Error && err.stack ? err.stack : msg;
+          const stack = errorText(err, msg);
           result.success = false;
           // 4.2 Self-Correction Hint Generation
           const hint = this.generateHint(op, msg);
@@ -866,7 +875,7 @@ export class OperationEngine {
       // is the channel; CLI remains the logging surface. Full diagnostic text
       // (stack, rollback sentence, legacy-path detail) rides errors[] — same
       // text as the removed console.error/warns, behavior otherwise identical.
-      const criticalStack = criticalErr instanceof Error && criticalErr.stack ? criticalErr.stack : criticalMsg;
+      const criticalStack = errorText(criticalErr, criticalMsg);
       // 4.4 Atomic Rollback
       const legacyDetail = await this.restoreAfterFailedBatch(snapshot, pkgSnap);
       // OX-06: truncate ops pushed before the failure so history[] describes
@@ -1583,6 +1592,16 @@ export class OperationEngine {
     const fields = op as unknown as Record<string, unknown> & { action: string; operation?: string };
     assertNoCellAddress(action, fields, this.ast);
     if (action !== 'insert') this.insertParaIds = null;
+    // A paragraph of a header or footer is named by its id like any other, and the same operation edits it.
+    const onPart = await runOnHeaderFooterParagraph(op, action, this.ast, this.parser, (view) => {
+      switch (action) {
+        case 'replace': return executeReplace(op as ReplaceOperation, view);
+        case 'style': executeStyle(op as StyleOperation, view); return undefined;
+        case 'delete': return executeDelete(op as DeleteOperation, view, this.parser);
+        default: return executeInsert(op as InsertOperation, view, this.parser, this.activeGuide, { set: null });
+      }
+    });
+    if (onPart) return onPart;
     switch (action) {
       case 'replace': return executeReplace(op as ReplaceOperation, this.ast);
       case 'style': {

@@ -175,7 +175,7 @@ describe('D2 non-blocking XML warnings ride typed channels', () => {
 });
 
 describe('D3 critical/rollback detail rides typed errors[]', () => {
-  it('parser-attached critical error preserves stack + rollback sentence', async () => {
+  it('parser-attached critical error keeps the message and rollback sentence, and the stack in debug mode', async () => {
     const parser = new DocxParser(createBlankDocxBuffer('blank'));
     const ast = await parser.getAST();
     const engine = new OperationEngine(ast, parser);
@@ -196,11 +196,12 @@ describe('D3 critical/rollback detail rides typed errors[]', () => {
     expect(res.rollbackTriggered).toBe(true);
     const critical = res.errors.find((e) => e.operationIndex === -1);
     expect(critical).toBeDefined();
-    // Full diagnostic text: batch message + stack frames (was message-only)
+    // Full diagnostic text: batch message
     // + the dropped rollback console.warn sentence (same text preserved).
     expect(critical!.error).toMatch(/Batch operation 1 failed/);
     expect(critical!.error).toMatch(/Rollback triggered\. AST restored to previous snapshot\./);
-    expect(critical!.error).toMatch(/\bat \b/);
+    // The stack, with local paths, is only in debug mode (ASTRA_DEBUG).
+    expect(critical!.error).not.toMatch(/\n\s+at /);
     expect(gate.calls()).toBe(0);
   });
 

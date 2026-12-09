@@ -20,8 +20,28 @@ const PNG = Buffer.from(
   'base64',
 );
 
-/** Examples that name a comment or chart made by an earlier operation, so they are only checked against the schema. */
-const NEEDS_EARLIER_OPERATION = new Set(['comment_reply', 'chart_update']);
+/** Examples that name something that only an earlier operation can make (a comment, a tracked change, a list to continue), so they are only checked against the schema. */
+const NEEDS_EARLIER_OPERATION = new Set(['comment_reply', 'comment_resolve', 'comment_unresolve', 'comment_delete', 'trackedChange_accept', 'trackedChange_reject', 'list_continue']);
+
+/**
+ * Operations that run before an example, in the same batch, to make what it names. `ids` below gives the id that each placeholder stands for.
+ */
+const PRELUDE: Record<string, Example[]> = {
+  // `insert` with `type: 'image'` is the form that takes an id.
+  image: [{ action: 'insert', type: 'image', anchor: '<nodeId>', position: 'after', fileData: PNG.toString('base64'), width: 914400, height: 914400, id: 'ex_image' }],
+  chart: [{ action: 'chart', operation: 'insert', anchor: '<nodeId>', chartType: 'column3D', categories: ['A', 'B'], series: [{ name: 'S', values: [1, 2] }], id: 'ex_chart' }],
+  equation_replace: [{ action: 'equation', operation: 'insert', anchor: '<nodeId>', position: 'after', latex: 'x = 1', id: 'ex_equation' }],
+  list: [{ action: 'list', operation: 'create', target: '<nodeId>', listType: 'bullet' }],
+  section_merge: [{ action: 'section', operation: 'split', target: '<otherNodeId>' }],
+  table_splitCell: [{ action: 'table', operation: 'mergeCells', target: '<tableNodeId>', fromRow: 1, fromCol: 1, toRow: 1, toCol: 2 }],
+};
+
+function preludeFor(name: string): Example[] {
+  if (name.startsWith('image_') && name !== 'image_insert') return PRELUDE.image;
+  if (name === 'chart_update' || name === 'chart_updateView3D') return PRELUDE.chart;
+  if (name === 'list_changeLevel' || name === 'list_remove') return PRELUDE.list;
+  return PRELUDE[name] ?? [];
+}
 
 type Example = Record<string, unknown>;
 
@@ -91,6 +111,13 @@ describe('batch --schema examples', () => {
         '<nodeId>': rowId(/First paragraph of the document/),
         '<otherNodeId>': rowId(/\| Title \|/),
         '<tableNodeId>': rowId(/\[TBL\]|Table 3x2|Table \d+x\d+/),
+        '<imageNodeId>': 'ex_image',
+        '<chartNodeId>': 'ex_chart',
+        '<equationNodeId>': 'ex_equation',
+        // Text that the seed document holds, in place of the text an example shows.
+        'old words': 'First paragraph',
+        'Words to delete': 'First',
+        Acme: 'First',
       };
     });
 
@@ -100,7 +127,7 @@ describe('batch --schema examples', () => {
       const work = path.join(dir, `${name}.docx`);
       fs.copyFileSync(path.join(dir, 'seed.docx'), work);
       const ops = path.join(dir, `${name}.json`);
-      fs.writeFileSync(ops, JSON.stringify({ operations: [substitute(ex, ids)] }));
+      fs.writeFileSync(ops, JSON.stringify({ operations: [...preludeFor(name), ex].map((op) => substitute(op, ids)) }));
       const r = run(['batch', work, ops, '--allowed-dir', dir, '--force'], dir);
       expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
     });

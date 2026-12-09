@@ -22,6 +22,7 @@ export * from './ipc-validation';
 
 // Operations & Mutation Engine
 export * from './operation-schema';
+export * from './operation-reference';
 export { TEMPLATE_NAMES, type TemplateName } from './ooxml/new-document-parts';
 export * from './operation-hints';
 export * from './operation-engine';

@@ -3,7 +3,7 @@ import * as path from 'path';
 import { assertBatchHistoryWritable, extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, type ToleratedVerdict } from './baseline-gate';
 import { DocxParser, OperationEngine, getEngineRemedy, resolveStyleGuide, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine';
-import { BASELINE_MAX_ERRORS, BatchOperationsSchema, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
+import { BASELINE_MAX_ERRORS, BatchOperationsSchema, operationExamples, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, formatNormalizedInline, mergeNormalized, previewNormalizedForDisplay, print, printJson, printStderr, readEngineNormalized, readParserNormalizations, stringifyJsonPayload } from './output';
 import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
@@ -12,56 +12,15 @@ import { type ZipCeilingOverrides, clearDocumentBody, macroFlagsUsageError, macr
 /** Where to see an example of every action; added to the hints for an operation that the schema gate refused. */
 const BATCH_SCHEMA_POINTER = `Run \`${CLI_NAME} batch --schema\` for an example of each action.`;
 
-/** Canonical per-action ops examples (`batch --schema`). */
+/**
+ * The examples of `batch --schema`: one for each variant of each operation, from the engine's operation reference, and the two that only the
+ * command line has (a heading, which the engine schema does not list, and `clearDoc`).
+ */
 export function batchSchemaPayload(): Record<string, unknown> {
   return {
     $comment: 'Replace <nodeId>, <otherNodeId>, <tableNodeId> and the other <...Id> placeholders with ids from `astra inspect`. CLI-only ops are marked [cli]. Image width and height are in EMU (914400 per inch).',
-    replace: { action: 'replace', target: '<nodeId>', text: 'New text' },
-    insert_paragraph: { action: 'insert', type: 'paragraph', anchor: '<nodeId>', position: 'after', text: 'New paragraph' },
+    ...operationExamples(),
     insert_heading_cli: { action: 'insert', type: 'heading', anchor: '<nodeId>', position: 'after', level: 1, text: 'Section title' },
-    insert_pageBreak: { action: 'insert', type: 'pageBreak', anchor: '<nodeId>', position: 'after' },
-    insert_table: {
-      action: 'insert',
-      type: 'table',
-      anchor: '<nodeId>',
-      position: 'after',
-      headers: ['A', 'B'],
-      rows: [['1', '2']],
-    },
-    style: { action: 'style', target: '<nodeId>', bold: true },
-    style_spacing: { action: 'style', target: '<nodeId>', alignment: 'center', spacingBefore: 240, spacingAfter: 120, lineSpacing: 360, indentLeft: 720 },
-    clearFormat: { action: 'clearFormat', target: '<nodeId>' },
-    namedStyle_apply: { action: 'namedStyle', operation: 'apply', styleName: 'Heading1', target: '<nodeId>' },
-    delete: { action: 'delete', target: '<nodeId>' },
-    move: { action: 'move', target: '<nodeId>', anchor: '<otherNodeId>', position: 'after' },
-    table_updateCell: { action: 'table', operation: 'updateCell', target: '<tableNodeId>', rowIndex: 1, columnIndex: 1, text: 'Cell' },
-    table_deleteRow: { action: 'table', operation: 'deleteRow', target: '<tableNodeId>', index: 2 },
-    table_addRow: { action: 'table', operation: 'addRow', target: '<tableNodeId>', afterIndex: 1, cells: ['a', 'b'] },
-    table_addColumn: { action: 'table', operation: 'addColumn', target: '<tableNodeId>', afterIndex: 1 },
-    table_mergeCells: { action: 'table', operation: 'mergeCells', target: '<tableNodeId>', fromRow: 1, fromCol: 1, toRow: 1, toCol: 2 },
-    chart_insert: { action: 'chart', operation: 'insert', anchor: '<nodeId>', chartType: 'column', title: 'Quarterly revenue', categories: ['Q1', 'Q2'], series: [{ name: 'Revenue', values: [10, 20] }] },
-    chart_update: { action: 'chart', operation: 'update', target: '<chartNodeId>', title: 'Quarterly revenue (revised)', categories: ['Q1', 'Q2'], series: [{ name: 'Revenue', values: [12, 22] }] },
-    list_create: { action: 'list', operation: 'create', target: '<nodeId>', listType: 'bullet' },
-    comment_insert: { action: 'comment', operation: 'insert', target: '<nodeId>', text: 'Review note' },
-    comment_reply: { action: 'comment', operation: 'reply', target: '<commentId>', text: 'Agreed' },
-    callout_insert: { action: 'callout', anchor: '<nodeId>', position: 'after', theme: 'amber', title: 'Field note', text: 'Callout body' },
-    footnote_insert: { action: 'footnote', anchor: '<nodeId>', text: 'Note text' },
-    endnote_insert: { action: 'endnote', anchor: '<nodeId>', text: 'Note text' },
-    headerFooter_set: { action: 'headerFooter', operation: 'set', targetType: 'footer', text: 'Confidential', alignment: 'center' },
-    metadata_setProperties: { action: 'metadata', operation: 'setProperties', title: 'Quarterly report', creator: 'A. Writer' },
-    pageSetup: { action: 'pageSetup', orientation: 'landscape', paperSize: 'A4', margins: '20mm' },
-    section_setColumns: { action: 'section', operation: 'setColumns', columns: 2, spacing: 720 },
-    hyperlink_insert: { action: 'hyperlink', operation: 'insert', target: '<nodeId>', text: 'Project page', url: 'https://example.com' },
-    bookmark_insert: { action: 'bookmark', operation: 'insert', target: '<nodeId>', name: 'intro' },
-    image_insert: { action: 'image', operation: 'insert', anchor: '<nodeId>', filePath: 'logo.png', width: 2743200, height: 1828800, altText: 'Company logo' },
-    equation_insert: { action: 'equation', operation: 'insert', anchor: '<nodeId>', position: 'after', latex: 'E = mc^2' },
-    field_insertTOC: { action: 'field', operation: 'insertTOC', anchor: '<nodeId>', position: 'after', title: 'Contents', levels: 3 },
-    field_insertPageNumber: { action: 'field', operation: 'insertPageNumber', target: 'footer' },
-    watermark: { action: 'watermark', text: 'DRAFT', color: 'C0C0C0', opacity: 0.5, rotation: 315 },
-    coverPage: { action: 'coverPage', title: 'Annual report', template: 'corporate_navy', subtitle: 'Fiscal year 2026', author: 'A. Writer', organization: 'Example Corp', date: '2026-11-02' },
-    pageBorder: { action: 'pageBorder', style: 'single', sz: 8, color: '1F2937', marginOffset: 'page' },
-    trackedChange_insert: { action: 'trackedChange', operation: 'insert', target: '<nodeId>', text: 'Added text', author: 'Reviewer' },
-    trackedChange_acceptAll: { action: 'trackedChange', operation: 'acceptAll' },
     clearDoc_cli: { action: 'clearDoc' },
   };
 }

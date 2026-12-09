@@ -1,0 +1,128 @@
+/**
+ * Paragraph operations on header and footer paragraphs.
+ *
+ * `replace`, `style`, `insert` (a paragraph) and `delete` name a paragraph by its id. The ids of header and footer paragraphs come from `search_content`
+ * and `inspect_document`. When the id belongs to a header or footer, the operation runs on a view of that one part: the same executors, with the same rules
+ * (tracked changes, formatting that stays, fields that are kept), and the part is written back. A header that several sections share is edited once, and
+ * the result names the sections.
+ */
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import type { DocumentAST, Node } from '../ast';
+import type { DocxParser } from '../parser';
+import { visibleText } from '../ooxml/paragraph-text';
+import { findNode } from './base';
+import type { BaseOperation } from './base';
+
+export interface PartRoute {
+  /** The result of the executor, plus the notes for the caller. */
+  warnings: string[];
+  revisionIds?: number[];
+}
+
+const W14_NS = 'http://schemas.microsoft.com/office/word/2010/wordml';
+
+/** The ids that a paragraph operation names: the target (one id or a list) or, for an insert, the anchor. */
+function namedIds(op: BaseOperation & Record<string, unknown>, action: string): string[] {
+  const raw = action === 'insert' ? op['anchor'] ?? (op['params'] as Record<string, unknown> | undefined)?.['anchor'] : op['target'] ?? (op['params'] as Record<string, unknown> | undefined)?.['target'];
+  const list = Array.isArray(raw) ? raw : [raw];
+  return list.filter((x): x is string => typeof x === 'string' && x.length > 0);
+}
+
+/** The header or footer part that holds all of these paragraph ids, or null when the ids are not (all) in one part. */
+function partOf(parser: DocxParser, ids: string[]): { part: string; ids: string[] } | null {
+  if (ids.length === 0) return null;
+  const parts = parser.getHeaderFooterParagraphIds();
+  const hit = parts.find((p) => ids.every((id) => p.ids.includes(id)));
+  return hit ? { part: hit.part, ids: hit.ids } : null;
+}
+
+/** The sections (counted from 1) whose header or footer references this part. */
+function sectionsUsing(ast: DocumentAST, parser: DocxParser, part: string): number[] {
+  const used: number[] = [];
+  parser.getSectPrElements().forEach((sectPr, index) => {
+    const refs = [...Array.from(sectPr.getElementsByTagName('w:headerReference')), ...Array.from(sectPr.getElementsByTagName('w:footerReference'))];
+    const hit = refs.some((ref) => {
+      const rId = ref.getAttribute('r:id');
+      const rel = rId ? ast.relationships[rId] : undefined;
+      return rel !== undefined && `word/${rel.target.replace(/^\/?word\//, '')}` === part;
+    });
+    if (hit) used.push(index + 1);
+  });
+  return used;
+}
+
+function standIn(id: string, paragraph: Element): Node {
+  return {
+    id,
+    type: 'paragraph',
+    xml: paragraph,
+    metadata: {
+      text: visibleText(paragraph),
+      hasCitation: false,
+      hasComment: paragraph.getElementsByTagName('w:commentReference').length > 0,
+      hasBookmark: paragraph.getElementsByTagName('w:bookmarkStart').length > 0,
+      hasTrackedChanges: paragraph.getElementsByTagName('w:ins').length > 0 || paragraph.getElementsByTagName('w:del').length > 0,
+      hasEquation: false,
+      hasField: paragraph.getElementsByTagName('w:instrText').length > 0 || paragraph.getElementsByTagName('w:fldSimple').length > 0,
+      hasImage: paragraph.getElementsByTagName('w:drawing').length > 0,
+      hasHyperlink: paragraph.getElementsByTagName('w:hyperlink').length > 0,
+    },
+    version: 1,
+    checksum: '',
+  } as Node;
+}
+
+/**
+ * Runs a paragraph operation on a header or footer paragraph, when its id names one. Returns null when it does not: a body paragraph, or an id
+ * that nothing has, goes the usual way.
+ */
+export async function runOnHeaderFooterParagraph(
+  op: BaseOperation,
+  action: string,
+  ast: DocumentAST,
+  parser: DocxParser | undefined,
+  execute: (view: DocumentAST) => Promise<unknown> | unknown,
+): Promise<PartRoute | null> {
+  if (!parser || (action !== 'replace' && action !== 'style' && action !== 'insert' && action !== 'delete')) return null;
+  const fields = op as BaseOperation & Record<string, unknown>;
+  if (action === 'insert' && fields['type'] !== undefined && fields['type'] !== 'paragraph') return null;
+  const named = namedIds(fields, action);
+  if (named.length === 0 || named.some((id) => findNode(ast, id) !== undefined)) return null;
+  const located = partOf(parser, named);
+  if (!located) return null;
+
+  // The ids of the paragraphs that are there stay with them, whatever the edit does to their positions.
+  parser.pinHeaderFooterParagraphIds(located.part);
+  const zip = parser.getZipAdapter();
+  const dom = new DOMParser().parseFromString(zip.readText(located.part), 'text/xml');
+  const paragraphs = Array.from(dom.getElementsByTagName('w:p'));
+  const view: DocumentAST = {
+    ...ast,
+    sections: [{ ...(ast.sections[0] ?? { id: 'part', heading: null, pageSetup: null, version: 1, checksum: '' }), nodes: paragraphs.map((p, i) => standIn(located.ids[i] ?? `part_p_${i}`, p)) }],
+  };
+
+  const before = new Set(located.ids);
+  const outcome = (await execute(view)) as { warnings?: string[]; revisionIds?: number[] } | void;
+  if (!dom.documentElement.hasAttribute('xmlns:w14') && Array.from(dom.documentElement.getElementsByTagName('w:p')).some((p) => p.hasAttribute('w14:paraId'))) {
+    dom.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:w14', W14_NS);
+  }
+  zip.writeText(located.part, new XMLSerializer().serializeToString(dom));
+  // The new paragraphs get their ids now, and the part says so, so a later edit names the same paragraph.
+  parser.pinHeaderFooterParagraphIds(located.part);
+  for (const map of [ast.headers, ast.footers]) {
+    for (const [rId, entry] of Object.entries(map)) {
+      const rel = ast.relationships[rId];
+      if (rel && `word/${rel.target.replace(/^\/?word\//, '')}` === located.part) map[rId] = { ...entry, xml: dom.documentElement };
+    }
+  }
+
+  const warnings = [...(outcome?.warnings ?? [])];
+  const now = parser.getHeaderFooterParagraphIds().find((p) => p.part === located.part)?.ids ?? [];
+  const created = now.filter((id) => !before.has(id));
+  if (created.length > 0) warnings.push(`New paragraph${created.length === 1 ? '' : 's'} in ${located.part}: id ${created.join(', ')}. Use ${created.length === 1 ? 'it' : 'them'} to edit ${created.length === 1 ? 'it' : 'them'} later.`);
+  const sections = sectionsUsing(ast, parser, located.part);
+  if (sections.length > 1) {
+    warnings.push(`${located.part} is shared by sections ${sections.slice(0, -1).join(', ')} and ${sections[sections.length - 1]}: the edit shows in all of them. To change one, give that section its own header first (headerFooter set with sectionIndex).`);
+  }
+  return { warnings, ...(outcome?.revisionIds?.length ? { revisionIds: outcome.revisionIds } : {}) };
+}

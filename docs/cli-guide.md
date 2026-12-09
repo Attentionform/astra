@@ -249,6 +249,18 @@ cat stream.jsonl | astra batch report.docx - --stream --on-error continue --max-
 ]
 ```
 
+**Changing part of a paragraph.** `replace` with `find` changes only that text and leaves the rest as it is. `text` is what takes its place (an empty string deletes the match). The target is a paragraph, a table cell (`<tableId>:r<row>c<col>`), a table id, or `document` for every paragraph and cell of the body.
+
+```json
+{ "action": "replace", "target": "3FC95CAC", "find": "Q3", "text": "Q4" }
+{ "action": "replace", "target": "3FC95CAC", "find": "Q3", "occurrence": 2, "text": "Q4" }
+{ "action": "replace", "target": "document", "find": "Acme", "all": true, "matchCase": false, "text": "Globex" }
+```
+
+The match runs across runs and keeps the formatting around it. Text that a tracked deletion removed is not matched, and with tracked changes on only the changed characters are marked. When `find` occurs more than once, pass `occurrence` (from 1) or `all: true`; otherwise the operation is refused and says how many matches it found. No match is an error. The result says how many occurrences it replaced. `preserveFormatting: false`, `resetStyle` and `fontSize` do not apply with `find`.
+
+**Headers and footers.** `replace`, `style`, `delete` and `insert` (a paragraph, with the id as `anchor`) take the id of a header or footer paragraph, which `astra search` and `astra inspect` print. This works on the first-page and even-page variants too, and a field such as a page number stays. When several sections share the header or footer, the result says which, because the edit shows in all of them. A new paragraph is reported with its id.
+
 **Options:**
 | Flag | Type | Description |
 |---|---|---|

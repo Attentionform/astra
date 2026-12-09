@@ -690,6 +690,28 @@ function planParagraphText(paragraph: Element, text: string, options: RunEditOpt
   return { model, chunks };
 }
 
+/** One piece of a paragraph's visible text and what replaces it. `start` and `end` count characters of the visible text. */
+export interface TextSpan { start: number; end: number; text: string }
+
+/**
+ * Replaces the given pieces of a paragraph's visible text and leaves the rest as it is: the runs around a piece keep their formatting,
+ * and a tracked edit marks only the characters of the pieces. The pieces must be in order and must not overlap.
+ */
+export function replaceTextSpans(paragraph: Element, spans: readonly TextSpan[], options: RunEditOptions, expectedText?: string): number[] {
+  const model = buildRunModel(paragraph, expectedText);
+  const chunks: DiffChunk[] = [];
+  let at = 0;
+  for (const span of spans) {
+    if (span.start < at || span.end < span.start || span.end > model.text.length) unsupported('the replaced pieces overlap or lie outside the paragraph');
+    if (span.start > at) chunks.push({ type: 'equal', text: model.text.slice(at, span.start) });
+    if (span.end > span.start) chunks.push({ type: 'delete', text: model.text.slice(span.start, span.end) });
+    if (span.text) chunks.push({ type: 'insert', text: normalizeLineEnds(span.text) });
+    at = span.end;
+  }
+  if (at < model.text.length) chunks.push({ type: 'equal', text: model.text.slice(at) });
+  return applyChunks(model, chunks, options);
+}
+
 /** Gives a table cell the new text: it goes in the cell's first paragraph, and the text of the others is removed. */
 export function writeCellText(cell: Element, text: string, options: RunEditOptions): number[] {
   const paragraphs = kids(cell).filter(el => name(el) === 'p');

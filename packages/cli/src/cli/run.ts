@@ -29,7 +29,11 @@ export async function run(argv: string[]): Promise<number> {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') out.json = true;
-    else if (a === '--verbose') out.verbose = true;
+    else if (a === '--verbose') {
+      out.verbose = true;
+      // --verbose asks for the raw stacks: the engine adds them to its error text only in debug mode.
+      process.env.ASTRA_DEBUG = process.env.ASTRA_DEBUG || '1';
+    }
     else if (a === '--office-version') {
       officeFlagGiven = true;
       officeFlag = argv[i + 1];

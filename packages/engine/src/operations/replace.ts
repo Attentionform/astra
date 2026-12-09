@@ -7,6 +7,7 @@ import { normalizeLineEnds } from '../ooxml/paragraph-text';
 import { RPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
 import { parseFontSize } from '../operation-schema';
 import { takeRevisionId } from '../ooxml/revision-ids';
+import { DOCUMENT_TARGET, executeFindReplace } from './replace-find';
 
 /**
  * Replace the text of a node and keep its style (`action: 'replace'`). With `trackChanges` the change is recorded as a tracked change.
@@ -15,6 +16,14 @@ export interface ReplaceOperation extends BaseOperation {
   action: 'replace';
   target: string;
   text: string;
+  /**
+   * Replace only this text instead of the whole paragraph; `text` is what takes its place. With several matches, `occurrence` (from 1) picks one and
+   * `all` takes every one. `matchCase` is on unless set to false. The target can be a paragraph, a table cell, a table or `document`.
+   */
+  find?: string;
+  occurrence?: number;
+  all?: boolean;
+  matchCase?: boolean;
   preserveFormatting?: boolean;
   trackChanges?: boolean;
   author?: string;
@@ -54,6 +63,33 @@ export function executeReplace(op: ReplaceOperation, ast: DocumentAST): ReplaceO
   const resolvedReset = pick('resetStyle', op.resetStyle) === true;
   const rawSz = pick('fontSize', op.fontSize) ?? pick('sz', op.sz);
   const resolvedSz = parseFontSize(rawSz as number | string | undefined);
+  const find = pick('find', op.find);
+  if (find !== undefined) {
+    if (rawPreserve === false || resolvedReset || rawSz !== undefined) {
+      throw Object.assign(
+        new Error("E_VALIDATION: replace with 'find' keeps the formatting of the text around the match, so preserveFormatting:false, resetStyle and fontSize do not apply."),
+        { code: 'E_VALIDATION', retryable: false, remedy: "Replace the match first, then change its look with action 'style' and match." }
+      );
+    }
+    const explicit = pick('trackChanges', op.trackChanges);
+    const tracked = explicit !== undefined ? explicit === true : ast.settings.trackChanges === true;
+    const stampFor = resolveRevisionStamp(pick('author', op.author), pick('date', op.date), ast.settings.defaultAuthor);
+    return executeFindReplace(ast, {
+      target: resolvedTarget,
+      find: String(find),
+      text: normalizeLineEnds(resolvedText),
+      ...(pick('occurrence', op.occurrence) !== undefined ? { occurrence: Number(pick('occurrence', op.occurrence)) } : {}),
+      all: pick('all', op.all) === true,
+      matchCase: pick('matchCase', op.matchCase) !== false,
+      tracked,
+      edit: { tracked, ...stampFor, nextId: () => takeRevisionId(ast) },
+    });
+  }
+  if (resolvedTarget === DOCUMENT_TARGET) {
+    throw Object.assign(new Error("E_VALIDATION: target 'document' needs 'find': replacing the whole document text is not supported."), {
+      code: 'E_VALIDATION', retryable: false, remedy: "Pass find with the text to replace, for example { action: 'replace', target: 'document', find: 'old', all: true, text: 'new' }.",
+    });
+  }
   const targetNode: Node | undefined = findNode(ast, resolvedTarget);
 
   // Unknown targets must fail loudly: silently retargeting node[0] corrupted
@@ -105,7 +141,7 @@ export function executeReplace(op: ReplaceOperation, ast: DocumentAST): ReplaceO
     }
 
     // Replace rewrites the runs of a paragraph, but inline math is not a run: it would stay behind, cut off from
-    // the sentence around it. No operation edits a substring, so refuse and say what to do instead.
+    // the sentence around it, so refuse and say what to do instead.
     const mathEl = targetNode.xml as Element;
     if (mathEl.getElementsByTagName('m:oMath').length > 0 || mathEl.getElementsByTagName('m:oMathPara').length > 0) {
       throw Object.assign(
@@ -113,7 +149,7 @@ export function executeReplace(op: ReplaceOperation, ast: DocumentAST): ReplaceO
         {
           code: 'E_VALIDATION',
           retryable: false,
-          remedy: "Change an equation with action 'equation' operation 'replace', or delete the paragraph and insert a new one. No operation edits a substring of a paragraph; style with match only formats text.",
+          remedy: "Change an equation with action 'equation' operation 'replace', or delete the paragraph and insert a new one. To change only part of the text, use replace with find; the equation stays where it is.",
         }
       );
     }
