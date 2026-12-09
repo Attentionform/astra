@@ -7,7 +7,7 @@ import { BASELINE_MAX_ERRORS, BatchOperationsSchema, applyDocumentIdentity, oper
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, formatNormalizedInline, mergeNormalized, previewNormalizedForDisplay, print, printJson, printStderr, readEngineNormalized, readParserNormalizations, stringifyJsonPayload } from './output';
 import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
-import { type ZipCeilingOverrides, clearDocumentBody, escapeXmlText, macroFlagsUsageError, macroOptsFromFlags, macroOutputRefusal, macroStripNameRefusal, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, readStdinText, withReproducibleEnv, withAuthorEnv, withZipCeilingEnv, writeDocx } from './io';
+import { type ZipCeilingOverrides, clearDocumentBody, macroFlagsUsageError, macroOptsFromFlags, macroOutputRefusal, macroStripNameRefusal, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, readStdinText, withReproducibleEnv, withAuthorEnv, withZipCeilingEnv, writeDocx } from './io';
 
 /** Where to see an example of every action; added to the hints for an operation that the schema gate refused. */
 const BATCH_SCHEMA_POINTER = `Run \`${CLI_NAME} batch --schema\` for an example of each action.`;
@@ -145,17 +145,19 @@ export function expandCliOps(operations: unknown[]): { ops: unknown[]; clearCoun
           );
         }
         const text = rec.text === undefined ? '' : String(rec.text);
-        const xml =
-          `<w:p><w:pPr><w:pStyle w:val="Heading${levelRaw}"/></w:pPr>` +
-          `<w:r><w:t xml:space="preserve">${escapeXmlText(text)}</w:t></w:r></w:p>`;
+        // A heading is a paragraph with a heading style. Every other field of the operation (trackChanges, author,
+        // date, expectedVersion, id) goes through, so a tracked heading is a tracked insertion and Reject All removes it.
+        const { type: _type, level: _level, params: given, ...rest } = rec;
+        void _type;
+        void _level;
         const rewritten: Record<string, unknown> = {
+          ...rest,
           action: 'insert',
-          type: 'xml',
-          anchor: rec.anchor,
+          type: 'paragraph',
           position,
-          xml,
+          text,
+          params: { ...(given && typeof given === 'object' && !Array.isArray(given) ? (given as Record<string, unknown>) : {}), style: `Heading ${levelRaw}` },
         };
-        if (typeof rec.id === 'string' && rec.id.length > 0) rewritten.id = rec.id;
         ops.push(rewritten);
         continue;
       }

@@ -99,7 +99,7 @@ describe('a contract negotiation between two reviewers', () => {
     expect(written('rejected.docx')).toEqual(written('original.docx'));
   });
 
-  knownDefect(74, 'rejecting every change of the redline gives the original agreement back exactly', () => {
+  it('rejecting every change of the redline gives the original agreement back exactly', () => {
     // The question we asked stays; nothing else may differ.
     const differences = contentDifferences(ws.read('original.docx'), ws.read('rejected.docx'), { allowAddedDefinitions: true });
     expect(differences.filter((d) => !d.includes('comment'))).toEqual([]);

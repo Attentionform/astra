@@ -14,7 +14,7 @@ import { createWordElement, stampRevision } from '../ooxml/ns';
 import { allocateNextBookmarkId, allocateSafeHyperlinkRId } from '../manipulators/relationships';
 import { requireTwips } from '../operation-schema';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
-import { generateValidParaId, sortChildrenBySchema, PPR_CHILD_ORDER, RPR_CHILD_ORDER, TBLPR_CHILD_ORDER } from '../ooxml/schema-order';
+import { appendInSchemaOrder, generateValidParaId, sortChildrenBySchema, PPR_CHILD_ORDER, RPR_CHILD_ORDER, TBLPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { assertNoXxe, auditExternalRelTarget } from '../ooxml/xxe-guard';
 import { resolveReproducibleMode } from '../zip-hardening';
 import { appendElementsToHeaderFooter, resolveHeaderFooterTarget } from './headerFooter';
@@ -23,6 +23,7 @@ import { HYPERLINK_REL_TYPE } from './hyperlink';
 import { COMPOSE_CODE_FONT } from '../compose/constants';
 import { unescapeMarkedText } from '../compose/text-spans';
 import { takeRevisionId } from '../ooxml/revision-ids';
+import { markParagraphMark } from '../ooxml/tracked-marks';
 import { requireColour } from './colour';
 import { relationshipsRoot, createRelationshipElement } from '../ooxml/relationships-dom';
 
@@ -857,6 +858,28 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       sortChildrenBySchema(pPr, PPR_CHILD_ORDER);
       newNodeXml.appendChild(pPr);
     }
+    // A paragraph style for the new paragraph (a heading is a paragraph with a heading style). The style is part of
+    // the insertion, so a tracked insert needs no separate formatting change and Reject All removes the paragraph whole.
+    const styleParam = codeBag.style;
+    if (styleParam !== undefined) {
+      if (typeof styleParam !== 'string' || !styleParam.trim()) {
+        throw new Error(`E_VALIDATION: insert params.style must be a style name or id such as 'Heading 1' (got ${JSON.stringify(styleParam)}). Remedy: pass a non-empty string or omit it.`);
+      }
+      const declared = parser ? parser.getStyleIds() : [];
+      const compact = styleParam.replace(/\s+/g, '');
+      const styleId =
+        declared.find((id) => id === styleParam) ??
+        declared.find((id) => String(id || '').replace(/\s+/g, '').toLowerCase() === compact.toLowerCase()) ??
+        compact;
+      let pPr = newNodeXml.getElementsByTagName('w:pPr')[0] as Element | undefined;
+      if (!pPr) {
+        pPr = createWordElement(doc, 'w:pPr');
+        newNodeXml.insertBefore(pPr, newNodeXml.firstChild);
+      }
+      const pStyle = createWordElement(doc, 'w:pStyle');
+      pStyle.setAttribute('w:val', styleId);
+      appendInSchemaOrder(pPr, pStyle, PPR_CHILD_ORDER);
+    }
     if (isCodeBlock && codeLang) {
       // Canonical allocator (scan + process-wide high-water reservation):
       // every code bookmark id is unique even for pre-insert batching.
@@ -919,6 +942,14 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       } else {
         for (const r of contentRuns) newNodeXml.appendChild(r);
       }
+    }
+    if (trackOn) {
+      // The paragraph mark is inserted too, so Reject All removes the whole paragraph, empty or not.
+      const stamp = resolveRevisionStamp(op.author, op.date, ast.settings.defaultAuthor);
+      const markId = takeRevisionId(ast);
+      trackedIds.push(markId);
+      markParagraphMark(newNodeXml, 'ins', markId, stamp.author, stamp.date);
+      trackedWrapped = true;
     }
     if (codeBookmarkId !== null) {
       const bmEnd = createWordElement(doc, 'w:bookmarkEnd');
