@@ -39,7 +39,7 @@ describe.each(Object.entries(shapes))('%s', (_label, rows) => {
     const edited = await apply(tracked, op);
     expect(edited.result.success, JSON.stringify(edited.result.errors)).toBe(untracked.result.success);
     if (!untracked.result.success) return;
-    expect((await validateDocxBuffer(edited.bytes)).errors.map((e: { description: string; path?: string }) => `${e.description} @ ${e.path ?? ''}`)).toEqual([]);
+    expect((await validateDocxBuffer(edited.bytes)).errors.map((e) => `${e.description} @ ${e.path ?? ''}`)).toEqual([]);
     expect(contentDifferences(original, await resolve(edited.bytes, 'rejectAll'), { allowAddedDefinitions: true }).filter((d) => !sameLayout(d))).toEqual([]);
     expect(contentDifferences(untracked.bytes, await resolve(edited.bytes, 'acceptAll'), { allowAddedDefinitions: true }).filter((d) => !sameLayout(d))).toEqual([]);
   });
@@ -73,7 +73,7 @@ describe.each([
       expect(result.success, `tracked step ${i + 1}: ${JSON.stringify(result.errors)}`).toBe(true);
       tracked = parser.rezip();
     }
-    expect((await validateDocxBuffer(tracked)).errors.map((e: { description: string }) => e.description)).toEqual([]);
+    expect((await validateDocxBuffer(tracked)).errors.map((e) => e.description)).toEqual([]);
     expect(contentDifferences(original, await resolve(tracked, 'rejectAll'), { allowAddedDefinitions: true }).filter((d) => !sameLayout(d))).toEqual([]);
     expect(contentDifferences(untracked, await resolve(tracked, 'acceptAll'), { allowAddedDefinitions: true }).filter((d) => !sameLayout(d))).toEqual([]);
   });

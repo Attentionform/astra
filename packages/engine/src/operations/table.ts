@@ -9,7 +9,7 @@ import { resolveReproducibleMode } from '../zip-hardening';
 import { ensureTableGrid, sortChildrenBySchema, RPR_CHILD_ORDER, TCPR_CHILD_ORDER, TRPR_CHILD_ORDER, TBLPR_CHILD_ORDER, PPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { createWordElement } from '../ooxml/ns';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
-import { trackDeletedCell, trackDeletedRow, trackInsertedBlock, trackInsertedCell, trackInsertedRow, trackInsertedRuns } from '../ooxml/tracked-marks';
+import { renumberRevisions, trackDeletedCell, trackDeletedRow, trackInsertedBlock, trackInsertedCell, trackInsertedRow, trackInsertedRuns } from '../ooxml/tracked-marks';
 import { trackRowReplacements } from '../ooxml/row-replacement';
 import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
@@ -932,6 +932,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
             blocks.forEach((source, i) => {
               const copy = source.cloneNode(true) as Element;
               for (const attr of Array.from(copy.attributes)) if (/paraId|textId/.test(attr.name)) copy.removeAttribute(attr.name);
+              renumberRevisions(copy, ctx);
               if (i < blocks.length - 1) {
                 below.tc.insertBefore(copy, target);
                 revisionIds.push(...trackInsertedBlock(copy, ctx));
@@ -1110,7 +1111,12 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           await refreshTableNode(tableNode, tblEl);
           break;
         }
-        const cells = hit.map((cell) => cell!.tc);
+        // A row another change has already deleted needs no cell mark: its deletion covers the cell.
+        const rowDeleted = (tc: Element): boolean => {
+          const trPr = directChildren(tc.parentNode as Element, 'w:trPr')[0];
+          return !!trPr && directChildren(trPr, 'w:del').length > 0;
+        };
+        const cells = hit.map((cell) => cell!.tc).filter((tc) => !rowDeleted(tc));
         if (cells.some((tc) => markOf(tc, 'w:cellDel'))) {
           throw new Error(`E_VALIDATION: deleteColumn ${targetCol + 1} is already deleted by a tracked change. Remedy: accept or reject that change first.`);
         }

@@ -241,3 +241,28 @@ describe('choosing a row mark resolves the revisions of the same change inside t
     expect(pending(after, 'Bob')).toBeGreaterThan(0);
   });
 });
+
+describe('several reviewers on one table keep every revision id unique', () => {
+  it('a row deleted in the middle of a tracked split, and a column deleted beside a tracked merge, validate', async () => {
+    const zip = new AdmZip(createBlankDocxBuffer('blank'));
+    zip.updateFile('word/settings.xml', Buffer.from(zip.readAsText('word/settings.xml').replace(/(<w:zoom[^>]*\/>)/, '$1<w:trackRevisions/>')));
+    const parser = new DocxParser(zip.toBuffer());
+    const ast: any = await parser.getAST();
+    const engine = new OperationEngine(ast, parser);
+    await engine.executeBatch({ operations: [{ action: 'insert', type: 'table', anchor: ast.sections[0].nodes[0].id, position: 'after', headers: ['P', 'S', 'E', 'O'], rows: [['Design', 'Jan', 'Feb', 'Ana'], ['Build', 'Mar', 'Jun', 'Ben'], ['Test', 'Jul', 'Aug', 'Cleo']], trackChanges: false }] } as never);
+    const tbl = ast.sections[0].nodes.find((n: any) => n.type === 'table').id;
+    const steps = [
+      { params: { op: 'mergeCells', fromRow: 2, fromCol: 2, toRow: 2, toCol: 3 }, author: 'Dana' },
+      { params: { op: 'splitCell', rowIndex: 4, colIndex: 4, rows: 2 }, author: 'Dana' },
+      { params: { op: 'deleteColumn', index: 4 }, author: 'Eli' },
+      { params: { op: 'deleteRow', index: 6 }, author: 'Eli' },
+    ];
+    for (const step of steps) {
+      const out: any = await engine.executeBatch({ operations: [{ action: 'table', target: tbl, ...step }] } as never);
+      expect(out.success, JSON.stringify(out.errors)).toBe(true);
+    }
+    const xml = new AdmZip(parser.rezip()).readAsText('word/document.xml');
+    const ids = [...xml.matchAll(/<w:(?:ins|del|cellIns|cellDel|tcPrChange|trPrChange|tblPrChange|tblGridChange|rPrChange|pPrChange)\b[^>]*w:id="(\d+)"/g)].map((m) => m[1]);
+    expect(ids.filter((v, i) => ids.indexOf(v) !== i)).toEqual([]);
+  });
+});

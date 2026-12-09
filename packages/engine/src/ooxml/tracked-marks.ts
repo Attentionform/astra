@@ -331,3 +331,12 @@ export function trackDeletedCell(cell: Element, ctx: RevisionContext): number[] 
   }
   return ids;
 }
+
+/** A copy of a row must not repeat the ids of the revisions inside the row it was copied from. */
+const REVISION_TAGS = new Set(['ins', 'del', 'moveFrom', 'moveTo', 'moveFromRangeStart', 'moveToRangeStart', 'rPrChange', 'pPrChange', 'tcPrChange', 'trPrChange', 'tblPrChange', 'cellIns', 'cellDel', 'cellMerge', 'numberingChange']);
+export function renumberRevisions(root: Element, ctx: RevisionContext): void {
+  for (const el of Array.from(root.getElementsByTagNameNS(WORD_NS, '*'))) {
+    if (REVISION_TAGS.has(nameOf(el)) && (el.hasAttributeNS(WORD_NS, 'id') || el.hasAttribute('w:id'))) el.setAttributeNS(WORD_NS, 'w:id', String(ctx.next()));
+  }
+}
+

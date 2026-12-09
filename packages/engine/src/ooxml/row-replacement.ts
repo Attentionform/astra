@@ -5,7 +5,7 @@
  */
 import { XMLSerializer } from '@xmldom/xmldom';
 import { trackPropertyChanges } from './property-tracker';
-import { trackDeletedRow, trackInsertedRow, type RevisionContext } from './tracked-marks';
+import { renumberRevisions as renumber, trackDeletedRow, trackInsertedRow, type RevisionContext } from './tracked-marks';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const kids = (el: Element): Element[] => Array.from(el.childNodes).filter((n): n is Element => n.nodeType === 1);
@@ -34,14 +34,6 @@ function ownPendingInsertion(row: Element, ctx: RevisionContext): boolean {
   const trPr = kids(row).find((c) => local(c) === 'trPr');
   const mark = trPr && kids(trPr).find((c) => local(c) === 'ins');
   return !!mark && (mark.getAttributeNS(W, 'author') || mark.getAttribute('w:author')) === ctx.author;
-}
-
-/** A copy of a row must not repeat the ids of the revisions inside the row it was copied from. */
-const REVISION_TAGS = new Set(['ins', 'del', 'moveFrom', 'moveTo', 'moveFromRangeStart', 'moveToRangeStart', 'rPrChange', 'pPrChange', 'tcPrChange', 'trPrChange', 'tblPrChange', 'cellIns', 'cellDel', 'cellMerge', 'numberingChange']);
-function renumber(root: Element, ctx: RevisionContext): void {
-  for (const el of Array.from(root.getElementsByTagNameNS(W, '*'))) {
-    if (REVISION_TAGS.has(local(el)) && (el.hasAttributeNS(W, 'id') || el.hasAttribute('w:id'))) el.setAttributeNS(W, 'w:id', String(ctx.next()));
-  }
 }
 
 let tagCounter = 0;
