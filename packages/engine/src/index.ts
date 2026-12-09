@@ -86,6 +86,7 @@ export type { ToonDiffOptions, ToonFidelity, ToonGenerateOptions, ToonRenderOpti
 export { getVisualBackendStatus } from './visual/backend';
 export type { VisualBackendStatus } from './visual/backend';
 export type { MarkupMode, MarkupReport } from './visual/markup';
+export type { TocEntryIssue, TocReport, TocStatus } from './visual/toc-pages';
 export type { VisualImageFormat, VisualPageImage, VisualRenderOptions, VisualRenderResult } from './visual/provider';
 export type { ReferenceClass, ReferenceEntry, ReferenceReport } from './visual/references';
 export type { FailureClass, RasterizerId, RasterizerPreference, RasterizerReport, RendererId, RendererPreference, RendererReport } from './visual/renderer-preference';

@@ -7,6 +7,7 @@
  * (`./renderer.ts`) is the default production provider.
  */
 
+import type { TocReport } from './toc-pages';
 import type { RasterizerPreference, RasterizerReport, RendererPreference, RendererReport } from './renderer-preference';
 import type { ReferenceReport } from './references';
 import type { WordInstall, WordStartState } from './word';
@@ -89,6 +90,8 @@ export interface VisualTestHooks {
   wordStartState?: WordStartState;
   /** Plan `auto` as Word-first (the behaviour a later release may turn on). */
   autoPrefersWord?: boolean;
+  /** Replaces the reader of the page layout in the table-of-contents check (page of each bookmark, or null when unreadable). */
+  tocLayoutReader?: (pdf: Buffer, names: string[]) => Map<string, number> | null;
 }
 
 /**
@@ -106,6 +109,8 @@ export interface VisualRenderResult {
   rasterizer?: RasterizerReport;
   /** What the render did about network references in the document. */
   references?: ReferenceReport;
+  /** How far the page numbers of the table of contents can be trusted (`none` when the document has none). */
+  toc?: TocReport;
   /** Present only when markup was requested: what was asked and what the renderer was told to do. */
   markup?: MarkupReport;
 }

@@ -5,13 +5,13 @@ import { CLI_NAME, EXIT_OK, type GlobalOpts, formatCliOutput, print, printJson, 
 import { failHuman } from './errors';
 import { usage } from './usage';
 import { macroFlagsUsageError, macroOptsFromFlags } from './io';
-import { printRenderNotes, readRenderFlag, renderOptionsFromFlags, type RenderFlags } from './render-flags';
+import { printRenderNotes, printTocLine, readRenderFlag, renderOptionsFromFlags, type RenderFlags } from './render-flags';
 
 export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number> {
   if (args.length === 0) return usage(out, 'export requires a <docx> argument');
   if (args.includes('--help') || args.includes('-h')) {
     const text = [
-      `Usage: ${CLI_NAME} export <docx> [--format|-f <html|markdown|md|pdf>] [--output|--out|-o <path>] [--force] [--image-mode <embed|file>] [--asset-prefix <dir>] [--view <final|original>] [--allow-macros] [--strip-macros] [--renderer <auto|word|libreoffice>] [--allow-network-references] [--show-markup]`,
+      `Usage: ${CLI_NAME} export <docx> [--format|-f <html|markdown|md|pdf>] [--output|--out|-o <path>] [--force] [--image-mode <embed|file>] [--asset-prefix <dir>] [--view <final|original>] [--allow-macros] [--strip-macros] [--renderer <auto|word|libreoffice>] [--allow-network-references] [--show-markup] [--require-verified-toc]`,
       '',
       'Exports a .docx document to HTML, Markdown, or PDF.',
       '  --force                                 allow --out to overwrite an existing file (without it, an existing --out target refuses with exit 2)',
@@ -26,6 +26,7 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
       '  --asset-prefix=<dir>                same, equals form (--asset-folder is an alias)',
       '  --untagged | --untagged-pdf            PDF only: untagged render (default is tagged)',
       '  --strict                            PDF only: fail closed on preflight blockers (default warns and continues)',
+      '  --require-verified-toc              PDF only: write nothing unless the page numbers of the table of contents are verified (LibreOffice checks them) or the document has none; exits 1 with a remedy otherwise',
       '  --allow-macros                      HTML and Markdown: preserve macro/active-content parts (default refuses E_VALIDATION naming the parts); a PDF export never opens them',
       '  --strip-macros                      HTML and Markdown: remove macro/active-content parts and continue (never with --allow-macros)',
       '  --renderer <auto|word|libreoffice>   PDF only: which program renders (default auto = Word on Windows when installed, else LibreOffice, and LibreOffice again if Word fails; word is Windows only and never falls back; env ASTRA_RENDERER)',
@@ -48,6 +49,7 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
   let force = false;
   let untagged = false;
   let strict = false;
+  let requireVerifiedToc = false;
   let imageMode: string | undefined;
   let assetPrefix: string | undefined;
   let view: string | undefined;
@@ -87,6 +89,8 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
       force = true;
     } else if (a === '--strict') {
       strict = true;
+    } else if (a === '--require-verified-toc') {
+      requireVerifiedToc = true;
     } else if (a === '--allow-macros') {
       allowMacros = true;
     } else if (a === '--strip-macros') {
@@ -131,6 +135,9 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
   if (!['html', 'markdown', 'md', 'pdf'].includes(normalizedFormat)) {
     return usage(out, `unsupported format "${format}". Choose from: html, markdown, md, pdf`);
   }
+  if (normalizedFormat !== 'pdf' && requireVerifiedToc) {
+    return usage(out, 'export: --require-verified-toc applies to PDF export only (use --format pdf)');
+  }
   if (normalizedFormat !== 'pdf' && (renderFlags.renderer !== undefined || renderFlags.allowNetworkReferences !== undefined || renderFlags.showMarkup !== undefined)) {
     return usage(out, 'export: --renderer, --allow-network-references and --show-markup apply to PDF export only (use --format pdf)');
   }
@@ -165,10 +172,12 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
       ...(imageMode !== undefined ? { imageMode: imageMode as 'embed' | 'file' } : {}),
       ...(assetPrefix !== undefined ? { assetPrefix } : {}),
       ...(view !== undefined ? { view: view as 'final' | 'original' } : {}),
+      ...(requireVerifiedToc ? { requireVerifiedToc: true } : {}),
       ...renderOptionsFromFlags(renderFlags),
     });
     print(out, `EXPORT OK ${docxPath} -> ${result.path} (${result.format.toUpperCase()}, ${result.bytes} bytes)`);
     if (result.note) print(out, `note: ${result.note}`);
+    printTocLine(out, result.toc);
     printRenderNotes(result);
     printJson(out, { command: 'export', ...result });
     return EXIT_OK;

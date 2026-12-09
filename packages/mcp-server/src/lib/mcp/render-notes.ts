@@ -1,5 +1,5 @@
-import { type MarkupReport, type RasterizerReport, type ReferenceReport, type RendererReport } from '@attentionform/astra-engine';
-import { describeReferenceReport, markupNotes } from '@attentionform/astra-engine/internal';
+import { type MarkupReport, type RasterizerReport, type ReferenceReport, type RendererReport, type TocReport } from '@attentionform/astra-engine';
+import { describeReferenceReport, markupNotes, tocNotes } from '@attentionform/astra-engine/internal';
 
 /** Shared by visual_inspect and export_document: the one sentence that tells a model when it may set allowNetworkReferences. */
 export const NETWORK_REFERENCES_PARAM_NOTE =
@@ -18,7 +18,7 @@ export const SHOW_MARKUP_PARAM_NOTE =
   'The result reports markup:{requested,renderer,mode,warnings} (what was asked and which mode the renderer was told to use; it does not check the image), and a LibreOffice below the tested minimum fails with E_DEPENDENCY.';
 
 /** Plain-language notes for a render result: a fallback to another program, network references (not) loaded, and markup. */
-export function renderNotes(r: { renderer?: RendererReport; rasterizer?: RasterizerReport; references?: ReferenceReport; markup?: MarkupReport }): string[] {
+export function renderNotes(r: { renderer?: RendererReport; rasterizer?: RasterizerReport; references?: ReferenceReport; markup?: MarkupReport; toc?: TocReport }): string[] {
   const notes: string[] = [];
   if (r.renderer?.fallbackFrom) {
     notes.push(`renderer: ${r.renderer.fallbackFrom} could not render this document (${r.renderer.fallbackReason ?? 'no reason given'}); ${r.renderer.used} was used instead`);
@@ -29,12 +29,14 @@ export function renderNotes(r: { renderer?: RendererReport; rasterizer?: Rasteri
   const ref = r.references ? describeReferenceReport(r.references) : null;
   if (ref) notes.push(ref.replace('Use --allow-network-references to load them', 'Set allowNetworkReferences:true only if the user asked for them to load'));
   if (r.markup) notes.push(...markupNotes(r.markup));
+  notes.push(...tocNotes(r.toc).map((line) => mcpFlagNames(line.trim())));
   return notes;
 }
 
 /** Engine messages name the CLI flags; an MCP caller sets the matching tool parameters. */
 export function mcpFlagNames(text: string): string {
   return text
+    .replace(/render with LibreOffice to have them checked/g, 'use renderer:"libreoffice" to have them checked')
     .replace(/--no-show-markup/g, 'showMarkup:false')
     .replace(/--show-markup/g, 'showMarkup:true')
     .replace(/--no-allow-network-references/g, 'allowNetworkReferences:false')

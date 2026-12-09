@@ -129,3 +129,18 @@ describe('the entries are written the way Word writes them', () => {
     expect(inner).toContain('TOC \\o');
   });
 });
+
+describe('where the page numbers come from', () => {
+  it('a table of contents written by the engine says its numbers are estimates, not a renderer result', async () => {
+    const parser = new DocxParser(makeDocx({ body: heading('One', 1) + p('text') + heading('Two', 1), styles: STYLES }));
+    const ast: any = await parser.getAST();
+    const result: any = await new OperationEngine(ast, parser).executeBatch({ operations: toc() } as never);
+    expect(result.success, JSON.stringify(result.errors)).toBe(true);
+    const nodes = ast.sections.flatMap((s: any) => s.nodes).filter((n: any) => String(n.id).startsWith('toc_'));
+    expect(nodes.length).toBeGreaterThan(1);
+    for (const node of nodes) {
+      expect(node.metadata.tocPageSource).toBe('estimate');
+      expect(node.metadata.tocPageEstimate).toBe(true);
+    }
+  });
+});

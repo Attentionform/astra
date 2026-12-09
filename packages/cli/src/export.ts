@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, type MarkupReport, type ReferenceReport, type RendererReport, type OfficeVersion } from '@attentionform/astra-engine';
+import { convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, type MarkupReport, type ReferenceReport, type TocReport, type RendererReport, type OfficeVersion } from '@attentionform/astra-engine';
 import { exportView, htmlDocumentTitle, collectMarkdownImageAssets, prepareDocxForPdfExport } from '@attentionform/astra-engine/internal';
 import { canonicalizeForAsset, isPathInsideDir } from '@attentionform/astra-engine/internal';
 
@@ -19,6 +19,8 @@ export interface ExportResult {
   references?: ReferenceReport;
   /** PDF only, and only when markup was requested: what was asked and what the renderer was told to do. */
   markup?: MarkupReport;
+  /** PDF only: how far the page numbers of the table of contents can be trusted (`none` when the document has none). */
+  toc?: TocReport;
 }
 
 export interface ExportOptions {
@@ -42,6 +44,8 @@ export interface ExportOptions {
   allowNetworkReferences?: boolean;
   /** PDF only: draw tracked changes and comments (default off; env ASTRA_SHOW_MARKUP). */
   showMarkup?: boolean;
+  /** PDF only: write nothing unless the page numbers of the table of contents are verified (or there is none). */
+  requireVerifiedToc?: boolean;
 }
 
 // Q0a: jail primitives live in @attentionform/astra-engine sandbox/paths (imported above).
@@ -217,6 +221,7 @@ export async function executeExport(
       ...(options?.renderer !== undefined ? { renderer: options.renderer } : {}),
       ...(options?.allowNetworkReferences !== undefined ? { allowNetworkReferences: options.allowNetworkReferences } : {}),
       ...(options?.showMarkup !== undefined ? { showMarkup: options.showMarkup } : {}),
+      ...(options?.requireVerifiedToc ? { requireVerifiedToc: true } : {}),
     });
     await assertDestinationPostWrite(destination, pdfDestDir);
     const stat = await fsp.stat(destination);
@@ -227,6 +232,7 @@ export async function executeExport(
       bytes: stat.size,
       renderer: converted.renderer,
       references: converted.references,
+      toc: converted.toc,
       ...(converted.markup ? { markup: converted.markup } : {}),
       ...(prepared.repaired
         ? {

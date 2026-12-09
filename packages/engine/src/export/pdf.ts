@@ -38,6 +38,7 @@ import {
   type MarkupReport,
 } from '../visual/markup';
 import type { VisualTestHooks } from '../visual/provider';
+import { hasTableOfContents, renderWithTocCheck, type TocReport } from '../visual/toc-pages';
 
 /**
  * Thrown when a program that the call needs is missing, such as LibreOffice or Poppler for PDF export. `code` is `E_DEPENDENCY`.
@@ -124,6 +125,12 @@ export interface PdfExportOptions {
    */
   showMarkup?: boolean;
   /**
+   * Refuse to write a PDF whose table of contents page numbers are not verified (default false). Only `verified` and
+   * `none` pass: a document drawn by Word (`not-checked`) or one whose numbers could not be confirmed (`unverified`)
+   * writes nothing and fails with a remedy.
+   */
+  requireVerifiedToc?: boolean;
+  /**
    * @internal Tests only: replace what the machine would report and the PowerShell host.
    */
   testHooks?: VisualTestHooks;
@@ -138,6 +145,8 @@ export interface PdfConversionResult {
   references: ReferenceReport;
   /** Present only when markup was requested: what was asked and what the renderer was told to do. */
   markup?: MarkupReport;
+  /** How far the page numbers of the table of contents can be trusted (`none` when the document has none). */
+  toc: TocReport;
 }
 
 /**
@@ -147,8 +156,8 @@ export interface PdfConversionResult {
  * pass JSON filter data: LibreOffice 25.2 rejects the semicolon form
  * (`SelectPdfVersion=0;UseTaggedPDF=false`) with Unspecified Application Error.
  */
-export function pdfFilterSpec(tagged: boolean, extra: { markup?: boolean } = {}): string {
-  return libreOfficeFilterSpec(tagged, extra.markup === true);
+export function pdfFilterSpec(tagged: boolean, extra: { markup?: boolean; destinations?: boolean } = {}): string {
+  return libreOfficeFilterSpec(tagged, extra.markup === true, extra.destinations === true);
 }
 
 let cachedBackendBinary: string | null | undefined = undefined;
@@ -292,6 +301,8 @@ export async function convertDocxToPdfDetailed(
     references = buildReferenceReport(false, neutralised);
   }
   renderBytes = removeUpdateFields(renderBytes);
+  const hasToc = hasTableOfContents(renderBytes);
+  const requireVerifiedToc = options?.requireVerifiedToc === true;
 
   // Failure dirs are staged (not yet logged as forensics) so a successful render by any engine or filter
   // leaves no temp dirs behind.
@@ -300,10 +311,15 @@ export async function convertDocxToPdfDetailed(
     const run = await runPlan(
       plan.engines,
       { canFallBack: plan.canFallBack, auto: plan.requested === 'auto' },
-      (engine) =>
-        engine === 'word'
-          ? convertWithWord(renderBytes, outPdfPath, options, staged, hooks, showMarkup)
-          : convertWithLibreOffice(renderBytes, outPdfPath, options, binary as string, staged, showMarkup),
+      async (engine): Promise<ExportStep & { toc: TocReport }> => {
+        if (engine === 'word') {
+          // Word calculates its own fields; ASTra cannot say what it printed. Nothing is written when that is not enough.
+          if (hasToc && requireVerifiedToc) throw tocNotVerifiedError({ status: 'not-checked' });
+          const step = await convertWithWord(renderBytes, outPdfPath, options, staged, hooks, showMarkup);
+          return { ...step, toc: { status: hasToc ? 'not-checked' : 'none' } };
+        }
+        return convertWithLibreOfficeToc(renderBytes, outPdfPath, options, binary as string, staged, showMarkup, hooks, hasToc, requireVerifiedToc);
+      },
       { word: wordBreaker }
     );
     for (const dir of staged) {
@@ -315,7 +331,7 @@ export async function convertDocxToPdfDetailed(
       ...(run.used === 'word' && word ? { version: word.version } : {}),
       ...(run.fallbackFrom ? { fallbackFrom: run.fallbackFrom, fallbackReason: run.fallbackReason } : {}),
     };
-    return { path: run.value.path, renderer, references, ...(showMarkup ? { markup: buildMarkupReport(run.used, run.value.markupWarnings) } : {}) };
+    return { path: run.value.path, renderer, references, toc: run.value.toc, ...(showMarkup ? { markup: buildMarkupReport(run.used, run.value.markupWarnings) } : {}) };
   } catch (err: unknown) {
     for (const dir of staged) {
       keepForForensics(dir, 'PDF export failed');
@@ -331,10 +347,73 @@ async function convertWithLibreOffice(
   options: PdfExportOptions | undefined,
   binary: string,
   staged: string[],
-  markup: boolean
+  markup: boolean,
+  destinations = false
 ): Promise<ExportStep> {
-  if (markup) return convertWithLibreOfficeMarkup(docxBuffer, outPdfPath, options, binary, staged);
-  return { path: await convertWithLibreOfficePlain(docxBuffer, outPdfPath, options, binary, staged) };
+  if (markup) return convertWithLibreOfficeMarkup(docxBuffer, outPdfPath, options, binary, staged, destinations);
+  return { path: await convertWithLibreOfficePlain(docxBuffer, outPdfPath, options, binary, staged, destinations) };
+}
+
+/**
+ * The error of a table of contents whose page numbers are not verified, when `requireVerifiedToc` was set. Nothing is
+ * written. `failureClass: 'request'` keeps it from opening the circuit breaker of the renderer that could not do it.
+ */
+export function tocNotVerifiedError(toc: TocReport): Error & { code: string; remedy: string; failureClass: 'request'; toc: TocReport } {
+  const what =
+    toc.status === 'not-checked'
+      ? 'Word drew the file and calculates its own page numbers, so ASTra cannot check them'
+      : `the page numbers of the table of contents could not be confirmed${toc.reason ? ` (${toc.reason})` : ''}`;
+  const remedy =
+    toc.status === 'not-checked'
+      ? "Export with the LibreOffice renderer (renderer: 'libreoffice', or --renderer libreoffice), which checks the numbers, or drop requireVerifiedToc (--require-verified-toc)."
+      : 'Fix the entries named in the report (a heading the entry links to, a settled layout), or drop requireVerifiedToc (--require-verified-toc) to accept the numbers as they are.';
+  const named = (toc.entries ?? []).slice(0, 3).map((e) => `"${e.entry}": ${e.problem}`);
+  const entries = named.length ? ` Entries: ${named.join('; ')}${(toc.entries?.length ?? 0) > 3 ? `; and ${(toc.entries?.length ?? 0) - 3} more` : ''}.` : '';
+  return Object.assign(new Error(`E_VALIDATION: PDF not written: ${what}.${entries}`), { code: 'E_VALIDATION', remedy, failureClass: 'request' as const, toc });
+}
+
+/**
+ * LibreOffice with the table-of-contents check: a document with a table of contents is drawn until the page numbers it
+ * holds are the pages of its headings (at most three draws), and the last PDF is written. A document without one is
+ * drawn once, as before. With `requireVerified`, a result other than `verified` writes nothing.
+ */
+async function convertWithLibreOfficeToc(
+  docxBuffer: Buffer,
+  outPdfPath: string,
+  options: PdfExportOptions | undefined,
+  binary: string,
+  staged: string[],
+  markup: boolean,
+  hooks: VisualTestHooks,
+  hasToc: boolean,
+  requireVerified: boolean
+): Promise<ExportStep & { toc: TocReport }> {
+  if (!hasToc) return { ...(await convertWithLibreOffice(docxBuffer, outPdfPath, options, binary, staged, markup)), toc: { status: 'none' } };
+  const dir = secureMkdtemp('astra-pdf-toc-');
+  let pass = 0;
+  let markupWarnings: string[] | undefined;
+  try {
+    const { pdf, toc } = await renderWithTocCheck(
+      docxBuffer,
+      async (bytes, { destinations }) => {
+        const out = path.join(dir, `pass-${(pass += 1)}.pdf`);
+        const step = await convertWithLibreOffice(bytes, out, options, binary, staged, markup, destinations);
+        markupWarnings = step.markupWarnings;
+        return fsp.readFile(out);
+      },
+      { readLayout: hooks.tocLayoutReader }
+    );
+    if (requireVerified && toc.status !== 'verified') throw tocNotVerifiedError(toc);
+    const final = path.join(dir, 'final.pdf');
+    await fsp.writeFile(final, pdf);
+    return { path: await copyOutPdf(final, outPdfPath), toc, ...(markupWarnings ? { markupWarnings } : {}) };
+  } finally {
+    try {
+      await fsp.rm(dir, { recursive: true, force: true });
+    } catch {
+      keepForForensics(dir, 'could not remove tmp dir after the table-of-contents check');
+    }
+  }
 }
 
 /**
@@ -347,12 +426,13 @@ async function convertWithLibreOfficeMarkup(
   outPdfPath: string,
   options: PdfExportOptions | undefined,
   binary: string,
-  staged: string[]
+  staged: string[],
+  destinations = false
 ): Promise<ExportStep> {
   const markupWarnings = (assertLibreOfficeMarkupSupport(binary), libreOfficeMarkupWarnings());
   const tagged = options?.tagged ?? true;
   try {
-    return { path: await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(tagged, { markup: true }), options, binary, staged), markupWarnings };
+    return { path: await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(tagged, { markup: true, destinations }), options, binary, staged), markupWarnings };
   } catch (markupErr: unknown) {
     const markupMsg = markupErr instanceof Error ? markupErr.message : String(markupErr);
     const diagnostic = path.join(secureMkdtemp('astra-pdf-diag-'), 'diagnostic.pdf');
@@ -379,24 +459,25 @@ async function convertWithLibreOfficePlain(
   outPdfPath: string,
   options: PdfExportOptions | undefined,
   binary: string,
-  staged: string[]
+  staged: string[],
+  destinations = false
 ): Promise<string> {
   const tagged = options?.tagged ?? true;
   if (!tagged) {
     try {
-      return await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(false), options, binary, staged);
+      return await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(false, { destinations }), options, binary, staged);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       throw new RenderError('', msg, 'untagged');
     }
   }
   try {
-    return await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(true), options, binary, staged);
+    return await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(true, { destinations }), options, binary, staged);
   } catch (taggedErr: unknown) {
     const taggedMsg = taggedErr instanceof Error ? taggedErr.message : String(taggedErr);
     process.stderr.write(`[pdf] tagged render failed (${taggedMsg}); retrying with untagged render\n`);
     try {
-      return await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(false), options, binary, staged);
+      return await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(false, { destinations }), options, binary, staged);
     } catch (untaggedErr: unknown) {
       const untaggedMsg = untaggedErr instanceof Error ? untaggedErr.message : String(untaggedErr);
       throw new RenderError(taggedMsg, untaggedMsg, 'both');

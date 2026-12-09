@@ -91,6 +91,7 @@ describe('MCP numbering forks', () => {
           path: out,
           renderer: { requested: 'auto', used: 'libreoffice' },
           references: { networkReferencesAllowed: false, omissions: false, omittedCount: 0, omittedReferences: [], localCount: 0, notInspectedCount: 0 },
+          toc: { status: 'none' as const },
         };
       });
     } else {

@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { McpSessionStore, canonicalizeForMcp, getMcpAllowedRoots } from '../lib/session-store';
-import { assertValidDocx, convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, getEngineErrorCode, type DocumentAST, type PreflightIssue, type MarkupReport, type ReferenceReport, type RendererReport } from '@attentionform/astra-engine';
+import { assertValidDocx, convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, getEngineErrorCode, type DocumentAST, type PreflightIssue, type MarkupReport, type ReferenceReport, type RendererReport, type TocReport } from '@attentionform/astra-engine';
 import { AdmZip, exportView, assertWriteTargetNoSymlink, collectMarkdownImageAssets, htmlDocumentTitle, effectiveRendererPreference, planPdfRenderers, runPreflightChecks, writeFileNoFollow } from '@attentionform/astra-engine/internal';
 import { NETWORK_REFERENCES_PARAM_NOTE, SHOW_MARKUP_PARAM_NOTE, mcpFlagNames, renderNotes } from '../lib/mcp/render-notes';
 
@@ -13,7 +13,7 @@ export const ExportDocumentSchema = z.object({
   sessionId: z.string().describe('Active document session ID returned by open_document'),
   format: z.enum(['html', 'markdown', 'md', 'pdf']).describe('Target export format: "html", "markdown", "md", or "pdf"'),
   outPath: z.string().optional().describe('Optional output destination path (must reside inside allowed directory)'),
-  imageMode: z.enum(['file', 'embed']).optional().describe('Markdown only: "file" requires outPath and writes image assets under a unique generation in sibling <doc_basename>_assets/; "embed" uses base64 data URIs. Default is "file" with outPath and "embed" otherwise.'),
+  imageMode: z.enum(['file', 'embed']).optional().describe('Markdown only: "file" (needs outPath) writes images under sibling <doc_basename>_assets/; "embed" uses base64 data URIs. Default: file with outPath, else embed.'),
   view: z.enum(['final', 'original']).optional().describe('HTML/Markdown: final (default) accepts tracked changes, original rejects them'),
   assetPrefix: z.string().optional().describe('Markdown only: relative directory prefix for extracted image assets (default: "<doc_basename>_assets")'),
   tagged_pdf: z.boolean().optional().describe('PDF only: tagged (accessible) render (default true)'),
@@ -22,6 +22,7 @@ export const ExportDocumentSchema = z.object({
   renderer: z.enum(['auto', 'word', 'libreoffice']).optional().describe('PDF only: which program renders. auto (default) is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; word is Windows only; an explicit choice is never replaced'),
   allowNetworkReferences: z.boolean().optional().describe(`PDF only. ${NETWORK_REFERENCES_PARAM_NOTE.replace(/^allowNetworkReferences: /, '')}`),
   showMarkup: z.boolean().optional().describe(`PDF only. ${SHOW_MARKUP_PARAM_NOTE.replace(/^showMarkup: /, '')}`),
+  requireVerifiedToc: z.boolean().optional().describe('PDF only: write nothing unless toc.status is verified or none'),
 });
 
 export type ExportDocumentArgs = z.infer<typeof ExportDocumentSchema>;
@@ -31,8 +32,7 @@ export const EXPORT_DOCUMENT_DESCRIPTION =
   'Renders the in-memory session state (includes unsaved execute_batch edits, not the last saved file); ' +
   'success returns {ok:true,format,path|content,bytes,dirty,revision,imageMode,assetPrefix,assets,assetCount} (dirty:true = unsaved edits present). ' +
   'For Markdown exports, images default to extracted files in a unique generation within a sibling <doc_basename>_assets/ directory when outPath is specified; in-memory exports default to embedded base64 data URIs. ' +
-  'PDF renders with Microsoft Word on Windows when it is installed, else with headless LibreOffice (a ~11s first-render cold start is expected behavior, not a bug), and with LibreOffice again if Word fails; renderer:"word" or renderer:"libreoffice" names one and never falls back. The result reports which one ran. Network references in the document are not loaded unless allowNetworkReferences is set (see that parameter). Without showMarkup, Word draws the content only (tracked changes as if accepted, no comments) and LibreOffice draws tracked changes, deleted text included, but no comments; showMarkup (PDF only) draws tracked changes and comments in both, and the output then shows author names, deleted text and comments. ' +
-  'Failures return {ok:false,code,message,remedy}.';
+  'PDF renders with Microsoft Word on Windows when it is installed, else with headless LibreOffice, and with LibreOffice again if Word fails; renderer:"word" or renderer:"libreoffice" names one and never falls back. The result reports which one ran and toc:{status,reason?,entries?} (verified|unverified|not-checked|none) for table of contents page numbers. Network references in the document are not loaded unless allowNetworkReferences is set (see that parameter). showMarkup (PDF only) draws tracked changes and comments; see that parameter before sharing the output. Failures return {ok:false,code,message,remedy}.';
 
 /**
  * Q0b: pure mapper for export-stage failures (exported for the E-code
@@ -251,6 +251,8 @@ export async function handleExportDocument(
   renderer?: RendererReport;
   references?: ReferenceReport;
   markup?: MarkupReport;
+  /** PDF only: how far the table of contents page numbers can be trusted (verified, unverified, not-checked, none). */
+  toc?: TocReport;
   notes?: string[];
   warnings?: PreflightIssue[];
   blockers?: PreflightIssue[];
@@ -277,6 +279,14 @@ export async function handleExportDocument(
       code: 'E_VALIDATION',
       message: 'showMarkup applies to PDF export only.',
       remedy: 'Omit showMarkup or export with format "pdf".',
+    };
+  }
+  if (format !== 'pdf' && parsed.data.requireVerifiedToc !== undefined) {
+    return {
+      ok: false,
+      code: 'E_VALIDATION',
+      message: 'requireVerifiedToc applies to PDF export only.',
+      remedy: 'Omit requireVerifiedToc or export with format "pdf".',
     };
   }
   if (format === 'pdf' && parsed.data.view !== undefined) {
@@ -399,6 +409,7 @@ export async function handleExportDocument(
           ...(parsed.data.renderer !== undefined ? { renderer: parsed.data.renderer } : {}),
           ...(parsed.data.allowNetworkReferences !== undefined ? { allowNetworkReferences: parsed.data.allowNetworkReferences } : {}),
           ...(parsed.data.showMarkup !== undefined ? { showMarkup: parsed.data.showMarkup } : {}),
+          ...(parsed.data.requireVerifiedToc ? { requireVerifiedToc: true } : {}),
         });
       } catch (err: unknown) {
         // Carry preflight diagnostics on the original error (additive: the
@@ -423,6 +434,7 @@ export async function handleExportDocument(
         blockers: preflight?.blockers ?? [],
         renderer: converted.renderer,
         references: converted.references,
+        toc: converted.toc,
         ...(converted.markup ? { markup: converted.markup } : {}),
         ...(renderNotes(converted).length > 0 ? { notes: renderNotes(converted) } : {}),
       };

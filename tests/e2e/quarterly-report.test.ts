@@ -68,7 +68,7 @@ describe('building a quarterly report', () => {
   });
 
   // `insert type:heading` exists only on the command line, so this part of the job is done there.
-  knownDefect(2, 'lists headings that were added in the same request as the contents', async () => {
+  it('lists headings that were added in the same request as the contents', async () => {
     await ws.ok(['create', 'same-batch.docx']);
     await ws.batch('same-batch.docx', [
       { action: 'insert', type: 'paragraph', anchor: 'end', text: 'Opening.' },

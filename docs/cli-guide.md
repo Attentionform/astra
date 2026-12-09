@@ -63,8 +63,8 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   sanitize <in.docx> <out.docx> [--client-safe] [--redact-pii] [--zero-retention] [--replacement-author <name>] [--accept-all-revisions] [--strip-comments] [--metadata-only] [--keep-revisions] [--keep-comments] [--force]
   batch    <docx> [<ops.json|->] [--target-text <needle> --append <text>] [--append <text>] [--out <docx>] [--force] [--sequential|--no-sequential] [--no-validate] [--strict] [--no-history] [--schema] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--dry-run] [--backup[=<path>]] [--matrix <vars.csv>] [--reproducible|--no-reproducible] [--author <name>] [--stream [--on-error abort|continue] [--max-errors <n>]] [--style-guide <name|path>]
   normalize <docx> [--out <docx>] [--dry-run] [--strict] [--no-history] [--backup[=<path>]]
-  export   <docx> [--format html|markdown|md|pdf] [-o <outPath>] [--force] [--renderer auto|word|libreoffice] [--allow-network-references] [--show-markup]
-  search   <docx> <query> [--limit <n>]
+  export   <docx> [--format html|markdown|md|pdf] [-o <outPath>] [--force] [--renderer auto|word|libreoffice] [--allow-network-references] [--show-markup] [--require-verified-toc]
+  search   <docx> <query> [--regex] [--case-sensitive] [--section <heading>] [--scope body|comments|all] [--include-deleted] [--offset <n>] [--limit <n>]
   create   <out.docx> [--template <name>] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--from-md <file.md>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   import   <file.md> [-o <out.docx>] [--template <name>] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   stats    <docx>
@@ -426,6 +426,7 @@ astra export doc.docx --format markdown -o doc.md
 |---|---|---|
 | `--format` | `pdf\|html\|markdown\|md` | Output format. |
 | `-o <outPath>` | `string` | Output file path (defaults to stdout for markdown/html). |
+| `--require-verified-toc` | `flag` | PDF only: write nothing unless the page numbers of the table of contents are verified (or the document has none). See [Page numbers of a table of contents](#page-numbers-of-a-table-of-contents). |
 
 **Input validation:** PDF `export` (and other format exports) refuses invalid or corrupted input upfront with exit code 1 (`E_VALIDATION`). Validation occurs before invoking conversion pipelines.
 
@@ -529,6 +530,21 @@ Two programs sit between a document and a page image. Each has its own switch.
 - WSL is a Linux process: it always uses LibreOffice and Poppler, even when Windows has Word.
 
 Network references. A document can name content at a network location: a linked image, an attached template, a field such as `INCLUDETEXT`, `INCLUDEPICTURE` or `LINK`, a linked sub-document or a mail-merge source. A renderer that loads it contacts that location, and for a Windows file share (`\\host\share`) the machine can send the user's Windows login hash. ASTra therefore changes these references on the copy it renders and leaves the original file alone. By default no network location is contacted. `--allow-network-references` (env `ASTRA_ALLOW_NETWORK_REFERENCES=1`, MCP `allowNetworkReferences`) turns that off for one call. Use it only when you have asked for content from those locations to appear in the render. The `--json` result reports what was changed in `references`: a count, and up to 50 entries that name the package part, the relationship id or field number, the kind and the type. No host name and no path from the document appears in the report.
+
+### Page numbers of a table of contents
+
+LibreOffice prints the numbers a table of contents holds and does not recalculate them, and ASTra writes estimates. So when a PDF export or a page preview uses LibreOffice and the document has a table of contents, ASTra fills the numbers from LibreOffice's own layout in the temporary copy that is drawn, draws it again, and compares: at most three draws in all. A document without a table of contents is drawn once. The file you have is never changed.
+
+The numbers are the ones printed on the page, so roman front matter, a restart at 1 and lettered appendix pages come out as they are in the footer. The `--json` result, the MCP result (`toc`) and the library result say how far to trust them:
+
+| `toc.status` | Meaning |
+|---|---|
+| `verified` | Every entry's number is the page of its heading in the output. |
+| `unverified` | The pages kept moving, the layout could not be read, or an entry has no heading ASTra can find (a typed entry, a table of figures without links). `reason` and `entries` say which. The output is written, and the command line prints a warning that names the entries. |
+| `not-checked` | Word drew the file, and Word calculates its own fields. |
+| `none` | The document has no table of contents. |
+
+`--require-verified-toc` (MCP `requireVerifiedToc`) lets only `verified` and `none` pass: otherwise nothing is written, the command exits 1 and says what to do (for `not-checked`: use `--renderer libreoffice`). A second draw costs about as long as the first, so a document with a table of contents takes two or three draws.
 
 ### Tracked changes and comments in renders
 

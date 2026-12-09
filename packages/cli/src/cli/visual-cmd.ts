@@ -15,7 +15,7 @@ import {
   withZipCeilingEnv,
   type ZipCeilingOverrides,
 } from './io';
-import { printRenderNotes, readRenderFlag, renderOptionsFromFlags, rendererLabel, type RenderFlags } from './render-flags';
+import { printRenderNotes, printTocLine, readRenderFlag, renderOptionsFromFlags, rendererLabel, type RenderFlags } from './render-flags';
 
 /**
  * Single CLI visual-telemetry builder (two entry points: `visual` below and
@@ -234,6 +234,7 @@ export async function cmdVisual(out: GlobalOpts, args: string[]): Promise<number
     }
     const telemetry = printCliVisualTelemetry(out, ast, summary, picked.page, rendered.totalPages, rendererLabel(rendered.renderer));
     printRenderNotes(rendered);
+    printTocLine(out, rendered.toc);
     try {
       await fsp.mkdir(path.dirname(path.resolve(outPath)), { recursive: true });
       if (!force && fs.existsSync(outPath)) {
@@ -267,6 +268,7 @@ export async function cmdVisual(out: GlobalOpts, args: string[]): Promise<number
       ...(rendered.rasterizer ? { rasterizer: rendered.rasterizer } : {}),
       ...(rendered.references ? { references: rendered.references } : {}),
       ...(rendered.markup ? { markup: rendered.markup } : {}),
+      ...(rendered.toc ? { toc: rendered.toc } : {}),
     });
     return EXIT_OK;
   } catch (err: unknown) {

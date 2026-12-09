@@ -5,7 +5,7 @@ import { cleanCliMessage, failHuman, rewriteMcpRemedies } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { computeDocStats, describePageEstimate, macroFlagsUsageError, macroOptsFromFlags, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, withZipCeilingEnv, type ZipCeilingOverrides } from './io';
 import { printCliVisualTelemetry, renderCliVisualPage } from './visual-cmd';
-import { printRenderNotes, readRenderFlag, rendererLabel, type RenderFlags } from './render-flags';
+import { printRenderNotes, printTocLine, readRenderFlag, rendererLabel, type RenderFlags } from './render-flags';
 
 export function parseFidelity(raw: string | undefined): Fidelity | undefined {
   if (raw === undefined) return undefined;
@@ -214,6 +214,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
         const picked = rendered.images.find((img) => img.page === visualPage) ?? rendered.images[0];
         const telemetry = printCliVisualTelemetry(out, ast, summary, picked?.page ?? visualPage, rendered.totalPages, rendererLabel(rendered.renderer));
         printRenderNotes(rendered);
+        printTocLine(out, rendered.toc);
         for (const img of rendered.images) {
           print(out, `visual: page-${img.page} ${img.path} (${img.bytes}B ${img.format})`);
         }
@@ -230,6 +231,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
           ...(rendered.rasterizer ? { rasterizer: rendered.rasterizer } : {}),
           ...(rendered.references ? { references: rendered.references } : {}),
           ...(rendered.markup ? { markup: rendered.markup } : {}),
+          ...(rendered.toc ? { toc: rendered.toc } : {}),
         };
       } catch (err: unknown) {
         const code = (err as { code?: unknown })?.code;

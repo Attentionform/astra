@@ -85,10 +85,12 @@ export function markupNotes(report: MarkupReport): string[] {
  * the semicolon form). `ExportNotesInMargin` draws each comment in a box in the right margin; tracked changes are
  * drawn by LibreOffice's default view already. With no options the spec is the plain filter name.
  */
-export function libreOfficeFilterSpec(tagged: boolean, markup = false): string {
+export function libreOfficeFilterSpec(tagged: boolean, markup = false, destinations = false): string {
   const data: string[] = [];
   if (!tagged) data.push('"UseTaggedPDF":{"type":"boolean","value":"false"}');
   if (markup) data.push('"ExportNotesInMargin":{"type":"boolean","value":"true"}');
+  // Every bookmark as a named destination: the page of each heading and section start, for the table-of-contents check.
+  if (destinations) data.push('"ExportBookmarksToPDFDestination":{"type":"boolean","value":"true"}');
   return data.length > 0 ? `pdf:writer_pdf_Export:{${data.join(',')}}` : 'pdf:writer_pdf_Export';
 }
 

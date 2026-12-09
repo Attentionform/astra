@@ -138,6 +138,16 @@ export {
   type MarkupMode,
   type MarkupReport,
 } from './visual/markup';
+export {
+  hasTableOfContents,
+  printedPageLabel,
+  renderWithTocCheck,
+  tocNotes,
+  type TocEntryIssue,
+  type TocReport,
+  type TocStatus,
+} from './visual/toc-pages';
+export { readNamedDestinations } from './visual/pdf-destinations';
 export { WINDOWS_PDF_MAX_WIDTH, WindowsPdfError, windowsPdfToImages, windowsRendererAvailable } from './visual/windows-pdf';
 
 // Hardened in-memory ZIP adapter and hardening utilities

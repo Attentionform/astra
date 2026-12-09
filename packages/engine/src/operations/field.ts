@@ -119,18 +119,20 @@ export async function executeField(op: FieldOperation, ast: DocumentAST, parser?
       // generateTOCNode mints a content-seeded id by default and wall-clock
       // only when opted out, so identical input stays byte-identical.
       const fieldId = undefined as unknown as string | undefined;
-      // G2-7: prefer the renderer-compatible map when cheap (parser summary
-      // nodePages is cached — O(1) hit unless nodes mutated). Falls back to
-      // the heuristic estimate inside scanHeadings, which labels entries.
+      // The page numbers written here are estimates unless a renderer supplied the pages. The parser's own page map is
+      // an estimate too (it counts lines), so it is passed as one: the entries are labelled with where the numbers came
+      // from, and a render with LibreOffice replaces them with its own (see visual/toc-pages.ts).
       let rendererMap: Record<string, number> | undefined;
+      let estimatedMap: Record<string, number> | undefined;
       try {
         const maybeSummary = parser?.getStructuralSummary?.();
         if (maybeSummary?.nodePages && typeof maybeSummary.nodePages === 'object') {
-          rendererMap = maybeSummary.nodePages;
+          if (maybeSummary.pageMapSource === 'renderer') rendererMap = maybeSummary.nodePages;
+          else estimatedMap = maybeSummary.nodePages;
         }
       } catch { rendererMap = undefined; }
       const levels = resolvedLevels || 3;
-      const entries = TOCManipulator.scanHeadings(ast, levels, rendererMap, stylesFromDom(parser?.getStylesDom()));
+      const entries = TOCManipulator.scanHeadings(ast, levels, rendererMap, stylesFromDom(parser?.getStylesDom()), estimatedMap);
       const tocNodes = await TOCManipulator.generateTOCNode(doc, resolvedTitle || 'Table of Contents', entries, fieldId, levels, textWidthTwipsOf(targetSection.pageSetup));
 
       for (const n of tocNodes) stampMissingParaIds(n.xml, doc, `toc:${n.id}`);

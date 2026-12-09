@@ -24,7 +24,7 @@ import * as path from 'path';
 import { z } from 'zod';
 import { getMcpAllowedRoots, type McpSessionStore } from '../lib/session-store';
 import { assertPathAllowed } from './compose-document';
-import { DocxParser, getEngineErrorCode, getVisualArtifactsDir, renderDocxToImages, type DocumentAST, type EngineErrorCode, type RasterizerReport, type MarkupReport, type ReferenceReport, type RendererReport, type VisualImageFormat } from '@attentionform/astra-engine';
+import { DocxParser, getEngineErrorCode, getVisualArtifactsDir, renderDocxToImages, type DocumentAST, type EngineErrorCode, type RasterizerReport, type MarkupReport, type ReferenceReport, type RendererReport, type TocReport, type VisualImageFormat } from '@attentionform/astra-engine';
 import { AdmZip, buildVisualTelemetry, estimateTokenCount, hasVisualPdfBackend as hasPdfBackend, VISUAL_PROMPT_LAW, VISUAL_TELEMETRY_TOKEN_BUDGET, VISUAL_VERIFY_RULE, writeFileNoFollowSync, type VisualPageMap, type VisualTelemetry } from '@attentionform/astra-engine/internal';
 import { NETWORK_REFERENCES_PARAM_NOTE, SHOW_MARKUP_PARAM_NOTE, mcpFlagNames, renderNotes } from '../lib/mcp/render-notes';
 
@@ -84,6 +84,8 @@ export interface VisualInspectOk {
   /** withVisual only: references to network locations that were not loaded (or may have been, when allowed). */
   references?: ReferenceReport;
   markup?: MarkupReport;
+  /** How far the table of contents page numbers can be trusted (verified, unverified, not-checked, none). */
+  toc?: TocReport;
   /** withVisual only: plain-language lines for the above (a fallback, omitted references). */
   notes?: string[];
   /**
@@ -191,7 +193,7 @@ export const VISUAL_INSPECT_DESCRIPTION =
   'and optional headless rendered images (withVisual: true; add outputDir to write them to a folder inside the allowed directories, for example next to the document, instead of the server temp folder). Renders the in-memory session state ' +
   '(includes unsaved execute_batch edits, not the last saved file); success returns ' +
   '{ok:true,sessionId,revision,dirty,telemetry,...} (dirty:true = unsaved edits present). ' +
-  'withVisual renders also report renderer, rasterizer and references (what was used, any fallback, and network references that were not loaded). ' +
+  'withVisual renders also report renderer, rasterizer, references (what was used, any fallback, and network references that were not loaded) and toc (table of contents page numbers). ' +
   'renderer (auto|word|libreoffice; word is Windows only) and pdfToImage (auto|windows|poppler) choose the programs; auto is the default and falls back visibly. ' + NETWORK_REFERENCES_PARAM_NOTE + ' ' + SHOW_MARKUP_PARAM_NOTE;
 
 /**
@@ -544,6 +546,7 @@ export async function handleVisualInspect(
           ...(rendered.rasterizer ? { rasterizer: rendered.rasterizer } : {}),
           ...(rendered.references ? { references: rendered.references } : {}),
           ...(rendered.markup ? { markup: rendered.markup } : {}),
+          ...(rendered.toc ? { toc: rendered.toc } : {}),
           ...(notes.length > 0 ? { notes } : {}),
           ...staleExtras,
         };

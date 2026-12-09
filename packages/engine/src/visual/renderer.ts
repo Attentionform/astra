@@ -37,6 +37,7 @@ import {
   type ReferenceReport,
 } from './references';
 import { findWord, wordDocxToPdf, type WordInstall } from './word';
+import { hasTableOfContents, renderWithTocCheck, type TocReport } from './toc-pages';
 import {
   assertLibreOfficeMarkupSupport,
   buildMarkupReport,
@@ -205,6 +206,8 @@ interface PdfStep {
   wordVersion?: number;
   /** Best-effort Word view settings that could not be set (markup only). */
   markupWarnings?: string[];
+  /** The table-of-contents check of this render (see `renderWithTocCheck`). */
+  toc?: TocReport;
 }
 
 interface RasterStep {
@@ -215,16 +218,24 @@ interface RasterStep {
 }
 
 /** DOCX -> PDF with LibreOffice headless (retry for profile lock contention). */
-async function renderWithLibreOffice(sofficePath: string, workDir: string, inputDocx: string, timeoutMs: number, markup: boolean): Promise<PdfStep> {
+async function renderWithLibreOffice(
+  sofficePath: string,
+  workDir: string,
+  inputDocx: string,
+  timeoutMs: number,
+  markup: boolean,
+  destinations = false,
+  profileDir: string = workDir
+): Promise<PdfStep> {
   // The margin-comments option is only sent to a version that was tested: LibreOffice ignores an unknown option.
   const markupWarnings = markup ? (assertLibreOfficeMarkupSupport(sofficePath), libreOfficeMarkupWarnings()) : [];
   // With markup off the literal `pdf` is kept, so the default command line is the one from before.
-  const filter = markup ? libreOfficeFilterSpec(true, true) : 'pdf';
+  const filter = markup || destinations ? libreOfficeFilterSpec(true, markup, destinations) : 'pdf';
   let lastErr: unknown;
   let converted = false;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      await execFileAsync(sofficePath, [`-env:UserInstallation=${pathToFileURL(path.join(workDir, 'lo_profile')).href}`, '--headless', '--convert-to', filter, '--outdir', workDir, inputDocx], {
+      await execFileAsync(sofficePath, [`-env:UserInstallation=${pathToFileURL(path.join(profileDir, 'lo_profile')).href}`, '--headless', '--convert-to', filter, '--outdir', workDir, inputDocx], {
         timeout: timeoutMs,
       });
       converted = true;
@@ -436,6 +447,7 @@ export async function renderDocxToImages(
     references = buildReferenceReport(false, neutralised);
   }
   renderBytes = removeUpdateFields(renderBytes);
+  const hasToc = hasTableOfContents(renderBytes);
 
   const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   // Jail custom outDirs to the visual artifacts base dir (E_SANDBOX pre-write
@@ -474,10 +486,33 @@ export async function renderDocxToImages(
     const pdfRun = await runPlan(
       rendererPlan.engines,
       { canFallBack: rendererPlan.canFallBack, auto: rendererPlan.requested === 'auto' },
-      (engine) =>
-        engine === 'word'
-          ? renderWithWord(word as WordInstall, workDir, inputDocx, timeoutMs, hooks, showMarkup)
-          : renderWithLibreOffice(sofficePath as string, workDir, inputDocx, timeoutMs, showMarkup),
+      async (engine): Promise<PdfStep> => {
+        if (engine === 'word') {
+          const step = await renderWithWord(word as WordInstall, workDir, inputDocx, timeoutMs, hooks, showMarkup);
+          return { ...step, toc: { status: hasToc ? 'not-checked' : 'none' } };
+        }
+        if (!hasToc) return { ...(await renderWithLibreOffice(sofficePath as string, workDir, inputDocx, timeoutMs, showMarkup)), toc: { status: 'none' } };
+        // A table of contents: draw until its page numbers are the pages of its headings, then keep the last PDF.
+        let pass = 0;
+        let markupWarnings: string[] | undefined;
+        const checked = await renderWithTocCheck(
+          renderBytes,
+          async (bytes, { destinations }) => {
+            const passDir = path.join(workDir, `toc-pass-${(pass += 1)}`);
+            fs.mkdirSync(passDir, { recursive: true });
+            const passDocx = path.join(passDir, 'input.docx');
+            fs.writeFileSync(passDocx, bytes);
+            secureFile(passDocx);
+            const step = await renderWithLibreOffice(sofficePath as string, passDir, passDocx, timeoutMs, showMarkup, destinations, workDir);
+            markupWarnings = step.markupWarnings;
+            return fs.readFileSync(step.pdfPath);
+          },
+          { readLayout: hooks.tocLayoutReader }
+        );
+        const finalPdf = path.join(workDir, 'input.pdf');
+        fs.writeFileSync(finalPdf, checked.pdf);
+        return { pdfPath: finalPdf, toc: checked.toc, ...(markupWarnings ? { markupWarnings } : {}) };
+      },
       { word: wordBreaker }
     );
     const pdfPath = pdfRun.value.pdfPath;
@@ -556,7 +591,8 @@ export async function renderDocxToImages(
       ...(rasterRun.fallbackFrom ? { fallbackFrom: rasterRun.fallbackFrom, fallbackReason: rasterRun.fallbackReason } : {}),
     };
     const markup = showMarkup ? buildMarkupReport(pdfRun.used, pdfRun.value.markupWarnings) : undefined;
-    const result = { ok: true as const, images, totalPages, outDir, format, backend: pdfRun.used, renderer, rasterizer, references, ...(markup ? { markup } : {}) };
+    const toc: TocReport = pdfRun.value.toc ?? { status: 'none' };
+    const result = { ok: true as const, images, totalPages, outDir, format, backend: pdfRun.used, renderer, rasterizer, references, toc, ...(markup ? { markup } : {}) };
     succeeded = true;
     return result;
   } finally {

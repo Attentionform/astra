@@ -191,9 +191,12 @@ export class TOCManipulator {
     ast: DocumentAST,
     maxLevels = 3,
     rendererNodePages?: Record<string, number> | null,
-    styles: StylesMap = ast.styles
+    styles: StylesMap = ast.styles,
+    estimatedNodePages?: Record<string, number> | null
   ): TOCEntry[] {
     const pageMap = buildPageMap(ast, rendererNodePages ?? undefined);
+    // A page map that is only an estimate (the parser's line count) is still an estimate: the entries say so.
+    if (pageMap.isEstimate && estimatedNodePages) pageMap.nodePages = { ...pageMap.nodePages, ...estimatedNodePages };
     const pageSource: 'renderer' | 'estimate' = pageMap.isEstimate ? 'estimate' : 'renderer';
     const entries: TOCEntry[] = [];
     let tocCounter = 1;

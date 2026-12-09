@@ -1,6 +1,6 @@
-import { type MarkupReport, type ReferenceReport, type RasterizerReport, type RendererReport } from '@attentionform/astra-engine';
-import { describeReferenceReport, markupNotes, parseRasterizerPreference, parseRendererPreference } from '@attentionform/astra-engine/internal';
-import { printStderr } from './output';
+import { type MarkupReport, type ReferenceReport, type RasterizerReport, type RendererReport, type TocReport } from '@attentionform/astra-engine';
+import { describeReferenceReport, markupNotes, parseRasterizerPreference, parseRendererPreference, tocNotes } from '@attentionform/astra-engine/internal';
+import { print, printStderr, type GlobalOpts } from './output';
 
 /**
  * The flags that choose how a page or PDF is rendered. Shared by `visual`, `inspect --visual` and `export`,
@@ -104,6 +104,7 @@ export interface RenderFacts {
   rasterizer?: RasterizerReport;
   references?: ReferenceReport;
   markup?: MarkupReport;
+  toc?: TocReport;
 }
 
 /**
@@ -122,7 +123,16 @@ export function printRenderNotes(facts: RenderFacts): string[] {
   // Every markup render says what the view is and that the output shows author names, deleted text and comments.
   if (facts.markup) notes.push(...markupNotes(facts.markup));
   for (const n of notes) printStderr(`note: ${n}`);
-  return notes;
+  // Page numbers that could not be verified are a warning: the output is written, but its table of contents may be wrong.
+  const toc = tocNotes(facts.toc);
+  if (facts.toc?.status === 'unverified') for (const line of toc) printStderr(line.startsWith('  ') ? line : `warning: ${line}`);
+  else for (const line of toc) printStderr(`note: ${line}`);
+  return [...notes, ...toc];
+}
+
+/** The `toc:` line of a plain result: the status of the table of contents (nothing when the document has none). */
+export function printTocLine(out: GlobalOpts, toc: TocReport | undefined): void {
+  if (toc && toc.status !== 'none') print(out, `toc: ${toc.status}${toc.reason ? ` (${toc.reason})` : ''}`);
 }
 
 /** Plain name of the engine that rendered, for messages that used to say "LibreOffice". */

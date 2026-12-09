@@ -314,11 +314,12 @@ Renders the current in-memory state to PDF, HTML, or Markdown.
 | `renderer` | `string` | No | PDF only: `"auto"` (default: Word on Windows when installed, else LibreOffice, and LibreOffice again if Word fails), `"libreoffice"` or `"word"` (Windows only). Env `ASTRA_RENDERER`. |
 | `allowNetworkReferences` | `boolean` | No | PDF only, default `false`: network references in the document are changed on a render copy. `true` lets the renderer contact them. Set it only when the user asked for that. |
 | `showMarkup` | `boolean` | No | PDF only, default `false`. Without it Word draws the content only and LibreOffice draws tracked changes (deleted text included) but no comments. `true` draws tracked changes and comments: Word as inline marks and comment balloons, LibreOffice as comments in the margin. Pages can be scaled and pagination can change. The output shows author names, deleted text and comments; check it before sharing it. The result reports `markup`. LibreOffice below 7.6.7 fails with `E_DEPENDENCY`. Env `ASTRA_SHOW_MARKUP`. |
+| `requireVerifiedToc` | `boolean` | No | PDF only, default `false`: write nothing unless the page numbers of the table of contents are verified (LibreOffice checks them) or the document has none. Word does not allow it to pass (`not-checked`): use `renderer: "libreoffice"`. |
 | `imageMode` | `string` | No | Markdown only: `"file"` (requires `outPath`; extracts images into a unique generation under the asset directory, default when `outPath` is provided) or `"embed"` (base64 data URI). |
 | `assetPrefix` | `string` | No | Markdown only: custom asset directory name/prefix when `imageMode` is `"file"`. |
 | `view` | `string` | No | HTML and Markdown: `"final"` (default) shows tracked changes accepted, with no deleted text and no deleted rows; `"original"` shows them rejected. The open session is not changed. |
 
-**Returns:** `{ ok: true, format, path, bytes, content }`; a PDF result adds `renderer`, `references` and `notes`.
+**Returns:** `{ ok: true, format, path, bytes, content }`; a PDF result adds `renderer`, `references`, `toc` and `notes`. `toc.status` says how far the page numbers of the table of contents can be trusted: `verified`, `unverified` (with `reason` and the `entries`), `not-checked` (Word drew it and calculates its own) or `none`.
 
 ---
 
@@ -340,7 +341,7 @@ Generates 2D spatial layout telemetry and optional headless page renders.
 | `showMarkup` | `boolean` | No | With `withVisual`, default `false`. Same meaning as in `export_document`: draws tracked changes and comments in the page images; with it off, LibreOffice still draws tracked changes, deleted text included. The output shows author names, deleted text and comments. Env `ASTRA_SHOW_MARKUP`. |
 | `outputDir` | `string` | No | With `withVisual`, write the images to this folder (created if missing) as `<document>-page-<n>.png`, for clients that cannot read the server's temp folder. Must be inside the allowed folders, like a document path. Default: the server's temp artifacts folder. |
 
-**Returns:** `{ ok: true, sessionId, telemetry, images: [{ page, path }], outDir }`
+**Returns:** `{ ok: true, sessionId, telemetry, images: [{ page, path }], outDir }`; a rendered result also carries `renderer`, `rasterizer`, `references`, `toc` (the status of the table of contents page numbers: `verified`, `unverified`, `not-checked` or `none`) and `notes`.
 
 The wireframe in `telemetry` shows `[TABLE: n cols]` with the header row and the first rows, `- ` and `1.` list markers, and `[CALLOUT]` for a shaded one-cell table.
 
