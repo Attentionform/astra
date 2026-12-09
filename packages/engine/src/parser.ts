@@ -3872,6 +3872,41 @@ export class DocxParser {
     if (ast) for (const [id, rel] of Object.entries(ast.relationships)) if (parts.includes(rel.target.replace(/^\/?(word\/)?/, ''))) delete ast.relationships[id];
   }
 
+  /**
+   * Rejecting an inserted note reference or link leaves its note and its hyperlink relationship with nothing that uses them.
+   * Word drops both when it saves; so does this.
+   */
+  private dropEntriesOfRejectedContent(): void {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const wid = (el: Element): string => el.getAttributeNS(W, 'id') ?? el.getAttribute('w:id') ?? '';
+    for (const [part, tag, ref] of [['word/footnotes.xml', 'footnote', 'footnoteReference'], ['word/endnotes.xml', 'endnote', 'endnoteReference']] as const) {
+      const entry = this.zip.getEntry(part);
+      if (!entry) continue;
+      const used = new Set(Array.from(this.documentDom.getElementsByTagNameNS(W, ref)).map(wid));
+      const dom = this.parser.parseFromString(entry.getData().toString('utf8'), 'text/xml');
+      let dropped = false;
+      for (const note of Array.from(dom.getElementsByTagNameNS(W, tag))) {
+        if (note.getAttributeNS(W, 'type') || note.getAttribute('w:type')) continue;
+        if (!used.has(wid(note))) { note.parentNode?.removeChild(note); dropped = true; }
+      }
+      if (dropped) this.zip.updateFile(part, Buffer.from(this.serializer.serializeToString(dom), 'utf8'));
+    }
+    const relsPath = 'word/_rels/document.xml.rels';
+    const rels = this.zip.getEntry(relsPath);
+    if (!rels) return;
+    const used = new Set(Array.from(this.documentDom.getElementsByTagNameNS(W, 'hyperlink')).map(el => el.getAttributeNS(R, 'id') ?? el.getAttribute('r:id') ?? ''));
+    const dom = this.parser.parseFromString(rels.getData().toString('utf8'), 'text/xml');
+    let dropped = false;
+    for (const rel of Array.from(dom.getElementsByTagName('Relationship'))) {
+      if (!(rel.getAttribute('Type') ?? '').endsWith('/hyperlink') || used.has(rel.getAttribute('Id') ?? '')) continue;
+      rel.parentNode?.removeChild(rel);
+      dropped = true;
+      if (this.lastAstForNumbering) delete this.lastAstForNumbering.relationships[rel.getAttribute('Id') ?? ''];
+    }
+    if (dropped) this.zip.updateFile(relsPath, Buffer.from(this.serializer.serializeToString(dom), 'utf8'));
+  }
+
   public resolvePackageRevisions(mode: 'accept' | 'reject', selector?: RevisionSelector): RevisionResolution {
     const oldIds = new Map<Element, string>();
     for (const [id, element] of this.nodeMap) oldIds.set(element, id);
@@ -3924,6 +3959,7 @@ export class DocxParser {
     }
     // Comments whose anchors went with a removed paragraph are deleted with their replies, as Word does.
     if (result.removedComments?.length) this.deleteCommentsOfRemovedAnchors(result.removedComments);
+    if (mode === 'reject' && result.resolved) this.dropEntriesOfRejectedContent();
     // Structural resolution can detach paragraphs, rows or entire tables.
     // Rebuild the live map and carry IDs for surviving elements in the same DOM.
     this.assignStableIds();

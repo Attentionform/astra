@@ -35,8 +35,9 @@ import { HyperlinkOperation, executeHyperlink } from './operations/hyperlink';
 import { MetadataOperation, executeMetadata } from './operations/metadata';
 import type { StyleGuideConfig } from './style-guide/types';
 import { rowCells, tableRows } from './ooxml/table-grid';
-import { trackingEntryOf, trackingRequested, type NotTracked } from './tracking-policy';
+import { ADDS_CONTENT, NOT_RECORDED_YET, trackingEntryOf, trackingKeyOf, trackingRequested, type NotTracked } from './tracking-policy';
 import { trackPropertyChanges } from './ooxml/property-tracker';
+import { trackAddedContent, trackSectionBreak } from './ooxml/content-tracker';
 import { resolveRevisionStamp } from './ooxml/track-changes-emitter';
 import { takeRevisionId } from './ooxml/revision-ids';
 
@@ -713,8 +714,10 @@ export class OperationEngine {
             }
           }
           const entry = trackingEntryOf(op);
-          if (entry?.cls === 'notTrackable' && trackingRequested(op, this.ast.settings.trackChanges)) {
-            (result.notTracked ??= []).push({ operationIndex: i, action: `${op.action}${typeof (op as { operation?: unknown }).operation === 'string' ? '.' + (op as { operation: string }).operation : ''}`, reason: entry.reason! });
+          const key = trackingKeyOf(op);
+          const unfinished = NOT_RECORDED_YET[key];
+          if ((entry?.cls === 'notTrackable' || unfinished) && trackingRequested(op, this.ast.settings.trackChanges)) {
+            (result.notTracked ??= []).push({ operationIndex: i, action: `${op.action}${typeof (op as { operation?: unknown }).operation === 'string' ? '.' + (op as { operation: string }).operation : ''}`, reason: entry?.cls === 'notTrackable' ? entry.reason! : unfinished });
           }
           if (routeOut && typeof routeOut === 'object' && 'revisionIds' in routeOut &&
               Array.isArray((routeOut as { revisionIds?: unknown }).revisionIds)) {
@@ -1468,6 +1471,31 @@ export class OperationEngine {
       if (scope) {
         const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, this.ast.settings.defaultAuthor);
         const { result, ids } = await trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, () => this.routeOperationBody(op, allowedDir));
+        if (!ids.length) return result;
+        const base = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
+        return { ...base, revisionIds: [...(Array.isArray(base.revisionIds) ? (base.revisionIds as number[]) : []), ...ids] };
+      }
+    }
+    // An edit that only adds content (a link, a note reference, a field, an equation, a callout, a cover page, a picture, a chart)
+    // is recorded by finding what it added; see ooxml/content-tracker.ts.
+    if (entry?.cls === 'content' && ADDS_CONTENT.has(trackingKeyOf(op)) && trackingRequested(op, this.ast.settings.trackChanges)) {
+      const body = this.parser?.getDocumentDom()?.documentElement;
+      if (body) {
+        const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, this.ast.settings.defaultAuthor);
+        const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) };
+        const plain = () => this.routeOperationBody(op, allowedDir);
+        // A cover page also switches the first page to its own header and footer (a section property): that change is recorded too.
+        const sectionIds: number[] = [];
+        const run = trackingKeyOf(op) !== 'coverPage' ? plain : async () => {
+          const scope = this.propertyScope({ action: 'pageSetup' } as unknown as BaseOperation) ?? [];
+          const tracked = await trackPropertyChanges(scope, ctx, plain);
+          sectionIds.push(...tracked.ids);
+          return tracked.result;
+        };
+        const { result, ids: added } = trackingKeyOf(op) === 'section.split'
+          ? await trackSectionBreak(body as unknown as Element, ctx, run)
+          : await trackAddedContent([body as unknown as Element], ctx, run);
+        const ids = [...added, ...sectionIds];
         if (!ids.length) return result;
         const base = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
         return { ...base, revisionIds: [...(Array.isArray(base.revisionIds) ? (base.revisionIds as number[]) : []), ...ids] };

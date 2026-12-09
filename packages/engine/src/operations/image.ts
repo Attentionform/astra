@@ -1,5 +1,9 @@
 import { appendRunText } from '../ooxml/paragraph-text';
 import { takeRevisionId } from '../ooxml/revision-ids';
+import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
+import { trackDeletedDrawing } from '../ooxml/tracked-marks';
+import { executeTrackedChange } from './trackedChange';
+import { trackingRequested } from '../tracking-policy';
 import { writeParagraphText } from '../ooxml/run-model';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, validateVersion } from './base';
@@ -254,7 +258,7 @@ function resolveImageTarget(
   );
 }
 
-export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: DocxParser, allowedDir?: string): { warnings: string[] } | void {
+export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: DocxParser, allowedDir?: string): { warnings: string[] } | { revisionIds: number[] } | void {
   const relsManipulator = new RelationshipsManipulator(ast);
 
   // 1. DELETE Operation
@@ -268,6 +272,23 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     }
     const { node, section, index, mixed } = resolveImageTarget(ast, op.target, 'delete');
     validateVersion(node, op.expectedVersion);
+    // With Track Changes the picture stays and is marked deleted, as Word does.
+    const tracked = trackingRequested(op, ast.settings.trackChanges);
+    const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+    const revisionIds: number[] = [];
+    if (tracked && !mixed) {
+      if (!parser) throw toError('E_STATE', 'A tracked picture delete needs the open document.', 'open the document and retry');
+      const out = executeTrackedChange({ action: 'trackedChange', operation: 'delete', target: op.target, author: (op as { author?: string }).author, date: (op as { date?: string }).date, expectedVersion: op.expectedVersion } as never, ast, parser);
+      const ids = out && 'revisionIds' in out ? [...out.revisionIds] : [];
+      // The paragraph mark is marked; the picture itself goes inside w:del too, or accepting would leave it behind.
+      const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
+      for (const drawing of Array.from((node.xml as Element).getElementsByTagName('w:drawing'))) {
+        const holder = drawing.parentNode as Element | null;
+        if (!holder || holder.nodeName !== 'w:r' || (holder.parentNode as Element | null)?.nodeName === 'w:del') continue;
+        ids.push(trackDeletedDrawing(drawing, ctx));
+      }
+      return { revisionIds: ids };
+    }
     if (mixed) {
       for (const drawing of Array.from((node.xml as Element).getElementsByTagName('w:drawing'))) {
         if (drawing.getElementsByTagName('a:blip').length === 0) continue;
@@ -279,6 +300,10 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
           ? (choice.parentNode as Element)
           : drawing;
         const run = doomed.parentNode as Element | null;
+        if (tracked && run) {
+          revisionIds.push(trackDeletedDrawing(doomed, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) }));
+          continue;
+        }
         run?.removeChild(doomed);
         const runIsEmpty = run?.nodeName === 'w:r'
           && !Array.from(run.childNodes).some((c) => c.nodeType === 1 && c.nodeName !== 'w:rPr');
@@ -287,7 +312,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       node.metadata.hasImage = (node.xml as Element).getElementsByTagName('w:drawing').length > 0;
       node.version += 1;
       section.version += 1;
-      return;
+      return tracked ? { revisionIds } : undefined;
     }
     node.xml?.parentNode?.removeChild(node.xml);
     section.nodes.splice(index, 1);
@@ -398,8 +423,10 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
 
     if (isCaptionSibling && nextNode) {
       // Only what differs changes, so a numbering field or a bookmark in the caption stays where it is.
+      const captionTracked = trackingRequested(op, ast.settings.trackChanges);
+      const captionStamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
       writeParagraphText(nextNode.xml as Element, op.captionText, {
-        tracked: false, author: '', date: '', nextId: () => takeRevisionId(ast),
+        tracked: captionTracked, author: captionStamp.author, date: captionStamp.date, nextId: () => takeRevisionId(ast),
         fields: op.removeFields === true ? 'replace' : undefined,
       });
       nextNode.metadata = {

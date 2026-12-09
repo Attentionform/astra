@@ -81,12 +81,12 @@ export const TRACKING_TABLE: Readonly<Record<string, TrackingEntry>> = {
   'chart.update': content,
   'chart.updateView3D': property,
   'image.insert': content,
-  'image.resize': property,
-  'image.reposition': property,
-  'image.setWrap': property,
+  'image.resize': not('Word writes no revision mark when a picture is changed this way (checked with Word)'),
+  'image.reposition': not('Word writes no revision mark when a picture is changed this way (checked with Word)'),
+  'image.setWrap': not('Word writes no revision mark when a picture is changed this way (checked with Word)'),
   'image.setCaption': content,
   'image.delete': content,
-  'image.setAltText': property,
+  'image.setAltText': not('Word writes no revision mark when a picture is changed this way (checked with Word)'),
   callout: content,
   'footnote.insert': content,
   'endnote.insert': content,
@@ -104,13 +104,57 @@ export const TRACKING_TABLE: Readonly<Record<string, TrackingEntry>> = {
   'trackedChange.rejectAll': nonEdit,
   'trackedChange.accept': nonEdit,
   'trackedChange.reject': nonEdit,
-  'trackedChange.insert': content,
-  'trackedChange.delete': content,
+  // These two make a tracked change by their own definition, whatever the document setting is.
+  'trackedChange.insert': nonEdit,
+  'trackedChange.delete': nonEdit,
   metadata: not('document properties have no revision mark in Word'),
 };
 
 const rec = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+
+/** The edits that only add content to the document; the router records what they added (ooxml/content-tracker.ts). */
+export const ADDS_CONTENT: ReadonlySet<string> = new Set([
+  'hyperlink.insert', 'footnote.insert', 'endnote.insert', 'equation.insert', 'field.insertTOC', 'field.insertPageNumber',
+  'field.insertWordCount', 'callout', 'coverPage', 'image.insert', 'image.setCaption', 'image.delete', 'chart.insert', 'section.split',
+]);
+
+/**
+ * Edits the table says Word records but that ASTra does not record yet. They are applied and listed in `notTracked`
+ * with this reason, so a tracked document is never edited silently. The list shrinks to nothing as each one is built.
+ */
+export const NOT_RECORDED_YET: Readonly<Record<string, string>> = {
+  'table.setCaption': 'ASTra does not record this table edit as a tracked change yet',
+  'table.addRow': 'ASTra does not record row and column edits as tracked changes yet',
+  'table.deleteRow': 'ASTra does not record row and column edits as tracked changes yet',
+  'table.addColumn': 'ASTra does not record row and column edits as tracked changes yet',
+  'table.deleteColumn': 'ASTra does not record row and column edits as tracked changes yet',
+  'table.mergeCells': 'ASTra does not record cell merges and splits as tracked changes yet',
+  'table.splitCell': 'ASTra does not record cell merges and splits as tracked changes yet',
+  'section.merge': 'ASTra does not record a removed section break as a tracked change yet',
+  'field.updateFields': 'ASTra does not record the result of a field update as a tracked change yet',
+  'equation.replace': 'ASTra does not record a replaced equation as a tracked change yet',
+  'headerFooter.set': 'ASTra does not record header and footer text as tracked changes yet',
+  'headerFooter.remove': 'ASTra does not record header and footer text as tracked changes yet',
+  'chart.update': 'ASTra does not record a chart update as a tracked change yet',
+  'chart.updateView3D': 'ASTra does not record a chart view change as a tracked change yet',
+  watermark: 'ASTra does not record a watermark as a tracked change yet',
+};
+
+/** The key of an operation in TRACKING_TABLE (`action` or `action.operation`), or '' when it is not in the table. */
+export function trackingKeyOf(op: unknown): string {
+  const o = rec(op);
+  if (!o || typeof o.action !== 'string') return '';
+  const params = rec(o.params);
+  const sub = (typeof o.operation === 'string' ? o.operation : undefined)
+    ?? (typeof o.op === 'string' ? o.op : undefined)
+    ?? (typeof params?.operation === 'string' ? params.operation : undefined)
+    ?? (typeof params?.op === 'string' ? params.op : undefined);
+  if (sub !== undefined && TRACKING_TABLE[`${o.action}.${sub}`]) return `${o.action}.${sub}`;
+  if (TRACKING_TABLE[o.action]) return o.action;
+  // Actions whose sub-operation defaults when omitted (chart, image, equation, footnote, hyperlink, bookmark).
+  return Object.keys(TRACKING_TABLE).find(key => key.startsWith(`${o.action}.`)) ?? '';
+}
 
 /** The entry for an operation, or undefined when the action is not in the table (a new action must be added). */
 export function trackingEntryOf(op: unknown): TrackingEntry | undefined {

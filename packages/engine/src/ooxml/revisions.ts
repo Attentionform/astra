@@ -1009,7 +1009,16 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
           if (containsPending(el)) supported = false;
           else {
             parent.removeChild(el);
-            if (kind === 'ins' && mode === 'reject' && local(parent) === 'p') emptiedByReject.add(parent);
+            if (kind === 'ins' && mode === 'reject') {
+              // A link, simple field or smart tag that held only the insertion goes with it, as Word does.
+              let holder = parent;
+              while (['hyperlink', 'fldSimple', 'smartTag'].includes(local(holder)) && holder.parentNode && !children(holder).length) {
+                const above = holder.parentNode as Element;
+                above.removeChild(holder);
+                holder = above;
+              }
+              if (local(holder) === 'p') emptiedByReject.add(holder);
+            }
           }
         }
       } else if ((kind === 'cellIns' || kind === 'cellMerge') && mode === 'accept' && parentKind === 'tcPr') {

@@ -11,10 +11,11 @@ import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
 import { DocxParser, OperationEngine, createBlankDocxBuffer } from '@attentionform/astra-engine';
 import { OperationSchema } from '../../packages/engine/src/operation-schema';
-import { TRACKING_TABLE, trackingEntryOf } from '../../packages/engine/src/tracking-policy';
+import { NOT_RECORDED_YET, TRACKING_TABLE, trackingEntryOf } from '../../packages/engine/src/tracking-policy';
 import { contentDifferences } from '../helpers/same-content';
 import { TABLE_SUBOP_KEYS } from '../../packages/engine/src/operation-params';
 
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const P = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const cell = (text: string) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${P(text)}</w:tc>`;
 const BODY =
@@ -34,6 +35,12 @@ function build(tracking: boolean): Buffer {
   return zip.toBuffer();
 }
 
+function withTracking(buffer: Buffer): Buffer {
+  const zip = new AdmZip(buffer);
+  zip.updateFile('word/settings.xml', Buffer.from(zip.readAsText('word/settings.xml').replace(/(<w:zoom[^>]*\/>)/, '$1<w:trackRevisions/>')));
+  return zip.toBuffer();
+}
+
 interface Ids { p: string[]; tbl: string }
 type Ops = (ids: Ids) => unknown[];
 
@@ -42,6 +49,12 @@ async function ids(): Promise<Ids> {
   const ast = await parser.getAST();
   const nodes = ast.sections.flatMap((s) => s.nodes) as { id: string; type: string }[];
   return { p: nodes.filter((n) => n.type === 'paragraph').map((n) => n.id), tbl: nodes.find((n) => n.type === 'table')!.id };
+}
+
+async function pictureId(buffer: Buffer): Promise<string> {
+  const ast = await new DocxParser(buffer).getAST();
+  const found = ast.sections.flatMap((s) => s.nodes).find((n) => (n.metadata as { hasImage?: boolean }).hasImage);
+  return found!.id;
 }
 
 async function apply(buffer: Buffer, operations: unknown[]) {
@@ -66,6 +79,12 @@ const marks = (buffer: Buffer): number => {
     .filter((e) => /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(e.entryName))
     .map((e) => (zip.readAsText(e.entryName).match(/<w:(?:ins|del|moveFrom|moveTo|rPrChange|pPrChange|sectPrChange|tblPrChange|trPrChange|tcPrChange|tblGridChange|cellIns|cellDel|cellMerge)[ >]/g) ?? []).length)
     .reduce((a, b) => a + b, 0);
+};
+
+/** Operations that put something into the document first, untracked, for the edits of that thing. */
+const SETUP: Record<string, Ops> = {
+  'image.delete': (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG, id: 'pic1' }],
+  'image.setCaption': (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG, id: 'pic1' }],
 };
 
 /** Cases keyed like TRACKING_TABLE; each key has one or more variants (a different form of the same edit). */
@@ -129,19 +148,26 @@ const CASES: Record<string, Record<string, Ops>> = {
   'table.setCellPadding': { all: (i) => [{ action: 'table', target: i.tbl, operation: 'setCellPadding', params: { padding: 100 } }] },
   'table.setCellTextColor': { cell: (i) => [{ action: 'table', target: i.tbl, operation: 'setCellTextColor', params: { row: 1, col: 1, color: 'FF0000' } }] },
   'table.setKeepTogether': { all: (i) => [{ action: 'table', target: i.tbl, operation: 'setKeepTogether' }] },
+  'hyperlink.insert': { link: (i) => [{ action: 'hyperlink', target: i.p[0], text: 'a link', url: 'https://example.com' }] },
+  'footnote.insert': { note: (i) => [{ action: 'footnote', anchor: i.p[1], text: 'Footnote text' }] },
+  'endnote.insert': { note: (i) => [{ action: 'endnote', anchor: i.p[1], text: 'Endnote text' }] },
+  'equation.insert': { latex: (i) => [{ action: 'equation', operation: 'insert', latex: 'x^2+y^2=z^2', anchor: i.p[1], position: 'after' }] },
+  'field.insertTOC': { toc: (i) => [{ action: 'field', operation: 'insertTOC', anchor: i.p[0], position: 'before' }] },
+  'field.insertPageNumber': { page: (i) => [{ action: 'field', operation: 'insertPageNumber', anchor: i.p[1], position: 'after' }] },
+  'field.insertWordCount': { count: (i) => [{ action: 'field', operation: 'insertWordCount', anchor: i.p[1], position: 'after' }] },
+  callout: { callout: (i) => [{ action: 'callout', text: 'Take note of this', title: 'Tip', anchor: i.p[1], position: 'after' }] },
+  coverPage: { cover: () => [{ action: 'coverPage', title: 'A Title', subtitle: 'A subtitle' }] },
+  'image.delete': { picture: () => [{ action: 'image', operation: 'delete', target: 'pic1' }] },
+  'image.setCaption': { picture: () => [{ action: 'image', operation: 'setCaption', target: 'pic1', captionText: 'A caption' }] },
+  'image.insert': { picture: (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG }] },
+  'chart.insert': { column: (i) => [{ action: 'chart', operation: 'insert', anchor: i.p[1], position: 'after', chartType: 'column', title: 'Sales', categories: ['A', 'B'], series: [{ name: 'S1', values: [1, 2] }] }] },
+  'section.split': { split: (i) => [{ action: 'section', operation: 'split', target: i.p[1] }] },
   'table.updateCell': { updateCell: (i) => [{ action: 'table', target: i.tbl, operation: 'updateCell', params: { row: 1, col: 1, text: 'changed' } }] },
 };
 
 /** In the table as tracked, with no case yet: each is a gap to close before row 72 is done. */
-const PENDING = new Set<string>([
-  // Table structure: M5 (row and cell marks).
-  'table.setCaption', 'table.addRow', 'table.deleteRow', 'table.addColumn', 'table.deleteColumn', 'table.mergeCells', 'table.splitCell',
-  // M4, second build step and Word checks still to do.
-  'section.split', 'section.merge', 'field.insertTOC', 'field.insertPageNumber', 'field.insertWordCount', 'field.updateFields',
-  'equation.insert', 'equation.replace', 'headerFooter.set', 'headerFooter.remove', 'chart.insert', 'chart.update', 'chart.updateView3D',
-  'image.insert', 'image.resize', 'image.reposition', 'image.setWrap', 'image.setCaption', 'image.delete', 'image.setAltText',
-  'callout', 'footnote.insert', 'endnote.insert', 'watermark', 'coverPage', 'hyperlink.insert', 'trackedChange.insert', 'trackedChange.delete',
-]);
+/** Edits the table says Word records but ASTra does not record yet: applied, and listed in notTracked (src/tracking-policy.ts). */
+const PENDING = new Set<string>(Object.keys(NOT_RECORDED_YET));
 
 describe('the pending list is honest', () => {
   it('names only table entries that are tracked and have no case yet', () => {
@@ -177,15 +203,22 @@ describe('every tracked edit is recorded, rejects to the original and accepts to
       for (const [variant, make] of Object.entries(variants ?? {})) {
         it(variant, async () => {
           const where = await ids();
-          const operations = make(where);
-          const original = build(false);
+          let operations = make(where);
+          // An edit of something that is already in the document starts from a document that has it, made untracked.
+          const setup = SETUP[key]?.(where) ?? [];
+          const original = setup.length ? (await apply(build(false), setup)).bytes : build(false);
+          if (setup.length) operations = JSON.parse(JSON.stringify(operations).replaceAll('pic1', await pictureId(original)));
           const untracked = await apply(original, operations);
           expect(untracked.result.success, JSON.stringify(untracked.result.errors)).toBe(true);
-          const edited = await apply(build(true), operations);
+          const edited = await apply(setup.length ? withTracking(original) : build(true), operations);
           expect(edited.result.success, JSON.stringify(edited.result.errors)).toBe(true);
           expect(marks(edited.bytes), 'revision marks').toBeGreaterThan(0);
           expect(contentDifferences(original, await resolve(edited.bytes, 'rejectAll'), { allowAddedDefinitions: true })).toEqual([]);
-          expect(contentDifferences(untracked.bytes, await resolve(edited.bytes, 'acceptAll'), { allowAddedDefinitions: true })).toEqual([]);
+          const accepted = contentDifferences(untracked.bytes, await resolve(edited.bytes, 'acceptAll'), { allowAddedDefinitions: true });
+          // Word marks a new section break as an inserted paragraph of its own, so accepting it leaves one empty paragraph more.
+          // A picture is named by the time it was made.
+          const expected = (d: string): boolean => (key === 'section.split' && /w:pPr|w:sectPr|w:p\[/.test(d)) || /docPr: attributes \{"name":"Image_\d+"\}/.test(d);
+          expect(accepted.filter((d) => !expected(d))).toEqual([]);
         });
       }
     });
@@ -193,27 +226,43 @@ describe('every tracked edit is recorded, rejects to the original and accepts to
 });
 
 describe('edits Word has no revision mark for are applied and reported as not tracked', () => {
-  const cases: Record<string, (i: Ids) => unknown> = {
-    'bookmark.insert': (i) => ({ action: 'bookmark', operation: 'insert', target: i.p[0], name: 'mark1' }),
-    'comment.insert': (i) => ({ action: 'comment', operation: 'insert', target: i.p[0], text: 'A comment', author: 'Reviewer' }),
+  const picture = (i: Ids) => ({ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG, id: 'pic1', trackChanges: false });
+  /** The setup runs untracked; the last operation is the one under test. */
+  const cases: Record<string, (i: Ids) => unknown[]> = {
+    'bookmark.insert': (i) => [{ action: 'bookmark', operation: 'insert', target: i.p[0], name: 'mark1' }],
+    'comment.insert': (i) => [{ action: 'comment', operation: 'insert', target: i.p[0], text: 'A comment', author: 'Reviewer' }],
+    'image.resize': (i) => [picture(i), { action: 'image', operation: 'resize', target: 'pic1', width: 600000, height: 600000 }],
+    'image.reposition': (i) => [picture(i), { action: 'image', operation: 'reposition', target: 'pic1', wrapMode: 'square', offsetX: 100000, offsetY: 100000 }],
+    'image.setWrap': (i) => [picture(i), { action: 'image', operation: 'setWrap', target: 'pic1', wrapMode: 'square' }],
+    'image.setAltText': (i) => [picture(i), { action: 'image', operation: 'setAltText', target: 'pic1', altText: 'A tiny picture' }],
   };
   for (const [key, make] of Object.entries(cases)) {
     for (const how of ['the document setting', 'trackChanges: true on the operation']) {
       it(`${key} with ${how}`, async () => {
         const where = await ids();
-        const op = make(where) as Record<string, unknown>;
+        const ops = make(where) as Record<string, unknown>[];
         const explicit = how.startsWith('trackChanges');
-        const { result, bytes } = await apply(build(!explicit), [explicit ? { ...op, trackChanges: true } : op]);
+        if (explicit) ops[ops.length - 1] = { ...ops[ops.length - 1], trackChanges: true };
+        const { result, bytes } = await apply(build(!explicit), ops);
         expect(result.success, JSON.stringify(result.errors)).toBe(true);
-        expect(result.notTracked).toEqual([{ operationIndex: 0, action: key, reason: expect.stringMatching(/no revision mark in Word/) }]);
+        expect(result.notTracked).toEqual([{ operationIndex: ops.length - 1, action: key, reason: expect.stringMatching(/no revision mark in Word|writes no revision mark/) }]);
         expect(marks(bytes)).toBe(0);
       });
     }
     it(`${key} without tracking is not reported`, async () => {
       const where = await ids();
-      const { result } = await apply(build(false), [make(where)]);
+      const { result } = await apply(build(false), make(where));
       expect(result.success, JSON.stringify(result.errors)).toBe(true);
       expect(result.notTracked).toBeUndefined();
     });
   }
+});
+
+describe('edits ASTra does not record yet are applied and reported, never left out silently', () => {
+  it('a header edit with tracking on says it was not tracked', async () => {
+    const { result } = await apply(build(true), [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }, { action: 'watermark', text: 'DRAFT' }]);
+    expect(result.success, JSON.stringify(result.errors)).toBe(true);
+    expect((result.notTracked ?? []).map((n: { action: string }) => n.action)).toEqual(['headerFooter.set', 'watermark']);
+    for (const item of result.notTracked ?? []) expect(item.reason).toMatch(/does not record/);
+  });
 });

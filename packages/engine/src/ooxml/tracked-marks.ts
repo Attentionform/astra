@@ -158,3 +158,52 @@ export function markMovedParagraph(paragraph: Element, side: 'moveFrom' | 'moveT
   paragraph.appendChild(end);
   return ids;
 }
+
+/**
+ * Wrap new inline elements that sit next to each other in one paragraph as an insertion: runs and math go inside
+ * w:ins; a link or another run container keeps its place and its runs are wrapped.
+ */
+export function trackInsertedRuns(elements: Element[], ctx: RevisionContext): number[] {
+  const ids: number[] = [];
+  if (!elements.length) return ids;
+  const doc = elements[0].ownerDocument!;
+  let group: Element | null = null;
+  for (const el of elements) {
+    const name = nameOf(el);
+    const wrappable = (isW(el) && name === 'r') || (el.namespaceURI === M_NS && (name === 'oMath' || name === 'oMathPara'));
+    if (!wrappable) {
+      group = null;
+      if (isW(el) && RUN_CONTAINERS.has(name)) wrapRunsInInsertion(el, ctx, ids);
+      continue;
+    }
+    if (!group) {
+      group = newMark(doc, 'ins', ctx, ids);
+      el.parentNode!.insertBefore(group, el);
+    }
+    group.appendChild(el);
+  }
+  return ids;
+}
+
+/**
+ * Record the deletion of one drawing as Word does: the drawing gets a run of its own and that run goes inside
+ * w:del; the drawing stays in the run. Returns the revision id.
+ */
+export function trackDeletedDrawing(drawingOrWrapper: Element, ctx: RevisionContext): number {
+  const doc = drawingOrWrapper.ownerDocument!;
+  const run = drawingOrWrapper.parentNode as Element;
+  let own = run;
+  const holdsMore = Array.from(run.childNodes).some((n) => n.nodeType === 1 && (n as Element).nodeName !== 'w:rPr' && n !== drawingOrWrapper);
+  if (holdsMore) {
+    own = createWordElement(doc, 'w:r');
+    const props = Array.from(run.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).nodeName === 'w:rPr');
+    if (props) own.appendChild(props.cloneNode(true));
+    own.appendChild(drawingOrWrapper);
+    run.parentNode!.insertBefore(own, run.nextSibling);
+  }
+  const ids: number[] = [];
+  const del = newMark(doc, 'del', ctx, ids);
+  own.parentNode!.insertBefore(del, own);
+  del.appendChild(own);
+  return ids[0];
+}
