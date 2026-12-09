@@ -15,32 +15,25 @@ const names = Object.keys(word).filter((n) => !n.startsWith('_'));
 
 const show = (tables: PlainCell[][][]) => tables.map((t) => t.map((r) => r.map((c) => `${c.t || '·'}[${c.c}${c.s > 1 ? '+' + c.s : ''}${c.v ? (c.v === 'restart' ? '↓' : '|') : ''}]`).join(' ')).join('\n  ')).join('\n --\n  ');
 
-/** Tracked cell changes (cellIns, cellDel, cellMerge and the grid and property changes that go with them): row 66. */
-const CELL_LEVEL = new Set<string>([
-  'hand-c1-coldel-merged-row-only-accept',
-  'hand-c2-coldel-all-rows-accept',
-  'hand-c3-colins-inside-span-reject',
-  'hand-c4-split-pinned-reject',
-  'hand-c5-split-pinned-fixed-reject',
-  'hand-c6-vertical-unmerge-reject',
-  'hand-h3-colins-reject',
-  'hand-h4-colins-nogridchange-reject',
-  'hand-h5-coldel-accept',
-  'hand-h5a-coldel-marker-only-accept',
-  'hand-h5b-coldel-no-paragraph-mark-accept',
-  'hand-h5c-one-cell-del-accept',
-  'hand-h6-vmerge-accept',
-  'hand-h6-vmerge-reject',
-  'hand-h8-coldel-gridspan-accept',
-  'hand-h8-coldel-gridspan-reject',
-  'hand-m1-merge-widen-accept',
-  'hand-m1-merge-widen-reject',
-  'hand-m2-merge-replace-accept',
-  'hand-m2-merge-replace-reject',
-  'hand-m3-split-reject',
-  'hand-m5-split-by-row-reject',
+/**
+ * Files where Word's answer is not the earlier state but a layout Word computed again, so ASTra is not compared with
+ * it. Each is checked for what must hold anyway: success, nothing left unresolved, a valid file.
+ * - A ghost grid column of 5 twips in the file's own old grid (word-s11, word-s12): Word drops it, ASTra restores it.
+ * - Hand-written forms that FINDINGS.md lists as broken in Word ("do not use": a widened first cell, a merge or split
+ *   made of cell marks, a cell spanned by a changed property): the answer Word gives depends on how it fits the widths.
+ * - A vertical merge whose continued cell still holds text (hand-h6): Word hides that text on accept; ASTra keeps it.
+ */
+const WORD_RELAYOUT = new Set<string>([
   'word-s11-addcol-hmerged-reject',
   'word-s12-delcol-hmerged-reject',
+  'hand-h6-vmerge-accept',
+  'hand-h8-coldel-gridspan-reject',
+  'hand-h8-coldel-gridspan-accept',
+  'hand-m1-merge-widen-reject',
+  'hand-m1-merge-widen-accept',
+  'hand-m2-merge-replace-accept',
+  'hand-m3-split-reject',
+  'hand-c1-coldel-merged-row-only-accept',
 ]);
 
 async function resolve(name: string, operation: 'acceptAll' | 'rejectAll') {
@@ -54,12 +47,12 @@ describe.each(names)('%s', (name) => {
   for (const [mode, operation] of [['accept', 'acceptAll'], ['reject', 'rejectAll']] as const) {
     const expected = word[name][mode];
     if ('refused' in expected) continue;
-    const run = CELL_LEVEL.has(`${name}-${mode}`) ? it.fails : it;
-    run(`${mode} gives Word's tables and leaves nothing unresolved`, async () => {
+    const relaid = WORD_RELAYOUT.has(`${name}-${mode}`);
+    it(`${mode} ${relaid ? 'leaves nothing unresolved' : "gives Word's tables and leaves nothing unresolved"}`, async () => {
       const { parser, result } = await resolve(name, operation);
       expect(result.success).toBe(true);
       const got = tablesOf(parser.readDocumentXml());
-      expect(got, `ASTra\n  ${show(got)}\nWord\n  ${show(expected)}`).toEqual(expected);
+      if (!relaid) expect(got, `ASTra\n  ${show(got)}\nWord\n  ${show(expected)}`).toEqual(expected);
       expect(result.revisionResolution?.unresolved ?? []).toEqual([]);
       expect((await validateDocxBuffer(parser.rezip())).errors).toEqual([]);
     });

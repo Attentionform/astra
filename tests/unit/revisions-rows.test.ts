@@ -103,3 +103,78 @@ describe('a tracked row', () => {
   });
 });
 
+
+// Cells of a column that Word (or ASTra) inserted or deleted with Track Changes, and a vertical merge.
+const marked = (text: string, mark: string, extra = '') =>
+  `<w:tc><w:tcPr><w:tcW w:w="1000" w:type="dxa"/>${extra}${mark}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+const plain = (text: string) => `<w:tc><w:tcPr><w:tcW w:w="1000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+const insertedCell = (text: string, id: number) => marked(text, `<w:cellIns ${stamp('A', id)}/>`);
+const deletedCell = (text: string, id: number) => marked(text, `<w:cellDel ${stamp('A', id)}/>`);
+const grid = (n: number) => `<w:tblGrid>${'<w:gridCol w:w="1000"/>'.repeat(n)}</w:tblGrid>`;
+const wide = (n: number, ...rows: string[][]) =>
+  `<w:tbl><w:tblPr><w:tblW w:w="${n * 1000}" w:type="dxa"/></w:tblPr>${grid(n)}${rows.map((r) => `<w:tr>${r.join('')}</w:tr>`).join('')}</w:tbl><w:p/>`;
+const columns = (xml: string) => (xml.match(/<w:gridCol /g) ?? []).length;
+
+describe('tracked cells', () => {
+  it('reject removes an inserted column from every row and from the grid; accept keeps it', async () => {
+    const body = wide(3, [plain('a1'), insertedCell('new1', 10), plain('c1')], [plain('a2'), insertedCell('new2', 20), plain('c2')]);
+    const rejected = await run(body, [{ action: 'trackedChange', operation: 'rejectAll' }]);
+    expect(rejected.result.success).toBe(true);
+    expect(texts(rejected.xml)).toEqual(['a1', 'c1', 'a2', 'c2']);
+    expect(columns(rejected.xml)).toBe(2);
+    expect(rejected.result.revisionResolution?.unresolved ?? []).toEqual([]);
+    const accepted = await run(body, [{ action: 'trackedChange', operation: 'acceptAll' }]);
+    expect(texts(accepted.xml)).toEqual(['a1', 'new1', 'c1', 'a2', 'new2', 'c2']);
+    expect(columns(accepted.xml)).toBe(3);
+    expect(accepted.xml).not.toContain('cellIns');
+  });
+
+  it('two pending column changes resolve one at a time, each leaving the grid the other needs', async () => {
+    const body = wide(4, [plain('a1'), insertedCell('x1', 10), insertedCell('y1', 30), plain('d1')], [plain('a2'), insertedCell('x2', 20), insertedCell('y2', 40), plain('d2')]);
+    const out = await run(body, [{ action: 'trackedChange', operation: 'reject', ids: [10, 20] }]);
+    expect(out.result.success, JSON.stringify(out.result.errors)).toBe(true);
+    expect(texts(out.xml)).toEqual(['a1', 'y1', 'd1', 'a2', 'y2', 'd2']);
+    expect(columns(out.xml)).toBe(3);
+    expect(out.xml.match(/<w:cellIns /g)).toHaveLength(2);
+    expect((await validateDocxBuffer(out.parser.rezip())).errors).toEqual([]);
+  });
+
+  it('accept removes a deleted column from every row and from the grid; reject keeps it', async () => {
+    const body = wide(3, [plain('a1'), deletedCell('gone1', 10), plain('c1')], [plain('a2'), deletedCell('gone2', 20), plain('c2')]);
+    const accepted = await run(body, [{ action: 'trackedChange', operation: 'acceptAll' }]);
+    expect(accepted.result.success).toBe(true);
+    expect(texts(accepted.xml)).toEqual(['a1', 'c1', 'a2', 'c2']);
+    expect(columns(accepted.xml)).toBe(2);
+    const rejected = await run(body, [{ action: 'trackedChange', operation: 'rejectAll' }]);
+    expect(texts(rejected.xml)).toEqual(['a1', 'gone1', 'c1', 'a2', 'gone2', 'c2']);
+    expect(columns(rejected.xml)).toBe(3);
+    expect(rejected.xml).not.toContain('cellDel');
+  });
+
+  it('a cell that is the only one in its row takes the row with it', async () => {
+    const body = wide(1, [deletedCell('only', 10)], [plain('stays')]);
+    const out = await run(body, [{ action: 'trackedChange', operation: 'acceptAll' }]);
+    expect(out.result.success).toBe(true);
+    expect(texts(out.xml)).toEqual(['stays']);
+  });
+
+  it('reject of a vertical merge goes back to the state before it (vMergeOrig), accept keeps the merge', async () => {
+    const start = marked('top', `<w:cellMerge ${stamp('A', 10)} w:vMerge="rest"/>`, '<w:vMerge w:val="restart"/>');
+    const below = marked('', `<w:cellMerge ${stamp('A', 11)} w:vMerge="cont"/>`, '<w:vMerge/>');
+    const body = wide(1, [start], [below]);
+    const rejected = await run(body, [{ action: 'trackedChange', operation: 'rejectAll' }]);
+    expect(rejected.result.success).toBe(true);
+    expect(rejected.xml).not.toContain('w:vMerge');
+    const accepted = await run(body, [{ action: 'trackedChange', operation: 'acceptAll' }]);
+    expect(accepted.xml).toContain('<w:vMerge w:val="restart"/>');
+    expect(accepted.xml).not.toContain('cellMerge');
+  });
+
+  it('reject of an unmerge restores the merge the cell had (vMergeOrig = cont)', async () => {
+    const was = marked('', `<w:cellMerge ${stamp('A', 10)} w:vMergeOrig="cont"/>`);
+    const body = wide(1, [marked('top', '', '<w:vMerge w:val="restart"/>')], [was]);
+    const out = await run(body, [{ action: 'trackedChange', operation: 'rejectAll' }]);
+    expect(out.result.success).toBe(true);
+    expect(out.xml.match(/<w:vMerge\/>/g)).toHaveLength(1);
+  });
+});

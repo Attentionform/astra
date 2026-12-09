@@ -1,4 +1,5 @@
 import { REVISION_TAGS, countRevisionElements } from './revision-ids';
+import { TCPR_CHILD_ORDER, sortChildrenBySchema } from './schema-order';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const REVISION_NAMES = new Set<string>(REVISION_TAGS);
@@ -520,12 +521,110 @@ function repairVerticalMerge(table: Element, removed: { col: number; span: numbe
   });
 }
 
+/** The right edge of every grid column, in twips from the left edge of the table. */
+function gridEdges(grid: Element): number[] {
+  let edge = 0;
+  return children(grid).filter(el => el.localName === 'gridCol').map(col => (edge += Number(col.getAttributeNS(W_NS, 'w')) || 0));
+}
+
+/**
+ * The grid was put back to an earlier one. Cells and empty grid areas that were counted in the old columns are counted
+ * again in the restored ones, by where their edges lie, so every row still covers the grid.
+ */
+function respan(table: Element, was: number[], now: number[]): void {
+  if (!was.length || !now.length) return;
+  // A boundary between columns of the old grid (0 is the left edge) as a boundary of the restored grid.
+  const boundary = (index: number): number => {
+    if (index <= 0) return 0;
+    if (index >= was.length) return now.length;
+    let best = 0;
+    for (let i = 0; i < now.length; i++) if (Math.abs(now[i] - was[index - 1]) < Math.abs(now[best] - was[index - 1])) best = i;
+    return best + 1;
+  };
+  const name = (el: Element, tag: string) => (el.prefix ? `${el.prefix}:${tag}` : tag);
+  for (const row of throughWrappers(table, 'tr')) {
+    const properties = children(row).find(el => el.localName === 'trPr');
+    const lead = properties && children(properties).find(el => el.localName === 'gridBefore');
+    const tail = properties && children(properties).find(el => el.localName === 'gridAfter');
+    const before = lead ? Number(lead.getAttributeNS(W_NS, 'val')) || 0 : 0;
+    const places = rowPlaces(row);
+    let end = before;
+    for (const place of places) {
+      const count = Math.max(1, boundary(place.col + place.span) - boundary(place.col));
+      end = place.col + place.span;
+      let tcPr = children(place.tc).find(el => el.localName === 'tcPr');
+      const span = tcPr && children(tcPr).find(el => el.localName === 'gridSpan');
+      if (span && count <= 1) tcPr!.removeChild(span);
+      else if (span) span.setAttributeNS(W_NS, name(span, 'val'), String(count));
+      else if (count > 1) {
+        if (!tcPr) {
+          tcPr = place.tc.ownerDocument!.createElementNS(W_NS, name(place.tc, 'tcPr'));
+          place.tc.insertBefore(tcPr, place.tc.firstChild);
+        }
+        const made = tcPr.ownerDocument!.createElementNS(W_NS, name(tcPr, 'gridSpan'));
+        made.setAttributeNS(W_NS, name(tcPr, 'val'), String(count));
+        tcPr.appendChild(made);
+        sortChildrenBySchema(tcPr, TCPR_CHILD_ORDER);
+      }
+    }
+    if (lead) {
+      const count = boundary(before);
+      if (count > 0) lead.setAttributeNS(W_NS, name(lead, 'val'), String(count));
+      else properties!.removeChild(lead);
+    }
+    if (tail) {
+      const count = now.length - boundary(end);
+      if (count > 0) tail.setAttributeNS(W_NS, name(tail, 'val'), String(count));
+      else properties!.removeChild(tail);
+    }
+  }
+}
+
+/**
+ * Grid columns that no cell edge uses any more are joined with their neighbour, as Word does after rows or cells of a
+ * replaced layout are resolved, so the grid has the columns the rows show.
+ */
+function tidyGrid(table: Element): void {
+  const grid = children(table).find(el => el.localName === 'tblGrid');
+  if (!grid) return;
+  const cols = children(grid).filter(el => el.localName === 'gridCol');
+  if (cols.length < 2) return;
+  const widths = cols.map(col => Number(col.getAttributeNS(W_NS, 'w')) || 0);
+  const used = new Set<number>([0, cols.length]);
+  for (const row of throughWrappers(table, 'tr')) {
+    const properties = children(row).find(el => el.localName === 'trPr');
+    const lead = properties && children(properties).find(el => el.localName === 'gridBefore');
+    const tail = properties && children(properties).find(el => el.localName === 'gridAfter');
+    let end = lead ? Number(lead.getAttributeNS(W_NS, 'val')) || 0 : 0;
+    if (end) used.add(end);
+    for (const place of rowPlaces(row)) {
+      used.add(place.col);
+      used.add(place.col + place.span);
+      end = place.col + place.span;
+    }
+    if (tail) used.add(end);
+  }
+  const edges = [...used].filter(edge => edge <= cols.length).sort((a, b) => a - b);
+  if (edges.length - 1 === cols.length) return;
+  const was = gridEdges(grid);
+  const joined = edges.slice(1).map((edge, i) => widths.slice(edges[i], edge).reduce((sum, w) => sum + w, 0));
+  const anchor = cols[cols.length - 1].nextSibling;
+  for (const col of cols) grid.removeChild(col);
+  for (const width of joined) {
+    const col = grid.ownerDocument!.createElementNS(W_NS, grid.prefix ? `${grid.prefix}:gridCol` : 'gridCol');
+    col.setAttributeNS(W_NS, grid.prefix ? `${grid.prefix}:w` : 'w', String(width));
+    grid.insertBefore(col, anchor);
+  }
+  respan(table, was, gridEdges(grid));
+}
+
 /**
  * A row that Word inserted (reject) or deleted (accept) goes as a unit with every revision inside it. A table whose
  * rows all go is removed, as Word does; the row below a deleted start of a vertical merge starts the merge.
  */
 function resolveWholeRows(doc: Document, ctx: BlockContext): void {
   const kind = ctx.mode === 'accept' ? 'del' : 'ins';
+  const touched = new Set<Element>();
   const rows = Array.from(doc.getElementsByTagNameNS(W_NS, 'tr')).filter(row => {
     const properties = children(row).find(el => el.localName === 'trPr');
     return !!properties && children(properties).some(el => el.localName === kind);
@@ -569,6 +668,94 @@ function resolveWholeRows(doc: Document, ctx: BlockContext): void {
       repairAfterTableRemoval(parent, after);
     } else {
       repairVerticalMerge(table!, removed, below);
+      touched.add(table!);
+    }
+  }
+  // A table with a pending grid change is tidied when that change is resolved.
+  for (const table of touched) if (table.parentNode && !revisionElementsIn(table).some(el => el.localName === 'tblGridChange')) tidyGrid(table);
+}
+
+/**
+ * A cell that was inserted (reject) or deleted (accept) goes with everything in it, as one unit. When that empties a
+ * grid column in every row, the column goes from the grid too; a row left without cells goes, and so does a table left
+ * without rows. The grid is rebuilt from the cells that stay, so several pending column changes resolve one by one.
+ */
+function resolveWholeCells(doc: Document, ctx: BlockContext): void {
+  const kind = ctx.mode === 'accept' ? 'cellDel' : 'cellIns';
+  const marked = Array.from(doc.getElementsByTagNameNS(W_NS, 'tc')).filter(cell => {
+    const properties = children(cell).find(el => el.localName === 'tcPr');
+    return !!properties && children(properties).some(el => el.localName === kind);
+  });
+  const tables = new Map<Element, Element[]>();
+  for (const cell of marked) {
+    const mark = children(children(cell).find(el => el.localName === 'tcPr')!).find(el => el.localName === kind)!;
+    if (ctx.options.selected && !ctx.options.selected.has(mark)) continue;
+    let table = cell.parentNode as Element | null;
+    while (table && !(table.namespaceURI === W_NS && table.localName === 'tbl')) table = table.parentNode as Element | null;
+    if (!table) continue;
+    tables.set(table, [...(tables.get(table) ?? []), cell]);
+  }
+  for (const [table, cells] of tables) {
+    const rows = throughWrappers(table, 'tr');
+    const removedCells = new Set<Element>();
+    const places = new Map<Element, { row: number; col: number; span: number }>();
+    rows.forEach((row, r) => rowPlaces(row).forEach(place => places.set(place.tc, { row: r, col: place.col, span: place.span })));
+    for (const cell of cells) {
+      const revisions = revisionElementsIn(cell);
+      const anchors = inspectAnchors([cell], false);
+      let reason: string | null = anchors.ok ? null : anchors.reason;
+      if (!reason && anchors.ok && anchors.comments.length && ctx.options.commentsOk && !ctx.options.commentsOk(anchors.comments)) {
+        reason = 'a comment thread anchored here is also anchored outside the cell that would be removed';
+      }
+      if (!reason && !places.has(cell)) reason = 'the cell is not inside a row of its table';
+      if (reason) { refuse(ctx, revisions, reason); continue; }
+      if (anchors.ok) {
+        for (const name of anchors.bookmarks) ctx.bookmarks.add(name);
+        for (const id of anchors.comments) ctx.comments.add(id);
+      }
+      removedCells.add(cell);
+    }
+    if (!removedCells.size) continue;
+    const columns = (() => {
+      const grid = children(table).find(el => el.localName === 'tblGrid');
+      return grid ? children(grid).filter(el => el.localName === 'gridCol').length : 0;
+    })();
+    // A grid column goes when every cell that covered it was removed and at least one was.
+    const goes: number[] = [];
+    for (let g = 0; g < columns; g++) {
+      let removedHere = false;
+      let keptHere = false;
+      for (const [cell, place] of places) {
+        if (g < place.col || g >= place.col + place.span) continue;
+        if (removedCells.has(cell)) removedHere = true;
+        else keptHere = true;
+      }
+      if (removedHere && !keptHere) goes.push(g);
+    }
+    for (const cell of removedCells) {
+      for (const el of revisionElementsIn(cell)) ctx.noteResolved(el);
+      removeWithWrappers(cell);
+    }
+    const grid = children(table).find(el => el.localName === 'tblGrid');
+    if (grid) {
+      const cols = children(grid).filter(el => el.localName === 'gridCol');
+      for (const g of [...goes].reverse()) if (cols[g]) grid.removeChild(cols[g]);
+    }
+    // A row with no cell left, and a table with no row left, go too.
+    for (const row of rows) {
+      if (row.parentNode && !throughWrappers(row, 'tc').length) {
+        for (const el of revisionElementsIn(row)) ctx.noteResolved(el);
+        removeWithWrappers(row);
+      }
+    }
+    if (!throughWrappers(table, 'tr').length) {
+      const parent = table.parentNode as Element;
+      const after = table.nextSibling;
+      for (const el of revisionElementsIn(table)) ctx.noteResolved(el);
+      removeWithWrappers(table);
+      repairAfterTableRemoval(parent, after);
+    } else if (!revisionElementsIn(table).some(el => el.localName === 'tblGridChange')) {
+      tidyGrid(table);
     }
   }
 }
@@ -641,6 +828,7 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
     resolveInsertedSdt(doc, blockContext);
     resolveParagraphMoves(doc, moveGroups, blockContext);
     resolveWholeRows(doc, blockContext);
+    resolveWholeCells(doc, blockContext);
     resolveWholeParagraphs(doc, blockContext);
     for (const name of blockContext.bookmarks) (result.removedBookmarks ??= []).push(name);
     for (const id of blockContext.comments) (result.removedComments ??= []).push(id);
@@ -730,6 +918,17 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
         }
       } else if ((kind === 'cellIns' || kind === 'cellMerge') && mode === 'accept' && parentKind === 'tcPr') {
         parent.removeChild(el);
+      } else if (kind === 'cellMerge' && mode === 'reject' && parentKind === 'tcPr') {
+        // Back to the vertical merge state the cell had: vMergeOrig is rest (starts a merge), cont (continues one) or absent.
+        const original = el.getAttributeNS(W_NS, 'vMergeOrig');
+        for (const old of children(parent).filter(child => child.localName === 'vMerge')) parent.removeChild(old);
+        if (original === 'rest' || original === 'cont') {
+          const merge = parent.ownerDocument!.createElementNS(W_NS, parent.prefix ? `${parent.prefix}:vMerge` : 'vMerge');
+          if (original === 'rest') merge.setAttributeNS(W_NS, parent.prefix ? `${parent.prefix}:val` : 'val', 'restart');
+          parent.appendChild(merge);
+          sortChildrenBySchema(parent, TCPR_CHILD_ORDER);
+        }
+        parent.removeChild(el);
       } else if (kind === 'cellDel' && mode === 'reject' && parentKind === 'tcPr') {
         parent.removeChild(el);
       } else if (kind === 'cellDel' && mode === 'accept' && parentKind === 'tcPr' && options.removeDeletedCells) {
@@ -743,8 +942,11 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
           const old = children(el)[0];
           if (!old || old.localName !== 'tblGrid') supported = false;
           else {
+            const table = parent.parentNode as Element;
+            const before = gridEdges(parent);
             for (const child of children(parent)) if (child.localName === 'gridCol') parent.removeChild(child);
             for (const child of children(old)) parent.insertBefore(child.cloneNode(true), el);
+            if (local(table) === 'tbl') { respan(table, before, gridEdges(parent)); tidyGrid(table); }
           }
         }
         if (supported) parent.removeChild(el);

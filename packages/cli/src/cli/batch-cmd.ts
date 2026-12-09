@@ -395,7 +395,30 @@ export function renderUnifiedDiff(preview: DryRunPreview[]): string {
 }
 
 /** Human + --json report for a successful dry run (writes nothing). */
-export function reportDryRun(
+export interface UnresolvedItem { kind: string; count: number; reason: string; nodeId?: string; revisionId?: string }
+
+/** What an accept or reject did, from the engine result: counts, the revisions it left, and one line that names them. */
+function revisionResolutionOf(res: unknown): { resolved: number; stuck: number; summary: string; remedy?: string; report: { resolved: number; unresolved: UnresolvedItem[] } } | undefined {
+  const value = (res as { revisionResolution?: { resolved?: number; unresolved?: UnresolvedItem[] } }).revisionResolution;
+  if (!value) return undefined;
+  const unresolved = Array.isArray(value.unresolved) ? value.unresolved : [];
+  const stuck = unresolved.reduce((sum, item) => sum + (item.count ?? 1), 0);
+  const shown = unresolved
+    .slice(0, 5)
+    .map((item) => `${item.kind} x${item.count ?? 1}${item.nodeId ? ` at ${item.nodeId}` : ''} (${item.reason})`)
+    .join('; ');
+  const more = unresolved.length > 5 ? `; and ${unresolved.length - 5} more` : '';
+  const remedy = (res as { revisionsRemedy?: unknown }).revisionsRemedy;
+  return {
+    resolved: value.resolved ?? 0,
+    stuck,
+    summary: `${stuck} revision(s) could not be resolved and are still in the file: ${shown}${more}. Resolve them in Word, or edit the named paragraphs so the revision no longer applies.`,
+    ...(typeof remedy === 'string' ? { remedy } : {}),
+    report: { resolved: value.resolved ?? 0, unresolved },
+  };
+}
+
+function reportDryRun(
   out: GlobalOpts,
   args: {
     file: string;
@@ -1348,9 +1371,12 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     await writeDocx(target, finalBytes);
     const history = await recordBatchRevision({ file, target, parser, message: batchRevisionMessage(res.appliedCount, engineOps), noHistory: ctx.noHistory === true });
     print(out, `BATCH OK ${file} -> ${target} (applied=${res.appliedCount}${cleared}${skipped} ${formatNormalizedInline(batchNormalized)})${rowSuffix}`);
+    const resolution = revisionResolutionOf(res);
+    if (resolution) print(out, `revisions: resolved=${resolution.resolved} unresolved=${resolution.stuck}`);
     for (const w of batchWarnings) {
       printStderr(`${CLI_NAME}: WARNING: ${w}`);
     }
+    if (resolution && resolution.stuck > 0) printStderr(`${CLI_NAME}: WARNING: ${resolution.summary}`);
     if (typeof cleanup.cleanupSkipped === 'string') printStderr(`${CLI_NAME}: NOTE: package cleanup skipped: ${cleanup.cleanupSkipped}`);
     for (const s of staleRefs) print(out, `possibly-stale ${s.nodeId}: "${truncLine(s.preview, 120)}"`);
     if (tolerated) printStderr(`${CLI_NAME}: NOTE: ${toleratedNote(tolerated)}`);
@@ -1365,6 +1391,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       ...toleratedFields(tolerated),
       ...(history ? { history } : {}),
       ...(batchWarnings.length > 0 ? { warnings: batchWarnings } : {}),
+      ...(resolution ? { revisionResolution: resolution.report, ...(resolution.remedy ? { revisionsRemedy: resolution.remedy } : {}) } : {}),
       ...(pkgNotes ? { packageNotes: pkgNotes } : {}),
       ...(staleRefs.length > 0 ? { possiblyStaleBodyRefs: staleRefs } : {}),
       ...(Array.isArray(cleanup.chartUpdates) && cleanup.chartUpdates.length > 0 ? { chartUpdates: cleanup.chartUpdates } : {}),
