@@ -151,3 +151,28 @@ describe('columns: pending insertions', () => {
     expect((s.xml().match(/<w:cellDel/g) ?? []).length).toBe(2);
   });
 });
+
+describe('a row replacement resolves as one change when one revision is chosen', () => {
+  it('accepting one id of a merge brings in the other rows of the replacement', async () => {
+    const zip = new AdmZip(createBlankDocxBuffer('blank'));
+    zip.updateFile('word/settings.xml', Buffer.from(zip.readAsText('word/settings.xml').replace(/(<w:zoom[^>]*\/>)/, '$1<w:trackRevisions/>')));
+    const parser = new DocxParser(zip.toBuffer());
+    const ast: any = await parser.getAST();
+    const engine = new OperationEngine(ast, parser);
+    await engine.executeBatch({ operations: [{ action: 'insert', type: 'table', anchor: ast.sections[0].nodes[0].id, position: 'after', headers: ['A', 'B'], rows: [['1', '2']], trackChanges: false }] } as never);
+    const tbl = ast.sections[0].nodes.find((n: any) => n.type === 'table').id;
+    const out: any = await engine.executeBatch({ operations: [{ action: 'table', target: tbl, params: { op: 'mergeCells', fromRow: 2, fromCol: 1, toRow: 2, toCol: 2 } }] } as never);
+    expect(out.success, JSON.stringify(out.errors)).toBe(true);
+    const xml = new AdmZip(parser.rezip()).readAsText('word/document.xml');
+    const rowMark = /<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*?<w:ins [^>]*w:id="(\d+)"/.exec(xml);
+    expect(rowMark, xml.slice(xml.indexOf('<w:tbl>'), xml.indexOf('<w:tbl>') + 1500)).not.toBeNull();
+    const reparsed = new DocxParser(parser.rezip());
+    const a2: any = await reparsed.getAST();
+    const res: any = await new OperationEngine(a2, reparsed).executeBatch({ operations: [{ action: 'trackedChange', operation: 'accept', ids: [Number(rowMark![1])] }] } as never);
+    expect(res.success, JSON.stringify(res.errors)).toBe(true);
+    const after = new AdmZip(reparsed.rezip()).readAsText('word/document.xml');
+    // The old row went with the new one: no deleted row is left over beside the accepted merged row.
+    expect(after).not.toMatch(/<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*<w:del /);
+    expect((after.match(/<w:tr[ >]/g) ?? []).length).toBe(2);
+  });
+});

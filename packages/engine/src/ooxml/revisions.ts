@@ -143,6 +143,37 @@ export function expandCellSelection(document: Document, selected: Set<Element>):
   }
 }
 
+/**
+ * The rows of one replacement (the old rows deleted, the new rows inserted) are one change. ASTra links them with one
+ * `w:rsidTr` value on every row of the change; choosing one row mark brings in the others with the same link, table and
+ * author. Without the link, which Word may drop, each row resolves on its own.
+ */
+export function expandRowSelection(document: Document, selected: Set<Element>): void {
+  const marks = Array.from(document.getElementsByTagName('*')).filter(
+    el => el.namespaceURI === W_NS && (el.localName === 'ins' || el.localName === 'del') && local(el.parentNode) === 'trPr'
+  );
+  if (!marks.some(el => selected.has(el))) return;
+  const info = (mark: Element): { table: Element; link: string; author: string } | null => {
+    const row = mark.parentNode?.parentNode as Element | undefined;
+    const link = row?.getAttributeNS(W_NS, 'rsidTr') ?? '';
+    let table: Node | null = row?.parentNode ?? null;
+    while (table && local(table) !== 'tbl') table = table.parentNode;
+    return row && link && table ? { table: table as Element, link, author: mark.getAttributeNS(W_NS, 'author') ?? '' } : null;
+  };
+  const found = new Map<Element, NonNullable<ReturnType<typeof info>>>();
+  for (const mark of marks) {
+    const got = info(mark);
+    if (got) found.set(mark, got);
+  }
+  for (const mark of [...selected]) {
+    const mine = found.get(mark);
+    if (!mine) continue;
+    for (const [other, there] of found) {
+      if (there.table === mine.table && there.link === mine.link && there.author === mine.author) selected.add(other);
+    }
+  }
+}
+
 const children = (element: Element): Element[] =>
   Array.from(element.childNodes).filter((node): node is Element => node.nodeType === 1);
 const local = (node: Node | null): string => node && node.nodeType === 1 ? (node as Element).localName : '';

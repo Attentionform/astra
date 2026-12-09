@@ -21,6 +21,17 @@ function stripIdentity(root: Element): void {
   }
 }
 
+let tagCounter = 0;
+/** One fresh 8-digit hex value per replacement: it links the old and new rows of one change (`w:rsidTr`). */
+function newLink(): string {
+  tagCounter = (tagCounter + 1) % 0xffff;
+  return ((Date.now() & 0xffffff) * 256 + (tagCounter & 0xff)).toString(16).toUpperCase().padStart(8, '0').slice(-8);
+}
+
+function link(row: Element, value: string): void {
+  row.setAttributeNS(W, 'w:rsidTr', value);
+}
+
 /** `rows` holds every row that belongs to a replacement: the new rows and the old ones kept as deleted. */
 export async function trackRowReplacements<T>(
   tbl: Element,
@@ -37,6 +48,7 @@ export async function trackRowReplacements<T>(
   const tracked = await trackPropertyChanges([tbl], ctx, mutate);
   const ids = [...tracked.ids];
   const newRows = new Set<Element>();
+  const tag = newLink();
   const dropped = new Set<number>();
   // Where each surviving row starts: at its deleted copy when it is replaced.
   const start = new Map<Element, Element>();
@@ -85,5 +97,6 @@ export async function trackRowReplacements<T>(
     ids.push(...trackDeletedRow(gone, ctx));
     newRows.add(gone);
   });
+  for (const row of newRows) link(row, tag);
   return { result: tracked.result, ids: ids.filter((id) => !dropped.has(id)), rows: newRows };
 }
