@@ -53,7 +53,6 @@ export {
   GetDocumentHistorySchema,
   RevertDocumentSchema,
   RedoDocumentSchema,
-  extractStylePalette,
   handleOpenDocument,
   handleInspectDocument,
   handleSearchContent,
@@ -82,5 +81,4 @@ export type {
   GetDocumentHistoryInput,
   RevertDocumentInput,
   RedoDocumentInput,
-  StylePalette,
 } from './mcp-tool-adapter';

@@ -35,7 +35,7 @@ import {
 } from '../../session-store';
 import { handleComposeDocument, COMPOSE_MARKDOWN_MAX } from '../../../tools/compose-document';
 import { readParserNormalizations } from '../normalize-read';
-import { readPendingNormalizations } from './open-inspect';
+import { readPendingNormalizations } from '@attentionform/astra-engine/internal';
 import { countPendingRevisionsInParser } from '../diff';
 import { mcpErrorFrom, invalidInput } from '../errors';
 import type { McpErrorShape } from '../errors';
