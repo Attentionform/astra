@@ -436,7 +436,7 @@ describe('tracked changes wave 1B fixes', () => {
   });
 });
 
-describe('tracked structural table ops: rows are tracked, the rest fail closed under explicit trackChanges:true', () => {
+describe('tracked structural table ops: rows and columns are tracked, merges and splits fail closed under explicit trackChanges:true', () => {
   function liveRowCount(ast: any, tableId: string): number {
     const node = ast.sections[0].nodes.find((n: any) => n.id === tableId);
     return Array.from((node.xml as Element).childNodes).filter(
@@ -498,12 +498,20 @@ describe('tracked structural table ops: rows are tracked, the rest fail closed u
     expect(out.revisionIds.length).toBeGreaterThan(0);
   });
 
-  it('addColumn names the missing structural marker and changes nothing', async () => {
-    await expectFailClosed('addColumn', { afterIndex: 1 }, /cellIns/);
+  it('addColumn with trackChanges:true marks the new cells as inserted', async () => {
+    const { ast, tableId } = await freshTable(false);
+    const colsBefore = liveColCount(ast, tableId);
+    const out: any = await executeTable({ action: 'table', target: tableId, trackChanges: true, params: { op: 'addColumn', afterIndex: 1 } } as any, ast);
+    expect(liveColCount(ast, tableId)).toBe(colsBefore + 1);
+    expect(out.revisionIds.length).toBeGreaterThan(0);
   });
 
-  it('deleteColumn names the missing structural marker and changes nothing', async () => {
-    await expectFailClosed('deleteColumn', { index: 1 }, /cellDel/);
+  it('deleteColumn with trackChanges:true keeps the cells and marks them deleted', async () => {
+    const { ast, tableId } = await freshTable(false);
+    const colsBefore = liveColCount(ast, tableId);
+    const out: any = await executeTable({ action: 'table', target: tableId, trackChanges: true, params: { op: 'deleteColumn', index: 1 } } as any, ast);
+    expect(liveColCount(ast, tableId)).toBe(colsBefore);
+    expect(out.revisionIds.length).toBeGreaterThan(0);
   });
 
   it('mergeCells names the missing structural marker and changes nothing', async () => {
@@ -523,7 +531,7 @@ describe('tracked structural table ops: rows are tracked, the rest fail closed u
     const rowsBefore = liveRowCount(ast, tableId);
     let caught: any = null;
     try {
-      await executeTable({ action: 'table', target: tableId, params: { op: 'addColumn', afterIndex: 1, trackChanges: true } } as any, ast);
+      await executeTable({ action: 'table', target: tableId, params: { op: 'mergeCells', fromRow: 1, fromCol: 1, toRow: 1, toCol: 2, trackChanges: true } } as any, ast);
     } catch (err: any) {
       caught = err;
     }

@@ -3,7 +3,7 @@
  * mark; without the mark, Reject All leaves the empty paragraph behind.
  */
 import { createWordElement, stampRevision } from './ns';
-import { PPR_CHILD_ORDER, RPR_CHILD_ORDER, TRPR_CHILD_ORDER, sortChildrenBySchema } from './schema-order';
+import { PPR_CHILD_ORDER, RPR_CHILD_ORDER, TCPR_CHILD_ORDER, TRPR_CHILD_ORDER, sortChildrenBySchema } from './schema-order';
 
 const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const child = (parent: Element, name: string): Element | undefined =>
@@ -284,5 +284,39 @@ export function trackDeletedRow(row: Element, ctx: RevisionContext): number[] {
   trPr.appendChild(newMark(row.ownerDocument!, 'del', ctx, ids));
   sortChildrenBySchema(trPr, TRPR_CHILD_ORDER);
   for (const cell of elementChildren(row).filter((c) => nameOf(c) === 'tc')) for (const inner of elementChildren(cell)) ids.push(...trackDeletedBlock(inner, ctx));
+  return ids;
+}
+
+function ensureTcPr(cell: Element): Element {
+  let tcPr = elementChildren(cell).find((c) => nameOf(c) === 'tcPr');
+  if (!tcPr) {
+    tcPr = createWordElement(cell.ownerDocument!, 'w:tcPr');
+    cell.insertBefore(tcPr, cell.firstChild);
+  }
+  return tcPr;
+}
+
+/** A cell added as part of a new column: its cell mark is `w:cellIns`. Returns the revision id. */
+export function trackInsertedCell(cell: Element, ctx: RevisionContext): number {
+  const ids: number[] = [];
+  const tcPr = ensureTcPr(cell);
+  tcPr.appendChild(newMark(cell.ownerDocument!, 'cellIns', ctx, ids));
+  sortChildrenBySchema(tcPr, TCPR_CHILD_ORDER);
+  return ids[0];
+}
+
+/**
+ * A cell that goes with a deleted column: its cell mark is `w:cellDel` and its text is deleted. The paragraph marks are
+ * not marked: Word hangs on a deleted cell whose paragraph mark is deleted. Returns the revision ids.
+ */
+export function trackDeletedCell(cell: Element, ctx: RevisionContext): number[] {
+  const ids: number[] = [];
+  const tcPr = ensureTcPr(cell);
+  tcPr.appendChild(newMark(cell.ownerDocument!, 'cellDel', ctx, ids));
+  sortChildrenBySchema(tcPr, TCPR_CHILD_ORDER);
+  for (const p of elementChildren(cell).filter((c) => nameOf(c) === 'p')) {
+    wrapRunsInInsertion(p, ctx, ids, 'del');
+    toDeletedText(p);
+  }
   return ids;
 }

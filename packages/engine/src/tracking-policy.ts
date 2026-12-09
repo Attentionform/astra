@@ -125,8 +125,6 @@ export const ADDS_CONTENT: ReadonlySet<string> = new Set([
  */
 export const NOT_RECORDED_YET: Readonly<Record<string, string>> = {
   'table.setCaption': 'ASTra does not record this table edit as a tracked change yet',
-  'table.addColumn': 'ASTra does not record row and column edits as tracked changes yet',
-  'table.deleteColumn': 'ASTra does not record row and column edits as tracked changes yet',
   'table.mergeCells': 'ASTra does not record cell merges and splits as tracked changes yet',
   'table.splitCell': 'ASTra does not record cell merges and splits as tracked changes yet',
 };

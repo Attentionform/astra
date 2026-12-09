@@ -178,6 +178,14 @@ const CASES: Record<string, Record<string, Ops>> = {
     'after the first row': (i) => [{ action: 'table', target: i.tbl, params: { op: 'addRow', afterIndex: 1, cells: ['x', 'y'] } }],
     'after the last row': (i) => [{ action: 'table', target: i.tbl, params: { op: 'addRow', afterIndex: 2, cells: ['x', 'y'] } }],
   },
+  'table.addColumn': {
+    'after the first column': (i) => [{ action: 'table', target: i.tbl, params: { op: 'addColumn', afterIndex: 1 } }],
+    'at the end': (i) => [{ action: 'table', target: i.tbl, params: { op: 'addColumn' } }],
+  },
+  'table.deleteColumn': {
+    'the first column': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteColumn', index: 1 } }],
+    'the last column': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteColumn', index: 2 } }],
+  },
   'table.deleteRow': {
     'the first row': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteRow', index: 1 } }],
     'the last row': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteRow', index: 2 } }],
@@ -236,8 +244,8 @@ describe('every tracked edit is recorded, rejects to the original and accepts to
           expect(contentDifferences(original, await resolve(edited.bytes, 'rejectAll'), { allowAddedDefinitions: true })).toEqual([]);
           const accepted = contentDifferences(untracked.bytes, await resolve(edited.bytes, 'acceptAll'), { allowAddedDefinitions: true });
           // Word marks a new section break as an inserted paragraph of its own, so accepting it leaves one empty paragraph more.
-          // A picture is named by the time it was made.
-          const expected = (d: string): boolean => ((key === 'section.split' || key === 'section.merge') && /w:pPr|w:sectPr|w:p\[/.test(d)) || /docPr: attributes \{"name":"Image_\d+"\}/.test(d);
+          // A picture is named by the time it was made. Word keeps the table as wide as it was when a deleted column is accepted; the untracked delete narrows it.
+          const expected = (d: string): boolean => ((key === 'section.split' || key === 'section.merge') && /w:pPr|w:sectPr|w:p\[/.test(d)) || (key === 'table.deleteColumn' && /w:tblW: attributes/.test(d)) || /docPr: attributes \{"name":"Image_\d+"\}/.test(d);
           expect(accepted.filter((d) => !expected(d))).toEqual([]);
         });
       }
@@ -280,15 +288,15 @@ describe('edits Word has no revision mark for are applied and reported as not tr
 });
 
 describe('edits ASTra does not record yet are applied and reported, never left out silently', () => {
-  it('a table column, and the page-number format of a header, say they were not tracked', async () => {
+  it('a cell merge, and the page-number format of a header, say they were not tracked', async () => {
     const where = await ids();
     const withHeader = (await apply(build(false), [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }])).bytes;
     const { result } = await apply(withTracking(withHeader), [
-      { action: 'table', target: where.tbl, params: { op: 'addColumn', afterIndex: 1 } },
+      { action: 'table', target: where.tbl, params: { op: 'mergeCells', fromRow: 1, fromCol: 1, toRow: 1, toCol: 2 } },
       { action: 'headerFooter', operation: 'set', targetType: 'header', numberFormat: 'lowerRoman' },
     ]);
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
-    expect((result.notTracked ?? []).map((n: { action: string }) => n.action)).toEqual(['table.addColumn', 'headerFooter.set']);
+    expect((result.notTracked ?? []).map((n: { action: string }) => n.action)).toEqual(['table.mergeCells', 'headerFooter.set']);
     for (const item of result.notTracked ?? []) expect(item.reason).toMatch(/does not record/);
   });
 });
