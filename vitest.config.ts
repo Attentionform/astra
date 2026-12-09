@@ -33,6 +33,7 @@ export default defineConfig({
       { find: /^@attentionform\/astra-engine\/(history|ooxml|search)$/, replacement: path.resolve(__dirname, 'packages/engine/src/api/$1.ts') },
       { find: /^@attentionform\/astra-engine\/internal\/(.*)$/, replacement: path.resolve(__dirname, 'packages/engine/src/$1') },
       { find: /^@attentionform\/astra-engine\/(.*)$/, replacement: path.resolve(__dirname, 'packages/engine/src/$1') },
+      { find: '@attentionform/astra-mcp-server/serve', replacement: path.resolve(__dirname, 'packages/mcp-server/src/serve.ts') },
       { find: '@attentionform/astra-mcp-server', replacement: path.resolve(__dirname, 'packages/mcp-server/src/index.ts') },
       { find: '@attentionform/ooxml-validator', replacement: path.resolve(__dirname, 'packages/ooxml-validator/src/index.ts') },
     ],

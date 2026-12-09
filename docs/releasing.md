@@ -43,6 +43,12 @@ If one platform fails to build in a release, the others are published and the wr
 
 Raise the binary `version` when the native validator changes. Move the `range` up only when the wrapper and an older binary stop working together; that release needs all six platforms.
 
+## The standalone program
+
+`npm run build:standalone` (after `npm run build:packages`) builds one executable with the CLI, `astra mcp` and `astra --stdio-worker` in it, plus the engine, the style guides and every dependency. It needs no Node.js on the machine that runs it. The build uses Bun's `--compile`; `--target bun-windows-x64` (or another Bun target) builds for another system, and `--out <file>` picks the output file. The default output is `dist-standalone/astra-<system>-<arch>`.
+
+The validator is the one separate file: put `ooxml-validator` (`ooxml-validator.exe` on Windows) in the same folder as the program and it is found there. `tests/unit/standalone-binary.test.ts` builds the program and runs it with no Node.js on `PATH`; `ASTRA_BIN=<file> npx vitest run packages/cli/tests/commands-exit.test.ts` runs the exit checks on any build of the program.
+
 ## Versions and tags
 
 Raise versions in a normal commit before releasing; the workflow publishes what the `package.json` files say. Also raise `version` in `registries/glama.json` and `registries/smithery.json` to the MCP server version; a test in `tests/unit/docs-truth.test.ts` fails when they differ. After a real publish, each package published in that run is tagged on the released commit: `validator-binary-v<version>` (only when all six platforms are on npm at it), `validator-v<version>`, `engine-v<version>`, `cli-v<version>`, `mcp-server-v<version>`. A tag that already exists is left alone.

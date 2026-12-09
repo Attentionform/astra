@@ -19,6 +19,7 @@
     "lint:docs": "npx tsx scripts/lint-docs.ts",
     "cla:sign": "npx tsx scripts/cla/sign.ts",
     "lint": "eslint .",
+    "build:standalone": "node scripts/build-standalone.mjs",
     "build": "npm run build:packages"
   },
   "dependencies": {

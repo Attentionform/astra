@@ -26,9 +26,7 @@
  *   across refactors (scripts pin them).
  */
 
-import { run } from './cli/run';
-import { CLI_NAME, EXIT_FAIL, printStderr } from './cli/output';
-import { closeNativeValidator } from '@attentionform/astra-engine/internal';
+import { runMain } from './cli/main';
 
 // MS-Q2a PART1_QUALITY Q2.1: cli.ts is now a thin dispatcher + barrel.
 // All logic moved verbatim to ./cli/* modules (output/errors/usage/io +
@@ -70,28 +68,6 @@ function isDirectEntry(): boolean {
   );
 }
 
-/**
- * Ends the program: stops the validator process that a command may have started, then lets the process exit with the code. A command that
- * is done must return to the shell on every runtime, so a watchdog forces the exit if something is still holding the event loop open.
- */
-async function finish(code: number): Promise<void> {
-  process.exitCode = code;
-  const watchdog = setTimeout(() => process.exit(code), 3000);
-  watchdog.unref();
-  try {
-    await closeNativeValidator();
-  } catch {
-    /* the exit code is already set; a validator that cannot be stopped is left to the watchdog */
-  }
-}
-
 if (isDirectEntry()) {
-  run(process.argv.slice(2)).then(
-    (code) => finish(code),
-    (err: unknown) => {
-      const msg = err instanceof Error ? err.message : String(err);
-      printStderr(`${CLI_NAME}: fatal: ${msg}`);
-      return finish(EXIT_FAIL);
-    }
-  );
+  void runMain(process.argv.slice(2));
 }

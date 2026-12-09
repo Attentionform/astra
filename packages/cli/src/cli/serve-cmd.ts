@@ -14,9 +14,9 @@ export function isServeRequest(argv: readonly string[]): boolean {
 }
 
 export async function runServe(argv: readonly string[]): Promise<number> {
-  let server: typeof import('@attentionform/astra-mcp-server');
+  let server: typeof import('@attentionform/astra-mcp-server/serve');
   try {
-    server = await import('@attentionform/astra-mcp-server');
+    server = await import('@attentionform/astra-mcp-server/serve');
   } catch (err) {
     printStderr(`${CLI_NAME}: the server module is not installed (${err instanceof Error ? err.message.split('\n')[0] : String(err)}). Remedy: install @attentionform/astra-mcp-server next to this program, or use the standalone build.`);
     return EXIT_FAIL;

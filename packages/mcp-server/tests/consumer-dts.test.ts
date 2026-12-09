@@ -60,7 +60,10 @@ function typecheckConsumer(source: string): void {
 describe('mcp-server consumer typecheck (npm distribution)', () => {
   it.runIf(distBuilt)('dist/index.d.ts is full tsc surface (not the inline-string stub)', () => {
     expect(pkg.name).toBe('@attentionform/astra-mcp-server');
-    const dts = fs.readFileSync(distTypes, 'utf8');
+    // index.d.ts re-exports the server module; the declarations are in server.d.ts (and the same for serve.d.ts, the embedding entry).
+    expect(fs.readFileSync(distTypes, 'utf8')).toMatch(/export \* from '\.\/server'/);
+    expect(fs.readFileSync(path.join(path.dirname(distTypes), 'serve.d.ts'), 'utf8')).toMatch(/export \* from '\.\/server'/);
+    const dts = fs.readFileSync(path.join(path.dirname(distTypes), 'server.d.ts'), 'utf8');
     // The old build wrote a 5-line stub with only SERVER_NAME/SERVER_VERSION/
     // createAstraMcpServer/main. Real declarations cover the tool surface too.
     expect(dts).toMatch(/\bLEAN6_TOOL_NAMES\b/);
