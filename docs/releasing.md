@@ -49,6 +49,19 @@ Raise the binary `version` when the native validator changes. Move the `range` u
 
 The validator is the one separate file: put `ooxml-validator` (`ooxml-validator.exe` on Windows) in the same folder as the program and it is found there. `tests/unit/standalone-binary.test.ts` builds the program and runs it with no Node.js on `PATH`; `ASTRA_BIN=<file> npx vitest run packages/cli/tests/commands-exit.test.ts` runs the exit checks on any build of the program.
 
+### Why Bun and not a Node single executable
+
+Both were built from the same bundle and passed the same exit checks (`packages/cli/tests/commands-exit.test.ts` with `ASTRA_BIN`), the worker and `astra mcp`, on linux-x64:
+
+| | Bun `--compile` | Node `--build-sea` (Node 26) |
+|---|---|---|
+| Size | 87 MB | 156 MB |
+| `--version` start | 0.45 s | 0.22 s |
+| Other systems | one host builds all of them with `--target` | each system needs its own build host and Node binary |
+| Runtime | Bun, not the Node that the npm package runs on | the same Node as the npm package |
+
+The standalone build uses Bun for the size and the single build host. The runtime difference is the risk: the platform jobs run `commands-exit.test.ts` with the Windows and macOS builds, and a hang or a difference there moves the build to Node SEA, which needs only a change in `scripts/build-standalone.mjs`.
+
 ## Versions and tags
 
 Raise versions in a normal commit before releasing; the workflow publishes what the `package.json` files say. Also raise `version` in `registries/glama.json` and `registries/smithery.json` to the MCP server version; a test in `tests/unit/docs-truth.test.ts` fails when they differ. After a real publish, each package published in that run is tagged on the released commit: `validator-binary-v<version>` (only when all six platforms are on npm at it), `validator-v<version>`, `engine-v<version>`, `cli-v<version>`, `mcp-server-v<version>`. A tag that already exists is left alone.
