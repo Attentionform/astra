@@ -176,3 +176,68 @@ describe('a row replacement resolves as one change when one revision is chosen',
     expect((after.match(/<w:tr[ >]/g) ?? []).length).toBe(2);
   });
 });
+
+describe("another author's pending row deleted as a whole", () => {
+  it('nests the deletion inside the insertion, on the runs and on the paragraph marks', async () => {
+    const zip = new AdmZip(createBlankDocxBuffer('blank'));
+    zip.updateFile('word/settings.xml', Buffer.from(zip.readAsText('word/settings.xml').replace(/(<w:zoom[^>]*\/>)/, '$1<w:trackRevisions/>')));
+    const parser = new DocxParser(zip.toBuffer());
+    const ast: any = await parser.getAST();
+    const engine = new OperationEngine(ast, parser);
+    await engine.executeBatch({ operations: [{ action: 'insert', type: 'table', anchor: ast.sections[0].nodes[0].id, position: 'after', headers: ['A', 'B'], rows: [['1', '2']], trackChanges: false }] } as never);
+    const tbl = ast.sections[0].nodes.find((n: any) => n.type === 'table').id;
+    await engine.executeBatch({ operations: [{ action: 'table', target: tbl, params: { op: 'addRow', afterIndex: 2, cells: ['x', 'y'] }, author: 'Alice' }] } as never);
+    const out: any = await engine.executeBatch({ operations: [{ action: 'table', target: tbl, params: { op: 'deleteRow', index: 3 }, author: 'Bob' }] } as never);
+    expect(out.success, JSON.stringify(out.errors)).toBe(true);
+    const xml = new AdmZip(parser.rezip()).readAsText('word/document.xml');
+    // No deleted text outside a deletion, and each paragraph mark holds both marks.
+    expect(xml).not.toMatch(/<w:ins [^>]*>(?:(?!<\/w:ins>)(?!<w:del )[\s\S])*<w:delText/);
+    expect(xml).toMatch(/<w:ins [^>]*w:author="Alice"[^>]*><w:del [^>]*w:author="Bob"/);
+    expect(xml.match(/<w:rPr>(?:<w:ins [^>]*w:author="Alice"[^>]*\/>|<w:del [^>]*w:author="Bob"[^>]*\/>){2}<\/w:rPr>/)?.[0], xml.slice(xml.indexOf('<w:tbl>'), xml.indexOf('<w:tbl>') + 200)).toBeDefined();
+  });
+});
+
+describe('choosing a row mark resolves the revisions of the same change inside the row', () => {
+  async function twoAuthorTable() {
+    const zip = new AdmZip(createBlankDocxBuffer('blank'));
+    zip.updateFile('word/settings.xml', Buffer.from(zip.readAsText('word/settings.xml').replace(/(<w:zoom[^>]*\/>)/, '$1<w:trackRevisions/>')));
+    const parser = new DocxParser(zip.toBuffer());
+    const ast: any = await parser.getAST();
+    const engine = new OperationEngine(ast, parser);
+    await engine.executeBatch({ operations: [{ action: 'insert', type: 'table', anchor: ast.sections[0].nodes[0].id, position: 'after', headers: ['A', 'B'], rows: [['1', '2']], trackChanges: false }] } as never);
+    const tbl = ast.sections[0].nodes.find((n: any) => n.type === 'table').id;
+    await engine.executeBatch({ operations: [{ action: 'table', target: tbl, params: { op: 'addRow', afterIndex: 2, cells: ['x', 'y'] }, author: 'Alice' }] } as never);
+    await engine.executeBatch({ operations: [{ action: 'table', target: tbl, params: { op: 'deleteRow', index: 3 }, author: 'Bob' }] } as never);
+    return parser.rezip();
+  }
+  const pending = (xml: string, author: string) => (xml.match(new RegExp(`<w:(?:ins|del) [^>]*w:author="${author}"`, 'g')) ?? []).length;
+
+  it("rejecting Bob's row deletion by its row mark leaves no deletion of his behind, and Alice's insertion stays", async () => {
+    const bytes = await twoAuthorTable();
+    const xml = new AdmZip(bytes).readAsText('word/document.xml');
+    const mark = /<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*?<w:del [^>]*w:author="Bob"[^>]*w:id="(\d+)"/.exec(xml);
+    expect(mark).not.toBeNull();
+    const parser = new DocxParser(bytes);
+    const ast: any = await parser.getAST();
+    const res: any = await new OperationEngine(ast, parser).executeBatch({ operations: [{ action: 'trackedChange', operation: 'reject', ids: [Number(mark![1])] }] } as never);
+    expect(res.success, JSON.stringify(res.errors)).toBe(true);
+    const after = new AdmZip(parser.rezip()).readAsText('word/document.xml');
+    expect(pending(after, 'Bob')).toBe(0);
+    expect(pending(after, 'Alice')).toBeGreaterThan(0);
+    expect(after).not.toContain('<w:delText>x</w:delText>');
+  });
+
+  it("accepting Alice's row insertion by its row mark leaves none of her insertions in the row", async () => {
+    const bytes = await twoAuthorTable();
+    const xml = new AdmZip(bytes).readAsText('word/document.xml');
+    const mark = /<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*?<w:ins [^>]*w:author="Alice"[^>]*w:id="(\d+)"/.exec(xml);
+    expect(mark).not.toBeNull();
+    const parser = new DocxParser(bytes);
+    const ast: any = await parser.getAST();
+    const res: any = await new OperationEngine(ast, parser).executeBatch({ operations: [{ action: 'trackedChange', operation: 'accept', ids: [Number(mark![1])] }] } as never);
+    expect(res.success, JSON.stringify(res.errors)).toBe(true);
+    const after = new AdmZip(parser.rezip()).readAsText('word/document.xml');
+    expect(pending(after, 'Alice')).toBe(0);
+    expect(pending(after, 'Bob')).toBeGreaterThan(0);
+  });
+});

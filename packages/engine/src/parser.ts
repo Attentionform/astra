@@ -2,7 +2,7 @@ import { writeParagraphText } from './ooxml/run-model';
 import { headingLevelOfStyle, headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
 import { relationshipElements, createRelationshipElement } from './ooxml/relationships-dom';
 import { firstFreeRevisionId, maxRevisionId, REVISION_TAGS, takeRevisionId } from './ooxml/revision-ids';
-import { countRevisions, resolveRevisions, listRevisions, readRevision, expandMoveSelection, expandCellSelection, expandRowSelection, type RevisionResolution, type RevisionSelector } from './ooxml/revisions';
+import { countRevisions, resolveRevisions, listRevisions, readRevision, expandMoveSelection, expandCellSelection, expandRowSelection, expandContainedSelection, type RevisionResolution, type RevisionSelector } from './ooxml/revisions';
 import { commentThreadMap, commentThreadsCoveredBy, deleteCommentThread, listComments } from './ooxml/comments';
 import path from 'path';
 import AdmZip from './adm-zip-safe';
@@ -3934,6 +3934,7 @@ export class DocxParser {
         expandMoveSelection(document, picked);
         expandCellSelection(document, picked);
         expandRowSelection(document, picked);
+        expandContainedSelection(document, picked);
         selected.set(document, picked);
       }
       if (selector.ids || selector.nodeId) for (const {part, document} of parts) {

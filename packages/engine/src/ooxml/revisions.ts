@@ -174,6 +174,32 @@ export function expandRowSelection(document: Document, selected: Set<Element>): 
   }
 }
 
+/**
+ * A row mark or a cell mark and the revisions of the same change inside it are one change. Choosing the mark of an
+ * inserted row brings in the insertions inside the row that the same author made at the same time (runs and paragraph
+ * marks); choosing the mark of a deleted row or cell brings in the deletions. Run it after the row and cell groups are
+ * expanded.
+ */
+export function expandContainedSelection(document: Document, selected: Set<Element>): void {
+  const stamp = (el: Element) => `${el.getAttributeNS(W_NS, 'author')}|${el.getAttributeNS(W_NS, 'date')}`;
+  for (const mark of [...selected]) {
+    let container: Element | null = null;
+    let name = '';
+    if ((mark.localName === 'ins' || mark.localName === 'del') && local(mark.parentNode) === 'trPr') {
+      container = mark.parentNode!.parentNode as Element;
+      name = mark.localName;
+    } else if ((mark.localName === 'cellIns' || mark.localName === 'cellDel') && local(mark.parentNode) === 'tcPr') {
+      container = mark.parentNode!.parentNode as Element;
+      name = mark.localName === 'cellIns' ? 'ins' : 'del';
+    }
+    if (!container || mark.namespaceURI !== W_NS) continue;
+    const mine = stamp(mark);
+    for (const inner of Array.from(container.getElementsByTagNameNS(W_NS, name))) {
+      if (inner !== mark && stamp(inner) === mine) selected.add(inner);
+    }
+  }
+}
+
 const children = (element: Element): Element[] =>
   Array.from(element.childNodes).filter((node): node is Element => node.nodeType === 1);
 const local = (node: Node | null): string => node && node.nodeType === 1 ? (node as Element).localName : '';

@@ -23,7 +23,8 @@ export function markParagraphMark(paragraph: Element, kind: 'ins' | 'del' | 'mov
     pPr.appendChild(rPr);
     sortChildrenBySchema(pPr, PPR_CHILD_ORDER);
   }
-  for (const old of ['ins', 'del', 'moveFrom', 'moveTo']) {
+  // A deleted mark keeps a pending insertion of the mark: Word holds both, the insertion first.
+  for (const old of kind === 'del' ? ['del', 'moveFrom', 'moveTo'] : ['ins', 'del', 'moveFrom', 'moveTo']) {
     const existing = child(rPr, old);
     if (existing) rPr.removeChild(existing);
   }
@@ -31,6 +32,10 @@ export function markParagraphMark(paragraph: Element, kind: 'ins' | 'del' | 'mov
   stampRevision(mark, id, author, date);
   rPr.insertBefore(mark, rPr.firstChild);
   sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
+  // The marks of the paragraph mark come first, in the order insertion, deletion, move from, move to.
+  const marks = ['ins', 'del', 'moveFrom', 'moveTo'].map((name) => child(rPr!, name)).filter((m): m is Element => !!m);
+  for (const m of marks) rPr.removeChild(m);
+  for (const m of marks.reverse()) rPr.insertBefore(m, rPr.firstChild);
 }
 
 /** Who made a revision, when, and where its next id comes from. */
@@ -67,6 +72,12 @@ function wrapRunsInInsertion(container: Element, ctx: RevisionContext, ids: numb
   for (const child of elementChildren(container)) {
     const name = nameOf(child);
     if (isW(child) && LEFT_ALONE.has(name)) continue;
+    if (isW(child) && name === 'ins' && wrapper === 'del') {
+      // Deleting text that is still a pending insertion nests the deletion inside the insertion, as Word does.
+      closeGroup();
+      wrapRunsInInsertion(child, ctx, ids, wrapper);
+      continue;
+    }
     if (isW(child) && ALREADY_MARKED.has(name)) { closeGroup(); continue; }
     if (isW(child) && RUN_CONTAINERS.has(name)) { closeGroup(); wrapRunsInInsertion(child, ctx, ids, wrapper); continue; }
     if (isW(child) && name === 'sdt') {
