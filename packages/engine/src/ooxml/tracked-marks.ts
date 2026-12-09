@@ -3,14 +3,14 @@
  * mark; without the mark, Reject All leaves the empty paragraph behind.
  */
 import { createWordElement, stampRevision } from './ns';
-import { PPR_CHILD_ORDER, RPR_CHILD_ORDER, sortChildrenBySchema } from './schema-order';
+import { PPR_CHILD_ORDER, RPR_CHILD_ORDER, TRPR_CHILD_ORDER, sortChildrenBySchema } from './schema-order';
 
 const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const child = (parent: Element, name: string): Element | undefined =>
   Array.from(parent.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).localName === name && (n as Element).namespaceURI === WORD_NS);
 
 /** Mark the paragraph mark of `paragraph` as inserted (`w:ins`) or deleted (`w:del`), keeping any mark properties. */
-export function markParagraphMark(paragraph: Element, kind: 'ins' | 'del', id: number, author: string, date: string): void {
+export function markParagraphMark(paragraph: Element, kind: 'ins' | 'del' | 'moveFrom' | 'moveTo', id: number, author: string, date: string): void {
   const doc = paragraph.ownerDocument!;
   let pPr = child(paragraph, 'pPr');
   if (!pPr) {
@@ -31,4 +31,130 @@ export function markParagraphMark(paragraph: Element, kind: 'ins' | 'del', id: n
   stampRevision(mark, id, author, date);
   rPr.insertBefore(mark, rPr.firstChild);
   sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
+}
+
+/** Who made a revision, when, and where its next id comes from. */
+export interface RevisionContext {
+  author: string;
+  date: string;
+  next: () => number;
+}
+
+const M_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+const nameOf = (el: Element): string => el.localName ?? el.tagName.replace(/^.*:/, '');
+const isW = (el: Element): boolean => el.namespaceURI === WORD_NS;
+const elementChildren = (el: Element): Element[] => Array.from(el.childNodes).filter((n): n is Element => n.nodeType === 1);
+
+/** Run-level containers that cannot sit inside w:ins themselves (their runs get wrapped instead). */
+const RUN_CONTAINERS = new Set(['hyperlink', 'smartTag', 'bdo', 'dir', 'fldSimple', 'customXml']);
+/** Zero-width markers that stay where they are. */
+const LEFT_ALONE = new Set(['bookmarkStart', 'bookmarkEnd', 'proofErr', 'permStart', 'permEnd', 'commentRangeStart', 'commentRangeEnd', 'moveFromRangeStart', 'moveFromRangeEnd', 'moveToRangeStart', 'moveToRangeEnd', 'pPr']);
+const ALREADY_MARKED = new Set(['ins', 'del', 'moveFrom', 'moveTo']);
+
+function newMark(doc: Document, kind: string, ctx: RevisionContext, ids: number[]): Element {
+  const mark = createWordElement(doc, `w:${kind}`);
+  const id = ctx.next();
+  ids.push(id);
+  stampRevision(mark, id, ctx.author, ctx.date);
+  return mark;
+}
+
+/** Wrap the runs of `container` (a paragraph or a run container) in w:ins, in groups of neighbours. */
+function wrapRunsInInsertion(container: Element, ctx: RevisionContext, ids: number[], wrapper: 'ins' | 'moveFrom' | 'moveTo' = 'ins'): void {
+  const doc = container.ownerDocument!;
+  let group: Element | null = null;
+  const closeGroup = () => { group = null; };
+  for (const child of elementChildren(container)) {
+    const name = nameOf(child);
+    if (isW(child) && LEFT_ALONE.has(name)) continue;
+    if (isW(child) && ALREADY_MARKED.has(name)) { closeGroup(); continue; }
+    if (isW(child) && RUN_CONTAINERS.has(name)) { closeGroup(); wrapRunsInInsertion(child, ctx, ids, wrapper); continue; }
+    if (isW(child) && name === 'sdt') {
+      closeGroup();
+      const inner = elementChildren(child).find((c) => nameOf(c) === 'sdtContent');
+      if (inner) wrapRunsInInsertion(inner, ctx, ids, wrapper);
+      continue;
+    }
+    const wrappable = (isW(child) && name === 'r') || (child.namespaceURI === M_NS && (name === 'oMath' || name === 'oMathPara'));
+    if (!wrappable) { closeGroup(); continue; }
+    if (!group) {
+      group = newMark(doc, wrapper, ctx, ids);
+      container.insertBefore(group, child);
+    }
+    group.appendChild(child);
+  }
+}
+
+/**
+ * Mark a block that is new (a paragraph, a table, a content control around blocks) as inserted: the runs of every
+ * paragraph in `w:ins`, every paragraph mark inserted, and every row of a table inserted. Rejecting then removes the
+ * block whole. Returns the revision ids it made.
+ */
+export function trackInsertedBlock(block: Element, ctx: RevisionContext): number[] {
+  const ids: number[] = [];
+  const visit = (el: Element): void => {
+    const name = nameOf(el);
+    if (!isW(el)) return;
+    if (name === 'p') {
+      wrapRunsInInsertion(el, ctx, ids);
+      const id = ctx.next();
+      ids.push(id);
+      markParagraphMark(el, 'ins', id, ctx.author, ctx.date);
+    } else if (name === 'tbl') {
+      for (const row of elementChildren(el).filter((c) => nameOf(c) === 'tr')) {
+        const doc = row.ownerDocument!;
+        let trPr = elementChildren(row).find((c) => nameOf(c) === 'trPr');
+        if (!trPr) {
+          trPr = createWordElement(doc, 'w:trPr');
+          const after = elementChildren(row).find((c) => nameOf(c) === 'tblPrEx');
+          row.insertBefore(trPr, after ? after.nextSibling : row.firstChild);
+        }
+        trPr.appendChild(newMark(doc, 'ins', ctx, ids));
+        sortChildrenBySchema(trPr, TRPR_CHILD_ORDER);
+        for (const cell of elementChildren(row).filter((c) => nameOf(c) === 'tc')) for (const inner of elementChildren(cell)) visit(inner);
+      }
+    } else if (name === 'sdt') {
+      const inner = elementChildren(el).find((c) => nameOf(c) === 'sdtContent');
+      if (inner) for (const child of elementChildren(inner)) visit(child);
+    }
+  };
+  visit(block);
+  return ids;
+}
+
+/** Deleted and moved-away text is stored as w:delText and w:delInstrText. */
+function toDeletedText(root: Element): void {
+  const doc = root.ownerDocument!;
+  for (const [from, to] of [['t', 'delText'], ['instrText', 'delInstrText']] as const) {
+    for (const old of Array.from(root.getElementsByTagNameNS(WORD_NS, from))) {
+      const next = createWordElement(doc, `w:${to}`);
+      for (const attr of Array.from(old.attributes)) next.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+      while (old.firstChild) next.appendChild(old.firstChild);
+      old.parentNode!.replaceChild(next, old);
+    }
+  }
+}
+
+/**
+ * Mark a paragraph as one side of a tracked move: its runs in w:moveFrom (text kept as deleted text) or w:moveTo, its
+ * paragraph mark moved, and a pair of range markers named `name` around it. Returns the revision ids it made.
+ */
+export function markMovedParagraph(paragraph: Element, side: 'moveFrom' | 'moveTo', name: string, ctx: RevisionContext): number[] {
+  const ids: number[] = [];
+  const doc = paragraph.ownerDocument!;
+  wrapRunsInInsertion(paragraph, ctx, ids, side);
+  if (side === 'moveFrom') for (const wrapper of elementChildren(paragraph).filter((c) => isW(c) && nameOf(c) === 'moveFrom')) toDeletedText(wrapper);
+  const markId = ctx.next();
+  ids.push(markId);
+  markParagraphMark(paragraph, side, markId, ctx.author, ctx.date);
+  const rangeId = ctx.next();
+  const start = createWordElement(doc, `w:${side}RangeStart`);
+  stampRevision(start, rangeId, ctx.author, ctx.date);
+  start.setAttributeNS(WORD_NS, 'w:name', name);
+  const end = createWordElement(doc, `w:${side}RangeEnd`);
+  end.setAttributeNS(WORD_NS, 'w:id', String(rangeId));
+  const pPr = elementChildren(paragraph).find((c) => nameOf(c) === 'pPr');
+  paragraph.insertBefore(start, pPr ? pPr.nextSibling : paragraph.firstChild);
+  paragraph.appendChild(end);
+  return ids;
 }

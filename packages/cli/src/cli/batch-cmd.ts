@@ -1379,6 +1379,8 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       printStderr(`${CLI_NAME}: WARNING: ${w}`);
     }
     if (resolution && resolution.stuck > 0) printStderr(`${CLI_NAME}: WARNING: ${resolution.summary}`);
+    const notTracked = (res as { notTracked?: { operationIndex: number; action: string; reason: string }[] }).notTracked ?? [];
+    for (const item of notTracked) printStderr(`${CLI_NAME}: NOTE: operation ${item.operationIndex} (${item.action}) was applied without a tracked change: ${item.reason}.`);
     if (typeof cleanup.cleanupSkipped === 'string') printStderr(`${CLI_NAME}: NOTE: package cleanup skipped: ${cleanup.cleanupSkipped}`);
     for (const s of staleRefs) print(out, `possibly-stale ${s.nodeId}: "${truncLine(s.preview, 120)}"`);
     if (tolerated) printStderr(`${CLI_NAME}: NOTE: ${toleratedNote(tolerated)}`);
@@ -1394,6 +1396,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       ...(history ? { history } : {}),
       ...(batchWarnings.length > 0 ? { warnings: batchWarnings } : {}),
       ...(resolution ? { revisionResolution: resolution.report, ...(resolution.remedy ? { revisionsRemedy: resolution.remedy } : {}) } : {}),
+      ...(notTracked.length > 0 ? { notTracked } : {}),
       ...(pkgNotes ? { packageNotes: pkgNotes } : {}),
       ...(staleRefs.length > 0 ? { possiblyStaleBodyRefs: staleRefs } : {}),
       ...(Array.isArray(cleanup.chartUpdates) && cleanup.chartUpdates.length > 0 ? { chartUpdates: cleanup.chartUpdates } : {}),

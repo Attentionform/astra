@@ -35,11 +35,13 @@ function savedDocumentXml(parser: DocxParser, ast: any): string {
 async function freshParagraph(oldText: string, trackChanges: boolean) {
   const parser = new DocxParser(createBlankDocxBuffer('blank'));
   const ast: any = await parser.getAST();
-  ast.settings.trackChanges = trackChanges;
+  // The paragraph is built untracked: the setting under test applies to the edits after it.
+  ast.settings.trackChanges = false;
   const anchor = ast.sections[0].nodes[0].id;
   await executeInsert({
     action: 'insert', type: 'paragraph', anchor, position: 'after', text: oldText,
   } as any, ast, parser);
+  ast.settings.trackChanges = trackChanges;
   const node = ast.sections[0].nodes.find((n: any) => n.metadata?.text === oldText);
   expect(node).toBeDefined();
   expect(node.version).toBe(1);
@@ -361,20 +363,23 @@ describe('tracked paragraph insert', () => {
     expect(saved).toContain('<w:t>Tracked hello</w:t>');
   });
 
-  it('fails closed on tracked non-paragraph inserts without mutating the document', async () => {
+  it('a tracked table insert marks every row, and a trackChanges that is not a boolean is refused', async () => {
     const parser = new DocxParser(createBlankDocxBuffer('blank'));
     const ast: any = await parser.getAST();
-    const before = savedDocumentXml(parser, ast);
     const anchor = ast.sections[0].nodes[0].id;
-    await expect(executeInsert({
+    const out = await executeInsert({
       action: 'insert', type: 'table', anchor, position: 'after',
       headers: ['A'], rows: [['1']], trackChanges: true,
-    } as any, ast, parser)).rejects.toThrow(/E_VALIDATION/);
-    expect(savedDocumentXml(parser, ast)).toBe(before);
+    } as any, ast, parser);
+    expect(out && out.revisionIds.length).toBeGreaterThan(0);
+    const xml = savedDocumentXml(parser, ast);
+    expect(xml.match(/<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*<w:ins /g)).toHaveLength(2);
+    const before = savedDocumentXml(parser, ast);
     await expect(executeInsert({
       action: 'insert', type: 'paragraph', anchor, position: 'after',
       text: 'x', trackChanges: 'yes',
     } as any, ast, parser)).rejects.toThrow(/E_VALIDATION/);
+    expect(savedDocumentXml(parser, ast)).toBe(before);
   });
 
   it('explicit false stays silent with no revision markup', async () => {

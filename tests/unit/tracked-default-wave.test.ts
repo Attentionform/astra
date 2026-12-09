@@ -72,12 +72,14 @@ function nodeXml(ast: any): string {
 async function freshTable(trackChanges = true): Promise<{ parser: DocxParser; ast: any; tableId: string }> {
   const parser = new DocxParser(seededBlank());
   const ast: any = await parser.getAST();
-  ast.settings.trackChanges = trackChanges;
+  // The table is built untracked: the setting under test applies to the edits after it.
+  ast.settings.trackChanges = false;
   const anchor = ast.sections[0].nodes[0].id;
   await executeInsert({
     action: 'insert', type: 'table', anchor, position: 'after',
     headers: ['A', 'B'], rows: [['1', '2'], ['3', '4']],
   } as any, ast, parser);
+  ast.settings.trackChanges = trackChanges;
   const tblNode = ast.sections[0].nodes.find((n: any) => n.type === 'table');
   expect(tblNode).toBeDefined();
   return { parser, ast, tableId: tblNode.id as string };

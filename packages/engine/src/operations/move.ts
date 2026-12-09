@@ -2,6 +2,10 @@ import { DocumentAST, Node, Section } from '../ast';
 import { BaseOperation, validateVersion } from './base';
 import { DocxParser } from '../parser';
 import { insertIntoSection } from '../parser/sections';
+import { trackingRequested } from '../tracking-policy';
+import { markMovedParagraph, type RevisionContext } from '../ooxml/tracked-marks';
+import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
+import { takeRevisionId } from '../ooxml/revision-ids';
 
 /**
  * Move one or more nodes next to another node (`action: 'move'`). `anchor` is the node and `position` says on which side.
@@ -14,7 +18,7 @@ export interface MoveOperation extends BaseOperation {
   params?: Record<string, unknown>;
 }
 
-export function executeMove(op: MoveOperation, ast: DocumentAST, _parser?: DocxParser): void {
+export function executeMove(op: MoveOperation, ast: DocumentAST, _parser?: DocxParser): { revisionIds: number[] } | void {
   void _parser;
   // OP-16: accept args nested under params:{} or flat on the operation (mirrors table.ts pick).
   const raw = (op.params || {}) as Record<string, unknown>;
@@ -32,6 +36,22 @@ export function executeMove(op: MoveOperation, ast: DocumentAST, _parser?: DocxP
 
   const nodesToMove: { node: Node, section: Section, index: number }[] = [];
 
+  // Tracking: a moved paragraph is recorded as Word does, with its old place kept as moveFrom and its new place as
+  // moveTo. A table has no such form (Word records moving one as deleting and inserting its rows), so it is refused.
+  const tracked = trackingRequested(op, ast.settings.trackChanges);
+  const stamp = resolveRevisionStamp(op.author, op.date, ast.settings.defaultAuthor);
+  const ctx: RevisionContext = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
+  const revisionIds: number[] = [];
+  const moveNames = new Map<Node, string>();
+  if (tracked) {
+    for (const target of targets) {
+      const found = ast.sections.flatMap(section => section.nodes).find(n => n.id === target);
+      if (found && (found.xml as Element).tagName !== 'w:p') {
+        throw new Error(`E_VALIDATION: move of ${found.type} node '${target}' under trackChanges:true is not supported: Word records moving a table as deleting and inserting its rows. Remedy: re-run with trackChanges:false to move it outright.`);
+      }
+    }
+  }
+
   // 1. Detach targets
   for (const target of targets) {
     let found = false;
@@ -43,9 +63,26 @@ export function executeMove(op: MoveOperation, ast: DocumentAST, _parser?: DocxP
         nodesToMove.push({ node, section, index });
         
         // Remove from DOM temporarily
-        node.xml.parentNode?.removeChild(node.xml);
+        const parent = node.xml.parentNode;
+        const next = node.xml.nextSibling;
+        parent?.removeChild(node.xml);
         // Remove from AST
         section.nodes.splice(index, 1);
+        if (tracked && parent) {
+          // The old place stays in the document as the moved-from copy.
+          const ghost = (node.xml as Element).cloneNode(true) as Element;
+          ghost.removeAttribute('data-astra-id');
+          for (const attr of ['w14:paraId', 'w14:textId']) ghost.removeAttribute(attr);
+          const name = `move${takeRevisionId(ast)}`;
+          revisionIds.push(...markMovedParagraph(ghost, 'moveFrom', name, ctx));
+          parent.insertBefore(ghost, next);
+          const taken = new Set(ast.sections.flatMap(sec => sec.nodes.map(n => n.id)));
+          let ghostId = `${node.id}_from`;
+          for (let n = 2; taken.has(ghostId); n++) ghostId = `${node.id}_from${n}`;
+          ghost.setAttribute('data-astra-id', ghostId);
+          section.nodes.splice(index, 0, { ...node, id: ghostId, xml: ghost as never, metadata: { ...node.metadata, hasTrackedChanges: true }, version: 1 });
+          moveNames.set(node, name);
+        }
         found = true;
         break;
       }
@@ -85,7 +122,16 @@ export function executeMove(op: MoveOperation, ast: DocumentAST, _parser?: DocxP
     node.version += 1;
   }
 
+  if (tracked) {
+    for (const { node } of nodesToMove) {
+      const name = moveNames.get(node) ?? `move${takeRevisionId(ast)}`;
+      revisionIds.push(...markMovedParagraph(node.xml as Element, 'moveTo', name, ctx));
+      node.metadata.hasTrackedChanges = true;
+    }
+  }
+
   // Insert into AST, all at once and in order. After a section's break
   // paragraph is the start of the next section, as in the file.
   insertIntoSection(ast.sections, anchorSection, insertIndex, nodesToMove.map(({ node }) => node));
+  if (revisionIds.length) return { revisionIds };
 }

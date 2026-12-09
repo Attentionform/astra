@@ -29,6 +29,7 @@ export { OoxmlValidationError, assertValidDocx, validateDocxBuffer, validateDocx
 export type { ValidationError } from './ooxml/validator-gate';
 export { EngineQuotaError, EngineValidationError, OperationEngine } from './operation-engine';
 export type { BatchPayload, DryRunPreview, ExecutionResult, OperationEngineOptions } from './operation-engine';
+export type { NotTracked, TrackingClass, TrackingEntry } from './tracking-policy';
 export { parseBatch } from './operation-schema';
 export type { BatchInput, BatchParseIssue, Operation, OperationInput, ParsedBatch } from './operation-schema';
 export type { BaseOperation } from './operations/base';

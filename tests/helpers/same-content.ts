@@ -269,7 +269,13 @@ export function contentDifferences(expected: Buffer, actual: Buffer, options: Co
   for (const part of ['word/styles.xml', 'word/numbering.xml']) {
     const [before, after] = [definitions(a, ca, part), definitions(b, cb, part)];
     for (const [key, node] of before) {
-      const found = firstDifference(node, after.get(key), `${part} ${key}`);
+      let other = after.get(key);
+      // A list edit may extend an existing abstract numbering with the levels it needs; Word leaves them too.
+      if (options.allowAddedDefinitions && other && key.startsWith('abstractNum:') && node.c && other.c) {
+        const known = new Set(node.c.filter((k): k is Node => typeof k !== 'string' && k.n === 'w:lvl').map((k) => k.a?.ilvl));
+        other = { ...other, c: other.c.filter((k) => typeof k === 'string' || k.n !== 'w:lvl' || known.has(k.a?.ilvl)) };
+      }
+      const found = firstDifference(node, other, `${part} ${key}`);
       if (found) out.push(found);
     }
     if (!options.allowAddedDefinitions) {

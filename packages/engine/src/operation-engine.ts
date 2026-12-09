@@ -6,7 +6,7 @@ import { reconcileSections } from './parser/sections';
 import { DocxParser } from './parser';
 import type { OperationInput } from './operation-schema';
 import { getEngineErrorCode, libraryRemedy, toError } from './errors';
-import { BaseOperation, assertNoCellAddress, parseCellAddress, syncCellStandIns } from './operations/base';
+import { BaseOperation, assertNoCellAddress, findNode, parseCellAddress, syncCellStandIns } from './operations/base';
 import { ReplaceOperation, executeReplace } from './operations/replace';
 import { StyleOperation, executeStyle, unknownStyleKeyWarnings } from './operations/style';
 import { ClearFormatOperation, executeClearFormat } from './operations/clearFormat';
@@ -35,6 +35,10 @@ import { HyperlinkOperation, executeHyperlink } from './operations/hyperlink';
 import { MetadataOperation, executeMetadata } from './operations/metadata';
 import type { StyleGuideConfig } from './style-guide/types';
 import { rowCells, tableRows } from './ooxml/table-grid';
+import { trackingEntryOf, trackingRequested, type NotTracked } from './tracking-policy';
+import { trackPropertyChanges } from './ooxml/property-tracker';
+import { resolveRevisionStamp } from './ooxml/track-changes-emitter';
+import { takeRevisionId } from './ooxml/revision-ids';
 
 /**
  * Track-B engine quotas (single source of truth).
@@ -220,6 +224,8 @@ export interface ExecutionResult {
   revisionResolution?: RevisionResolution;
   /** Every revision id created by tracked edits in this batch, in operation order. */
   revisionIds?: number[];
+  /** Edits that were applied without a revision mark because Word has none for them (comments, bookmarks, style definitions, document properties), also when the operation asked for `trackChanges`. Absent when none. */
+  notTracked?: NotTracked[];
   /** What to do about the pending tracked changes. Present only when `revisionsPending` is above 0. */
   revisionsRemedy?: string;
   /** How many of the pending tracked changes this batch tried to accept or reject and could not. Absent when none. */
@@ -705,6 +711,10 @@ export class OperationEngine {
               if (nextRes.removedComments) cur.removedComments = [...new Set([...(cur.removedComments ?? []), ...nextRes.removedComments])];
               if (nextRes.staleLinks) cur.staleLinks = [...(cur.staleLinks ?? []), ...nextRes.staleLinks.map(link => ({ ...link }))];
             }
+          }
+          const entry = trackingEntryOf(op);
+          if (entry?.cls === 'notTrackable' && trackingRequested(op, this.ast.settings.trackChanges)) {
+            (result.notTracked ??= []).push({ operationIndex: i, action: `${op.action}${typeof (op as { operation?: unknown }).operation === 'string' ? '.' + (op as { operation: string }).operation : ''}`, reason: entry.reason! });
           }
           if (routeOut && typeof routeOut === 'object' && 'revisionIds' in routeOut &&
               Array.isArray((routeOut as { revisionIds?: unknown }).revisionIds)) {
@@ -1447,7 +1457,52 @@ export class OperationEngine {
     return id;
   }
 
+  /**
+   * Routes one operation. A property edit (formatting, alignment, a list, a table look, a page setup) made while tracking
+   * is on records what it changed; see ooxml/property-tracker.ts. Every other edit is tracked by its own executor.
+   */
   private async routeOperationCore(op: BaseOperation, allowedDir?: string): Promise<unknown> {
+    const entry = trackingEntryOf(op);
+    if (entry?.cls === 'property' && trackingRequested(op, this.ast.settings.trackChanges)) {
+      const scope = this.propertyScope(op);
+      if (scope) {
+        const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, this.ast.settings.defaultAuthor);
+        const { result, ids } = await trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, () => this.routeOperationBody(op, allowedDir));
+        if (!ids.length) return result;
+        const base = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
+        return { ...base, revisionIds: [...(Array.isArray(base.revisionIds) ? (base.revisionIds as number[]) : []), ...ids] };
+      }
+    }
+    return this.routeOperationBody(op, allowedDir);
+  }
+
+  /** The parts of the document whose properties a tracked property edit may change. */
+  private propertyScope(op: BaseOperation): Element[] | undefined {
+    const o = op as unknown as Record<string, unknown> & { action: string; params?: Record<string, unknown> };
+    const action = this.resolveAction(op);
+    if (action === 'pageSetup' || action === 'pageBorder' || action === 'section') {
+      const dom = this.parser?.getDocumentDom();
+      if (!dom) return undefined;
+      const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+      return Array.from(dom.getElementsByTagNameNS(W, 'sectPr')).filter(el => {
+        for (let n = el.parentNode; n; n = n.parentNode) if (n.nodeType === 1 && ['sectPrChange', 'pPrChange'].includes((n as Element).localName)) return false;
+        return true;
+      }) as Element[];
+    }
+    if (['style', 'clearFormat', 'namedStyle', 'list', 'table'].includes(action)) {
+      const raw = o.target ?? o.params?.target;
+      const ids = Array.isArray(raw) ? raw : raw !== undefined ? [raw] : [];
+      const found: Element[] = [];
+      for (const id of ids) {
+        const node = findNode(this.ast, id);
+        if (node?.xml) found.push(node.xml as unknown as Element);
+      }
+      return found.length ? found : undefined;
+    }
+    return undefined;
+  }
+
+  private async routeOperationBody(op: BaseOperation, allowedDir?: string): Promise<unknown> {
     // R-4: promote the params.id alias before any executor reads op.id.
     OperationEngine.normalizeClientIdAlias(op);
     const action = this.resolveAction(op);

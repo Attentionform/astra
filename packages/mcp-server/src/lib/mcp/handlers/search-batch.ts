@@ -486,6 +486,7 @@ export async function handleExecuteBatch(
         revisionsPending: batchRevisionsPending,
         ...(res.revisionResolution ? { revisionResolution: res.revisionResolution } : {}),
         ...(res.revisionIds?.length ? { revisionIds: res.revisionIds } : {}),
+        ...(res.notTracked?.length ? { notTracked: res.notTracked } : {}),
         ...(batchRevisionsRemedy ? { revisionsRemedy: batchRevisionsRemedy } : {}),
         ...(batchRevisionsUnresolved > 0 ? { revisionsUnresolved: batchRevisionsUnresolved } : {}),
         possiblyStaleBodyRefs: batchStaleRefs,

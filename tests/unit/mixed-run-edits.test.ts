@@ -427,7 +427,8 @@ describe('mixed formatting edits', () => {
     expect(revs.revisions.length).toBeGreaterThan(0);
     expect(revs.revisions[0].author).toBe('Writer');
     const acceptRes = await engine.executeBatch({
-      operations: [{ action: 'trackedChange', operation: 'accept', ids: [revs.revisions[0].id] }]
+      // An inserted paragraph is two revisions in the file: its text and its paragraph mark. Accepting both leaves none.
+      operations: [{ action: 'trackedChange', operation: 'accept', ids: revs.revisions.map((r) => r.id) }]
     } as never);
     expect(acceptRes.success, JSON.stringify(acceptRes.errors)).toBe(true);
     expect(parser.listPackageRevisions().revisions.length).toBe(0);

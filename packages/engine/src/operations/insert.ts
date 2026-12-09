@@ -10,7 +10,7 @@ import { insertIntoSection } from '../parser/sections';
 import { textWidthTwipsOf } from './chart-size';
 import { executeTable } from './table';
 import type { StyleGuideConfig } from '../style-guide/types';
-import { createWordElement, stampRevision } from '../ooxml/ns';
+import { createWordElement } from '../ooxml/ns';
 import { allocateNextBookmarkId, allocateSafeHyperlinkRId } from '../manipulators/relationships';
 import { requireTwips } from '../operation-schema';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
@@ -23,7 +23,8 @@ import { HYPERLINK_REL_TYPE } from './hyperlink';
 import { COMPOSE_CODE_FONT } from '../compose/constants';
 import { unescapeMarkedText } from '../compose/text-spans';
 import { takeRevisionId } from '../ooxml/revision-ids';
-import { markParagraphMark } from '../ooxml/tracked-marks';
+import { trackInsertedBlock } from '../ooxml/tracked-marks';
+import { trackingRequested } from '../tracking-policy';
 import { requireColour } from './colour';
 import { relationshipsRoot, createRelationshipElement } from '../ooxml/relationships-dom';
 
@@ -786,13 +787,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
         `Remedy: pass trackChanges:true to wrap the inserted runs in w:ins, or omit it for a silent insert.`
     );
   }
-  const trackOn = rawTrack === true;
-  if (trackOn && insertType !== 'paragraph') {
-    throw new Error(
-      `E_VALIDATION: insert trackChanges:true is supported only for type:'paragraph' (got '${String(insertType)}'). ` +
-        `Remedy: insert a paragraph with trackChanges:true, or omit trackChanges for other types.`
-    );
-  }
+  const trackOn = trackingRequested(op, ast.settings.trackChanges);
 
   interface CreatedElementInfo {
     xml: Element;
@@ -928,28 +923,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
           contentRuns.push(run);
         }
       }
-      if (trackOn) {
-        const ins = createWordElement(doc, 'w:ins');
-        const stamp = resolveRevisionStamp(op.author, op.date, ast.settings.defaultAuthor);
-        const insId = takeRevisionId(ast);
-        trackedIds.push(insId);
-        stampRevision(ins, insId, stamp.author, stamp.date);
-        for (const r of contentRuns) ins.appendChild(r);
-        if (contentRuns.length > 0) {
-          newNodeXml.appendChild(ins);
-          trackedWrapped = true;
-        }
-      } else {
-        for (const r of contentRuns) newNodeXml.appendChild(r);
-      }
-    }
-    if (trackOn) {
-      // The paragraph mark is inserted too, so Reject All removes the whole paragraph, empty or not.
-      const stamp = resolveRevisionStamp(op.author, op.date, ast.settings.defaultAuthor);
-      const markId = takeRevisionId(ast);
-      trackedIds.push(markId);
-      markParagraphMark(newNodeXml, 'ins', markId, stamp.author, stamp.date);
-      trackedWrapped = true;
+      for (const r of contentRuns) newNodeXml.appendChild(r);
     }
     if (codeBookmarkId !== null) {
       const bmEnd = createWordElement(doc, 'w:bookmarkEnd');
@@ -1411,6 +1385,16 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
   // w14:paraIds already stamped; caller-supplied valid ids are preserved.
   const usedParaIds = paraIdCache?.set ?? scanUsedParaIds(doc);
   if (paraIdCache) paraIdCache.set = usedParaIds;
+
+  // Tracking: every block this insert made is a new block. Its runs go in w:ins, its paragraph marks are inserted
+  // and its table rows are inserted, so Reject All removes it whole.
+  if (trackOn) {
+    const stamp = resolveRevisionStamp(op.author, op.date, ast.settings.defaultAuthor);
+    for (const item of createdElements) {
+      trackedIds.push(...trackInsertedBlock(item.xml, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) }));
+    }
+    trackedWrapped = trackedIds.length > 0;
+  }
 
   const baseSeed = deriveInsertSeed(op);
   for (let k = 0; k < createdElements.length; k++) {

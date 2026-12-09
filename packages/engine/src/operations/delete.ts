@@ -2,6 +2,7 @@ import { DocumentAST, Node } from '../ast';
 import { BaseOperation, validateVersion } from './base';
 import { DocxParser } from '../parser';
 import { executeTrackedChange } from './trackedChange';
+import { trackingRequested } from '../tracking-policy';
 
 /**
  * Remove one or more nodes (`action: 'delete'`). With `trackChanges` the deletion is a tracked change by `author` on `date`. A target that is not in the document is skipped, and `strict` makes it an error.
@@ -42,21 +43,12 @@ export function executeDelete(op: DeleteOperation, ast: DocumentAST, parser?: Do
   const revisionIds: number[] = [];
   const seenTarget = new Set<string>();
 
-  // Tracked-delete gate: only an explicit per-op trackChanges:true (flat or
-  // nested in params) requests revision semantics. Ambient
-  // settings.trackChanges stays on the legacy path (remove outright): the
-  // default blank document ships with tracking enabled, and flipping delete
-  // to mark-instead-of-remove on that signal alone would break the
-  // established idempotent-delete contract. Under the explicit flag,
-  // paragraph nodes (w:p) are NOT removed — their text is converted to
-  // paragraph-level w:del revisions (which ECMA-376 allows), the node is
-  // retained, and the id is still reported in `deleted` as the recorded
-  // deletion. Non-paragraph nodes (tables and other structural nodes) have
-  // no paragraph-level revision form (whole-node removal needs structural
-  // markers such as w:cellDel, which the engine does not emit), so they
-  // fail closed with E_VALIDATION instead of silently vanishing.
-  const explicitTrack = op.trackChanges ?? raw.trackChanges;
-  const trackedDelete = explicitTrack === true;
+  // Tracking: an explicit per-op trackChanges (flat or in params) wins; otherwise the document setting decides
+  // (src/tracking-policy.ts). A tracked paragraph delete keeps the node: its text becomes w:del and its paragraph mark
+  // a deleted mark, and the id is reported in `deleted` as the recorded deletion. A table or other structural node has
+  // no paragraph-level form (whole-node removal is a table-row change, M5), so it fails closed instead of silently
+  // vanishing.
+  const trackedDelete = trackingRequested(op, ast.settings.trackChanges);
 
   const findNode = (target: string): { sectionIdx: number; index: number; node: Node } | null => {
     for (let si = 0; si < ast.sections.length; si++) {
