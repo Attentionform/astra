@@ -182,6 +182,31 @@ jobs:
         if: runner.os == 'Windows'
         run: node scripts/word-render-smoke.mjs --no-listener
 
+  electron-asar:
+    name: Packaged Electron app (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm install -g npm@^11
+      - run: npm ci
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.403'
+      - run: npm run build:native --workspace=@attentionform/ooxml-validator
+      - run: |
+          npm run build --workspace=@attentionform/ooxml-validator
+          npm run build --workspace=@attentionform/astra-engine
+      - name: Run the validator from inside an .asar archive with Electron
+        run: node scripts/check-electron-asar.mjs
+
   original-recovery-filesystem:
     name: Original recovery (${{ matrix.os }})
     strategy:

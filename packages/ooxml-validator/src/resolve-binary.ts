@@ -42,6 +42,23 @@ function siblingValidator(execPath: string, binName: string): string | null {
   return fs.existsSync(candidate) ? candidate : null;
 }
 
+/**
+ * A program cannot be started from inside an Electron `.asar` archive: the file is not on disk. electron-builder (with `asarUnpack`) and
+ * `@electron/asar` (with `--unpack`) put the files that must run in a folder next to the archive, `<name>.asar.unpacked`, at the same relative
+ * path. This returns that path when `file` is inside an archive and the unpacked file exists; otherwise `file` is returned as it is.
+ */
+export function toUnpackedPath(file: string): string {
+  const match = /^(.*?\.asar)([\\/].*)$/i.exec(file);
+  if (!match) return file;
+  const unpacked = `${match[1]}.unpacked${match[2]}`;
+  return fs.existsSync(unpacked) ? unpacked : file;
+}
+
+/** The message for a validator that sits inside an archive and has not been unpacked. */
+const ASAR_REMEDY =
+  'The validator is inside an Electron .asar archive, where it cannot run. Unpack it: with electron-builder set ' +
+  `"asarUnpack": ["**/node_modules/@attentionform/ooxml-validator-*/**"] in the build configuration; with @electron/asar pass --unpack "**/ooxml-validator-*/**".`;
+
 export function resolveBinaryDetails(options: { execPath?: string } = {}): { binaryPath: string; platformPackage: string } {
   // 1. Explicit environment variable override
   const env = process.env.OOXML_VALIDATOR_CLI;
@@ -62,31 +79,33 @@ export function resolveBinaryDetails(options: { execPath?: string } = {}): { bin
 
   // 3. Platform optionalDependency package
   let requireErr: unknown;
+  let resolved: string | undefined;
   try {
-    const resolved = require.resolve(`${pkgName}/${binName}`);
-    return {
-      binaryPath: resolved,
-      platformPackage: pkgName,
-    };
+    resolved = require.resolve(`${pkgName}/${binName}`);
   } catch (e) {
     requireErr = e;
-    // 4. Local development fallback (built by dotnet publish into native/out/<rid>/)
-    const localRid = dotnetRid(npmRid);
-    const localDevPath = path.resolve(__dirname, '..', 'native', 'out', localRid, binName);
-    if (fs.existsSync(localDevPath)) {
-      return {
-        binaryPath: localDevPath,
-        platformPackage: 'local:native/out',
-      };
-    }
-
-    throw new Error(
-      `Missing optional dependency ${pkgName} for ${process.platform}-${process.arch} (${pkgName}/${binName}). ` +
-        `Local dev binary not found at ${localDevPath}. ` +
-        'Try building locally (npm run build:native) or set OOXML_VALIDATOR_CLI to your own CLI path.' +
-        (requireErr ? ` Underlying error: ${(requireErr as Error).message}` : ''),
-    );
   }
+  if (resolved !== undefined) {
+    const binaryPath = toUnpackedPath(resolved);
+    if (/\.asar[\\/]/i.test(binaryPath)) throw new Error(`${ASAR_REMEDY} (found ${resolved})`);
+    return { binaryPath, platformPackage: pkgName };
+  }
+  // 4. Local development fallback (built by dotnet publish into native/out/<rid>/)
+  const localRid = dotnetRid(npmRid);
+  const localDevPath = path.resolve(__dirname, '..', 'native', 'out', localRid, binName);
+  if (fs.existsSync(localDevPath)) {
+    return {
+      binaryPath: localDevPath,
+      platformPackage: 'local:native/out',
+    };
+  }
+
+  throw new Error(
+    `Missing optional dependency ${pkgName} for ${process.platform}-${process.arch} (${pkgName}/${binName}). ` +
+      `Local dev binary not found at ${localDevPath}. ` +
+      'Try building locally (npm run build:native) or set OOXML_VALIDATOR_CLI to your own CLI path.' +
+      (requireErr ? ` Underlying error: ${(requireErr as Error).message}` : ''),
+  );
 }
 
 export function resolveEmbeddedBinary(options: { execPath?: string } = {}): string {

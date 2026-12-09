@@ -100,6 +100,15 @@ Returns diagnostic metadata regarding the active binary, platform package, SDK v
 
 - `OOXML_VALIDATOR_CLI`: Explicit path to a native `ooxml-validator` binary. Overrides platform package resolution and local fallback.
 
+## Packaged Electron apps
+
+Electron keeps an app's `node_modules` inside `app.asar`, and a program cannot start from inside an archive. The validator is found in `app.asar.unpacked` when you unpack it, and a clear error names the setting when you do not.
+
+- electron-builder: `"asarUnpack": ["**/node_modules/@attentionform/ooxml-validator-*/**"]` in the `build` section of `package.json`.
+- electron-forge (`@electron-forge/plugin-auto-unpack-natives`) and `@electron/asar`: unpack `**/ooxml-validator-*/**` (`asar pack app app.asar --unpack "**/ooxml-validator-*/**"`).
+
+CI runs a real packed app with Electron (`scripts/check-electron-asar.mjs`) on Linux, Windows and macOS.
+
 ## Supported Platforms
 
 - Linux (x64, arm64) - glibc 2.31+ (Linux musl / Alpine is currently not supported)
