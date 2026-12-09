@@ -521,8 +521,14 @@ describe('D1 OX-12 + BX-05: safe bookmark and rId allocation', () => {
   it('repeated TOC scans never duplicate bookmark w:ids', async () => {
     const parser = new DocxParser(seededBlank());
     const ast = await parser.getAST();
-    ast.sections[0].nodes[0].metadata.namedStyle = 'Heading1';
-    ast.sections[0].nodes[1].metadata.namedStyle = 'Heading2';
+    // A heading is a paragraph with a heading style (or an outline level) in its XML.
+    for (const [index, style] of ['Heading1', 'Heading2'].entries()) {
+      const xml = ast.sections[0].nodes[index].xml as Element;
+      const pPr = xml.getElementsByTagName('w:pPr')[0] ?? xml.insertBefore(xml.ownerDocument.createElement('w:pPr'), xml.firstChild);
+      const pStyle = xml.ownerDocument.createElement('w:pStyle');
+      pStyle.setAttribute('w:val', style);
+      pPr.insertBefore(pStyle, pPr.firstChild);
+    }
 
     TOCManipulator.scanHeadings(ast);
     TOCManipulator.scanHeadings(ast);

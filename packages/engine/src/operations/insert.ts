@@ -133,7 +133,7 @@ function deriveInsertSeed(op: InsertOperation): string {
 // collision a fresh id is minted so no two paragraphs ever share an identity.
 // Minted ids are loop-guarded against every valid id already present in the
 // live document.
-function stampMissingParaIds(root: Element, doc: Document, seed?: string, usedSet?: Set<string>): void {
+export function stampMissingParaIds(root: Element, doc: Document, seed?: string, usedSet?: Set<string>): void {
   const used = usedSet || new Set<string>();
   if (!usedSet) {
     const allParas = doc.getElementsByTagName('w:p');

@@ -9,6 +9,7 @@ import { XMLSerializer } from '@xmldom/xmldom';
 import * as crypto from 'crypto';
 import { resolveReproducibleMode } from '../zip-hardening';
 import { textWidthTwipsOf } from './chart-size';
+import { stampMissingParaIds } from './insert';
 import { sortChildrenBySchema, TBLPR_CHILD_ORDER, TCPR_CHILD_ORDER } from '../ooxml/schema-order';
 
 function isCalloutReproducible(): boolean {
@@ -266,6 +267,9 @@ export async function executeCallout(op: CalloutOperation, ast: DocumentAST, par
 
   tr.appendChild(tc);
   tbl.appendChild(tr);
+
+  // Every paragraph of the callout carries a paragraph id from creation, like an inserted paragraph, so a restore of an earlier state gives the same bytes.
+  stampMissingParaIds(tbl, tbl.ownerDocument as unknown as Document, `callout:${calloutId}`);
 
   // Insert into AST and DOM
   const newNode: Node = {

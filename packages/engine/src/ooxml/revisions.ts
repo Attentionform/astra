@@ -523,7 +523,18 @@ function commitRemoval(ctx: BlockContext, blocks: readonly Element[], moved?: Re
       else target.appendChild(item.element);
     }
   }
-  for (const block of blocks) block.parentNode?.removeChild(block);
+  const emptied = new Set<Element>();
+  for (const block of blocks) {
+    const parent = block.parentNode as Element | null;
+    if (parent && local(parent) === 'sdtContent') emptied.add(parent);
+    parent?.removeChild(block);
+  }
+  // A content control that held only the removed blocks goes with them (a rejected table of contents leaves no empty control).
+  for (const content of emptied) {
+    if (children(content).some(el => ['p', 'tbl', 'sdt'].includes(el.localName))) continue;
+    const sdt = content.parentNode as Element | null;
+    if (sdt && local(sdt) === 'sdt' && sdt.parentNode && !removable(sdt)) sdt.parentNode.removeChild(sdt);
+  }
 }
 
 /** Reject of a table of contents (or any block) that Word inserted inside a pair of customXmlIns range markers. */

@@ -79,13 +79,12 @@ describe('what the engine writes follows the page', () => {
     expect(Math.abs(widths.reduce((a, b) => a + b, 0) - text)).toBeLessThanOrEqual(3);
   });
   it('a table of contents puts its tab stop at the text width, with a gutter taken off', async () => {
-    const { parser, engine } = await docOn('A5', '20mm');
-    const ast = await parser.getAST();
+    const { parser } = await docOn('A5', '20mm');
     await composeDocument(parser, '# One\n\ntext\n\n## Two\n\nmore\n');
-    const first = (await parser.getAST()).sections[0].nodes[0].id;
-    const res = await engine.executeBatch({ operations: [{ action: 'field', operation: 'insertTOC', levels: 3, position: 'before', anchor: first }] as never });
+    const composed = await parser.getAST();
+    const first = composed.sections[0].nodes[0].id;
+    const res = await new OperationEngine(composed, parser).executeBatch({ operations: [{ action: 'field', operation: 'insertTOC', levels: 3, position: 'before', anchor: first }] as never });
     expect(res.success, JSON.stringify(res.errors)).toBe(true);
     expect(docXml(parser)).toContain(`w:leader="dot" w:pos="${8391 - 2 * 1134}"`);
-    void ast;
   });
 });

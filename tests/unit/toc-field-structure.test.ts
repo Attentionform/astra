@@ -69,9 +69,10 @@ describe('table of contents field', () => {
 
   it('keeps asking Word to update the fields on open', async () => {
     const parser = new DocxParser(createBlankDocxBuffer('blank'));
-    const ast = await parser.getAST();
-    const engine = new OperationEngine(ast, parser);
-    await engine.executeBatch({ operations: [{ action: 'field', operation: 'insertTOC' }] as never });
+    await composeDocument(parser, '# A heading\n');
+    const engine = new OperationEngine(await parser.getAST(), parser);
+    const out = await engine.executeBatch({ operations: [{ action: 'field', operation: 'insertTOC' }] as never });
+    expect(out.success, JSON.stringify(out.errors)).toBe(true);
     expect(parser.getZipAdapter().readTextOrNull('word/settings.xml')).toContain('<w:updateFields w:val="true"/>');
   });
 

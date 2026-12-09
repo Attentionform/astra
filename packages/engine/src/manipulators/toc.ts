@@ -3,9 +3,11 @@ import { z } from 'zod';
 import * as crypto from 'crypto';
 import { createWordElement } from '../ooxml/ns';
 import { SETTINGS_CHILD_ORDER, appendInSchemaOrder } from '../ooxml/schema-order';
-import { DocumentAST, Node, calculateNodeChecksum } from '../ast';
+import { DocumentAST, Node, StylesMap, calculateNodeChecksum } from '../ast';
 import { DocxParser } from '../parser';
 import { buildPageMap } from '../page-map';
+import { paragraphOutlineLevel } from '../ooxml/heading-level';
+import { PPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
 import { allocateNextBookmarkId } from './relationships';
 import { sanitizeXml } from '../validator';
 import { XMLSerializer } from '@xmldom/xmldom';
@@ -188,7 +190,8 @@ export class TOCManipulator {
   public static scanHeadings(
     ast: DocumentAST,
     maxLevels = 3,
-    rendererNodePages?: Record<string, number> | null
+    rendererNodePages?: Record<string, number> | null,
+    styles: StylesMap = ast.styles
   ): TOCEntry[] {
     const pageMap = buildPageMap(ast, rendererNodePages ?? undefined);
     const pageSource: 'renderer' | 'estimate' = pageMap.isEstimate ? 'estimate' : 'renderer';
@@ -197,26 +200,25 @@ export class TOCManipulator {
 
     for (const section of ast.sections) {
       for (const node of section.nodes) {
-        if (node.type !== 'paragraph' && !node.id.startsWith('p_')) continue;
-
-        let headingLevel = 0;
-        const style = (node.metadata?.namedStyle || '').toLowerCase();
-        if (style.startsWith('heading') || style.startsWith('h1') || style.startsWith('h2') || style.startsWith('h3')) {
-          const match = style.match(/\d+/);
-          headingLevel = match ? parseInt(match[0], 10) : 1;
+        // A heading is a paragraph whose outline level Word would read: directly on the paragraph, or through its style
+        // and the styles it is based on. Paragraphs inside a table cell count too (the entry points at the table's node).
+        const root = node.xml as Element | undefined;
+        let paragraphs: Element[] = [];
+        if (root && typeof root.getElementsByTagName === 'function') {
+          paragraphs = root.tagName === 'w:p' ? [root] : root.tagName === 'w:tbl' ? Array.from(root.getElementsByTagName('w:p')) : [];
         }
+        for (const paragraph of paragraphs) {
+        const headingLevel = paragraphOutlineLevel(paragraph, styles) ?? 0;
 
         if (headingLevel > 0 && headingLevel <= maxLevels) {
           // Footnotes path: metadata.text is w:t-only (reference runs carry
           // no text), but fall back to the footnote-aware extractor so a
           // heading whose only runs host footnote anchors still labels
           // correctly without leaking anchor ids or footnote bodies.
-          const text = (node.metadata?.text || '').trim()
-            || extractHeadingTextExcludingFootnoteRefs(node.xml, '').trim();
+          const text = ((paragraph === root ? node.metadata?.text : '') || '').trim()
+            || extractHeadingTextExcludingFootnoteRefs(paragraph, '').trim();
           if (!text) continue;
-          const hasFootnoteAnchor = node.xml
-            ? node.xml.getElementsByTagName('w:footnoteReference').length > 0
-            : false;
+          const hasFootnoteAnchor = paragraph.getElementsByTagName('w:footnoteReference').length > 0;
 
           // Generate or retrieve TOC bookmark name. Deterministic default:
           // content-seeded _Toc<hash>_<counter> (stable across runs);
@@ -224,8 +226,8 @@ export class TOCManipulator {
           let bookmarkName = isTocReproducible()
             ? `_Toc${tocHash8(`${text}:${headingLevel}:${node.id}`)}_${tocCounter}`
             : `_Toc${Date.now()}_${tocCounter}`;
-          if (node.xml) {
-            const existingBm = node.xml.getElementsByTagName('w:bookmarkStart')[0];
+          {
+            const existingBm = paragraph.getElementsByTagName('w:bookmarkStart')[0];
             if (existingBm) {
               const name = existingBm.getAttribute('w:name');
               if (name && name.startsWith('_Toc')) {
@@ -236,7 +238,7 @@ export class TOCManipulator {
               // via the shared safe allocator (max in-use + 1) instead of a
               // fixed 100+counter offset — repeated scans previously re-minted
               // identical ids, producing duplicate bookmarks.
-              const doc = node.xml.ownerDocument;
+              const doc = paragraph.ownerDocument;
               if (doc) {
                 const freshId = String(allocateNextBookmarkId(doc as unknown as Document));
                 const bmStart = createWordElement(doc, 'w:bookmarkStart');
@@ -246,19 +248,19 @@ export class TOCManipulator {
                 const bmEnd = createWordElement(doc, 'w:bookmarkEnd');
                 bmEnd.setAttribute('w:id', freshId);
 
-                if (node.xml.firstChild) {
+                if (paragraph.firstChild) {
                   // Insert bookmarkStart after pPr when present (pPr must remain first child per CT_P)
-                  const pPrEl = node.xml.getElementsByTagName('w:pPr')[0];
-                  const directPPr = pPrEl && pPrEl.parentNode === node.xml ? pPrEl : null;
+                  const pPrEl = paragraph.getElementsByTagName('w:pPr')[0];
+                  const directPPr = pPrEl && pPrEl.parentNode === paragraph ? pPrEl : null;
                   if (directPPr) {
-                    node.xml.insertBefore(bmStart, directPPr.nextSibling);
+                    paragraph.insertBefore(bmStart, directPPr.nextSibling);
                   } else {
-                    node.xml.insertBefore(bmStart, node.xml.firstChild);
+                    paragraph.insertBefore(bmStart, paragraph.firstChild);
                   }
                 } else {
-                  node.xml.appendChild(bmStart);
+                  paragraph.appendChild(bmStart);
                 }
-                node.xml.appendChild(bmEnd);
+                paragraph.appendChild(bmEnd);
               }
             }
           }
@@ -275,6 +277,7 @@ export class TOCManipulator {
             ...(hasFootnoteAnchor ? { hasFootnoteAnchor: true as const } : {}),
           });
           tocCounter++;
+        }
         }
       }
     }
@@ -302,7 +305,13 @@ export class TOCManipulator {
   ): Promise<Node[]> {
     // Sprint-3 strict gate: malformed entries fail closed here with a remedy
     // instead of emitting corrupt TOC XML downstream.
-    if (entries.length > 0) validateTOCEntriesStrict(entries);
+    if (entries.length === 0) {
+      throw new Error(
+        'E_VALIDATION: a table of contents needs at least one heading and the document has none. ' +
+          'Remedy: add headings first (a paragraph with the style Heading 1, Heading 2 or Heading 3, or an outline level), or change the levels, then insert the table of contents.'
+      );
+    }
+    validateTOCEntriesStrict(entries);
     const id = fieldId || (isTocReproducible()
       ? `toc_${resolveDeterministicZipDate().getTime()}_${tocHash8(`${title}:${entries.length}:${entries.map((e) => `${e.headingText}:${e.level}:${e.nodeId}`).join('|')}`).slice(0, 6)}`
       : `toc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
@@ -390,17 +399,15 @@ export class TOCManipulator {
 
     const tocNodes: Node[] = [tocNode];
 
-    // Default entries if document has no headings yet (placeholders are estimates).
-    const displayEntries: TOCEntry[] = entries.length > 0 ? entries : [
-      { headingText: '1. Executive Summary', level: 1, bookmarkName: '_Toc1', pageNumber: 1, nodeId: 'p_1', pageEstimate: true, pageSource: 'estimate' },
-      { headingText: '2. Key Findings & Clinical Impact', level: 1, bookmarkName: '_Toc2', pageNumber: 2, nodeId: 'p_2', pageEstimate: true, pageSource: 'estimate' },
-      { headingText: '3. Evidence-Based Interventions', level: 1, bookmarkName: '_Toc3', pageNumber: 3, nodeId: 'p_3', pageEstimate: true, pageSource: 'estimate' }
-    ];
+    // An entry is a heading of the document; a list with none is refused above, never filled in.
+    const displayEntries: TOCEntry[] = entries;
 
     const fieldChar = (type: 'begin' | 'separate' | 'end'): Element => {
       const r = createWordElement(doc, 'w:r');
       const fc = createWordElement(doc, 'w:fldChar');
       fc.setAttribute('w:fldCharType', type);
+      // Dirty: Word rebuilds the field when it opens the file, so the page numbers it prints are its own, not our estimates.
+      if (type === 'begin') fc.setAttribute('w:dirty', 'true');
       r.appendChild(fc);
       return r;
     };
@@ -433,6 +440,7 @@ export class TOCManipulator {
       tabs.appendChild(tab);
       itemPPr.appendChild(tabs);
 
+      sortChildrenBySchema(itemPPr, PPR_CHILD_ORDER);
       itemP.appendChild(itemPPr);
 
       // The TOC field starts in the first entry; its result is the entries themselves.

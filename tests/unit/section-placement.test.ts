@@ -52,6 +52,11 @@ const expectModelMatchesFile = (session: Session): void => {
   expect(modelBlocks(session.ast)).toEqual(fileBlocksBySection(saved));
 };
 
+/** A table of contents needs a heading to list: put one at the very start. */
+const addHeading = async (session: Session): Promise<void> => {
+  await apply(session, { action: 'insert', type: 'paragraph', anchor: session.ast.sections[0].nodes[0].id, position: 'before', text: 'Heading for the contents', params: { style: 'Heading 1' } });
+};
+
 const apply = async (session: Session, op: Record<string, unknown>) => {
   const out = await session.engine.executeBatch({ operations: [op] as never });
   expect(out.success, JSON.stringify(out.errors)).toBe(true);
@@ -132,12 +137,14 @@ for (const source of sources) {
 
     it('a table of contents with no anchor goes to the end of the document (it used to crash)', async () => {
       const s = await open(source.build());
+      await addHeading(s);
       await apply(s, { action: 'field', operation: 'insertTOC' });
       expectModelMatchesFile(s);
     });
 
     it('a table of contents after a block of the second section stays in the second section', async () => {
       const s = await open(source.build());
+      await addHeading(s);
       await apply(s, { action: 'field', operation: 'insertTOC', anchor: secondSectionFirst(s.ast).id, position: 'after' });
       expectModelMatchesFile(s);
     });
@@ -198,6 +205,7 @@ for (const source of sources) {
 
       it('a table of contents starts the second section', async () => {
         const s = await open(source.build());
+      await addHeading(s);
         const before = counts(s.ast);
         await apply(s, { action: 'field', operation: 'insertTOC', anchor: firstBreak(s.ast).id, position: 'after' });
         expectStartedSecondSection(s, before);
@@ -314,6 +322,7 @@ describe('a file whose last section holds no blocks', () => {
   it('a callout and a table of contents with no anchor do not crash', async () => {
     const s = await open(SECTION_SHAPES['trailing-empty-section'].build());
     await apply(s, { action: 'callout', text: 'Note', title: 'T' });
+    await addHeading(s);
     await apply(s, { action: 'field', operation: 'insertTOC' });
     expectModelMatchesFile(s);
   });
@@ -352,6 +361,7 @@ describe('one-section documents place content exactly as before', () => {
     const s = await open(SECTION_SHAPES.single.build());
     await apply(s, { action: 'insert', type: 'paragraph', text: 'END' });
     await apply(s, { action: 'callout', text: 'Note', title: 'T' });
+    await addHeading(s);
     await apply(s, { action: 'field', operation: 'insertTOC' });
     await apply(s, chart());
     expectModelMatchesFile(s);

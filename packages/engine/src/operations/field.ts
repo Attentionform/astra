@@ -6,6 +6,10 @@ import { BaseOperation } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
 import * as crypto from 'crypto';
 import { TOCManipulator } from '../manipulators/toc';
+import { stylesFromDom } from '../ooxml/heading-level';
+import { ensureTocStyles } from '../ooxml/toc-styles';
+import { tocWrapper } from '../ooxml/toc-wrapper';
+import { stampMissingParaIds } from './insert';
 import { DocxParser } from '../parser';
 import { bodySectPr, insertIntoSection, lastSection, ownerDocumentOf } from '../parser/sections';
 import { resolveReproducibleMode } from '../zip-hardening';
@@ -125,30 +129,28 @@ export async function executeField(op: FieldOperation, ast: DocumentAST, parser?
           rendererMap = maybeSummary.nodePages;
         }
       } catch { rendererMap = undefined; }
-      const entries = TOCManipulator.scanHeadings(ast, resolvedLevels || 3, rendererMap);
-      const tocNodes = await TOCManipulator.generateTOCNode(doc, resolvedTitle || 'Table of Contents', entries, fieldId, resolvedLevels || 3, textWidthTwipsOf(targetSection.pageSetup));
+      const levels = resolvedLevels || 3;
+      const entries = TOCManipulator.scanHeadings(ast, levels, rendererMap, stylesFromDom(parser?.getStylesDom()));
+      const tocNodes = await TOCManipulator.generateTOCNode(doc, resolvedTitle || 'Table of Contents', entries, fieldId, levels, textWidthTwipsOf(targetSection.pageSetup));
 
-      // Insert into live DOM preserving sibling order ([container, ...entries])
+      for (const n of tocNodes) stampMissingParaIds(n.xml, doc, `toc:${n.id}`);
+
+      // The heading and entry styles: added when the document lacks them, so the entries do not look like body text.
+      ensureTocStyles(parser?.getStylesDom() ?? null, levels);
+
+      // Word's own table of contents is a block-level content control of the "Table of Contents" gallery; with that
+      // wrapper Word offers it as one (Update Table, the tab at the top left).
+      const wrapper = tocWrapper(doc, tocNodes);
+
+      // Insert into live DOM preserving sibling order
       if (anchorNode && anchorNode.xml && anchorNode.xml.parentNode) {
         const parent = anchorNode.xml.parentNode;
-        if (resolvedPosition === 'before') {
-          for (const n of tocNodes) {
-            parent.insertBefore(n.xml, anchorNode.xml);
-          }
-        } else {
-          const ref = anchorNode.xml.nextSibling;
-          for (const n of tocNodes) {
-            parent.insertBefore(n.xml, ref);
-          }
-        }
+        parent.insertBefore(wrapper, resolvedPosition === 'before' ? anchorNode.xml : anchorNode.xml.nextSibling);
       } else {
         const body = doc.getElementsByTagName('w:body')[0];
         if (body) {
           // The body's own sectPr: a section break paragraph carries one too, and it is not a child of the body.
-          const sectPr = bodySectPr(body);
-          for (const n of tocNodes) {
-            body.insertBefore(n.xml, sectPr);
-          }
+          body.insertBefore(wrapper, bodySectPr(body));
         }
       }
 
