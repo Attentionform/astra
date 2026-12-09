@@ -1,4 +1,5 @@
 import { appendRunText } from '../ooxml/paragraph-text';
+import { blockPlacementAnchor } from '../ooxml/toc-wrapper';
 import { marked } from 'marked';
 import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
 import { BaseOperation, InsertChainHost, createTextElement, validateVersion } from './base';
@@ -1449,8 +1450,9 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       { targetType: hfTarget.target as 'header' | 'footer', pageType: hfTarget.pageType, sectionIndex: hfTarget.sectionIndex }
     );
   } else if (op.position === 'before') {
+    const placeBefore = blockPlacementAnchor(bodyAnchorNode.xml as Element, 'before', bodyAnchorNode.id);
     for (const node of createdNodes) {
-      bodyAnchorNode.xml.parentNode?.insertBefore(node.xml, bodyAnchorNode.xml);
+      placeBefore.parentNode?.insertBefore(node.xml, placeBefore);
     }
     bodyAnchorSection.nodes.splice(anchorIndex, 0, ...createdNodes);
   } else {
@@ -1482,7 +1484,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
     // 'after' insert anchored on (or chained behind) the table lands past
     // the caption paragraph, in both DOM and AST order.
     let captionSkipped = false;
-    let prevXml: Element = effectiveAnchor.xml;
+    let prevXml: Element = blockPlacementAnchor(effectiveAnchor.xml as Element, 'after', effectiveAnchor.id);
     if ((effectiveAnchor.xml as Element)?.tagName === 'w:tbl') {
       const hostSection: Section | undefined = ast.sections.find((s: Section) => s.nodes.some((n: Node) => n.id === effectiveAnchor.id));
       const hostIdx: number = hostSection ? hostSection.nodes.findIndex((n: Node) => n.id === effectiveAnchor.id) : -1;

@@ -1,5 +1,6 @@
 import { DocumentAST, Node } from '../ast';
 import { trackDeletedBlock } from '../ooxml/tracked-marks';
+import { removeFromToc } from '../ooxml/toc-wrapper';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { BaseOperation, validateVersion } from './base';
@@ -133,8 +134,8 @@ export function executeDelete(op: DeleteOperation, ast: DocumentAST, parser?: Do
           if (out && 'revisionIds' in out) revisionIds.push(...out.revisionIds);
           // Node stays addressable: do NOT remove from DOM, AST, or nodeMap.
         } else {
-          // Remove from DOM
-          node.xml.parentNode?.removeChild(node.xml);
+          // Remove from DOM; a table of contents that loses its last paragraph goes with it.
+          removeFromToc(node.xml as Element);
 
           // Remove from AST
           section.nodes.splice(index, 1);

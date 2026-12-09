@@ -144,3 +144,78 @@ describe('where the page numbers come from', () => {
     }
   });
 });
+
+describe('review: the table of contents is one block (anchors, deletes)', () => {
+  async function withToc() {
+    const parser = new DocxParser(makeDocx({ body: heading('Alpha', 1) + p('Text') + heading('Beta', 1) + p('More'), styles: STYLES }));
+    const ast = await parser.getAST();
+    const engine = new OperationEngine(ast, parser);
+    const made: any = await engine.executeBatch({ operations: toc() } as never);
+    expect(made.success, JSON.stringify(made.errors)).toBe(true);
+    const nodes = ast.sections.flatMap((s) => s.nodes);
+    const inToc = nodes.filter((n) => (n.xml as Element).parentNode && ((n.xml as Element).parentNode as Element).nodeName === 'w:sdtContent');
+    expect(inToc.length).toBeGreaterThan(2);
+    const xml = () => new AdmZip(parser.rezip()).readAsText('word/document.xml');
+    return { parser, ast, engine, inToc, xml };
+  }
+  /** The text of the content of the table-of-contents control, and what is outside it. */
+  const split = (xml: string) => {
+    const open = xml.indexOf('<w:sdt>');
+    const close = xml.indexOf('</w:sdt>');
+    return { before: xml.slice(0, open), inside: xml.slice(open, close), after: xml.slice(close) };
+  };
+
+  it('inserting before the first entry puts the paragraph before the control, not inside it', async () => {
+    const t = await withToc();
+    const r: any = await t.engine.executeBatch({ operations: [{ action: 'insert', type: 'paragraph', anchor: t.inToc[0].id, position: 'before', text: 'BEFORE_TOC' }] } as never);
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    const parts = split(t.xml());
+    expect(parts.before).toContain('BEFORE_TOC');
+    expect(parts.inside).not.toContain('BEFORE_TOC');
+  });
+
+  it('inserting after the last entry puts the paragraph after the control, not inside it', async () => {
+    const t = await withToc();
+    const last = t.inToc[t.inToc.length - 1];
+    const r: any = await t.engine.executeBatch({ operations: [{ action: 'insert', type: 'paragraph', anchor: last.id, position: 'after', text: 'AFTER_TOC' }] } as never);
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    const parts = split(t.xml());
+    expect(parts.after).toContain('AFTER_TOC');
+    expect(parts.inside).not.toContain('AFTER_TOC');
+    // Two inserts after the same entry keep their order.
+    const r2: any = await t.engine.executeBatch({ operations: [{ action: 'insert', type: 'paragraph', anchor: last.id, position: 'after', text: 'SECOND' }] } as never);
+    expect(r2.success, JSON.stringify(r2.errors)).toBe(true);
+    expect(split(t.xml()).inside).not.toContain('SECOND');
+  });
+
+  it('inserting between entries is refused, because Word would drop the paragraph at the next update', async () => {
+    const t = await withToc();
+    const r: any = await t.engine.executeBatch({ operations: [{ action: 'insert', type: 'paragraph', anchor: t.inToc[1].id, position: 'after', text: 'MIDDLE' }] } as never);
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(r.errors)).toMatch(/E_VALIDATION/);
+    expect(JSON.stringify(r.errors)).toMatch(/table of contents/i);
+    expect(t.xml()).not.toContain('MIDDLE');
+  });
+
+  it('a second table of contents anchored on an entry does not nest inside the first', async () => {
+    const t = await withToc();
+    const last = t.inToc[t.inToc.length - 1];
+    const r: any = await t.engine.executeBatch({ operations: [{ action: 'field', operation: 'insertTOC', levels: 2, anchor: last.id, position: 'after' }] } as never);
+    if (r.success) {
+      const xml = t.xml();
+      expect((xml.match(/<w:sdt>/g) ?? []).length).toBe(2);
+      expect(xml.indexOf('<w:sdt>', xml.indexOf('<w:sdt>') + 1)).toBeGreaterThan(xml.indexOf('</w:sdt>'));
+    } else {
+      expect(JSON.stringify(r.errors)).toMatch(/E_VALIDATION/);
+    }
+  });
+
+  it('deleting every paragraph of the table of contents leaves no empty control behind', async () => {
+    const t = await withToc();
+    const r: any = await t.engine.executeBatch({ operations: [{ action: 'delete', target: t.inToc.map((n) => n.id) }] } as never);
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    const xml = t.xml();
+    expect(xml).not.toContain('<w:sdt>');
+    expect(xml).not.toMatch(/<w:sdtContent\s*\/>/);
+  });
+});

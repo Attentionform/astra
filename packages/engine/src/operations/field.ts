@@ -8,7 +8,7 @@ import * as crypto from 'crypto';
 import { TOCManipulator } from '../manipulators/toc';
 import { stylesFromDom } from '../ooxml/heading-level';
 import { ensureTocStyles } from '../ooxml/toc-styles';
-import { tocWrapper } from '../ooxml/toc-wrapper';
+import { blockPlacementAnchor, tocWrapper } from '../ooxml/toc-wrapper';
 import { stampMissingParaIds } from './insert';
 import { DocxParser } from '../parser';
 import { bodySectPr, insertIntoSection, lastSection, ownerDocumentOf } from '../parser/sections';
@@ -146,8 +146,10 @@ export async function executeField(op: FieldOperation, ast: DocumentAST, parser?
 
       // Insert into live DOM preserving sibling order
       if (anchorNode && anchorNode.xml && anchorNode.xml.parentNode) {
-        const parent = anchorNode.xml.parentNode;
-        parent.insertBefore(wrapper, resolvedPosition === 'before' ? anchorNode.xml : anchorNode.xml.nextSibling);
+        // An anchor inside another table of contents places the new one beside that control, never inside it.
+        const place = blockPlacementAnchor(anchorNode.xml as Element, resolvedPosition === 'before' ? 'before' : 'after', anchorNode.id);
+        const parent = place.parentNode as globalThis.Node;
+        parent.insertBefore(wrapper, resolvedPosition === 'before' ? place : place.nextSibling);
       } else {
         const body = doc.getElementsByTagName('w:body')[0];
         if (body) {

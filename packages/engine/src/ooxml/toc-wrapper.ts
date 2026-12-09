@@ -26,3 +26,40 @@ export function tocWrapper(doc: Document, nodes: readonly Node[]): Element {
   sdt.appendChild(content);
   return sdt;
 }
+
+const isElement = (n: globalThis.Node | null): n is Element => n !== null && n.nodeType === 1;
+const elementChildren = (el: Element): Element[] => Array.from(el.childNodes).filter(isElement);
+
+/** The table-of-contents control that `el` is a direct child of the content of, or null. */
+export function tocControlOf(el: Element): Element | null {
+  const content = el.parentNode as Element | null;
+  if (!isElement(content) || content.nodeName !== 'w:sdtContent') return null;
+  const sdt = content.parentNode as Element | null;
+  if (!isElement(sdt) || sdt.nodeName !== 'w:sdt') return null;
+  const gallery = sdt.getElementsByTagName('w:docPartGallery')[0];
+  return gallery && gallery.getAttribute('w:val') === 'Table of Contents' ? sdt : null;
+}
+
+/**
+ * Where a block placed `before` or `after` the element `anchor` goes in the document. A paragraph of a table of contents is inside the control that Word updates as
+ * a whole, so a block placed before the first or after the last paragraph goes before or after the control, and a block between two paragraphs is refused:
+ * Word would drop it at the next update. For any other element the anchor is returned as it is.
+ */
+export function blockPlacementAnchor(anchor: Element, position: 'before' | 'after', anchorId: string): Element {
+  const sdt = tocControlOf(anchor);
+  if (!sdt) return anchor;
+  const items = elementChildren(anchor.parentNode as Element);
+  const edge = position === 'before' ? items[0] : items[items.length - 1];
+  if (edge === anchor) return sdt;
+  throw new Error(
+    `E_VALIDATION: Cannot insert ${position} '${anchorId}': it is inside a table of contents, which Word rewrites as a whole when it updates, so anything placed between its paragraphs is lost. ` +
+      `Remedy: anchor on the table of contents' first paragraph with position 'before', or its last paragraph with position 'after', or on the paragraph next to the table of contents.`
+  );
+}
+
+/** Removes `el`, and the table-of-contents control that it leaves with no paragraph. */
+export function removeFromToc(el: Element): void {
+  const sdt = tocControlOf(el);
+  el.parentNode?.removeChild(el);
+  if (sdt && elementChildren(sdt.getElementsByTagName('w:sdtContent')[0]).length === 0) sdt.parentNode?.removeChild(sdt);
+}
