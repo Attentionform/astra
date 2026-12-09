@@ -1,6 +1,6 @@
 {
   "_comment": "Read by .github/workflows/benchmarks.yml on every push to a bench/** branch. Edit, commit, push to run. A manual dispatch can override each field.",
-  "target_ref": "90eb0e3",
+  "target_ref": "90eb0e307f0e79f5c0216cbd991957363ef4414b",
   "baseline": "published",
   "experiments": "e6"
 }
