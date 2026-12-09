@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { validateDocxBuffer } from '@attentionform/astra-engine';
 import { contentDifferences } from '../helpers/same-content';
-import { Agent, Workspace, knownDefect, paragraphs } from './harness';
+import { Agent, Workspace, paragraphs } from './harness';
 
 const OURS = 'Dana Reviewer';
 const THEIRS = 'Sam Counsel';
