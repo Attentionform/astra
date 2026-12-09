@@ -23,10 +23,6 @@ const text = (buffer: Buffer, part = 'word/document.xml') => new AdmZip(buffer).
 
 describe('sanitize with acceptAllRevisions fails closed (FX-02, FX-03)', () => {
   const unresolvable: Record<string, { body: string; kind: string }> = {
-    'a deleted paragraph mark next to a section break': {
-      kind: 'del',
-      body: `<w:p><w:pPr><w:rPr><w:del w:id="1" ${STAMP}/></w:rPr><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:pPr><w:r><w:t>one</w:t></w:r></w:p><w:p><w:r><w:t>two</w:t></w:r></w:p>`,
-    },
     'an orphan moveFromRangeStart': { kind: 'moveFromRangeStart', body: `<w:p><w:moveFromRangeStart w:id="5" w:name="m1" ${STAMP}/><w:r><w:t>keep</w:t></w:r></w:p>` },
     'an orphan moveToRangeEnd': { kind: 'moveToRangeEnd', body: `<w:p><w:r><w:t>keep</w:t></w:r><w:moveToRangeEnd w:id="6"/></w:p>` },
     'an incomplete moveFrom with text': { kind: 'moveFrom', body: `<w:p><w:moveFrom w:id="1" ${STAMP}><w:r><w:t>SECRETMOVED</w:t></w:r></w:moveFrom><w:r><w:t>keep</w:t></w:r></w:p>` },
@@ -69,6 +65,16 @@ describe('sanitize with acceptAllRevisions fails closed (FX-02, FX-03)', () => {
     expect(xml).toContain('kept');
     expect(xml).toContain('inserted block');
     expect(xml).toContain('formatted');
+    expect((await validateDocxBuffer(buffer)).ok).toBe(true);
+  });
+
+  it('a deleted paragraph mark on a section break joins the paragraphs and removes the break, as Word does', async () => {
+    const body = `<w:p><w:pPr><w:rPr><w:del w:id="1" ${STAMP}/></w:rPr><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:pPr><w:r><w:t>one</w:t></w:r></w:p><w:p><w:r><w:t>two</w:t></w:r></w:p>`;
+    const buffer = out(await sanitize(docWith(body)));
+    const xml = text(buffer);
+    expect(xml).toMatch(/one[\s\S]*two/);
+    expect(xml.match(/<w:sectPr[ >]/g)).toHaveLength(1);
+    expect(xml).not.toContain('w:del ');
     expect((await validateDocxBuffer(buffer)).ok).toBe(true);
   });
 

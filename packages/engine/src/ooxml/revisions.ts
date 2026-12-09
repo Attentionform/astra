@@ -108,6 +108,41 @@ export function expandMoveSelection(document: Document, selected: Set<Element>):
   }
 }
 
+/**
+ * The cells of one column change are one change. Choosing one cell mark brings in the marks of the same kind in the
+ * same table that start in the same grid column and share author and date. Word writes the date to the minute, so
+ * author and date alone never group; the table and the column must match too.
+ */
+export function expandCellSelection(document: Document, selected: Set<Element>): void {
+  const kinds = new Set(['cellIns', 'cellDel', 'cellMerge']);
+  const marks = Array.from(document.getElementsByTagName('*')).filter(el => el.namespaceURI === W_NS && kinds.has(el.localName));
+  if (!marks.some(el => selected.has(el))) return;
+  const owner = (mark: Element): { tc: Element; table: Element; col: number } | null => {
+    const tc = mark.parentNode?.parentNode as Element | undefined;
+    if (!tc || local(tc) !== 'tc') return null;
+    let node: Node | null = tc.parentNode;
+    while (node && local(node) !== 'tr') node = node.parentNode;
+    let table: Node | null = node;
+    while (table && local(table) !== 'tbl') table = table.parentNode;
+    if (!node || !table) return null;
+    const place = rowPlaces(node as Element).find(item => item.tc === tc);
+    return place ? { tc, table: table as Element, col: place.col } : null;
+  };
+  const stamp = (el: Element) => `${el.localName}|${el.getAttributeNS(W_NS, 'author')}|${el.getAttributeNS(W_NS, 'date')}`;
+  const found = new Map<Element, { table: Element; col: number }>();
+  for (const mark of marks) {
+    const info = owner(mark);
+    if (info) found.set(mark, info);
+  }
+  for (const mark of [...selected]) {
+    const info = found.get(mark);
+    if (!info) continue;
+    for (const [other, there] of found) {
+      if (there.table === info.table && there.col === info.col && stamp(other) === stamp(mark)) selected.add(other);
+    }
+  }
+}
+
 const children = (element: Element): Element[] =>
   Array.from(element.childNodes).filter((node): node is Element => node.nodeType === 1);
 const local = (node: Node | null): string => node && node.nodeType === 1 ? (node as Element).localName : '';
@@ -139,8 +174,6 @@ function mergeParagraphMark(marker: Element): boolean {
   while (sibling && sibling.nodeType !== 1) sibling = sibling.nextSibling;
   if (!sibling || local(sibling) !== 'p') return false;
   const next = sibling as Element;
-  const properties = children(paragraph).find(el => el.localName === 'pPr');
-  if (properties && children(properties).some(el => el.localName === 'sectPr')) return false;
   const zeroWidth = new Set(['bookmarkStart', 'bookmarkEnd', 'commentRangeStart', 'commentRangeEnd', 'commentReference', 'proofErr']);
   const plain = (p: Element): boolean => children(p).every(el => {
     if (el.localName === 'pPr' || zeroWidth.has(el.localName)) return true;
@@ -156,6 +189,64 @@ function mergeParagraphMark(marker: Element): boolean {
   for (const child of children(paragraph)) if (child.localName !== 'pPr') next.insertBefore(child, anchor);
   paragraph.parentNode!.removeChild(paragraph);
   return true;
+}
+
+/**
+ * Field characters that lost their partner when a revision was resolved. Word writes the begin and the end of an
+ * inserted field inside the insertion but not its separator, so rejecting the insertion leaves a bare separator.
+ * Such fragments are removed with the run that holds them (and the field code that follows an orphaned begin).
+ * A fragment that is itself inside a revision stays: it belongs to a revision that is not resolved yet.
+ */
+function repairFieldFragments(doc: Document): boolean {
+  const chars = Array.from(doc.getElementsByTagNameNS(W_NS, 'fldChar'));
+  const open: { el: Element; separated: boolean }[] = [];
+  const orphans: Element[] = [];
+  for (const el of chars) {
+    const type = el.getAttributeNS(W_NS, 'fldCharType');
+    if (type === 'begin') open.push({ el, separated: false });
+    else if (type === 'separate') {
+      const top = open[open.length - 1];
+      if (!top || top.separated) orphans.push(el);
+      else top.separated = true;
+    } else if (type === 'end') {
+      if (!open.length) orphans.push(el);
+      else open.pop();
+    }
+  }
+  for (const item of open) orphans.push(item.el);
+  let removed = false;
+  for (const el of orphans) {
+    const run = el.parentNode as Element | null;
+    if (!run || local(run) !== 'r' || !run.parentNode) continue;
+    if (isInside(run, 'ins') || isInside(run, 'del') || isInside(run, 'moveFrom') || isInside(run, 'moveTo')) continue;
+    if (el.getAttributeNS(W_NS, 'fldCharType') === 'begin') {
+      // The field code that belongs to a begin without an end goes with it.
+      for (let next: Node | null = run.nextSibling; next; ) {
+        const after: Node | null = next.nextSibling;
+        if (next.nodeType === 1 && local(next) === 'r' && children(next as Element).every(part => part.localName === 'rPr' || part.localName === 'instrText')) run.parentNode.removeChild(next);
+        else if (next.nodeType === 1) break;
+        next = after;
+      }
+    }
+    run.parentNode.removeChild(run);
+    removed = true;
+  }
+  return removed;
+}
+
+/**
+ * Word writes a table of contents inserted at the end as inserted content in a last paragraph plus a deleted mark before
+ * it. When the insertion is rejected nothing is left in that last paragraph, and Word does not keep it.
+ */
+function dropEmptiedLastParagraph(paragraph: Element, emptied: ReadonlySet<Element>): void {
+  let next: Node | null = paragraph.nextSibling;
+  while (next && next.nodeType !== 1) next = next.nextSibling;
+  if (!next || local(next) !== 'p' || !emptied.has(next as Element)) return;
+  if (!children(next as Element).every(el => el.localName === 'pPr')) return;
+  let after: Node | null = next.nextSibling;
+  while (after && after.nodeType !== 1) after = after.nextSibling;
+  if (after && local(after) !== 'sectPr') return;
+  next.parentNode!.removeChild(next);
 }
 
 interface MoveGroup { name: string; members: Element[]; marks: Element[]; markers: Element[]; valid: boolean }
@@ -298,8 +389,6 @@ function inspectAnchors(blocks: readonly Element[], allowSpill: boolean): Anchor
 function removable(block: Element): string | null {
   const parent = block.parentNode as Element | null;
   if (!parent) return 'the paragraph has no parent';
-  const properties = children(block).find(el => el.localName === 'pPr');
-  if (properties && children(properties).some(el => el.localName === 'sectPr')) return 'the paragraph carries a section break';
   const siblings = children(parent).filter(el => el !== block && ['p', 'tbl', 'sdt'].includes(el.localName));
   if (!siblings.length && ['tc', 'body'].includes(local(parent))) return 'it is the only block of its container';
   return null;
@@ -822,6 +911,7 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
       return true;
     };
     const moveGroups = findMoveGroups(doc);
+    const emptiedByReject = new Set<Element>();
     // Block-level pass: whole paragraphs, whole moves and inserted blocks go as a unit or not at all.
     const refused = new Map<Element, string>();
     const blockContext: BlockContext = { mode, options, refused, noteResolved, bookmarks: new Set(), comments: new Set() };
@@ -890,9 +980,12 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
       } else if (kind === 'ins' || kind === 'del') {
         if (parentKind === 'rPr' && grandparentKind === 'pPr') {
           const removeMarkOnly = (kind === 'ins') === (mode === 'accept');
-          if (removeMarkOnly) parent.removeChild(el);
-          else {
-            supported = mergeParagraphMark(el);
+          if (removeMarkOnly) {
+            const paragraph = parent.parentNode?.parentNode as Element | undefined;
+            parent.removeChild(el);
+            if (kind === 'del' && mode === 'reject' && paragraph) dropEmptiedLastParagraph(paragraph, emptiedByReject);
+          } else {
+            supported = mergeParagraphMark(el) || (repairFieldFragments(doc) && mergeParagraphMark(el));
             if (!supported) reason = 'paragraph mark cannot be merged safely with the next block';
           }
         } else if (parentKind === 'trPr') {
@@ -914,7 +1007,10 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
           unwrap(el);
         } else {
           if (containsPending(el)) supported = false;
-          else parent.removeChild(el);
+          else {
+            parent.removeChild(el);
+            if (kind === 'ins' && mode === 'reject' && local(parent) === 'p') emptiedByReject.add(parent);
+          }
         }
       } else if ((kind === 'cellIns' || kind === 'cellMerge') && mode === 'accept' && parentKind === 'tcPr') {
         parent.removeChild(el);

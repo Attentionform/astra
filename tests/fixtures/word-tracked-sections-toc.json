@@ -1,0 +1,194 @@
+{
+ "sectionbreak": {
+  "accept": {
+   "paragraphs": [
+    {
+     "style": null,
+     "text": "First paragraph",
+     "sectionBreak": false
+    },
+    {
+     "style": null,
+     "text": "",
+     "sectionBreak": true
+    },
+    {
+     "style": null,
+     "text": "Second paragraph",
+     "sectionBreak": false
+    },
+    {
+     "style": null,
+     "text": "Third paragraph",
+     "sectionBreak": false
+    }
+   ],
+   "sections": 2,
+   "fieldBegin": 0,
+   "fieldEnd": 0,
+   "fieldSeparate": 0
+  },
+  "reject": {
+   "paragraphs": [
+    {
+     "style": null,
+     "text": "First paragraph",
+     "sectionBreak": false
+    },
+    {
+     "style": null,
+     "text": "Second paragraph",
+     "sectionBreak": false
+    },
+    {
+     "style": null,
+     "text": "Third paragraph",
+     "sectionBreak": false
+    }
+   ],
+   "sections": 1,
+   "fieldBegin": 0,
+   "fieldEnd": 0,
+   "fieldSeparate": 0
+  }
+ },
+ "sectionbreak-continuous": {
+  "accept": {
+   "paragraphs": [
+    {
+     "style": null,
+     "text": "Alpha",
+     "sectionBreak": true
+    },
+    {
+     "style": null,
+     "text": "Beta",
+     "sectionBreak": false
+    }
+   ],
+   "sections": 2,
+   "fieldBegin": 0,
+   "fieldEnd": 0,
+   "fieldSeparate": 0
+  },
+  "reject": {
+   "paragraphs": [
+    {
+     "style": null,
+     "text": "Alpha",
+     "sectionBreak": false
+    },
+    {
+     "style": null,
+     "text": "Beta",
+     "sectionBreak": false
+    }
+   ],
+   "sections": 1,
+   "fieldBegin": 0,
+   "fieldEnd": 0,
+   "fieldSeparate": 0
+  }
+ },
+ "toc": {
+  "accept": {
+   "paragraphs": [
+    {
+     "style": "TOC1",
+     "text": "Intro1",
+     "sectionBreak": false
+    },
+    {
+     "style": "TOC1",
+     "text": "More text1",
+     "sectionBreak": false
+    },
+    {
+     "style": "Heading1",
+     "text": "Intro",
+     "sectionBreak": false
+    },
+    {
+     "style": null,
+     "text": "Body text",
+     "sectionBreak": false
+    },
+    {
+     "style": "Heading1",
+     "text": "More text",
+     "sectionBreak": false
+    }
+   ],
+   "sections": 1,
+   "fieldBegin": 3,
+   "fieldEnd": 3,
+   "fieldSeparate": 3
+  },
+  "reject": {
+   "paragraphs": [
+    {
+     "style": "Heading1",
+     "text": "Intro",
+     "sectionBreak": false
+    },
+    {
+     "style": null,
+     "text": "Body text",
+     "sectionBreak": false
+    },
+    {
+     "style": "Heading1",
+     "text": "More text",
+     "sectionBreak": false
+    }
+   ],
+   "sections": 1,
+   "fieldBegin": 0,
+   "fieldEnd": 0,
+   "fieldSeparate": 0
+  }
+ },
+ "toc-end": {
+  "accept": {
+   "paragraphs": [
+    {
+     "style": "Heading1",
+     "text": "Intro",
+     "sectionBreak": false
+    },
+    {
+     "style": "TOC1",
+     "text": "Body textIntro1",
+     "sectionBreak": false
+    },
+    {
+     "style": null,
+     "text": "",
+     "sectionBreak": false
+    }
+   ],
+   "sections": 1,
+   "fieldBegin": 2,
+   "fieldEnd": 2,
+   "fieldSeparate": 2
+  },
+  "reject": {
+   "paragraphs": [
+    {
+     "style": "Heading1",
+     "text": "Intro",
+     "sectionBreak": false
+    },
+    {
+     "style": null,
+     "text": "Body text",
+     "sectionBreak": false
+    }
+   ],
+   "sections": 1,
+   "fieldBegin": 0,
+   "fieldEnd": 0,
+   "fieldSeparate": 0
+  }
+ }
+}

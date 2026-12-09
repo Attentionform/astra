@@ -129,10 +129,11 @@ describe('tracked cells', () => {
     expect(accepted.xml).not.toContain('cellIns');
   });
 
-  it('two pending column changes resolve one at a time, each leaving the grid the other needs', async () => {
+  it('choosing one cell mark resolves the whole column change; the other pending column change stays', async () => {
     const body = wide(4, [plain('a1'), insertedCell('x1', 10), insertedCell('y1', 30), plain('d1')], [plain('a2'), insertedCell('x2', 20), insertedCell('y2', 40), plain('d2')]);
-    const out = await run(body, [{ action: 'trackedChange', operation: 'reject', ids: [10, 20] }]);
+    const out = await run(body, [{ action: 'trackedChange', operation: 'reject', ids: [10] }]);
     expect(out.result.success, JSON.stringify(out.result.errors)).toBe(true);
+    expect([...(out.result.revisionResolution?.resolvedIds ?? [])].sort()).toEqual([10, 20]);
     expect(texts(out.xml)).toEqual(['a1', 'y1', 'd1', 'a2', 'y2', 'd2']);
     expect(columns(out.xml)).toBe(3);
     expect(out.xml.match(/<w:cellIns /g)).toHaveLength(2);
