@@ -101,8 +101,26 @@ export async function runOnHeaderFooterParagraph(
     sections: [{ ...(ast.sections[0] ?? { id: 'part', heading: null, pageSetup: null, version: 1, checksum: '' }), nodes: paragraphs.map((p, i) => standIn(located.ids[i] ?? `part_p_${i}`, p)) }],
   };
 
+  // The cell of a table needs a paragraph to end with, so the last paragraph of a cell is not deleted: Word reports a cell without one as damaged.
+  if (action === 'delete') {
+    const doomed = new Set(named);
+    const byId = new Map(located.ids.map((id, i) => [id, paragraphs[i]] as const));
+    for (const id of named) {
+      const cell = byId.get(id)?.parentNode as Element | null | undefined;
+      if (!cell || cell.nodeName !== 'w:tc') continue;
+      const rest = Array.from(cell.childNodes).filter((n) => n.nodeName === 'w:p' && ![...doomed].some((d) => byId.get(d) === n));
+      if (rest.length === 0) {
+        throw new Error(
+          `E_VALIDATION: Cannot delete paragraph '${id}': it is the last paragraph of a table cell in ${located.part}, and a cell must keep one. Remedy: use replace with text "" to empty it, or delete the table.`
+        );
+      }
+    }
+  }
+
   const before = new Set(located.ids);
   const outcome = (await execute(view)) as { warnings?: string[]; revisionIds?: number[] } | void;
+  // A part is written as it is: the ids that the executors put on new paragraphs for the session are not part of the file.
+  for (const el of Array.from(dom.getElementsByTagName('w:p'))) el.removeAttribute('data-astra-id');
   if (!dom.documentElement.hasAttribute('xmlns:w14') && Array.from(dom.documentElement.getElementsByTagName('w:p')).some((p) => p.hasAttribute('w14:paraId'))) {
     dom.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:w14', W14_NS);
   }

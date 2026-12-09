@@ -140,3 +140,84 @@ describe('paragraph operations work on header and footer paragraphs', () => {
     expect(new AdmZip(Buffer.from(reopened.rezip())).readAsText('word/footer1.xml')).toContain('Globex');
   });
 });
+
+describe('review: tracked formatting and fields, and tables, in headers and footers', () => {
+  const cellTable = (text: string) => `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${para(text)}</w:tc><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${para('Right')}</w:tc></w:tr></w:tbl>${para('After table')}`;
+
+  it('a tracked style on a header paragraph records the old formatting and says what it ignored', async () => {
+    const t = await open({ body: para('Body'), header: para('Title') });
+    const [id] = idsOf(t, 'word/header1.xml');
+    const r = await run(t, { action: 'style', target: id, bold: true, trackChanges: true, author: 'Rev', params: { bogusKey: 1 } });
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    expect(partXml(t, 'word/header1.xml')).toMatch(/<w:rPrChange /);
+    expect(r.revisionIds?.length ?? 0).toBeGreaterThan(0);
+    expect(r.notTracked ?? []).toEqual([]);
+    expect(r.warnings.join(' ')).toMatch(/bogusKey/);
+    expect((await validateDocxBuffer(t.parser.rezip())).ok).toBe(true);
+  });
+
+  it('a style on a header paragraph with document tracking on is recorded too', async () => {
+    const t = await open({ body: para('Body'), header: para('Title') });
+    t.ast.settings.trackChanges = true;
+    const [id] = idsOf(t, 'word/header1.xml');
+    const r = await run(t, { action: 'style', target: id, alignment: 'center' });
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    expect(partXml(t, 'word/header1.xml')).toMatch(/<w:pPrChange /);
+  });
+
+  it('a tracked page number in a footer is a tracked insertion', async () => {
+    const t = await open({ body: para('Body'), footer: para('Confidential') });
+    const r = await run(t, { action: 'field', operation: 'insertPageNumber', target: 'footer', trackChanges: true, author: 'Rev' });
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    const xml = partXml(t, 'word/footer1.xml');
+    expect(xml).toMatch(/<w:ins /);
+    expect(xml).toContain('PAGE');
+    expect(r.revisionIds?.length ?? 0).toBeGreaterThan(0);
+    expect((await validateDocxBuffer(t.parser.rezip())).ok).toBe(true);
+  });
+
+  it('a tracked word count in a header is a tracked insertion', async () => {
+    const t = await open({ body: para('Body'), header: para('Title') });
+    const r = await run(t, { action: 'field', operation: 'insertWordCount', target: 'header', trackChanges: true });
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    expect(partXml(t, 'word/header1.xml')).toMatch(/<w:ins /);
+  });
+
+  it('an untracked page number in a footer carries no revision', async () => {
+    const t = await open({ body: para('Body'), footer: para('Confidential') });
+    const r = await run(t, { action: 'field', operation: 'insertPageNumber', target: 'footer' });
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    expect(partXml(t, 'word/footer1.xml')).not.toMatch(/<w:ins /);
+  });
+
+  it('deleting the only paragraph of a header table cell does not leave an empty cell', async () => {
+    const t = await open({ body: para('Body'), header: cellTable('Left') });
+    const ids = idsOf(t, 'word/header1.xml');
+    const r = await run(t, { action: 'delete', target: ids[0] });
+    const verdict = await validateDocxBuffer(t.parser.rezip());
+    // Either the delete is refused with a remedy, or the cell is cleared: the file must be valid either way.
+    if (r.success) expect(verdict.ok, JSON.stringify(verdict.errors)).toBe(true);
+    else expect(r.errors[0].error).toMatch(/cell/i);
+    expect(verdict.ok, JSON.stringify(verdict.errors)).toBe(true);
+  });
+
+  it('a paragraph that is not the last one of its header cell can be deleted', async () => {
+    const two = `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${para('One')}${para('Two')}</w:tc></w:tr></w:tbl>${para('After')}`;
+    const t = await open({ body: para('Body'), header: two });
+    const ids = idsOf(t, 'word/header1.xml');
+    const r = await run(t, { action: 'delete', target: ids[0] });
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    expect(partXml(t, 'word/header1.xml')).not.toContain('>One<');
+    expect((await validateDocxBuffer(t.parser.rezip())).ok).toBe(true);
+  });
+
+  it('a paragraph inserted next to a header cell paragraph stays in the cell', async () => {
+    const t = await open({ body: para('Body'), header: cellTable('Left') });
+    const ids = idsOf(t, 'word/header1.xml');
+    const r = await run(t, { action: 'insert', type: 'paragraph', anchor: ids[0], position: 'after', text: 'Inside' });
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    expect((await validateDocxBuffer(t.parser.rezip())).ok).toBe(true);
+    expect(partXml(t, 'word/header1.xml')).toMatch(/<w:tc>(?:(?!<\/w:tc>).)*Inside/s);
+  });
+});
+

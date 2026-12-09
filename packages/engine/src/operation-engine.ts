@@ -20,7 +20,7 @@ import { NamedStyleOperation, executeNamedStyle } from './operations/namedStyle'
 import { FieldOperation, executeField } from './operations/field';
 import { EquationOperation, executeEquation } from './operations/equation';
 import { ListOperation, executeList } from './operations/list';
-import { HeaderFooterOperation, executeHeaderFooter } from './operations/headerFooter';
+import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange } from './operations/headerFooter';
 import { ChartOperation, executeChart, type ChartStaleBodyRef, type ChartUpdateReport } from './operations/chart';
 import { ImageOperation, executeImage } from './operations/image';
 import { CalloutOperation, executeCallout } from './operations/callout';
@@ -1534,6 +1534,8 @@ export class OperationEngine {
     // An edit that only adds content (a link, a note reference, a field, an equation, a callout, a cover page, a picture, a chart)
     // is recorded by finding what it added; see ooxml/content-tracker.ts.
     if (entry?.cls === 'content' && ADDS_CONTENT.has(trackingKeyOf(op)) && trackingRequested(op, this.ast.settings.trackChanges)) {
+      const toPart = this.headerFooterFieldTarget(op);
+      if (toPart && this.parser) return this.trackFieldInPart(op, toPart, allowedDir);
       const body = this.parser?.getDocumentDom()?.documentElement;
       if (body) {
         const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, this.ast.settings.defaultAuthor);
@@ -1557,6 +1559,38 @@ export class OperationEngine {
       }
     }
     return this.routeOperationBody(op, allowedDir);
+  }
+
+  /** The destination of a page number or word count field: 'header' or 'footer' when it goes into a part, else undefined (the body). */
+  private headerFooterFieldTarget(op: BaseOperation): 'header' | 'footer' | undefined {
+    const key = trackingKeyOf(op);
+    if (key !== 'field.insertPageNumber' && key !== 'field.insertWordCount') return undefined;
+    const o = op as unknown as { target?: unknown; params?: { target?: unknown } };
+    const target = o.target ?? o.params?.target;
+    return target === 'header' || target === 'footer' ? target : undefined;
+  }
+
+  /**
+   * A tracked page number or word count that goes into a header or footer: the field is added to the part, and the part is compared with what it was, so
+   * that what was added is marked as an insertion (the body's content tracker does not see header and footer parts).
+   */
+  private async trackFieldInPart(op: BaseOperation, targetType: 'header' | 'footer', allowedDir?: string): Promise<unknown> {
+    const parser = this.parser as DocxParser;
+    const before = snapshotParts(parser);
+    const result = await this.routeOperationBody(op, allowedDir);
+    const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, this.ast.settings.defaultAuthor);
+    const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) };
+    const ids: number[] = [];
+    const after = snapshotParts(parser);
+    for (const [partPath, xml] of after) {
+      if (before.get(partPath) === xml) continue;
+      const rId = Object.entries(this.ast.relationships).find(([, rel]) => `word/${rel.target.replace(/^\/?word\//, '')}` === partPath)?.[0];
+      if (!rId) continue;
+      ids.push(...trackPartChange(parser, this.ast, targetType, { rId, partPath }, before.get(partPath) ?? null, ctx));
+    }
+    if (ids.length === 0) return result;
+    const base = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
+    return { ...base, revisionIds: [...(Array.isArray(base.revisionIds) ? (base.revisionIds as number[]) : []), ...ids] };
   }
 
   /** The parts of the document whose properties a tracked property edit may change. */
@@ -1585,6 +1619,27 @@ export class OperationEngine {
     return undefined;
   }
 
+  /**
+   * `style` on the paragraphs of a header or footer part. With tracking on, the old formatting of each named paragraph is recorded
+   * (`w:rPrChange`, `w:pPrChange`), as it is for a body paragraph; a key that the operation does not read is reported.
+   */
+  private async styleHeaderFooter(op: StyleOperation, view: DocumentAST): Promise<{ warnings?: string[]; revisionIds?: number[] } | undefined> {
+    const raw = (op as unknown as { target?: unknown; params?: { target?: unknown } }).target ?? (op as unknown as { params?: { target?: unknown } }).params?.target;
+    const ids = Array.isArray(raw) ? raw : raw !== undefined ? [raw] : [];
+    const scope = ids.map((id) => findNode(view, id as string)?.xml).filter((x): x is NonNullable<typeof x> => x !== undefined) as unknown as Element[];
+    const ignored = unknownStyleKeyWarnings(op);
+    let revisionIds: number[] = [];
+    if (scope.length > 0 && trackingRequested(op, this.ast.settings.trackChanges)) {
+      const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, this.ast.settings.defaultAuthor);
+      const tracked = await trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, async () => executeStyle(op, view));
+      revisionIds = tracked.ids;
+    } else {
+      executeStyle(op, view);
+    }
+    if (ignored.length === 0 && revisionIds.length === 0) return undefined;
+    return { ...(ignored.length > 0 ? { warnings: ignored } : {}), ...(revisionIds.length > 0 ? { revisionIds } : {}) };
+  }
+
   private async routeOperationBody(op: BaseOperation, allowedDir?: string): Promise<unknown> {
     // R-4: promote the params.id alias before any executor reads op.id.
     OperationEngine.normalizeClientIdAlias(op);
@@ -1596,7 +1651,7 @@ export class OperationEngine {
     const onPart = await runOnHeaderFooterParagraph(op, action, this.ast, this.parser, (view) => {
       switch (action) {
         case 'replace': return executeReplace(op as ReplaceOperation, view);
-        case 'style': executeStyle(op as StyleOperation, view); return undefined;
+        case 'style': return this.styleHeaderFooter(op as StyleOperation, view);
         case 'delete': return executeDelete(op as DeleteOperation, view, this.parser);
         default: return executeInsert(op as InsertOperation, view, this.parser, this.activeGuide, { set: null });
       }
