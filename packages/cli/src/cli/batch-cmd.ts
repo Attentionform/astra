@@ -3,7 +3,7 @@ import * as path from 'path';
 import { assertBatchHistoryWritable, extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, type ToleratedVerdict } from './baseline-gate';
 import { DocxParser, OperationEngine, getEngineRemedy, resolveStyleGuide, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine';
-import { BASELINE_MAX_ERRORS, BatchOperationsSchema, operationExamples, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
+import { BASELINE_MAX_ERRORS, operationActions, operationJsonSchema, BatchOperationsSchema, operationExamples, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, formatNormalizedInline, mergeNormalized, previewNormalizedForDisplay, print, printJson, printStderr, readEngineNormalized, readParserNormalizations, stringifyJsonPayload } from './output';
 import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
@@ -53,7 +53,24 @@ export function parseOpsFile(raw: string): OpsFile {
   );
 }
 
-export function printBatchSchema(out: GlobalOpts): number {
+/** `batch --schema <action>`: every field of one action, from the schema that checks the operations. */
+function printActionSchema(out: GlobalOpts, action: string): number {
+  // The two operations that only the command line has are not in the engine schema.
+  const cliOnly: Record<string, Record<string, unknown>> = {
+    clearDoc: { type: 'object', description: 'Command line only: empties the body of the document before the other operations run. Takes no other field.', properties: { action: { type: 'string', const: 'clearDoc' } }, required: ['action'], additionalProperties: false },
+    heading: { type: 'object', description: 'Command line only: a heading paragraph. Use insert with type "paragraph" and params {style: "Heading 2"} in the engine API.', properties: { action: { type: 'string', const: 'insert' }, type: { type: 'string', enum: ['Heading1', 'Heading2', 'Heading3'] }, anchor: { type: 'string' }, position: { type: 'string', enum: ['before', 'after'] }, text: { type: 'string' } }, required: ['action', 'type', 'anchor', 'text'] },
+  };
+  const schema = operationJsonSchema(action) ?? cliOnly[action];
+  if (!schema) {
+    return usage(out, `batch --schema: unknown action "${action}". The actions are: ${[...operationActions(), 'clearDoc', 'heading'].join(', ')}.`);
+  }
+  if (out.json) console.log(stringifyJsonPayload({ ok: true, action, schema }));
+  else console.log(stringifyJsonPayload(schema, 2));
+  return EXIT_OK;
+}
+
+export function printBatchSchema(out: GlobalOpts, action?: string): number {
+  if (action !== undefined) return printActionSchema(out, action);
   const payload = batchSchemaPayload();
   if (!out.json) console.log(stringifyJsonPayload(payload, 2));
   if (out.json) console.log(stringifyJsonPayload({ ok: true, schema: payload }));
@@ -435,7 +452,10 @@ function reportDryRun(
 }
 
 export async function cmdBatch(out: GlobalOpts, args: string[]): Promise<number> {
-  if (args.includes('--schema')) return printBatchSchema(out);
+  if (args.includes('--schema')) {
+    const next = args[args.indexOf('--schema') + 1];
+    return printBatchSchema(out, next !== undefined && !next.startsWith('-') ? next : undefined);
+  }
   if (hasHelpFlag(args)) return printCommandHelp(out, 'batch');
   let file: string | undefined;
   let opsPath: string | undefined;
