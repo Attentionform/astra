@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const engineDir = join(root, 'packages', 'engine');
@@ -178,7 +178,7 @@ for (const [label, compilerOptions] of [
 // 5. A small program from the installed package.
 writeFileSync(
   join(consumer, 'smoke.mjs'),
-  `import { DocxParser, composeDocument, TEMPLATE_NAMES, getEngineErrorCode } from '${PKG}';
+  `import { DocxParser, Document, composeDocument, TEMPLATE_NAMES, getEngineErrorCode } from '${PKG}';
 import { getHistory } from '${PKG}/history';
 const parser = DocxParser.createNewDocument('memo');
 const result = await composeDocument(parser, '# Title\\n\\nBody text.\\n');
@@ -188,11 +188,23 @@ if (!(bytes.length > 1000) || !TEMPLATE_NAMES.includes('memo')) throw new Error(
 try { DocxParser.createNewDocument('no-such-template'); throw new Error('should have thrown'); }
 catch (err) { if (getEngineErrorCode(err) !== 'E_VALIDATION') throw err; }
 if (typeof getHistory !== 'function') throw new Error('history entry is empty');
+const doc = await Document.create({ markdown: '# Title\\n\\nAcme pays.\\n' });
+await doc.replaceText('Acme', 'Globex');
+await doc.addParagraph('Added.');
+const out = await doc.toBuffer();
+if (!(out.length > 1000) || (await doc.search('Globex')).total !== 1) throw new Error('the Document class did not edit and save');
+await doc.close();
 `,
 );
+// The validator binary of this version is not on npm before the release, so the program uses the one that this checkout resolves (the same file that the tests use).
+let validatorBinary = process.env.OOXML_VALIDATOR_CLI;
+if (!validatorBinary) {
+  const { resolveEmbeddedBinary } = await import(pathToFileURL(join(root, 'packages', 'ooxml-validator', 'dist', 'resolve-binary.js')).href);
+  validatorBinary = resolveEmbeddedBinary();
+}
 try {
-  run(process.execPath, ['smoke.mjs'], consumer);
-  ok('a document is created, composed and saved from the installed package');
+  execFileSync(process.execPath, ['smoke.mjs'], { cwd: consumer, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, OOXML_VALIDATOR_CLI: validatorBinary } });
+  ok('a document is created, composed and saved, and a Document is edited and validated, from the installed package');
 } catch (err) {
   fail(`smoke\n${err.stderr || err.message}`);
 }

@@ -4,6 +4,8 @@
 
 export type { OfficeVersion, ValidateOptions, ValidationResult } from './internal';
 export type { DocumentAST, DocumentMetadata, DocumentSettings, HeaderFooterMap, HeadingNode, MediaMap, Node, NodeMetadata, NumberingMap, NumberingSource, PageSetupProperties, RelationshipsMap, Section, StylesMap } from './ast';
+export { AstraError, BatchError, Document, DocumentTransaction } from './api/document';
+export type { DocumentCreateOptions, DocumentOpenOptions, EditOptions, InsertOptions, ReplaceTextOptions, SaveResult } from './api/document';
 export { composeDocument } from './compose/markdown';
 export type { ComposeOptions } from './compose/markdown';
 export { DocumentManager } from './document-manager';

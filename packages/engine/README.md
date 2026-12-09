@@ -13,6 +13,31 @@ Full documentation, with an API reference for every exported name, is at https:/
 npm install @attentionform/astra-engine
 ```
 
+### The short way: `Document`
+
+`Document` holds one open file. Its calls run one at a time, every edit is a batch that applies whole or not at all, and the file is checked against the Office schema before any byte is written. Errors that the file already had when you opened it do not block a save; new ones do (`strictValidation: true` refuses them all).
+
+```typescript
+import { Document } from '@attentionform/astra-engine';
+
+const doc = await Document.open('contract.docx');           // or Document.create({ markdown: '# Title\n\nBody.\n' })
+await doc.replaceText('Acme', 'Globex', { all: true });
+await doc.addHeading('Schedule A', { level: 1 });
+await doc.table([['Item', '12']], { headers: ['Name', 'Qty'] });
+
+// Several edits that must apply together, with the document restored if the callback throws:
+await doc.transaction(async (tx) => {
+  await tx.addParagraph('Signed by both parties.');
+  await tx.replaceText('DRAFT', 'FINAL');
+});
+
+console.log(await doc.search('Globex'));                    // hits with node ids you can edit
+await doc.save('contract-edited.docx');                      // validated first; throws OoxmlValidationError when the output is invalid
+await doc.close();
+```
+
+A failed batch throws `BatchError` (with the operation errors in `errors`); any other failure is an `AstraError` with a `code` such as `E_VALIDATION` and a `remedy`.
+
 ### Read and change a document
 
 ```typescript
@@ -117,7 +142,7 @@ The package has four supported entry points. Everything else is internal.
 
 | Import | What it holds | Promise |
 |--------|---------------|---------|
-| `@attentionform/astra-engine` | 57 functions, classes and constants, and 174 types: create and open documents, edit with operations, compose Markdown, export and render, validate, sanitize, history and original recovery, style guides, read a document, errors | Documented, semantic versioning |
+| `@attentionform/astra-engine` | 61 functions, classes and constants, and 180 types: create and open documents, edit with operations, compose Markdown, export and render, validate, sanitize, history and original recovery, style guides, read a document, errors | Documented, semantic versioning |
 | `@attentionform/astra-engine/history` | The recorded history of a document: start it, record a state, list states, read a state back (14 functions and constants, 3 types) | Documented, semantic versioning |
 | `@attentionform/astra-engine/ooxml` | `normalizePackage` and `previewNormalizations`: fix the structure of a package that another producer wrote | Documented, semantic versioning |
 | `@attentionform/astra-engine/search` | `searchDocument(parser, ast, query, options)`: search a whole document (body, table cells, headers, footers, notes, charts, equations, comments on request) with plain text or a regular expression, paging and heading paths | Documented, semantic versioning |

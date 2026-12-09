@@ -1,0 +1,536 @@
+// Supported entry point: `Document` from `@attentionform/astra-engine`.
+// One object for a Word document: open or create it, edit it with methods or batches, read and search it, and write it out checked against the Office schema.
+// Every edit still goes through `OperationEngine`; this class adds the bookkeeping that a caller would otherwise write by hand.
+
+import * as fsp from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { DocxParser } from '../parser';
+import { composeDocument } from '../compose/markdown';
+import type { ComposeOptions } from '../compose/markdown';
+import { OperationEngine } from '../operation-engine';
+import type { BatchPayload, ExecutionResult, OperationEngineOptions } from '../operation-engine';
+import type { OperationInput } from '../operation-schema';
+import { validateDocxBuffer, OoxmlValidationError } from '../ooxml/validator-gate';
+import type { ValidationError, ValidationResult } from '../ooxml/validator-gate';
+import { buildBaseline, judgeAgainstBaseline, BASELINE_MAX_ERRORS } from '../ooxml/validation-baseline';
+import type { ValidationBaseline } from '../ooxml/validation-baseline';
+import { resolveOfficeVersion } from '../ooxml/office-version';
+import type { OfficeVersion } from '../ooxml/office-version';
+import type { TemplateName } from '../ooxml/new-document-parts';
+import type { NewPageOptions } from '../templates/page';
+import { searchDocument } from '../search';
+import type { SearchOptions, SearchResult } from '../search';
+import { lintDocumentStyle } from '../style-guide/lint';
+import type { StyleWarning } from '../style-guide/lint';
+import { sanitizeDocxBuffer } from '../sanitizer';
+import type { SanitizeOptions, SanitizeReport } from '../sanitizer';
+import { convertDocxToPdfDetailed } from '../export/pdf';
+import type { PdfConversionResult, PdfExportOptions } from '../export/pdf';
+import { atomicWriteFile } from '../document-manager';
+import { refreshAstInPlace } from '../ast-refresh';
+import { commitChange, initAstraRepo, isTrackedPackageFile } from '../git';
+import { getEngineErrorCode, getEngineRemedy, isEngineErrorCode } from '../errors';
+import type { EngineErrorCode } from '../errors';
+import type { DocumentAST } from '../ast';
+
+/**
+ * The error that `Document` throws. Handle a failure by its `code` (one of `ENGINE_ERROR_CODES`); `remedy` says what to do about it.
+ * A failed batch is a `BatchError`, a file that fails the Office schema is an `OoxmlValidationError`, and a document that is closed or has no file path is an `AstraError` with code `E_STATE`.
+ */
+export class AstraError extends Error {
+  public readonly code: EngineErrorCode;
+  public readonly remedy: string;
+
+  constructor(code: EngineErrorCode, message: string, remedy?: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'AstraError';
+    this.code = code;
+    this.remedy = remedy ?? getEngineRemedy(code);
+  }
+}
+
+/** A batch that did not apply. Nothing was changed (the batch is atomic). `result` is what `OperationEngine.executeBatch` reported. */
+export class BatchError extends AstraError {
+  public readonly result: ExecutionResult;
+
+  constructor(result: ExecutionResult) {
+    const first = result.errors[0];
+    const raw = first ? String(first.error) : 'The batch failed.';
+    const line = raw.split('\n')[0].slice(0, 2000);
+    const hint = first?.hint ?? first?.remedy;
+    super(getEngineErrorCode(raw) ?? 'E_VALIDATION', `Batch failed at operation ${first ? first.operationIndex : 0}: ${line}`, hint ?? undefined);
+    this.name = 'BatchError';
+    this.result = result;
+  }
+}
+
+/** How to open a document. */
+export interface DocumentOpenOptions {
+  /** Keep the macros of a macro-enabled package. Without this or `stripMacros`, a package with macros is refused. */
+  allowMacros?: boolean;
+  /** Remove the macros of a macro-enabled package. */
+  stripMacros?: boolean;
+  /** The Office schema version that every output is checked against. Default: `ASTRA_OFFICE_VERSION`, else Office2019. */
+  officeVersion?: OfficeVersion;
+  /** Options for the operation engine: a style guide for tables, callouts and charts, and the folder that image `filePath` reads may come from. */
+  engine?: Pick<OperationEngineOptions, 'styleGuide' | 'allowedDir' | 'guideHeadingStyles'>;
+  /**
+   * Refuse every schema error in an output, including errors that the file had when it was opened. By default an output is refused only
+   * when an edit added an error that the opened file did not have.
+   */
+  strictValidation?: boolean;
+  /**
+   * Record each `save(path)` in the history of the file (the `.astra` folder next to it), so that older versions can be read back. History is
+   * never created unless this is set. It needs a file path: open from a path or give `save` one.
+   */
+  history?: boolean;
+}
+
+/** How to create a document. Everything is optional: no argument gives an empty document from the `blank` template. */
+export interface DocumentCreateOptions extends DocumentOpenOptions {
+  template?: TemplateName;
+  page?: NewPageOptions;
+  /** Markdown to turn into headings, paragraphs, tables and lists. */
+  markdown?: string;
+  /** Options for the Markdown conversion (a style guide, `$` math, and others). */
+  compose?: ComposeOptions;
+}
+
+/** What `save` reports. */
+export interface SaveResult {
+  path: string;
+  bytes: number;
+  /** The schema errors that the file already had when it was opened and that were left alone. 0 for a clean file. */
+  toleratedErrors: number;
+  /** The id of the history entry, when history is on. */
+  historyId?: string;
+}
+
+/** Shared by `replace`, `replaceText`, `addParagraph`, `addHeading` and `table`. */
+export interface EditOptions {
+  /** Record the edit as a tracked change. */
+  trackChanges?: boolean;
+  /** The author of a tracked change. */
+  author?: string;
+}
+
+export interface ReplaceTextOptions extends EditOptions {
+  /** Replace only this match (1 is the first). Without it, the first match in the paragraph is replaced. */
+  occurrence?: number;
+  /** Replace every match. */
+  all?: boolean;
+  /** Match case (default true). */
+  matchCase?: boolean;
+}
+
+export interface InsertOptions extends EditOptions {
+  /** The id of the node to insert next to. Default: the end of the document. */
+  anchor?: string;
+  /** Before or after the anchor (default after). */
+  position?: 'before' | 'after';
+}
+
+/** The methods that build operations. `Document` runs them one at a time; a `DocumentTransaction` runs them inside a transaction. */
+abstract class Editor {
+  /** Applies a batch and throws `BatchError` when it does not apply. */
+  protected abstract applyBatch(batch: BatchPayload): Promise<ExecutionResult>;
+  abstract get ast(): DocumentAST;
+  abstract get parser(): DocxParser;
+  abstract search(query: string, options?: SearchOptions): Promise<SearchResult>;
+
+  /** Runs operations as one atomic batch: when one fails, none is applied and a `BatchError` is thrown. */
+  batch(operations: OperationInput[], options: Omit<BatchPayload, 'operations'> = {}): Promise<ExecutionResult> {
+    return this.applyBatch({ ...options, operations });
+  }
+
+  /** Replaces the text of the node `target` (a paragraph, a heading or a table cell paragraph id). */
+  replace(target: string, text: string, options: EditOptions = {}): Promise<ExecutionResult> {
+    return this.batch([{ action: 'replace', target, text, ...options }]);
+  }
+
+  /**
+   * Replaces `find` by `text` inside the node `target`, or in the whole document when `target` is omitted. A `find` that matches nothing is an error;
+   * a `find` that matches several times in one paragraph needs `occurrence` or `all`.
+   */
+  replaceText(find: string, text: string, options: ReplaceTextOptions & { target?: string } = {}): Promise<ExecutionResult> {
+    const { target, ...rest } = options;
+    return this.batch([{ action: 'replace', target: target ?? 'document', find, text, ...rest }]);
+  }
+
+  /** Inserts a paragraph. Returns the batch result, whose created ids are found by `inspect` or `ast`. */
+  addParagraph(text: string, options: InsertOptions & { style?: string } = {}): Promise<ExecutionResult> {
+    const { anchor, position, style, ...rest } = options;
+    return this.batch([
+      {
+        action: 'insert',
+        type: 'paragraph',
+        anchor: anchor ?? 'end',
+        position: position ?? 'after',
+        text,
+        ...(style !== undefined ? { params: { style } } : {}),
+        ...rest,
+      } as OperationInput,
+    ]);
+  }
+
+  /** Inserts a heading of level 1 to 9 (a paragraph with the style `Heading <level>`). */
+  addHeading(text: string, options: InsertOptions & { level?: number } = {}): Promise<ExecutionResult> {
+    const level = options.level ?? 1;
+    if (!Number.isInteger(level) || level < 1 || level > 9) {
+      return Promise.reject(new AstraError('E_VALIDATION', `addHeading: level must be an integer from 1 to 9 (got ${String(options.level)}).`, 'Pass level 1 to 9.'));
+    }
+    const { level: _level, ...rest } = options;
+    void _level;
+    return this.addParagraph(text, { ...rest, style: `Heading ${level}` });
+  }
+
+  /** Inserts a table with a header row and body rows. */
+  table(rows: string[][], options: InsertOptions & { headers?: string[] } = {}): Promise<ExecutionResult> {
+    const { anchor, position, headers, ...rest } = options;
+    return this.batch([
+      { action: 'insert', type: 'table', anchor: anchor ?? 'end', position: position ?? 'after', ...(headers ? { headers } : {}), rows, ...rest } as OperationInput,
+    ]);
+  }
+
+  /** Deletes the nodes `targets`. */
+  delete(...targets: string[]): Promise<ExecutionResult> {
+    if (targets.length === 0) return Promise.reject(new AstraError('E_VALIDATION', 'delete: no node id was given.', 'Pass the ids of the nodes to delete.'));
+    return this.batch(targets.map((target) => ({ action: 'delete', target }) as OperationInput));
+  }
+}
+
+/** The methods that a `transaction` callback may use. It is valid only while the callback runs. */
+export class DocumentTransaction extends Editor {
+  private active = true;
+
+  /** @internal */
+  constructor(
+    private readonly owner: Document,
+    private readonly run: (batch: BatchPayload) => Promise<ExecutionResult>,
+  ) {
+    super();
+  }
+
+  /** @internal */
+  end(): void {
+    this.active = false;
+  }
+
+  private check(): void {
+    if (!this.active) throw new AstraError('E_STATE', 'The transaction has ended.', 'Use the transaction object only inside the callback that received it.');
+  }
+
+  protected async applyBatch(batch: BatchPayload): Promise<ExecutionResult> {
+    this.check();
+    return this.run(batch);
+  }
+
+  get ast(): DocumentAST {
+    return this.owner.ast;
+  }
+
+  get parser(): DocxParser {
+    return this.owner.parser;
+  }
+
+  search(query: string, options?: SearchOptions): Promise<SearchResult> {
+    this.check();
+    return searchDocument(this.owner.parser, this.owner.ast, query, options);
+  }
+}
+
+function asAstraError(err: unknown, fallback: EngineErrorCode = 'E_VALIDATION'): Error {
+  if (err instanceof AstraError || err instanceof OoxmlValidationError) return err;
+  const message = err instanceof Error ? err.message : String(err);
+  const own = (err as { code?: unknown } | null)?.code;
+  const code: EngineErrorCode = typeof own === 'string' && isEngineErrorCode(own) ? own : (getEngineErrorCode(message) ?? fallback);
+  const remedy = (err as { remedy?: unknown } | null)?.remedy;
+  return new AstraError(code, message, typeof remedy === 'string' ? remedy : undefined, { cause: err });
+}
+
+/**
+ * A Word document in memory.
+ *
+ * ```ts
+ * const doc = await Document.open('contract.docx');
+ * await doc.replaceText('Acme Corp', 'Globex Inc', { all: true });
+ * await doc.save('contract-edited.docx');
+ * doc.close();
+ * ```
+ *
+ * **Concurrency.** The methods that read or change the document run one at a time, in the order they were called, so
+ * `await Promise.all([doc.addParagraph('a'), doc.addParagraph('b')])` adds `a` and then `b`. `transaction(fn)` holds the document for the whole of `fn`,
+ * and undoes every change when `fn` throws. Inside `fn` use the transaction object, not the document: a call on the document waits for the
+ * transaction to end, so awaiting it inside `fn` never finishes.
+ *
+ * **Output.** `save`, `toBuffer` and `toPdf` check the file against the Office schema first and refuse an output that an edit made invalid
+ * (`OoxmlValidationError`). A file that already had schema errors when it was opened can still be saved while an edit adds none; set
+ * `strictValidation` to refuse every error.
+ *
+ * Nothing is written to disk except by `save` (and the PDF's temporary file). History (the `.astra` folder) is created only with `history: true`.
+ */
+export class Document extends Editor {
+  private readonly _parser: DocxParser;
+  private readonly _ast: DocumentAST;
+  private readonly engine: OperationEngine;
+  private readonly options: DocumentOpenOptions;
+  private readonly officeVersion: OfficeVersion;
+  private readonly sourceBytes: Buffer | null;
+  private baseline: ValidationBaseline | null | undefined;
+  private filePath: string | null;
+  private tail: Promise<unknown> = Promise.resolve();
+  private isClosed = false;
+  private revision = 0;
+  private savedRevision = 0;
+  private historyOpen: { xml: string; extras: Record<string, Buffer> } | null = null;
+
+  private constructor(parser: DocxParser, ast: DocumentAST, filePath: string | null, sourceBytes: Buffer | null, options: DocumentOpenOptions) {
+    super();
+    this._parser = parser;
+    this._ast = ast;
+    this.options = options;
+    this.filePath = filePath;
+    this.sourceBytes = sourceBytes;
+    this.officeVersion = resolveOfficeVersion(options.officeVersion);
+    this.engine = new OperationEngine(ast, parser, options.engine);
+    if (options.history) this.historyOpen = { xml: parser.readDocumentXml(), extras: this.trackedExtras() };
+  }
+
+  /**
+   * Opens a document from a file path or from its bytes. It throws `AstraError` when the bytes are not a .docx package, or when the package holds macros and neither
+   * `allowMacros` nor `stripMacros` is set.
+   */
+  static async open(source: string | Buffer | Uint8Array, options: DocumentOpenOptions = {}): Promise<Document> {
+    try {
+      const filePath = typeof source === 'string' ? path.resolve(source) : null;
+      const bytes = typeof source === 'string' ? null : Buffer.from(source);
+      const parser = filePath !== null ? new DocxParser(filePath, options) : new DocxParser(bytes as Buffer, options);
+      const ast = await parser.getAST();
+      const original = filePath !== null ? await fsp.readFile(filePath) : (bytes as Buffer);
+      return new Document(parser, ast, filePath, original, options);
+    } catch (err) {
+      throw asAstraError(err);
+    }
+  }
+
+  /** Creates a document from a template (default `blank`), and from Markdown when `markdown` is given. */
+  static async create(options: DocumentCreateOptions = {}): Promise<Document> {
+    try {
+      const parser = DocxParser.createNewDocument(options.template ?? 'blank', options.page ? { page: options.page } : undefined);
+      if (options.markdown !== undefined) {
+        const composed = await composeDocument(parser, options.markdown, options.compose);
+        if (!composed.success) {
+          const first = composed.errors?.[0];
+          throw new AstraError('E_VALIDATION', `The Markdown could not be converted: ${first ? JSON.stringify(first) : 'unknown error'}`, 'Fix the Markdown or use batch operations.');
+        }
+      }
+      const ast = await parser.getAST();
+      return new Document(parser, ast, null, null, options);
+    } catch (err) {
+      throw asAstraError(err);
+    }
+  }
+
+  /** The document tree. It changes in place as edits apply; read it between calls, not during one. */
+  get ast(): DocumentAST {
+    return this._ast;
+  }
+
+  /** The parser that holds the package. Use it for what the methods do not cover; edits made through it bypass the bookkeeping of this class. */
+  get parser(): DocxParser {
+    return this._parser;
+  }
+
+  /** The file path the document was opened from or last saved to, or `null`. */
+  get path(): string | null {
+    return this.filePath;
+  }
+
+  /** True when the document changed since it was opened or last saved. */
+  get isDirty(): boolean {
+    return this.revision !== this.savedRevision;
+  }
+
+  get closed(): boolean {
+    return this.isClosed;
+  }
+
+  /** Runs `fn` after every call that came before it. A failure of `fn` does not stop the calls that come after. */
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(() => {
+      this.assertOpen();
+      return fn();
+    });
+    this.tail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  private assertOpen(): void {
+    if (this.isClosed) throw new AstraError('E_STATE', 'The document is closed.', 'Open the document again.');
+  }
+
+  private async execute(batch: BatchPayload): Promise<ExecutionResult> {
+    let result: ExecutionResult;
+    try {
+      result = await this.engine.executeBatch(batch);
+    } catch (err) {
+      throw asAstraError(err);
+    }
+    if (!result.success) throw new BatchError(result);
+    if (!result.dryRun && result.appliedCount > 0) this.revision += 1;
+    return result;
+  }
+
+  protected applyBatch(batch: BatchPayload): Promise<ExecutionResult> {
+    return this.enqueue(() => this.execute(batch));
+  }
+
+  /**
+   * Runs `fn` as one unit: its edits are applied in order, and when `fn` throws (or a batch in it fails) every change that `fn` made is undone and the
+   * error is thrown again. Other calls on the document wait until it ends.
+   */
+  transaction<T>(fn: (tx: DocumentTransaction) => Promise<T>): Promise<T> {
+    return this.enqueue(async () => {
+      const snapshot = this._parser.createAtomicSnapshot('transaction');
+      const revision = this.revision;
+      const tx = new DocumentTransaction(this, (batch) => this.execute(batch));
+      try {
+        return await fn(tx);
+      } catch (err) {
+        this._parser.restoreAtomicSnapshot(snapshot);
+        await refreshAstInPlace(this._ast, this._parser);
+        this.revision = revision;
+        throw err;
+      } finally {
+        tx.end();
+      }
+    });
+  }
+
+  /** Searches the whole document: body, table cells, headers, footers, notes, charts, equations and, when asked, comments. */
+  search(query: string, options?: SearchOptions): Promise<SearchResult> {
+    return this.enqueue(() => searchDocument(this._parser, this._ast, query, options));
+  }
+
+  /** The style problems of the document against a style guide (the guide given at open, or `guide`). */
+  lintStyle(guide?: Parameters<typeof lintDocumentStyle>[1]): Promise<StyleWarning[]> {
+    return this.enqueue(async () => lintDocumentStyle(this._ast, guide ?? this.options.engine?.styleGuide));
+  }
+
+  /** A copy of the document with the personal data and tracked history removed, as `sanitizeDocxBuffer` does. The document itself is not changed. */
+  sanitize(options?: SanitizeOptions): Promise<{ buffer: Buffer; report: SanitizeReport }> {
+    return this.enqueue(async () => sanitizeDocxBuffer(this._parser.rezip(), options));
+  }
+
+  /** The schema errors that the original file had, taken once and only when an output needs the comparison. */
+  private async baselineOfOpenFile(): Promise<ValidationBaseline | null> {
+    if (this.baseline !== undefined) return this.baseline;
+    if (this.sourceBytes === null) {
+      this.baseline = null;
+      return null;
+    }
+    const result = await validateDocxBuffer(this.sourceBytes, { maxErrors: BASELINE_MAX_ERRORS, officeVersion: this.officeVersion });
+    this.baseline = buildBaseline(result);
+    return this.baseline;
+  }
+
+  /** The package as bytes, checked against the Office schema. Throws `OoxmlValidationError` when an edit made the file invalid. */
+  private async checkedBytes(): Promise<{ bytes: Buffer; tolerated: number }> {
+    let bytes: Buffer;
+    try {
+      bytes = this._parser.rezip();
+    } catch (err) {
+      throw asAstraError(err);
+    }
+    const result: ValidationResult = await validateDocxBuffer(bytes, { maxErrors: BASELINE_MAX_ERRORS, officeVersion: this.officeVersion });
+    if (result.ok) return { bytes, tolerated: 0 };
+    const errors = result.errors ?? [];
+    if (this.options.strictValidation) throw new OoxmlValidationError(errors, 'Document output');
+    const verdict = judgeAgainstBaseline(result, await this.baselineOfOpenFile());
+    if (verdict.kind === 'tolerated') return { bytes, tolerated: errors.length };
+    throw new OoxmlValidationError(
+      verdict.kind === 'introduced' ? (verdict.introduced as unknown as ValidationError[]) : errors,
+      'Document output',
+    );
+  }
+
+  /** The document as .docx bytes, checked against the Office schema. */
+  toBuffer(): Promise<Buffer> {
+    return this.enqueue(async () => (await this.checkedBytes()).bytes);
+  }
+
+  /**
+   * Writes the document to `target` (default: the path it was opened from) after checking it. The write is atomic: the file is replaced whole or
+   * not at all. With `history: true` the save is recorded in the history of the file.
+   */
+  save(target?: string): Promise<SaveResult> {
+    return this.enqueue(async () => {
+      const dest = target !== undefined ? path.resolve(target) : this.filePath;
+      if (dest === null) {
+        throw new AstraError('E_STATE', 'The document has no file path to save to.', 'Pass a path: doc.save("out.docx").');
+      }
+      const { bytes, tolerated } = await this.checkedBytes();
+      let historyId: string | undefined;
+      try {
+        await fsp.mkdir(path.dirname(dest), { recursive: true });
+        await atomicWriteFile(dest, bytes);
+        if (this.options.history) historyId = await this.record(dest);
+      } catch (err) {
+        throw asAstraError(err, 'E_IO');
+      }
+      this.filePath = dest;
+      this.savedRevision = this.revision;
+      return { path: dest, bytes: bytes.length, toleratedErrors: tolerated, ...(historyId ? { historyId } : {}) };
+    });
+  }
+
+  private trackedExtras(): Record<string, Buffer> {
+    const extras: Record<string, Buffer> = {};
+    for (const [name, data] of this._parser.capturePackageSnapshot()) if (isTrackedPackageFile(name)) extras[name] = data;
+    return extras;
+  }
+
+  /** Records the saved state in the history of `dest`: the first save also records the state the document was opened in. */
+  private async record(dest: string): Promise<string> {
+    if (this.historyOpen !== null) {
+      await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.sourceBytes ?? undefined);
+      this.historyOpen = null;
+    }
+    return commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras());
+  }
+
+  /**
+   * The document as a PDF, made by Word (Windows) or LibreOffice, from the checked bytes. Throws `AstraError` with code `E_DEPENDENCY` when
+   * neither is installed.
+   */
+  toPdf(options?: PdfExportOptions): Promise<{ pdf: Buffer; conversion: PdfConversionResult }> {
+    return this.enqueue(async () => {
+      const { bytes } = await this.checkedBytes();
+      const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'astra-pdf-'));
+      try {
+        const out = path.join(dir, 'document.pdf');
+        const conversion = await convertDocxToPdfDetailed(bytes, out, options);
+        return { pdf: await fsp.readFile(conversion.path), conversion };
+      } catch (err) {
+        throw asAstraError(err, 'E_DEPENDENCY');
+      } finally {
+        await fsp.rm(dir, { recursive: true, force: true });
+      }
+    });
+  }
+
+  /**
+   * Closes the document after the calls that are already waiting have finished. Later calls throw `AstraError` with code `E_STATE`. Closing twice is
+   * allowed. Unsaved edits are dropped: save first.
+   */
+  async close(): Promise<void> {
+    if (this.isClosed) return;
+    await this.enqueue(async () => {
+      this.isClosed = true;
+    });
+  }
+}
