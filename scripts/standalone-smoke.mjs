@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+/**
+ * Uses a release archive the way a person does: installs it with the installer of this system into a clean folder, runs the installed program
+ * with a PATH that has no Node.js, and uninstalls. The archive and SHA256SUMS come from scripts/package-standalone.mjs.
+ *
+ *   node scripts/standalone-smoke.mjs --dir <folder with the archive and SHA256SUMS> --version <x.y.z> --target <linux-x64|...>
+ *
+ * Exits 1 with the first failing step. It sets up a release folder in the layout of GitHub releases, so the installer's own download,
+ * checksum and unpack code runs; only the host name is replaced by a file:// URL.
+ */
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const option = (name) => {
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+const dir = option('--dir');
+const version = option('--version');
+const target = option('--target');
+if (!dir || !version || !target) {
+  console.error('standalone-smoke: needs --dir, --version and --target.');
+  process.exit(1);
+}
+const windows = target.startsWith('win32');
+const exe = (n) => (windows ? `${n}.exe` : n);
+let step = 'start';
+const check = (condition, what) => {
+  step = what;
+  if (!condition) {
+    console.error(`standalone-smoke: FAILED at: ${what}`);
+    process.exit(1);
+  }
+  console.log(`ok  ${what}`);
+};
+
+const work = mkdtempSync(path.join(tmpdir(), 'astra-smoke-'));
+try {
+  // A release folder in the layout of GitHub releases.
+  const release = path.join(work, 'release');
+  const tagged = path.join(release, 'download', `v${version}`);
+  mkdirSync(tagged, { recursive: true });
+  for (const f of [`astra-${version}-${target}.${windows ? 'zip' : 'tar.gz'}`, 'SHA256SUMS']) copyFileSync(path.join(dir, f), path.join(tagged, f));
+  mkdirSync(path.join(release, 'latest'));
+  try {
+    symlinkSync(path.join('..', 'download', `v${version}`), path.join(release, 'latest', 'download'), 'junction');
+  } catch {
+    // No symlinks (Windows without the right): the smoke pins the version instead.
+  }
+  const base = pathToFileURL(release).href;
+  const bin = path.join(work, 'bin');
+
+  const install = (extra = []) =>
+    windows
+      ? spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'install', 'install.ps1'), '-Version', version, '-Dir', bin, '-NoPath', ...extra], { encoding: 'utf8', env: { ...process.env, ASTRA_DOWNLOAD_BASE: base } })
+      : spawnSync('sh', [path.join(root, 'install', 'install.sh'), '--version', version, '--dir', bin, ...extra], { encoding: 'utf8', env: { ...process.env, ASTRA_DOWNLOAD_BASE: base } });
+
+  let r = install();
+  check(r.status === 0, `the installer installs the archive (${(r.stderr || r.stdout).trim().split('\n').pop()})`);
+  check(existsSync(path.join(bin, exe('astra'))) && existsSync(path.join(bin, exe('ooxml-validator'))), 'the program and the validator are in the folder');
+
+  // Run with a PATH that has no Node.js and no OOXML_VALIDATOR_CLI: the validator must be found beside the program.
+  const systemPath = windows ? [process.env.SystemRoot ? path.join(process.env.SystemRoot, 'System32') : 'C:\\Windows\\System32', process.env.SystemRoot ?? 'C:\\Windows'] : ['/usr/bin', '/bin'];
+  const env = { ...process.env, PATH: systemPath.join(path.delimiter), ASTRA_EXTRA_DOC_ROOTS: work };
+  delete env.OOXML_VALIDATOR_CLI;
+  const astra = path.join(bin, exe('astra'));
+  const run = (args, input) => spawnSync(astra, args, { cwd: work, encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL', env, input });
+
+  r = run(['--version']);
+  check(r.status === 0 && r.stdout.trim() === `astra ${version}`, `--version prints astra ${version} (got '${r.stdout.trim()}')`);
+  const doc = path.join(work, 'smoke.docx');
+  r = run(['create', doc]);
+  check(r.status === 0, `create works (${r.stderr.trim()})`);
+  r = run(['batch', doc, '--append', 'smoke text']);
+  check(r.status === 0, `batch works (${r.stderr.trim()})`);
+  r = run(['validate', doc]);
+  check(r.status === 0 && !r.signal, `validate uses the validator beside the program and the program exits (${(r.stderr || r.stdout).trim()})`);
+  r = run(['search', doc, 'smoke']);
+  check(r.status === 0 && r.stdout.includes('smoke text'), 'search finds the text');
+  r = run(['create', path.join(work, 'g.docx'), '--style-guide', 'legal']);
+  check(r.status === 0, `an embedded style guide works (${r.stderr.trim()})`);
+  r = run(['--stdio-worker'], `${JSON.stringify({ id: '1', method: 'ping' })}\n`);
+  check(r.status === 0 && r.stdout.includes('"pong":true'), 'the worker answers a ping and exits at the end of input');
+  r = run(['mcp', '--version']);
+  check(r.status === 0 && /^\d+\.\d+\.\d+/.test(r.stdout.trim()), 'astra mcp --version works');
+
+  // Upgrade in place (the same version again) and uninstall.
+  r = install();
+  check(r.status === 0, 'running the installer again works');
+  r = windows
+    ? spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'install', 'install.ps1'), '-Uninstall', '-Dir', bin, '-NoPath'], { encoding: 'utf8' })
+    : spawnSync('sh', [path.join(root, 'install', 'install.sh'), '--uninstall', '--dir', bin], { encoding: 'utf8' });
+  check(r.status === 0 && !existsSync(path.join(bin, exe('astra'))) && !existsSync(path.join(bin, exe('ooxml-validator'))), 'uninstall removes both files');
+  console.log(`standalone-smoke: all steps passed for ${target}`);
+} catch (err) {
+  console.error(`standalone-smoke: error at '${step}': ${err instanceof Error ? err.message : String(err)}`);
+  process.exit(1);
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}

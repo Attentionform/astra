@@ -62,6 +62,16 @@ Both were built from the same bundle and passed the same exit checks (`packages/
 
 The standalone build uses Bun for the size and the single build host. The runtime difference is the risk: the platform jobs run `commands-exit.test.ts` with the Windows and macOS builds, and a hang or a difference there moves the build to Node SEA, which needs only a change in `scripts/build-standalone.mjs`.
 
+### Archives, installers and package manifests
+
+`scripts/package-standalone.mjs` packs the program and the validator of one system into `astra-<version>-<system>-<cpu>.tar.gz` (`.zip` on Windows) and adds its checksum to `SHA256SUMS`. The six systems are linux, darwin and win32, each on x64 and arm64.
+
+- `install/install.sh` (Linux and macOS) and `install/install.ps1` (Windows) download `SHA256SUMS` and the archive from a GitHub release, check the checksum, and only then replace the installed files, so a failed download or a wrong checksum leaves what was installed alone. They take a version to pin (`--version` / `-Version`), upgrade when run again, remove everything with `--uninstall` / `-Uninstall`, need no administrator rights, and say what to do when they fail. `ASTRA_DOWNLOAD_BASE` replaces the download address (a `file://` address works), which is how the tests run them.
+- `scripts/render-package-manifests.mjs` writes the Homebrew formula and the WinGet manifest from `SHA256SUMS`. They are for a person to review and submit; the repository submits nothing.
+- `scripts/standalone-smoke.mjs` installs an archive with the installer and runs the installed program with no Node.js on `PATH`.
+
+`standalone.yml` (a job of `ci.yml`) does all of this on the six systems, installs the formula from a local tap on macOS, and runs `winget validate` on the manifest. The files are not signed or notarised: that needs the owner's certificates, so macOS may ask for approval and Windows SmartScreen may warn until they exist.
+
 ## Versions and tags
 
 Raise versions in a normal commit before releasing; the workflow publishes what the `package.json` files say. Also raise `version` in `registries/glama.json` and `registries/smithery.json` to the MCP server version; a test in `tests/unit/docs-truth.test.ts` fails when they differ. After a real publish, each package published in that run is tagged on the released commit: `validator-binary-v<version>` (only when all six platforms are on npm at it), `validator-v<version>`, `engine-v<version>`, `cli-v<version>`, `mcp-server-v<version>`. A tag that already exists is left alone.

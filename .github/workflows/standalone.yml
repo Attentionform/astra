@@ -1,0 +1,193 @@
+name: Standalone
+
+# Builds the standalone program (the CLI, `astra mcp` and the worker in one executable) on each of the six systems, packs it with the validator
+# into a release archive, installs that archive with the installer of the system, and runs the installed program with no Node.js on PATH.
+# A last job joins the archives, writes the Homebrew formula and the WinGet manifest, checks the manifest with `winget validate`, and installs
+# the formula from a local tap. Nothing is published or submitted, and no secret is used. See docs/releasing.md.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.rid }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            npm: linux-x64
+            runner: ubuntu-latest
+          - rid: linux-arm64
+            npm: linux-arm64
+            runner: ubuntu-24.04-arm
+          - rid: osx-x64
+            npm: darwin-x64
+            runner: macos-15-intel
+          - rid: osx-arm64
+            npm: darwin-arm64
+            runner: macos-latest
+          - rid: win-x64
+            npm: win32-x64
+            runner: windows-latest
+          - rid: win-arm64
+            npm: win32-arm64
+            runner: windows-11-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Check this machine is the platform the job is for
+        run: |
+          actual="$(node -p 'process.platform + "-" + process.arch')"
+          echo "node runs on $actual"
+          test "$actual" = "${{ matrix.npm }}"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.403'
+          cache: true
+          cache-dependency-path: packages/ooxml-validator/native/packages.lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the packages
+        run: npm run build:packages
+
+      - name: Restore dependencies with locked file
+        run: dotnet restore packages/ooxml-validator/native/ooxml-validator.csproj --locked-mode
+
+      - name: Compile the native validator
+        run: npm run build:native --workspace=@attentionform/ooxml-validator
+        env:
+          RestoreLockedMode: 'true'
+
+      - name: Build the standalone program
+        run: node scripts/build-standalone.mjs --out standalone-out/astra-bin${{ startsWith(matrix.rid, 'win-') && '.exe' || '' }}
+
+      - name: Sign the macOS files (ad-hoc)
+        if: startsWith(matrix.rid, 'osx-')
+        run: |
+          codesign --force --sign - standalone-out/astra-bin
+          codesign --force --sign - packages/ooxml-validator/native/out/${{ matrix.rid }}/ooxml-validator
+
+      - name: Run the exit checks and the program checks on the standalone program
+        run: |
+          ASTRA_BIN="$PWD/standalone-out/astra-bin${{ startsWith(matrix.rid, 'win-') && '.exe' || '' }}" \
+          OOXML_VALIDATOR_CLI="$PWD/packages/ooxml-validator/native/out/${{ matrix.rid }}/ooxml-validator${{ startsWith(matrix.rid, 'win-') && '.exe' || '' }}" \
+            npx vitest run packages/cli/tests/commands-exit.test.ts tests/unit/standalone-binary.test.ts tests/unit/installers.test.ts
+
+      - name: Pack the release archive
+        run: |
+          node scripts/package-standalone.mjs --target ${{ matrix.npm }} \
+            --binary standalone-out/astra-bin${{ startsWith(matrix.rid, 'win-') && '.exe' || '' }} \
+            --validator packages/ooxml-validator/native/out/${{ matrix.rid }}/ooxml-validator${{ startsWith(matrix.rid, 'win-') && '.exe' || '' }} \
+            --out-dir release-out
+
+      - name: Install the archive and use it with no Node.js on PATH
+        run: |
+          version="$(node -p "require('./packages/cli/package.json').version")"
+          node scripts/standalone-smoke.mjs --dir release-out --version "$version" --target ${{ matrix.npm }}
+
+      - name: Keep the archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.rid }}
+          path: release-out/
+          if-no-files-found: error
+
+  manifests:
+    name: Homebrew formula and WinGet manifest
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download the archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          path: archives
+          merge-multiple: true
+
+      # Each job wrote a SHA256SUMS of its own archive and the download merged them into one file, so write it again from the archives.
+      - name: Write SHA256SUMS from the archives
+        run: |
+          cd archives
+          rm -f SHA256SUMS SHA256SUMS.joined
+          for f in astra-*; do printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -d' ' -f1)" "$f"; done | sort -k2 > SHA256SUMS
+          cat SHA256SUMS
+          test "$(wc -l < SHA256SUMS | tr -d ' ')" = 6
+
+      - name: Write the manifests for the real download address
+        run: |
+          version="$(node -p "require('./packages/cli/package.json').version")"
+          node scripts/render-package-manifests.mjs --sums archives/SHA256SUMS --version "$version" --out-dir manifests
+
+      - name: Install the formula from a local tap and test it
+        run: |
+          version="$(node -p "require('./packages/cli/package.json').version")"
+          # The same formula, with the archives on disk in place of the download address.
+          mkdir -p "release/v$version"
+          cp archives/astra-* "release/v$version/"
+          node scripts/render-package-manifests.mjs --sums archives/SHA256SUMS --version "$version" --out-dir local-manifests --base-url "file://$PWD/release"
+          brew tap-new --no-git local/astra
+          cp local-manifests/astra.rb "$(brew --repository local/astra)/Formula/astra.rb"
+          brew install --formula local/astra/astra
+          brew test local/astra/astra
+          astra --version
+
+      - name: Keep the manifests
+        uses: actions/upload-artifact@v4
+        with:
+          name: manifests
+          path: |
+            manifests/
+            archives/SHA256SUMS
+          if-no-files-found: error
+
+  winget:
+    name: WinGet manifest check
+    needs: manifests
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download the manifests
+        uses: actions/download-artifact@v4
+        with:
+          name: manifests
+          path: out
+
+      - name: Validate the manifest
+        shell: pwsh
+        run: |
+          $dir = Get-ChildItem -Path out/manifests/winget/manifests -Directory -Recurse | Where-Object { Get-ChildItem $_.FullName -Filter '*.installer.yaml' } | Select-Object -First 1
+          winget validate --manifest $dir.FullName

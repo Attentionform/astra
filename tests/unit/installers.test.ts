@@ -1,0 +1,207 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+/**
+ * The release archives (scripts/package-standalone.mjs) and the installers (install/install.sh, install/install.ps1).
+ * The program inside is a small stand-in script that prints its version, so no build is needed: what is tested is the packing, the checksum
+ * handling, pinning, upgrade, failure and uninstall.
+ */
+const REPO = path.resolve(__dirname, '..', '..');
+const PACK = path.join(REPO, 'scripts', 'package-standalone.mjs');
+const INSTALL_SH = path.join(REPO, 'install', 'install.sh');
+const INSTALL_PS1 = path.join(REPO, 'install', 'install.ps1');
+const cpu = process.arch === 'arm64' ? 'arm64' : 'x64';
+const hostTarget = `${process.platform === 'darwin' ? 'darwin' : 'linux'}-${cpu}`;
+const unix = process.platform === 'linux' || process.platform === 'darwin';
+
+function standIn(dir: string, name: string, version: string): string {
+  const file = path.join(dir, name);
+  writeFileSync(file, `#!/bin/sh\necho "astra ${version}"\n`);
+  chmodSync(file, 0o755);
+  return file;
+}
+
+/** A release folder in the layout of GitHub releases, holding `versions` for `target`. */
+function makeRelease(root: string, target: string, versions: string[], latest: string): string {
+  for (const v of versions) {
+    const out = path.join(root, 'download', `v${v}`);
+    mkdirSync(out, { recursive: true });
+    const stub = path.join(root, `stub-${v}`);
+    mkdirSync(stub, { recursive: true });
+    const exe = target.startsWith('win32');
+    const astra = exe ? path.join(stub, 'astra.exe') : standIn(stub, 'astra', v);
+    const validator = exe ? path.join(stub, 'ooxml-validator.exe') : standIn(stub, 'ooxml-validator', v);
+    if (exe) { writeFileSync(astra, 'MZ'); writeFileSync(validator, 'MZ'); }
+    const r = spawnSync(process.execPath, [PACK, '--target', target, '--binary', astra, '--validator', validator, '--version', v, '--out-dir', out], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`package failed: ${r.stdout}${r.stderr}`);
+  }
+  mkdirSync(path.join(root, 'latest'), { recursive: true });
+  symlinkSync(path.join('..', 'download', `v${latest}`), path.join(root, 'latest', 'download'));
+  return root;
+}
+
+describe('release archives', () => {
+  let dir: string;
+  beforeAll(() => { dir = mkdtempSync(path.join(tmpdir(), 'astra-pack-test-')); });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it.runIf(unix)('holds the program, the validator and the licences, and SHA256SUMS matches', () => {
+    const release = makeRelease(path.join(dir, 'a'), hostTarget, ['1.2.3'], '1.2.3');
+    const archive = path.join(release, 'download', 'v1.2.3', `astra-1.2.3-${hostTarget}.tar.gz`);
+    const listing = spawnSync('tar', ['-tzf', archive], { encoding: 'utf8' }).stdout;
+    for (const f of ['astra', 'ooxml-validator', 'LICENSE', 'NOTICE']) expect(listing).toContain(`astra-1.2.3-${hostTarget}/${f}\n`);
+    const sums = readFileSync(path.join(release, 'download', 'v1.2.3', 'SHA256SUMS'), 'utf8');
+    const sha = spawnSync('sha256sum', [archive], { encoding: 'utf8' }).stdout.split(' ')[0];
+    expect(sums).toBe(`${sha}  astra-1.2.3-${hostTarget}.tar.gz\n`);
+  });
+
+  it('refuses an unknown target and a missing binary with a remedy', () => {
+    const a = spawnSync(process.execPath, [PACK, '--target', 'plan9-x64', '--binary', PACK], { encoding: 'utf8' });
+    expect(a.status).toBe(1);
+    expect(a.stderr).toContain('Remedy');
+    const b = spawnSync(process.execPath, [PACK, '--target', hostTarget, '--binary', path.join(dir, 'nope')], { encoding: 'utf8' });
+    expect(b.status).toBe(1);
+    expect(b.stderr).toContain('npm run build:standalone');
+  });
+
+  it('keeps one line per archive when it runs for several targets', () => {
+    const out = path.join(dir, 'multi');
+    const stub = path.join(dir, 'multi-stub');
+    mkdirSync(stub, { recursive: true });
+    const exe = standIn(stub, 'astra', '1.0.0');
+    for (const t of ['linux-x64', 'linux-arm64', 'linux-x64']) {
+      const r = spawnSync(process.execPath, [PACK, '--target', t, '--binary', exe, '--validator', exe, '--version', '1.0.0', '--out-dir', out], { encoding: 'utf8' });
+      expect(r.status, r.stderr).toBe(0);
+    }
+    const lines = readFileSync(path.join(out, 'SHA256SUMS'), 'utf8').trim().split('\n');
+    expect(lines.map((l) => l.split('  ')[1])).toEqual(['astra-1.0.0-linux-arm64.tar.gz', 'astra-1.0.0-linux-x64.tar.gz']);
+  });
+});
+
+describe.runIf(unix)('install.sh', () => {
+  let dir: string;
+  let release: string;
+  let env: NodeJS.ProcessEnv;
+  const sh = (args: string[], extra: NodeJS.ProcessEnv = {}) =>
+    spawnSync('sh', [INSTALL_SH, ...args], { encoding: 'utf8', env: { ...env, ...extra } });
+
+  beforeAll(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'astra-install-test-'));
+    release = makeRelease(path.join(dir, 'rel'), hostTarget, ['1.0.0', '1.1.0'], '1.1.0');
+    env = { ...process.env, ASTRA_DOWNLOAD_BASE: `file://${release}`, ASTRA_VERSION: '', ASTRA_INSTALL_DIR: '' };
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const version = (bin: string) => spawnSync(path.join(bin, 'astra'), ['--version'], { encoding: 'utf8' }).stdout.trim();
+
+  it('installs the latest release, with the validator beside the program', () => {
+    const bin = path.join(dir, 'a', 'bin');
+    const r = sh(['--dir', bin]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(version(bin)).toBe('astra 1.1.0');
+    expect(existsSync(path.join(bin, 'ooxml-validator'))).toBe(true);
+    expect(r.stdout).toContain('installed astra 1.1.0');
+  });
+
+  it('pins a version, then upgrades by running again', () => {
+    const bin = path.join(dir, 'b', 'bin');
+    expect(sh(['--version', '1.0.0', '--dir', bin]).status).toBe(0);
+    expect(version(bin)).toBe('astra 1.0.0');
+    expect(sh(['--dir', bin]).status).toBe(0);
+    expect(version(bin)).toBe('astra 1.1.0');
+    expect(sh([], { ASTRA_VERSION: '1.0.0', ASTRA_INSTALL_DIR: bin }).status).toBe(0);
+    expect(version(bin)).toBe('astra 1.0.0');
+  });
+
+  it('refuses a download whose checksum is wrong and leaves the installed program alone', () => {
+    const bin = path.join(dir, 'c', 'bin');
+    expect(sh(['--version', '1.0.0', '--dir', bin]).status).toBe(0);
+    const bad = path.join(dir, 'bad');
+    const tagged = path.join(bad, 'download', 'v1.1.0');
+    mkdirSync(tagged, { recursive: true });
+    for (const f of [`astra-1.1.0-${hostTarget}.tar.gz`, 'SHA256SUMS']) copyFileSync(path.join(release, 'download', 'v1.1.0', f), path.join(tagged, f));
+    writeFileSync(path.join(tagged, `astra-1.1.0-${hostTarget}.tar.gz`), 'not the archive');
+    const r = sh(['--version', '1.1.0', '--dir', bin], { ASTRA_DOWNLOAD_BASE: `file://${bad}` });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('checksum mismatch');
+    expect(r.stderr).toContain('Nothing was installed');
+    expect(version(bin)).toBe('astra 1.0.0');
+  });
+
+  it('fails with a message for a missing version, a bad version, a missing target and an unknown option', () => {
+    const bin = path.join(dir, 'd', 'bin');
+    const missing = sh(['--version', '9.9.9', '--dir', bin]);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('cannot download');
+    expect(sh(['--version', 'abc', '--dir', bin]).stderr).toContain('is not a version');
+    expect(sh(['--bogus']).stderr).toContain('unknown option');
+    const other = path.join(dir, 'other');
+    makeRelease(other, hostTarget === 'linux-x64' ? 'linux-arm64' : 'linux-x64', ['1.0.0'], '1.0.0');
+    const r = sh(['--dir', bin], { ASTRA_DOWNLOAD_BASE: `file://${other}` });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`no build for ${hostTarget}`);
+    expect(existsSync(bin)).toBe(false);
+  });
+
+  it('uninstalls, and an uninstall with nothing installed is not an error', () => {
+    const bin = path.join(dir, 'e', 'bin');
+    expect(sh(['--dir', bin]).status).toBe(0);
+    expect(sh(['--uninstall', '--dir', bin]).status).toBe(0);
+    expect(existsSync(path.join(bin, 'astra'))).toBe(false);
+    expect(existsSync(path.join(bin, 'ooxml-validator'))).toBe(false);
+    expect(sh(['--uninstall', '--dir', bin]).status).toBe(0);
+  });
+});
+
+const powershell = (() => {
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major'], { encoding: 'utf8' });
+  return r.status === 0 ? 'powershell.exe' : spawnSync('pwsh', ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0 ? 'pwsh' : null;
+})();
+
+describe.runIf(powershell !== null)('install.ps1', () => {
+  // Under WSL the script runs in Windows PowerShell, so files it reads must be on a Windows drive and named with Windows paths.
+  const wsl = process.platform === 'linux' && powershell === 'powershell.exe';
+  let dir: string;
+  let release: string;
+  const win = (p: string) => (wsl ? spawnSync('wslpath', ['-w', p], { encoding: 'utf8' }).stdout.trim() : p);
+  const ps = (args: string[], base?: string) => {
+    const script = win(INSTALL_PS1);
+    const cmd = `$env:ASTRA_DOWNLOAD_BASE='${base ?? `file:///${win(release).replace(/\\/g, '/')}`}'; $env:ASTRA_VERSION=''; & '${script}' ${args.join(' ')}; exit $LASTEXITCODE`;
+    return spawnSync(powershell as string, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { encoding: 'utf8' });
+  };
+
+  beforeAll(() => {
+    const parent = wsl ? '/mnt/c/Windows/Temp' : tmpdir();
+    dir = mkdtempSync(path.join(parent, 'astra-ps-test-'));
+    release = makeRelease(path.join(dir, 'rel'), 'win32-x64', ['1.0.0', '1.1.0'], '1.1.0');
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('installs, pins, upgrades, refuses a bad checksum and uninstalls', () => {
+    const bin = path.join(dir, 'bin');
+    expect(ps(['-Dir', `'${win(bin)}'`, '-NoPath']).status).toBe(0);
+    expect(existsSync(path.join(bin, 'astra.exe'))).toBe(true);
+    expect(existsSync(path.join(bin, 'ooxml-validator.exe'))).toBe(true);
+    expect(ps(['-Version', '1.0.0', '-Dir', `'${win(bin)}'`, '-NoPath']).status).toBe(0);
+    const missing = ps(['-Version', '9.9.9', '-Dir', `'${win(bin)}'`, '-NoPath']);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('cannot download');
+    expect(ps(['-Version', 'abc', '-Dir', `'${win(bin)}'`, '-NoPath']).stderr).toContain('is not a version');
+
+    const bad = path.join(dir, 'bad', 'download', 'v1.1.0');
+    mkdirSync(bad, { recursive: true });
+    copyFileSync(path.join(release, 'download', 'v1.1.0', 'SHA256SUMS'), path.join(bad, 'SHA256SUMS'));
+    writeFileSync(path.join(bad, 'astra-1.1.0-win32-x64.zip'), 'not the archive');
+    const before = readFileSync(path.join(bin, 'astra.exe'));
+    const r = ps(['-Version', '1.1.0', '-Dir', `'${win(bin)}'`, '-NoPath'], `file:///${win(path.join(dir, 'bad')).replace(/\\/g, '/')}`);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('checksum mismatch');
+    expect(readFileSync(path.join(bin, 'astra.exe')).equals(before)).toBe(true);
+
+    expect(ps(['-Uninstall', '-Dir', `'${win(bin)}'`, '-NoPath']).status).toBe(0);
+    expect(existsSync(path.join(bin, 'astra.exe'))).toBe(false);
+  }, 120_000);
+});
