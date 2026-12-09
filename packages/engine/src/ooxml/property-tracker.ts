@@ -39,7 +39,7 @@ const isW = (el: Element): boolean => el.namespaceURI === W;
 
 /** A string that is the same for properties that mean the same (order and prefixes do not count). */
 function canon(el: Element): string {
-  const attrs = Array.from(el.attributes ?? []).filter(a => !a.name.startsWith('xmlns')).map(a => `${a.localName ?? a.name}=${a.value}`).sort().join(',');
+  const attrs = Array.from(el.attributes ?? []).filter(a => !a.name.startsWith('xmlns')).map(a => `${(a.localName ?? a.name).replace(/^.*:/, '')}=${a.value}`).sort().join(',');
   const inner = kids(el).map(canon).sort().join('');
   return `<${local(el)} ${attrs}>${inner}</>`;
 }
@@ -218,7 +218,8 @@ export async function trackPropertyChanges<T>(scope: Element[], ctx: RevisionCon
     const change = createWordElement(doc, 'w:tblGridChange');
     const id = ctx.next();
     ids.push(id);
-    stampRevision(change, id, ctx.author, ctx.date);
+    // The schema gives a grid change an id only: no author and no date.
+    change.setAttributeNS(W, 'w:id', String(id));
     const holder = createWordElement(doc, 'w:tblGrid');
     for (const c of oldCols) holder.appendChild(c);
     change.appendChild(holder);

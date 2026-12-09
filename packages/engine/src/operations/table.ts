@@ -9,7 +9,7 @@ import { resolveReproducibleMode } from '../zip-hardening';
 import { ensureTableGrid, sortChildrenBySchema, RPR_CHILD_ORDER, TCPR_CHILD_ORDER, TRPR_CHILD_ORDER, TBLPR_CHILD_ORDER, PPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { createWordElement } from '../ooxml/ns';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
-import { trackDeletedCell, trackDeletedRow, trackInsertedCell, trackInsertedRow } from '../ooxml/tracked-marks';
+import { trackDeletedCell, trackDeletedRow, trackInsertedBlock, trackInsertedCell, trackInsertedRow, trackInsertedRuns } from '../ooxml/tracked-marks';
 import { trackRowReplacements } from '../ooxml/row-replacement';
 import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
@@ -911,13 +911,42 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           // A row this author added and now deletes was never anyone else's: it goes without a trace, as in Word.
           deleteTableRow(tblEl, index);
         } else {
+          // The row below takes over a vertical merge this row starts when the deletion is accepted, and with it the
+          // text of the merged cell, which is added there as a tracked insertion.
           const grid = readTableGrid(tblEl);
-          const cells = grid.rows[index]?.cells ?? [];
-          if (cells.some((cell, i) => cell.vMerge === 'restart' && grid.rows[index + 1] && cellCovering(grid.rows[index + 1], cells[i].col)?.vMerge === 'continue')) {
-            throw new Error(
-              `E_VALIDATION: deleteRow row ${index + 1} starts a vertically merged cell, and a tracked delete of it needs the merge repaired on accept, which is not supported yet. ` +
-                `Remedy: re-run with trackChanges:false, or unmerge the cell first.`
-            );
+          const next = grid.rows[index + 1];
+          for (const cell of grid.rows[index]?.cells ?? []) {
+            if (cell.vMerge !== 'restart' || !next) continue;
+            const below = cellCovering(next, cell.col);
+            if (!below || below.vMerge !== 'continue') continue;
+            const blocks = directChildren(cell.tc, 'w:p');
+            const filled = blocks.some((p) => (p.textContent ?? '').length > 0 || p.getElementsByTagName('w:drawing').length > 0);
+            if (!filled) continue;
+            if (directChildren(cell.tc, 'w:tbl').length || directChildren(below.tc, 'w:p').length !== 1 || (directChildren(below.tc, 'w:p')[0].textContent ?? '').length > 0) {
+              throw new Error(
+                `E_VALIDATION: deleteRow row ${index + 1} starts a vertically merged cell that holds a nested table, or the merge continues into a cell that is not empty; a tracked delete cannot carry that content down. ` +
+                  `Remedy: re-run with trackChanges:false, or unmerge the cell first.`
+              );
+            }
+            const target = directChildren(below.tc, 'w:p')[0];
+            blocks.forEach((source, i) => {
+              const copy = source.cloneNode(true) as Element;
+              for (const attr of Array.from(copy.attributes)) if (/paraId|textId/.test(attr.name)) copy.removeAttribute(attr.name);
+              if (i < blocks.length - 1) {
+                below.tc.insertBefore(copy, target);
+                revisionIds.push(...trackInsertedBlock(copy, ctx));
+              } else {
+                const pPr = directChildren(copy, 'w:pPr')[0];
+                if (pPr) {
+                  const old = directChildren(target, 'w:pPr')[0];
+                  if (old) target.removeChild(old);
+                  target.insertBefore(pPr, target.firstChild);
+                }
+                const runs = Array.from(copy.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).localName !== 'pPr');
+                for (const run of runs) target.appendChild(run);
+                revisionIds.push(...trackInsertedRuns(runs, ctx));
+              }
+            });
           }
           // Word marks a deleted row as a deleted row with its content deleted; rejecting brings it back whole.
           revisionIds.push(...trackDeletedRow(row, ctx));

@@ -10,7 +10,15 @@ import { trackDeletedRow, trackInsertedRow, type RevisionContext } from './track
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const kids = (el: Element): Element[] => Array.from(el.childNodes).filter((n): n is Element => n.nodeType === 1);
 const local = (el: Element): string => el.localName ?? el.tagName.replace(/^.*:/, '');
-const rowsOf = (tbl: Element): Element[] => kids(tbl).filter((el) => local(el) === 'tr');
+/** The rows of a table, also those inside a content control. */
+function rowsOf(parent: Element): Element[] {
+  const out: Element[] = [];
+  for (const el of kids(parent)) {
+    if (local(el) === 'tr') out.push(el);
+    else if (local(el) === 'sdt') for (const content of kids(el).filter((c) => local(c) === 'sdtContent')) out.push(...rowsOf(content));
+  }
+  return out;
+}
 
 /** Paragraph ids belong to one paragraph: a copy of a row must not repeat them. */
 function stripIdentity(root: Element): void {
@@ -18,6 +26,21 @@ function stripIdentity(root: Element): void {
     for (const attr of Array.from(el.attributes)) {
       if (/(^|:)(paraId|textId)$/.test(attr.name) || attr.name === 'data-astra-id') el.removeAttribute(attr.name);
     }
+  }
+}
+
+/** A row that is this author's own pending insertion: an edit of it needs no replacement, rejecting it removes the row. */
+function ownPendingInsertion(row: Element, ctx: RevisionContext): boolean {
+  const trPr = kids(row).find((c) => local(c) === 'trPr');
+  const mark = trPr && kids(trPr).find((c) => local(c) === 'ins');
+  return !!mark && (mark.getAttributeNS(W, 'author') || mark.getAttribute('w:author')) === ctx.author;
+}
+
+/** A copy of a row must not repeat the ids of the revisions inside the row it was copied from. */
+const REVISION_TAGS = new Set(['ins', 'del', 'moveFrom', 'moveTo', 'moveFromRangeStart', 'moveToRangeStart', 'rPrChange', 'pPrChange', 'tcPrChange', 'trPrChange', 'tblPrChange', 'cellIns', 'cellDel', 'cellMerge', 'numberingChange']);
+function renumber(root: Element, ctx: RevisionContext): void {
+  for (const el of Array.from(root.getElementsByTagNameNS(W, '*'))) {
+    if (REVISION_TAGS.has(local(el)) && (el.hasAttributeNS(W, 'id') || el.hasAttribute('w:id'))) el.setAttributeNS(W, 'w:id', String(ctx.next()));
   }
 }
 
@@ -61,7 +84,7 @@ export async function trackRowReplacements<T>(
       start.set(row, row);
       continue;
     }
-    if (replaced && !replaced.has(row)) {
+    if ((replaced && !replaced.has(row)) || ownPendingInsertion(row, ctx)) {
       start.set(row, row);
       continue;
     }
@@ -76,6 +99,7 @@ export async function trackRowReplacements<T>(
     }
     const deleted = old.copy;
     stripIdentity(deleted);
+    renumber(deleted, ctx);
     row.parentNode!.insertBefore(deleted, row);
     start.set(row, deleted);
     newRows.add(deleted);
@@ -91,9 +115,12 @@ export async function trackRowReplacements<T>(
     const next = original.slice(i + 1).find((r) => present.has(r));
     const gone = before.get(row)!.copy;
     stripIdentity(gone);
+    renumber(gone, ctx);
     const anchor = next ? start.get(next)! : null;
     const lastRow = rowsOf(tbl).pop();
-    tbl.insertBefore(gone, anchor ?? (lastRow ? lastRow.nextSibling : null));
+    if (anchor) anchor.parentNode!.insertBefore(gone, anchor);
+    else if (lastRow) lastRow.parentNode!.insertBefore(gone, lastRow.nextSibling);
+    else tbl.appendChild(gone);
     ids.push(...trackDeletedRow(gone, ctx));
     newRows.add(gone);
   });
