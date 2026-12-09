@@ -14,6 +14,7 @@ import { DOMParser } from '../ooxml/dom-parser';
 import { resolveDeterministicAuthor } from '../ooxml/track-changes-emitter';
 import { toError } from '../errors';
 import { relationshipElements } from '../ooxml/relationships-dom';
+import { rowCells, tableRows } from '../ooxml/table-grid';
 
 /** A comment id as a client holds it: the number, or the comment:<n> form that search_content returns. */
 const COMMENT_TARGET = /^(?:comment:)?\d+$/;
@@ -48,8 +49,8 @@ function firstDirectChild(parent: Element, tag: string): Element | null {
  */
 function resolveCommentHost(targetNode: Node): Element {
   if (targetNode.type !== 'table') return targetNode.xml;
-  const firstRow = firstDirectChild(targetNode.xml, 'w:tr');
-  const firstCell = firstRow ? firstDirectChild(firstRow, 'w:tc') : null;
+  const firstRow = tableRows(targetNode.xml)[0] ?? null;
+  const firstCell = firstRow ? rowCells(firstRow)[0] ?? null : null;
   if (!firstCell) {
     throw new Error(
       `Cannot comment on table node '${targetNode.id}': table has no rows/cells to host the comment. Remedy: target a paragraph node id from inspect_document.`

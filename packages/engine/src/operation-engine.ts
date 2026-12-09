@@ -34,6 +34,7 @@ import { anchorAliasOf } from './anchor-alias';
 import { HyperlinkOperation, executeHyperlink } from './operations/hyperlink';
 import { MetadataOperation, executeMetadata } from './operations/metadata';
 import type { StyleGuideConfig } from './style-guide/types';
+import { rowCells, tableRows } from './ooxml/table-grid';
 
 /**
  * Track-B engine quotas (single source of truth).
@@ -1037,7 +1038,7 @@ export class OperationEngine {
         const el = xml as Element;
         const tables = el.tagName === 'w:tbl' ? [el] : Array.from(el.getElementsByTagName('w:tbl')) as Element[];
         for (const tbl of tables) {
-          const rows = direct(tbl, 'w:tr');
+          const rows = tableRows(tbl);
           if (rows.length === 0) {
             found.push({
               element: tbl,
@@ -1048,7 +1049,7 @@ export class OperationEngine {
             continue;
           }
           for (const tr of rows) {
-            const cells = direct(tr, 'w:tc');
+            const cells = rowCells(tr);
             if (cells.length === 0) {
               found.push({
                 element: tr,

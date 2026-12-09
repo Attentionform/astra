@@ -16,6 +16,7 @@ import { DOMParser } from './dom-parser';
 import { createWordLike, isWordElement, schemaKey, setWordAttr } from './word-dom';
 import { assertNoXxe } from './xxe-guard';
 import { authoredKey } from './preserve';
+import { readTableGrid } from './table-grid';
 
 /**
  * Strict sequence for child elements of <w:rPr> (Run Properties)
@@ -379,25 +380,8 @@ export function ensureTableGrid(tbl: Element): void {
   }
   if (hasGrid) return;
 
-  // Determine column count from the maximum number of cells in rows
-  let maxCols = 0;
-  let firstTr: Element | null = null;
-  for (let i = 0; i < tbl.childNodes.length; i++) {
-    const child = tbl.childNodes[i];
-    if (child.nodeType === 1 && isWordElement(child, 'w:tr')) {
-      if (!firstTr) firstTr = child as Element;
-      let tcCount = 0;
-      for (let j = 0; j < child.childNodes.length; j++) {
-        const grandChild = child.childNodes[j];
-        if (grandChild.nodeType === 1 && isWordElement(grandChild, 'w:tc')) {
-          tcCount++;
-        }
-      }
-      if (tcCount > maxCols) maxCols = tcCount;
-    }
-  }
-
-  if (maxCols === 0) maxCols = 2; // Default to 2 columns if empty table
+  // The widest row, counting the grid columns that merged cells cover.
+  const maxCols = readTableGrid(tbl).columns || 2; // an empty table gets 2 columns
 
   const tblGrid = createWordLike(tbl, 'w:tblGrid');
   const defaultColWidth = Math.round(9360 / maxCols); // 9360 twip = ~6.5 inches printable width
@@ -407,8 +391,17 @@ export function ensureTableGrid(tbl: Element): void {
     tblGrid.appendChild(gridCol);
   }
 
-  if (firstTr) {
-    tbl.insertBefore(tblGrid, firstTr);
+  // The grid follows the table properties; a first row may sit inside a content control, so find it by position.
+  let before: Element | null = null;
+  for (let i = 0; i < tbl.childNodes.length; i++) {
+    const child = tbl.childNodes[i];
+    if (child.nodeType === 1 && !isWordElement(child, 'w:tblPr')) {
+      before = child as Element;
+      break;
+    }
+  }
+  if (before) {
+    tbl.insertBefore(tblGrid, before);
   } else {
     tbl.appendChild(tblGrid);
   }

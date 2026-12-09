@@ -19,6 +19,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - `DocxParser.deleteTrackedChange` keeps the formatting, tabs and breaks of the paragraph, so rejecting the change restores it. It now refuses a node that is not a paragraph; before, it replaced a table with loose deleted text.
 - `table addRow` gives the new row the formatting of the row above and none of its content, as Word does. It copied bookmarks, comments and tracked changes, which repeated their ids and made the file invalid, and footnote marks, pictures and fields.
 - Styling a match, or adding a footnote or endnote, inside text with a tracked formatting change no longer writes the same revision id twice.
+- Rows and cells inside content controls are part of the table. With the first cell of a row in a content control, `inspect` showed one column and `updateCell` at column 1 overwrote the second cell; a row in a content control was not counted, so an edit of row 2 wrote into row 3. `inspect`, `search`, cell addresses and every table operation now count them, and `addRow` and `deleteRow` work on them. A table's size counts grid columns, so a merged header no longer makes a table look narrower.
 - `replace` with `preserveFormatting: false` or `resetStyle: true` keeps pictures in place, and in a tracked change the deleted text keeps its formatting, so rejecting the change restores it.
 
 ## [0.5.4] - 2026-11-21

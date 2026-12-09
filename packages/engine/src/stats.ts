@@ -8,6 +8,7 @@
  * with table / image tallies for the agent census.
  */
 import { characterInTree } from './ooxml/paragraph-text';
+import { rowCells, tableRows } from './ooxml/table-grid';
 
 /** Nearest enclosing ancestor with the given tag name, or null. For a given
  *  tag each node has exactly one nearest owner, which is what makes per-owner
@@ -108,9 +109,9 @@ export function isCalloutTable(node: { xml?: unknown }, dims?: { rows: number; c
     if (dims) {
       if (dims.rows !== 1 || dims.cols !== 1) return false;
     } else {
-      const rows = Array.from(xml.childNodes).filter((n) => (n as Element).nodeType === 1 && (n as Element).tagName === 'w:tr') as Element[];
+      const rows = tableRows(xml);
       if (rows.length !== 1) return false;
-      const cells = Array.from(rows[0].childNodes).filter((n) => (n as Element).nodeType === 1 && (n as Element).tagName === 'w:tc');
+      const cells = rowCells(rows[0]);
       if (cells.length !== 1) return false;
     }
     const fill = xml.getElementsByTagName('w:shd')[0]?.getAttribute('w:fill') ?? '';

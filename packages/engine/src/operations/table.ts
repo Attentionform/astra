@@ -13,6 +13,7 @@ import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { applyRowHeights, applyTableWidth, parseRowHeights, parseTableWidth } from './table-layout';
 import { rowLike } from './table-row';
+import { readTableGrid, rowCells, tableRows } from '../ooxml/table-grid';
 import { colourForms, requireBorderSize, requireColour, resolveColourInput } from './colour';
 
 function isTableReproducible(): boolean {
@@ -63,7 +64,7 @@ function getHMergeVal(tc: Element): string | null {
 }
 
 export function findLogicalTableCell(tr: Element, colIndex: number): { tc?: Element; isCover?: boolean; logicalWidth: number } {
-  const cells = directChildren(tr, 'w:tc');
+  const cells = rowCells(tr);
   let logical = 0;
   let targetTc: Element | undefined;
   let isCover = false;
@@ -254,14 +255,25 @@ function paintCellTextColor(tc: Element, doc: Document, normColor: string): void
   }
 }
 
+/** Removes a row or cell, and the content controls it leaves empty. */
+function removeWithEmptyWrappers(el: Element, stop: Element): void {
+  let parent = el.parentNode as Element;
+  parent.removeChild(el);
+  while (parent !== stop && !Array.from(parent.childNodes as unknown as Element[]).some((kid) => kid.nodeType === 1 && kid.tagName !== 'w:sdtPr' && kid.tagName !== 'w:sdtEndPr')) {
+    const up = parent.parentNode as Element;
+    up.removeChild(parent);
+    parent = up;
+  }
+}
+
 async function refreshTableNode(node: Node, tblEl: Element): Promise<void> {
   // Ensure ECMA-376 compliant tblGrid exists
   if (tblEl.ownerDocument) {
     ensureTableGrid(tblEl);
   }
   node.metadata.text = visibleText(tblEl);
-  const rows = directChildren(tblEl, 'w:tr');
-  node.metadata.tableDimensions = { rows: rows.length, cols: rows.length > 0 ? directChildren(rows[0], 'w:tc').length : 0 };
+  const grid = readTableGrid(tblEl);
+  node.metadata.tableDimensions = { rows: grid.rows.length, cols: grid.columns };
   node.version += 1;
   node.checksum = await calculateNodeChecksum(new XMLSerializer().serializeToString(tblEl));
 }
@@ -454,7 +466,7 @@ function isCaptionParagraphNode(n: Node | undefined): boolean {
 
 /** The one fill shared by every cell of a row, or null when cells differ or any is unshaded. */
 function uniformRowFill(tr: Element): string | null {
-  const cells = directChildren(tr, 'w:tc');
+  const cells = rowCells(tr);
   if (cells.length === 0) return null;
   let fill: string | null = null;
   for (const tc of cells) {
@@ -488,7 +500,7 @@ function detectZebra(rows: Element[]): { odd: string; even: string } | null {
 }
 
 function paintRowFill(tr: Element, fill: string): void {
-  for (const tc of directChildren(tr, 'w:tc')) {
+  for (const tc of rowCells(tr)) {
     const doc = tc.ownerDocument;
     if (!doc) continue;
     let tcPr = directChildren(tc, 'w:tcPr')[0];
@@ -510,7 +522,7 @@ function paintRowFill(tr: Element, fill: string): void {
 
 /** Paint every data row by its position so the rows below an insert or a removal continue the pattern. */
 function restripe(tblEl: Element, zebra: { odd: string; even: string }): void {
-  directChildren(tblEl, 'w:tr').slice(1).forEach((tr, i) => paintRowFill(tr, i % 2 === 0 ? zebra.odd : zebra.even));
+  tableRows(tblEl).slice(1).forEach((tr, i) => paintRowFill(tr, i % 2 === 0 ? zebra.odd : zebra.even));
 }
 
 // Rows and columns are numbered from 1 in the operation, as Word, Excel and the inspect grid
@@ -635,7 +647,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
   const tblEl: Element = tableNode.xml;
   // Resolve rows from DIRECT children only: getElementsByTagName would also
   // return rows of nested tables and silently shift every row index.
-  const rows = directChildren(tblEl, 'w:tr');
+  const rows = tableRows(tblEl);
 
   // Accept params either nested under params:{} or flat on the operation
   const pick = <T>(key: string, flat: T | undefined): T | undefined =>
@@ -890,11 +902,8 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         sortChildrenBySchema(newTrPr, TRPR_CHILD_ORDER);
       }
       const zebra = detectZebra(rows);
-      if (refRow.nextSibling) {
-        tblEl.insertBefore(newRow, refRow.nextSibling);
-      } else {
-        tblEl.appendChild(newRow);
-      }
+      // The new row goes beside the row it is added after, so a row inside a content control gets its neighbour there.
+      (refRow.parentNode as Element).insertBefore(newRow, refRow.nextSibling);
       if (zebra) restripe(tblEl, zebra);
       await refreshTableNode(tableNode, tblEl);
       break;
@@ -918,7 +927,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       const targetRow = rows[index];
       // Stripes are painted cell by cell, so removing a body row leaves the rows below it one fill out of step.
       const zebra = index > 0 ? detectZebra(rows) : null;
-      tblEl.removeChild(targetRow);
+      removeWithEmptyWrappers(targetRow, tblEl);
       if (zebra) restripe(tblEl, zebra);
       await refreshTableNode(tableNode, tblEl);
       break;
@@ -931,7 +940,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           ? (P.headerFill || fill)
           : (isZebra ? (rIdx % 2 === 1 ? fill : 'FFFFFF') : fill);
         if (isZebra && rIdx === 0 && !P.headerFill) return;
-        const cells = directChildren(row, 'w:tc');
+        const cells = rowCells(row);
         cells.forEach((tc, cIdx) => {
           let tcPr = directChildren(tc, 'w:tcPr')[0];
           if (!tcPr) {
@@ -1006,7 +1015,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       }
 
       for (const row of rows) {
-        const cells = directChildren(row, 'w:tc');
+        const cells = rowCells(row);
         cells.forEach((tc, colIdx) => {
           const w = pinned[colIdx];
           if (w !== undefined) {
@@ -1062,7 +1071,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         }
       }
       for (const row of rows) {
-        const cells = directChildren(row, 'w:tc');
+        const cells = rowCells(row);
         const tc = cells[colIdx];
         if (tc) {
           let tcPr = directChildren(tc, 'w:tcPr')[0];
@@ -1084,7 +1093,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       break;
     }
     case 'addColumn': {
-      const afterIdx = Number(pick<number>('afterIndex', undefined) ?? (rows[0] ? directChildren(rows[0], 'w:tc').length - 1 : 0));
+      const afterIdx = Number(pick<number>('afterIndex', undefined) ?? (rows[0] ? rowCells(rows[0]).length - 1 : 0));
       if (pick<number>('afterIndex', undefined) !== undefined) {
         const columnCount = widestRow(rows);
         assertColumnInRange('addColumn', 'afterIndex', afterIdx, columnCount, `row has ${columnCount} logical columns`);
@@ -1102,7 +1111,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         }
       }
       for (const row of rows) {
-        const cells = directChildren(row, 'w:tc');
+        const cells = rowCells(row);
         const refCell = cells[afterIdx] || cells[cells.length - 1];
         const newCell = createWordElement(tblEl.ownerDocument, 'w:tc');
         const tcPr = createWordElement(tblEl.ownerDocument, 'w:tcPr');
@@ -1160,7 +1169,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         gridRemoved = true;
       };
       for (const row of rows) {
-        const cells = directChildren(row, 'w:tc');
+        const cells = rowCells(row);
         let logical = 0;
         let removed = false;
         for (let ci = 0; ci < cells.length; ci++) {
@@ -1184,12 +1193,12 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
               const wasRestart = hMerge === 'restart';
               row.removeChild(tc);
               if (wasRestart) {
-                const next = directChildren(row, 'w:tc')[ci];
+                const next = rowCells(row)[ci];
                 if (next && getHMergeVal(next) === 'continue') {
                   const nextTcPr = directChildren(next, 'w:tcPr')[0];
                   const nextHm = nextTcPr?.getElementsByTagName('w:hMerge')[0] as Element | undefined;
                   if (nextHm && nextTcPr) {
-                    const after = directChildren(row, 'w:tc')[ci + 1];
+                    const after = rowCells(row)[ci + 1];
                     if (after && getHMergeVal(after) === 'continue') {
                       nextHm.setAttribute('w:val', 'restart');
                     } else {
@@ -1280,7 +1289,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       for (let r = fromRow; r <= toRow; r++) {
         const row = rows[r];
         if (!row) continue;
-        const cells = directChildren(row, 'w:tc');
+        const cells = rowCells(row);
         for (let c = fromCol; c <= toCol; c++) {
           const tc = cells[c];
           if (!tc) continue;
@@ -1340,7 +1349,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         );
       }
       {
-        const tc = directChildren(tr, 'w:tc')[colIndex] ?? logicalTc;
+        const tc = rowCells(tr)[colIndex] ?? logicalTc;
         if (tc) {
           const tcPr = directChildren(tc, 'w:tcPr')[0];
           if (tcPr) {
@@ -1462,7 +1471,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
             }
           }
         } else {
-          const cells = directChildren(tr, 'w:tc');
+          const cells = rowCells(tr);
           for (let c = 0; c < cells.length; c++) {
             applyVAlign(cells[c]);
           }
@@ -1698,7 +1707,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       if (rowIndex !== undefined && colIndex !== undefined) {
         applyAlign(resolveTableCell(rows[rowIndex], colIndex, 'setCellAlignment'));
       } else if (rowIndex !== undefined) {
-        for (const tc of directChildren(rows[rowIndex], 'w:tc')) applyAlign(tc);
+        for (const tc of rowCells(rows[rowIndex])) applyAlign(tc);
       } else if (colIndex !== undefined) {
         let maxLogical = 0;
         for (const tr of rows) {
@@ -1717,7 +1726,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         }
       } else {
         for (const tr of rows) {
-          for (const tc of directChildren(tr, 'w:tc')) applyAlign(tc);
+          for (const tc of rowCells(tr)) applyAlign(tc);
         }
       }
       await refreshTableNode(tableNode, tblEl);
@@ -1860,7 +1869,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       if (rowIndex !== undefined && colIndex !== undefined) {
         applyPad(resolveTableCell(rows[rowIndex], colIndex, 'setCellPadding'));
       } else if (rowIndex !== undefined) {
-        for (const tc of directChildren(rows[rowIndex], 'w:tc')) applyPad(tc);
+        for (const tc of rowCells(rows[rowIndex])) applyPad(tc);
       } else if (colIndex !== undefined) {
         let maxLogical = 0;
         for (const tr of rows) {
@@ -1879,7 +1888,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         }
       } else {
         for (const tr of rows) {
-          for (const tc of directChildren(tr, 'w:tc')) applyPad(tc);
+          for (const tc of rowCells(tr)) applyPad(tc);
         }
       }
       await refreshTableNode(tableNode, tblEl);
@@ -1980,7 +1989,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       if (tRowIndex !== undefined && tColIndex !== undefined) {
         applyTextColor(resolveTableCell(rows[tRowIndex], tColIndex, 'setCellTextColor'), tRowIndex, tColIndex);
       } else if (tRowIndex !== undefined) {
-        const cells = directChildren(rows[tRowIndex], 'w:tc');
+        const cells = rowCells(rows[tRowIndex]);
         cells.forEach((tc, cIdx) => applyTextColor(tc, tRowIndex as number, cIdx));
       } else if (tColIndex !== undefined) {
         let maxLogical = 0;
@@ -2000,7 +2009,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         });
       } else {
         rows.forEach((tr, rIdx) => {
-          directChildren(tr, 'w:tc').forEach((tc, cIdx) => applyTextColor(tc, rIdx, cIdx));
+          rowCells(tr).forEach((tc, cIdx) => applyTextColor(tc, rIdx, cIdx));
         });
       }
       await refreshTableNode(tableNode, tblEl);
@@ -2027,7 +2036,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       }
       rows.forEach((tr, rIdx) => {
         if (rIdx === rows.length - 1 || !tblEl.ownerDocument) return;
-        for (const tc of directChildren(tr, 'w:tc')) {
+        for (const tc of rowCells(tr)) {
           let ps = directChildren(tc, 'w:p');
           if (ps.length === 0) {
             const p = createWordElement(tblEl.ownerDocument, 'w:p');

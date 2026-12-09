@@ -94,6 +94,7 @@ import {
   contentTypeForRelationship,
 } from './parser/rel-utils';
 import { getNodeFromAST } from './parser/ast-utils';
+import { readTableGrid, rowCells, tableRows } from './ooxml/table-grid';
 import { detectPersistedCallout } from './parser/callout';
 import { hasLiveNumberingForSync } from './parser/numbering';
 
@@ -1174,15 +1175,6 @@ export class DocxParser {
       tCounter++;
     };
 
-    const directKids = (parent: Element, tag: string): Element[] => {
-      const out: Element[] = [];
-      for (let i = 0; i < parent.childNodes.length; i++) {
-        const child = parent.childNodes[i] as Element;
-        if (child.nodeType === 1 && child.tagName === tag) out.push(child);
-      }
-      return out;
-    };
-
     // Identity recursion: every w:p inside w:tr/w:tc gets the same stable
     // identity as a body paragraph (native w14:paraId reuse or minted id
     // from the shared pool — collisions with the body map are impossible
@@ -1191,8 +1183,8 @@ export class DocxParser {
     // so root-level consumers skip them while direct lookups
     // (getNode/readNode/updateNode) resolve them.
     const registerTableCellContent = (tbl: Element): void => {
-      for (const tr of directKids(tbl, 'w:tr')) {
-        for (const tc of directKids(tr, 'w:tc')) {
+      for (const tr of tableRows(tbl)) {
+        for (const tc of rowCells(tr)) {
           for (let i = 0; i < tc.childNodes.length; i++) {
             const child = tc.childNodes[i] as Element;
             if (child.nodeType !== 1) continue;
@@ -1516,11 +1508,10 @@ export class DocxParser {
       let metadata: TableMetadata | undefined = undefined;
 
       if (node.tagName === 'w:tbl') {
-        const trs = node.getElementsByTagName('w:tr');
+        const trs = tableRows(node);
         const rows = trs.length;
-        const firstTr = trs[0];
-        const firstTrTcs = firstTr ? firstTr.getElementsByTagName('w:tc') : null;
-        const cols = firstTrTcs?.length || 2;
+        const firstTrTcs = trs[0] ? rowCells(trs[0]) : null;
+        const cols = readTableGrid(node).columns || 2;
         preview = `Table [${rows}x${cols}]`;
 
         const headers: string[] = [];

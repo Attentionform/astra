@@ -1,5 +1,6 @@
 import { visibleText } from '../ooxml/paragraph-text';
 import { findDirectChild } from './dom-utils';
+import { rowCells, tableRows } from '../ooxml/table-grid';
 
 /**
  * Persisted-callout recognition for `getAST()`.
@@ -33,15 +34,6 @@ const THEME_BY_BORDER: Record<string, { theme: string; bg: string; titleColor: s
   'E11D48': { theme: 'rose', bg: 'FFF1F2', titleColor: '9F1239' },
 };
 
-function directChildren(parent: Element, tag: string): Element[] {
-  const out: Element[] = [];
-  for (let i = 0; i < parent.childNodes.length; i++) {
-    const child = parent.childNodes[i] as Element;
-    if (child.nodeType === 1 && child.tagName === tag) out.push(child);
-  }
-  return out;
-}
-
 function paraText(para: Element): string {
   return visibleText(para);
 }
@@ -50,9 +42,9 @@ export function detectPersistedCallout(tbl: Element): PersistedCallout | undefin
   if (!tbl || tbl.tagName !== 'w:tbl') return undefined;
 
   // Single row, single cell.
-  const rows = directChildren(tbl, 'w:tr');
+  const rows = tableRows(tbl);
   if (rows.length !== 1) return undefined;
-  const cells = directChildren(rows[0], 'w:tc');
+  const cells = rowCells(rows[0]);
   if (cells.length !== 1) return undefined;
   const tc = cells[0];
 

@@ -10,6 +10,7 @@
  */
 import type { DocumentAST, Node } from '../ast';
 import type { StyleGuideConfig } from './types';
+import { rowCells, tableRows } from '../ooxml/table-grid';
 import {
   contrastRatio,
   TABLE_CONTRAST_MIN_RATIO,
@@ -87,12 +88,12 @@ function lintTableContrast(node: Node, guide: StyleGuideConfig): StyleWarning | 
     if (!xml || typeof (xml as Element).getElementsByTagName !== 'function') {
       return null;
     }
-    const rows = directChildren(xml, 'w:tr');
+    const rows = tableRows(xml);
     if (rows.length === 0) return null;
     const recommended = (guide.tables.headerText ?? 'FFFFFF')
       .replace(/^#/, '')
       .toUpperCase();
-    for (const tc of directChildren(rows[0], 'w:tc')) {
+    for (const tc of rowCells(rows[0])) {
       const fill = cellFillOf(tc);
       if (!fill) continue;
       const text = firstExplicitCellTextColor(tc) ?? '000000';
@@ -120,7 +121,7 @@ function lintTableOrphan(node: Node, guide?: StyleGuideConfig): StyleWarning | n
     if (!xml || typeof (xml as Element).getElementsByTagName !== 'function') {
       return null;
     }
-    const rows = directChildren(xml, 'w:tr');
+    const rows = tableRows(xml);
     if (rows.length === 0) return null;
     let missing = 0;
     for (const tr of rows) {

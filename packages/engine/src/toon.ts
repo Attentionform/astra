@@ -4,6 +4,7 @@ import { toError } from './errors';
 import { DocumentAST, Section, Node, HeadingNode } from './ast';
 import { hasListNumbering, isOrderedListItem } from './export/markdown';
 import { headingOfNode, ownParagraphStyleId } from './heading-style';
+import { readTableGrid } from './ooxml/table-grid';
 
 /**
  * How much detail each row of the outline carries. `outline` is the headings only, `compact` is every node with the minimal columns,
@@ -510,58 +511,27 @@ export function unwrapToonText(rendered: string): string {
  */
 export function extractTableGrid(tbl: Element): ToonGrid {
   const cells: ToonGridCell[] = [];
-  let maxCols = 0;
-  let trs: Element[];
+  let grid: ReturnType<typeof readTableGrid>;
   try {
-    trs = directKids(tbl, 'w:tr');
+    grid = readTableGrid(tbl);
   } catch {
     return { rows: 0, cols: 0, cells };
   }
-  for (let r = 0; r < trs.length; r++) {
-    let tcs: Element[];
-    try {
-      tcs = directKids(trs[r], 'w:tc');
-    } catch {
-      continue;
-    }
-    let logical = 0;
-    for (let c = 0; c < tcs.length; c++) {
-      logical += 1;
-      const tc = tcs[c];
-      let span = 1;
-      let cover = false;
-      try {
-        // Scoped to direct kids: a nested w:tbl's tcPr/gridSpan/hMerge must
-        // never leak into the outer cell's span/cover markers.
-        const tcPr = directKids(tc, 'w:tcPr')[0] ?? null;
-        if (tcPr) {
-          const gs = directKids(tcPr, 'w:gridSpan')[0] as Element | undefined;
-          const gv = gs ? attrOf(gs, 'w:val') : undefined;
-          const n = gv !== undefined ? parseInt(gv, 10) : 1;
-          if (Number.isFinite(n) && n > 1) span = n;
-          const hm = directKids(tcPr, 'w:hMerge')[0] as Element | undefined;
-          if (hm) {
-            const hv = attrOf(hm, 'w:val');
-            // ECMA-376: bare <w:hMerge/> (no val) means continue (cover);
-            // val="restart" marks the merge origin.
-            if (hv === undefined || hv === '' || hv.toLowerCase() === 'continue') cover = true;
-          }
-          const vm = directKids(tcPr, 'w:vMerge')[0] as Element | undefined;
-          if (vm) {
-            const vv = attrOf(vm, 'w:val');
-            if (vv === undefined || vv === '' || vv.toLowerCase() === 'continue') cover = true;
-          }
+  for (const row of grid.rows) {
+    for (const cell of row.cells) {
+      const cover = cell.vMerge === 'continue' || cell.hMerge === 'continue';
+      let text = '';
+      if (!cover) {
+        try {
+          text = cellTextOf(cell.tc);
+        } catch {
+          /* text stays empty */
         }
-      } catch {
-        /* markers stay default */
       }
-      const end = logical + span - 1;
-      if (end > maxCols) maxCols = end;
-      cells.push({ row: r + 1, col: logical, text: cover ? '' : cellTextOf(tc), span, cover });
-      logical = end;
+      cells.push({ row: cell.row + 1, col: cell.col + 1, text, span: cell.span, cover });
     }
   }
-  return { rows: trs.length, cols: maxCols, cells };
+  return { rows: grid.rows.length, cols: grid.columns, cells };
 }
 
 /** Lossy cell-text cleanup so delimiters stay unambiguous (TOON is lossy by design). */

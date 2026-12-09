@@ -2,6 +2,7 @@ import { visibleText } from '../ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DocumentAST, Node, NodeMetadata, calculateNodeChecksum } from '../ast';
 import { createWordElement } from '../ooxml/ns';
+import { rowCells, tableRows } from '../ooxml/table-grid';
 import { toError } from '../errors';
 
 /**
@@ -143,7 +144,7 @@ function cellAtColumn(
   col: number
 ): { tc: Element; start: number; state: { span: number; covered: boolean } } | undefined {
   let logical = 0;
-  for (const tc of elementChildren(row, 'w:tc')) {
+  for (const tc of rowCells(row)) {
     const state = cellMergeState(tc);
     if (col >= logical + 1 && col <= logical + state.span) return { tc, start: logical + 1, state };
     logical += state.span;
@@ -179,7 +180,7 @@ function mergeRestart(rows: Element[], row: number, col: number): { row: number;
 
 function resolveCellParagraph(table: Node, addr: CellAddress): Element {
   const label = `${addr.tableId}:r${addr.row}c${addr.col}`;
-  const rows = elementChildren(table.xml, 'w:tr');
+  const rows = tableRows(table.xml);
   if (addr.row < 1 || addr.row > rows.length) {
     throw cellAddressError(
       `Cell address ${label}: row ${addr.row} is outside table '${addr.tableId}' (it has ${rows.length} row${rows.length === 1 ? '' : 's'}).`,
@@ -190,7 +191,7 @@ function resolveCellParagraph(table: Node, addr: CellAddress): Element {
   let cell: Element | undefined;
   let start = 0;
   let covered = false;
-  for (const tc of elementChildren(rows[addr.row - 1], 'w:tc')) {
+  for (const tc of rowCells(rows[addr.row - 1])) {
     const state = cellMergeState(tc);
     const first = logical + 1;
     const last = logical + state.span;
@@ -324,10 +325,10 @@ export function cellAddressesMatching(table: Node, test: (text: string) => boole
   const out: string[] = [];
   const tbl = table.xml as Element | undefined;
   if (!tbl || tbl.tagName !== 'w:tbl') return out;
-  const rows = elementChildren(tbl, 'w:tr');
+  const rows = tableRows(tbl);
   for (let r = 0; r < rows.length; r++) {
     let logical = 0;
-    for (const tc of elementChildren(rows[r], 'w:tc')) {
+    for (const tc of rowCells(rows[r])) {
       const state = cellMergeState(tc);
       const start = logical + 1;
       logical += state.span;
