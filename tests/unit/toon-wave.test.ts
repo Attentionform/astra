@@ -439,7 +439,7 @@ describe('Wave-2D docs honesty (P1-7)', () => {
 
   it('search description says what is searched, how paging works, and shows a realistic id', () => {
     const desc = LEAN6_DESCRIPTIONS.search_content;
-    expect(desc).toContain('headers, footers, footnotes, endnotes');
+    expect(desc).toContain('headers, footers, notes');
     expect(desc).toContain('nextOffset');
     expect(desc).toContain('includeDeleted');
     expect(desc).toContain('3F2A9C1B');

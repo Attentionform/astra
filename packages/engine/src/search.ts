@@ -8,9 +8,9 @@ import type { DocumentAST, Node } from './ast';
 import type { DocxParser } from './parser';
 import { toError } from './errors';
 import { DOMParser } from './ooxml/dom-parser';
-import { characterOf, visibleText } from './ooxml/paragraph-text';
+import { textWithRevisions, visibleText } from './ooxml/paragraph-text';
 import { tableCellParagraphs } from './operations/base';
-import { headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
+import { headingOfNode } from './heading-style';
 
 /** A regular-expression query is refused when it is longer than this. */
 export const SEARCH_REGEX_MAX_PATTERN = 200;
@@ -85,47 +85,9 @@ interface Unit {
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-const ancestors = (el: Element, tag: string): Element | null => {
-  for (let node = el.parentNode; node && node.nodeType === 1; node = node.parentNode) if ((node as Element).tagName === tag) return node as Element;
-  return null;
-};
-
-/** The text of a paragraph with the text of deletions in place, and which kind of change it holds. */
-function textWithDeleted(root: Element): { text: string; revision?: SearchHit['revision'] } {
-  let text = '';
-  let visible = 0;
-  let removed = 0;
-  let inserted = 0;
-  const all = root.getElementsByTagName('*');
-  for (let i = 0; i < all.length; i++) {
-    const el = all[i] as Element;
-    if (el.tagName === 'w:delText') {
-      const t = el.textContent ?? '';
-      text += t;
-      removed += t.length;
-      continue;
-    }
-    if ((el.parentNode as Element | null)?.tagName !== 'w:r') continue;
-    const character = characterOf(el);
-    if (character === null) continue;
-    text += character;
-    const inDeletion = !!ancestors(el, 'w:del') || !!ancestors(el, 'w:moveFrom');
-    if (inDeletion) removed += character.length;
-    else {
-      visible += character.length;
-      if (ancestors(el, 'w:ins') || ancestors(el, 'w:moveTo')) inserted += character.length;
-    }
-  }
-  if (removed > 0 && visible === 0) return { text, revision: 'deleted' };
-  if (removed > 0) return { text, revision: 'changed' };
-  if (inserted > 0 && inserted === visible) return { text, revision: 'inserted' };
-  if (inserted > 0) return { text, revision: 'changed' };
-  return { text };
-}
-
 function paragraphUnit(p: Element, part: string, base: Omit<Unit, 'text' | 'part' | 'revision'>, includeDeleted: boolean): Unit | null {
   if (includeDeleted) {
-    const { text, revision } = textWithDeleted(p);
+    const { text, revision } = textWithRevisions(p);
     return text ? { ...base, part, text, ...(revision ? { revision } : {}) } : null;
   }
   const text = visibleText(p);
@@ -219,15 +181,13 @@ function collectUnits(parser: DocxParser, ast: DocumentAST, options: Required<Pi
     for (const node of section.nodes) {
       const el = node.xml as Element | undefined;
       let isHeading = false;
-      if (el && el.tagName === 'w:p') {
-        const level = headingLevelOfStyleId(ownParagraphStyleId(el));
-        if (level !== null) {
-          const text = visibleText(el).trim();
-          if (text) {
-            while (stack.length > 0 && stack[stack.length - 1].level >= level) stack.pop();
-            stack.push({ level, text });
-            isHeading = true;
-          }
+      const heading = headingOfNode(node);
+      if (heading) {
+        const text = node.metadata.text.trim();
+        if (text) {
+          while (stack.length > 0 && stack[stack.length - 1].level >= heading.level) stack.pop();
+          stack.push({ level: heading.level, text });
+          isHeading = true;
         }
       }
       const fullPath = pathOf();

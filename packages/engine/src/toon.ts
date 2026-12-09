@@ -1,4 +1,4 @@
-import { visibleText } from './ooxml/paragraph-text';
+import { textWithRevisions, visibleText } from './ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { toError } from './errors';
 import { DocumentAST, Section, Node, HeadingNode } from './ast';
@@ -100,7 +100,7 @@ export const TOON_FIDELITY_ALLOWLIST: Readonly<{
     'id', 'version', 'path', 'header', 'style-token', 'text', 'flags',
     'heading/body/table/chart/list/image/equation', 'namedStyle', 'listLevel',
     'grid-coordinates', 'span-markers', 'hidden-cover', 'chart-title-categories-series',
-    '[TBL]', '[IMG]', '[EQ]', '[CITE]', '[CMT]', '[TRK]', '[LNK]', '[BKMK]'
+    '[TBL]', '[IMG]', '[EQ]', '[CITE]', '[CMT]', '[TRK]', '[DEL]', '[INS]', '[LNK]', '[BKMK]'
   ],
   dropped: [
     'bold', 'italic', 'underline', 'color', 'fontSize', 'fontFamily',
@@ -125,6 +125,10 @@ export const TOON_FLAG_LEGEND: Readonly<Record<string, string>> = {
   CITE: 'citation field present',
   CMT: 'comment present',
   TRK: 'tracked changes present',
+  DEL: 'paragraph that a tracked change deleted (Text shows the deleted text)',
+  INS: 'paragraph that a tracked change inserted',
+  del: 'in a table: the row or cell was deleted by a tracked change (the text shown is the deleted text)',
+  ins: 'in a table: the row or cell was inserted by a tracked change',
   LNK: 'hyperlink present',
   BKMK: 'bookmark present',
   'L#': 'list level, counting from 1: 1 is the top level (e.g. [L1], [L3])',
@@ -166,7 +170,7 @@ export function toonFlagLegendKey(token: string): string {
   if (t.startsWith('Table')) return 'Table';
   if (
     t === 'TBL' || t === 'IMG' || t === 'EQ' || t === 'CITE' || t === 'CMT' ||
-    t === 'TRK' || t === 'LNK' || t === 'BKMK' || t === 'B' || t === 'I' ||
+    t === 'TRK' || t === 'DEL' || t === 'INS' || t === 'del' || t === 'ins' || t === 'LNK' || t === 'BKMK' || t === 'B' || t === 'I' ||
     t === 'HDR' || t === 'ZEBRA' || t === 'CH:?' || t === '+ADDED' || t === '~MODIFIED'
   ) return t;
   if (/^L\d+$/.test(t)) return 'L#';
@@ -413,12 +417,33 @@ function directKids(parent: Element, tag: string): Element[] {
 /** Text of one table cell, scoped to direct w:p kids so a nested w:tbl inside the cell never
  * pollutes the outer text (best-effort). Paragraphs of one cell are separated by a space, so a
  * callout's title and body read as two words and not one ("Important" + "body text"). */
-function cellTextOf(tc: Element): string {
+/** Whether a tracked change deleted or inserted the row or the cell (`w:trPr/w:del|ins`, `w:tcPr/w:cellDel|cellIns`). */
+/** `deleted` or `inserted` when the whole paragraph is one tracked change; otherwise undefined. */
+function paragraphRevision(node: Node): 'deleted' | 'inserted' | undefined {
+  const el = node.xml as Element | undefined;
+  if (!el || el.tagName !== 'w:p') return undefined;
+  const { revision } = textWithRevisions(el);
+  return revision === 'deleted' || revision === 'inserted' ? revision : undefined;
+}
+
+function cellRevision(tr: Element, tc: Element): 'deleted' | 'inserted' | undefined {
+  const marks = (parent: Element, tag: string): Element[] => directKids(parent, tag);
+  const trPr = marks(tr, 'w:trPr')[0];
+  if (trPr && marks(trPr, 'w:del').length > 0) return 'deleted';
+  const tcPr = marks(tc, 'w:tcPr')[0];
+  if (tcPr && marks(tcPr, 'w:cellDel').length > 0) return 'deleted';
+  if (trPr && marks(trPr, 'w:ins').length > 0) return 'inserted';
+  if (tcPr && marks(tcPr, 'w:cellIns').length > 0) return 'inserted';
+  return undefined;
+}
+
+/** The text of a cell; with `withDeleted`, text that a tracked change deleted is part of it. */
+function cellTextOf(tc: Element, withDeleted = false): string {
   const parts: string[] = [];
   try {
     const paras = directKids(tc, 'w:p');
     for (const p of paras) {
-      const text = visibleText(p);
+      const text = withDeleted ? textWithRevisions(p).text : visibleText(p);
       if (text.trim().length > 0) parts.push(text);
     }
   } catch {
@@ -434,6 +459,8 @@ export interface ToonGridCell {
   text: string;
   span: number;
   cover: boolean;
+  /** A tracked change that deleted or inserted the row or the cell. */
+  revision?: 'deleted' | 'inserted';
 }
 
 export interface ToonGrid {
@@ -520,15 +547,16 @@ export function extractTableGrid(tbl: Element): ToonGrid {
   for (const row of grid.rows) {
     for (const cell of row.cells) {
       const cover = cell.vMerge === 'continue' || cell.hMerge === 'continue';
+      const revision = cellRevision(row.tr, cell.tc);
       let text = '';
       if (!cover) {
         try {
-          text = cellTextOf(cell.tc);
+          text = cellTextOf(cell.tc, revision === 'deleted');
         } catch {
           /* text stays empty */
         }
       }
-      cells.push({ row: cell.row + 1, col: cell.col + 1, text, span: cell.span, cover });
+      cells.push({ row: cell.row + 1, col: cell.col + 1, text, span: cell.span, cover, ...(revision ? { revision } : {}) });
     }
   }
   return { rows: grid.rows.length, cols: grid.columns, cells };
@@ -539,7 +567,14 @@ function sanitizeGridText(value: string): string {
   return value.replace(/\s+/g, ' ').replace(/\|/g, '/').replace(/;/g, ',').trim();
 }
 
-function renderGridCell(c: ToonGridCell): string {
+const REVISION_TAG = { deleted: '[del]', inserted: '[ins]' } as const;
+
+function renderGridCell(c: ToonGridCell, tagged = true): string {
+  const tag = tagged && c.revision ? `${REVISION_TAG[c.revision]} ` : '';
+  return `${tag}${renderGridCellBody(c)}`;
+}
+
+function renderGridCellBody(c: ToonGridCell): string {
   const coord = `r${c.row}c${c.col}`;
   if (c.cover) return `${coord} hidden-cover`;
   const t = sanitizeGridText(c.text);
@@ -560,7 +595,15 @@ export function renderTableGrid(grid: ToonGrid): string {
     else byRow.set(c.row, [c]);
   }
   const rows = [...byRow.keys()].sort((a, b) => a - b);
-  return rows.map((r) => (byRow.get(r) ?? []).map(renderGridCell).join(' | ')).join(' ; ');
+  // A row that a change deleted or inserted as a whole says so once, at its start.
+  return rows
+    .map((r) => {
+      const cells = byRow.get(r) ?? [];
+      const whole = cells.length > 0 && cells[0].revision !== undefined && cells.every((c) => c.revision === cells[0].revision) ? cells[0].revision : undefined;
+      const body = cells.map((c) => renderGridCell(c, whole === undefined)).join(' | ');
+      return whole ? `${REVISION_TAG[whole]} ${body}` : body;
+    })
+    .join(' ; ');
 }
 
 /**
@@ -1022,8 +1065,8 @@ export class ToonGenerator {
       );
     }
 
-    // Build section path map for breadcrumbs
-    const sectionPaths = this.buildSectionPaths(ast.sections);
+    // The path of a row is the chain of headings above it, not the section breaks of the page layout.
+    const nodePaths = this.buildNodePaths(ast);
 
     const maxLen = options?.maxTextLength;
 
@@ -1032,8 +1075,6 @@ export class ToonGenerator {
     }
 
     for (const section of fidelity === 'outline' ? [] : sectionsToProcess) {
-      const sectionPath = sectionPaths.get(section.id) || 'Root';
-      const sectionHeader = section.heading?.text || '';
 
       for (const node of section.nodes) {
         // Only spaces are trimmed: a tab or a break at either end is part of the text an edit has to keep.
@@ -1041,6 +1082,10 @@ export class ToonGenerator {
         // Grid readability: table rows render delimited cells with coordinates
         // (r1c1 value | r1c2 value), spans marked (span2), merge covers tagged
         // hidden-cover — every tier, compact included, stays terse by design.
+        if (node.type !== 'table' && paragraphRevision(node) === 'deleted') {
+          // A paragraph that a tracked change deleted shows the deleted text, flagged [DEL], not an empty line.
+          rawText = textWithRevisions(node.xml as Element).text.replace(/^ +| +$/g, '') || rawText;
+        }
         if (node.type === 'table') {
           try {
             const xml = node.xml;
@@ -1072,8 +1117,8 @@ export class ToonGenerator {
         const row: ToonRow = {
           id: node.id,
           version: node.version,
-          path: sectionPath,
-          header: sectionHeader,
+          path: nodePaths.get(node.id)?.path ?? 'Root',
+          header: nodePaths.get(node.id)?.header ?? '',
           style: this.generateStyleInfo(node, section, ast),
           text: rawText,
           flags,
@@ -1272,42 +1317,36 @@ export class ToonGenerator {
     return rows;
   }
 
-  private buildSectionPaths(sections: Section[]): Map<string, string> {
-    const paths = new Map<string, string>();
-    const hierarchy: { section: Section; depth: number }[] = [];
-
-    for (const section of sections) {
-      if (!section.heading) {
-        paths.set(section.id, 'Root');
-        continue;
+  /**
+   * For every node: the chain of headings above it, outermost first, joined with ` > ` (`Root` when there is none; a
+   * heading's own text is not part of its path), and the text of the nearest heading above it.
+   */
+  private buildNodePaths(ast: DocumentAST): Map<string, { path: string; header: string }> {
+    const out = new Map<string, { path: string; header: string }>();
+    const stack: Array<{ level: number; text: string }> = [];
+    for (const section of ast.sections) {
+      // A heading that a caller set on the section, and that is not one of its nodes, names every node of the section.
+      const own = section.heading;
+      const named = own && !section.nodes.some((n) => n.id === own.id) && own.text.trim() ? own.text.trim() : null;
+      for (const node of section.nodes) {
+        const heading = node.xml ? headingOfNode(node) : null;
+        const text = heading ? node.metadata.text.trim() : '';
+        // A heading row shows the headings above it, as the outline tier does; its own text is in the Text and Header columns.
+        let parents = stack.map((h) => h.text);
+        if (heading && text) {
+          while (stack.length > 0 && stack[stack.length - 1].level >= heading.level) stack.pop();
+          parents = stack.map((h) => h.text);
+          stack.push({ level: heading.level, text });
+        }
+        if (named) {
+          out.set(node.id, { path: [...stack.map((h) => h.text), named].join(' > '), header: named });
+          continue;
+        }
+        const above = heading && text ? parents : stack.map((h) => h.text);
+        out.set(node.id, { path: above.length === 0 ? 'Root' : above.join(' > '), header: above.length === 0 ? '' : above[above.length - 1] });
       }
-
-      // Determine hierarchy depth based on heading level
-      const level = section.heading.level;
-
-      // Pop sections deeper than current level
-      while (hierarchy.length > 0) {
-        const top = hierarchy[hierarchy.length - 1];
-        const topLevel = top.section.heading ? top.section.heading.level : 0;
-        if (topLevel < level) break;
-        hierarchy.pop();
-      }
-
-      // Build breadcrumb path
-      const parts: string[] = [];
-      for (const h of hierarchy) {
-        const t = h.section.heading ? h.section.heading.text : '';
-        if (t) parts.push(t);
-      }
-      const breadcrumb = parts.length === 0
-        ? section.heading.text
-        : [...parts, section.heading.text].join(' > ');
-
-      paths.set(section.id, breadcrumb);
-      hierarchy.push({ section, depth: level });
     }
-
-    return paths;
+    return out;
   }
 
   private generateStyleInfo(node: Node, section: Section, ast: DocumentAST): string {
@@ -1439,7 +1478,10 @@ export class ToonGenerator {
     if (node.metadata.hasEquation) flags.push('[EQ]');
     if (node.metadata.hasCitation) flags.push('[CITE]');
     if (node.metadata.hasComment) flags.push('[CMT]');
-    if (node.metadata.hasTrackedChanges) flags.push('[TRK]');
+    const revision = node.metadata.hasTrackedChanges ? paragraphRevision(node) : undefined;
+    if (revision === 'deleted') flags.push('[DEL]');
+    else if (revision === 'inserted') flags.push('[INS]');
+    else if (node.metadata.hasTrackedChanges) flags.push('[TRK]');
     if (node.metadata.hasHyperlink) flags.push('[LNK]');
     if (node.metadata.hasBookmark) flags.push('[BKMK]');
     if (node.metadata.listLevel !== undefined) flags.push(`[L${node.metadata.listLevel + 1}]`);

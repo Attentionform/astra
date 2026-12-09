@@ -316,6 +316,7 @@ Renders the current in-memory state to PDF, HTML, or Markdown.
 | `showMarkup` | `boolean` | No | PDF only, default `false`. Without it Word draws the content only and LibreOffice draws tracked changes (deleted text included) but no comments. `true` draws tracked changes and comments: Word as inline marks and comment balloons, LibreOffice as comments in the margin. Pages can be scaled and pagination can change. The output shows author names, deleted text and comments; check it before sharing it. The result reports `markup`. LibreOffice below 7.6.7 fails with `E_DEPENDENCY`. Env `ASTRA_SHOW_MARKUP`. |
 | `imageMode` | `string` | No | Markdown only: `"file"` (requires `outPath`; extracts images into a unique generation under the asset directory, default when `outPath` is provided) or `"embed"` (base64 data URI). |
 | `assetPrefix` | `string` | No | Markdown only: custom asset directory name/prefix when `imageMode` is `"file"`. |
+| `view` | `string` | No | HTML and Markdown: `"final"` (default) shows tracked changes accepted, with no deleted text and no deleted rows; `"original"` shows them rejected. The open session is not changed. |
 
 **Returns:** `{ ok: true, format, path, bytes, content }`; a PDF result adds `renderer`, `references` and `notes`.
 

@@ -94,8 +94,8 @@ describe('TOON Token Optimization & Atomic Snapshot History Suite', () => {
       const ast = await parser.getAST();
       const generator = new ToonGenerator();
 
-      const res = generator.generateTokenBudgetToon(ast, 80);
-      expect(res.tokenCount).toBeLessThanOrEqual(80);
+      const res = generator.generateTokenBudgetToon(ast, 100);
+      expect(res.tokenCount).toBeLessThanOrEqual(100);
       expect(res.tokenCount).toBe(generator.estimateTokens(res.rendered));
       expect(res.rendered).toBeTruthy();
       expect(res.table.rows.length).toBe(3);

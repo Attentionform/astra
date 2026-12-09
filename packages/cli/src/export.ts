@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, type MarkupReport, type ReferenceReport, type RendererReport, type OfficeVersion } from '@attentionform/astra-engine';
-import { htmlDocumentTitle, collectMarkdownImageAssets, prepareDocxForPdfExport } from '@attentionform/astra-engine/internal';
+import { exportView, htmlDocumentTitle, collectMarkdownImageAssets, prepareDocxForPdfExport } from '@attentionform/astra-engine/internal';
 import { canonicalizeForAsset, isPathInsideDir } from '@attentionform/astra-engine/internal';
 
 export interface ExportResult {
@@ -30,6 +30,8 @@ export interface ExportOptions {
   imageMode?: 'embed' | 'file';
   /** Markdown file mode: relative folder for image files (default media). */
   assetPrefix?: string;
+  /** HTML and Markdown: `final` (default) shows tracked changes accepted, `original` shows them rejected. */
+  view?: 'final' | 'original';
   /** Office schema version the PDF source check runs against (default: ASTRA_OFFICE_VERSION, then Office2019). */
   officeVersion?: OfficeVersion;
   /** Macro choice for the HTML and Markdown paths (the PDF path never opens the package for editing). */
@@ -237,8 +239,10 @@ export async function executeExport(
   }
 
   const buf = await fsp.readFile(resolvedDocx);
-  const parser = new DocxParser(buf, options?.macroOpts);
-  const ast = await parser.getAST();
+  const openParser = new DocxParser(buf, options?.macroOpts);
+  const openAst = await openParser.getAST();
+  // HTML and Markdown show the final view (tracked changes accepted) unless the original was asked for.
+  const { parser, ast } = await exportView(openParser, openAst, options?.view);
 
   if (format === 'html') {
     if (options?.imageMode !== undefined && options.imageMode !== 'embed') {

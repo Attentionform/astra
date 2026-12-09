@@ -11,7 +11,7 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
   if (args.length === 0) return usage(out, 'export requires a <docx> argument');
   if (args.includes('--help') || args.includes('-h')) {
     const text = [
-      `Usage: ${CLI_NAME} export <docx> [--format|-f <html|markdown|md|pdf>] [--output|--out|-o <path>] [--force] [--image-mode <embed|file>] [--asset-prefix <dir>] [--allow-macros] [--strip-macros] [--renderer <auto|word|libreoffice>] [--allow-network-references] [--show-markup]`,
+      `Usage: ${CLI_NAME} export <docx> [--format|-f <html|markdown|md|pdf>] [--output|--out|-o <path>] [--force] [--image-mode <embed|file>] [--asset-prefix <dir>] [--view <final|original>] [--allow-macros] [--strip-macros] [--renderer <auto|word|libreoffice>] [--allow-network-references] [--show-markup]`,
       '',
       'Exports a .docx document to HTML, Markdown, or PDF.',
       '  --force                                 allow --out to overwrite an existing file (without it, an existing --out target refuses with exit 2)',
@@ -19,6 +19,7 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
       '  --format=<v> | -f=<v>              same, equals form',
       '  --output <p> | --out <p> | -o <p>  write file (default: <input-basename>.<ext> next to input)',
       '  --output=<p> | -o=<p>              same, equals form',
+      '  --view <final|original>              HTML and Markdown: final (default) shows tracked changes accepted, original shows them rejected',
       '  --image-mode <embed|file>           Markdown only: embed data URLs (default) or write folder references',
       '  --image-mode=<embed|file>           same, equals form',
       '  --asset-prefix <dir>                Markdown file mode: relative image folder next to the .md file (default media)',
@@ -49,6 +50,7 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
   let strict = false;
   let imageMode: string | undefined;
   let assetPrefix: string | undefined;
+  let view: string | undefined;
   let allowMacros = false;
   let stripMacros = false;
   const renderFlags: RenderFlags = {};
@@ -69,6 +71,12 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
       const next = args[++i];
       if (!next) return usage(out, '--image-mode requires an argument (embed or file)');
       imageMode = next;
+    } else if (a === '--view') {
+      const next = args[++i];
+      if (!next) return usage(out, '--view requires an argument (final or original)');
+      view = next.toLowerCase();
+    } else if (a.startsWith('--view=')) {
+      view = a.slice('--view='.length).toLowerCase();
     } else if (a === '--asset-prefix' || a === '--asset-folder') {
       const next = args[++i];
       if (!next) return usage(out, '--asset-prefix requires a value (relative folder such as media)');
@@ -126,6 +134,12 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
   if (normalizedFormat !== 'pdf' && (renderFlags.renderer !== undefined || renderFlags.allowNetworkReferences !== undefined || renderFlags.showMarkup !== undefined)) {
     return usage(out, 'export: --renderer, --allow-network-references and --show-markup apply to PDF export only (use --format pdf)');
   }
+  if (view !== undefined && view !== 'final' && view !== 'original') {
+    return usage(out, `unsupported view "${view}". Choose from: final, original`);
+  }
+  if (view !== undefined && normalizedFormat === 'pdf') {
+    return usage(out, 'export: --view applies to html and markdown only (a PDF draws tracked changes with --show-markup)');
+  }
   if (imageMode !== undefined) {
     const normMode = imageMode.toLowerCase();
     if (normMode !== 'embed' && normMode !== 'file') {
@@ -150,6 +164,7 @@ export async function cmdExport(out: GlobalOpts, args: string[]): Promise<number
       ...(macroOpts !== undefined ? { macroOpts } : {}),
       ...(imageMode !== undefined ? { imageMode: imageMode as 'embed' | 'file' } : {}),
       ...(assetPrefix !== undefined ? { assetPrefix } : {}),
+      ...(view !== undefined ? { view: view as 'final' | 'original' } : {}),
       ...renderOptionsFromFlags(renderFlags),
     });
     print(out, `EXPORT OK ${docxPath} -> ${result.path} (${result.format.toUpperCase()}, ${result.bytes} bytes)`);

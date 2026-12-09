@@ -84,14 +84,13 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'IDs are session-scoped: valid only in the issuing session, must not be stored across sessions, and duplicate client-supplied ids are rejected.'
   ),
   search_content: withSharedDocs(
-    'Search the whole document: body, table cells, headers, footers, footnotes, endnotes, charts, equations; scope:"comments"/"all" adds comments. ' +
+    'Search the whole document: body, table cells, headers, footers, notes, charts, equations; scope:"comments"/"all" adds comments. ' +
       'Returns {total,matches:[{id,cell?,part,kind,headingPath,preview,match:{start,end},revision?}],nextOffset?}: one hit per paragraph or cell, 50 per page (limit<=200; pass offset/nextOffset for more). ' +
-      '`id` is the target node; a table hit has `cell` (t_001:r3c1), the target for replace/style/namedStyle/clearFormat/hyperlink/bookmark/comment; a header or footer hit has no id. ' +
-      'preview is centred on the match; headingPath lists the headings above; section:"Delivery" keeps hits below that heading. ' +
+      '`id` is the target node; a table hit has `cell` (t_001:r3c1), a target for replace/style/namedStyle/clearFormat/hyperlink/bookmark/comment; header and footer hits have no id. ' +
+      'preview is centred on the match; headingPath lists the headings above; section:"Delivery" keeps hits below it. ' +
       'Deleted (tracked) text is left out unless includeDeleted:true, then revision is "deleted" or "changed". ' +
-      'Literal and case-insensitive by default (caseSensitive:true); regex:true takes a JavaScript pattern (<=200 chars) and is stopped with E_QUOTA after ~500 ms. ' +
-      'Example {"sessionId":"sess_abc","query":"Executive Summary"} -> {"ok":true,"total":1,"matches":[{"id":"3F2A9C1B","preview":"Executive ..."}]}. ' +
-      'Search before editing when the anchor id is unknown.'
+      'Literal, case-insensitive by default (caseSensitive:true); regex:true takes a JavaScript pattern (<=200 chars), stopped with E_QUOTA after ~500 ms. ' +
+      'Example {"query":"Executive Summary"} -> {"total":1,"matches":[{"id":"3F2A9C1B","preview":"Executive ..."}]}.'
   ),
   execute_batch: withSharedDocs(
     'Apply 1..500 strictly-typed operations atomically (strict discriminatedUnion per action; sequential:true default preserves document order; ' +

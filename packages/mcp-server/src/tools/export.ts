@@ -6,7 +6,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { McpSessionStore, canonicalizeForMcp, getMcpAllowedRoots } from '../lib/session-store';
 import { assertValidDocx, convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, getEngineErrorCode, type DocumentAST, type PreflightIssue, type MarkupReport, type ReferenceReport, type RendererReport } from '@attentionform/astra-engine';
-import { AdmZip, assertWriteTargetNoSymlink, collectMarkdownImageAssets, htmlDocumentTitle, effectiveRendererPreference, planPdfRenderers, runPreflightChecks, writeFileNoFollow } from '@attentionform/astra-engine/internal';
+import { AdmZip, exportView, assertWriteTargetNoSymlink, collectMarkdownImageAssets, htmlDocumentTitle, effectiveRendererPreference, planPdfRenderers, runPreflightChecks, writeFileNoFollow } from '@attentionform/astra-engine/internal';
 import { NETWORK_REFERENCES_PARAM_NOTE, SHOW_MARKUP_PARAM_NOTE, mcpFlagNames, renderNotes } from '../lib/mcp/render-notes';
 
 export const ExportDocumentSchema = z.object({
@@ -14,6 +14,7 @@ export const ExportDocumentSchema = z.object({
   format: z.enum(['html', 'markdown', 'md', 'pdf']).describe('Target export format: "html", "markdown", "md", or "pdf"'),
   outPath: z.string().optional().describe('Optional output destination path (must reside inside allowed directory)'),
   imageMode: z.enum(['file', 'embed']).optional().describe('Markdown only: "file" requires outPath and writes image assets under a unique generation in sibling <doc_basename>_assets/; "embed" uses base64 data URIs. Default is "file" with outPath and "embed" otherwise.'),
+  view: z.enum(['final', 'original']).optional().describe('HTML/Markdown: final (default) accepts tracked changes, original rejects them'),
   assetPrefix: z.string().optional().describe('Markdown only: relative directory prefix for extracted image assets (default: "<doc_basename>_assets")'),
   tagged_pdf: z.boolean().optional().describe('PDF only: tagged (accessible) render (default true)'),
   tagged: z.boolean().optional().describe('Alias of tagged_pdf'),
@@ -278,6 +279,14 @@ export async function handleExportDocument(
       remedy: 'Omit showMarkup or export with format "pdf".',
     };
   }
+  if (format === 'pdf' && parsed.data.view !== undefined) {
+    return {
+      ok: false,
+      code: 'E_VALIDATION',
+      message: 'view applies to html and markdown formats only.',
+      remedy: 'Omit view, or export with format "html" or "markdown". A PDF draws tracked changes with showMarkup.',
+    };
+  }
   if (format !== 'markdown') {
     if (parsed.data.imageMode !== undefined && parsed.data.imageMode !== 'embed') {
       return {
@@ -419,11 +428,13 @@ export async function handleExportDocument(
       };
     }
 
-    const ast = session.ast;
+    // HTML and Markdown show the final view (tracked changes accepted) unless the original was asked for; the session is not changed.
+    const shown = await exportView(session.parser, session.ast, parsed.data.view);
+    const ast = shown.ast;
 
     if (format === 'html') {
       const title = htmlDocumentTitle(ast, path.basename(session.filePath, path.extname(session.filePath)));
-      const html = convertAstToHtml(ast, title, undefined, session.parser);
+      const html = convertAstToHtml(ast, title, undefined, shown.parser);
       if (targetPath) {
         // M1: dangling-symlink leaf refused before mkdir/write (same guard
         // as save_document: lstat + O_NOFOLLOW write).
@@ -471,7 +482,7 @@ export async function handleExportDocument(
             assertWriteTargetNoSymlink(generation);
             outputPrefix = path.relative(destDir, generation).split(path.sep).join('/');
           }
-          const md = convertAstToMarkdown(ast, session.parser, { imageMode: 'file', assetPrefix: outputPrefix });
+          const md = convertAstToMarkdown(ast, shown.parser, { imageMode: 'file', assetPrefix: outputPrefix });
           const imageAssets = collectMarkdownImageAssets(ast, outputPrefix);
           const writtenAssets: string[] = [];
           for (const asset of imageAssets) {
@@ -498,7 +509,7 @@ export async function handleExportDocument(
           if (!published && generation) await fsp.rm(generation, { recursive: true, force: true }).catch(() => undefined);
         }
       } else {
-        const md = convertAstToMarkdown(ast, session.parser, { imageMode: 'embed' });
+        const md = convertAstToMarkdown(ast, shown.parser, { imageMode: 'embed' });
         if (targetPath) {
           assertWriteTargetNoSymlink(targetPath);
           await fsp.mkdir(path.dirname(targetPath), { recursive: true });

@@ -190,3 +190,45 @@ export function runContentXml(escaped: string, preserve: boolean): string {
   };
   return text.split(SPECIAL).filter(Boolean).map((piece) => element[piece] ?? `<w:t xml:space="preserve">${piece}</w:t>`).join('');
 }
+
+const ancestors = (el: Element, tag: string): Element | null => {
+  for (let node = el.parentNode; node && node.nodeType === 1; node = node.parentNode) if ((node as Element).tagName === tag) return node as Element;
+  return null;
+};
+
+/**
+ * The text below `root` with the text of deletions in place, and which kind of change it holds: `deleted` when only deleted
+ * text is left, `inserted` when all visible text is an insertion, `changed` when both kinds are mixed with other text.
+ */
+export function textWithRevisions(root: Element): { text: string; revision?: 'deleted' | 'inserted' | 'changed' } {
+  let text = '';
+  let visible = 0;
+  let removed = 0;
+  let inserted = 0;
+  const all = root.getElementsByTagName('*');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i] as Element;
+    if (el.tagName === 'w:delText') {
+      const t = el.textContent ?? '';
+      text += t;
+      removed += t.length;
+      continue;
+    }
+    if ((el.parentNode as Element | null)?.tagName !== 'w:r') continue;
+    const character = characterOf(el);
+    if (character === null) continue;
+    text += character;
+    const inDeletion = !!ancestors(el, 'w:del') || !!ancestors(el, 'w:moveFrom');
+    if (inDeletion) removed += character.length;
+    else {
+      visible += character.length;
+      if (ancestors(el, 'w:ins') || ancestors(el, 'w:moveTo')) inserted += character.length;
+    }
+  }
+  if (removed > 0 && visible === 0) return { text, revision: 'deleted' };
+  if (removed > 0) return { text, revision: 'changed' };
+  if (inserted > 0 && inserted === visible) return { text, revision: 'inserted' };
+  if (inserted > 0) return { text, revision: 'changed' };
+  return { text };
+}
+
