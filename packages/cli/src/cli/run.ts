@@ -10,6 +10,7 @@ import { cmdExport } from './export-cmd';
 import { cmdSearch } from './search-cmd';
 import { cmdCreate } from './create-cmd';
 import { cmdImport } from './import-cmd';
+import { cmdCompose } from './compose-cmd';
 import { cmdStats } from './stats-cmd';
 import { cmdVisual } from './visual-cmd';
 import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine';
@@ -80,6 +81,8 @@ export async function run(argv: string[]): Promise<number> {
         return await cmdCreate(out, cmdArgs);
       case 'import':
         return await cmdImport(out, cmdArgs);
+      case 'compose':
+        return await cmdCompose(out, cmdArgs);
       case 'stats':
         return await cmdStats(out, cmdArgs);
       case 'visual':
@@ -102,12 +105,12 @@ export async function run(argv: string[]): Promise<number> {
       case '-h':
       case 'help':
         if (cmdArgs.length === 0) return printUsage(out);
-        if (['inspect', 'validate', 'sanitize', 'batch', 'normalize', 'export', 'search', 'create', 'import', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
+        if (['inspect', 'validate', 'sanitize', 'batch', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
           return printCommandHelp(out, cmdArgs[0]);
         }
         return usage(out, `unknown help topic "${cmdArgs[0]}"`);
       default:
-        return usage(out, `unknown command "${cmd}". Expected inspect|validate|sanitize|batch|normalize|export|search|create|import|stats|visual|history|preview-revert|revert|redo.`);
+        return usage(out, `unknown command "${cmd}". Expected inspect|validate|sanitize|batch|normalize|export|search|create|import|compose|stats|visual|history|preview-revert|revert|redo.`);
     }
   } catch (err: unknown) {
     return failHuman(out, err, { fallbackCode: 'E_VALIDATION' });

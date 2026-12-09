@@ -6,6 +6,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ## [Unreleased]
 
+### Added
+
+- **`astra compose <docx> <file.md|->`** adds Markdown to a document that exists, at `--anchor <nodeId|start|end>` with `--position before|after`, or at the end. It calls the same compose function as MCP `compose_document`, goes through the validation gate of `batch`, can write to `--out`, and records the edit in the history. The reply lists the ids of the new nodes as `astra inspect` reports them for the saved file.
+
 ### Changed
 
 - **`astra batch --schema <action>` prints every field of one action**, made from the schema that checks the operations (`operationJsonSchema` in the engine), with the required fields and allowed values. `--schema` alone still prints the examples.

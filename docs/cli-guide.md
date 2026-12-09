@@ -18,6 +18,7 @@ The `astra` CLI provides a unified toolchain for headless document automation, C
    - [Privacy & Sanitization (`astra sanitize`)](#44-privacy--sanitization-astra-sanitize)
    - [Document Creation (`astra create`)](#45-document-creation-astra-create)
    - [Markdown Import (`astra import`)](#46-markdown-import-astra-import)
+   - [Adding Markdown to an existing document (`astra compose`)](#461-adding-markdown-to-an-existing-document-astra-compose)
    - [Multi-Format Export (`astra export`)](#47-multi-format-export-astra-export)
    - [Text Search (`astra search`)](#48-text-search-astra-search)
    - [Structure Normalization (`astra normalize`)](#49-structure-normalization-astra-normalize)
@@ -393,6 +394,30 @@ astra create slides.docx --template blank --page-size Letter --landscape
 | `--dollar-math` | `flag` | With `--from-md`, also read `$...$` as inline math (off by default because prices and shell text can look like math). `$$` blocks and `\(...\)` are always math. |
 
 **Math & equation options:** With `--from-md`, `$...$` syntax is treated as inline math only when `--dollar-math` is specified (preventing prices or shell variables from misinterpreting as math). Display equations (`$$...$$`), standard LaTeX inline delimiters (`\(...\)`), and equation accents are always parsed and compiled into native Office Math (OMML).
+
+
+---
+
+### 4.6.1 Adding Markdown to an existing document (`astra compose`)
+
+`import` and `create --from-md` make a new file. `compose` adds Markdown to a file that exists, at a place you choose. It is the command-line side of the MCP tool `compose_document`: both call the same compose function.
+
+```bash
+astra compose report.docx new-section.md --anchor 550B88F0 --position after
+cat notes.md | astra compose report.docx - --anchor start --position before --out report-v2.docx
+```
+
+**Options:**
+| Flag | Type | Description |
+|---|---|---|
+| `<file.md\|->` | `string` | The Markdown to add, or `-` for stdin. |
+| `--anchor <nodeId\|start\|end>` | `string` | Where the blocks go: a node id from `astra inspect`, `start` or `end`. Without it the blocks go after the last node. |
+| `--position before\|after` | `string` | The side of the anchor the first block goes on (default `after`). Needs `--anchor`. |
+| `--out <docx>` | `string` | Write the result to another file and leave the input as it is. Without it the file is edited in place. |
+| `--allowed-dir`, `--dollar-math`, `--style-guide` | | As for `import`. |
+| `--strict`, `--no-history`, `--backup[=<path>]` | | As for `batch`. |
+
+The result goes through the same validation gate as `batch`, and a compose that fails writes nothing. The reply lists the ids of the new nodes as `astra inspect` reports them for the saved file (`createdNodeIds` with `--json`). An in-place compose on a file with a history is recorded as one revision, so `astra revert` undoes it.
 
 ---
 
