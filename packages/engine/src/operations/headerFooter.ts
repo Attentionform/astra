@@ -14,6 +14,7 @@ import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { markParagraphMark, trackDeletedBlock, trackInsertedBlock, type RevisionContext } from '../ooxml/tracked-marks';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const W14_NS = 'http://schemas.microsoft.com/office/word/2010/wordml';
 import { trackingRequested } from '../tracking-policy';
 
 /**
@@ -39,6 +40,12 @@ export async function executeHeaderFooter(op: HeaderFooterOperation, ast: Docume
   const tracked = parser !== undefined && trackingRequested(op, ast.settings.trackChanges);
   const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
   const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
+
+  // The ids of the paragraphs that are there stay with them, whatever the edit does to their positions.
+  if (parser) {
+    const existing = manipulator.findPart({ targetType: op.targetType, pageType, sectionIndex });
+    if (existing) parser.pinHeaderFooterParagraphIds(existing.partPath);
+  }
 
   if (op.operation === 'remove') {
     if (tracked) {
@@ -100,9 +107,23 @@ export function snapshotParts(parser: DocxParser): Map<string, string> {
 }
 
 function writePart(parser: DocxParser, ast: DocumentAST, targetType: 'header' | 'footer', rId: string, partPath: string, dom: Document): void {
+  declareParagraphIdNamespace(dom);
   parser.getZipAdapter().writeText(partPath, new XMLSerializer().serializeToString(dom));
   const map = targetType === 'header' ? ast.headers : ast.footers;
   if (map[rId]) map[rId] = { ...map[rId], xml: dom.documentElement };
+}
+
+/** A paragraph copied from another part carries `w14:paraId`: the part declares the namespace once, on its root, not on each paragraph. */
+function declareParagraphIdNamespace(dom: Document): void {
+  const root = dom.documentElement;
+  if (!root || root.hasAttribute('xmlns:w14')) return;
+  const paragraphs = root.getElementsByTagNameNS(W_NS, 'p');
+  for (let i = 0; i < paragraphs.length; i++) {
+    if (paragraphs[i].hasAttribute('w14:paraId')) {
+      root.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:w14', W14_NS);
+      return;
+    }
+  }
 }
 
 const blocksOf = (root: Element): Element[] => Array.from(root.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).localName !== 'sectPr');
@@ -160,6 +181,16 @@ function shiftTrailingInsertion(root: Element): void {
     last.insertBefore(copy, last.firstChild);
   }
   markParagraphMark(before, 'ins', id, mark.getAttribute('w:author') ?? '', mark.getAttribute('w:date') ?? '');
+  // Rejecting joins what is left into the last paragraph, so that paragraph is the one that stays: it takes the id the
+  // caller was given for the paragraph it replaces.
+  const givenId = before.getAttributeNS(W14_NS, 'paraId') || before.getAttribute('w14:paraId');
+  if (givenId) {
+    before.removeAttributeNS(W14_NS, 'paraId');
+    if (before.hasAttribute('w14:paraId')) before.removeAttribute('w14:paraId');
+    last.removeAttributeNS(W14_NS, 'paraId');
+    if (last.hasAttribute('w14:paraId')) last.removeAttribute('w14:paraId');
+    last.setAttributeNS(W14_NS, 'w14:paraId', givenId);
+  }
 }
 
 /** Every block of the part is marked deleted; the header or footer stays attached. */
@@ -357,6 +388,7 @@ export function appendElementsToHeaderFooter(
     if (rel.type === relType && partRe.test(rel.target)) {
       const partPath = rel.target.startsWith('word/') ? rel.target : `word/${rel.target.replace(/^\//, '')}`;
       if (zip.hasFile(partPath)) {
+        parser?.pinHeaderFooterParagraphIds(partPath);
         const partDom = new DOMParser().parseFromString(zip.readText(partPath), 'text/xml');
         const root = partDom.documentElement;
         const expectedRoot = targetType === 'header' ? 'w:hdr' : 'w:ftr';
@@ -377,6 +409,7 @@ export function appendElementsToHeaderFooter(
           }
           root.appendChild(imported);
         }
+        declareParagraphIdNamespace(partDom);
         zip.writeText(partPath, new XMLSerializer().serializeToString(partDom));
         const targetMap = targetType === 'header' ? ast.headers : ast.footers;
         targetMap[existingRId] = { type: pageType, xml: partDom.documentElement };

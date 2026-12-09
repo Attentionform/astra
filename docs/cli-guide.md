@@ -436,7 +436,7 @@ astra export doc.docx --format markdown -o doc.md
 
 ### 4.8 Text Search (`astra search`)
 
-Searches across document paragraphs, table cells, and runs, returning matched stable node IDs.
+Searches the body, table cells, headers, footers, footnotes and endnotes (comments with `--scope all` or `comments`), and returns the matches with the stable ids that the other commands take as targets.
 
 ```bash
 # Find every paragraph containing the text
@@ -444,14 +444,23 @@ astra search contract.docx "Indemnification" --limit 5
 
 # Searching ignores upper and lower case
 astra search contract.docx "Section 4.1" --json
+
+# A regular expression, the next page of matches, and only under one heading
+astra search contract.docx "Section \d+\.\d+" --regex --offset 20 --section Terms
 ```
 
-A table hit adds the cells that hold the match, such as `t_001 RegionRevenueNorth120South98 [cells: t_001:r3c1]` (`cells` in `--json`; a table's text is its cells run together). Pass the address as the `target` of a `replace`, `style`, `namedStyle`, `clearFormat`, `hyperlink`, `bookmark` or `comment` operation in `astra batch`. Cell addresses are `<tableId>:r<row>c<col>`, 1-based as `astra inspect` prints the grid; add `:p<n>` for a cell with several paragraphs. Table operations take the table id with `rowIndex`/`colIndex` numbered the same way, so `t_001:r3c2` and `rowIndex: 3, colIndex: 2` are the same cell.
+Each paragraph or cell gives one match, at its first occurrence, with a preview centred on it and the headings above it. A table hit adds the address of the cell that holds the match, such as `t_001 RegionRevenueNorth120South98 [cell: t_001:r3c1]` (`cell` in `--json`). Pass the address as the `target` of a `replace`, `style`, `namedStyle`, `clearFormat`, `hyperlink`, `bookmark` or `comment` operation. A header or footer hit has no node id: the line starts with the part and the stable id of the paragraph (`word/header1.xml#1A2B3C4D`; `paragraphId` in `--json`). That id is the same on every read and after a save and reload, and it is not repeated anywhere else in the document. Text that a tracked change deleted is left out unless `--include-deleted` is given; the match then says `deleted`, `inserted` or `changed`.
 
 **Options:**
 | Flag | Type | Description |
 |---|---|---|
-| `--limit <n>` | `number` | Maximum number of matches to display (default: 20). |
+| `--limit <n>` | `number` | Maximum number of matches to display (default: 20, at most 500). |
+| `--offset <n>` | `number` | Skip this many matches, to reach the next page. The last line says how many there are in all and which `--offset` shows the next ones. |
+| `--regex` | `flag` | Read the query as a JavaScript regular expression (at most 200 characters; stopped after about half a second). |
+| `--case-sensitive` | `flag` | Upper and lower case differ. |
+| `--section <heading>` | `string` | Only matches under a heading that contains this text. |
+| `--scope <body\|comments\|all>` | `string` | What to search (default: everything except comments). |
+| `--include-deleted` | `flag` | Include text that a tracked change deleted. |
 
 ---
 

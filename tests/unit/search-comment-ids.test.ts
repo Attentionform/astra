@@ -64,4 +64,18 @@ describe('search_content (FX-12)', () => {
     if (!again.ok) throw new Error(JSON.stringify(again));
     expect(again.matches).toEqual([]);
   });
+
+  it('gives a header or footer hit the stable id of its paragraph', async () => {
+    const store = createMcpSessionStore();
+    const handle = await store.openBuffer(docWith(1, false), 'hf.docx');
+    const set = await handleExecuteBatch(store, {sessionId: handle.sessionId, operations: [{action: 'headerFooter', operation: 'set', targetType: 'header', text: 'needle header'}]});
+    if (!set.ok) throw new Error(JSON.stringify(set));
+    const result = await handleSearchContent(store, {sessionId: handle.sessionId, query: 'needle header'});
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(result.matches).toHaveLength(1);
+    expect(result.matches[0].kind).toBe('header');
+    expect(result.matches[0].id).toBeUndefined();
+    expect(result.matches[0].paragraphId).toMatch(/^[0-9A-F]{8}$/);
+  });
 });
+

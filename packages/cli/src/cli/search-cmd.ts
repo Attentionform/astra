@@ -61,7 +61,7 @@ export async function cmdSearch(out: GlobalOpts, args: string[]): Promise<number
     const result = await searchDocument(parser, ast, query, { regex, caseSensitive, includeDeleted, section: values['--section'], scope, offset, limit });
     const hits = result.hits.map((h) => ({ ...h, id: h.commentId !== undefined ? `comment:${h.commentId}` : h.nodeId }));
     for (const h of hits) {
-      const where = h.id ?? h.part;
+      const where = h.id ?? (h.paragraphId ? `${h.part}#${h.paragraphId}` : h.part);
       const tags = [h.cell ? `cell: ${h.cell}` : '', h.revision ?? '', h.headingPath.length > 0 ? `in: ${h.headingPath.join(' > ')}` : '', h.id === undefined || h.part !== 'word/document.xml' ? h.kind : ''].filter(Boolean);
       print(out, `${where} ${h.preview.replace(/\s+/g, ' ')}${tags.map((t) => ` [${t}]`).join('')}`);
     }

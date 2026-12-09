@@ -28,6 +28,7 @@ import { assertNoXxe, assertNoXxeAdjacent } from './ooxml/xxe-guard';
 import { decodeXmlPart } from './ooxml/part-text';
 import { PrefixRefusal, canonicaliseBufferMap, canonicalisePart, ingestPrefixes, looksUtf16, type Rename } from './ooxml/prefix-canonicaliser';
 import { headerFooterRefIds, pruneOrphanedHeaderFooters, type PruneResult } from './parser/header-footer-prune';
+import { assignPartParagraphIds, idPartNames, stampPartParagraphIds, type PartParagraphIds } from './parser/part-para-ids';
 import {
   pruneUnusedDrawingParts,
   snapshotDrawingUse,
@@ -2752,6 +2753,56 @@ export class DocxParser {
     return declareIgnorableExtensions(this.serializer.serializeToString(cleanDom));
   }
 
+  /** The ids of every paragraph of the body, and of the notes and comments, so no id given to a header or footer repeats one. */
+  private paragraphIdsInUse(): { taken: Set<string>; reserved: Set<string> } {
+    const taken = new Set<string>();
+    const paras = this.documentDom.getElementsByTagName('w:p');
+    for (let i = 0; i < paras.length; i++) {
+      const v = (paras[i] as unknown as Element).getAttribute?.('w14:paraId');
+      if (v && isValidParaId(v)) taken.add(v.toUpperCase());
+    }
+    const reserved = new Set<string>();
+    const zip = this.getZipAdapter();
+    for (const name of ['word/footnotes.xml', 'word/endnotes.xml', 'word/comments.xml', 'word/commentsExtended.xml']) {
+      const xml = zip.readTextOrNull(name);
+      if (!xml) continue;
+      for (const m of xml.matchAll(/\bw1[45]:paraId(?:Parent)?="([0-9A-Fa-f]{8})"/g)) reserved.add(m[1].toUpperCase());
+    }
+    return { taken, reserved };
+  }
+
+  /**
+   * Writes the ids of the paragraphs of one header or footer part into the part, so an edit that moves its paragraphs
+   * (a new paragraph before them, a tracked replacement) does not change the ids callers were given. Does nothing when
+   * every paragraph already carries its id, or the part does not exist.
+   */
+  public pinHeaderFooterParagraphIds(partPath: string): void {
+    const zip = this.getZipAdapter();
+    const xml = zip.readTextOrNull(partPath);
+    if (!xml) return;
+    const ids = this.getHeaderFooterParagraphIds().find((p) => p.part === partPath)?.ids;
+    if (!ids) return;
+    const stamped = stampPartParagraphIds(xml, ids);
+    if (stamped !== xml) zip.writeText(partPath, stamped);
+  }
+
+  /**
+   * The id of every paragraph of the headers and footers, part by part, one id per `w:p` in document order. An id the
+   * paragraph carries and nothing else uses is kept; the others get an id made from the part and the position, so the
+   * same file gives the same ids on every read and an edit of the text of a paragraph does not change its id. Ids are
+   * unique across the body and all these parts.
+   */
+  public getHeaderFooterParagraphIds(): PartParagraphIds[] {
+    const zip = this.getZipAdapter();
+    const parts: { name: string; xml: string }[] = [];
+    for (const name of idPartNames(zip.entryNames?.() ?? [])) {
+      const xml = zip.readTextOrNull(name);
+      if (xml) parts.push({ name, xml });
+    }
+    const { taken, reserved } = this.paragraphIdsInUse();
+    return assignPartParagraphIds(parts, taken, reserved);
+  }
+
   /**
    * Live duplicate-paraId scan (load-time AND edit-introduced duplicates —
    * no load-time state to go stale). Powers the save-guard refusal and the
@@ -2759,7 +2810,14 @@ export class DocxParser {
    */
   public getDuplicateParaIds(): DuplicateParaId[] {
     try {
-      return findDuplicateParaIds(this.documentDom);
+      const found = findDuplicateParaIds(this.documentDom);
+      // A header or footer paragraph that carries an id the body, or an earlier header or footer paragraph, already has.
+      for (const part of this.getHeaderFooterParagraphIds()) {
+        for (const dup of part.duplicates) {
+          found.push({ paraId: dup.paraId, count: 2, xPaths: [`${part.part}:/w:p[${dup.index + 1}]`] });
+        }
+      }
+      return found;
     } catch {
       return [];
     }
@@ -2776,7 +2834,21 @@ export class DocxParser {
    */
   public renumberDuplicateParaIds(): string[] {
     const todo = findParagraphsToRenumber(this.documentDom);
-    if (todo.length === 0) return [];
+    const partLog: string[] = [];
+    const partDuplicates = this.getHeaderFooterParagraphIds().filter((p) => p.duplicates.length > 0);
+    if (partDuplicates.length > 0) {
+      const zip = this.getZipAdapter();
+      for (const part of partDuplicates) {
+        const xml = zip.readTextOrNull(part.part);
+        if (!xml) continue;
+        zip.writeText(part.part, stampPartParagraphIds(xml, part.ids));
+        for (const dup of part.duplicates) partLog.push(`Renumbered duplicate w14:paraId "${dup.paraId}" to "${part.ids[dup.index]}" at ${part.part}:/w:p[${dup.index + 1}]`);
+      }
+    }
+    if (todo.length === 0) {
+      if (partLog.length > 0) this.lastParaIdRenumbering = partLog;
+      return partLog;
+    }
     const used = new Set<string>();
     const paras = this.documentDom.getElementsByTagName('w:p');
     for (let i = 0; i < paras.length; i++) {
@@ -2801,6 +2873,7 @@ export class DocxParser {
       }
       log.push(`Renumbered duplicate w14:paraId "${item.paraId}" to "${id}" at ${item.xPath}`);
     }
+    log.push(...partLog);
     this.lastParaIdRenumbering = log;
     return log;
   }
@@ -3023,15 +3096,25 @@ export class DocxParser {
 
     // 4. Canonicalize the headers and footers
     const entries = this.zip.getEntries();
+    // The ids the callers were given, read before any part is rewritten (a part that is saved carries all of them).
+    const partIds = new Map<string, string[]>();
+    try {
+      for (const p of this.getHeaderFooterParagraphIds()) partIds.set(p.part, p.ids);
+    } catch { /* ids are written on a later save */ }
     for (const entry of entries) {
       const name = entry.entryName;
       if (name.startsWith('word/') && (name.includes('header') || name.includes('footer')) && name.endsWith('.xml')) {
         const raw = entry.getData().toString('utf8');
         const part = normalizePartXml(name, raw);
         const repairs: string[] = [];
-        const canon = canonicalizePartXml(part.xml, this.authoredMarkup, repairs);
+        let canon = canonicalizePartXml(part.xml, this.authoredMarkup, repairs);
         report(name, [...part.normalized, ...repairs]);
         if (this.isStoredPart(name) && part.normalized.length === 0 && repairs.length === 0) continue;
+        const ids = partIds.get(name);
+        if (ids) {
+          const stamped = stampPartParagraphIds(part.xml, ids);
+          if (stamped !== part.xml) canon = canonicalizePartXml(stamped, this.authoredMarkup, []);
+        }
         this.zip.updateFile(name, Buffer.from(canon, 'utf8'));
         this.storedParts.delete(name);
       }

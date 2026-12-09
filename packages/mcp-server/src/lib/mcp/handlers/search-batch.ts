@@ -41,6 +41,8 @@ export interface SearchMatch {
   id?: string;
   /** For a comment: the node it is attached to. */
   nodeId?: string;
+  /** For a header or footer paragraph: its stable id, the same on every read and after a save and reload. */
+  paragraphId?: string;
   /** For a table: the address of the cell that holds the match, such as `t_001:r3c1`. */
   cell?: string;
   part: string;
@@ -90,6 +92,7 @@ export async function handleSearchContent(
           ...(id ? { id } : {}),
           ...(h.commentId !== undefined && h.nodeId ? { nodeId: h.nodeId } : {}),
           ...(h.cell ? { cell: h.cell } : {}),
+          ...(h.paragraphId ? { paragraphId: h.paragraphId } : {}),
           part: h.part,
           kind: h.kind,
           headingPath: h.headingPath,

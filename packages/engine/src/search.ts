@@ -44,6 +44,8 @@ export interface SearchOptions {
 export interface SearchHit {
   /** The body node that holds the match, or that a note, comment or chart belongs to. Usable as an edit target. */
   nodeId?: string;
+  /** For a header or footer paragraph: its stable id, the same on every read and after a save and reload. */
+  paragraphId?: string;
   /** For a comment: the id of the comment. `nodeId` is then the node the comment is attached to. */
   commentId?: string;
   /** For a table: the address of the cell, such as `t_001:r2c3` (`:p2` when the cell has several paragraphs). */
@@ -72,6 +74,7 @@ export interface SearchResult {
 
 interface Unit {
   nodeId?: string;
+  paragraphId?: string;
   commentId?: string;
   cell?: string;
   part: string;
@@ -222,15 +225,17 @@ function collectUnits(parser: DocxParser, ast: DocumentAST, options: Required<Pi
   if (wantBody) {
     const zip = parser.getZipAdapter();
     const names = (zip.entryNames?.() ?? []).slice().sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    const headerFooterIds = new Map(parser.getHeaderFooterParagraphIds().map((p) => [p.part, p.ids] as const));
     for (const part of names) {
       const kind = /^word\/header\d*\.xml$/.test(part) ? 'header' : /^word\/footer\d*\.xml$/.test(part) ? 'footer' : null;
       if (!kind) continue;
       const xml = zip.readTextOrNull(part);
       if (!xml) continue;
-      for (const p of Array.from(parseXml(xml).getElementsByTagNameNS(W, 'p'))) {
-        const unit = paragraphUnit(p, part, { headingPath: [], kind }, includeDeleted);
+      const ids = headerFooterIds.get(part) ?? [];
+      Array.from(parseXml(xml).getElementsByTagNameNS(W, 'p')).forEach((p, index) => {
+        const unit = paragraphUnit(p, part, { headingPath: [], kind, ...(ids[index] ? { paragraphId: ids[index] } : {}) }, includeDeleted);
         if (unit) units.push(unit);
-      }
+      });
     }
     for (const [part, tag, hosts, kind] of [
       ['word/footnotes.xml', 'footnote', hostOfFootnote, 'footnote'],
@@ -352,6 +357,7 @@ export async function searchDocument(parser: DocxParser, ast: DocumentAST, query
     const { preview, match } = previewOf(unit.text, start, end);
     return {
       ...(unit.nodeId ? { nodeId: unit.nodeId } : {}),
+      ...(unit.paragraphId ? { paragraphId: unit.paragraphId } : {}),
       ...(unit.commentId !== undefined ? { commentId: unit.commentId } : {}),
       ...(unit.cell ? { cell: unit.cell } : {}),
       part: unit.part,
