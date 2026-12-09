@@ -108,6 +108,7 @@ const CASES: Record<string, Record<string, Ops>> = {
   delete: {
     paragraph: (i) => [{ action: 'delete', target: i.p[2] }],
     'two paragraphs': (i) => [{ action: 'delete', target: [i.p[0], i.p[1]] }],
+    table: (i) => [{ action: 'delete', target: i.tbl }],
   },
   style: {
     bold: (i) => [{ action: 'style', target: i.p[0], bold: true }],

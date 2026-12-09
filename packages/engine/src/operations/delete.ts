@@ -1,4 +1,7 @@
 import { DocumentAST, Node } from '../ast';
+import { trackDeletedBlock } from '../ooxml/tracked-marks';
+import { takeRevisionId } from '../ooxml/revision-ids';
+import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { BaseOperation, validateVersion } from './base';
 import { DocxParser } from '../parser';
 import { executeTrackedChange } from './trackedChange';
@@ -68,7 +71,7 @@ export function executeDelete(op: DeleteOperation, ast: DocumentAST, parser?: Do
       if (!found) continue;
       validateVersion(found.node, op.expectedVersion);
       const tag = (found.node.xml as Element)?.tagName;
-      if (tag !== 'w:p') {
+      if (tag !== 'w:p' && tag !== 'w:tbl') {
         throw Object.assign(
           new Error(
             `E_VALIDATION: delete of ${found.node.type} node '${target}' under trackChanges:true is not supported: ` +
@@ -99,7 +102,28 @@ export function executeDelete(op: DeleteOperation, ast: DocumentAST, parser?: Do
         const node = section.nodes[index];
         validateVersion(node, op.expectedVersion);
 
-        if (trackedDelete) {
+        if (trackedDelete && (node.xml as Element).tagName === 'w:tbl') {
+          // Word marks every row of a deleted table as a deleted row with its content deleted. A table this author inserted
+          // and now deletes was never anyone else's: it goes without a trace.
+          const stamp = resolveRevisionStamp(op.author ?? raw.author as string | undefined, op.date ?? raw.date as string | undefined, ast.settings.defaultAuthor);
+          const tbl = node.xml as Element;
+          const rowsOf = Array.from(tbl.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).localName === 'tr');
+          const markOf = (row: Element, name: string): Element | undefined => {
+            const trPr = Array.from(row.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).localName === 'trPr');
+            return trPr && Array.from(trPr.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).localName === name);
+          };
+          if (rowsOf.some((row) => markOf(row, 'del'))) {
+            throw new Error(`E_VALIDATION: table '${target}' already has rows deleted by a tracked change. Remedy: accept or reject that change first.`);
+          }
+          if (rowsOf.length && rowsOf.every((row) => markOf(row, 'ins')?.getAttribute('w:author') === stamp.author)) {
+            node.xml.parentNode?.removeChild(node.xml);
+            section.nodes.splice(index, 1);
+          } else {
+            revisionIds.push(...trackDeletedBlock(tbl, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) }));
+            node.metadata.hasTrackedChanges = true;
+            node.version += 1;
+          }
+        } else if (trackedDelete) {
           const out = executeTrackedChange({
             action:'trackedChange', operation:'delete', target,
             author: op.author ?? raw.author as string | undefined,

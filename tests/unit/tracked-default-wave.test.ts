@@ -600,23 +600,13 @@ describe('tracked delete', () => {
     expect(serializer.serializeToString(target.xml)).toContain('<w:del');
   });
 
-  it('explicit trackChanges:true on a table node fails closed and removes nothing', async () => {
+  it('explicit trackChanges:true on a table node keeps the table and marks every row deleted', async () => {
     const { ast, tableId } = await freshTable(false);
     const nodesBefore = ast.sections[0].nodes.length;
-    let caught: any = null;
-    try {
-      executeDelete({ action: 'delete', target: tableId, trackChanges: true } as any, ast);
-    } catch (err: any) {
-      caught = err;
-    }
-    expect(caught).not.toBeNull();
-    expect(String(caught.message)).toMatch(/E_VALIDATION/);
-    expect(String(caught.message)).toMatch(/trackChanges/);
-    expect(String(caught.message)).toMatch(/cellDel/);
-    expect(caught.code).toBe('E_VALIDATION');
-    expect(caught.retryable).toBe(false);
+    const out: any = executeDelete({ action: 'delete', target: tableId, trackChanges: true } as any, ast);
     expect(ast.sections[0].nodes.length).toBe(nodesBefore);
     expect(ast.sections[0].nodes.find((n: any) => n.id === tableId)).toBeDefined();
+    expect(out.revisionIds.length).toBeGreaterThan(0);
   });
 
   it('explicit trackChanges:false deletes outright (legacy removal)', async () => {

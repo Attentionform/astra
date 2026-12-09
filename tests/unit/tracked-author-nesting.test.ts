@@ -82,3 +82,40 @@ describe('own and other authors in tracked edits', () => {
     expect(await s.resolved('rejectAll')).toEqual(['First', 'Last']);
   });
 });
+
+describe('tables: own and other authors', () => {
+  async function withTable(author: string) {
+    const zip = new AdmZip(createBlankDocxBuffer('blank'));
+    zip.updateFile('word/settings.xml', Buffer.from(zip.readAsText('word/settings.xml').replace(/(<w:zoom[^>]*\/>)/, '$1<w:trackRevisions/>')));
+    const parser = new DocxParser(zip.toBuffer());
+    const ast: any = await parser.getAST();
+    const engine = new OperationEngine(ast, parser);
+    await engine.executeBatch({ operations: [{ action: 'insert', type: 'table', anchor: ast.sections[0].nodes[0].id, position: 'after', headers: ['A', 'B'], rows: [['1', '2']], author } ] } as never);
+    const tbl = ast.sections[0].nodes.find((n: any) => n.type === 'table').id;
+    return { engine, ast, tbl, xml: () => new AdmZip(parser.rezip()).readAsText('word/document.xml') };
+  }
+
+  it('deleting a table you inserted removes it without a trace', async () => {
+    const s = await withTable('Alice');
+    const out: any = await s.engine.executeBatch({ operations: [{ action: 'delete', target: s.tbl, author: 'Alice' }] } as never);
+    expect(out.success, JSON.stringify(out.errors)).toBe(true);
+    expect(s.xml()).not.toContain('<w:tbl>');
+  });
+
+  it("deleting another author's table marks its rows deleted inside their insertion", async () => {
+    const s = await withTable('Alice');
+    const out: any = await s.engine.executeBatch({ operations: [{ action: 'delete', target: s.tbl, author: 'Bob' }] } as never);
+    expect(out.success, JSON.stringify(out.errors)).toBe(true);
+    expect(s.xml()).toMatch(/<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*<w:del [^>]*w:author="Bob"/);
+  });
+
+  it('deleting an added row of your own removes it; deleting a row of someone else deletes it in a mark of your own', async () => {
+    const s = await withTable('Alice');
+    const mine: any = await s.engine.executeBatch({ operations: [{ action: 'table', target: s.tbl, params: { op: 'addRow', afterIndex: 1, cells: ['x', 'y'] }, author: 'Bob' }] } as never);
+    expect(mine.success, JSON.stringify(mine.errors)).toBe(true);
+    const rowsBefore = (s.xml().match(/<w:tr[ >]/g) ?? []).length;
+    const gone: any = await s.engine.executeBatch({ operations: [{ action: 'table', target: s.tbl, params: { op: 'deleteRow', index: 2 }, author: 'Bob' }] } as never);
+    expect(gone.success, JSON.stringify(gone.errors)).toBe(true);
+    expect((s.xml().match(/<w:tr[ >]/g) ?? []).length).toBe(rowsBefore - 1);
+  });
+});
