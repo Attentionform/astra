@@ -11,7 +11,9 @@ import { PPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
 import { trackPropertyChanges } from '../ooxml/property-tracker';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
-import { trackDeletedBlock, trackInsertedBlock, type RevisionContext } from '../ooxml/tracked-marks';
+import { markParagraphMark, trackDeletedBlock, trackInsertedBlock, type RevisionContext } from '../ooxml/tracked-marks';
+
+const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 import { trackingRequested } from '../tracking-policy';
 
 /**
@@ -60,7 +62,7 @@ export async function executeHeaderFooter(op: HeaderFooterOperation, ast: Docume
         return { revisionIds: ids };
       }
     }
-    const before = tracked && (op.text !== undefined || op.xmlContent !== undefined) ? snapshotParts(parser!) : null;
+    const before = tracked ? snapshotParts(parser!) : null;
     const done = manipulator.setHeaderFooter({
       targetType: op.targetType,
       pageType,
@@ -71,7 +73,6 @@ export async function executeHeaderFooter(op: HeaderFooterOperation, ast: Docume
       numberFormat: op.numberFormat
     });
     if (before) return { revisionIds: trackPartChange(parser!, ast, op.targetType, done, before.get(done.partPath) ?? null, ctx) };
-    if (tracked) return { revisionIds: [], notTracked: 'ASTra does not record a changed page-number format of a header or footer as a tracked change yet' };
   }
 }
 
@@ -125,8 +126,40 @@ export function trackPartChange(parser: DocxParser, ast: DocumentAST, targetType
     dom.documentElement.appendChild(copy);
     ids.push(...trackDeletedBlock(copy, ctx));
   }
+  shiftTrailingInsertion(dom.documentElement);
   writePart(parser, ast, targetType, done.rId, done.partPath, dom);
   return ids;
+}
+
+/**
+ * A part ends with a paragraph mark that cannot be removed. When the last paragraph is a new one, Word marks the mark of the
+ * paragraph before it as inserted and leaves the last mark as it is, so that rejecting the insertion joins what is left into
+ * the last paragraph.
+ */
+function shiftTrailingInsertion(root: Element): void {
+  const blocks = blocksOf(root);
+  const last = blocks[blocks.length - 1];
+  const before = blocks[blocks.length - 2];
+  const markOf = (p: Element | undefined): Element | undefined => {
+    const pPr = p && Array.from(p.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).localName === 'pPr');
+    const rPr = pPr && Array.from(pPr.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).localName === 'rPr');
+    return rPr && Array.from(rPr.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).localName === 'ins');
+  };
+  if (!last || !before || last.localName !== 'p' || before.localName !== 'p') return;
+  const mark = markOf(last);
+  if (!mark || markOf(before) || Array.from(before.getElementsByTagNameNS(W_NS, 'ins')).length) return;
+  const id = Number(mark.getAttribute('w:id'));
+  mark.parentNode!.removeChild(mark);
+  // The last paragraph keeps the paragraph mark, so it keeps the layout of the paragraph it follows (Word copies it on Enter).
+  const layout = Array.from(before.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).localName === 'pPr');
+  if (layout) {
+    const copy = layout.cloneNode(true) as Element;
+    for (const old of Array.from(copy.childNodes)) if (old.nodeType === 1 && (old as Element).localName === 'rPr') copy.removeChild(old);
+    const had = Array.from(last.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).localName === 'pPr');
+    if (had) last.removeChild(had);
+    last.insertBefore(copy, last.firstChild);
+  }
+  markParagraphMark(before, 'ins', id, mark.getAttribute('w:author') ?? '', mark.getAttribute('w:date') ?? '');
 }
 
 /** Every block of the part is marked deleted; the header or footer stays attached. */

@@ -172,10 +172,18 @@ export class HeaderFooterManipulator {
             }
           }
           if (!patched) {
+            // A field is inline content: it goes in a paragraph of its own, not straight under the header.
             const root = partDom.documentElement;
+            const holder = createWordElement(partDom, 'w:p');
             const fld = createWordElement(partDom, 'w:fldSimple');
             fld.setAttribute('w:instr', ` PAGE \\* ${switchName} `);
-            root.appendChild(fld);
+            const result = createWordElement(partDom, 'w:r');
+            const text = createWordElement(partDom, 'w:t');
+            text.appendChild(partDom.createTextNode('1'));
+            result.appendChild(text);
+            fld.appendChild(result);
+            holder.appendChild(fld);
+            root.appendChild(holder);
           }
         }
       }

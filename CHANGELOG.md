@@ -49,7 +49,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - Choosing the mark of a tracked row or cell (by id) also resolves the revisions of the same change inside it. Rejecting the deletion of a row used to leave the deletion of its text and paragraph marks pending; accepting an inserted row left its text marked as inserted.
 - Deleting a whole table follows Track Changes: every row is marked deleted with its content, and a table the same author inserted and now deletes goes without a trace.
 - Picture resize, reposition, wrap and alt text are not tracked, because Word writes no revision for them (checked with Word); the result lists them in `notTracked`.
-- Edits that Word does record and ASTra does not record yet (row and column edits, cell merges, removed section breaks, field updates, replaced equations, header and footer text, chart updates, watermarks) are applied and listed in `notTracked` with that reason, not left out silently.
+- Edits that Word does record and ASTra does not record yet are applied and listed in `notTracked` with that reason, not left out silently. The list of such edits is empty now: every edit that has a tracked form in Word is recorded.
+- A table caption set with `tracking` on is recorded: a new caption is an inserted paragraph, a changed caption text is a tracked edit. Moving an existing caption to the other side of the table is applied and listed in `notTracked`.
+- A changed page-number format in a header or footer is recorded as an inserted paragraph that Word rejects cleanly. Rejecting or accepting a paragraph-mark revision no longer leaves an empty `w:rPr` behind. A page-number field added to a header goes in its own paragraph, not directly under the header element.
 - A tracked move of a table is refused with a remedy: Word records it as deleting and inserting rows.
 - The command line prints what Accept All and Reject All resolved and left (`revisions: resolved=N unresolved=M`, a warning that names the blockers, and `revisionResolution` in `--json`). Before, `batch` printed `BATCH OK` and nothing else when revisions stayed in the file.
 

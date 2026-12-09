@@ -124,7 +124,6 @@ export const ADDS_CONTENT: ReadonlySet<string> = new Set([
  * with this reason, so a tracked document is never edited silently. The list shrinks to nothing as each one is built.
  */
 export const NOT_RECORDED_YET: Readonly<Record<string, string>> = {
-  'table.setCaption': 'ASTra does not record this table edit as a tracked change yet',
 };
 
 /** The key of an operation in TRACKING_TABLE (`action` or `action.operation`), or '' when it is not in the table. */

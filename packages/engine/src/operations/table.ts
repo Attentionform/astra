@@ -622,6 +622,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
   // Returned to the caller in the typed result; never a failure.
   const warnings: string[] = [];
   const revisionIds: number[] = [];
+  let notTracked: string | undefined;
   const warnedContrastPairs = new Set<string>();
 
   // Explicit text color for the shading ops (validated up-front so a bad
@@ -801,10 +802,20 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       }
       // Only what differs changes, so a numbering field or a bookmark in the caption stays where it is.
       const capEl = capNode.xml as Element;
-      writeParagraphText(capEl, captionText, {
-        tracked: false, author: '', date: '', nextId: () => takeRevisionId(ast),
+      const fresh = !capEl.parentNode;
+      const sideBefore = capEl.parentNode ? (capEl.nextSibling === tblEl || capSection.nodes.findIndex((n) => n.id === capNode!.id) < capSection.nodes.findIndex((n) => n.id === tableNode.id)) : wantBefore;
+      const trackedCaption = rowTracking();
+      const capCtx = trackedCaption ? rowContext() : null;
+      const ids = writeParagraphText(capEl, captionText, {
+        tracked: trackedCaption && !fresh, author: capCtx?.author ?? '', date: capCtx?.date ?? '', nextId: () => takeRevisionId(ast),
         fields: pick('removeFields', op.removeFields) === true ? 'replace' : undefined,
       });
+      if (trackedCaption && capCtx) {
+        // A new caption is an inserted paragraph; the text of one that exists changes as a tracked edit.
+        revisionIds.push(...(fresh ? trackInsertedBlock(capEl, capCtx) : ids));
+        if (!fresh && sideBefore !== wantBefore) notTracked = 'ASTra does not record the move of a caption to the other side of the table as a tracked change';
+        tableNode.metadata.hasTrackedChanges = true;
+      }
       // Reposition in DOM + AST (remove-then-insert converges moves and
       // fresh nodes through one path).
       if (capEl.parentNode) capEl.parentNode.removeChild(capEl);
@@ -1953,5 +1964,5 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
     default:
       throw new Error(`table.${P.op} is not supported yet`);
   }
-  return { warnings, ...(revisionIds.length ? { revisionIds } : {}) };
+  return { warnings, ...(revisionIds.length ? { revisionIds } : {}), ...(notTracked ? { notTracked } : {}) };
 }

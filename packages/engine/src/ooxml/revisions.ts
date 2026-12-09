@@ -951,6 +951,11 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
     if (value && /^\d+$/.test(value)) result.resolvedIds.push(Number(value));
   };
   for (const doc of documents) {
+    // The mark properties of a paragraph mark that a resolved mark leaves empty are dropped at the end.
+    const markHolders = new Set<Element>();
+    for (const found of Array.from(doc.getElementsByTagName('*'))) {
+      if (found.namespaceURI === W_NS && REVISION_NAMES.has(found.localName) && isParagraphMark(found)) markHolders.add(found.parentNode as Element);
+    }
     const pending = new Set<Element>();
     const containsPending = (parent: Element): boolean => {
       for (const item of pending) for (let node: Node | null = item.parentNode; node; node = node.parentNode) if (node === parent) return true;
@@ -1190,6 +1195,9 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
         continue;
       }
       noteResolved(el);
+    }
+    for (const holder of markHolders) {
+      if (holder.parentNode && !children(holder).length && !Array.from(holder.attributes).length) holder.parentNode.removeChild(holder);
     }
   }
   return result;

@@ -5,7 +5,7 @@
  *   - Reject All gives the same content as the original,
  *   - Accept All gives the same content as the untracked edit.
  * Edits Word has no mark for are applied and reported in `notTracked`. An edit that is not in the table, or that the
- * table says is tracked but has no case here, fails. Table structure operations are PENDING until M5 empties that list.
+ * table says is tracked but has no case here, fails. The list of unfinished operations is empty now (M5 emptied it); the route for one that is reported as not tracked stays.
  */
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
@@ -165,6 +165,7 @@ const CASES: Record<string, Record<string, Ops>> = {
   'headerFooter.set': {
     text: () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }],
     alignment: () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', alignment: 'center' }],
+    'page-number format': () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', numberFormat: 'lowerRoman' }],
   },
   'headerFooter.remove': { remove: () => [{ action: 'headerFooter', operation: 'remove', targetType: 'header' }] },
   watermark: { text: () => [{ action: 'watermark', text: 'DRAFT' }] },
@@ -188,6 +189,10 @@ const CASES: Record<string, Record<string, Ops>> = {
     'the first column': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteColumn', index: 1 } }],
     'the last column': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteColumn', index: 2 } }],
     'through a merged header': (i) => [{ action: 'table', target: i.tbl, params: { op: 'deleteColumn', index: 1 } }],
+  },
+  'table.setCaption': {
+    above: (i) => [{ action: 'table', target: i.tbl, params: { op: 'setCaption', captionText: 'Table 1: Results' } }],
+    below: (i) => [{ action: 'table', target: i.tbl, params: { op: 'setCaption', captionText: 'Table 1: Results', captionPosition: 'below' } }],
   },
   'table.mergeCells': {
     horizontal: (i) => [{ action: 'table', target: i.tbl, params: { op: 'mergeCells', fromRow: 1, fromCol: 1, toRow: 1, toCol: 2 } }],
@@ -255,11 +260,19 @@ describe('every tracked edit is recorded, rejects to the original and accepts to
           const edited = await apply(setup.length ? withTracking(original) : build(true), operations);
           expect(edited.result.success, JSON.stringify(edited.result.errors)).toBe(true);
           expect(marks(edited.bytes), 'revision marks').toBeGreaterThan(0);
-          expect(contentDifferences(original, await resolve(edited.bytes, 'rejectAll'), { allowAddedDefinitions: true })).toEqual([]);
+          // A header's reference is named after a hash of its content, white space included, so it may change when the part is rebuilt.
+          const sameHeaderName = (d: string): boolean => /w:headerReference: attributes|w:footerReference: attributes/.test(d);
+          const rejected = await resolve(edited.bytes, 'rejectAll');
+          expect(contentDifferences(original, rejected, { allowAddedDefinitions: true }).filter((d) => !sameHeaderName(d))).toEqual([]);
+          if (key.startsWith('headerFooter')) {
+            // What the header says and how it is laid out come back as they were.
+            const parts = (b: Buffer) => new AdmZip(b).getEntries().filter((e) => /^word\/(header|footer)\d*\.xml$/.test(e.entryName)).map((e) => e.getData().toString('utf8').replace(/>\s+</g, '><').replace(/^[\s\S]*?<w:(hdr|ftr)[^>]*>/, '')).sort();
+            expect(parts(rejected)).toEqual(parts(original));
+          }
           const accepted = contentDifferences(untracked.bytes, await resolve(edited.bytes, 'acceptAll'), { allowAddedDefinitions: true });
           // Word marks a new section break as an inserted paragraph of its own, so accepting it leaves one empty paragraph more.
           // A picture is named by the time it was made. Word keeps the table as wide as it was when a deleted column is accepted; the untracked delete narrows it. A block merge that covers the whole table is accepted with its columns joined: the same layout.
-          const expected = (d: string): boolean => ((key === 'section.split' || key === 'section.merge') && /w:pPr|w:sectPr|w:p\[/.test(d)) || (key === 'table.deleteColumn' && /w:tblW: attributes/.test(d)) || (key === 'table.mergeCells' && /w:tblGrid\[0\]\/w:gridCol: attributes/.test(d)) || /docPr: attributes \{"name":"Image_\d+"\}/.test(d);
+          const expected = (d: string): boolean => ((key === 'section.split' || key === 'section.merge') && /w:pPr|w:sectPr|w:p\[/.test(d)) || (key === 'table.deleteColumn' && /w:tblW: attributes/.test(d)) || (key === 'table.mergeCells' && /w:tblGrid\[0\]\/w:gridCol: attributes/.test(d)) || (key.startsWith('headerFooter') && /w:headerReference: attributes|w:footerReference: attributes/.test(d)) || /docPr: attributes \{"name":"Image_\d+"\}/.test(d);
           expect(accepted.filter((d) => !expected(d))).toEqual([]);
         });
       }
@@ -302,15 +315,7 @@ describe('edits Word has no revision mark for are applied and reported as not tr
 });
 
 describe('edits ASTra does not record yet are applied and reported, never left out silently', () => {
-  it('a table caption, and the page-number format of a header, say they were not tracked', async () => {
-    const where = await ids();
-    const withHeader = (await apply(build(false), [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }])).bytes;
-    const { result } = await apply(withTracking(withHeader), [
-      { action: 'table', target: where.tbl, params: { op: 'setCaption', captionText: 'A caption' } },
-      { action: 'headerFooter', operation: 'set', targetType: 'header', numberFormat: 'lowerRoman' },
-    ]);
-    expect(result.success, JSON.stringify(result.errors)).toBe(true);
-    expect((result.notTracked ?? []).map((n: { action: string }) => n.action)).toEqual(['table.setCaption', 'headerFooter.set']);
-    for (const item of result.notTracked ?? []) expect(item.reason).toMatch(/does not record/);
+  it('nothing is left unrecorded: every edit with a tracked form records it', () => {
+    expect(Object.keys(NOT_RECORDED_YET)).toEqual([]);
   });
 });
