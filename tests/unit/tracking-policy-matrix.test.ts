@@ -83,6 +83,9 @@ const marks = (buffer: Buffer): number => {
 
 /** Operations that put something into the document first, untracked, for the edits of that thing. */
 const SETUP: Record<string, Ops> = {
+  // A section break in a paragraph of its own, as Word writes it: split with tracking on, then accept.
+  'section.merge': (i) => [{ action: 'section', operation: 'split', target: i.p[1], trackChanges: true }, { action: 'trackedChange', operation: 'acceptAll' }],
+  'headerFooter.remove': () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Old header' }],
   'image.delete': (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG, id: 'pic1' }],
   'image.setCaption': (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG, id: 'pic1' }],
 };
@@ -157,6 +160,10 @@ const CASES: Record<string, Record<string, Ops>> = {
   'field.insertWordCount': { count: (i) => [{ action: 'field', operation: 'insertWordCount', anchor: i.p[1], position: 'after' }] },
   callout: { callout: (i) => [{ action: 'callout', text: 'Take note of this', title: 'Tip', anchor: i.p[1], position: 'after' }] },
   coverPage: { cover: () => [{ action: 'coverPage', title: 'A Title', subtitle: 'A subtitle' }] },
+  'headerFooter.set': { text: () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }] },
+  'headerFooter.remove': { remove: () => [{ action: 'headerFooter', operation: 'remove', targetType: 'header' }] },
+  watermark: { text: () => [{ action: 'watermark', text: 'DRAFT' }] },
+  'section.merge': { merge: () => [{ action: 'section', operation: 'merge', sectionIndex: 1 }] },
   'image.delete': { picture: () => [{ action: 'image', operation: 'delete', target: 'pic1' }] },
   'image.setCaption': { picture: () => [{ action: 'image', operation: 'setCaption', target: 'pic1', captionText: 'A caption' }] },
   'image.insert': { picture: (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG }] },
@@ -207,7 +214,7 @@ describe('every tracked edit is recorded, rejects to the original and accepts to
           // An edit of something that is already in the document starts from a document that has it, made untracked.
           const setup = SETUP[key]?.(where) ?? [];
           const original = setup.length ? (await apply(build(false), setup)).bytes : build(false);
-          if (setup.length) operations = JSON.parse(JSON.stringify(operations).replaceAll('pic1', await pictureId(original)));
+          if (setup.length && key.startsWith('image.')) operations = JSON.parse(JSON.stringify(operations).replaceAll('pic1', await pictureId(original)));
           const untracked = await apply(original, operations);
           expect(untracked.result.success, JSON.stringify(untracked.result.errors)).toBe(true);
           const edited = await apply(setup.length ? withTracking(original) : build(true), operations);
@@ -217,7 +224,7 @@ describe('every tracked edit is recorded, rejects to the original and accepts to
           const accepted = contentDifferences(untracked.bytes, await resolve(edited.bytes, 'acceptAll'), { allowAddedDefinitions: true });
           // Word marks a new section break as an inserted paragraph of its own, so accepting it leaves one empty paragraph more.
           // A picture is named by the time it was made.
-          const expected = (d: string): boolean => (key === 'section.split' && /w:pPr|w:sectPr|w:p\[/.test(d)) || /docPr: attributes \{"name":"Image_\d+"\}/.test(d);
+          const expected = (d: string): boolean => ((key === 'section.split' || key === 'section.merge') && /w:pPr|w:sectPr|w:p\[/.test(d)) || /docPr: attributes \{"name":"Image_\d+"\}/.test(d);
           expect(accepted.filter((d) => !expected(d))).toEqual([]);
         });
       }
@@ -259,10 +266,15 @@ describe('edits Word has no revision mark for are applied and reported as not tr
 });
 
 describe('edits ASTra does not record yet are applied and reported, never left out silently', () => {
-  it('a header edit with tracking on says it was not tracked', async () => {
-    const { result } = await apply(build(true), [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }, { action: 'watermark', text: 'DRAFT' }]);
+  it('a table row, and the alignment of a header, say they were not tracked', async () => {
+    const where = await ids();
+    const withHeader = (await apply(build(false), [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }])).bytes;
+    const { result } = await apply(withTracking(withHeader), [
+      { action: 'table', target: where.tbl, params: { op: 'addRow', afterIndex: 1, cells: ['x', 'y'] } },
+      { action: 'headerFooter', operation: 'set', targetType: 'header', alignment: 'center' },
+    ]);
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
-    expect((result.notTracked ?? []).map((n: { action: string }) => n.action)).toEqual(['headerFooter.set', 'watermark']);
+    expect((result.notTracked ?? []).map((n: { action: string }) => n.action)).toEqual(['table.addRow', 'headerFooter.set']);
     for (const item of result.notTracked ?? []) expect(item.reason).toMatch(/does not record/);
   });
 });

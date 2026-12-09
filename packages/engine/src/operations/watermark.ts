@@ -2,6 +2,10 @@ import { DocumentAST } from '../ast';
 import { DocxParser } from '../parser';
 import { BaseOperation } from './base';
 import { HeaderFooterManipulator } from '../manipulators/header-footer';
+import { snapshotParts, trackPartChange } from './headerFooter';
+import { takeRevisionId } from '../ooxml/revision-ids';
+import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
+import { trackingRequested } from '../tracking-policy';
 import { normalizeColour } from './colour';
 
 /**
@@ -16,7 +20,7 @@ export interface WatermarkOperation extends BaseOperation {
   rotation?: number;   // default 315 (-45 deg diagonal)
 }
 
-export function executeWatermark(op: WatermarkOperation, ast: DocumentAST, parser?: DocxParser): void {
+export function executeWatermark(op: WatermarkOperation, ast: DocumentAST, parser?: DocxParser): { revisionIds: number[] } | void {
   const rawText = (op.text || 'CONFIDENTIAL').trim();
   // OP-18: escape for use inside an XML attribute (v:textpath string="...").
   const text = rawText
@@ -87,11 +91,19 @@ export function executeWatermark(op: WatermarkOperation, ast: DocumentAST, parse
         ` xmlns:v="urn:schemas-microsoft-com:vml"` +
         ` xmlns:o="urn:schemas-microsoft-com:office:office"` +
         ` xmlns:w10="urn:schemas-microsoft-com:office:word">${watermarkXml}</w:hdr>`;
-    manipulator.setHeaderFooter({
+    const tracked = trackingRequested(op, ast.settings.trackChanges);
+    const before = tracked ? snapshotParts(parser) : null;
+    const done = manipulator.setHeaderFooter({
       targetType: 'header',
       pageType: 'default',
       xmlContent
     });
+    if (before) {
+      // Word marks the watermark shape as an insertion in the header; a watermark it replaces is marked deleted.
+      const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+      const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
+      return { revisionIds: trackPartChange(parser, ast, 'header', done, before.get(done.partPath) ?? null, ctx) };
+    }
   }
 }
 

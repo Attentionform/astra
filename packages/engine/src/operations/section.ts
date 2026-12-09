@@ -1,4 +1,8 @@
 import { createWordElement } from '../ooxml/ns';
+import { markParagraphMark } from '../ooxml/tracked-marks';
+import { takeRevisionId } from '../ooxml/revision-ids';
+import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
+import { trackingRequested } from '../tracking-policy';
 import { DocumentAST, Section, Node } from '../ast';
 import { BaseOperation } from './base';
 import { DocxParser, upsertSectPrChild } from '../parser';
@@ -37,7 +41,7 @@ export interface SectionOperation extends BaseOperation {
   params?: Record<string, unknown>;
 }
 
-export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: DocxParser): void {
+export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: DocxParser): { revisionIds: number[]; notTracked?: string } | void {
   // OP-16: accept args nested under params:{} or flat (mirrors table.ts pick).
   const raw = (op.params || {}) as Record<string, unknown>;
   const pick = <T>(key: string, flat: T | undefined): T | undefined =>
@@ -194,11 +198,28 @@ export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: 
     // OP-11: remove the boundary w:sectPr from the live DOM *before* merging
     // so the combined section inherits the following section's properties
     // (or the body-level sectPr when merging into the final section).
-    removeBoundarySectPr(firstSec);
+    let outcome: { revisionIds: number[]; notTracked?: string } | undefined;
+    if (trackingRequested(op, ast.settings.trackChanges)) {
+      // Word records a removed section break as a deleted paragraph mark on the paragraph that holds the break.
+      // That works when the paragraph holds nothing else: accepting removes the paragraph. A paragraph that also holds text
+      // would join the next one in Word, which the merge does not do, so that case is applied and reported.
+      const holder = firstSec.nodes[firstSec.nodes.length - 1]?.xml as Element | undefined;
+      if (holder && holder.tagName === 'w:p' && holdsOnlyTheBreak(holder)) {
+        const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+        const id = takeRevisionId(ast);
+        markParagraphMark(holder, 'del', id, stamp.author, stamp.date);
+        outcome = { revisionIds: [id] };
+      } else {
+        outcome = { revisionIds: [], notTracked: 'the section break shares its paragraph with text, and deleting it in Word would join that text with the next paragraph, which a merge does not do' };
+        removeBoundarySectPr(firstSec);
+      }
+    } else {
+      removeBoundarySectPr(firstSec);
+    }
     firstSec.nodes.push(...secondSec.nodes);
     ast.sections.splice(secIdx + 1, 1);
     firstSec.version += 1;
-    return;
+    return outcome;
   }
 
   throw new Error(`section.${resolvedOperation} is not supported yet`);
@@ -342,6 +363,13 @@ function removeBoundarySectPr(firstSec: Section): void {
       return;
     }
   }
+}
+
+/** True when a paragraph holds a section break and nothing else (no text, no objects). */
+function holdsOnlyTheBreak(paragraph: Element): boolean {
+  const kids = Array.from(paragraph.childNodes).filter((n): n is Element => n.nodeType === 1);
+  const hasBreak = kids.some((el) => el.localName === 'pPr' && Array.from(el.childNodes).some((c) => c.nodeType === 1 && (c as Element).localName === 'sectPr'));
+  return hasBreak && kids.every((el) => el.localName === 'pPr' || ['bookmarkStart', 'bookmarkEnd', 'proofErr'].includes(el.localName));
 }
 
 /** Last sectPr in document order (the body-level one) used as clone source. */

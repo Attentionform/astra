@@ -386,6 +386,24 @@ export class HeaderFooterManipulator {
     return { rId, partPath: `word/${partName}` };
   }
 
+  /** The part a section's header or footer of that page type points at, or null when it has none. */
+  public findPart(options: RemoveHeaderFooterOptions): { rId: string; partPath: string } | null {
+    const targetType = options.targetType;
+    const pageType = options.pageType || 'default';
+    const sectionIdx = options.sectionIndex || 0;
+    const sectPrs = this.parser?.getSectPrElements() ?? [];
+    const sectPr = sectPrs.length > sectionIdx ? sectPrs[sectionIdx] : null;
+    if (!sectPr) return null;
+    const tag = targetType === 'header' ? 'w:headerReference' : 'w:footerReference';
+    for (const ref of Array.from(sectPr.getElementsByTagName(tag))) {
+      if ((ref.getAttribute('w:type') || 'default') !== pageType) continue;
+      const rId = ref.getAttribute('r:id') || ref.getAttribute('id');
+      const rel = rId ? this.ast.relationships[rId] : undefined;
+      if (rId && rel) return { rId, partPath: `word/${rel.target.replace(/^\/?word\//, '')}` };
+    }
+    return null;
+  }
+
   /**
    * Removes a header or footer reference from section properties (<w:sectPr>).
    */

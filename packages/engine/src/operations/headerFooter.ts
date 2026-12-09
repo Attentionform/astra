@@ -6,6 +6,10 @@ import { BaseOperation } from './base';
 import { HeaderFooterManipulator } from '../manipulators/header-footer';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
+import { takeRevisionId } from '../ooxml/revision-ids';
+import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
+import { trackDeletedBlock, trackInsertedBlock, type RevisionContext } from '../ooxml/tracked-marks';
+import { trackingRequested } from '../tracking-policy';
 
 /**
  * Set or remove the content of a header or a footer (`action: 'headerFooter'`). `targetType` picks which, and `pageType` picks the first page, even pages or all the others.
@@ -22,20 +26,29 @@ export interface HeaderFooterOperation extends BaseOperation {
   numberFormat?: string;
 }
 
-export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST, parser?: DocxParser): void {
+export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST, parser?: DocxParser): { revisionIds: number[]; notTracked?: string } | void {
   const manipulator = new HeaderFooterManipulator(ast, parser);
   const pageType = op.pageType || 'default';
   const sectionCount = Math.max(parser?.getSectPrElements().length ?? 0, ast.sections.length, 1);
   const sectionIndex = sectionPosition('headerFooter', op.sectionIndex, sectionCount) ?? 0;
+  const tracked = parser !== undefined && trackingRequested(op, ast.settings.trackChanges);
+  const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+  const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
 
   if (op.operation === 'remove') {
+    if (tracked) {
+      // Word keeps the header and marks its text deleted; rejecting brings the text back.
+      const part = manipulator.findPart({ targetType: op.targetType, pageType, sectionIndex });
+      if (part) return { revisionIds: markPartDeleted(parser!, ast, op.targetType, part, ctx) };
+    }
     manipulator.removeHeaderFooter({
       targetType: op.targetType,
       pageType,
       sectionIndex
     });
   } else {
-    manipulator.setHeaderFooter({
+    const before = tracked && (op.text !== undefined || op.xmlContent !== undefined) ? snapshotParts(parser!) : null;
+    const done = manipulator.setHeaderFooter({
       targetType: op.targetType,
       pageType,
       text: op.text,
@@ -44,7 +57,59 @@ export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST,
       alignment: op.alignment,
       numberFormat: op.numberFormat
     });
+    if (before) return { revisionIds: trackPartChange(parser!, ast, op.targetType, done, before.get(done.partPath) ?? null, ctx) };
+    if (tracked) return { revisionIds: [], notTracked: 'ASTra does not record a changed alignment or page-number format of a header or footer as a tracked change yet' };
   }
+}
+
+const HEADER_FOOTER_PART = /^word\/(header|footer)\d*\.xml$/;
+
+export function snapshotParts(parser: DocxParser): Map<string, string> {
+  const zip = parser.getZipAdapter();
+  const out = new Map<string, string>();
+  for (const name of zip.entryNames?.() ?? []) if (HEADER_FOOTER_PART.test(name)) out.set(name, zip.readText(name));
+  return out;
+}
+
+function writePart(parser: DocxParser, ast: DocumentAST, targetType: 'header' | 'footer', rId: string, partPath: string, dom: Document): void {
+  parser.getZipAdapter().writeText(partPath, new XMLSerializer().serializeToString(dom));
+  const map = targetType === 'header' ? ast.headers : ast.footers;
+  if (map[rId]) map[rId] = { ...map[rId], xml: dom.documentElement };
+}
+
+const blocksOf = (root: Element): Element[] => Array.from(root.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).localName !== 'sectPr');
+
+/** The text of a part was replaced or added to: new blocks are inserted, old blocks that are gone come back as deleted. */
+export function trackPartChange(parser: DocxParser, ast: DocumentAST, targetType: 'header' | 'footer', done: { rId: string; partPath: string }, previous: string | null, ctx: RevisionContext): number[] {
+  const zip = parser.getZipAdapter();
+  const dom = new DOMParser().parseFromString(zip.readText(done.partPath), 'text/xml');
+  const serializer = new XMLSerializer();
+  const old = previous ? blocksOf(new DOMParser().parseFromString(previous, 'text/xml').documentElement) : [];
+  const unmatched = old.map((el) => ({ el, xml: serializer.serializeToString(el), used: false }));
+  const ids: number[] = [];
+  for (const block of blocksOf(dom.documentElement)) {
+    const xml = serializer.serializeToString(block);
+    const same = unmatched.find((item) => !item.used && item.xml === xml);
+    if (same) { same.used = true; continue; }
+    ids.push(...trackInsertedBlock(block, ctx));
+  }
+  for (const item of unmatched.filter((entry) => !entry.used)) {
+    const copy = dom.importNode(item.el, true) as Element;
+    dom.documentElement.appendChild(copy);
+    ids.push(...trackDeletedBlock(copy, ctx));
+  }
+  writePart(parser, ast, targetType, done.rId, done.partPath, dom);
+  return ids;
+}
+
+/** Every block of the part is marked deleted; the header or footer stays attached. */
+function markPartDeleted(parser: DocxParser, ast: DocumentAST, targetType: 'header' | 'footer', part: { rId: string; partPath: string }, ctx: RevisionContext): number[] {
+  const zip = parser.getZipAdapter();
+  const dom = new DOMParser().parseFromString(zip.readText(part.partPath), 'text/xml');
+  const ids: number[] = [];
+  for (const block of blocksOf(dom.documentElement)) ids.push(...trackDeletedBlock(block, ctx));
+  writePart(parser, ast, targetType, part.rId, part.partPath, dom);
+  return ids;
 }
 
 // Shared header/footer targeting for field + insert ops.

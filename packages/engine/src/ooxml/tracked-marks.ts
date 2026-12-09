@@ -60,7 +60,7 @@ function newMark(doc: Document, kind: string, ctx: RevisionContext, ids: number[
 }
 
 /** Wrap the runs of `container` (a paragraph or a run container) in w:ins, in groups of neighbours. */
-function wrapRunsInInsertion(container: Element, ctx: RevisionContext, ids: number[], wrapper: 'ins' | 'moveFrom' | 'moveTo' = 'ins'): void {
+function wrapRunsInInsertion(container: Element, ctx: RevisionContext, ids: number[], wrapper: 'ins' | 'del' | 'moveFrom' | 'moveTo' = 'ins'): void {
   const doc = container.ownerDocument!;
   let group: Element | null = null;
   const closeGroup = () => { group = null; };
@@ -206,4 +206,42 @@ export function trackDeletedDrawing(drawingOrWrapper: Element, ctx: RevisionCont
   own.parentNode!.insertBefore(del, own);
   del.appendChild(own);
   return ids[0];
+}
+
+/**
+ * Mark an existing block (a paragraph, a table, a content control around blocks) as deleted: the runs of every
+ * paragraph in `w:del` with their text kept as deleted text, every paragraph mark deleted, every row of a table deleted.
+ * Rejecting brings the block back whole. Returns the revision ids it made.
+ */
+export function trackDeletedBlock(block: Element, ctx: RevisionContext): number[] {
+  const ids: number[] = [];
+  const visit = (el: Element): void => {
+    const name = nameOf(el);
+    if (!isW(el)) return;
+    if (name === 'p') {
+      wrapRunsInInsertion(el, ctx, ids, 'del');
+      toDeletedText(el);
+      const id = ctx.next();
+      ids.push(id);
+      markParagraphMark(el, 'del', id, ctx.author, ctx.date);
+    } else if (name === 'tbl') {
+      for (const row of elementChildren(el).filter((c) => nameOf(c) === 'tr')) {
+        const doc = row.ownerDocument!;
+        let trPr = elementChildren(row).find((c) => nameOf(c) === 'trPr');
+        if (!trPr) {
+          trPr = createWordElement(doc, 'w:trPr');
+          const after = elementChildren(row).find((c) => nameOf(c) === 'tblPrEx');
+          row.insertBefore(trPr, after ? after.nextSibling : row.firstChild);
+        }
+        trPr.appendChild(newMark(doc, 'del', ctx, ids));
+        sortChildrenBySchema(trPr, TRPR_CHILD_ORDER);
+        for (const cell of elementChildren(row).filter((c) => nameOf(c) === 'tc')) for (const inner of elementChildren(cell)) visit(inner);
+      }
+    } else if (name === 'sdt') {
+      const inner = elementChildren(el).find((c) => nameOf(c) === 'sdtContent');
+      if (inner) for (const child of elementChildren(inner)) visit(child);
+    }
+  };
+  visit(block);
+  return ids;
 }

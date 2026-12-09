@@ -78,8 +78,8 @@ export const TRACKING_TABLE: Readonly<Record<string, TrackingEntry>> = {
   'headerFooter.set': content,
   'headerFooter.remove': content,
   'chart.insert': content,
-  'chart.update': content,
-  'chart.updateView3D': property,
+  'chart.update': not('Word writes no revision mark when the data or look of a chart changes (checked with Word)'),
+  'chart.updateView3D': not('Word writes no revision mark when the data or look of a chart changes (checked with Word)'),
   'image.insert': content,
   'image.resize': not('Word writes no revision mark when a picture is changed this way (checked with Word)'),
   'image.reposition': not('Word writes no revision mark when a picture is changed this way (checked with Word)'),
@@ -131,14 +131,8 @@ export const NOT_RECORDED_YET: Readonly<Record<string, string>> = {
   'table.deleteColumn': 'ASTra does not record row and column edits as tracked changes yet',
   'table.mergeCells': 'ASTra does not record cell merges and splits as tracked changes yet',
   'table.splitCell': 'ASTra does not record cell merges and splits as tracked changes yet',
-  'section.merge': 'ASTra does not record a removed section break as a tracked change yet',
   'field.updateFields': 'ASTra does not record the result of a field update as a tracked change yet',
   'equation.replace': 'ASTra does not record a replaced equation as a tracked change yet',
-  'headerFooter.set': 'ASTra does not record header and footer text as tracked changes yet',
-  'headerFooter.remove': 'ASTra does not record header and footer text as tracked changes yet',
-  'chart.update': 'ASTra does not record a chart update as a tracked change yet',
-  'chart.updateView3D': 'ASTra does not record a chart view change as a tracked change yet',
-  watermark: 'ASTra does not record a watermark as a tracked change yet',
 };
 
 /** The key of an operation in TRACKING_TABLE (`action` or `action.operation`), or '' when it is not in the table. */

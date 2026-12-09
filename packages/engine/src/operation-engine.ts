@@ -717,7 +717,10 @@ export class OperationEngine {
           const key = trackingKeyOf(op);
           const unfinished = NOT_RECORDED_YET[key];
           if ((entry?.cls === 'notTrackable' || unfinished) && trackingRequested(op, this.ast.settings.trackChanges)) {
-            (result.notTracked ??= []).push({ operationIndex: i, action: `${op.action}${typeof (op as { operation?: unknown }).operation === 'string' ? '.' + (op as { operation: string }).operation : ''}`, reason: entry?.cls === 'notTrackable' ? entry.reason! : unfinished });
+            (result.notTracked ??= []).push({ operationIndex: i, action: key || op.action, reason: entry?.cls === 'notTrackable' ? entry.reason! : unfinished });
+          }
+          if (routeOut && typeof routeOut === 'object' && typeof (routeOut as { notTracked?: unknown }).notTracked === 'string') {
+            (result.notTracked ??= []).push({ operationIndex: i, action: key, reason: (routeOut as { notTracked: string }).notTracked });
           }
           if (routeOut && typeof routeOut === 'object' && 'revisionIds' in routeOut &&
               Array.isArray((routeOut as { revisionIds?: unknown }).revisionIds)) {
