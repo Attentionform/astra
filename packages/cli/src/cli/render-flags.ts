@@ -16,6 +16,10 @@ export interface RenderFlags {
   pdfToImage?: string;
   allowNetworkReferences?: boolean;
   showMarkup?: boolean;
+  /** Page images only: pixels per inch (72 to 300). */
+  dpi?: number;
+  /** Page images only: JPEG quality (1 to 100). */
+  jpegQuality?: number;
 }
 
 export type RenderFlagResult =
@@ -50,6 +54,17 @@ export function readRenderFlag(
   if (a === '--no-show-markup') {
     flags.showMarkup = false;
     return { matched: true, next: i };
+  }
+  if (opts.pdfToImage) {
+    for (const [name, key, min, max] of [['dpi', 'dpi', 72, 300], ['jpeg-quality', 'jpegQuality', 1, 100]] as const) {
+      const flag = `--${name}`;
+      if (a !== flag && !a.startsWith(`${flag}=`)) continue;
+      const raw = a === flag ? args[i + 1] : a.slice(flag.length + 1);
+      const n = raw === undefined ? NaN : Number(raw);
+      if (!Number.isInteger(n) || n < min || n > max) return { matched: true, error: `${command} ${flag} requires an integer from ${min} to ${max}` };
+      flags[key] = n;
+      return { matched: true, next: a === flag ? i + 1 : i };
+    }
   }
   for (const name of opts.pdfToImage ? (['renderer', 'pdf-to-image'] as const) : (['renderer'] as const)) {
     const flag = `--${name}`;
@@ -90,8 +105,12 @@ export function renderOptionsFromFlags(flags: RenderFlags): {
   pdfToImage?: 'auto' | 'windows' | 'poppler';
   allowNetworkReferences?: boolean;
   showMarkup?: boolean;
+  dpi?: number;
+  jpegQuality?: number;
 } {
   return {
+    ...(flags.dpi !== undefined ? { dpi: flags.dpi } : {}),
+    ...(flags.jpegQuality !== undefined ? { jpegQuality: flags.jpegQuality } : {}),
     ...(flags.renderer !== undefined ? { renderer: flags.renderer as 'auto' | 'word' | 'libreoffice' } : {}),
     ...(flags.pdfToImage !== undefined ? { pdfToImage: flags.pdfToImage as 'auto' | 'windows' | 'poppler' } : {}),
     ...(flags.allowNetworkReferences !== undefined ? { allowNetworkReferences: flags.allowNetworkReferences } : {}),

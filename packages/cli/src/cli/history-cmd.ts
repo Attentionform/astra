@@ -429,9 +429,18 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
   let exportPath: string | undefined;
   let wantRestoreOriginal = false;
   let force = false;
+  let limitRaw: string | undefined;
+  let offsetRaw: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '--init' || a === '--track') init = true;
+    if (a === '--limit' || a === '--offset') {
+      const value = args[++i];
+      if (value === undefined || value.startsWith('--')) return usage(out, `history ${a} requires a value`);
+      if (a === '--limit') limitRaw = value;
+      else offsetRaw = value;
+    } else if (a.startsWith('--limit=')) limitRaw = a.slice('--limit='.length);
+    else if (a.startsWith('--offset=')) offsetRaw = a.slice('--offset='.length);
+    else if (a === '--init' || a === '--track') init = true;
     else if (a === '--export-original') {
       const next = args[++i];
       if (!next || next.startsWith('--')) return usage(out, 'history: --export-original requires an output path');
@@ -445,6 +454,10 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
     else if (!file) file = a;
     else return usage(out, 'history takes exactly one <docx> argument');
   }
+  const limit = limitRaw === undefined ? undefined : Number(limitRaw);
+  const offset = offsetRaw === undefined ? 0 : Number(offsetRaw);
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100)) return usage(out, 'history --limit must be an integer from 1 to 100');
+  if (!Number.isInteger(offset) || offset < 0) return usage(out, 'history --offset must be an integer >= 0');
   const actions = [init, !!exportPath, wantRestoreOriginal].filter(Boolean).length;
   if (actions > 1) return usage(out, 'history: choose only one of --init, --export-original or --restore-original');
   if (force && !exportPath && !wantRestoreOriginal) return usage(out, 'history: --force requires --export-original or --restore-original');
@@ -492,8 +505,10 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
           `head ${shortOid(head)}); nothing to do.`,
       );
     }
-    print(out, `HISTORY ${file}: ${commits.length} ${plural(commits.length, 'commit', 'commits')}, head ${shortOid(head)}`);
-    for (const c of commits) {
+    const shown = limit === undefined && offset === 0 ? commits : commits.slice(offset, limit === undefined ? undefined : offset + limit);
+    const window = shown.length < commits.length ? `, showing ${shown.length} from ${offset}${offset + shown.length < commits.length ? ` (next --offset ${offset + shown.length})` : ''}` : '';
+    print(out, `HISTORY ${file}: ${commits.length} ${plural(commits.length, 'commit', 'commits')}, head ${shortOid(head)}${window}`);
+    for (const c of shown) {
       print(out, `  ${shortOid(c.oid)} ${c.timestamp.toISOString()} ${c.author}: ${commitSubject(c.message)}`);
     }
     printJson(out, {
@@ -504,7 +519,8 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
       ...(init ? { initialized: false } : {}),
       totalCommits: commits.length,
       currentCommit: head,
-      history: commits.map((c) => ({
+      ...(shown.length < commits.length && offset + shown.length < commits.length ? { nextOffset: offset + shown.length } : {}),
+      history: shown.map((c) => ({
         oid: c.oid,
         message: commitSubject(c.message),
         author: c.author,

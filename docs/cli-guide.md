@@ -70,7 +70,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   import   <file.md> [-o <out.docx>] [--template <name>] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   stats    <docx>
   visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
-  history  <docx> [--init|--track|--export-original <out>|--restore-original] [--force]
+  history  <docx> [--init|--track|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]
   preview-revert <docx> [--steps <n>]
   revert   <docx> [--steps <n>]
   redo     <docx>
@@ -554,6 +554,8 @@ astra visual report.docx --page 2 -o preview_p2.jpg --format jpeg --force
 | `--strip-macros` | `flag` | Strip document macros before rendering. |
 | `--max-ratio <n>` | `number` | Zip-bomb compression ratio limit (default: `100`). |
 | `--max-uncompressed-bytes <n>` | `number` | Zip-bomb uncompressed size ceiling (default: `209715200`). |
+| `--dpi <72-300>` | `number` | Pixels per inch of the image (default: the renderer's own). Same as `dpi` of the MCP tool `visual_inspect`. |
+| `--jpeg-quality <1-100>` | `number` | Quality of a `jpeg` image (default: the renderer's own). Same as `jpegQuality` of `visual_inspect`. |
 | `--renderer <auto\|word\|libreoffice>` | `string` | DOCX-to-PDF program (default `auto`: Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; LibreOffice on Linux and macOS). `word` is Windows only and never falls back. Env `ASTRA_RENDERER`. |
 | `--pdf-to-image <auto\|windows\|poppler>` | `string` | PDF-to-image program (default `auto`: on Windows the built-in renderer first, then Poppler; elsewhere Poppler). Env `ASTRA_PDF_TO_IMAGE`. |
 | `--allow-network-references` | `flag` | Let the renderer load content from network locations the document names. Default: not loaded. Env `ASTRA_ALLOW_NETWORK_REFERENCES=1`. `--no-allow-network-references` overrides the variable. |
@@ -631,6 +633,9 @@ astra history report.docx
 
 # Initialize history tracking baseline on an untracked document
 astra history report.docx --init
+
+# List a window of the commits (the reply gives nextOffset when more follow)
+astra history report.docx --limit 10 --offset 10
 ```
 
 ```text
