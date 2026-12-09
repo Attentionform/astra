@@ -47,8 +47,11 @@ if ($Uninstall) {
 
 $arch = $env:PROCESSOR_ARCHITEW6432
 if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
+# PowerShell on another system has no PROCESSOR_ARCHITECTURE; the runtime knows (X64, Arm64).
+if (-not $arch) { $arch = [string][System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture }
 switch ($arch) {
   'AMD64' { $cpu = 'x64' }
+  'X64' { $cpu = 'x64' }
   'ARM64' { $cpu = 'arm64' }
   default { Stop-Install "this processor ($arch) is not supported. Remedy: use the npm package, which needs Node.js." }
 }
