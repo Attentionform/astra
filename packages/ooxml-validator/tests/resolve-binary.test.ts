@@ -24,7 +24,7 @@ async function resolveAs(platform: string, arch: string): Promise<{ path?: strin
       }
     });
   `;
-  const { stdout } = await execFileAsync(process.execPath, ['--eval', script]);
+  const { stdout } = await execFileAsync(process.execPath, ['--eval', script], { env: { ...process.env, OOXML_VALIDATOR_CLI: '' } });
   return JSON.parse(stdout);
 }
 

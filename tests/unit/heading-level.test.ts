@@ -101,3 +101,23 @@ describe('namedStyle of a node is the style of its own paragraph', () => {
     expect(nodes.find((n) => n.metadata.text === 'H0-Heading1')!.metadata.namedStyle).toBe('Heading1');
   });
 });
+
+describe('review: stylesFromDom keeps the type of a style', () => {
+  it('lists only paragraph styles, and a style without w:type counts as a paragraph style', async () => {
+    const { DOMParser } = await import('../../packages/engine/src/ooxml/dom-parser');
+    const { stylesFromDom } = await import('../../packages/engine/src/ooxml/heading-level');
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const dom = new DOMParser().parseFromString(
+      `<w:styles ${W}>` +
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>' +
+        '<w:style w:type="character" w:styleId="Heading1Char"><w:name w:val="Heading 1 Char"/></w:style>' +
+        '<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/></w:style>' +
+        '<w:style w:styleId="Untyped"><w:name w:val="Untyped"/></w:style>' +
+        '</w:styles>',
+      'text/xml'
+    );
+    const styles = stylesFromDom(dom);
+    expect(Object.keys(styles).sort()).toEqual(['Heading1', 'Untyped']);
+    expect(styles.Heading1.type).toBe('paragraph');
+  });
+});

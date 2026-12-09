@@ -55,6 +55,8 @@ export function stylesFromDom(stylesDom: Document | null | undefined): StylesMap
   for (const style of Array.from(stylesDom.getElementsByTagName('w:style'))) {
     const id = style.getAttribute('w:styleId');
     if (!id) continue;
+    // A style without w:type is a paragraph style (the schema default). Character, table and numbering styles are not read as paragraph styles.
+    if ((style.getAttribute('w:type') || 'paragraph') !== 'paragraph') continue;
     out[id] = { name: child(style, 'w:name')?.getAttribute('w:val') ?? id, type: 'paragraph', xml: style };
   }
   return out;
