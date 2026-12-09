@@ -161,6 +161,9 @@ const powershell = (() => {
   return r.status === 0 ? 'powershell.exe' : spawnSync('pwsh', ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0 ? 'pwsh' : null;
 })();
 
+// The script picks the build for the processor it runs on, so the test release has the build for this one.
+const windowsTarget = process.arch === 'arm64' ? 'win32-arm64' : 'win32-x64';
+
 describe.runIf(powershell !== null)('install.ps1', () => {
   // Under WSL the script runs in Windows PowerShell, so files it reads must be on a Windows drive and named with Windows paths.
   const wsl = process.platform === 'linux' && powershell === 'powershell.exe';
@@ -176,7 +179,7 @@ describe.runIf(powershell !== null)('install.ps1', () => {
   beforeAll(() => {
     const parent = wsl ? '/mnt/c/Windows/Temp' : tmpdir();
     dir = mkdtempSync(path.join(parent, 'astra-ps-test-'));
-    release = makeRelease(path.join(dir, 'rel'), 'win32-x64', ['1.0.0', '1.1.0'], '1.1.0');
+    release = makeRelease(path.join(dir, 'rel'), windowsTarget, ['1.0.0', '1.1.0'], '1.1.0');
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -195,7 +198,7 @@ describe.runIf(powershell !== null)('install.ps1', () => {
     const bad = path.join(dir, 'bad', 'download', 'v1.1.0');
     mkdirSync(bad, { recursive: true });
     copyFileSync(path.join(release, 'download', 'v1.1.0', 'SHA256SUMS'), path.join(bad, 'SHA256SUMS'));
-    writeFileSync(path.join(bad, 'astra-1.1.0-win32-x64.zip'), 'not the archive');
+    writeFileSync(path.join(bad, `astra-1.1.0-${windowsTarget}.zip`), 'not the archive');
     const before = readFileSync(path.join(bin, 'astra.exe'));
     const r = ps(['-Version', '1.1.0', '-Dir', `'${win(bin)}'`, '-NoPath'], `file:///${win(path.join(dir, 'bad')).replace(/\\/g, '/')}`);
     expect(r.status).toBe(1);
