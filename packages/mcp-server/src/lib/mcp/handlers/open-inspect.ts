@@ -1,6 +1,6 @@
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 1078-1118 + 1129-1474).
 // Zero logic edits.
-import { type DocxParser, type PageDescription } from '@attentionform/astra-engine';
+import { type PageDescription } from '@attentionform/astra-engine';
 import { describeStylePalette, ensureAstraGitRepo, getHistory, readDocument, readPendingNormalizations, summarizeStyleGuide, packageNotes, type OutlineCounts, type StyleGuideSummary, type StylePaletteSummary } from '@attentionform/astra-engine/internal';
 import type { McpSessionStore } from '../../session-store';
 import {

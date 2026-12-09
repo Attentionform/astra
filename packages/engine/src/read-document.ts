@@ -123,6 +123,8 @@ export interface ReadDocumentOptions {
   commentId?: number;
   /** The tool name in messages (`inspect_document` for MCP, `inspect` for the command line). */
   label?: string;
+  /** Write the remedies as command-line flags (`--around <id>`) instead of tool arguments (`{aroundNode:"<id>"}`). */
+  cli?: boolean;
   /** Fields that come first in the result (the MCP session fields). */
   lead?: Record<string, unknown>;
   /** The summary of the style guide, placed after the page fields. */
@@ -146,6 +148,7 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
   const reviewLimit = Math.min(options.reviewLimit ?? 50, 50);
   const windowingRequested = options.windowingRequested ?? false;
   const lead = options.lead ?? {};
+  const cli = options.cli === true;
 
   const review: { comments?: unknown; revisions?: unknown } = {};
   if (options.include?.includes('revisions')) {
@@ -176,8 +179,12 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
     throw fail(
       err instanceof Error ? err.message : String(err),
       fidelity === 'full' && !sectionId
-        ? 'Full fidelity is section-scoped: retry with {fidelity:"full",sectionId:"<sectionId>"} or use fidelity standard.'
-        : `Re-read ids via ${label}({fidelity:"standard"}) and retry.`,
+        ? cli
+          ? 'Full fidelity is section-scoped: retry with --fidelity full --section <sectionId> or use --fidelity standard.'
+          : 'Full fidelity is section-scoped: retry with {fidelity:"full",sectionId:"<sectionId>"} or use fidelity standard.'
+        : cli
+          ? 'Read the ids again with astra inspect and retry.'
+          : `Re-read ids via ${label}({fidelity:"standard"}) and retry.`,
     );
   }
   const palette = describeStylePalette(parser);
@@ -227,7 +234,7 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
       const at = order.indexOf(aroundNode);
       if (at < 0) {
         if (ast.sections.some((sec) => sec.nodes.some((n) => n.id === aroundNode))) {
-          throw fail(`${label}: aroundNode "${aroundNode}" is not in section "${sectionId}".`, 'Drop sectionId, or pass a node id that belongs to that section.');
+          throw fail(`${label}: aroundNode "${aroundNode}" is not in section "${sectionId}".`, cli ? 'Drop --section, or pass a node id that belongs to that section.' : 'Drop sectionId, or pass a node id that belongs to that section.');
         }
       } else {
         const headingIds = new Set(table.rows.map((r) => r.id));
@@ -250,7 +257,9 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
     if (idx < 0) {
       throw fail(
         `${label}: aroundNode "${aroundNode}" not found (${totalNodes} ${fidelity === 'outline' ? 'headings' : 'nodes'} in scope).`,
-        `Call search_content to find a valid target node id, then retry ${label} with {aroundNode:"<id>", window:5}.`,
+        cli
+          ? 'Find a valid node id with astra search <docx> <text>, then retry with --around <id> --window 5.'
+          : `Call search_content to find a valid target node id, then retry ${label} with {aroundNode:"<id>", window:5}.`,
       );
     }
     start = Math.max(0, idx - window);
@@ -262,7 +271,9 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
     effectiveLimit = end - start;
   } else {
     if (offset >= totalNodes && totalNodes > 0) {
-      throw fail(`${label}: offset ${offset} is beyond totalNodes ${totalNodes}.`, `Page within range: retry with {offset:<${totalNodes}, limit:${limit}} or follow nextOffset from the previous window.`);
+      throw fail(`${label}: offset ${offset} is beyond totalNodes ${totalNodes}.`, cli
+          ? `Page within range: retry with --offset <${totalNodes} --limit ${limit}, or follow the nextOffset of the previous window.`
+          : `Page within range: retry with {offset:<${totalNodes}, limit:${limit}} or follow nextOffset from the previous window.`);
     }
     start = Math.min(offset, totalNodes);
     end = Math.min(totalNodes, start + limit);

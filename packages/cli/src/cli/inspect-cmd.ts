@@ -1,11 +1,24 @@
 import { DocxParser, ToonGenerator } from '@attentionform/astra-engine';
-import { VISUAL_PROMPT_LAW, packageNotes } from '@attentionform/astra-engine/internal';
+import { VISUAL_PROMPT_LAW, packageNotes, readDocument } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type Fidelity, type GlobalOpts, print, printJson, printStderr, resolveInspectWidth } from './output';
 import { cleanCliMessage, failHuman, rewriteMcpRemedies } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { computeDocStats, describePageEstimate, macroFlagsUsageError, macroOptsFromFlags, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, withZipCeilingEnv, type ZipCeilingOverrides } from './io';
 import { printCliVisualTelemetry, renderCliVisualPage } from './visual-cmd';
 import { printRenderNotes, printTocLine, readRenderFlag, rendererLabel, type RenderFlags } from './render-flags';
+
+/** The flags that take a number or an id and select a window or a review record. */
+const READ_FLAGS = new Set(['--offset', '--limit', '--around', '--window', '--max-tokens', '--review-offset', '--review-limit', '--revision', '--comment']);
+
+function readInteger(out: GlobalOpts, flag: string, raw: string | undefined, min: number, max: number): number | undefined | 'error' {
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    usage(out, `inspect ${flag} must be an integer ${min}..${max}`);
+    return 'error';
+  }
+  return n;
+}
 
 export function parseFidelity(raw: string | undefined): Fidelity | undefined {
   if (raw === undefined) return undefined;
@@ -29,6 +42,9 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
   let maxBytesRaw: string | undefined;
   let allowMacros = false;
   let stripMacros = false;
+  let noLegend = false;
+  const readRaw: Record<string, string | undefined> = {};
+  const includeKinds: Array<'comments' | 'revisions'> = [];
   const renderFlags: RenderFlags = {};
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -68,7 +84,19 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
     else if (a.startsWith('--max-uncompressed-bytes=')) maxBytesRaw = a.slice('--max-uncompressed-bytes='.length);
     else if (a === '--allow-macros') allowMacros = true;
     else if (a === '--strip-macros') stripMacros = true;
-    else if (a.startsWith('--')) return usage(out, `inspect: unknown flag "${a}"`);
+    else if (a === '--no-legend') noLegend = true;
+    else if (READ_FLAGS.has(a)) {
+      const value = args[++i];
+      if (value === undefined || value.length === 0) return usage(out, `inspect ${a} requires a value`);
+      readRaw[a] = value;
+    } else if (a === '--include') {
+      const value = args[++i];
+      if (value === undefined) return usage(out, 'inspect --include requires comments, revisions or comments,revisions');
+      for (const kind of value.split(',')) {
+        if (kind !== 'comments' && kind !== 'revisions') return usage(out, `inspect --include: unknown kind "${kind}" (use comments or revisions)`);
+        if (!includeKinds.includes(kind)) includeKinds.push(kind);
+      }
+    } else if (a.startsWith('--')) return usage(out, `inspect: unknown flag "${a}"`);
     else if (!file) file = a;
     else return usage(out, 'inspect takes exactly one <docx> argument');
   }
@@ -128,6 +156,22 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
     widthExplicit = n;
   }
   const width = resolveInspectWidth({ width: widthExplicit, wrap });
+  const numbers: Record<string, number | undefined> = {};
+  for (const [flag, min, max] of [['--offset', 0, 1_000_000], ['--limit', 1, 200], ['--window', 1, 20], ['--max-tokens', 200, 8000], ['--review-offset', 0, 1_000_000], ['--review-limit', 1, 200], ['--revision', 0, 2_147_483_647], ['--comment', 0, 2_147_483_647]] as const) {
+    const n = readInteger(out, flag, readRaw[flag], min, max);
+    if (n === 'error') return 2;
+    numbers[flag] = n;
+  }
+  const aroundNode = readRaw['--around'];
+  if (aroundNode !== undefined && (numbers['--offset'] !== undefined || numbers['--limit'] !== undefined)) {
+    return usage(out, 'inspect --around and --offset/--limit are mutually exclusive: zoom around a node with --around <id> --window <n>, or page with --offset and --limit.');
+  }
+  if (numbers['--revision'] !== undefined && !includeKinds.includes('revisions')) return usage(out, 'inspect --revision needs --include revisions');
+  if (numbers['--comment'] !== undefined && !includeKinds.includes('comments')) return usage(out, 'inspect --comment needs --include comments');
+  const windowingRequested = ['--offset', '--limit', '--around', '--window', '--max-tokens'].some((f) => readRaw[f] !== undefined);
+  if (windowingRequested && (wrap || widthExplicit !== undefined)) {
+    return usage(out, 'inspect --wrap and --width do not apply to a window (--offset, --limit, --around, --window, --max-tokens); drop one of them.');
+  }
   let buf: Buffer;
   try {
     buf = await readDocx(file);
@@ -149,8 +193,32 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
     // rejoins with single spaces, so text with multi-space/tab runs does not
     // unwrap byte-identically (single-space text round-trips exactly via
     // unwrapToonText).
-    const canonicalText = toon.renderToonText(table);
-    const text = width === undefined ? canonicalText : toon.renderToonText(table, { width });
+    let canonicalText = toon.renderToonText(table);
+    // A window, or the comments and tracked changes, are read through the same function as MCP inspect_document.
+    const reading =
+      windowingRequested || includeKinds.length > 0
+        ? readDocument(parser, ast, {
+            fidelity,
+            sectionId,
+            maxTextLength,
+            offset: numbers['--offset'],
+            limit: numbers['--limit'],
+            aroundNode,
+            window: numbers['--window'],
+            maxTokens: numbers['--max-tokens'],
+            windowingRequested,
+            include: includeKinds,
+            reviewOffset: numbers['--review-offset'],
+            reviewLimit: numbers['--review-limit'],
+            revisionId: numbers['--revision'],
+            commentId: numbers['--comment'],
+            label: 'inspect',
+            cli: true,
+            toon,
+          })
+        : undefined;
+    if (windowingRequested && reading) canonicalText = reading.toonText;
+    const text = width === undefined || (windowingRequested && reading) ? canonicalText : toon.renderToonText(table, { width });
     const summary = parser.getStructuralSummary();
     const stats = computeDocStats(ast);
     // Pipe contract: stdout stays pure TOON / pure JSON. The engine's
@@ -195,9 +263,16 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
     if (pendingNormalizations.length > 10) {
       print(out, `would-be normalize: +${pendingNormalizations.length - 10} more (total ${pendingNormalizations.length}; save applies them)`);
     }
-    print(out, `Flags: [B]=bold [I]=italic [C:hex]=color [SZ:n]=half-points [RS:n]=run style [J:v]=just [N:]=numbering [TBL]=table [IMG]=image [EQ]=equation [CITE]=citation [CMT]=comment [TRK]=tracked [DEL]/[INS]=paragraph deleted/inserted by a tracked change [del]/[ins] in a table=row or cell deleted/inserted [LNK]=link [BKMK]=bookmark [L#]=list level (from 1) [+ADDED]/[~MODIFIED]=diff [HDR]/[ZEBRA]=table look [CH:t]/[CH:?]=chart type/? [RID:id]=chart rel-id (spanN)/hidden-cover grid; placeholders [Image]/[Equation]/[Field]/[Page Break]/[Table RxC]/[Chart]/[3D Chart].`);
-    print(out, 'Escapes: Text and Header write tabs and breaks as JSON string escapes (\\t tab, \\n line break, \\f page break, \\u000b column break, \\\\ backslash); keep them in the text of an operation, or the edit removes them.');
-    print(out, `  Units: [SZ:28]=14pt (SZ is w:sz half-points); fontSize/sz bare numbers are half-points (24->w:sz 24); points only via "Npt" strings ("12pt"->w:sz 24).`);
+    if (reading && windowingRequested) {
+      print(out, `window: offset=${String(reading.offset)} returned=${String(reading.returnedNodes)} of ${String(reading.totalNodes)} hasMore=${String(reading.hasMore)} nextOffset=${String(reading.nextOffset)}${reading.truncated ? ' truncated=true' : ''}`);
+      if (typeof reading.note === 'string') print(out, `note: ${reading.note}`);
+      if (typeof reading.remedy === 'string') print(out, `next: ${cliNextHint(reading)}`);
+    }
+    if (reading?.comments) printReviewRecords(out, 'comments', reading.comments);
+    if (reading?.revisions) printReviewRecords(out, 'revisions', reading.revisions);
+    if (!noLegend) print(out, `Flags: [B]=bold [I]=italic [C:hex]=color [SZ:n]=half-points [RS:n]=run style [J:v]=just [N:]=numbering [TBL]=table [IMG]=image [EQ]=equation [CITE]=citation [CMT]=comment [TRK]=tracked [DEL]/[INS]=paragraph deleted/inserted by a tracked change [del]/[ins] in a table=row or cell deleted/inserted [LNK]=link [BKMK]=bookmark [L#]=list level (from 1) [+ADDED]/[~MODIFIED]=diff [HDR]/[ZEBRA]=table look [CH:t]/[CH:?]=chart type/? [RID:id]=chart rel-id (spanN)/hidden-cover grid; placeholders [Image]/[Equation]/[Field]/[Page Break]/[Table RxC]/[Chart]/[3D Chart].`);
+    if (!noLegend) print(out, 'Escapes: Text and Header write tabs and breaks as JSON string escapes (\\t tab, \\n line break, \\f page break, \\u000b column break, \\\\ backslash); keep them in the text of an operation, or the edit removes them.');
+    if (!noLegend) print(out, `  Units: [SZ:28]=14pt (SZ is w:sz half-points); fontSize/sz bare numbers are half-points (24->w:sz 24); points only via "Npt" strings ("12pt"->w:sz 24).`);
     // Sprint 6 Track B: --visual adds spatial telemetry (<500 tok) always,
     // plus headless PNG renders (JPEG opt-in) as file paths. Missing
     // LO/pdftoppm degrades gracefully (telemetry still prints, images skip
@@ -274,6 +349,11 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
       pages: stats.pages,
       ...(outlineCounts ? { outline: outlineCounts } : {}),
       toon: pureCanonical,
+      ...(reading && windowingRequested
+        ? { window: { offset: reading.offset, limit: reading.limit, returnedNodes: reading.returnedNodes, totalNodes: reading.totalNodes, hasMore: reading.hasMore, nextOffset: reading.nextOffset, truncated: reading.truncated, ...(reading.remedy !== undefined ? { remedy: cliNextHint(reading) } : {}), ...(reading.aroundResolvedTo !== undefined ? { aroundResolvedTo: reading.aroundResolvedTo } : {}), ...(reading.note !== undefined ? { note: reading.note } : {}) } }
+        : {}),
+      ...(reading?.comments !== undefined ? { comments: reading.comments } : {}),
+      ...(reading?.revisions !== undefined ? { revisions: reading.revisions } : {}),
       pendingNormalizations,
       ...(pkgNotes ? { packageNotes: pkgNotes } : {}),
       ...(withVisual && visual !== undefined ? { visual } : {}),
@@ -284,3 +364,25 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
   }
 }
 
+
+/** Prints the comments or tracked changes that `--include` asked for: one line each, and the paging hint when there are more. */
+function printReviewRecords(out: GlobalOpts, kind: 'comments' | 'revisions', records: unknown): void {
+  const rec = records as { comments?: Array<{ id: number; author?: string; text?: string; textLength?: number }>; total?: number; nextOffset?: number; thread?: Array<{ id: number; author?: string; text?: string }>; revisions?: Array<Record<string, unknown>>; group?: Array<Record<string, unknown>> } | undefined;
+  if (!rec) return;
+  if (kind === 'comments') {
+    const list = rec.thread ?? rec.comments ?? [];
+    print(out, `comments: ${rec.thread ? `thread of ${list.length}` : `${list.length} of ${String(rec.total ?? list.length)}`}${rec.nextOffset !== undefined ? ` (next --review-offset ${rec.nextOffset})` : ''}`);
+    for (const c of list) print(out, `  #${c.id} ${c.author ?? ''}: ${String(c.text ?? '').replace(/\s+/g, ' ')}`);
+    return;
+  }
+  const list = rec.revisions ?? rec.group ?? [];
+  print(out, `revisions: ${list.length}${rec.nextOffset !== undefined ? ` (next --review-offset ${rec.nextOffset})` : ''}`);
+  for (const r of list) print(out, `  #${String(r.id)} ${String(r.kind ?? '')} ${String(r.author ?? '')}: ${String(r.fullText ?? r.text ?? '').replace(/\s+/g, ' ').slice(0, 200)}`);
+}
+
+/** What to do after a window that did not show everything, in command-line words. */
+function cliNextHint(reading: { hasMore?: unknown; nextOffset?: unknown; limit?: unknown; truncated?: unknown; totalNodes?: unknown; returnedNodes?: unknown }): string {
+  const more = reading.hasMore === true ? `read the next rows with --offset ${String(reading.nextOffset)} --limit ${String(reading.limit)}; ` : '';
+  const cut = reading.truncated === true ? 'the window was cut to fit --max-tokens; ' : '';
+  return `${cut}${more}zoom to one place with --around <id> --window 5 (find an id with ${CLI_NAME} search <docx> <text>).`;
+}
