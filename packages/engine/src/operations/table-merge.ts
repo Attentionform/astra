@@ -60,6 +60,8 @@ function setProperty(parent: Element, tag: string, attributes: Record<string, st
 export function setCellLayout(tc: Element, layout: { width?: number; span?: number; vMerge?: MergeState }): void {
   let tcPr = child(tc, 'w:tcPr');
   if (!tcPr) {
+    // Nothing to write and nothing to clear: do not leave an empty property element behind.
+    if (layout.width === undefined && (layout.span === undefined || layout.span <= 1) && (layout.vMerge === undefined || layout.vMerge === null)) return;
     tcPr = createWordElement(tc.ownerDocument!, 'w:tcPr');
     tc.insertBefore(tcPr, tc.firstChild);
   }

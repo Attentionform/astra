@@ -70,3 +70,26 @@ export function show(c) {
   const rows = c.rows.map((r) => r.map((x) => `${x.t || '·'}[${x.c}${x.s > 1 ? '+' + x.s : ''}${x.v ? (x.v === 'restart' ? '↓' : '|') : ''} w${x.w}]`).join(' ')).join('\n    ');
   return `grid ${JSON.stringify(c.grid)}\n    ${rows}`;
 }
+
+/** Every top-level table of a document.xml string as rows of cells { t, c, s, v }: text, first grid column, span, vertical merge. */
+export function tablesOf(documentXml) {
+  const doc = new DOMParser().parseFromString(documentXml, 'text/xml');
+  const nested = (el) => { for (let n = el.parentNode; n; n = n.parentNode) if (n.tagName === 'w:tbl') return true; return false; };
+  return Array.from(doc.getElementsByTagName('w:tbl')).filter((t) => !nested(t)).map((tbl) =>
+    through(tbl, 'w:tr').map((tr) => {
+      const trPr = kids(tr, 'w:trPr')[0];
+      const gb = trPr && kids(trPr, 'w:gridBefore')[0];
+      let col = gb ? Number(gb.getAttribute('w:val')) : 0;
+      return through(tr, 'w:tc').map((tc) => {
+        const pr = kids(tc, 'w:tcPr')[0];
+        const gs = pr && kids(pr, 'w:gridSpan')[0];
+        const vm = pr && kids(pr, 'w:vMerge')[0];
+        const span = gs ? Number(gs.getAttribute('w:val')) : 1;
+        const paras = kids(tc, 'w:p').map((p) => Array.from(p.getElementsByTagName('w:t')).map((t) => t.textContent).join(''));
+        const cell = { t: paras.join('¶'), c: col, s: span };
+        if (vm) cell.v = vm.getAttribute('w:val') === 'restart' ? 'restart' : 'continue';
+        col += span;
+        return cell;
+      });
+    }));
+}

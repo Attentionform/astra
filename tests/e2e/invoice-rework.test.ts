@@ -84,14 +84,14 @@ describe('reworking an invoice', () => {
     ws.keep('invoice', 'tax.docx');
   });
 
-  knownDefect(68, 'merging the three label cells of the total row keeps one visible cell with all their text', async () => {
+  it('merging the three label cells of the total row keeps one visible cell with all their text', async () => {
     await ws.batch('tax.docx', [op('mergeCells', { fromRow: 6, fromCol: 1, toRow: 6, toCol: 3 })], ['--out', 'merged.docx']);
     const total = tableOf('merged.docx').rows[5];
     expect(total.map((c) => c.span)).toEqual([3, 1, 1]);
     expect(cellText(total[0].blocks)).toBe('Total');
   });
 
-  knownDefect(70, 'a column added to a table that arrived from Word with a heading band stays aligned', async () => {
+  it('a column added to a table that arrived from Word with a heading band stays aligned', async () => {
     ws.write('band.docx', makeDocx({ body: BANDED + '<w:p/>' }));
     const { json } = await ws.ok(['search', 'band.docx', 'Analyst days']);
     const banded = String(json.hits[0].id).split(':')[0];

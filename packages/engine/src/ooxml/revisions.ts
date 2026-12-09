@@ -443,6 +443,136 @@ function resolveParagraphMoves(doc: Document, groups: Map<Element, MoveGroup>, c
   }
 }
 
+const ROW_WRAPPERS = new Set(['sdt', 'sdtContent', 'customXml']);
+
+/** The elements named `name` below `parent`, looking through content controls and custom XML, not into other elements. */
+function throughWrappers(parent: Element, name: string): Element[] {
+  return children(parent).flatMap(el => (el.namespaceURI === W_NS && el.localName === name ? [el] : el.namespaceURI === W_NS && ROW_WRAPPERS.has(el.localName) ? throughWrappers(el, name) : []));
+}
+
+/** Where each cell of a row sits in the grid: first grid column and span. */
+function rowPlaces(row: Element): { tc: Element; col: number; span: number }[] {
+  const properties = children(row).find(el => el.localName === 'trPr');
+  const before = properties && children(properties).find(el => el.localName === 'gridBefore');
+  let col = before ? Number(before.getAttributeNS(W_NS, 'val')) || 0 : 0;
+  return throughWrappers(row, 'tc').map(tc => {
+    const tcPr = children(tc).find(el => el.localName === 'tcPr');
+    const span = tcPr && children(tcPr).find(el => el.localName === 'gridSpan');
+    const places = { tc, col, span: span ? Number(span.getAttributeNS(W_NS, 'val')) || 1 : 1 };
+    col += places.span;
+    return places;
+  });
+}
+
+function verticalMerge(tc: Element): Element | undefined {
+  const tcPr = children(tc).find(el => el.localName === 'tcPr');
+  return tcPr && children(tcPr).find(el => el.localName === 'vMerge');
+}
+
+/** Removes a node, and the content controls it leaves empty. */
+function removeWithWrappers(node: Element): void {
+  let current: Element = node;
+  for (;;) {
+    const parent = current.parentNode as Element | null;
+    if (!parent) return;
+    parent.removeChild(current);
+    const content = parent.namespaceURI === W_NS && parent.localName === 'sdtContent';
+    if (!content || children(parent).length) return;
+    const control = parent.parentNode as Element | null;
+    if (!control) return;
+    current = control;
+  }
+}
+
+/** A table must have a row, a cell a paragraph at its end, and the body a paragraph after the last table. */
+function repairAfterTableRemoval(parent: Element, at: Node | null): void {
+  const isBlockContainer = parent.namespaceURI === W_NS && (parent.localName === 'tc' || parent.localName === 'body');
+  if (!isBlockContainer) return;
+  const blocks = children(parent).filter(el => ['p', 'tbl', 'sdt'].includes(el.localName));
+  const last = blocks[blocks.length - 1];
+  if (!blocks.length || last.localName === 'tbl') {
+    const paragraph = parent.ownerDocument!.createElementNS(W_NS, parent.prefix ? `${parent.prefix}:p` : 'p');
+    const sectPr = parent.localName === 'body' ? children(parent).find(el => el.localName === 'sectPr') : undefined;
+    parent.insertBefore(paragraph, sectPr ?? at);
+  }
+}
+
+/** After a row that started a vertical merge is removed, the row below starts it, and a merge of one row is a plain cell. */
+function repairVerticalMerge(table: Element, removed: { col: number; span: number; restart: boolean }[], below: Element | undefined): void {
+  if (!below) return;
+  const places = rowPlaces(below);
+  for (const gone of removed) {
+    if (!gone.restart) continue;
+    const place = places.find(p => p.col === gone.col && p.span === gone.span);
+    const mark = place && verticalMerge(place.tc);
+    if (mark && !mark.getAttributeNS(W_NS, 'val')) mark.setAttributeNS(W_NS, mark.prefix ? `${mark.prefix}:val` : 'val', 'restart');
+  }
+  // A restart that no longer has a continue below it is a plain cell.
+  const rows = throughWrappers(table, 'tr');
+  rows.forEach((row, i) => {
+    for (const place of rowPlaces(row)) {
+      const mark = verticalMerge(place.tc);
+      if (!mark || mark.getAttributeNS(W_NS, 'val') !== 'restart') continue;
+      const next = rows[i + 1] && rowPlaces(rows[i + 1]).find(p => p.col === place.col && p.span === place.span);
+      const continues = next && verticalMerge(next.tc) && verticalMerge(next.tc)!.getAttributeNS(W_NS, 'val') !== 'restart';
+      if (!continues) mark.parentNode!.removeChild(mark);
+    }
+  });
+}
+
+/**
+ * A row that Word inserted (reject) or deleted (accept) goes as a unit with every revision inside it. A table whose
+ * rows all go is removed, as Word does; the row below a deleted start of a vertical merge starts the merge.
+ */
+function resolveWholeRows(doc: Document, ctx: BlockContext): void {
+  const kind = ctx.mode === 'accept' ? 'del' : 'ins';
+  const rows = Array.from(doc.getElementsByTagNameNS(W_NS, 'tr')).filter(row => {
+    const properties = children(row).find(el => el.localName === 'trPr');
+    return !!properties && children(properties).some(el => el.localName === kind);
+  });
+  for (const row of rows) {
+    if (!row.parentNode) continue;
+    let attached: Node | null = row;
+    while (attached && attached.parentNode) attached = attached.parentNode;
+    if (attached !== doc) continue;
+    const properties = children(row).find(el => el.localName === 'trPr')!;
+    const mark = children(properties).find(el => el.localName === kind)!;
+    if (ctx.options.selected && !ctx.options.selected.has(mark)) continue;
+    const revisions = revisionElementsIn(row);
+    const anchors = inspectAnchors([row], false);
+    let reason: string | null = anchors.ok ? null : anchors.reason;
+    if (!reason && anchors.ok && anchors.comments.length && ctx.options.commentsOk && !ctx.options.commentsOk(anchors.comments)) {
+      reason = 'a comment thread anchored here is also anchored outside the row that would be removed';
+    }
+    const table = (() => {
+      let node = row.parentNode as Element | null;
+      while (node && !(node.namespaceURI === W_NS && node.localName === 'tbl')) node = node.parentNode as Element | null;
+      return node;
+    })();
+    if (!reason && !table) reason = 'the row is not inside a table';
+    if (reason) { refuse(ctx, revisions, reason); continue; }
+    if (anchors.ok) {
+      for (const name of anchors.bookmarks) ctx.bookmarks.add(name);
+      for (const id of anchors.comments) ctx.comments.add(id);
+    }
+    const siblings = throughWrappers(table!, 'tr');
+    const index = siblings.indexOf(row);
+    const removed = rowPlaces(row).map(place => ({ col: place.col, span: place.span, restart: verticalMerge(place.tc)?.getAttributeNS(W_NS, 'val') === 'restart' }));
+    const below = siblings[index + 1];
+    removeWithWrappers(row);
+    for (const el of revisions) ctx.noteResolved(el);
+    if (!throughWrappers(table!, 'tr').length) {
+      const parent = table!.parentNode as Element;
+      const after = table!.nextSibling;
+      for (const el of revisionElementsIn(table!)) ctx.noteResolved(el);
+      removeWithWrappers(table!);
+      repairAfterTableRemoval(parent, after);
+    } else {
+      repairVerticalMerge(table!, removed, below);
+    }
+  }
+}
+
 /** A paragraph whose mark and whole content are one deletion (accept) or one insertion (reject) is removed as a unit. */
 function resolveWholeParagraphs(doc: Document, ctx: BlockContext): void {
   const kind = ctx.mode === 'accept' ? 'del' : 'ins';
@@ -510,6 +640,7 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
     const blockContext: BlockContext = { mode, options, refused, noteResolved, bookmarks: new Set(), comments: new Set() };
     resolveInsertedSdt(doc, blockContext);
     resolveParagraphMoves(doc, moveGroups, blockContext);
+    resolveWholeRows(doc, blockContext);
     resolveWholeParagraphs(doc, blockContext);
     for (const name of blockContext.bookmarks) (result.removedBookmarks ??= []).push(name);
     for (const id of blockContext.comments) (result.removedComments ??= []).push(id);
