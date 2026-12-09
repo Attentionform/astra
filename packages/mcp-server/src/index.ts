@@ -94,6 +94,10 @@ import packageJson from '../package.json';
 export const SERVER_NAME = 'astra-mcp-server';
 export const SERVER_VERSION: string = (packageJson as { version?: string }).version ?? '0.1.0';
 
+/** The JSON-lines worker, started by `astra --stdio-worker`. */
+export { runWorker, workerToolNames, WORKER_PROTOCOL_VERSION, WORKER_DEFAULT_LIMITS } from './worker';
+export type { WorkerOptions } from './worker';
+
 /** Re-exported so smoke tests can pin the locked tool set without transport. */
 export { LEAN6_TOOL_NAMES, GIT_HISTORY_TOOL_NAMES, PARITY_TOOL_NAMES };
 export type { Lean6ToolName, GitHistoryToolName, ParityToolName };

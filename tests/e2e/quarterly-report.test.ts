@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
 import { existsSync } from 'node:fs';
 import { hasExportPdfBackend, validateDocxBuffer } from '@attentionform/astra-engine';
-import { Agent, Workspace, knownDefect, paragraphs } from './harness';
+import { Agent, Workspace, paragraphs } from './harness';
 
 const SECTIONS = ['Executive summary', 'Revenue by region', 'Operating costs', 'Customer retention', 'Outlook for next quarter'];
 const SENTENCE = 'Performance stayed within the range agreed at the start of the year, with variations explained below. ';
@@ -89,7 +89,7 @@ describe('building a quarterly report', () => {
     expect(matches.some((m: { part: string }) => /header|footer/.test(m.part))).toBe(true);
   });
 
-  knownDefect(10, 'keeps the chart inside its column after switching to two columns', async () => {
+  it('keeps the chart inside its column after switching to two columns', async () => {
     await agent.ok('execute_batch', { sessionId, operations: [{ action: 'section', operation: 'setColumns', columns: 2, spacing: 720 }] });
     await agent.ok('save_document', { sessionId });
     const widths = [...xml().matchAll(/<wp:extent cx="(\d+)"/g)].map((m) => Number(m[1]));

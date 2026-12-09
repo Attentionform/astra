@@ -73,6 +73,8 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   preview-revert <docx> [--steps <n>]
   revert   <docx> [--steps <n>]
   redo     <docx>
+  mcp      [--allowed-dir <dir>] [options of astra-mcp-server]  (serve the tools to an agent on standard input and output)
+  --stdio-worker [--allowed-dir <dir>]  (a JSON-lines worker on standard input and output; see docs/worker-protocol.md)
 
 Output carries real dates and ids by default. For byte-identical output pass --reproducible (or set ASTRA_REPRODUCIBLE=1 or SOURCE_DATE_EPOCH): timestamps, ids and docProps are then pinned to SOURCE_DATE_EPOCH else 1980-01-01Z. --author <name> sets the default author for tracked changes and comments that do not name one.
 

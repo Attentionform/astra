@@ -14,6 +14,7 @@ import { cmdStats } from './stats-cmd';
 import { cmdVisual } from './visual-cmd';
 import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine';
 import { officeVersionChoices, resolveOfficeVersion, setDuplicateParaIdPolicy } from '@attentionform/astra-engine/internal';
+import { isServeRequest, runServe } from './serve-cmd';
 import { cmdHistory, cmdPreviewRevert, cmdRedo, cmdRevert } from './history-cmd';
 
 /**
@@ -22,6 +23,8 @@ import { cmdHistory, cmdPreviewRevert, cmdRedo, cmdRevert } from './history-cmd'
  * are caught and mapped to EXIT_FAIL.
  */
 export async function run(argv: string[]): Promise<number> {
+  // The MCP server and the worker take over standard input and output, so they are handled before the global flags.
+  if (isServeRequest(argv)) return runServe(argv);
   const out: GlobalOpts = { json: false, verbose: false };
   const rest: string[] = [];
   let officeFlag: string | undefined;

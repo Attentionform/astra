@@ -12,7 +12,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build:packages": "npm run build --workspace=@attentionform/ooxml-validator && npm run --workspaces --if-present build",
+    "build:packages": "npm run build --workspace=@attentionform/ooxml-validator && npm run build --workspace=@attentionform/astra-engine && npm run build --workspace=@attentionform/astra-mcp-server && npm run --workspaces --if-present build",
     "gen:schemas": "npx tsx scripts/generate_mcp_schemas.ts schemas/mcp",
     "test": "vitest run",
     "validate:docs": "npx tsx scripts/validate_docs.ts",
