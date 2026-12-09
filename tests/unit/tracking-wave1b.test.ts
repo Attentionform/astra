@@ -52,12 +52,14 @@ async function freshParagraph(oldText: string, trackChanges: boolean) {
 async function freshTable(trackChanges: boolean) {
   const parser = new DocxParser(createBlankDocxBuffer('blank'));
   const ast: any = await parser.getAST();
-  ast.settings.trackChanges = trackChanges;
+  // The table is built untracked: the setting under test applies to the edits after it.
+  ast.settings.trackChanges = false;
   const anchor = ast.sections[0].nodes[0].id;
   await executeInsert({
     action: 'insert', type: 'table', anchor, position: 'after',
     headers: ['H1', 'H2'], rows: [['R1', 'R2']],
   } as any, ast, parser);
+  ast.settings.trackChanges = trackChanges;
   const tblNode = ast.sections[0].nodes.find((n: any) => n.type === 'table');
   expect(tblNode).toBeDefined();
   return { parser, ast, tableId: tblNode.id as string };
@@ -317,9 +319,10 @@ describe('table cell parity: same default and opt-in rule as paragraphs', () => 
     const setupAst: any = await setup.getAST();
     expect(setupAst.settings.trackChanges).toBe(true);
     const anchor = setupAst.sections[0].nodes[0].id;
+    // The table is built untracked; the document setting applies to the cell edit after it.
     await executeInsert({
       action: 'insert', type: 'table', anchor, position: 'after',
-      headers: ['H1', 'H2'], rows: [['R1', 'R2']],
+      headers: ['H1', 'H2'], rows: [['R1', 'R2']], trackChanges: false,
     } as any, setupAst, setup);
     const tblNode = setupAst.sections[0].nodes.find((n: any) => n.type === 'table');
     await executeTable({

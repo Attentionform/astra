@@ -131,7 +131,8 @@ describe('every tracked operation reports the ids it created (FX-10)', () => {
   it('delete and replace report exactly the ids present in the document', async () => {
     const { parser, engine, first } = await open(para('alpha beta gamma') + para('omega'));
     const replaced = await batch(engine, [{ action: 'replace', target: first, text: 'alpha BETA gamma', trackChanges: true }]);
-    const deleted = await batch(engine, [{ action: 'delete', target: first, trackChanges: true }]);
+    // Another author deletes, so nothing of the first author's insertion cancels out (a delete by the same author removes it, as in Word).
+    const deleted = await batch(engine, [{ action: 'delete', target: first, trackChanges: true, author: 'Other' }]);
     expect(replaced.success, JSON.stringify(replaced.errors)).toBe(true);
     expect(deleted.success, JSON.stringify(deleted.errors)).toBe(true);
     const xml = docXml(parser);

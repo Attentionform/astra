@@ -1,4 +1,5 @@
 import { ommlToLatex } from './omml';
+import { settleNestedRevisions } from './revision-nesting';
 import { WORD_NS, createWordElement, stampRevision } from './ns';
 import { wordDiff } from './track-changes-emitter';
 import {NO_BREAK_HYPHEN, SOFT_HYPHEN, appendRunText, characterOf, markRunDeleted, normalizeLineEnds, runText, visibleText} from './paragraph-text';
@@ -499,6 +500,11 @@ function checkChunks(model: RunModel, requested: DiffChunk[], options: RunEditOp
 
 /** Apply a prepared edit after verifying its old-text coordinates. */
 export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEditOptions): number[] {
+  const ids = applyChunksRaw(model, chunks, options);
+  return options.tracked && ids.length ? settleNestedRevisions(model.paragraph, options.author, ids, options.nextId, options.date) : ids;
+}
+
+function applyChunksRaw(model: RunModel, chunks: DiffChunk[], options: RunEditOptions): number[] {
   const { positions, toConvert } = checkChunks(model, chunks, options);
   if (!positions.some(chunk => chunk.type !== 'equal' && (chunk.text.length || (chunk.type === 'delete' && options.includeEmptyFields && model.opaque.some(item => item.kind === 'field' && item.start === item.end))))) return [];
   for (const item of toConvert) item.elements = expandSimpleField(item.elements.find(el => name(el) === 'fldSimple')!);

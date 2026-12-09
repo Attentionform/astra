@@ -855,10 +855,13 @@ function resolveWholeParagraphs(doc: Document, ctx: BlockContext): void {
   for (const mark of revisionElementsIn(doc.documentElement).filter(el => el.localName === kind && isParagraphMark(el))) {
     const paragraph = mark.parentNode!.parentNode!.parentNode as Element;
     if (local(paragraph) !== 'p' || !paragraph.parentNode) continue;
-    if (!onlyWrapped(paragraph, [kind])) continue;
+    // A paragraph one author inserted and another deleted goes whichever way it is resolved: both marks sit on its paragraph mark.
+    const markers = children(mark.parentNode as Element).map(el => el.localName);
+    const bothMarks = markers.includes('ins') && markers.includes('del');
+    if (!onlyWrapped(paragraph, bothMarks ? ['ins', 'del'] : [kind])) continue;
     const revisions = revisionElementsIn(paragraph);
     if (!allSelected(ctx, revisions)) continue;
-    const reason = revisions.some(el => !['ins', 'del'].includes(el.localName) || (el.localName !== kind && el !== mark && !isInside(el, kind)))
+    const reason = revisions.some(el => !['ins', 'del'].includes(el.localName) || (!bothMarks && el.localName !== kind && el !== mark && !isInside(el, kind)))
       ? 'the paragraph holds other revisions' : checkRemoval(ctx, [paragraph]);
     if (reason) { refuse(ctx, revisions, reason); continue; }
     commitRemoval(ctx, [paragraph]);

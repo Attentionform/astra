@@ -700,15 +700,15 @@ describe('tracked replace hyperlink shells and chained history', () => {
     expect(ast.sections[0].nodes[0].metadata.text).toBe('RED GREEN BLUE');
   });
 
-  it('3-chain cell replaces retain every link of deletion history in saved bytes', async () => {
+  it('3-chain cell replaces by one author keep the first deletion; the author\'s own insertions go without a trace, as in Word', async () => {
     const { parser, ast, tableId } = await freshTable(true);
     await executeTable({ action: 'table', target: tableId, params: { op: 'updateCell', rowIndex: 2, colIndex: 1, text: 'one' } } as any, ast);
     await executeTable({ action: 'table', target: tableId, params: { op: 'updateCell', rowIndex: 2, colIndex: 1, text: 'ONE' } } as any, ast);
     await executeTable({ action: 'table', target: tableId, params: { op: 'updateCell', rowIndex: 2, colIndex: 1, text: '1ST' } } as any, ast);
     const cellXml = serializer.serializeToString(tableCell(parseXml(savedDocumentXml(parser, ast)), 1, 0));
     expect(cellXml).toMatch(/<w:delText[^>]*>1<\/w:delText>/);
-    expect(cellXml).toMatch(/<w:delText[^>]*>one<\/w:delText>/);
-    expect(cellXml).toMatch(/<w:delText[^>]*>ONE<\/w:delText>/);
+    expect(cellXml).not.toMatch(/<w:delText[^>]*>one<\/w:delText>/);
+    expect(cellXml).not.toMatch(/<w:delText[^>]*>ONE<\/w:delText>/);
     expect(cellXml).toContain('1ST');
     expect(cellXml).not.toContain('w:cellIns');
     expect(cellXml).not.toContain('w:cellDel');

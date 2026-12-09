@@ -8,6 +8,7 @@ import { DocxParser } from '../parser';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { PPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
 import { takeRevisionId } from '../ooxml/revision-ids';
+import { ownInsertedParagraphVanishes } from '../ooxml/revision-nesting';
 
 /**
  * Accept or reject tracked changes, or insert or delete text as a tracked change (`action: 'trackedChange'`). `accept` and `reject` take `ids`, `author` or `target` to pick which changes. `acceptAll` and `rejectAll` take none of them and resolve every change.
@@ -78,8 +79,8 @@ export function executeTrackedChange(op: TrackedChangeOperation, ast: DocumentAS
     if (op.text === undefined) {
       const pPr = Array.from(paragraph.childNodes).find(n => n.nodeType === 1 && (n as Element).tagName === 'w:pPr') as Element | undefined;
       const rPr = pPr && Array.from(pPr.childNodes).find(n => n.nodeType === 1 && (n as Element).tagName === 'w:rPr') as Element | undefined;
-      if (rPr && Array.from(rPr.childNodes).some(n => n.nodeType === 1 && ['w:ins','w:del'].includes((n as Element).tagName))) {
-        throw new Error('E_VALIDATION: The paragraph mark already has a tracked revision; resolve it before deleting the paragraph.');
+      if (rPr && Array.from(rPr.childNodes).some(n => n.nodeType === 1 && (n as Element).tagName === 'w:del')) {
+        throw new Error('E_VALIDATION: The paragraph mark is already deleted by a tracked change; resolve it before deleting the paragraph.');
       }
     }
     const model = buildRunModel(paragraph, node.metadata.text);
@@ -111,6 +112,17 @@ export function executeTrackedChange(op: TrackedChangeOperation, ast: DocumentAS
       const id = takeRevisionId(ast); revisionIds.push(id);
       stampRevision(mark, id, author, date);
       rPr.insertBefore(mark, rPr.firstChild);
+      // A paragraph this author inserted and now deletes was never anyone else's: it goes without a trace, as in Word.
+      if (ownInsertedParagraphVanishes(paragraph, author)) {
+        const index = ast.sections.map(section => section.nodes.findIndex(n => n.id === op.target));
+        const at = index.findIndex(i => i !== -1);
+        if (at !== -1) {
+          ast.sections[at].nodes.splice(index[at], 1);
+          ast.sections[at].version += 1;
+        }
+        parser.removeFromNodeMap(op.target);
+        return { revisionIds: [] };
+      }
     }
     node.metadata.text = model.text.slice(0,at) + model.text.slice(at+length);
     node.metadata.hasTrackedChanges = true;
