@@ -8,7 +8,7 @@ import type { DocumentAST, Node } from './ast';
 import type { DocxParser } from './parser';
 import { toError } from './errors';
 import { DOMParser } from './ooxml/dom-parser';
-import { textWithRevisions, visibleText } from './ooxml/paragraph-text';
+import { isRemoved, textWithRevisions, visibleText } from './ooxml/paragraph-text';
 import { tableCellParagraphs } from './operations/base';
 import { headingOfNode } from './heading-style';
 
@@ -88,7 +88,19 @@ interface Unit {
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-function paragraphUnit(p: Element, part: string, base: Omit<Unit, 'text' | 'part' | 'revision'>, includeDeleted: boolean): Unit | null {
+/**
+ * Word writes a text box twice: in `mc:Choice` for a reader that understands it, and in `mc:Fallback` for one that does not. Only the first is the
+ * text of the document, so a search reads a copy of the paragraph without the fallback, and a word in a text box gives one hit.
+ */
+function withoutFallback(p: Element): Element {
+  if (p.getElementsByTagName('mc:Fallback').length === 0) return p;
+  const copy = p.cloneNode(true) as Element;
+  for (const fallback of Array.from(copy.getElementsByTagName('mc:Fallback'))) fallback.parentNode?.removeChild(fallback);
+  return copy;
+}
+
+function paragraphUnit(source: Element, part: string, base: Omit<Unit, 'text' | 'part' | 'revision'>, includeDeleted: boolean): Unit | null {
+  const p = withoutFallback(source);
   if (includeDeleted) {
     const { text, revision } = textWithRevisions(p);
     return text ? { ...base, part, text, ...(revision ? { revision } : {}) } : null;
@@ -97,10 +109,63 @@ function paragraphUnit(p: Element, part: string, base: Omit<Unit, 'text' | 'part
   return text ? { ...base, part, text } : null;
 }
 
+/** What a paragraph holds besides its text, as units of their own: its equations and the charts that it carries. */
+type Extras = { relationshipsOf: (part: string) => Record<string, string> | undefined; parser: DocxParser };
+
+/** True when a math run or text is deleted by a tracked change: inside a `w:del`, or a run whose properties carry a `w:del` mark. */
+function isDeletedMath(el: Element): boolean {
+  if (isRemoved(el)) return true;
+  for (let node: globalThis.Node | null = el; node && node.nodeType === 1; node = node.parentNode) {
+    if ((node as Element).tagName !== 'm:r') continue;
+    const rPr = Array.from(node.childNodes).find((c): c is Element => c.nodeType === 1 && (c as Element).tagName === 'w:rPr');
+    if (rPr && Array.from(rPr.childNodes).some((c) => c.nodeType === 1 && (c as Element).tagName === 'w:del')) return true;
+  }
+  return false;
+}
+
+function equationUnits(p: Element, part: string, base: Omit<Unit, 'text' | 'part' | 'revision' | 'kind'>, includeDeleted: boolean): Unit[] {
+  const out: Unit[] = [];
+  for (const m of Array.from(p.getElementsByTagName('m:oMath'))) {
+    const texts = Array.from(m.getElementsByTagName('m:t'));
+    const live = texts.filter((t) => !isDeletedMath(t));
+    const removed = isDeletedMath(m) || (texts.length > 0 && live.length === 0);
+    if (removed && !includeDeleted) continue;
+    const text = (includeDeleted ? texts : live).map((t) => t.textContent ?? '').join('');
+    if (text) out.push({ ...base, part, text, kind: 'equation', ...(removed ? { revision: 'deleted' as const } : {}) });
+  }
+  return out;
+}
+
+/** The text of the charts that a paragraph carries (its `c:chart` references), read from the chart parts. */
+function chartUnitsOfParagraph(p: Element, part: string, base: Omit<Unit, 'text' | 'part' | 'revision' | 'kind'>, extras: Extras): Unit[] {
+  const out: Unit[] = [];
+  for (const chart of Array.from(p.getElementsByTagName('c:chart'))) {
+    const rId = chart.getAttribute('r:id');
+    const target = rId ? extras.relationshipsOf(part)?.[rId] : undefined;
+    if (!target) continue;
+    const chartPart = `word/${target.replace(/^\/?word\//, '')}`;
+    const xml = extras.parser.getZipAdapter().readTextOrNull(chartPart);
+    if (!xml) continue;
+    const doc = parseXml(xml);
+    for (const el of Array.from(doc.getElementsByTagName('*'))) {
+      if (el.tagName !== 'a:t' && el.tagName !== 'c:v') continue;
+      const text = el.textContent ?? '';
+      if (text) out.push({ ...base, part: chartPart, text, kind: 'chart' });
+    }
+  }
+  return out;
+}
+
+/** The units of a paragraph besides its text. */
+function extraUnits(p: Element, part: string, base: Omit<Unit, 'text' | 'part' | 'revision' | 'kind'>, includeDeleted: boolean, extras: Extras): Unit[] {
+  return [...equationUnits(p, part, base, includeDeleted), ...chartUnitsOfParagraph(p, part, base, extras)];
+}
+
 /** The cells of a table, with the address of each paragraph that an edit can use. */
-function tableUnits(node: Node, part: string, headingPath: string[], includeDeleted: boolean): Unit[] {
+function tableUnits(node: Node, part: string, headingPath: string[], includeDeleted: boolean, extras: Extras): Unit[] {
   const out: Unit[] = [];
   for (const { address, paragraph, row } of tableCellParagraphs(node)) {
+    out.push(...extraUnits(paragraph, part, { nodeId: node.id, cell: address, headingPath }, includeDeleted, extras));
     const unit = paragraphUnit(paragraph, part, { nodeId: node.id, cell: address, headingPath, kind: 'cell' }, includeDeleted);
     if (!unit) continue;
     const marks = Array.from(row.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).tagName === 'w:trPr');
@@ -118,6 +183,7 @@ function tableUnits(node: Node, part: string, headingPath: string[], includeDele
       seen.add(p);
       let host: string | undefined;
       for (let up = nested.parentNode; up && !host; up = up.parentNode) host = addressOfCell.get(up as Element);
+      out.push(...extraUnits(p, part, { nodeId: node.id, ...(host ? { cell: host } : {}), headingPath }, includeDeleted, extras));
       const unit = paragraphUnit(p, part, { nodeId: node.id, ...(host ? { cell: host } : {}), headingPath, kind: 'cell' }, includeDeleted);
       if (unit) out.push(unit);
     }
@@ -179,6 +245,26 @@ function collectUnits(parser: DocxParser, ast: DocumentAST, options: Required<Pi
   const hostOfFootnote = new Map<string, { nodeId: string; headingPath: string[] }>();
   const hostOfEndnote = new Map<string, { nodeId: string; headingPath: string[] }>();
   const hostOfNode = new Map<string, string[]>();
+  const partRels = new Map<string, Record<string, string>>();
+  /** The targets of the relationships of a part, by relationship id. The document's come from the tree, the others from the package. */
+  const relationshipsOf = (part: string): Record<string, string> | undefined => {
+    if (part === 'word/document.xml') return Object.fromEntries(Object.entries(ast.relationships).map(([id, rel]) => [id, rel.target]));
+    const cached = partRels.get(part);
+    if (cached) return cached;
+    const name = part.slice(part.lastIndexOf('/') + 1);
+    const xml = parser.getZipAdapter().readTextOrNull(`word/_rels/${name}.rels`);
+    const map: Record<string, string> = {};
+    if (xml) {
+      for (const rel of Array.from(parseXml(xml).getElementsByTagName('Relationship'))) {
+        const id = rel.getAttribute('Id');
+        const target = rel.getAttribute('Target');
+        if (id && target) map[id] = target;
+      }
+    }
+    partRels.set(part, map);
+    return map;
+  };
+  const extras: Extras = { relationshipsOf, parser };
 
   for (const section of ast.sections) {
     for (const node of section.nodes) {
@@ -207,16 +293,13 @@ function collectUnits(parser: DocxParser, ast: DocumentAST, options: Required<Pi
       }
       if (!wantBody) continue;
       if (el.tagName === 'w:tbl') {
-        units.push(...tableUnits(node, 'word/document.xml', headingPath, includeDeleted));
+        units.push(...tableUnits(node, 'word/document.xml', headingPath, includeDeleted, extras));
         continue;
       }
       if (el.tagName === 'w:p') {
         const unit = paragraphUnit(el, 'word/document.xml', { nodeId: node.id, headingPath, sectionPath: fullPath, kind: 'paragraph' }, includeDeleted);
         if (unit) units.push(unit);
-        for (const m of Array.from(el.getElementsByTagName('m:oMath'))) {
-          const text = Array.from(m.getElementsByTagName('m:t')).map((t) => t.textContent ?? '').join('');
-          if (text) units.push({ nodeId: node.id, part: 'word/document.xml', headingPath, text, kind: 'equation' });
-        }
+        units.push(...extraUnits(el, 'word/document.xml', { nodeId: node.id, headingPath }, includeDeleted, extras).filter((u) => u.kind === 'equation'));
       }
       for (const text of chartTexts(node)) units.push({ nodeId: node.id, part: 'word/document.xml', headingPath, text, kind: 'chart' });
     }
@@ -233,7 +316,9 @@ function collectUnits(parser: DocxParser, ast: DocumentAST, options: Required<Pi
       if (!xml) continue;
       const ids = headerFooterIds.get(part) ?? [];
       Array.from(parseXml(xml).getElementsByTagNameNS(W, 'p')).forEach((p, index) => {
-        const unit = paragraphUnit(p, part, { headingPath: [], kind, ...(ids[index] ? { paragraphId: ids[index] } : {}) }, includeDeleted);
+        const base = { headingPath: [] as string[], ...(ids[index] ? { paragraphId: ids[index] } : {}) };
+        units.push(...extraUnits(p, part, base, includeDeleted, extras));
+        const unit = paragraphUnit(p, part, { ...base, kind }, includeDeleted);
         if (unit) units.push(unit);
       });
     }
@@ -244,7 +329,9 @@ function collectUnits(parser: DocxParser, ast: DocumentAST, options: Required<Pi
       for (const [id, paragraphs] of noteParagraphs(parser, part, tag)) {
         const host = hosts.get(id);
         for (const p of paragraphs) {
-          const unit = paragraphUnit(p, part, { ...(host ? { nodeId: host.nodeId } : {}), headingPath: host?.headingPath ?? [], kind }, includeDeleted);
+          const base = { ...(host ? { nodeId: host.nodeId } : {}), headingPath: host?.headingPath ?? [] };
+          units.push(...extraUnits(p, part, base, includeDeleted, extras));
+          const unit = paragraphUnit(p, part, { ...base, kind }, includeDeleted);
           if (unit) units.push(unit);
         }
       }
@@ -262,44 +349,121 @@ function collectUnits(parser: DocxParser, ast: DocumentAST, options: Required<Pi
 
 const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/**
+ * The code of the worker thread. It takes `worker_threads` from the process rather than with `require`, so that it runs the same when the host
+ * process was started as an ES module (`node --input-type=module`, which a worker made from a string would otherwise inherit) and in a
+ * single-file program.
+ */
 const WORKER_SOURCE = `
-const { parentPort, workerData } = require('node:worker_threads');
-const re = new RegExp(workerData.source, workerData.flags + 'g');
-const out = [];
-for (let i = 0; i < workerData.texts.length; i++) {
-  const text = workerData.texts[i];
-  re.lastIndex = 0;
-  let m;
-  while ((m = re.exec(text)) !== null) {
-    if (m[0].length > 0) { out.push([i, m.index, m.index + m[0].length]); break; }
-    re.lastIndex = m.index + 1;
-    if (re.lastIndex > text.length) break;
+const wt = (globalThis.process && process.getBuiltinModule) ? process.getBuiltinModule('node:worker_threads') : require('node:worker_threads');
+const { parentPort } = wt;
+parentPort.on('message', ({ id, texts, source, flags }) => {
+  try {
+    const re = new RegExp(source, flags + 'g');
+    const out = [];
+    for (let i = 0; i < texts.length; i++) {
+      const text = texts[i];
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        if (m[0].length > 0) { out.push([i, m.index, m.index + m[0].length]); break; }
+        re.lastIndex = m.index + 1;
+        if (re.lastIndex > text.length) break;
+      }
+    }
+    parentPort.postMessage({ id, found: out });
+  } catch (err) {
+    parentPort.postMessage({ id, error: String(err && err.message ? err.message : err) });
   }
-}
-parentPort.postMessage(out);
+});
 `;
 
 type Found = [index: number, start: number, end: number];
+type WorkerReply = { id: number; found?: Found[]; error?: string };
 
-/** Runs the pattern in a worker thread that is stopped when it takes too long, so a pattern that never finishes cannot hold the caller. */
-function findInWorker(texts: string[], source: string, flags: string, timeoutMs: number): Promise<Found[]> {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { texts, source, flags } });
-    worker.unref();
+/** One worker thread serves every regular-expression search of the process; it is started on the first one and stopped when a search runs too long. */
+let shared: { worker: Worker; online: Promise<void> } | null = null;
+let nextRequest = 1;
+/** Searches that wait for the worker now. */
+let busy = 0;
+
+function sharedWorker(): { worker: Worker; online: Promise<void> } {
+  if (shared) return shared;
+  const worker = new Worker(WORKER_SOURCE, { eval: true });
+  // An idle worker never keeps the process alive: a program that has finished its work exits without stopping it. A search in progress does (see `findInWorker`).
+  worker.unref();
+  const online = new Promise<void>((resolve, reject) => {
+    worker.once('online', () => resolve());
+    worker.once('error', reject);
+  });
+  const entry = { worker, online };
+  const drop = (): void => {
+    if (shared === entry) shared = null;
+  };
+  worker.once('exit', drop);
+  worker.once('error', drop);
+  shared = entry;
+  return entry;
+}
+
+/**
+ * Runs the pattern in a worker thread. A search that takes longer than `timeoutMs` stops the thread (the next search starts a new one), so a pattern
+ * that never finishes cannot hold the caller. The time for starting the thread is not counted against the search.
+ */
+async function findInWorker(texts: string[], source: string, flags: string, timeoutMs: number): Promise<Found[]> {
+  // Checked here, so that a bad pattern is a validation error and a failure of the thread is not mistaken for one.
+  try {
+    new RegExp(source, flags);
+  } catch (err) {
+    throw toError('E_VALIDATION', `search: invalid regular expression (${(err as Error).message}).`, 'Fix the regular-expression syntax and retry, or omit regex to search for the words themselves.');
+  }
+  let entry = sharedWorker();
+  // While a search waits for the thread, the thread keeps the process alive; when none waits, it does not.
+  entry.worker.ref();
+  busy += 1;
+  const settleBusy = (): void => {
+    busy -= 1;
+    if (busy === 0) entry.worker.unref();
+  };
+  try {
+    await entry.online;
+  } catch (err) {
+    settleBusy();
+    shared = null;
+    throw toError('E_STATE', `search: the regular-expression worker could not start (${(err as Error).message}).`, 'Retry, or omit regex to search for the words themselves.');
+  }
+  entry = shared ?? entry;
+  const { worker } = entry;
+  const id = nextRequest++;
+  return new Promise<Found[]>((resolve, reject) => {
     let settled = false;
     const finish = (action: () => void): void => {
       if (settled) return;
       settled = true;
+      settleBusy();
       clearTimeout(timer);
-      void worker.terminate();
+      worker.off('message', onMessage);
+      worker.off('error', onError);
+      worker.off('exit', onExit);
       action();
     };
-    const timer = setTimeout(
-      () => finish(() => reject(toError('E_QUOTA', 'search: the regular expression took too long and was stopped.', 'Use a simpler pattern, or omit regex to search for the words themselves.'))),
-      timeoutMs,
-    );
-    worker.once('message', (found: Found[]) => finish(() => resolve(found)));
-    worker.once('error', (err) => finish(() => reject(toError('E_VALIDATION', `search: invalid regular expression (${(err as Error).message}).`, 'Fix the regular-expression syntax and retry, or omit regex to search for the words themselves.'))));
+    const onMessage = (reply: WorkerReply): void => {
+      if (reply.id !== id) return;
+      finish(() => (reply.error !== undefined ? reject(toError('E_VALIDATION', `search: invalid regular expression (${reply.error}).`, 'Fix the regular-expression syntax and retry, or omit regex to search for the words themselves.')) : resolve(reply.found ?? [])));
+    };
+    const onError = (err: Error): void => finish(() => reject(toError('E_STATE', `search: the regular-expression worker failed (${err.message}).`, 'Retry, or omit regex to search for the words themselves.')));
+    const onExit = (): void => finish(() => reject(toError('E_STATE', 'search: the regular-expression worker stopped.', 'Retry, or omit regex to search for the words themselves.')));
+    const timer = setTimeout(() => {
+      finish(() => {
+        if (shared === entry) shared = null;
+        void worker.terminate();
+        reject(toError('E_QUOTA', 'search: the regular expression took too long and was stopped.', 'Use a simpler pattern, or omit regex to search for the words themselves.'));
+      });
+    }, timeoutMs);
+    worker.on('message', onMessage);
+    worker.on('error', onError);
+    worker.on('exit', onExit);
+    worker.postMessage({ id, texts, source, flags });
   });
 }
 
