@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { PassThrough } from 'node:stream';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -185,6 +185,58 @@ describe('the stdio worker', () => {
     expect(outside.ok).toBe(false);
     expect(outside.error.code).toBe('E_SANDBOX');
     await w.end();
+  });
+
+  it('refuses a resultPath that reaches outside the allowed folders through a symbolic link', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'astra-worker-outside-'));
+    try {
+      symlinkSync(outside, join(dir, 'escape-link'));
+      const w = harness();
+      const r = await w.ask('open_document', { path: file }, { resultPath: join(dir, 'escape-link', 'pwn.json') });
+      expect(r.ok).toBe(false);
+      expect(r.error.code).toBe('E_SANDBOX');
+      expect(existsSync(join(outside, 'pwn.json'))).toBe(false);
+      // A link that points to a file does the same.
+      writeFileSync(join(outside, 'target.json'), 'keep');
+      symlinkSync(join(outside, 'target.json'), join(dir, 'leaf-link.json'));
+      const leaf = await w.ask('open_document', { path: file }, { resultPath: join(dir, 'leaf-link.json') });
+      expect(leaf.error?.code).toBe('E_SANDBOX');
+      expect(readFileSync(join(outside, 'target.json'), 'utf8')).toBe('keep');
+      // A folder that does not exist yet, under an allowed folder, is fine.
+      const fresh = await w.ask('open_document', { path: file }, { resultPath: join(dir, 'new-folder', 'ok.json') });
+      expect(fresh.ok).toBe(true);
+      mkdirSync(join(dir, 'real'), { recursive: true });
+      await w.end();
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('answers with the id exactly as it was sent: a number stays a number, and 8 and "8" are two requests', async () => {
+    const w = harness();
+    w.send({ id: 8, method: 'ping' });
+    w.send({ id: '8', method: 'ping' });
+    w.send({ id: 1.5, method: 'ping' });
+    await new Promise((r) => setTimeout(r, 50));
+    const ids = w.lines.filter((l) => l.type === 'response').map((l) => l.id);
+    expect(ids).toEqual(expect.arrayContaining([8, '8', 1.5]));
+    expect(ids.filter((i) => i === 8)).toHaveLength(1);
+    // Two long requests with ids 8 and "8" do not collide.
+    const open1 = w.send({ id: 9, method: 'open_document', params: { path: file } });
+    const open2 = w.send({ id: '9', method: 'open_document', params: { path: file } });
+    void open1; void open2;
+    await new Promise((r) => setTimeout(r, 300));
+    const nine = w.lines.filter((l) => l.type === 'response' && String(l.id) === '9');
+    expect(nine.map((l) => typeof l.id).sort()).toEqual(['number', 'string']);
+    expect(nine.every((l) => l.ok === true)).toBe(true);
+    // Cancel names the request by its id with the same type.
+    const w2 = harness({ maxInFlight: 1 });
+    w2.send({ id: 1, method: 'open_document', params: { path: file } });
+    w2.send({ id: 2, method: 'open_document', params: { path: file } });
+    const c = await w2.ask('cancel', { id: 2 });
+    expect(c.result.cancelled).toBe(true);
+    await w.end();
+    await w2.end();
   });
 
   it('requests for one document run in the order they were sent', async () => {

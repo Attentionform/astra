@@ -32,11 +32,11 @@ A request:
 
 | Field | Meaning |
 |---|---|
-| `id` | String or number, chosen by the client. Required. It comes back in the response. Reusing the id of a request that has not finished is refused. |
+| `id` | String or number, chosen by the client. Required. It comes back in the response exactly as sent, with the same type. The number `8` and the string `"8"` are two different ids. Reusing the id of a request that has not finished is refused. `cancel` names a request by an id of the same type. |
 | `method` | A tool name or a control method (below). Required. |
 | `params` | An object: the parameters of the tool, as for the MCP tool of that name. Omitted means `{}`. |
 | `timeoutMs` | Optional time limit for this request, from the moment the worker has read it, including any wait for its turn. Default `defaultTimeoutMs`. |
-| `resultPath` | Optional absolute path inside an allowed folder. The result is written there and the response names the file. |
+| `resultPath` | Optional absolute path inside an allowed folder. Symbolic links are resolved first: a link inside an allowed folder that leads out of it is refused with `E_SANDBOX`. The result is written there and the response names the file. |
 
 A response always has `"type":"response"` and the request's `id` (`null` when the line could not be read), and one of two forms:
 
@@ -86,7 +86,7 @@ Each request has a limit (`timeoutMs`, else the default of 120 s, at most 24 h).
 Do not put a large file inside a line. Documents go by path (`path`, `outPath`, `filePath` in the tool parameters, inside an allowed folder). A result larger than `maxInlineBytes` is written to a file in a private folder (mode 0600) and the response is
 
 ```json
-{"type":"response","id":"7","ok":true,"resultPath":"/tmp/astra-worker-.../result-7.json","bytes":5242880}
+{"type":"response","id":7,"ok":true,"resultPath":"/tmp/astra-worker-.../result-1-n_7.json","bytes":5242880}
 ```
 
 The client reads and deletes the file. With `resultPath` in the request, the result always goes to that file. A line longer than `maxLineBytes` is answered with `E_PROTOCOL` and skipped.

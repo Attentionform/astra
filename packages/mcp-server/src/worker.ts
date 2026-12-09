@@ -10,6 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Readable, Writable } from 'stream';
 import { z } from 'zod';
+import { canonicalizeForAsset, isPathInsideDir } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from './lib/session-store';
 import {
   CloseDocumentSchema, ExecuteBatchSchema, ExportOriginalDocumentSchema, GetDocumentHistorySchema, GetStatsSchema, ImportDocumentSchema, InspectDocumentSchema,
@@ -111,7 +112,10 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
   const maxInlineBytes = options.maxInlineBytes ?? WORKER_DEFAULT_LIMITS.maxInlineBytes;
   const maxInFlight = options.maxInFlight ?? WORKER_DEFAULT_LIMITS.maxInFlight;
   let spillDir = options.spillDir;
+  let spillCount = 0;
   const running = new Map<string, Running>();
+  /** The key of a request in `running`: a number and a string with the same digits are two different ids. */
+  const keyOf = (id: unknown): string => `${typeof id === 'number' ? 'n' : 's'}:${String(id)}`;
   const tails = new Map<string, Promise<unknown>>();
   const pending: Array<() => void> = [];
   let inFlight = 0;
@@ -137,12 +141,17 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     limits: { maxLineBytes, defaultTimeoutMs, maxInlineBytes, maxInFlight },
   });
 
+  /**
+   * The place a result file may be written: the path with every symbolic link resolved (the nearest folder that exists is resolved, and the
+   * rest is added), inside an allowed folder that is resolved the same way. A link inside an allowed folder that leads out of it is refused.
+   * Returns the resolved path, or null.
+   */
   const allowedResultPath = (p: string): string | null => {
     if (!path.isAbsolute(p)) return null;
-    const resolved = path.resolve(p);
+    const target = canonicalizeForAsset(path.resolve(p));
     for (const root of getMcpAllowedRoots()) {
-      const rel = path.relative(root, resolved);
-      if (rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)) return resolved;
+      const base = canonicalizeForAsset(path.resolve(root));
+      if (target !== base && isPathInsideDir(target, base)) return target;
     }
     return null;
   };
@@ -159,7 +168,8 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       }
     } else if (bytes > maxInlineBytes) {
       spillDir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'astra-worker-'));
-      target = path.join(spillDir, `result-${String(id).replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+      spillCount += 1;
+      target = path.join(spillDir, `result-${spillCount}-${keyOf(id).replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
     }
     if (!target) return { type: 'response', id, ok: true, result };
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -167,7 +177,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     return { type: 'response', id, ok: true, resultPath: target, bytes };
   };
 
-  const execute = (id: string, method: string, params: Record<string, unknown>, timeoutMs: number, resultPath: unknown): Promise<void> => {
+  const execute = (id: string | number, method: string, params: Record<string, unknown>, timeoutMs: number, resultPath: unknown): Promise<void> => {
     const tool = tools[method];
     const sessionKey = typeof params['sessionId'] === 'string' ? params['sessionId'] : null;
     return new Promise<void>((finish) => {
@@ -177,13 +187,13 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        running.delete(id);
+        running.delete(keyOf(id));
         send(line);
         finish();
       };
       const stop = (code: 'E_CANCELLED' | 'E_TIMEOUT', message: string): void =>
         settle({ type: 'response', id, ok: false, error: { code, message, maybeApplied: started, remedy: started ? 'The work was already running and may still complete: read the document again before you retry.' : 'Nothing was done; send the request again.' } });
-      running.set(id, { cancel: () => stop('E_CANCELLED', 'The request was cancelled.') });
+      running.set(keyOf(id), { cancel: () => stop('E_CANCELLED', 'The request was cancelled.') });
       const timer = setTimeout(() => stop('E_TIMEOUT', `The request did not finish within ${timeoutMs} ms.`), timeoutMs);
 
       const work = async (): Promise<void> => {
@@ -235,7 +245,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       fail(isRecord(message) ? message['id'] : null, { code: 'E_PROTOCOL', message: "A request needs an 'id' (string or number) and a 'method' (string).", remedy: 'Send {"id":"1","method":"open_document","params":{...}}.' });
       return;
     }
-    const id = String(message['id']);
+    const id = message['id'] as string | number;
     const method = message['method'];
     const params = message['params'] === undefined ? {} : message['params'];
     if (!isRecord(params)) {
@@ -263,8 +273,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
         send({ type: 'response', id, ok: true, result: { tools: Object.keys(tools) } });
         return;
       case 'cancel': {
-        const target = String(params['id'] ?? '');
-        const job = running.get(target);
+        const job = running.get(keyOf(params['id']));
         if (job) job.cancel('E_CANCELLED');
         send({ type: 'response', id, ok: true, result: { cancelled: job !== undefined } });
         return;
@@ -283,7 +292,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       fail(id, { code: 'E_METHOD', message: `Unknown method '${method}'.`, remedy: `Use one of: hello, ping, tools, cancel, shutdown, ${Object.keys(tools).join(', ')}.` });
       return;
     }
-    if (running.has(id)) {
+    if (running.has(keyOf(id))) {
       fail(id, { code: 'E_PROTOCOL', message: `The id '${id}' is already in use by a request that has not finished.`, remedy: 'Give each request its own id.' });
       return;
     }
@@ -294,7 +303,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     }
     const requested = message['timeoutMs'];
     const timeoutMs = typeof requested === 'number' && requested > 0 ? Math.min(requested, 24 * 3600 * 1000) : defaultTimeoutMs;
-    const job = execute(id, method, params, timeoutMs, message['resultPath']).finally(() => done.delete(job));
+    const job = execute(id, method, parsed.data as Record<string, unknown>, timeoutMs, message['resultPath']).finally(() => done.delete(job));
     done.add(job);
   };
 
