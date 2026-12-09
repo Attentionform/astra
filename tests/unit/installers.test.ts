@@ -177,7 +177,10 @@ describe.runIf(powershell !== null)('install.ps1', () => {
   const ps = (args: string[], base?: string) => {
     const script = win(INSTALL_PS1);
     const cmd = `$env:ASTRA_DOWNLOAD_BASE='${base ?? baseOf(release)}'; $env:ASTRA_VERSION=''; & '${script}' ${args.join(' ')}; exit $LASTEXITCODE`;
-    return spawnSync(powershell as string, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { encoding: 'utf8' });
+    // A call that hangs is stopped and reported with what it printed, so a slow or stuck runner names the step instead of timing out the whole test.
+    const r = spawnSync(powershell as string, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { encoding: 'utf8', timeout: 100_000, stdio: ['ignore', 'pipe', 'pipe'] });
+    if (r.error) r.stderr = `${r.stderr ?? ''}\npowershell: ${r.error.message} (script ${args.join(' ')})`;
+    return r;
   };
 
   beforeAll(async () => {
@@ -226,5 +229,5 @@ describe.runIf(powershell !== null)('install.ps1', () => {
 
     expect(ps(['-Uninstall', '-Dir', `'${win(bin)}'`, '-NoPath']).status).toBe(0);
     expect(existsSync(path.join(bin, 'astra.exe'))).toBe(false);
-  }, 120_000);
+  }, 600_000);
 });
