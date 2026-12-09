@@ -6,6 +6,9 @@ import { BaseOperation } from './base';
 import { HeaderFooterManipulator } from '../manipulators/header-footer';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
+import { createWordElement } from '../ooxml/ns';
+import { PPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
+import { trackPropertyChanges } from '../ooxml/property-tracker';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { trackDeletedBlock, trackInsertedBlock, type RevisionContext } from '../ooxml/tracked-marks';
@@ -26,7 +29,7 @@ export interface HeaderFooterOperation extends BaseOperation {
   numberFormat?: string;
 }
 
-export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST, parser?: DocxParser): { revisionIds: number[]; notTracked?: string } | void {
+export async function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST, parser?: DocxParser): Promise<{ revisionIds: number[]; notTracked?: string } | void> {
   const manipulator = new HeaderFooterManipulator(ast, parser);
   const pageType = op.pageType || 'default';
   const sectionCount = Math.max(parser?.getSectPrElements().length ?? 0, ast.sections.length, 1);
@@ -47,6 +50,16 @@ export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST,
       sectionIndex
     });
   } else {
+    if (tracked && op.alignment && op.text === undefined && op.xmlContent === undefined && !op.numberFormat) {
+      // Only the alignment of an existing header or footer changes: each paragraph records its old properties (w:pPrChange).
+      const part = manipulator.findPart({ targetType: op.targetType, pageType, sectionIndex });
+      if (part) {
+        const dom = new DOMParser().parseFromString(parser!.getZipAdapter().readText(part.partPath), 'text/xml');
+        const { ids } = await trackAlignment(dom, ctx, op.alignment);
+        writePart(parser!, ast, op.targetType, part.rId, part.partPath, dom);
+        return { revisionIds: ids };
+      }
+    }
     const before = tracked && (op.text !== undefined || op.xmlContent !== undefined) ? snapshotParts(parser!) : null;
     const done = manipulator.setHeaderFooter({
       targetType: op.targetType,
@@ -58,8 +71,22 @@ export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST,
       numberFormat: op.numberFormat
     });
     if (before) return { revisionIds: trackPartChange(parser!, ast, op.targetType, done, before.get(done.partPath) ?? null, ctx) };
-    if (tracked) return { revisionIds: [], notTracked: 'ASTra does not record a changed alignment or page-number format of a header or footer as a tracked change yet' };
+    if (tracked) return { revisionIds: [], notTracked: 'ASTra does not record a changed page-number format of a header or footer as a tracked change yet' };
   }
+}
+
+/** Sets the alignment of every paragraph of a part, recording the old properties. */
+async function trackAlignment(dom: Document, ctx: RevisionContext, alignment: string): Promise<{ ids: number[] }> {
+  const { ids } = await trackPropertyChanges([dom.documentElement], ctx, () => {
+    for (const p of Array.from(dom.getElementsByTagName('w:p'))) {
+      let pPr = p.getElementsByTagName('w:pPr')[0];
+      if (!pPr) { pPr = createWordElement(dom, 'w:pPr'); p.insertBefore(pPr, p.firstChild); }
+      let jc = pPr.getElementsByTagName('w:jc')[0];
+      if (!jc) { jc = createWordElement(dom, 'w:jc'); pPr.appendChild(jc); sortChildrenBySchema(pPr, PPR_CHILD_ORDER); }
+      jc.setAttribute('w:val', alignment);
+    }
+  });
+  return { ids };
 }
 
 const HEADER_FOOTER_PART = /^word\/(header|footer)\d*\.xml$/;

@@ -85,6 +85,7 @@ const marks = (buffer: Buffer): number => {
 const SETUP: Record<string, Ops> = {
   // A section break in a paragraph of its own, as Word writes it: split with tracking on, then accept.
   'section.merge': (i) => [{ action: 'section', operation: 'split', target: i.p[1], trackChanges: true }, { action: 'trackedChange', operation: 'acceptAll' }],
+  'headerFooter.set': () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Old header' }],
   'headerFooter.remove': () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Old header' }],
   'image.delete': (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG, id: 'pic1' }],
   'image.setCaption': (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG, id: 'pic1' }],
@@ -160,7 +161,10 @@ const CASES: Record<string, Record<string, Ops>> = {
   'field.insertWordCount': { count: (i) => [{ action: 'field', operation: 'insertWordCount', anchor: i.p[1], position: 'after' }] },
   callout: { callout: (i) => [{ action: 'callout', text: 'Take note of this', title: 'Tip', anchor: i.p[1], position: 'after' }] },
   coverPage: { cover: () => [{ action: 'coverPage', title: 'A Title', subtitle: 'A subtitle' }] },
-  'headerFooter.set': { text: () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }] },
+  'headerFooter.set': {
+    text: () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }],
+    alignment: () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', alignment: 'center' }],
+  },
   'headerFooter.remove': { remove: () => [{ action: 'headerFooter', operation: 'remove', targetType: 'header' }] },
   watermark: { text: () => [{ action: 'watermark', text: 'DRAFT' }] },
   'section.merge': { merge: () => [{ action: 'section', operation: 'merge', sectionIndex: 1 }] },
@@ -268,12 +272,12 @@ describe('edits Word has no revision mark for are applied and reported as not tr
 });
 
 describe('edits ASTra does not record yet are applied and reported, never left out silently', () => {
-  it('a table row, and the alignment of a header, say they were not tracked', async () => {
+  it('a table row, and the page-number format of a header, say they were not tracked', async () => {
     const where = await ids();
     const withHeader = (await apply(build(false), [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Running head' }])).bytes;
     const { result } = await apply(withTracking(withHeader), [
       { action: 'table', target: where.tbl, params: { op: 'addRow', afterIndex: 1, cells: ['x', 'y'] } },
-      { action: 'headerFooter', operation: 'set', targetType: 'header', alignment: 'center' },
+      { action: 'headerFooter', operation: 'set', targetType: 'header', numberFormat: 'lowerRoman' },
     ]);
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
     expect((result.notTracked ?? []).map((n: { action: string }) => n.action)).toEqual(['table.addRow', 'headerFooter.set']);
