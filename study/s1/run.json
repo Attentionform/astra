@@ -1,1 +1,1 @@
-{ "shards": 40, "limit": 0, "only": [8, 12, 26], "dataRun": 48561689417, "note": "collect again the 3 shards that stopped in run 48561689417 (one crashed, two ran past the job limit), with the child-process collector; analyse all 40" }
+{ "shards": 40, "limit": 0, "only": [8], "dataRuns": [48561689417, 48578585150], "note": "shard 8 again with the memory guard (its runner shut down twice); analyse all 40" }

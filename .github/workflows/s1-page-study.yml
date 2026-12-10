@@ -1,7 +1,8 @@
 # S1 page-estimate study (study/s1/README.md). Runs only on study/s1-* branches, never on main.
 # The collect jobs download corpus documents, render them with LibreOffice and record layout data; the analyze job
 # reads every shard and writes the report. study/s1/run.json sets the number of shards and an optional limit per shard;
-# "only" collects just those shards, and "dataRun" adds the shards of an earlier run (this run's shards win).
+# "only" collects just those shards, and "dataRuns" adds the shards of earlier runs (a later run's copy of a shard wins,
+# and this run's copies win over all of them).
 name: s1-page-study
 on:
   push:
@@ -21,15 +22,15 @@ jobs:
       count: ${{ steps.p.outputs.count }}
       limit: ${{ steps.p.outputs.limit }}
       collect: ${{ steps.p.outputs.collect }}
-      dataRun: ${{ steps.p.outputs.dataRun }}
+      dataRuns: ${{ steps.p.outputs.dataRuns }}
     steps:
       - uses: actions/checkout@v4
       - id: p
         run: |
           n=$(jq -r '.shards' study/s1/run.json); l=$(jq -r '.limit // 0' study/s1/run.json); c=$(jq -r '.collect // true' study/s1/run.json)
-          only=$(jq -c '.only // empty' study/s1/run.json); d=$(jq -r '.dataRun // empty' study/s1/run.json)
+          only=$(jq -c '.only // empty' study/s1/run.json); d=$(jq -r '[.dataRuns // [] | .[] | tostring] + (if .dataRun then [.dataRun | tostring] else [] end) | join(" ")' study/s1/run.json)
           if [ -n "$only" ]; then echo "shards=$only" >> "$GITHUB_OUTPUT"; else echo "shards=$(jq -nc "[range(0;$n)]")" >> "$GITHUB_OUTPUT"; fi
-          echo "count=$n" >> "$GITHUB_OUTPUT"; echo "limit=$l" >> "$GITHUB_OUTPUT"; echo "collect=$c" >> "$GITHUB_OUTPUT"; echo "dataRun=$d" >> "$GITHUB_OUTPUT"
+          echo "count=$n" >> "$GITHUB_OUTPUT"; echo "limit=$l" >> "$GITHUB_OUTPUT"; echo "collect=$c" >> "$GITHUB_OUTPUT"; echo "dataRuns=$d" >> "$GITHUB_OUTPUT"
   collect:
     needs: plan
     if: needs.plan.outputs.collect == 'true'
@@ -82,14 +83,17 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -q numpy scipy
-      - name: Shards from an earlier run (run.json "dataRun")
-        if: needs.plan.outputs.dataRun != ''
+      - name: Shards from earlier runs (run.json "dataRuns")
+        if: needs.plan.outputs.dataRuns != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=${{ needs.plan.outputs.dataRun }}; mkdir -p data
-          gh run download "$id" --repo "${{ github.repository }}" --pattern 's1-shard-*' --dir dl
-          find dl -name '*.jsonl.gz' -exec mv {} data/ \;
+          mkdir -p data
+          for id in ${{ needs.plan.outputs.dataRuns }}; do
+            rm -rf dl; gh run download "$id" --repo "${{ github.repository }}" --pattern 's1-shard-*' --dir dl || true
+            find dl -name '*.jsonl.gz' -exec mv -f {} data/ \;
+          done
+          ls data | wc -l
       - name: Shards from this run
         if: needs.plan.outputs.collect == 'true'
         uses: actions/download-artifact@v4

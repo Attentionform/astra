@@ -13,7 +13,9 @@ the product or in CI on other branches.
   block. Output holds ids, numbers and font names only; no document text leaves the runner. Each document is read in a
   child process with a time limit (6 minutes) and a memory limit, and each row is written when its document is done, so
   a document that loops or runs out of memory is recorded as `timed_out` or `crashed` and the shard keeps the rest.
+  LibreOffice is outside those limits, so when the runner has less than 1.5 GB free the worker using the most memory is
+  stopped and its document recorded as `out_of_memory` (one document took the whole runner down twice).
 - `analyze.py`: the report (`RESULT.md` in the `s1-report` artifact and in the run summary).
-- `run.json`: number of shards and an optional limit per shard. `"dataRun": <run id>` adds the shards of an earlier
-  run; with `"collect": false` nothing is collected again, and with `"only": [shard numbers]` just those shards are
-  collected again and replace the earlier run's copies.
+- `run.json`: number of shards and an optional limit per shard. `"dataRuns": [run ids]` adds the shards of earlier
+  runs, a later run's copy of a shard winning; with `"collect": false` nothing is collected again, and with
+  `"only": [shard numbers]` just those shards are collected again and replace the earlier copies.

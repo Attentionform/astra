@@ -17,7 +17,7 @@ import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
-import { spawn, execFile, fork } from 'node:child_process';
+import { spawn, execFile, execFileSync, fork } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -41,6 +41,10 @@ const MAX_ROWS = 400;
 const CHILD = process.env.S1_CHILD === '1';
 const DOC_TIMEOUT_MS = Number(process.env.S1_DOC_TIMEOUT_MS ?? 360000);
 const CHILD_HEAP_MB = Number(process.env.S1_CHILD_HEAP_MB ?? 2560);
+// LibreOffice is not bound by the heap limit. One document made it take all the runner's memory, and the runner shut
+// down with the rows unsaved. When free memory falls below this, the worker using the most is stopped and its
+// document recorded as out_of_memory.
+const MIN_FREE_MB = Number(process.env.S1_MIN_FREE_MB ?? 1536);
 
 const pool = JSON.parse(fs.readFileSync(process.env.S1_POOL ?? path.join(path.dirname(new URL(import.meta.url).pathname), 'pool.json'), 'utf8'));
 let mine = pool.filter((_, i) => i % shards === shard);
@@ -530,23 +534,59 @@ async function one(p, worker) {
   return row;
 }
 
+/** The reading process of each busy worker, and why it was stopped, if it was. */
+const busy = new Map();
+const stopWorker = (w, why) => {
+  const job = busy.get(w);
+  if (!job || job.stopped) return;
+  job.stopped = why;
+  job.child.kill('SIGKILL');
+  // LibreOffice runs as a process of its own; stop this worker's copy too.
+  execFile('pkill', ['-9', '-f', `s1-lo-${w}`], () => undefined);
+};
+/** Memory of each busy worker in kB: its reading process, everything below it, and its LibreOffice. */
+function workerMemory() {
+  const procs = execFileSync('ps', ['-eo', 'pid=,ppid=,rss=,args='], { encoding: 'utf8' }).split('\n').filter(Boolean).map((line) => {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    return m ? { pid: Number(m[1]), ppid: Number(m[2]), rss: Number(m[3]), args: m[4] } : null;
+  }).filter(Boolean);
+  const below = new Map();
+  for (const proc of procs) below.set(proc.ppid, [...(below.get(proc.ppid) ?? []), proc]);
+  const out = new Map();
+  for (const [w, job] of busy) {
+    const seen = new Set();
+    const stack = [job.child.pid];
+    while (stack.length) { const pid = stack.pop(); if (seen.has(pid)) continue; seen.add(pid); for (const c of below.get(pid) ?? []) stack.push(c.pid); }
+    for (const proc of procs) if (proc.args.includes(`s1-lo-${w}`)) seen.add(proc.pid);
+    out.set(w, procs.filter((proc) => seen.has(proc.pid)).reduce((sum, proc) => sum + proc.rss, 0));
+  }
+  return out;
+}
+function guardMemory() {
+  let free;
+  try { free = Number(/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))?.[1]) / 1024; } catch { return; }
+  if (!(free < MIN_FREE_MB) || !busy.size) return;
+  const used = [...workerMemory()].sort((a, b) => b[1] - a[1]);
+  if (used.length) {
+    console.log(`shard ${shard}: ${Math.round(free)} MB free; stopping worker ${used[0][0]} (${Math.round(used[0][1] / 1024)} MB)`);
+    stopWorker(used[0][0], `out_of_memory`);
+  }
+}
+
 function inChild(p, w) {
   return new Promise((resolve) => {
     const c = fork(fileURLToPath(import.meta.url), process.argv.slice(2), {
       env: { ...process.env, S1_CHILD: '1' }, execArgv: [`--max-old-space-size=${CHILD_HEAP_MB}`], stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     });
+    const job = { child: c, stopped: '' };
+    busy.set(w, job);
     let settled = false;
-    let timedOut = false;
-    const finish = (row) => { if (settled) return; settled = true; clearTimeout(timer); resolve(row); };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      c.kill('SIGKILL');
-      // LibreOffice runs as a process of its own; stop this worker's copy too.
-      execFile('pkill', ['-9', '-f', `s1-lo-${w}`], () => undefined);
-    }, DOC_TIMEOUT_MS);
+    const finish = (row) => { if (settled) return; settled = true; clearTimeout(timer); busy.delete(w); resolve(row); };
+    const timer = setTimeout(() => stopWorker(w, 'timed_out'), DOC_TIMEOUT_MS);
     c.on('message', (row) => { finish(row); c.kill(); });
-    c.on('exit', (code, signal) => finish(timedOut
-      ? { id: p.id, bucket: p.bucket, outcome: 'timed_out', detail: `no result in ${DOC_TIMEOUT_MS / 1000} s` }
+    c.on('exit', (code, signal) => finish(
+      job.stopped === 'timed_out' ? { id: p.id, bucket: p.bucket, outcome: 'timed_out', detail: `no result in ${DOC_TIMEOUT_MS / 1000} s` }
+      : job.stopped === 'out_of_memory' ? { id: p.id, bucket: p.bucket, outcome: 'out_of_memory', detail: `stopped when the runner had less than ${MIN_FREE_MB} MB free` }
       : { id: p.id, bucket: p.bucket, outcome: 'crashed', detail: `the reading process stopped (${code ?? signal})` }));
     c.send({ p, w });
   });
@@ -574,7 +614,9 @@ if (CHILD) {
       if (++done % 10 === 0) console.log(`shard ${shard}: ${done}/${mine.length}`, JSON.stringify(counts));
     }
   };
+  const guard = setInterval(guardMemory, 500);
   await Promise.all(Array.from({ length: WORKERS }, (_, w) => worker(w)));
+  clearInterval(guard);
   fs.writeFileSync(outFile + '.gz', zlib.gzipSync(fs.readFileSync(outFile)));
   fs.rmSync(outFile);
   console.log(`shard ${shard} done: ${mine.length} documents`, JSON.stringify(counts));
