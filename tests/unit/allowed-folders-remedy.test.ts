@@ -49,11 +49,14 @@ describe('error remedies describe the folders that are really allowed, without n
     expect(remedy).not.toMatch(/documents\/ or the system temp/);
   });
 
-  it('a remedy that names a host path reaches the client redacted, as the message already did', () => {
-    const shaped = mcpErrorFrom(Object.assign(new Error(`Not found: ${work}/a.docx`), { remedy: `Use a file inside ${work} or C:\\Users\\me\\docs.` }), 'E_SANDBOX', 'x');
-    expect(JSON.stringify(shaped)).not.toContain(work);
-    expect(shaped.remedy).toBe('Use a file inside [redacted-path] or [redacted-path]');
-    expect(mcpError('E_SANDBOX', `bad ${work}`, `see ${work}/x`).remedy).toBe('see [redacted-path]');
+  it('a remedy names paths inside the allowed folders and redacts every other host path', () => {
+    process.env.ASTRA_EXTRA_DOC_ROOTS = work;
+    // A recovery backup next to the document is in the client's own folder: the remedy must still say where it is.
+    const backup = path.join(work, '.astra-restore-backup-1.docx');
+    const shaped = mcpErrorFrom(Object.assign(new Error(`Not found: /srv/other/a.docx`), { remedy: `Restore ${backup}, not /srv/other/a.docx or C:\\Users\\me\\docs.` }), 'E_IO', 'x');
+    expect(shaped.message).toBe('Not found: [redacted-path]');
+    expect(shaped.remedy).toBe(`Restore ${backup}, not [redacted-path] or [redacted-path]`);
+    expect(mcpError('E_SANDBOX', 'm', 'see /home/someone/x').remedy).toBe('see [redacted-path]');
     // A word that only starts like a system folder is not a path.
     expect(mcpError('E_VALIDATION', 'm', 'Use /database names and /optional flags.').remedy).toBe('Use /database names and /optional flags.');
   });

@@ -563,6 +563,16 @@ function getExistingExtraRoots(): string[] {
 // for existing importers (tools/export.ts, tools/compose-document.ts).
 export { canonicalizeForMcp };
 
+/**
+ * True when `p` names a place inside the allowed folders. Such a path is one the client sent or works in, so a
+ * remedy may name it (a recovery backup next to the document, a lock to remove); any other host path is redacted.
+ */
+export function isInsideMcpAllowedRoots(p: string): boolean {
+  if (!path.isAbsolute(p)) return false;
+  const resolved = path.resolve(p.replace(/[.,;:]+$/, ''));
+  return findMcpContainingRoot(resolved) !== undefined;
+}
+
 function findMcpContainingRoot(canonical: string): string | undefined {
   for (const root of getMcpAllowedRoots()) {
     let canonicalRoot = root;

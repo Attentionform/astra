@@ -3,6 +3,11 @@
 // so handlers can import them; behavior identical). Single source of truth is
 // the shared @attentionform/astra-engine table — no local code lists.
 import { getEngineErrorCode, redactHostPaths, type EngineErrorCode } from '@attentionform/astra-engine';
+import { isInsideMcpAllowedRoots } from '../session-store';
+
+/** A remedy names a path only inside the allowed folders: the client works there, and a recovery backup or a lock
+ * to remove is found there. Every other host path is redacted. */
+const redactRemedy = (text: string): string => redactHostPaths(text, isInsideMcpAllowedRoots);
 
 // ── Error contract ───────────────────────────────────────────────────────────
 // Q0b: full central engine set (previously the 7-code subset below;
@@ -23,7 +28,7 @@ export interface McpErrorShape {
 }
 
 export function mcpError(code: McpErrorCode, message: string, remedy: string): McpErrorShape {
-  return { ok: false, code, message: rewritePhantomMcpToolNames(redactHostPaths(message)), remedy: rewritePhantomMcpToolNames(redactHostPaths(remedy)) };
+  return { ok: false, code, message: rewritePhantomMcpToolNames(redactHostPaths(message)), remedy: rewritePhantomMcpToolNames(redactRemedy(remedy)) };
 }
 
 /**
@@ -47,8 +52,8 @@ export function mcpErrorFrom(
   const message = rewritePhantomMcpToolNames(sanitizeMcpClientMessage(rawMessage));
   const remedy =
     (err as { remedy?: unknown } | null)?.remedy && typeof (err as { remedy?: unknown }).remedy === 'string'
-      ? rewritePhantomMcpToolNames(redactHostPaths(String((err as { remedy?: unknown }).remedy)))
-      : rewritePhantomMcpToolNames(redactHostPaths(fallbackRemedy));
+      ? rewritePhantomMcpToolNames(redactRemedy(String((err as { remedy?: unknown }).remedy)))
+      : rewritePhantomMcpToolNames(redactRemedy(fallbackRemedy));
   const shape: McpErrorShape = { ok: false, code: resolved, message, remedy };
   const carried = err as { errorCount?: unknown; errors?: unknown } | null;
   if (carried && Array.isArray(carried.errors) && carried.errors.length > 0 && typeof carried.errorCount === 'number') {
