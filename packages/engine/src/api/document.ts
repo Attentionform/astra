@@ -5,7 +5,7 @@
 import * as fsp from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { DocxParser } from '../parser';
+import { DocxParser, readDocxFileBuffer } from '../parser';
 import { composeDocument } from '../compose/markdown';
 import type { ComposeOptions } from '../compose/markdown';
 import { OperationEngine } from '../operation-engine';
@@ -280,6 +280,7 @@ export class Document extends Editor {
   private filePath: string | null;
   private tail: Promise<unknown> = Promise.resolve();
   private isClosed = false;
+  private closing: Promise<void> | null = null;
   private revision = 0;
   private savedRevision = 0;
   private historyOpen: { xml: string; extras: Record<string, Buffer> } | null = null;
@@ -303,10 +304,10 @@ export class Document extends Editor {
   static async open(source: string | Buffer | Uint8Array, options: DocumentOpenOptions = {}): Promise<Document> {
     try {
       const filePath = typeof source === 'string' ? path.resolve(source) : null;
-      const bytes = typeof source === 'string' ? null : Buffer.from(source);
-      const parser = filePath !== null ? new DocxParser(filePath, options) : new DocxParser(bytes as Buffer, options);
+      // The file is read once: the parser and the copy that `save` compares against are made from the same bytes.
+      const original = filePath !== null ? readDocxFileBuffer(filePath) : Buffer.from(source as Buffer | Uint8Array);
+      const parser = new DocxParser(original, options);
       const ast = await parser.getAST();
-      const original = filePath !== null ? await fsp.readFile(filePath) : (bytes as Buffer);
       return new Document(parser, ast, filePath, original, options);
     } catch (err) {
       throw asAstraError(err);
@@ -557,8 +558,10 @@ export class Document extends Editor {
    */
   async close(): Promise<void> {
     if (this.isClosed) return;
-    await this.enqueue(async () => {
+    // Calls that arrive together share one close: the second would otherwise find the document closed by the first and throw.
+    this.closing ??= this.enqueue(async () => {
       this.isClosed = true;
     });
+    await this.closing;
   }
 }

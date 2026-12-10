@@ -3,10 +3,52 @@ from __future__ import annotations
 
 import asyncio
 import functools
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, TypeVar
 
 from .astra import Astra
-from .document import Document
+from .document import Document, Operation, _deletes, _heading, _paragraph, _replace, _replace_text, _table
+
+T = TypeVar("T")
+
+
+class AsyncTransaction:
+    """``async with doc.transaction() as tx:`` collects edits (building them does not wait) and applies them as one atomic batch when the block ends without an error."""
+
+    def __init__(self, document: "AsyncDocument", options: Dict[str, Any]) -> None:
+        self._document = document
+        self._options = options
+        self.operations: List[Operation] = []
+        self.result: Optional[Dict[str, Any]] = None
+
+    def add(self, *operations: Operation) -> "AsyncTransaction":
+        self.operations.extend(operations)
+        return self
+
+    def replace(self, target: str, text: str, **options: Any) -> "AsyncTransaction":
+        return self.add(_replace(target, text, options))
+
+    def replace_text(self, find: str, text: str, *, target: str = "document", **options: Any) -> "AsyncTransaction":
+        return self.add(_replace_text(find, text, target, options))
+
+    def add_paragraph(self, text: str, **options: Any) -> "AsyncTransaction":
+        return self.add(_paragraph(text, options))
+
+    def add_heading(self, text: str, *, level: int = 1, **options: Any) -> "AsyncTransaction":
+        return self.add(_heading(text, level, options))
+
+    def table(self, rows: Sequence[Sequence[str]], **options: Any) -> "AsyncTransaction":
+        return self.add(_table(rows, options))
+
+    def delete(self, *targets: str) -> "AsyncTransaction":
+        return self.add(*_deletes(targets))
+
+    async def __aenter__(self) -> "AsyncTransaction":
+        return self
+
+    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+        if exc_type is None and self.operations:
+            self.result = await self._document.batch(self.operations, **self._options)
+        return False
 
 
 class AsyncDocument:
@@ -23,26 +65,77 @@ class AsyncDocument:
     def path(self) -> Optional[str]:
         return self._document.path
 
-    async def _run(self, name: str, *args: Any, **kwargs: Any) -> Any:
-        method = getattr(self._document, name)
+    @property
+    def closed(self) -> bool:
+        return self._document.closed
+
+    async def _run(self, fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(None, functools.partial(method, *args, **kwargs))
+        return await loop.run_in_executor(None, functools.partial(fn, *args, **kwargs))
 
-    def __getattr__(self, name: str) -> Any:
-        target = getattr(self._document, name)
-        if not callable(target):
-            return target
+    async def call(self, tool: str, **params: Any) -> Dict[str, Any]:
+        return await self._run(self._document.call, tool, **params)
 
-        async def call(*args: Any, **kwargs: Any) -> Any:
-            return await self._run(name, *args, **kwargs)
+    async def inspect(self, fidelity: str = "compact", **options: Any) -> str:
+        return await self._run(self._document.inspect, fidelity, **options)
 
-        return call
+    async def search(self, query: str, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.search, query, **options)
+
+    async def batch(self, operations: Sequence[Operation], **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.batch, operations, **options)
+
+    async def replace(self, target: str, text: str, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.replace, target, text, **options)
+
+    async def replace_text(self, find: str, text: str, *, target: str = "document", **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.replace_text, find, text, target=target, **options)
+
+    async def add_paragraph(self, text: str, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.add_paragraph, text, **options)
+
+    async def add_heading(self, text: str, *, level: int = 1, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.add_heading, text, level=level, **options)
+
+    async def table(self, rows: Sequence[Sequence[str]], **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.table, rows, **options)
+
+    async def delete(self, *targets: str) -> Dict[str, Any]:
+        return await self._run(self._document.delete, *targets)
+
+    async def compose(self, markdown: str, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.compose, markdown, **options)
+
+    def transaction(self, **options: Any) -> AsyncTransaction:
+        """``async with doc.transaction() as tx: ...``: one atomic batch, sent when the block ends."""
+        return AsyncTransaction(self, options)
+
+    async def validate(self) -> Dict[str, Any]:
+        return await self._run(self._document.validate)
+
+    async def save(self, path: Optional[str] = None, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.save, path, **options)
+
+    async def to_bytes(self) -> bytes:
+        return await self._run(self._document.to_bytes)
+
+    async def to_pdf(self, path: str, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.to_pdf, path, **options)
+
+    async def to_markdown(self, **options: Any) -> str:
+        return await self._run(self._document.to_markdown, **options)
+
+    async def to_html(self, **options: Any) -> str:
+        return await self._run(self._document.to_html, **options)
+
+    async def close(self) -> None:
+        await self._run(self._document.close)
 
     async def __aenter__(self) -> "AsyncDocument":
         return self
 
     async def __aexit__(self, *exc: object) -> None:
-        await self._run("close")
+        await self.close()
 
 
 class AsyncAstra:

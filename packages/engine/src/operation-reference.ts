@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { OperationSchema } from './operation-schema';
 import { TABLE_SUBOP_KEYS } from './operation-params';
+import { operationChoices, operationJsonSchema } from './operation-fields';
 
 /** One way to call an action: an `operation` of it, a `type` of insert, or the action itself. */
 export interface OperationVariant {
@@ -212,4 +213,19 @@ export function operationExamples(): Record<string, Record<string, unknown>> {
 /** The keys of every example that is not the example of a variant. */
 export function operationExampleKeys(): string[] {
   return Object.keys({ ...EXAMPLES, ...EXTRA_EXAMPLES });
+}
+
+/** What `describe_operation` answers for one action: its operations and types, the JSON Schema of every field, and the examples. The MCP tool and the agent toolkit return this. */
+export function describeOperation(action: string): Record<string, unknown> {
+  const examples = Object.fromEntries(Object.entries(operationExamples()).filter(([key]) => key === action || key.startsWith(`${action}_`)));
+  const operations = operationChoices(action, 'operation');
+  const types = operationChoices(action, 'type');
+  return {
+    ok: true as const,
+    action,
+    ...(operations ? { operations } : {}),
+    ...(types ? { types } : {}),
+    schema: operationJsonSchema(action),
+    examples,
+  };
 }

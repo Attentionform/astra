@@ -2,11 +2,11 @@
 /**
  * @attentionform/astra-mcp-server — Track-B lean-6 MCP server over stdio.
  *
- * Exposes 22 tools (lean-6 + new_document + compose_document + export + visual + git history + document audit):
+ * Exposes 22 tools (lean-6 + new_document + compose_document + export + visual + operation reference + git history + document audit):
  *   open_document / inspect_document / search_content /
  *   execute_batch / save_document / close_document / new_document /
  *   compose_document /
- *   export_document / visual_inspect /
+ *   export_document / visual_inspect / describe_operation /
  *   get_document_history / preview_revert / revert_document / redo_document /
  *   export_original_document / restore_original_document /
  *   validate_document / get_stats / sanitize_document / normalize_document / import_document

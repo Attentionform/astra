@@ -18,6 +18,20 @@ export class PathSandbox {
     this.roots = roots.map((r) => canonicalizeForAsset(path.resolve(r)));
   }
 
+  /** The root that holds the path `raw` (a relative path is read from the first root), or an `E_SANDBOX` error. Any file type: for an image or another asset. */
+  rootOf(raw: unknown): string {
+    const where = `Use a file inside ${this.roots.join(' or ')}.`;
+    if (typeof raw !== 'string' || raw.trim() === '') throw toError('E_SANDBOX', 'The path must be a non-empty string.', where);
+    const trimmed = raw.trim();
+    if (trimmed.includes('\0') || /%00/i.test(trimmed) || /[\r\n]/.test(trimmed)) throw toError('E_SANDBOX', 'The path is not usable.', 'Use a plain file path.');
+    if (trimmed.split(/[\\/]/).includes('..')) throw toError('E_SANDBOX', 'The path contains "..".', where);
+    const resolved = path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(this.roots[0], trimmed);
+    const canonical = canonicalizeForAsset(resolved);
+    const root = this.roots.find((r) => canonical === r || isPathInsideDir(canonical, r));
+    if (!root) throw toError('E_SANDBOX', `The path is outside the allowed folders (${this.roots.join(', ')}).`, where);
+    return root;
+  }
+
   /** The absolute path for `raw`, or an `E_SANDBOX` error (`E_VALIDATION` for a wrong extension) with a remedy. */
   resolve(raw: unknown): string {
     const where = `Use a .docx file inside ${this.roots.join(' or ')}.`;

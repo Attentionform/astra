@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAgentToolkit, PathSandbox } from '@attentionform/astra-engine/agent';
 import type { AgentToolkit } from '@attentionform/astra-engine/agent';
+import parity from '../parity/agent-tools.json';
 
 let dir: string;
 let outside: string;
@@ -40,6 +41,8 @@ describe('tool lists by profile (row 40)', () => {
   it('open_document is not offered without roots, and the tools come as Anthropic and OpenAI tools', () => {
     const kit = createAgentToolkit({ profile: 'edit' });
     expect(kit.definitions.map((d) => d.name)).not.toContain('open_document');
+    // No tool names a file without roots: the host saves what it adopted, so save_document is not offered either.
+    expect(kit.definitions.map((d) => d.name)).not.toContain('save_document');
     const withRoots = createAgentToolkit({ roots: [dir] });
     expect(withRoots.asAnthropicTools()[0]).toMatchObject({ name: 'open_document', input_schema: { type: 'object' } });
     expect(withRoots.asOpenAITools()[0]).toMatchObject({ type: 'function', function: { name: 'open_document', parameters: { type: 'object' } } });
@@ -145,5 +148,75 @@ describe('the path sandbox', () => {
   it('needs roots, and resolves a relative path against the first root', () => {
     expect(() => new PathSandbox([])).toThrow(/at least one folder/);
     expect(new PathSandbox([dir]).resolve('a/b.docx')).toBe(join(dir, 'a', 'b.docx'));
+  });
+});
+
+describe('no roots and several roots (round 2 review)', () => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+  it('save_document is refused without roots (it is not offered), and the host saves an adopted document itself', async () => {
+    const { Document } = await import('../../packages/engine/src/index');
+    const kit = createAgentToolkit({ profile: 'edit' });
+    const sessionId = kit.adopt(await Document.create({ markdown: 'Host text\n' }));
+    const refused = await bad(kit, 'save_document', { sessionId, path: 'escape.docx' });
+    expect(refused.code).toBe('E_VALIDATION');
+    expect(refused.message).toContain('not available');
+    const pathless = await bad(kit, 'save_document', { sessionId });
+    expect(pathless.code).toBe('E_VALIDATION');
+    await kit.closeAll();
+  });
+
+  it('an image from the second root is inserted, and images from two roots in one batch are refused with a remedy', async () => {
+    const a = mkdtempSync(join(tmpdir(), 'astra-root-a-'));
+    const b = mkdtempSync(join(tmpdir(), 'astra-root-b-'));
+    try {
+      writeFileSync(join(a, 'a.png'), PNG);
+      writeFileSync(join(b, 'b.png'), PNG);
+      const kit = createAgentToolkit({ roots: [a, b], profile: 'full' });
+      const created = await ok(kit, 'new_document', { markdown: 'Text\n' });
+      const sessionId = created.sessionId;
+      const image = (filePath: string) => ({ action: 'image', operation: 'insert', anchor: 'end', filePath, width: 914400, height: 914400 });
+      await ok(kit, 'execute_batch', { sessionId, operations: [image(join(b, 'b.png'))] });
+      await ok(kit, 'execute_batch', { sessionId, operations: [image('a.png')] }); // relative: from the first root
+      const mixed = await bad(kit, 'execute_batch', { sessionId, operations: [image(join(a, 'a.png')), image(join(b, 'b.png'))] });
+      expect(mixed.code).toBe('E_VALIDATION');
+      expect(mixed.remedy).toContain('one batch for each folder');
+      const outside_ = await bad(kit, 'execute_batch', { sessionId, operations: [image(join(outside, 'x.png'))] });
+      expect(outside_.code).toBe('E_SANDBOX');
+      await kit.closeAll();
+    } finally {
+      rmSync(a, { recursive: true, force: true });
+      rmSync(b, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the same contract as Python astra.agent_tools() (tests/parity/agent-tools.json)', () => {
+  it('read and edit offer exactly the tools of the shared list, and full holds every tool of edit', () => {
+    for (const profile of ['read', 'edit'] as const) {
+      expect(createAgentToolkit({ roots: [dir], profile }).definitions.map((d) => d.name).sort()).toEqual([...parity.profiles[profile]].sort());
+    }
+    const full = createAgentToolkit({ roots: [dir], profile: 'full' }).definitions.map((d) => d.name);
+    for (const name of parity.profiles.edit) expect(full).toContain(name);
+  });
+
+  it('the edit profile refuses an action outside the shared list, with the shared code and wording', async () => {
+    const kit = createAgentToolkit({ roots: [dir], profile: 'edit' });
+    const created = await ok(kit, 'new_document', { markdown: 'Text\n' });
+    const error = await bad(kit, 'execute_batch', { sessionId: created.sessionId, operations: parity.refusedInEditAndRead.operations });
+    expect(error.code).toBe(parity.refusedInEditAndRead.code);
+    for (const action of parity.refusedInEditAndRead.textMentions) expect(`${error.message} ${error.remedy ?? ''}`).toContain(action);
+    const allowed = parity.editActions.map((action) => ({ action }));
+    expect(allowed.length).toBe(4);
+    await kit.closeAll();
+  });
+
+  it('describe_operation answers as the MCP tool does, and needs no document', async () => {
+    const kit = createAgentToolkit({ profile: 'edit' });
+    const answer = await ok(kit, 'describe_operation', { action: 'insert' });
+    expect(answer).toMatchObject({ ok: true, action: 'insert' });
+    expect(answer.schema.properties.type).toBeDefined();
+    expect(Object.keys(answer.examples).length).toBeGreaterThan(0);
+    expect((await bad(kit, 'describe_operation', { action: 'no-such-action' })).code).toBe('E_VALIDATION');
   });
 });

@@ -300,3 +300,108 @@ def test_agent_tools_refuse_arguments_that_are_not_an_object(astra):
         outcome = tools.call("inspect_document", bad)  # type: ignore[arg-type]
         assert outcome["ok"] is False and outcome["error"]["code"] == "E_VALIDATION"
     assert json.loads(tools.call_json("inspect_document", "[1]"))["error"]["code"] == "E_VALIDATION"
+
+
+def test_save_of_a_document_with_no_file_needs_a_path_and_save_as_moves_it(astra):
+    doc = astra.create(markdown="First\n")
+    with pytest.raises(AstraError) as caught:
+        doc.save()
+    assert caught.value.code == "E_STATE" and "doc.save('out.docx')" in caught.value.remedy
+    target = astra.work / "kept.docx"
+    doc.save(str(target))
+    assert doc.path == str(target)
+    doc.add_paragraph("Second")
+    doc.save()  # goes to the file that Save As chose, not to the scratch folder
+    reopened = astra.open(str(target))
+    assert any("Second" in line for line in reopened.inspect().splitlines())
+
+
+def test_a_refused_markdown_leaves_no_file_that_create_made(astra):
+    target = astra.work / "refused.docx"
+    with pytest.raises(AstraError):
+        astra.create(path=str(target), markdown="Hello ![img](/etc/passwd)\n")
+    assert not target.exists()
+
+
+def test_create_does_not_touch_a_file_that_is_already_there(astra):
+    target = astra.work / "mine.docx"
+    first = astra.create(path=str(target), markdown="Mine\n")
+    first.save()
+    first.close()
+    before = target.read_bytes()
+    with pytest.raises(AstraError) as caught:
+        astra.create(path=str(target), markdown="Hello ![img](/etc/passwd)\n")
+    assert caught.value.code == "E_CONFLICT"
+    assert target.read_bytes() == before
+
+
+def test_the_async_transaction_is_one_atomic_batch_and_the_loop_keeps_running(command, tmp_path):
+    ticks = []
+
+    async def heartbeat():
+        while True:
+            ticks.append(1)
+            await asyncio.sleep(0.01)
+
+    async def job():
+        beat = asyncio.create_task(heartbeat())
+        try:
+            async with AsyncAstra(roots=[str(tmp_path)], command=command) as astra:
+                doc = await astra.create(markdown="# T\n\nBody\n")
+                async with doc.transaction() as tx:
+                    tx.add_heading("Added", level=2)
+                    tx.add_paragraph("After the heading.")
+                assert tx.result is not None and tx.result["ok"] is True
+                text = await doc.inspect()
+                assert "Heading2 | Added" in text and "After the heading." in text
+                # An error in the block applies nothing.
+                with pytest.raises(RuntimeError):
+                    async with doc.transaction() as tx2:
+                        tx2.add_paragraph("never")
+                        raise RuntimeError("stop")
+                assert "never" not in await doc.inspect()
+                # A failing batch is atomic and typed.
+                with pytest.raises(BatchError):
+                    async with doc.transaction() as tx3:
+                        tx3.add_paragraph("kept?")
+                        tx3.replace("no-such-node", "x")
+                assert "kept?" not in await doc.inspect()
+                await doc.close()
+        finally:
+            beat.cancel()
+
+    asyncio.run(job())
+    assert len(ticks) > 5  # the event loop ran while the process worked: no call blocked it
+
+
+def test_the_async_document_has_the_methods_of_the_sync_one():
+    from attentionform_astra import AsyncDocument, Document
+
+    sync = {n for n in dir(Document) if not n.startswith("_")}
+    asyn = {n for n in dir(AsyncDocument) if not n.startswith("_")}
+    assert sync - asyn == set(), f"AsyncDocument lacks {sorted(sync - asyn)}"
+
+
+def test_agent_tools_follow_the_contract_shared_with_typescript(astra):
+    import json as _json
+    from pathlib import Path
+
+    shared = _json.loads((Path(__file__).resolve().parents[2] / "tests" / "parity" / "agent-tools.json").read_text(encoding="utf-8"))
+    for profile in ("read", "edit"):
+        assert sorted(d["name"] for d in astra.agent_tools(profile).definitions) == sorted(shared["profiles"][profile])
+    full = [d["name"] for d in astra.agent_tools("full").definitions]
+    assert all(name in full for name in shared["profiles"]["edit"])
+    from attentionform_astra.agent import EDIT_ACTIONS
+
+    assert list(EDIT_ACTIONS) == shared["editActions"]
+    edit = astra.agent_tools("edit")
+    made = edit.call("new_document", {"outPath": "contract.docx"})
+    refused = edit.call("execute_batch", {"sessionId": made["result"]["sessionId"], "operations": shared["refusedInEditAndRead"]["operations"]})
+    assert refused["ok"] is False and refused["error"]["code"] == shared["refusedInEditAndRead"]["code"]
+    for action in shared["refusedInEditAndRead"]["textMentions"]:
+        assert action in refused["error"]["message"] + " " + refused["error"].get("remedy", "")
+    # The full profile does not refuse by profile.
+    full_tools = astra.agent_tools("full")
+    sid = full_tools.call("new_document", {"outPath": "contract2.docx"})["result"]["sessionId"]
+    outcome = full_tools.call("execute_batch", {"sessionId": sid, "operations": [{"action": "section", "operation": "insert"}]})
+    assert "is not available" not in outcome.get("error", {}).get("message", "")

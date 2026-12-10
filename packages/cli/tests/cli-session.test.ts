@@ -11,7 +11,7 @@ let dir: string;
 let env: NodeJS.ProcessEnv;
 
 const run = (args: string[], input?: string) => {
-  const res = spawnSync(process.execPath, [CLI_JS, ...args], { encoding: 'utf8', input, env, timeout: 60_000 });
+  const res = spawnSync(process.execPath, [CLI_JS, ...args], { encoding: 'utf8', input, env, timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
   return { status: res.status ?? 99, stdout: res.stdout ?? '', stderr: res.stderr ?? '' };
 };
 const runAsync = (args: string[]) =>
@@ -157,6 +157,31 @@ describe('astra session', () => {
     expect(reply).toContain('E_SANDBOX');
     expect(reply).not.toContain('"tools"');
     expect(run(['session', 'stop', '--force']).status).toBe(0);
+  });
+
+  it('a result over the 4 MiB inline limit is read from its spill file, which is then deleted (round 2 review)', () => {
+    const big = path.join(dir, 'big.docx');
+    const md = path.join(dir, 'big.md');
+    fs.writeFileSync(md, '# Big\n\nStart.\n');
+    expect(run(['create', big, '--from-md', md]).status).toBe(0);
+    const opened = sessionOf(run(['session', 'open', big]).stdout);
+    expect(opened).not.toBe('');
+    const chunk = 'x'.repeat(300_000);
+    const ops = Array.from({ length: 16 }, (_, i) => ({ action: 'insert', type: 'paragraph', text: `${i} ${chunk}`, anchor: 'end' }));
+    expect(run(['session', 'batch', opened, '-'], JSON.stringify(ops)).status).toBe(0);
+    const spills = (): string[] =>
+      fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('astra-worker-')).flatMap((d) => (fs.existsSync(path.join(os.tmpdir(), d)) ? fs.readdirSync(path.join(os.tmpdir(), d)).filter((f) => f.startsWith('result-')) : []));
+    const before = spills().length;
+    const plain = run(['session', 'call', opened, 'export_document', '{"format":"markdown"}']);
+    expect(plain.status, plain.stderr).toBe(0);
+    expect(plain.stdout).not.toMatch(/^undefined/);
+    expect(plain.stdout.length).toBeGreaterThan(4 * 1024 * 1024);
+    expect(JSON.parse(plain.stdout)).toMatchObject({ ok: true });
+    const json = JSON.parse(run(['--json', 'session', 'call', opened, 'export_document', '{"format":"markdown"}']).stdout);
+    expect(json.ok).toBe(true);
+    expect(JSON.stringify(json.result).length).toBeGreaterThan(4 * 1024 * 1024);
+    expect(spills().length).toBe(before);
+    run(['session', 'close', opened]);
   });
 
   it('rejects bad arguments with exit 2 and has help', () => {

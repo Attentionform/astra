@@ -10,6 +10,8 @@ import * as path from 'node:path';
 import { z } from 'zod';
 import { Document, AstraError, BatchError } from '../api/document';
 import { OperationSchema, parseBatch } from '../operation-schema';
+import { describeOperation } from '../operation-reference';
+import { operationActions } from '../operation-fields';
 import { searchMatches } from '../search';
 import { convertAstToHtml } from '../export/html';
 import { convertAstToMarkdown } from '../export/markdown';
@@ -45,9 +47,12 @@ const SESSION = z.string().min(1).max(128).describe('The sessionId that open_doc
 const EDIT_ACTIONS = ['insert', 'replace', 'delete', 'style'] as const;
 
 const READ_TOOLS = ['open_document', 'inspect_document', 'search_content', 'close_document'] as const;
-const EDIT_TOOLS = [...READ_TOOLS, 'new_document', 'execute_batch', 'validate_document', 'save_document'] as const;
+const EDIT_TOOLS = [...READ_TOOLS, 'new_document', 'execute_batch', 'describe_operation', 'validate_document', 'save_document'] as const;
 const FULL_TOOLS = [...EDIT_TOOLS, 'export_document'] as const;
 const PROFILES: Record<ToolProfile, readonly string[]> = { read: READ_TOOLS, edit: EDIT_TOOLS, full: FULL_TOOLS };
+
+/** The tools that read or write a file of the host: offered only with roots. */
+const PATH_TOOLS: readonly string[] = ['open_document', 'save_document'];
 
 const actionOf = (option: unknown): string => String(((option as { shape: { action: { value: unknown } } }).shape.action as { value: unknown }).value);
 
@@ -118,6 +123,10 @@ function toolSpecs(profile: ToolProfile, withPaths: boolean): ToolSpec[] {
         author: z.string().trim().min(1).max(128).optional().describe('The author of the tracked changes.'),
       },
     },
+    describe_operation: {
+      description: 'Every field of one operation of execute_batch, with its allowed values and examples. Reads no document.',
+      shape: { action: z.enum(operationActions() as [string, ...string[]]) },
+    },
     validate_document: {
       description: 'Check the document against the Office schema, as save_document does. Errors that the file had when it was opened are reported separately.',
       shape: { sessionId: SESSION },
@@ -132,7 +141,8 @@ function toolSpecs(profile: ToolProfile, withPaths: boolean): ToolSpec[] {
       shape: { sessionId: SESSION, format: z.enum(['markdown', 'html']) },
     },
   };
-  return PROFILES[profile].filter((name) => withPaths || name !== 'open_document').map((name) => ({ name, ...all[name] }));
+  // Without roots no tool names a file: the host keeps the documents (`adopt`, `document`) and saves them itself.
+  return PROFILES[profile].filter((name) => withPaths || !PATH_TOOLS.includes(name)).map((name) => ({ name, ...all[name] }));
 }
 
 function describeTools(profile: ToolProfile, withPaths: boolean): ToolDefinition[] {
@@ -237,6 +247,23 @@ export class AgentToolkit {
     }
   }
 
+  /**
+   * The folder that image files of a batch are read from. The engine takes one folder per batch, so the root is the one that holds the images the
+   * operations name (a relative path is read from the first root); images from two roots in one batch are refused with a remedy.
+   */
+  private allowedDirFor(operations: readonly unknown[]): string | undefined {
+    if (!this.sandbox) return undefined;
+    const roots = new Set<string>();
+    for (const op of operations) {
+      const file = (op as { filePath?: unknown } | null)?.filePath;
+      if (typeof file === 'string') roots.add(this.sandbox.rootOf(file));
+    }
+    if (roots.size > 1) {
+      throw new AstraError('E_VALIDATION', `The images of one batch come from ${roots.size} different folders (${[...roots].join(', ')}).`, 'Send one batch for each folder, or copy the images into one of the roots.');
+    }
+    return [...roots][0] ?? this.sandbox.roots[0];
+  }
+
   private async run(name: string, args: Record<string, unknown>): Promise<unknown> {
     switch (name) {
       case 'open_document': {
@@ -269,7 +296,7 @@ export class AgentToolkit {
         const parsed = parseBatch({ operations: ops });
         if (!parsed.ok) throw new AstraError('E_VALIDATION', parsed.errors.map((e) => `${e.path}: ${e.message}`).join('; '), 'Fix the operations and retry; nothing was applied.');
         const author = typeof args.author === 'string' ? args.author : this.options.author;
-        const roots = this.sandbox?.roots[0];
+        const roots = this.allowedDirFor(ops);
         const track = args.trackChanges === true;
         const withAuthor = parsed.batch.operations.map((op) => {
           const o = op as { author?: string; trackChanges?: boolean };
@@ -283,6 +310,8 @@ export class AgentToolkit {
         void _bytes;
         return rest;
       }
+      case 'describe_operation':
+        return describeOperation(String(args.action));
       case 'validate_document': {
         const doc = this.session(args);
         await doc.toBuffer();
@@ -290,9 +319,10 @@ export class AgentToolkit {
       }
       case 'save_document': {
         const doc = this.session(args);
-        const target = typeof args.path === 'string' ? this.sandbox!.resolve(args.path) : undefined;
+        if (!this.sandbox) throw new AstraError('E_STATE', 'This toolkit has no folders to write to.', 'Give createAgentToolkit roots, or save the document from your own code: toolkit.document(sessionId).save(path).');
+        const target = typeof args.path === 'string' ? this.sandbox.resolve(args.path) : undefined;
         if (target === undefined && doc.path === null) throw new AstraError('E_VALIDATION', 'This document has no file yet.', 'Pass a path.');
-        if (target === undefined && this.sandbox) this.sandbox.resolve(doc.path);
+        if (target === undefined) this.sandbox.resolve(doc.path);
         const saved = await doc.save(target);
         return { ...saved, path: path.resolve(saved.path ?? target ?? doc.path ?? '') };
       }

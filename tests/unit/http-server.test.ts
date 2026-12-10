@@ -101,6 +101,9 @@ describe('a job over HTTP', () => {
     const exported = await tool('export_document', { sessionId: id, format: 'markdown', outPath: 'export.md' });
     expect(exported.status, JSON.stringify(exported.json)).toBe(200);
     expect(JSON.stringify(exported.json)).not.toContain(os.tmpdir());
+    // The answer names the file as the client named it: not the random folder of the session either, which would not work as a file name in the next request.
+    expect(JSON.stringify(exported.json)).not.toMatch(/s-[A-Za-z0-9]{6}/);
+    expect(exported.json.path ?? exported.json.outPath).toBe('export.md');
     const download = await call('GET', `/v1/documents/${id}/files/export.md`);
     expect(download.bytes.toString('utf8')).toContain('Added over HTTP.');
 
@@ -166,6 +169,14 @@ describe('a client cannot reach the server', () => {
     await call('DELETE', `/v1/documents/${b}`);
   });
 
+  it('answers a malformed percent sign in the URL with 400, not a crash', async () => {
+    for (const route of ['/v1/documents/%ZZ', '/v1/documents/%', '/v1/tools/%E0%A4%A']) {
+      const r = await call('GET', route);
+      expect(r.status, route).toBe(400);
+      expect(r.json.code).toBe('E_VALIDATION');
+    }
+  });
+
   it('answers bad bodies and routes with an error body, not a crash', async () => {
     expect((await call('POST', '/v1/tools/get_stats', '{not json')).status).toBe(400);
     expect((await call('POST', '/v1/tools/get_stats', '[1,2]')).status).toBe(400);
@@ -180,6 +191,20 @@ describe('a client cannot reach the server', () => {
 });
 
 describe('limits', () => {
+  it('close_document through the tool route frees the slot and the folder, as DELETE does', async () => {
+    const before = fs.readdirSync(path.join(work, 'sessions')).filter((n) => n.startsWith('s-')).length;
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i++) ids.push((await upload()).sessionId);
+    expect((await call('POST', '/v1/documents', docx)).status).toBe(429);
+    const closed = await tool('close_document', { sessionId: ids[0] });
+    expect(closed.status, JSON.stringify(closed.json)).toBe(200);
+    expect((await tool('search_content', { sessionId: ids[0], query: 'x' })).status).toBe(404);
+    expect(fs.readdirSync(path.join(work, 'sessions')).filter((n) => n.startsWith('s-')).length).toBe(before + 5);
+    const reopened = await call('POST', '/v1/documents', docx);
+    expect(reopened.status).toBe(200);
+    for (const id of [...ids.slice(1), reopened.json.sessionId]) await call('DELETE', `/v1/documents/${id}`);
+  });
+
   it('refuses a body over the limit, declared or streamed, and a JSON body over its limit', async () => {
     const big = Buffer.alloc(3 * 1024 * 1024, 0x50);
     expect((await call('POST', '/v1/documents', big)).status).toBe(413);

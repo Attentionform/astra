@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -289,5 +289,42 @@ describe('insert with params.style (engine)', () => {
     await doc.addHeading('Added', { level: 2, trackChanges: true, author: 'Rev' } as never);
     await doc.batch([{ action: 'trackedChange', operation: 'rejectAll' } as never]);
     expect(await doc.inspect({ fidelity: 'compact' })).not.toContain('Added');
+  });
+});
+
+describe('close and open (round 2 review)', () => {
+  it('closing at the same time twice is allowed, as the documentation says, and a later call is E_STATE', async () => {
+    const doc = await Document.create({ markdown: 'Text\n' });
+    await expect(Promise.all([doc.close(), doc.close(), doc.close()])).resolves.toBeDefined();
+    expect(doc.closed).toBe(true);
+    await doc.close();
+    await expect(doc.inspect()).rejects.toMatchObject({ code: 'E_STATE' });
+  });
+
+  it('close waits for the calls that came before it', async () => {
+    const doc = await Document.create({ markdown: 'Text\n' });
+    const edit = doc.addParagraph('Before close');
+    await Promise.all([doc.close(), edit]);
+    expect(doc.closed).toBe(true);
+  });
+
+  it('Document.open reads the file once and still saves back to it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'astra-open-'));
+    try {
+      const made = await Document.create({ markdown: 'Original\n' });
+      const file = join(dir, 'a.docx');
+      await made.save(file);
+      const fs = await import('node:fs');
+      const spy = vi.spyOn(fs.default ?? fs, 'readFileSync');
+      const opened = await Document.open(file);
+      const reads = spy.mock.calls.filter((c) => String(c[0]) === file).length;
+      spy.mockRestore();
+      expect(reads).toBe(1);
+      await opened.replaceText('Original', 'Changed');
+      await opened.save();
+      expect(texts(await Document.open(file))).toContain('Changed');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

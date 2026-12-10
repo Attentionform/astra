@@ -255,8 +255,12 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   };
 
   /** The text of a result with the server's folders taken out: a client sees file names, never paths. */
-  const prefixes = [...new Set([realRoot, workRoot])].map((root) => JSON.stringify(root + path.sep).slice(1, -1));
-  const publish = (value: unknown): string => prefixes.reduce((text, prefix) => text.split(prefix).join(''), JSON.stringify(value));
+  const jsonText = (text: string): string => JSON.stringify(text).slice(1, -1);
+  const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /** A session's own folder with its separator (`<root>/s-Ab12Cd/`): the random folder name is the server's, so it goes out with the root. */
+  const sessionFolder = new RegExp(`${escapeRegExp(jsonText(realRoot + path.sep))}s-[A-Za-z0-9]+${escapeRegExp(jsonText(path.sep))}`, 'g');
+  const prefixes = [...new Set([realRoot, workRoot])].map((root) => jsonText(root + path.sep));
+  const publish = (value: unknown): string => prefixes.reduce((text, prefix) => text.split(prefix).join(''), JSON.stringify(value).replace(sessionFolder, ''));
 
   const send = (res: http.ServerResponse, status: number, body: unknown, extraHeaders: Record<string, string> = {}): void => {
     const text = publish(body);
@@ -294,13 +298,23 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
       send(res, STATUS_BY_CODE[code] ?? 422, result);
       return;
     }
+    // A document closed through the tool frees its slot and its folder at once, as DELETE does.
+    if (info && name === 'close_document' && typeof parsed.data === 'object' && parsed.data !== null) {
+      const id = (parsed.data as { sessionId?: unknown }).sessionId;
+      if (typeof id === 'string') await forget(id);
+    }
     send(res, 200, result);
   };
 
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const method = req.method ?? 'GET';
-    const parts = url.pathname.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+    let parts: string[];
+    try {
+      parts = url.pathname.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+    } catch {
+      return sendError(res, new HttpError(400, 'E_VALIDATION', 'The URL path has a percent sign that is not followed by two hex digits.', 'Encode the file or document name as UTF-8 and percent-encode it.'));
+    }
 
     if (method === 'GET' && url.pathname === '/healthz') return send(res, 200, { ok: true });
 

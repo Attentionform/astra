@@ -16,8 +16,11 @@ if TYPE_CHECKING:  # pragma: no cover
 
 _READ = ("open_document", "inspect_document", "search_content", "close_document")
 _EDIT = (*_READ, "new_document", "execute_batch", "describe_operation", "validate_document", "save_document")
-#: The tool names of each profile; ``full`` is every tool of the MCP server.
+#: The tool names of each profile. ``read`` and ``edit`` are the same lists as the TypeScript ``AgentToolkit`` (``tests/parity/agent-tools.json`` checks both);
+#: ``full`` is every tool of the MCP server here, where the TypeScript ``full`` is ``edit`` and ``export_document`` (see docs/python-sdk.md).
 PROFILES = {"read": _READ, "edit": _EDIT, "full": None}
+#: The actions of ``execute_batch`` that the ``edit`` profile allows, as in the TypeScript toolkit; ``full`` allows every action.
+EDIT_ACTIONS = ("insert", "replace", "delete", "style")
 #: Parameters that name a file or folder. A relative value is taken from the first root, and the process refuses what is outside the roots.
 _PATH_KEYS = ("path", "outPath", "outputDir")
 
@@ -71,6 +74,12 @@ class AgentTools:
         if arguments is not None and not isinstance(arguments, dict):
             return {"ok": False, "error": {"code": "E_VALIDATION", "message": "The arguments must be an object.", "remedy": "Send the arguments as a JSON object."}}
         args = dict(arguments or {})
+        if name == "execute_batch" and self.profile != "full":
+            operations = args.get("operations")
+            refused = next((o for o in operations if not isinstance(o, dict) or o.get("action") not in EDIT_ACTIONS), None) if isinstance(operations, list) else None
+            if refused is not None:
+                shown = refused.get("action") if isinstance(refused, dict) else refused
+                return {"ok": False, "error": {"code": "E_VALIDATION", "message": f'The operation "{shown}" is not available in the {self.profile} profile.', "remedy": f"Use {', '.join(EDIT_ACTIONS)}, or create the tools with the full profile."}}
         root = self._astra.roots[0]
         for key in _PATH_KEYS:
             value = args.get(key)

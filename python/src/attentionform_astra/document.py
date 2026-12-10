@@ -106,6 +106,7 @@ class Document:
         self._worker = worker
         self.session_id = session_id
         self.path = path
+        self._save_as: Optional[str] = None
         self._generation = generation
         self.closed = False
 
@@ -204,13 +205,22 @@ class Document:
         return self._call("validate_document")
 
     def save(self, path: Optional[str] = None, **options: Any) -> Dict[str, Any]:
-        """Writes the document to its file, or to ``path``. The session stays open."""
+        """Writes the document to its file, or to ``path`` (as Word's Save As: later saves go there too). The session stays open.
+
+        A document made by ``Astra.create()`` without a path has no file yet, so ``save()`` needs a ``path``.
+        """
         params: Dict[str, Any] = dict(options)
         if path is not None:
             params["outPath"] = self._astra._resolve(path)
+        elif self._save_as is not None:
+            params["outPath"] = self._save_as
+        elif self.path is None:
+            raise AstraError("E_STATE", "The document has no file path to save to.", "Pass a path: doc.save('out.docx').")
         result = self._call("save_document", params)
+        if "outPath" in params:
+            self._save_as = params["outPath"]
         saved = result.get("path") if isinstance(result, dict) else None
-        if saved and path is None:
+        if saved:
             self.path = saved
         return result
 

@@ -86,6 +86,7 @@ class Astra:
         Without ``path`` the file lives in the scratch folder until :meth:`Document.save` is given a place.
         """
         worker = self._next_worker()
+        existed = path is not None and os.path.exists(self._resolve(os.fspath(path)))
         target = self._resolve(os.fspath(path)) if path is not None else os.path.join(self._scratch_dir, f"new-{next(self._files)}.docx")
         params: Dict[str, Any] = {"outPath": target}
         if template:
@@ -99,6 +100,12 @@ class Astra:
                 document.compose(markdown)
             except AstraError:
                 document.close()
+                # A file that this call made must not stay behind when the Markdown is refused.
+                if path is not None and not existed:
+                    try:
+                        os.unlink(target)
+                    except OSError:
+                        pass
                 raise
         return document
 

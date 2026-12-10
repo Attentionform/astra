@@ -57,11 +57,13 @@ for block in response.content:
         outcome = tools.call(block.name, block.input)   # {"ok": True, "result": ...} or {"ok": False, "error": {...}}
 ```
 
+The profiles match the TypeScript `createAgentToolkit` (`@attentionform/astra-engine/agent`): `read` and `edit` offer the same tools, `edit` runs only the `insert`, `replace`, `delete` and `style` actions of `execute_batch`, and `describe_operation` is in `edit`. `tests/parity/agent-tools.json` is the shared list; a test in each language reads it. `full` is the one difference: in Python it is every tool of the MCP server, in TypeScript it is `edit` plus `export_document`.
+
 `tools.openai()` gives the schemas for the OpenAI API and `tools.call_json(name, arguments_text)` runs a call whose arguments are text. The schemas are those of the MCP server (`schemas/mcp`), kept in the package as `_tools.json` and checked against them by `python/scripts/sync_schemas.py --check`. A relative path from the model is taken from the first root; a path outside the roots is refused.
 
 ## Async
 
-`AsyncAstra` and `AsyncDocument` have the same methods with `await`; the calls run in an executor, so the program that awaits them keeps running.
+`AsyncAstra` and `AsyncDocument` have the same methods with `await`, with the same type hints; the calls run in an executor, so the program that awaits them keeps running. `async with doc.transaction() as tx:` collects edits and sends them as one atomic batch when the block ends (`tx.result` holds the answer; an exception in the block sends nothing). A test checks that every public method of `Document` exists on `AsyncDocument`.
 
 ## Same documents as the other front ends
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { operationActions, operationChoices, operationExamples, operationJsonSchema } from '@attentionform/astra-engine/internal';
+import { describeOperation, operationActions } from '@attentionform/astra-engine/internal';
 import { invalidInput } from '../lib/mcp/errors';
 import { PARITY_DESCRIPTIONS } from '../lib/mcp/descriptions';
 
@@ -19,16 +19,5 @@ export const DESCRIBE_OPERATION_DESCRIPTION = PARITY_DESCRIPTIONS.describe_opera
 export async function handleDescribeOperation(_store: unknown, args: unknown): Promise<unknown> {
   const parsed = DescribeOperationSchema.safeParse(args);
   if (!parsed.success) return invalidInput(`describe_operation: ${parsed.error.issues[0]?.message ?? 'invalid input'}. The actions are: ${operationActions().join(', ')}.`);
-  const { action } = parsed.data;
-  const examples = Object.fromEntries(Object.entries(operationExamples()).filter(([key]) => key === action || key.startsWith(`${action}_`)));
-  const operations = operationChoices(action, 'operation');
-  const types = operationChoices(action, 'type');
-  return {
-    ok: true as const,
-    action,
-    ...(operations ? { operations } : {}),
-    ...(types ? { types } : {}),
-    schema: operationJsonSchema(action),
-    examples,
-  };
+  return describeOperation(parsed.data.action);
 }

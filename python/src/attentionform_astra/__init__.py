@@ -6,7 +6,7 @@
 ...     doc.save()
 """
 from .agent import AgentTools
-from .aio import AsyncAstra, AsyncDocument
+from .aio import AsyncAstra, AsyncDocument, AsyncTransaction
 from .astra import Astra
 from .document import Document, Transaction
 from .errors import (
@@ -25,7 +25,7 @@ from .worker import WorkerClient
 __version__ = "0.5.4"
 
 __all__ = [
-    "AgentTools", "Astra", "AsyncAstra", "AsyncDocument", "Document", "Transaction", "WorkerClient",
+    "AgentTools", "Astra", "AsyncAstra", "AsyncDocument", "AsyncTransaction", "Document", "Transaction", "WorkerClient",
     "AstraError", "BatchError", "NotFoundError", "SandboxError", "SessionError", "ValidationError",
     "WorkerCrashed", "WorkerStartError", "WorkerTimeout", "__version__",
 ]

@@ -281,7 +281,28 @@ async function request(state: DaemonState, allowDir: string[], method: string, p
     const err = replies.find((l) => l.type === 'error');
     throw new Error(typeof err?.message === 'string' ? err.message : 'the session daemon closed the connection without an answer');
   }
-  return response;
+  return withSpilledResult(response);
+}
+
+/** A result over the worker's inline limit (4 MiB) comes as a file: read it into `result` and delete it, so every command sees the result inline. */
+function withSpilledResult(response: Record<string, unknown>): Record<string, unknown> {
+  if (response.ok !== true || typeof response.resultPath !== 'string') return response;
+  const file = response.resultPath;
+  try {
+    const result: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const { resultPath: _file, bytes: _bytes, ...rest } = response;
+    void _file;
+    void _bytes;
+    return { ...rest, result };
+  } catch (err) {
+    return { type: 'response', id: response.id, ok: false, error: { code: 'E_IO', message: `the result was too large to send inline and its file ${path.basename(file)} could not be read: ${err instanceof Error ? err.message : String(err)}`, remedy: 'repeat the command; for a large document, ask for less (a page of inspect_document, a narrower search)' } };
+  } finally {
+    try {
+      fs.unlinkSync(file);
+    } catch {
+      /* already gone */
+    }
+  }
 }
 
 const NO_SESSION_TOOLS = new Set(['open_document', 'new_document', 'describe_operation']);
