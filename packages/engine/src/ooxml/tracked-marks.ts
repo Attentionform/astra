@@ -133,7 +133,7 @@ export function trackInsertedBlock(block: Element, ctx: RevisionContext): number
   return ids;
 }
 
-/** Deleted and moved-away text is stored as w:delText and w:delInstrText. */
+/** Deleted text is stored as w:delText and w:delInstrText. Moved-away text is not: Word keeps it in w:t. */
 function toDeletedText(root: Element): void {
   const doc = root.ownerDocument!;
   for (const [from, to] of [['t', 'delText'], ['instrText', 'delInstrText']] as const) {
@@ -147,27 +147,38 @@ function toDeletedText(root: Element): void {
 }
 
 /**
- * Mark a paragraph as one side of a tracked move: its runs in w:moveFrom (text kept as deleted text) or w:moveTo, its
- * paragraph mark moved, and a pair of range markers named `name` around it. Returns the revision ids it made.
+ * Mark a paragraph as one side of a tracked move, as Word writes it: its runs in w:moveFrom or w:moveTo with the text
+ * left in w:t on both sides (Word refuses a file whose moved-away text is w:delText as corrupted), and its paragraph
+ * mark moved. The range markers are added once for the whole block by `addMoveRange`. Returns the revision ids it made.
  */
-export function markMovedParagraph(paragraph: Element, side: 'moveFrom' | 'moveTo', name: string, ctx: RevisionContext): number[] {
+export function markMovedContent(paragraph: Element, side: 'moveFrom' | 'moveTo', ctx: RevisionContext): number[] {
   const ids: number[] = [];
-  const doc = paragraph.ownerDocument!;
   wrapRunsInInsertion(paragraph, ctx, ids, side);
-  if (side === 'moveFrom') for (const wrapper of elementChildren(paragraph).filter((c) => isW(c) && nameOf(c) === 'moveFrom')) toDeletedText(wrapper);
   const markId = ctx.next();
   ids.push(markId);
   markParagraphMark(paragraph, side, markId, ctx.author, ctx.date);
+  return ids;
+}
+
+/**
+ * Put one move range named `name` around a block of moved paragraphs that are already in the document, as Word does
+ * for a cut and paste of several paragraphs: the start after the properties of the first paragraph, the end after the
+ * last paragraph, so that the range takes in every paragraph mark. With the end inside a paragraph Word reads that
+ * paragraph's mark as a plain deletion or insertion.
+ */
+export function addMoveRange(first: Element, last: Element, side: 'moveFrom' | 'moveTo', name: string, ctx: RevisionContext): void {
+  const parent = last.parentNode;
+  if (!parent) throw new Error('addMoveRange: the paragraphs must be in the document, so that the range can end after the last one.');
+  const doc = first.ownerDocument!;
   const rangeId = ctx.next();
   const start = createWordElement(doc, `w:${side}RangeStart`);
   stampRevision(start, rangeId, ctx.author, ctx.date);
   start.setAttributeNS(WORD_NS, 'w:name', name);
   const end = createWordElement(doc, `w:${side}RangeEnd`);
   end.setAttributeNS(WORD_NS, 'w:id', String(rangeId));
-  const pPr = elementChildren(paragraph).find((c) => nameOf(c) === 'pPr');
-  paragraph.insertBefore(start, pPr ? pPr.nextSibling : paragraph.firstChild);
-  paragraph.appendChild(end);
-  return ids;
+  const pPr = elementChildren(first).find((c) => nameOf(c) === 'pPr');
+  first.insertBefore(start, pPr ? pPr.nextSibling : first.firstChild);
+  parent.insertBefore(end, last.nextSibling);
 }
 
 /**

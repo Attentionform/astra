@@ -3,7 +3,7 @@ import { BaseOperation, validateVersion } from './base';
 import { DocxParser } from '../parser';
 import { insertIntoSection } from '../parser/sections';
 import { trackingRequested } from '../tracking-policy';
-import { markMovedParagraph, type RevisionContext } from '../ooxml/tracked-marks';
+import { addMoveRange, markMovedContent, type RevisionContext } from '../ooxml/tracked-marks';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { takeRevisionId } from '../ooxml/revision-ids';
 
@@ -42,18 +42,32 @@ export function executeMove(op: MoveOperation, ast: DocumentAST, _parser?: DocxP
   const stamp = resolveRevisionStamp(op.author, op.date, ast.settings.defaultAuthor);
   const ctx: RevisionContext = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
   const revisionIds: number[] = [];
-  const moveNames = new Map<Node, string>();
+  // The moved-from copy left at each target's old place, by target index.
+  const ghosts: (Element | undefined)[] = [];
+  // Targets that follow each other in the file, in the order given, move as one block with one pair of ranges, as
+  // Word records a cut and paste of several paragraphs (Word lists such a move as 2 changes, not 2 per paragraph).
+  const blockOf: number[] = [];
   if (tracked) {
-    for (const target of targets) {
-      const found = ast.sections.flatMap(section => section.nodes).find(n => n.id === target);
+    const all = ast.sections.flatMap(section => section.nodes);
+    const xmlOf = (id: string) => all.find(n => n.id === id)?.xml as Element | undefined;
+    const nextElement = (el: Element): Element | null => {
+      let next = el.nextSibling;
+      while (next && next.nodeType !== 1) next = next.nextSibling;
+      return next as Element | null;
+    };
+    targets.forEach((target, i) => {
+      const found = all.find(n => n.id === target);
       if (found && (found.xml as Element).tagName !== 'w:p') {
         throw new Error(`E_VALIDATION: move of ${found.type} node '${target}' under trackChanges:true is not supported: Word records moving a table as deleting and inserting its rows. Remedy: re-run with trackChanges:false to move it outright.`);
       }
-    }
+      const previous = i > 0 ? xmlOf(targets[i - 1]) : undefined;
+      const own = xmlOf(target);
+      blockOf.push(previous && own && nextElement(previous) === own ? blockOf[i - 1] : i === 0 ? 0 : blockOf[i - 1] + 1);
+    });
   }
 
   // 1. Detach targets
-  for (const target of targets) {
+  for (const [targetIndex, target] of targets.entries()) {
     let found = false;
     for (const section of ast.sections) {
       const index = section.nodes.findIndex(n => n.id === target);
@@ -73,15 +87,13 @@ export function executeMove(op: MoveOperation, ast: DocumentAST, _parser?: DocxP
           const ghost = (node.xml as Element).cloneNode(true) as Element;
           ghost.removeAttribute('data-astra-id');
           for (const attr of ['w14:paraId', 'w14:textId']) ghost.removeAttribute(attr);
-          const name = `move${takeRevisionId(ast)}`;
-          revisionIds.push(...markMovedParagraph(ghost, 'moveFrom', name, ctx));
           parent.insertBefore(ghost, next);
+          ghosts[targetIndex] = ghost;
           const taken = new Set(ast.sections.flatMap(sec => sec.nodes.map(n => n.id)));
           let ghostId = `${node.id}_from`;
           for (let n = 2; taken.has(ghostId); n++) ghostId = `${node.id}_from${n}`;
           ghost.setAttribute('data-astra-id', ghostId);
           section.nodes.splice(index, 0, { ...node, id: ghostId, xml: ghost as never, metadata: { ...node.metadata, hasTrackedChanges: true }, version: 1 });
-          moveNames.set(node, name);
         }
         found = true;
         break;
@@ -123,10 +135,20 @@ export function executeMove(op: MoveOperation, ast: DocumentAST, _parser?: DocxP
   }
 
   if (tracked) {
-    for (const { node } of nodesToMove) {
-      const name = moveNames.get(node) ?? `move${takeRevisionId(ast)}`;
-      revisionIds.push(...markMovedParagraph(node.xml as Element, 'moveTo', name, ctx));
-      node.metadata.hasTrackedChanges = true;
+    // Both copies of a block are in place now; each block gets its marks and one pair of ranges with one name.
+    const blocks = new Map<number, number[]>();
+    nodesToMove.forEach((_, i) => blocks.set(blockOf[i], [...(blocks.get(blockOf[i]) ?? []), i]));
+    for (const members of blocks.values()) {
+      const name = `move${takeRevisionId(ast)}`;
+      const from = members.map(i => ghosts[i]).filter((g): g is Element => !!g);
+      for (const ghost of from) revisionIds.push(...markMovedContent(ghost, 'moveFrom', ctx));
+      if (from.length) addMoveRange(from[0], from[from.length - 1], 'moveFrom', name, ctx);
+      const to = members.map(i => nodesToMove[i].node);
+      for (const node of to) {
+        revisionIds.push(...markMovedContent(node.xml as Element, 'moveTo', ctx));
+        node.metadata.hasTrackedChanges = true;
+      }
+      addMoveRange(to[0].xml as Element, to[to.length - 1].xml as Element, 'moveTo', name, ctx);
     }
   }
 
