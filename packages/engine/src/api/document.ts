@@ -90,6 +90,11 @@ export interface DocumentOpenOptions {
    * never created unless this is set. It needs a file path: open from a path or give `save` one.
    */
   history?: boolean;
+  /**
+   * The author of tracked changes and comments that an operation does not name (default "ASTra", or the
+   * ASTRA_AUTHOR environment variable). An operation's own `author` wins.
+   */
+  author?: string;
 }
 
 /** How to create a document. Everything is optional: no argument gives an empty document from the `blank` template. */
@@ -288,6 +293,9 @@ export class Document extends Editor {
   private historyOpen: { xml: string; extras: Record<string, Buffer> } | null = null;
 
   private constructor(parser: DocxParser, ast: DocumentAST, filePath: string | null, sourceBytes: Buffer | null, options: DocumentOpenOptions) {
+    if (options.author !== undefined && (typeof options.author !== 'string' || options.author.trim() === '' || options.author.length > 128)) {
+      throw new AstraError('E_VALIDATION', 'author must be a name of 1 to 128 characters.', 'Pass author: "Your Name", or leave it out.');
+    }
     super();
     this._parser = parser;
     this._ast = ast;
@@ -393,6 +401,8 @@ export class Document extends Editor {
         possiblyStaleBodyRefs: [],
       } as ExecutionResult);
     }
+    // Set before every batch: a rollback reads the document again, which would bring back the default.
+    if (this.options.author) this._ast.settings.defaultAuthor = this.options.author;
     let result: ExecutionResult;
     try {
       result = await this.engine.executeBatch({ ...batch, operations });

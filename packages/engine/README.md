@@ -36,6 +36,8 @@ await doc.save('contract-edited.docx');                      // validated first;
 await doc.close();
 ```
 
+`Document.open(file, { author: 'Review bot' })` (or `Document.create`) names the tracked changes and comments that an edit does not name itself; without it they say "ASTra".
+
 A failed batch throws `BatchError` (with the operation errors in `errors`); any other failure is an `AstraError` with a `code` such as `E_VALIDATION` and a `remedy`.
 
 ### Read and change a document

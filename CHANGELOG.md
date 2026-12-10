@@ -58,6 +58,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **The TypeScript `Document` had no default author.** `Document.open` and `Document.create` take `author`, which names the tracked changes and comments that an edit does not name itself (it stays in force after a rolled-back transaction).
+
 - **Python `Document.validate()` returned an invalid result instead of raising.** It now raises `ValidationError`, with the whole result in `details`, as its docstring said.
 - **A failed batch did not say which operation failed.** `execute_batch` errors now carry `operationErrors` (index, error, hint) and `rollbackTriggered`, over MCP, the worker (`error.details`) and Python (`BatchError.details`).
 - **A missing file was `E_IO` with a redacted path.** `open_document` gives `E_NOT_FOUND` (Python `NotFoundError`) for a file that is not there. The worker takes `--show-paths`, which the Python SDK passes, so a developer's errors name real paths; the agent tools still redact them for a model.

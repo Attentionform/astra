@@ -95,6 +95,21 @@ describe('Document: open, create, save, close (row 37)', () => {
     expect(entries.map((e) => e.message.trim())).toContain('Opened with the SDK');
   });
 
+  // Blind evaluation ISS-19: the author option was not part of DocumentOpenOptions, and tracked changes said "ASTra".
+  it('the author option names tracked changes that do not name their own, before and after a rollback', async () => {
+    const doc = await Document.create({ markdown: 'First paragraph.\n\nSecond paragraph.\n', author: 'Reviewer A' });
+    const first = (await doc.search('First paragraph')).hits[0]!.nodeId!;
+    const second = (await doc.search('Second paragraph')).hits[0]!.nodeId!;
+    await doc.replace(first, 'Changed by the default.', { trackChanges: true });
+    await expect(doc.transaction(async (tx) => { await tx.replace('no-such-id', 'x'); })).rejects.toBeInstanceOf(AstraError);
+    await doc.replace(second, 'Changed by B.', { trackChanges: true, author: 'Reviewer B' });
+    const xml = doc.parser.readDocumentXml();
+    expect(xml).toContain('w:author="Reviewer A"');
+    expect(xml).toContain('w:author="Reviewer B"');
+    expect(xml).not.toContain('w:author="ASTra"');
+    await expect(Document.create({ author: '  ' })).rejects.toMatchObject({ code: 'E_VALIDATION' });
+  });
+
   it('save without a path says what to do', async () => {
     const doc = await Document.create();
     await expect(doc.save()).rejects.toMatchObject({ code: 'E_STATE', remedy: expect.stringContaining('doc.save(') });
