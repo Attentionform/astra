@@ -1,0 +1,96 @@
+# S1 page-estimate study (study/s1/README.md). Runs only on study/s1-* branches, never on main.
+# The collect jobs download corpus documents, render them with LibreOffice and record layout data; the analyze job
+# reads every shard and writes the report. study/s1/run.json sets the number of shards and an optional limit per shard.
+name: s1-page-study
+on:
+  push:
+    branches: ['study/s1-*']
+    paths: ['study/s1/**', '.github/workflows/s1-page-study.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: s1-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+      count: ${{ steps.p.outputs.count }}
+      limit: ${{ steps.p.outputs.limit }}
+      collect: ${{ steps.p.outputs.collect }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          n=$(jq -r '.shards' study/s1/run.json); l=$(jq -r '.limit // 0' study/s1/run.json); c=$(jq -r '.collect // true' study/s1/run.json)
+          echo "shards=$(jq -nc "[range(0;$n)]")" >> "$GITHUB_OUTPUT"; echo "count=$n" >> "$GITHUB_OUTPUT"; echo "limit=$l" >> "$GITHUB_OUTPUT"; echo "collect=$c" >> "$GITHUB_OUTPUT"
+  collect:
+    needs: plan
+    if: needs.plan.outputs.collect == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Build the engine
+        run: npm run build --workspace=@attentionform/ooxml-validator && npm run build --workspace=@attentionform/astra-engine
+      - name: Install LibreOffice and fonts
+        run: |
+          echo ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true | sudo debconf-set-selections
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libreoffice-writer-nogui poppler-utils \
+            ttf-mscorefonts-installer fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation fonts-liberation2 \
+            fonts-dejavu-core fonts-noto-core fonts-noto-cjk
+          soffice --version
+          for f in Arial "Times New Roman" Calibri Cambria Carlito Caladea "Courier New" Verdana Georgia; do printf '%s -> ' "$f"; fc-match "$f"; done
+      - name: Collect
+        run: |
+          L=${{ needs.plan.outputs.limit }}; [ "$L" = "0" ] && L=""
+          node study/s1/collect.mjs ${{ matrix.shard }} ${{ needs.plan.outputs.count }} out $L
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s1-shard-${{ matrix.shard }}
+          path: out/
+          retention-days: 30
+  analyze:
+    needs: [plan, collect]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy scipy
+      - name: Shards from this run
+        if: needs.plan.outputs.collect == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: s1-shard-*
+          merge-multiple: true
+          path: data/
+      - name: Shards from an earlier run (run.json "dataRun")
+        if: needs.plan.outputs.collect != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(jq -r '.dataRun' study/s1/run.json); mkdir -p data
+          gh run download "$id" --repo "${{ github.repository }}" --pattern 's1-shard-*' --dir dl
+          find dl -name '*.jsonl.gz' -exec mv {} data/ \;
+      - run: python study/s1/analyze.py data report
+      - run: cat report/RESULT.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s1-report
+          path: report/
+          retention-days: 30

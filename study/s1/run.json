@@ -1,0 +1,1 @@
+{ "shards": 2, "limit": 3, "note": "smoke run: 2 shards x 3 documents" }
