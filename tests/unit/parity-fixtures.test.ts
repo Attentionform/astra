@@ -2,10 +2,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Document, BatchError } from '../../packages/engine/src/index';
+import { Document, BatchError, validateDocxBuffer } from '../../packages/engine/src/index';
 
 interface Step { do: string; [key: string]: unknown }
-interface Case { name: string; markdown: string; steps: Step[]; rows: string[][] | null }
+interface Case { name: string; markdown: string; steps: Step[]; rows: string[][] }
 const CASES = (JSON.parse(readFileSync(join(__dirname, '../parity/cases.json'), 'utf8')) as { cases: Case[] }).cases;
 
 const FLAGS = /\s*\|\s*(\[[^\]]*\])?\s*$/;
@@ -81,7 +81,8 @@ describe('the cases that Python runs too', () => {
             throw new Error(`unknown step ${step.do}`);
         }
       }
-      if (testCase.rows) expect(await rows(doc)).toEqual(testCase.rows);
+      expect(await rows(doc)).toEqual(testCase.rows);
+      expect((await validateDocxBuffer(await doc.toBuffer())).ok, 'every case ends in a file that passes the Office schema').toBe(true);
       await doc.close();
     });
   }

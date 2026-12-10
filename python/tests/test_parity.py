@@ -68,8 +68,17 @@ def test_case(astra, case):
             assert rows(doc) == before
         else:  # pragma: no cover
             raise AssertionError(f"unknown step {kind}")
-    if case["rows"] is not None:
-        assert rows(doc) == case["rows"]
-    else:
-        print(json.dumps(rows(doc)))
+    assert rows(doc) == case["rows"]
+    assert doc.validate()["validation"]["valid"] is True  # every case ends in a file that passes the Office schema
     doc.close()
+
+
+def test_a_pdf_export_makes_a_pdf_of_the_document(astra):
+    import shutil
+
+    if not (shutil.which("soffice") or shutil.which("libreoffice")):
+        pytest.skip("PDF export needs LibreOffice (or Word on Windows)")
+    doc = astra.create(markdown="# Report\n\nText for the page.\n")
+    out = astra.work / "report.pdf"
+    doc.to_pdf(str(out))
+    assert out.read_bytes()[:5] == b"%PDF-"
