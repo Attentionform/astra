@@ -17,8 +17,9 @@ RUN apt-get update \
  && useradd --uid 10001 --create-home --shell /usr/sbin/nologin astra \
  && mkdir /work && chown astra:astra /work
 
-COPY --chmod=0644 . /opt/astra/
-RUN chmod 0755 /opt/astra/astra /opt/astra/ooxml-validator
+COPY . /opt/astra/
+RUN chmod 0755 /opt/astra /opt/astra/astra /opt/astra/ooxml-validator \
+ && chmod -R a+rX /opt/astra
 
 ENV HOME=/home/astra
 USER 10001:10001
