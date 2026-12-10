@@ -8,7 +8,7 @@
 pip install attentionform-astra
 ```
 
-The wheel for your system carries the ASTra program and its validator, so there is no Node.js or .NET to install. Wheels exist for Linux, macOS and Windows on x64 and arm64, for Python 3.9 and later. To use a program that you installed yourself, set `ASTRA_BIN` to it or pass `Astra(command=[...])`. The order is: `command`, then `ASTRA_BIN`, then the program in the wheel, then `astra` on `PATH`.
+The wheel for your system carries the ASTra program and its validator, so there is no Node.js or .NET to install. Wheels exist for Linux, macOS and Windows on x64 and arm64, for Python 3.10 and later. To use a program that you installed yourself, set `ASTRA_BIN` to it or pass `Astra(command=[...])`. The order is: `command`, then `ASTRA_BIN`, then the program in the wheel, then `astra` on `PATH`.
 
 The package name is the one that the project uses on the registries; it is published only when the owner decides.
 
@@ -69,4 +69,4 @@ for block in response.content:
 
 ## Building the wheels
 
-`python/scripts/build_wheel.py --target linux-x64 --astra <astra> --validator <ooxml-validator> [--extra <file>]` builds the wheel of one system from the files of its release archive (see [Releasing](releasing.md)); `--target none` builds a wheel with no program. The CI job `python` in `standalone.yml` builds each wheel from the archive of its system, installs it into an empty Python environment (3.9 to 3.13 on Linux, macOS and Windows) and runs `python/tests` from there. Nothing is uploaded to PyPI by CI.
+`python/scripts/build_wheel.py --target linux-x64 --astra <astra> --validator <ooxml-validator> [--extra <file>]` builds the wheel of one system from the files of its release archive (see [Releasing](releasing.md)); `--target none` builds a wheel with no program. The CI job `python` in `standalone.yml` builds each wheel from the archive of its system, installs it into an empty Python environment (3.10 to 3.14 on Linux, macOS and Windows) and runs `python/tests` from there. Nothing is uploaded to PyPI by CI.

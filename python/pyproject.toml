@@ -7,17 +7,17 @@ name = "attentionform-astra"
 version = "0.5.4"
 description = "ASTra for Python: read, edit, review and lay out Word (.docx) files, and give the same tools to an AI agent."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [{ name = "Attentionform" }]
 keywords = ["docx", "word", "ooxml", "ai-agent", "mcp"]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Typing :: Typed",
 ]
 dependencies = []

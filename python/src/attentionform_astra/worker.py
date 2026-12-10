@@ -1,6 +1,7 @@
 """A long-lived ASTra process and the worker protocol (``docs/worker-protocol.md``): one JSON object per line in each direction."""
 from __future__ import annotations
 
+import collections
 import concurrent.futures
 import itertools
 import json
@@ -44,6 +45,7 @@ class WorkerClient:
         self._ids = itertools.count(1)
         self._pending: Dict[str, concurrent.futures.Future] = {}
         self._proc: Optional[subprocess.Popen] = None
+        self._stderr_tail: "collections.deque[str]" = collections.deque(maxlen=20)
         self._generation = 0
         self._closed = False
         self.tools: List[str] = []
@@ -70,12 +72,21 @@ class WorkerClient:
         for root in self._roots:
             argv += ["--allowed-dir", root]
         env = {**os.environ, **(self._env or {})}
+        self._stderr_tail.clear()
         try:
-            proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, bufsize=0)
+            proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, bufsize=0)
         except OSError as err:
             raise WorkerStartError("E_IO", f"Cannot start {argv[0]}: {err}", "Check that the astra program exists and can run.") from err
-        assert proc.stdout is not None
-        first = proc.stdout.readline()
+        assert proc.stdout is not None and proc.stderr is not None
+        threading.Thread(target=self._drain_stderr, args=(proc.stderr,), name="astra-worker-stderr", daemon=True).start()
+        # A process that never says ready must not hold this client for ever: kill it when the start time is up, which ends the read below.
+        watchdog = threading.Timer(self._start_timeout, proc.kill)
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            first = proc.stdout.readline()
+        finally:
+            watchdog.cancel()
         try:
             ready = json.loads(first) if first else None
         except ValueError:
@@ -83,7 +94,7 @@ class WorkerClient:
         if not isinstance(ready, dict) or ready.get("type") != "ready":
             proc.kill()
             proc.wait()
-            raise WorkerStartError("E_IO", "The astra process did not say ready.", "Run `astra --stdio-worker` by hand to see what it prints.")
+            raise WorkerStartError("E_IO", f"The astra process did not say ready within {self._start_timeout:g} s.{self._stderr_note()}", "Run `astra --stdio-worker` by hand to see what it prints.")
         if ready.get("protocol") != PROTOCOL:
             proc.kill()
             proc.wait()
@@ -94,6 +105,18 @@ class WorkerClient:
         self._generation += 1
         thread = threading.Thread(target=self._read_loop, args=(proc, self._generation), name="astra-worker-reader", daemon=True)
         thread.start()
+
+    def _drain_stderr(self, stream: Any) -> None:
+        """Keeps the last lines of the process's error output, so a crash can say why. The pipe must be read or the process would block on it."""
+        try:
+            for raw in iter(stream.readline, b""):
+                self._stderr_tail.append(raw.decode("utf-8", "replace").rstrip())
+        except (OSError, ValueError):
+            pass
+
+    def _stderr_note(self) -> str:
+        tail = [line for line in self._stderr_tail if line]
+        return f" It printed: {' | '.join(tail[-5:])[:600]}" if tail else ""
 
     def _read_loop(self, proc: subprocess.Popen, generation: int) -> None:
         assert proc.stdout is not None
@@ -117,7 +140,7 @@ class WorkerClient:
                     future.set_exception(
                         WorkerCrashed(
                             "E_CRASHED",
-                            f"The astra process ended (exit code {code}) before it answered. Documents open in it, and their unsaved edits, are gone.",
+                            f"The astra process ended (exit code {code}) before it answered. Documents open in it, and their unsaved edits, are gone.{self._stderr_note()}",
                             "Open the document again and repeat the work that was not saved.",
                             maybe_applied=True,
                         )

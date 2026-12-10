@@ -161,7 +161,7 @@ jobs:
       fail-fast: false
       matrix:
         rid: [linux-x64, osx-arm64, win-x64]
-        python: ['3.9', '3.10', '3.11', '3.12', '3.13']
+        python: ['3.10', '3.11', '3.12', '3.13', '3.14']
         include:
           - { rid: linux-x64, npm: linux-x64, runner: ubuntu-latest }
           - { rid: osx-arm64, npm: darwin-arm64, runner: macos-latest }

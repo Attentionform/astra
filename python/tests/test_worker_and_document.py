@@ -6,7 +6,7 @@ import time
 import pytest
 
 from attentionform_astra import (
-    Astra, AsyncAstra, AstraError, BatchError, SandboxError, SessionError, ValidationError, WorkerClient, WorkerCrashed, WorkerTimeout,
+    Astra, AsyncAstra, AstraError, BatchError, SandboxError, SessionError, ValidationError, WorkerClient, WorkerCrashed, WorkerStartError, WorkerTimeout,
 )
 
 
@@ -246,3 +246,33 @@ def test_agent_tools_schemas_are_the_ones_of_the_mcp_server():
     script = Path(__file__).resolve().parents[1] / "scripts" / "sync_schemas.py"
     done = subprocess.run([sys.executable, str(script), "--check"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_a_process_that_never_says_ready_is_killed_when_the_start_time_is_up(tmp_path):
+    import sys
+
+    script = tmp_path / "silent.py"
+    script.write_text("import sys, time\nsys.stderr.write('boom: no licence\\n'); sys.stderr.flush()\ntime.sleep(60)\n")
+    client = WorkerClient(command=[sys.executable, str(script)], start_timeout=1.0)
+    started = time.monotonic()
+    with pytest.raises(WorkerStartError) as caught:
+        client.call("ping")
+    assert time.monotonic() - started < 15
+    assert "boom: no licence" in caught.value.message
+
+
+def test_a_crash_message_carries_the_last_error_output(tmp_path):
+    import sys
+
+    script = tmp_path / "dies.py"
+    script.write_text(
+        "import json, sys\nprint(json.dumps({'type': 'ready', 'protocol': 1, 'server': 'x', 'version': '0', 'tools': []}), flush=True)\n"
+        "sys.stdin.readline()\nsys.stderr.write('fatal: out of memory\\n'); sys.stderr.flush()\nsys.exit(3)\n"
+    )
+    client = WorkerClient(command=[sys.executable, str(script)])
+    try:
+        with pytest.raises(WorkerCrashed) as caught:
+            client.call("anything", timeout=5)
+        assert "exit code 3" in caught.value.message and "fatal: out of memory" in caught.value.message
+    finally:
+        client.close()
