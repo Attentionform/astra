@@ -2,6 +2,7 @@
 // One object for a Word document: open or create it, edit it with methods or batches, read and search it, and write it out checked against the Office schema.
 // Every edit still goes through `OperationEngine`; this class adds the bookkeeping that a caller would otherwise write by hand.
 
+import { randomUUID } from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -10,6 +11,7 @@ import { composeDocument } from '../compose/markdown';
 import type { ComposeOptions } from '../compose/markdown';
 import { OperationEngine } from '../operation-engine';
 import type { BatchPayload, ExecutionResult, OperationEngineOptions } from '../operation-engine';
+import { validateOperationsStrict } from '../operation-schema';
 import type { OperationInput } from '../operation-schema';
 import { validateDocxBuffer, OoxmlValidationError } from '../ooxml/validator-gate';
 import type { ValidationError, ValidationResult } from '../ooxml/validator-gate';
@@ -160,20 +162,23 @@ abstract class Editor {
     return this.batch([{ action: 'replace', target: target ?? 'document', find, text, ...rest }]);
   }
 
-  /** Inserts a paragraph. Returns the batch result, whose created ids are found by `inspect` or `ast`. */
+  /**
+   * Inserts a paragraph. Returns the batch result, whose created ids are found by `inspect` or `ast`. With `style` the paragraph gets that named style in the
+   * same batch (`namedStyle`), so the live view of the document (style labels, heading paths, the sections) is right at once, as it is after a reload.
+   */
   addParagraph(text: string, options: InsertOptions & { style?: string } = {}): Promise<ExecutionResult> {
     const { anchor, position, style, ...rest } = options;
-    return this.batch([
-      {
-        action: 'insert',
-        type: 'paragraph',
-        anchor: anchor ?? 'end',
-        position: position ?? 'after',
-        text,
-        ...(style !== undefined ? { params: { style } } : {}),
-        ...rest,
-      } as OperationInput,
-    ]);
+    const insert = {
+      action: 'insert',
+      type: 'paragraph',
+      anchor: anchor ?? 'end',
+      position: position ?? 'after',
+      text,
+      ...rest,
+    } as Record<string, unknown>;
+    if (style === undefined) return this.batch([insert as OperationInput]);
+    const id = typeof insert.id === 'string' ? insert.id : `sdk_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    return this.batch([{ ...insert, id } as OperationInput, { action: 'namedStyle', operation: 'apply', target: id, styleName: style } as OperationInput]);
   }
 
   /** Inserts a heading of level 1 to 9 (a paragraph with the style `Heading <level>`). */
@@ -376,9 +381,26 @@ export class Document extends Editor {
   }
 
   private async execute(batch: BatchPayload): Promise<ExecutionResult> {
+    // The same strict gate as the MCP server, the worker and the agent toolkit: an unknown field or a wrong shape fails the whole batch before anything runs.
+    let operations: BatchPayload['operations'];
+    try {
+      operations = validateOperationsStrict(batch.operations).operations as BatchPayload['operations'];
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      throw new BatchError({
+        success: false,
+        appliedCount: 0,
+        errors: [{ operationIndex: 0, error: message }],
+        rollbackTriggered: false,
+        skippedIds: [],
+        warnings: [],
+        revisionsPending: 0,
+        possiblyStaleBodyRefs: [],
+      } as ExecutionResult);
+    }
     let result: ExecutionResult;
     try {
-      result = await this.engine.executeBatch(batch);
+      result = await this.engine.executeBatch({ ...batch, operations });
     } catch (err) {
       throw asAstraError(err);
     }

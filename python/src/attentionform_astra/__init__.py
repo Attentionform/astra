@@ -1,0 +1,31 @@
+"""ASTra for Python: read, edit, review and lay out Word (.docx) files, and give the same tools to an AI agent.
+
+>>> from attentionform_astra import Astra
+>>> with Astra() as astra, astra.open("report.docx") as doc:    # doctest: +SKIP
+...     doc.replace_text("Q3", "Q4")
+...     doc.save()
+"""
+from .agent import AgentTools
+from .aio import AsyncAstra, AsyncDocument
+from .astra import Astra
+from .document import Document, Transaction
+from .errors import (
+    AstraError,
+    BatchError,
+    NotFoundError,
+    SandboxError,
+    SessionError,
+    ValidationError,
+    WorkerCrashed,
+    WorkerStartError,
+    WorkerTimeout,
+)
+from .worker import WorkerClient
+
+__version__ = "0.5.4"
+
+__all__ = [
+    "AgentTools", "Astra", "AsyncAstra", "AsyncDocument", "Document", "Transaction", "WorkerClient",
+    "AstraError", "BatchError", "NotFoundError", "SandboxError", "SessionError", "ValidationError",
+    "WorkerCrashed", "WorkerStartError", "WorkerTimeout", "__version__",
+]

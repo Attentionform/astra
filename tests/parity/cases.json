@@ -1,0 +1,64 @@
+{
+  "description": "Language-neutral cases that the TypeScript tests (tests/unit/parity-fixtures.test.ts) and the Python tests (python/tests/test_parity.py) both run. Each case starts from Markdown, applies steps and compares the rows of the document as [style, text]. A step is {do, ...}: replace_text, add_paragraph, add_heading, table, delete_search, batch (raw operations; `{search: q}` is replaced by the id of the first hit of q), search_total (checked, changes nothing) or expect_error (a batch that must fail with a code and change nothing).",
+  "cases": [
+    {
+      "name": "edit basics",
+      "markdown": "# Report\n\nQ3 revenue grew.\n\n## Details\n\nSecond paragraph.\n",
+      "steps": [
+        { "do": "replace_text", "find": "Q3", "text": "Q4" },
+        { "do": "add_heading", "text": "Summary", "level": 2 },
+        { "do": "add_paragraph", "text": "Closing words." },
+        { "do": "delete_search", "query": "Second paragraph" }
+      ],
+      "rows": [["Heading1", "Report"], ["body:L-1", "Q4 revenue grew."], ["Heading2", "Details"], ["Heading2", "Summary"], ["body:L-1", "Closing words."]]
+    },
+    {
+      "name": "tracked change, then accept",
+      "markdown": "# Contract\n\nAcme pays Acme within 30 days.\n",
+      "steps": [
+        { "do": "batch", "operations": [{ "action": "replace", "target": { "search": "Acme pays" }, "find": "30 days", "text": "45 days", "trackChanges": true, "author": "Reviewer" }], "result": { "revisionsPending": 2 } },
+        { "do": "batch", "operations": [{ "action": "trackedChange", "operation": "acceptAll" }], "result": { "revisionsPending": 0 } }
+      ],
+      "rows": [["Heading1", "Contract"], ["body:L-1", "Acme pays Acme within 45 days."]]
+    },
+    {
+      "name": "tracked change, then reject",
+      "markdown": "# Contract\n\nAcme pays Acme within 30 days.\n",
+      "steps": [
+        { "do": "batch", "operations": [{ "action": "replace", "target": { "search": "Acme pays" }, "find": "30 days", "text": "45 days", "trackChanges": true, "author": "Reviewer" }] },
+        { "do": "batch", "operations": [{ "action": "trackedChange", "operation": "rejectAll" }], "result": { "revisionsPending": 0 } }
+      ],
+      "rows": [["Heading1", "Contract"], ["body:L-1", "Acme pays Acme within 30 days."]]
+    },
+    {
+      "name": "search scopes",
+      "markdown": "# Report\n\nAlpha beta.\n\n## Details\n\nGamma delta alpha.\n",
+      "steps": [
+        { "do": "search_total", "query": "alpha", "total": 2 },
+        { "do": "search_total", "query": "alpha", "options": { "caseSensitive": true }, "total": 1 },
+        { "do": "search_total", "query": "a.pha", "options": { "regex": true }, "total": 2 },
+        { "do": "search_total", "query": "alpha", "options": { "section": "Details" }, "total": 1 },
+        { "do": "search_total", "query": "no such text", "total": 0 }
+      ],
+      "rows": [["Heading1", "Report"], ["body:L-1", "Alpha beta."], ["Heading2", "Details"], ["body:L-1", "Gamma delta alpha."]]
+    },
+    {
+      "name": "a table",
+      "markdown": "# Data\n",
+      "steps": [
+        { "do": "table", "rows": [["a", "b"], ["1", "2"]], "headers": ["x", "y"] },
+        { "do": "batch", "operations": [{ "action": "table", "operation": "updateCell", "target": { "search": "1" }, "rowIndex": 3, "colIndex": 2, "text": "two" }] }
+      ],
+      "rows": [["Heading1", "Data"], ["table:3x2", "r1c1 x | r1c2 y ; r2c1 a | r2c2 b ; r3c1 1 | r3c2 two"]]
+    },
+    {
+      "name": "a failed batch changes nothing",
+      "markdown": "# Report\n\nAlpha.\n",
+      "steps": [
+        { "do": "expect_error", "operations": [{ "action": "insert", "type": "paragraph", "anchor": "end", "text": "kept?" }, { "action": "replace", "target": "no-such-node", "text": "x" }], "code": "E_VALIDATION" },
+        { "do": "expect_error", "operations": [{ "action": "insert", "type": "paragraph", "anchor": "end", "text": "x", "bogus": 1 }], "code": "E_VALIDATION" }
+      ],
+      "rows": [["Heading1", "Report"], ["body:L-1", "Alpha."]]
+    }
+  ]
+}

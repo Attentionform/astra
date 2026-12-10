@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "attentionform-astra"
+version = "0.5.4"
+description = "ASTra for Python: read, edit, review and lay out Word (.docx) files, and give the same tools to an AI agent."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE" }
+authors = [{ name = "Attentionform" }]
+keywords = ["docx", "word", "ooxml", "ai-agent", "mcp"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+attentionform_astra = ["py.typed", "_tools.json", "_bin/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

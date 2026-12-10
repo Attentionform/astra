@@ -1,0 +1,72 @@
+# Python SDK
+
+`attentionform-astra` reads, edits, reviews and lays out Word (`.docx`) files from Python, and gives the same tools to an AI agent. It is a thin client: each call goes to the ASTra worker (`astra --stdio-worker`, see [Worker protocol](worker-protocol.md)), so Python and the other front ends (the command line, the MCP server, the TypeScript `Document`) run the same engine and give the same documents. Nothing is sent over a network.
+
+## Install
+
+```
+pip install attentionform-astra
+```
+
+The wheel for your system carries the ASTra program and its validator, so there is no Node.js or .NET to install. Wheels exist for Linux, macOS and Windows on x64 and arm64, for Python 3.9 and later. To use a program that you installed yourself, set `ASTRA_BIN` to it or pass `Astra(command=[...])`. The order is: `command`, then `ASTRA_BIN`, then the program in the wheel, then `astra` on `PATH`.
+
+The package name is the one that the project uses on the registries; it is published only when the owner decides.
+
+## The basics
+
+```python
+from attentionform_astra import Astra
+
+with Astra(roots=["."]) as astra:
+    with astra.open("report.docx") as doc:
+        doc.replace_text("Q3", "Q4")
+        doc.add_heading("Summary", level=2)
+        doc.add_paragraph("Revenue grew.", style="Normal")
+        print(doc.search("Revenue")["total"])
+        doc.save()
+```
+
+- `Astra(roots=[...], workers=1, author=None, timeout=...)` starts the ASTra process. A document may be read from and written to the `roots` only; with no roots the current folder is the root. With `workers=N` the documents are spread over N processes, one after the other.
+- `astra.open(path)` opens a file. `astra.create(template="blank", markdown=None, path=None)` makes a new document, filled from Markdown when `markdown` is given (the Markdown replaces the placeholder of a template, as `astra create --from-md` does). Without `path` the file lives in a private scratch folder until `save(path)`.
+- `Document` has `inspect`, `search`, `batch`, `replace`, `replace_text`, `add_paragraph`, `add_heading`, `table`, `delete`, `compose`, `transaction`, `validate`, `save`, `to_bytes`, `to_pdf`, `to_markdown`, `to_html` and `close`. `doc.call(tool, **params)` runs any of the 22 MCP tools on the document. Node ids come from `inspect` or from the `matches[].id` of `search`.
+- `add_paragraph(text, style="Heading 2")` applies the style in the same batch, so the live view of the document (style labels, heading paths) is right at once.
+
+## A batch is atomic
+
+`doc.batch([...operations])` takes the operations that `astra batch --schema <action>` describes. When one fails, none is applied and `BatchError` is raised with the engine's `code`, `message` and `remedy`. A field that the schema does not know is refused, as it is by the MCP server.
+
+```python
+with doc.transaction() as tx:          # one batch, sent when the block ends; nothing is sent after an exception
+    tx.add_heading("Summary", level=2)
+    tx.add_paragraph("Revenue grew.")
+```
+
+## When the process ends
+
+If the ASTra process ends (it is killed, or it runs out of memory), a call that waits raises `WorkerCrashed`. The next call starts a new process. A document that was open in the old process raises `SessionError` ("its unsaved edits are gone"); open it again and repeat what was not saved. Save at the points that matter. A call can have a time limit (`timeout=`); `WorkerTimeout` says `maybe_applied` because the process may have finished the call after the limit.
+
+Errors all derive from `AstraError` (`code`, `message`, `remedy`): `ValidationError`, `BatchError`, `SandboxError` (a path outside the roots), `NotFoundError`, `SessionError`, `WorkerCrashed`, `WorkerStartError`, `WorkerTimeout`.
+
+## For an AI agent
+
+```python
+tools = astra.agent_tools("edit")        # "read", "edit" or "full"
+response = client.messages.create(model=..., tools=tools.anthropic(), messages=[...])
+for block in response.content:
+    if block.type == "tool_use":
+        outcome = tools.call(block.name, block.input)   # {"ok": True, "result": ...} or {"ok": False, "error": {...}}
+```
+
+`tools.openai()` gives the schemas for the OpenAI API and `tools.call_json(name, arguments_text)` runs a call whose arguments are text. The schemas are those of the MCP server (`schemas/mcp`), kept in the package as `_tools.json` and checked against them by `python/scripts/sync_schemas.py --check`. A relative path from the model is taken from the first root; a path outside the roots is refused.
+
+## Async
+
+`AsyncAstra` and `AsyncDocument` have the same methods with `await`; the calls run in an executor, so the program that awaits them keeps running.
+
+## Same documents as the other front ends
+
+`tests/parity/cases.json` holds cases that are language neutral: Markdown in, steps, the rows of the document out. `tests/unit/parity-fixtures.test.ts` (TypeScript) and `python/tests/test_parity.py` (Python) both run every case and compare the same rows. The cases cover edits, tracked changes (accept and reject), search scopes, a table, and a batch that must fail and change nothing.
+
+## Building the wheels
+
+`python/scripts/build_wheel.py --target linux-x64 --astra <astra> --validator <ooxml-validator> [--extra <file>]` builds the wheel of one system from the files of its release archive (see [Releasing](releasing.md)); `--target none` builds a wheel with no program. The CI job `python` in `standalone.yml` builds each wheel from the archive of its system, installs it into an empty Python environment (3.9 to 3.13 on Linux, macOS and Windows) and runs `python/tests` from there. Nothing is uploaded to PyPI by CI.

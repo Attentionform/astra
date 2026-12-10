@@ -257,3 +257,18 @@ it('Document gives the same bytes as the raw engine for the same edit (parity)',
   expect(ta).toEqual(tb);
   void readFileSync;
 });
+
+describe('the strict operation gate and styled paragraphs', () => {
+  it('refuses an unknown field as a BatchError, as the MCP server does, and changes nothing', async () => {
+    const doc = await Document.create({ markdown: '# T\n\nBody\n' });
+    const before = await doc.inspect({ fidelity: 'compact' });
+    await expect(doc.batch([{ action: 'insert', type: 'paragraph', anchor: 'end', text: 'x', bogus: 1 } as never])).rejects.toMatchObject({ name: 'BatchError', code: 'E_VALIDATION' });
+    expect(await doc.inspect({ fidelity: 'compact' })).toBe(before);
+  });
+
+  it('addParagraph with a style gives a paragraph whose live label is the style', async () => {
+    const doc = await Document.create({ markdown: '# T\n\nBody\n' });
+    await doc.addParagraph('Sub', { style: 'Heading 2' });
+    expect(await doc.inspect({ fidelity: 'compact' })).toMatch(/\| Heading2 \| Sub/);
+  });
+});

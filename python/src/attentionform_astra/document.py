@@ -1,0 +1,260 @@
+"""``Document``: one open document with typed helpers over the tools of the worker."""
+from __future__ import annotations
+
+import os
+import tempfile
+import uuid
+from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Sequence, Union
+
+from .errors import AstraError, BatchError, SessionError, ValidationError, error_from_body
+
+if TYPE_CHECKING:  # pragma: no cover
+    from .astra import Astra
+    from .worker import WorkerClient
+
+Operation = Dict[str, Any]
+
+
+class Transaction:
+    """Collects edits and applies them as one atomic batch when the ``with`` block ends without an error. After an error nothing is applied."""
+
+    def __init__(self, document: "Document", **options: Any) -> None:
+        self._document = document
+        self._options = options
+        self.operations: List[Operation] = []
+        self.result: Optional[Dict[str, Any]] = None
+
+    def add(self, *operations: Operation) -> "Transaction":
+        self.operations.extend(operations)
+        return self
+
+    def replace(self, target: str, text: str, **options: Any) -> "Transaction":
+        return self.add(_replace(target, text, options))
+
+    def replace_text(self, find: str, text: str, *, target: str = "document", **options: Any) -> "Transaction":
+        return self.add(_replace_text(find, text, target, options))
+
+    def add_paragraph(self, text: str, **options: Any) -> "Transaction":
+        return self.add(*_paragraph(text, options))
+
+    def add_heading(self, text: str, *, level: int = 1, **options: Any) -> "Transaction":
+        return self.add(*_heading(text, level, options))
+
+    def table(self, rows: Sequence[Sequence[str]], **options: Any) -> "Transaction":
+        return self.add(_table(rows, options))
+
+    def delete(self, *targets: str) -> "Transaction":
+        return self.add(*_deletes(targets))
+
+    def __enter__(self) -> "Transaction":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+        if exc_type is None and self.operations:
+            self.result = self._document.batch(self.operations, **self._options)
+        return False
+
+
+def _replace(target: str, text: str, options: Dict[str, Any]) -> Operation:
+    return {"action": "replace", "target": target, "text": text, **options}
+
+
+def _replace_text(find: str, text: str, target: str, options: Dict[str, Any]) -> Operation:
+    return {"action": "replace", "target": target, "find": find, "text": text, **options}
+
+
+def _paragraph(text: str, options: Dict[str, Any]) -> List[Operation]:
+    """The operations that add a paragraph. With ``style`` the style is applied in the same batch (``namedStyle``), so the live view is right at once."""
+    options = dict(options)
+    style = options.pop("style", None)
+    op: Operation = {"action": "insert", "type": "paragraph", "anchor": options.pop("anchor", "end"), "position": options.pop("position", "after"), "text": text, **options}
+    if style is None:
+        return [op]
+    op.setdefault("id", f"sdk_{uuid.uuid4().hex[:12]}")
+    return [op, {"action": "namedStyle", "operation": "apply", "target": op["id"], "styleName": style}]
+
+
+def _heading(text: str, level: int, options: Dict[str, Any]) -> List[Operation]:
+    if not isinstance(level, int) or isinstance(level, bool) or level < 1 or level > 9:
+        raise ValidationError("E_VALIDATION", f"add_heading: level must be an integer from 1 to 9 (got {level!r}).", "Pass level 1 to 9.")
+    return _paragraph(text, {**options, "style": f"Heading {level}"})
+
+
+def _table(rows: Sequence[Sequence[str]], options: Dict[str, Any]) -> Operation:
+    options = dict(options)
+    op: Operation = {"action": "insert", "type": "table", "anchor": options.pop("anchor", "end"), "position": options.pop("position", "after")}
+    headers = options.pop("headers", None)
+    if headers is not None:
+        op["headers"] = list(headers)
+    op["rows"] = [list(r) for r in rows]
+    op.update(options)
+    return op
+
+
+def _deletes(targets: Sequence[str]) -> List[Operation]:
+    if not targets:
+        raise ValidationError("E_VALIDATION", "delete: no node id was given.", "Pass the ids of the nodes to delete.")
+    return [{"action": "delete", "target": t} for t in targets]
+
+
+class Document:
+    """An open document. Use :meth:`Astra.open` or :meth:`Astra.create`; as a context manager it closes itself.
+
+    Edits stay in memory until :meth:`save`. Node ids come from :meth:`inspect` and :meth:`search`.
+    """
+
+    def __init__(self, astra: "Astra", worker: "WorkerClient", session_id: str, path: Optional[str], generation: int) -> None:
+        self._astra = astra
+        self._worker = worker
+        self.session_id = session_id
+        self.path = path
+        self._generation = generation
+        self.closed = False
+
+    # -- tool calls ------------------------------------------------------------------------------
+
+    def _call(self, tool: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = None, batch: bool = False) -> Any:
+        if self.closed:
+            raise SessionError("E_STATE", "The document is closed.", "Open it again with Astra.open().")
+        if self._worker.closed:
+            raise SessionError("E_STATE", "Astra is closed, and the document with it.", "Create a new Astra and open the document again.")
+        if not self._worker.alive or self._worker.generation != self._generation:
+            raise self._lost()
+        args = {"sessionId": self.session_id, **(params or {})}
+        try:
+            result = self._worker.call(tool, args, **({"timeout": timeout} if timeout is not None else {}))
+        except SessionError:
+            if self._worker.generation != self._generation:
+                raise self._lost() from None
+            raise
+        except BatchError:
+            raise
+        except ValidationError as err:
+            if batch:
+                raise BatchError(err.code, err.message, err.remedy, details=err.details) from None
+            raise
+        if isinstance(result, dict) and result.get("ok") is False:
+            raise error_from_body(result, batch=batch)
+        return result
+
+    def _lost(self) -> SessionError:
+        return SessionError(
+            "E_SESSION",
+            "The astra process that held this document ended, and its unsaved edits are gone.",
+            f"Open {self.path or 'the document'} again and repeat the edits that were not saved.",
+            maybe_applied=True,
+        )
+
+    def call(self, tool: str, **params: Any) -> Dict[str, Any]:
+        """Calls any tool of the worker for this document (``export_document``, ``get_document_history``, ...); ``sessionId`` is added."""
+        return self._call(tool, params)
+
+    # -- reading ---------------------------------------------------------------------------------
+
+    def inspect(self, fidelity: str = "compact", **options: Any) -> str:
+        """The document as the text that agents read: one row for each node, with its id."""
+        return str(self._call("inspect_document", {"fidelity": fidelity, **options})["toonText"])
+
+    def search(self, query: str, **options: Any) -> Dict[str, Any]:
+        """Finds text in the whole document. The reply holds ``total`` and ``matches`` (each with an ``id`` that an edit can target)."""
+        return self._call("search_content", {"query": query, **options})
+
+    # -- editing ---------------------------------------------------------------------------------
+
+    def batch(self, operations: Sequence[Operation], **options: Any) -> Dict[str, Any]:
+        """Applies the operations as one atomic batch: when one fails, none is applied and :class:`BatchError` is raised."""
+        return self._call("execute_batch", {"operations": list(operations), **options}, batch=True)
+
+    def replace(self, target: str, text: str, **options: Any) -> Dict[str, Any]:
+        return self.batch([_replace(target, text, options)])
+
+    def replace_text(self, find: str, text: str, *, target: str = "document", **options: Any) -> Dict[str, Any]:
+        return self.batch([_replace_text(find, text, target, options)])
+
+    def add_paragraph(self, text: str, **options: Any) -> Dict[str, Any]:
+        return self.batch(_paragraph(text, options))
+
+    def add_heading(self, text: str, *, level: int = 1, **options: Any) -> Dict[str, Any]:
+        return self.batch(_heading(text, level, options))
+
+    def table(self, rows: Sequence[Sequence[str]], **options: Any) -> Dict[str, Any]:
+        return self.batch([_table(rows, options)])
+
+    def delete(self, *targets: str) -> Dict[str, Any]:
+        return self.batch(_deletes(targets))
+
+    def compose(self, markdown: str, *, anchor: Optional[str] = None, position: Optional[str] = None, **options: Any) -> Dict[str, Any]:
+        """Adds Markdown to the document: at the end, or at an anchor (a node id, ``start`` or ``end``) with ``position`` before or after.
+
+        Without an anchor a new document from a built-in template has its placeholder body replaced, as ``Astra.create(markdown=...)`` does.
+        """
+        params: Dict[str, Any] = {"markdown": markdown, **options}
+        if anchor is not None:
+            params["anchor"] = anchor
+        if position is not None:
+            params["position"] = position
+        return self._call("compose_document", params)
+
+    def transaction(self, **options: Any) -> Transaction:
+        """``with doc.transaction() as tx: tx.replace(...); tx.add_paragraph(...)``: one atomic batch at the end of the block, nothing after an error."""
+        return Transaction(self, **options)
+
+    # -- output ----------------------------------------------------------------------------------
+
+    def validate(self) -> Dict[str, Any]:
+        """Checks the document against the Office schema; raises when it is not valid."""
+        return self._call("validate_document")
+
+    def save(self, path: Optional[str] = None, **options: Any) -> Dict[str, Any]:
+        """Writes the document to its file, or to ``path``. The session stays open."""
+        params: Dict[str, Any] = dict(options)
+        if path is not None:
+            params["outPath"] = self._astra._resolve(path)
+        result = self._call("save_document", params)
+        saved = result.get("path") if isinstance(result, dict) else None
+        if saved and path is None:
+            self.path = saved
+        return result
+
+    def to_bytes(self) -> bytes:
+        """The document as the bytes of a ``.docx`` (saved to a private temporary file, which is deleted)."""
+        with tempfile.TemporaryDirectory(prefix="astra-bytes-", dir=self._astra._scratch()) as folder:
+            target = os.path.join(folder, "document.docx")
+            self._call("save_document", {"outPath": target})
+            with open(target, "rb") as handle:
+                return handle.read()
+
+    def to_pdf(self, path: str, **options: Any) -> Dict[str, Any]:
+        """Renders the document to a PDF file (needs LibreOffice, or Word on Windows)."""
+        return self._call("export_document", {"format": "pdf", "outPath": self._astra._resolve(path), **options}, timeout=600.0)
+
+    def to_markdown(self, **options: Any) -> str:
+        """The document as Markdown text."""
+        result = self._call("export_document", {"format": "markdown", **options})
+        return str(result.get("content", ""))
+
+    def to_html(self, **options: Any) -> str:
+        result = self._call("export_document", {"format": "html", **options})
+        return str(result.get("content", ""))
+
+    # -- end -------------------------------------------------------------------------------------
+
+    def close(self) -> None:
+        """Closes the document. Unsaved edits are dropped."""
+        if self.closed:
+            return
+        self.closed = True
+        if self._worker.generation == self._generation:
+            try:
+                self._worker.call("close_document", {"sessionId": self.session_id}, timeout=30.0)
+            except AstraError:
+                pass
+
+    def __enter__(self) -> "Document":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def __repr__(self) -> str:
+        return f"<Document {self.path or self.session_id}{' closed' if self.closed else ''}>"

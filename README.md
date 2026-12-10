@@ -411,6 +411,7 @@ ASTra sits between your tool and the file. It reads the document as a compact ou
 
 - [MCP Specification](docs/mcp-specification.md): all 22 tools, inputs and outputs, folder restrictions, client setup.
 - [Server mode](docs/server-mode.md): the tools over HTTP for a web or mobile app, its safeguards, and the Docker image.
+- [Python SDK](docs/python-sdk.md): `attentionform-astra`, the same tools from Python, atomic batches, and tool schemas for an AI agent.
 - [CLI Guide](docs/cli-guide.md): every command and option, batch syntax, JSON streaming and CI use.
 - [Page Layout](docs/page-layout.md): sections, orientation, headers and footers, columns, page borders and multi-level lists.
 - [Architecture](docs/architecture.md): how documents are parsed, addressed, edited and validated.

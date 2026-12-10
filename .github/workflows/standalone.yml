@@ -147,6 +147,86 @@ jobs:
       - name: Drive the image as a client would
         run: node scripts/docker-smoke.mjs --image astra-server --astra "$PWD/context/astra"
 
+  # The Python package (docs/python-sdk.md): a wheel built from each system's release archive, installed into an empty environment, and tested
+  # from there (the tests find the program inside the wheel). The shared cases of tests/parity run here and in the Node tests.
+  python:
+    name: Python ${{ matrix.python }} on ${{ matrix.rid }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [linux-x64, osx-arm64, win-x64]
+        python: ['3.9', '3.10', '3.11', '3.12', '3.13']
+        include:
+          - { rid: linux-x64, npm: linux-x64, runner: ubuntu-latest }
+          - { rid: osx-arm64, npm: darwin-arm64, runner: macos-latest }
+          - { rid: win-x64, npm: win32-x64, runner: windows-latest }
+          - { rid: linux-arm64, npm: linux-arm64, runner: ubuntu-24.04-arm, python: '3.12' }
+          - { rid: osx-x64, npm: darwin-x64, runner: macos-15-intel, python: '3.12' }
+          - { rid: win-arm64, npm: win32-arm64, runner: windows-11-arm, python: '3.12' }
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Get the archive of this system
+        uses: actions/download-artifact@v4
+        with:
+          name: archive-${{ matrix.rid }}
+          path: release-out
+
+      - name: Unpack the archive
+        run: |
+          python - <<'EOF'
+          import glob, shutil
+          archive = glob.glob("release-out/astra-*-*.*")
+          archive = [a for a in archive if a.endswith((".tar.gz", ".zip"))][0]
+          shutil.unpack_archive(archive, "unpacked")
+          EOF
+          ls unpacked/*
+
+      - name: Check that the tool schemas in the package are the published ones
+        run: python python/scripts/sync_schemas.py --check
+
+      - name: Build the wheel for this system
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          dir="$(echo unpacked/*)"
+          suffix=""
+          case "${{ matrix.npm }}" in win32-*) suffix=".exe";; esac
+          extra=()
+          for f in "$dir"/*; do
+            case "$(basename "$f")" in astra|astra.exe|ooxml-validator|ooxml-validator.exe) ;; *) extra+=(--extra "$f");; esac
+          done
+          python python/scripts/build_wheel.py --target "${{ matrix.npm }}" --astra "$dir/astra$suffix" --validator "$dir/ooxml-validator$suffix" "${extra[@]}" --out wheels
+          ls -l wheels
+
+      - name: Install the wheel into the interpreter and test it from there
+        run: |
+          python -m pip install pytest
+          python -m pip install --no-index --no-deps wheels/*.whl
+          mkdir -p "$RUNNER_TEMP/run"
+          cd "$RUNNER_TEMP/run"
+          python -c "import attentionform_astra, sys; print(attentionform_astra.__file__)"
+          python -m pytest -q -p no:cacheprovider "$GITHUB_WORKSPACE/python/tests" --rootdir "$GITHUB_WORKSPACE/python"
+
+      - name: Keep the wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.rid }}-py${{ matrix.python }}
+          path: wheels/
+          if-no-files-found: error
+          retention-days: 7
+
   manifests:
     name: Homebrew formula and WinGet manifest
     needs: build

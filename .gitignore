@@ -61,3 +61,6 @@ PI_ADOPTION_BLUEPRINT.md
 website-project/
 !packages/engine/templates/*.docx
 packages/engine/scripts/.build/
+__pycache__/
+*.egg-info/
+.pytest_cache/
