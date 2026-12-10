@@ -10,7 +10,10 @@ the product or in CI on other branches.
 - `collect.mjs`: one shard per job. Downloads each document, parses it with the engine built from this branch, records
   the engine's current estimates, Word's own page count and page markers saved in the file, LibreOffice's layout (page
   count; page and height of every block, found by matching its text in the PDF), and the layout properties of every
-  block. Output holds ids, numbers and font names only; no document text leaves the runner.
+  block. Output holds ids, numbers and font names only; no document text leaves the runner. Each document is read in a
+  child process with a time limit (6 minutes) and a memory limit, and each row is written when its document is done, so
+  a document that loops or runs out of memory is recorded as `timed_out` or `crashed` and the shard keeps the rest.
 - `analyze.py`: the report (`RESULT.md` in the `s1-report` artifact and in the run summary).
-- `run.json`: number of shards and an optional limit per shard; `"collect": false` with `"dataRun": <run id>` analyses
-  the shards of an earlier run without collecting again.
+- `run.json`: number of shards and an optional limit per shard. `"dataRun": <run id>` adds the shards of an earlier
+  run; with `"collect": false` nothing is collected again, and with `"only": [shard numbers]` just those shards are
+  collected again and replace the earlier run's copies.

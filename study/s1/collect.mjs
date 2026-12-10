@@ -17,8 +17,9 @@ import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
-import { spawn, execFile } from 'node:child_process';
+import { spawn, execFile, fork } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const [shard, shards, outDir, limitArg] = [Number(process.argv[2] ?? 0), Number(process.argv[3] ?? 1), process.argv[4] ?? 'out', process.argv[5]];
 const ENGINE = path.resolve(process.env.S1_ENGINE ?? 'packages/engine/dist');
@@ -35,6 +36,11 @@ const LOCAL_DOCS = process.env.S1_LOCAL_DOCS; // a folder of <id>.docx, for a dr
 const WORKERS = Number(process.env.S1_WORKERS ?? Math.max(1, Math.min(4, os.cpus().length)));
 const MAX_BLOCKS = 6000;
 const MAX_ROWS = 400;
+// Each document is read in a child process with a time and memory limit: one document that loops or runs out of
+// memory is recorded as timed_out or crashed, and the shard goes on.
+const CHILD = process.env.S1_CHILD === '1';
+const DOC_TIMEOUT_MS = Number(process.env.S1_DOC_TIMEOUT_MS ?? 360000);
+const CHILD_HEAP_MB = Number(process.env.S1_CHILD_HEAP_MB ?? 2560);
 
 const pool = JSON.parse(fs.readFileSync(process.env.S1_POOL ?? path.join(path.dirname(new URL(import.meta.url).pathname), 'pool.json'), 'utf8'));
 let mine = pool.filter((_, i) => i % shards === shard);
@@ -524,21 +530,52 @@ async function one(p, worker) {
   return row;
 }
 
-const outFile = path.join(outDir, `shard-${String(shard).padStart(3, '0')}.jsonl`);
-const lines = [];
-let next = 0, done = 0;
-const counts = {};
-async function worker(w) {
-  while (next < mine.length) {
-    const p = mine[next++];
+function inChild(p, w) {
+  return new Promise((resolve) => {
+    const c = fork(fileURLToPath(import.meta.url), process.argv.slice(2), {
+      env: { ...process.env, S1_CHILD: '1' }, execArgv: [`--max-old-space-size=${CHILD_HEAP_MB}`], stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+    });
+    let settled = false;
+    let timedOut = false;
+    const finish = (row) => { if (settled) return; settled = true; clearTimeout(timer); resolve(row); };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      c.kill('SIGKILL');
+      // LibreOffice runs as a process of its own; stop this worker's copy too.
+      execFile('pkill', ['-9', '-f', `s1-lo-${w}`], () => undefined);
+    }, DOC_TIMEOUT_MS);
+    c.on('message', (row) => { finish(row); c.kill(); });
+    c.on('exit', (code, signal) => finish(timedOut
+      ? { id: p.id, bucket: p.bucket, outcome: 'timed_out', detail: `no result in ${DOC_TIMEOUT_MS / 1000} s` }
+      : { id: p.id, bucket: p.bucket, outcome: 'crashed', detail: `the reading process stopped (${code ?? signal})` }));
+    c.send({ p, w });
+  });
+}
+
+if (CHILD) {
+  process.once('message', async ({ p, w }) => {
     let row;
     try { row = await one(p, w); } catch (e) { row = { id: p.id, bucket: p.bucket, outcome: 'crashed', detail: String(e?.message ?? e).slice(0, 160) }; }
-    const key = row.outcome === 'ok' ? `ok/${row.lo?.outcome ?? 'not_rendered'}` : row.outcome;
-    counts[key] = (counts[key] ?? 0) + 1;
-    lines.push(JSON.stringify(row));
-    if (++done % 10 === 0) console.log(`shard ${shard}: ${done}/${mine.length}`, JSON.stringify(counts));
-  }
+    process.send(row, () => process.exit(0));
+  });
+} else {
+  // Each row is written when its document is done, so a shard that is stopped keeps what it collected.
+  const outFile = path.join(outDir, `shard-${String(shard).padStart(3, '0')}.jsonl`);
+  fs.writeFileSync(outFile, '');
+  let next = 0, done = 0;
+  const counts = {};
+  const worker = async (w) => {
+    while (next < mine.length) {
+      const p = mine[next++];
+      const row = await inChild(p, w);
+      const key = row.outcome === 'ok' ? `ok/${row.lo?.outcome ?? 'not_rendered'}` : row.outcome;
+      counts[key] = (counts[key] ?? 0) + 1;
+      fs.appendFileSync(outFile, JSON.stringify(row) + '\n');
+      if (++done % 10 === 0) console.log(`shard ${shard}: ${done}/${mine.length}`, JSON.stringify(counts));
+    }
+  };
+  await Promise.all(Array.from({ length: WORKERS }, (_, w) => worker(w)));
+  fs.writeFileSync(outFile + '.gz', zlib.gzipSync(fs.readFileSync(outFile)));
+  fs.rmSync(outFile);
+  console.log(`shard ${shard} done: ${mine.length} documents`, JSON.stringify(counts));
 }
-await Promise.all(Array.from({ length: WORKERS }, (_, w) => worker(w)));
-fs.writeFileSync(outFile + '.gz', zlib.gzipSync(lines.join('\n') + '\n'));
-console.log(`shard ${shard} done: ${mine.length} documents`, JSON.stringify(counts));

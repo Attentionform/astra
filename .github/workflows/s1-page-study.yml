@@ -1,6 +1,7 @@
 # S1 page-estimate study (study/s1/README.md). Runs only on study/s1-* branches, never on main.
 # The collect jobs download corpus documents, render them with LibreOffice and record layout data; the analyze job
-# reads every shard and writes the report. study/s1/run.json sets the number of shards and an optional limit per shard.
+# reads every shard and writes the report. study/s1/run.json sets the number of shards and an optional limit per shard;
+# "only" collects just those shards, and "dataRun" adds the shards of an earlier run (this run's shards win).
 name: s1-page-study
 on:
   push:
@@ -20,12 +21,15 @@ jobs:
       count: ${{ steps.p.outputs.count }}
       limit: ${{ steps.p.outputs.limit }}
       collect: ${{ steps.p.outputs.collect }}
+      dataRun: ${{ steps.p.outputs.dataRun }}
     steps:
       - uses: actions/checkout@v4
       - id: p
         run: |
           n=$(jq -r '.shards' study/s1/run.json); l=$(jq -r '.limit // 0' study/s1/run.json); c=$(jq -r '.collect // true' study/s1/run.json)
-          echo "shards=$(jq -nc "[range(0;$n)]")" >> "$GITHUB_OUTPUT"; echo "count=$n" >> "$GITHUB_OUTPUT"; echo "limit=$l" >> "$GITHUB_OUTPUT"; echo "collect=$c" >> "$GITHUB_OUTPUT"
+          only=$(jq -c '.only // empty' study/s1/run.json); d=$(jq -r '.dataRun // empty' study/s1/run.json)
+          if [ -n "$only" ]; then echo "shards=$only" >> "$GITHUB_OUTPUT"; else echo "shards=$(jq -nc "[range(0;$n)]")" >> "$GITHUB_OUTPUT"; fi
+          echo "count=$n" >> "$GITHUB_OUTPUT"; echo "limit=$l" >> "$GITHUB_OUTPUT"; echo "collect=$c" >> "$GITHUB_OUTPUT"; echo "dataRun=$d" >> "$GITHUB_OUTPUT"
   collect:
     needs: plan
     if: needs.plan.outputs.collect == 'true'
@@ -54,10 +58,16 @@ jobs:
           soffice --version
           for f in Arial "Times New Roman" Calibri Cambria Carlito Caladea "Courier New" Verdana Georgia; do printf '%s -> ' "$f"; fc-match "$f"; done
       - name: Collect
+        # Below the job limit, so that what was collected is still uploaded.
+        timeout-minutes: 105
         run: |
           L=${{ needs.plan.outputs.limit }}; [ "$L" = "0" ] && L=""
           node study/s1/collect.mjs ${{ matrix.shard }} ${{ needs.plan.outputs.count }} out $L
+      - name: Compress rows of a stopped shard
+        if: always()
+        run: for f in out/*.jsonl; do [ -f "$f" ] && gzip -f "$f"; done; ls -la out || true
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: s1-shard-${{ matrix.shard }}
           path: out/
@@ -72,21 +82,24 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -q numpy scipy
+      - name: Shards from an earlier run (run.json "dataRun")
+        if: needs.plan.outputs.dataRun != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=${{ needs.plan.outputs.dataRun }}; mkdir -p data
+          gh run download "$id" --repo "${{ github.repository }}" --pattern 's1-shard-*' --dir dl
+          find dl -name '*.jsonl.gz' -exec mv {} data/ \;
       - name: Shards from this run
         if: needs.plan.outputs.collect == 'true'
         uses: actions/download-artifact@v4
         with:
           pattern: s1-shard-*
           merge-multiple: true
-          path: data/
-      - name: Shards from an earlier run (run.json "dataRun")
-        if: needs.plan.outputs.collect != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          id=$(jq -r '.dataRun' study/s1/run.json); mkdir -p data
-          gh run download "$id" --repo "${{ github.repository }}" --pattern 's1-shard-*' --dir dl
-          find dl -name '*.jsonl.gz' -exec mv {} data/ \;
+          path: fresh/
+      - name: This run's shards replace the earlier ones
+        if: needs.plan.outputs.collect == 'true'
+        run: mkdir -p data && find fresh -name '*.jsonl.gz' -exec mv -f {} data/ \; ; ls data | wc -l
       - run: python study/s1/analyze.py data report
       - run: cat report/RESULT.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
