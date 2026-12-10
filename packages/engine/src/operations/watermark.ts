@@ -4,8 +4,7 @@ import { BaseOperation } from './base';
 import { HeaderFooterManipulator } from '../manipulators/header-footer';
 import { snapshotParts, trackPartChange } from './headerFooter';
 import { takeRevisionId } from '../ooxml/revision-ids';
-import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
-import { trackingRequested } from '../tracking-policy';
+import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { normalizeColour } from './colour';
 
 /**
@@ -100,7 +99,7 @@ export function executeWatermark(op: WatermarkOperation, ast: DocumentAST, parse
     });
     if (before) {
       // Word marks the watermark shape as an insertion in the header; a watermark it replaces is marked deleted.
-      const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+      const stamp = revisionStampOf(op, ast.settings.defaultAuthor);
       const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
       return { revisionIds: trackPartChange(parser, ast, 'header', done, before.get(done.partPath) ?? null, ctx) };
     }

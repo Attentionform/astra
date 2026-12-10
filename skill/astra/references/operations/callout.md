@@ -5,6 +5,9 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "callout" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
 | `text` | string (1 to 100000 characters) | yes |  |
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
 | `id` | string (1 to 256 characters) | no |  |

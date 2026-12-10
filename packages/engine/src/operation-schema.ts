@@ -232,6 +232,15 @@ const revisionDate = z
   .refine((value) => !Number.isNaN(Date.parse(value)), 'date must be a real calendar date and time')
   .optional();
 
+/**
+ * Tracking for one operation. `trackChanges` wins over the document's Track Changes setting (`w:trackRevisions`), so
+ * an edit can be recorded as a revision in a document where tracking is off; `author` and `date` attribute it. Every
+ * action that Word can record takes them (see tracking-policy.ts); an operation Word cannot record is applied and
+ * listed in the batch result's `notTracked`.
+ */
+const trackChanges = z.boolean().describe('Record this edit as a tracked change (true) or not (false), whatever the document setting is.').optional();
+const tracking = { trackChanges, author: revisionAuthor, date: revisionDate };
+
 const insertOp = z.object({
   action: z.literal('insert'),
   // M3: 'image'/'chart' are accepted here for backward-compat and mapped by
@@ -344,6 +353,7 @@ const deleteOp = z.object({
 
 const styleOp = z.object({
   action: z.literal('style'),
+  ...tracking,
   target: nodeIdOrList,
   properties: styleProperties.optional(),
   params: styleProperties.optional(),
@@ -379,6 +389,7 @@ const styleOp = z.object({
 
 const clearFormatOp = z.object({
   action: z.literal('clearFormat'),
+  ...tracking,
   target: nodeIdOrList,
   expectedVersion,
   params: nestedParams,
@@ -386,6 +397,7 @@ const clearFormatOp = z.object({
 
 const moveOp = z.object({
   action: z.literal('move'),
+  ...tracking,
   target: nodeIdOrList,
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT),
   position,
@@ -497,6 +509,7 @@ const tableOp = z.object({
 
 const sectionOp = z.object({
   action: z.literal('section'),
+  ...tracking,
   operation: z.enum(['setColumns', 'split', 'merge']),
   target: z.string().min(1).max(256).optional(),
   sectionIndex: sectionNumber.optional(),
@@ -548,13 +561,15 @@ const pageSetupFields = {
 };
 const pageSetupOp = z.object({
   action: z.literal('pageSetup'),
-  params: z.object(pageSetupFields).strict().optional(),
+  ...tracking,
+  params: z.object({ ...pageSetupFields, ...tracking }).strict().optional(),
   ...pageSetupFields,
   expectedVersion,
 }).strict();
 
 const namedStyleOp = z.object({
   action: z.literal('namedStyle'),
+  ...tracking,
   operation: z.enum(['apply']),
   styleName: z.string().min(1).max(128),
   target: nodeIdOrList.optional(),
@@ -563,6 +578,7 @@ const namedStyleOp = z.object({
 
 const fieldOp = z.object({
   action: z.literal('field'),
+  ...tracking,
   operation: z.enum(['insertTOC', 'insertPageNumber', 'insertWordCount', 'updateFields']),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
   position: operationInsertPosition,
@@ -579,6 +595,7 @@ const fieldOp = z.object({
 
 const equationOp = z.object({
   action: z.literal('equation'),
+  ...tracking,
   operation: z.enum(['insert', 'replace']),
   latex: z.string().min(1).max(50_000),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
@@ -592,6 +609,7 @@ const equationOp = z.object({
 
 const listOp = z.object({
   action: z.literal('list'),
+  ...tracking,
   operation: z.enum(['create', 'continue', 'changeLevel', 'remove']),
   target: nodeIdOrList,
   listType: z.enum(['bullet', 'numbered']).optional(),
@@ -604,6 +622,7 @@ const listOp = z.object({
 
 const headerFooterOp = z.object({
   action: z.literal('headerFooter'),
+  ...tracking,
   operation: z.enum(['set', 'remove']),
   targetType: z.enum(['header', 'footer']),
   pageType: z.enum(['default', 'first', 'even']).optional(),
@@ -746,6 +765,7 @@ const chartStyle = z.object({
 
 const chartOp = z.object({
   action: z.literal('chart'),
+  ...tracking,
   operation: z.enum(['insert', 'update', 'updateView3D']).optional(),
   target: z.string().min(1).max(256).optional(),
   // Chart types: 2D default ('column' when omitted) + opt-in 3D, enumerated
@@ -775,6 +795,7 @@ const chartOp = z.object({
 
 const imageOp = z.object({
   action: z.literal('image'),
+  ...tracking,
   operation: z.enum(['insert', 'resize', 'reposition', 'setWrap', 'setCaption', 'delete', 'setAltText']),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
   target: z.string().min(1).max(256).optional(),
@@ -791,6 +812,7 @@ const imageOp = z.object({
 
 const calloutOp = z.object({
   action: z.literal('callout'),
+  ...tracking,
   text: z.string().min(1).max(100_000),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
   id: z.string().min(1).max(256).optional(),
@@ -803,6 +825,7 @@ const calloutOp = z.object({
 
 const footnoteOp = z.object({
   action: z.literal('footnote'),
+  ...tracking,
   operation: z.enum(['insert']).optional(),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT),
   text: z.string().min(1).max(50_000),
@@ -813,6 +836,7 @@ const footnoteOp = z.object({
 
 const endnoteOp = z.object({
   action: z.literal('endnote'),
+  ...tracking,
   operation: z.enum(['insert']).optional(),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT),
   text: z.string().min(1).max(50_000),
@@ -833,6 +857,7 @@ const endnoteOp = z.object({
 const watermarkSizeSchema = z.union([z.number().finite().nonnegative().max(500), z.string().regex(FONT_SIZE_PT_REGEX)]);
 const watermarkOp = z.object({
   action: z.literal('watermark'),
+  ...tracking,
   text: z.string().max(500).optional(),
   color: z.string().max(16).describe('Watermark colour: 6 hex digits, optionally with #, or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. Any other value falls back to D1D5DB.').optional(),
   fontSize: watermarkSizeSchema.optional(),
@@ -844,6 +869,7 @@ const watermarkOp = z.object({
 
 const pageBorderOp = z.object({
   action: z.literal('pageBorder'),
+  ...tracking,
   style: z.string().max(32).optional(),
   sz: borderSizeSchema.optional(),
   fontSize: fontSizeOrSzSchema.optional(),
@@ -862,6 +888,8 @@ const coverPageParams = z.object({
 
 const coverPageOp = z.object({
   action: z.literal('coverPage'),
+  // `author` and `date` below are the text of the cover page; a tracked cover page is attributed to the session's author.
+  trackChanges,
   title: z.string().min(1).max(1_000),
   template: z.enum(['modern_minimalist', 'corporate_navy', 'academic', 'executive']).optional(),
   subtitle: z.string().max(1_000).optional(),
@@ -878,6 +906,7 @@ const coverPageOp = z.object({
 
 const hyperlinkOp = z.object({
   action: z.literal('hyperlink'),
+  ...tracking,
   operation: z.enum(['insert']).optional(),
   target: z.string().min(1).max(256),
   text: z.string().max(5_000).optional(),

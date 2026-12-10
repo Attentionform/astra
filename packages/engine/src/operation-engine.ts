@@ -14,7 +14,7 @@ import { DeleteOperation, executeDelete } from './operations/delete';
 import { InsertOperation, ParaIdScanCache, executeInsert } from './operations/insert';
 import { MoveOperation, executeMove } from './operations/move';
 import { TableOperation, executeTable } from './operations/table';
-import { SectionOperation, executeSection } from './operations/section';
+import { SectionOperation, executeSection, sectionBreakNode } from './operations/section';
 import { PageSetupOperation, executePageSetup } from './operations/pageSetup';
 import { NamedStyleOperation, executeNamedStyle } from './operations/namedStyle';
 import { FieldOperation, executeField } from './operations/field';
@@ -38,10 +38,9 @@ import { HyperlinkOperation, executeHyperlink } from './operations/hyperlink';
 import { MetadataOperation, executeMetadata } from './operations/metadata';
 import type { StyleGuideConfig } from './style-guide/types';
 import { rowCells, tableRows } from './ooxml/table-grid';
-import { ADDS_CONTENT, NOT_RECORDED_YET, trackingEntryOf, trackingKeyOf, trackingRequested, type NotTracked } from './tracking-policy';
+import { ADDS_CONTENT, NOT_RECORDED_YET, revisionStampOf, trackingEntryOf, trackingKeyOf, trackingRequested, type NotTracked } from './tracking-policy';
 import { trackPropertyChanges } from './ooxml/property-tracker';
 import { trackAddedContent, trackSectionBreak } from './ooxml/content-tracker';
-import { resolveRevisionStamp } from './ooxml/track-changes-emitter';
 import { takeRevisionId } from './ooxml/revision-ids';
 
 /**
@@ -1524,7 +1523,7 @@ export class OperationEngine {
     if (entry?.cls === 'property' && trackingRequested(op, this.ast.settings.trackChanges)) {
       const scope = this.propertyScope(op);
       if (scope) {
-        const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, this.ast.settings.defaultAuthor);
+        const stamp = revisionStampOf(op, this.ast.settings.defaultAuthor);
         const { result, ids } = await trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, () => this.routeOperationBody(op, allowedDir));
         if (!ids.length) return result;
         const base = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
@@ -1538,7 +1537,7 @@ export class OperationEngine {
       if (toPart && this.parser) return this.trackFieldInPart(op, toPart, allowedDir);
       const body = this.parser?.getDocumentDom()?.documentElement;
       if (body) {
-        const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, this.ast.settings.defaultAuthor);
+        const stamp = revisionStampOf(op, this.ast.settings.defaultAuthor);
         const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) };
         const plain = () => this.routeOperationBody(op, allowedDir);
         // A cover page also switches the first page to its own header and footer (a section property): that change is recorded too.
@@ -1550,7 +1549,15 @@ export class OperationEngine {
           return tracked.result;
         };
         const { result, ids: added } = trackingKeyOf(op) === 'section.split'
-          ? await trackSectionBreak(body as unknown as Element, ctx, run)
+          ? await trackSectionBreak(body as unknown as Element, ctx, run, (breakParagraph, after) => {
+              // The break now ends its section in a paragraph of its own; list it after the paragraph that held it.
+              for (const section of this.ast.sections) {
+                const at = section.nodes.findIndex((node) => node.xml === after);
+                if (at === -1) continue;
+                section.nodes.splice(at + 1, 0, sectionBreakNode(breakParagraph, `${section.id}:${at}`));
+                return;
+              }
+            })
           : await trackAddedContent([body as unknown as Element], ctx, run);
         const ids = [...added, ...sectionIds];
         if (!ids.length) return result;
@@ -1578,7 +1585,7 @@ export class OperationEngine {
     const parser = this.parser as DocxParser;
     const before = snapshotParts(parser);
     const result = await this.routeOperationBody(op, allowedDir);
-    const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, this.ast.settings.defaultAuthor);
+    const stamp = revisionStampOf(op, this.ast.settings.defaultAuthor);
     const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) };
     const ids: number[] = [];
     const after = snapshotParts(parser);
@@ -1630,7 +1637,7 @@ export class OperationEngine {
     const ignored = unknownStyleKeyWarnings(op);
     let revisionIds: number[] = [];
     if (scope.length > 0 && trackingRequested(op, this.ast.settings.trackChanges)) {
-      const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, this.ast.settings.defaultAuthor);
+      const stamp = revisionStampOf(op, this.ast.settings.defaultAuthor);
       const tracked = await trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, async () => executeStyle(op, view));
       revisionIds = tracked.ids;
     } else {

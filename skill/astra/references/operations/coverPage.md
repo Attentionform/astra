@@ -5,6 +5,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "coverPage" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
 | `title` | string (1 to 1000 characters) | yes |  |
 | `template` | "modern_minimalist" \| "corporate_navy" \| "academic" \| "executive" | no |  |
 | `subtitle` | string (up to 1000 characters) | no |  |

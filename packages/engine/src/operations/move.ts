@@ -2,9 +2,8 @@ import { DocumentAST, Node, Section } from '../ast';
 import { BaseOperation, validateVersion } from './base';
 import { DocxParser } from '../parser';
 import { insertIntoSection } from '../parser/sections';
-import { trackingRequested } from '../tracking-policy';
+import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { addMoveRange, markMovedContent, type RevisionContext } from '../ooxml/tracked-marks';
-import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { takeRevisionId } from '../ooxml/revision-ids';
 
 /**
@@ -39,7 +38,7 @@ export function executeMove(op: MoveOperation, ast: DocumentAST, _parser?: DocxP
   // Tracking: a moved paragraph is recorded as Word does, with its old place kept as moveFrom and its new place as
   // moveTo. A table has no such form (Word records moving one as deleting and inserting its rows), so it is refused.
   const tracked = trackingRequested(op, ast.settings.trackChanges);
-  const stamp = resolveRevisionStamp(op.author, op.date, ast.settings.defaultAuthor);
+  const stamp = revisionStampOf(op, ast.settings.defaultAuthor);
   const ctx: RevisionContext = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
   const revisionIds: number[] = [];
   // The moved-from copy left at each target's old place, by target index.

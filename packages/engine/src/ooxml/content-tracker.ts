@@ -80,9 +80,15 @@ export async function trackAddedContent<T>(roots: Element[], ctx: RevisionContex
 /**
  * Record a new section break the way Word does: the break sits in a paragraph of its own whose paragraph mark is
  * inserted. The edit put the break into the paragraph before the split; this moves it to a new empty paragraph after
- * that one and marks the new paragraph mark. Rejecting removes the paragraph and with it the break.
+ * that one and marks the new paragraph mark. Rejecting removes the paragraph and with it the break. `placed` is told of
+ * each new paragraph, so the caller can list it among the document's blocks.
  */
-export async function trackSectionBreak<T>(body: Element, ctx: RevisionContext, mutate: () => Promise<T> | T): Promise<{ result: T; ids: number[] }> {
+export async function trackSectionBreak<T>(
+  body: Element,
+  ctx: RevisionContext,
+  mutate: () => Promise<T> | T,
+  placed: (breakParagraph: Element, after: Element) => void,
+): Promise<{ result: T; ids: number[] }> {
   const known = new WeakSet<Element>();
   for (const el of Array.from(body.getElementsByTagNameNS(W, 'sectPr'))) known.add(el);
   const result = await mutate();
@@ -103,6 +109,7 @@ export async function trackSectionBreak<T>(body: Element, ctx: RevisionContext, 
     markParagraphMark(fresh, 'ins', id, ctx.author, ctx.date);
     ids.push(id);
     if (!kids(pPr).length) paragraph.removeChild(pPr);
+    placed(fresh, paragraph);
   }
   return { result, ids };
 }

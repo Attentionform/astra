@@ -1,9 +1,8 @@
 import { appendRunText } from '../ooxml/paragraph-text';
 import { takeRevisionId } from '../ooxml/revision-ids';
-import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { trackDeletedDrawing } from '../ooxml/tracked-marks';
 import { executeTrackedChange } from './trackedChange';
-import { trackingRequested } from '../tracking-policy';
+import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { writeParagraphText } from '../ooxml/run-model';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, validateVersion } from './base';
@@ -274,7 +273,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     validateVersion(node, op.expectedVersion);
     // With Track Changes the picture stays and is marked deleted, as Word does.
     const tracked = trackingRequested(op, ast.settings.trackChanges);
-    const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+    const stamp = revisionStampOf(op, ast.settings.defaultAuthor);
     const revisionIds: number[] = [];
     if (tracked && !mixed) {
       if (!parser) throw toError('E_STATE', 'A tracked picture delete needs the open document.', 'open the document and retry');
@@ -424,7 +423,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     if (isCaptionSibling && nextNode) {
       // Only what differs changes, so a numbering field or a bookmark in the caption stays where it is.
       const captionTracked = trackingRequested(op, ast.settings.trackChanges);
-      const captionStamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+      const captionStamp = revisionStampOf(op, ast.settings.defaultAuthor);
       writeParagraphText(nextNode.xml as Element, op.captionText, {
         tracked: captionTracked, author: captionStamp.author, date: captionStamp.date, nextId: () => takeRevisionId(ast),
         fields: op.removeFields === true ? 'replace' : undefined,

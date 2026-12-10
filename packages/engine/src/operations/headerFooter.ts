@@ -10,12 +10,11 @@ import { createWordElement } from '../ooxml/ns';
 import { PPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
 import { trackPropertyChanges } from '../ooxml/property-tracker';
 import { takeRevisionId } from '../ooxml/revision-ids';
-import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { markParagraphMark, trackDeletedBlock, trackInsertedBlock, type RevisionContext } from '../ooxml/tracked-marks';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W14_NS = 'http://schemas.microsoft.com/office/word/2010/wordml';
-import { trackingRequested } from '../tracking-policy';
+import { revisionStampOf, trackingRequested } from '../tracking-policy';
 
 /**
  * Set or remove the content of a header or a footer (`action: 'headerFooter'`). `targetType` picks which, and `pageType` picks the first page, even pages or all the others.
@@ -38,7 +37,7 @@ export async function executeHeaderFooter(op: HeaderFooterOperation, ast: Docume
   const sectionCount = Math.max(parser?.getSectPrElements().length ?? 0, ast.sections.length, 1);
   const sectionIndex = sectionPosition('headerFooter', op.sectionIndex, sectionCount) ?? 0;
   const tracked = parser !== undefined && trackingRequested(op, ast.settings.trackChanges);
-  const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+  const stamp = revisionStampOf(op, ast.settings.defaultAuthor);
   const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
 
   // The ids of the paragraphs that are there stay with them, whatever the edit does to their positions.

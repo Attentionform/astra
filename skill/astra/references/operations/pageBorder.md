@@ -5,6 +5,9 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "pageBorder" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
 | `style` | string (up to 32 characters) | no |  |
 | `sz` | integer (1 to 96) | no | Border width in eighths of a point (8 is 1 pt), a whole number from 1 to 96. |
 | `fontSize` | number (0 to 3276) or string | no | Font size: a number of half-points (24 is 12 pt) or a string in points such as "12pt"; at most 1638 pt. |

@@ -7,6 +7,9 @@ Needs `operation`, one of: `insert`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "hyperlink" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
 | `operation` | "insert" | no |  |
 | `target` | string (1 to 256 characters) | yes |  |
 | `text` | string (up to 5000 characters) | no |  |

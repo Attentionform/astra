@@ -5,6 +5,9 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "style" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
 | `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
 | `properties` | object { bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase } | no |  |
 | `params` | object { bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase } | no |  |

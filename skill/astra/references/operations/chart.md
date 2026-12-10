@@ -7,6 +7,9 @@ Needs `operation`, one of: `insert`, `update`, `updateView3D`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "chart" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
 | `operation` | "insert" \| "update" \| "updateView3D" | no |  |
 | `target` | string (1 to 256 characters) | no |  |
 | `chartType` | "column" \| "bar" \| "line" \| "pie" \| "doughnut" \| "area" \| "scatter" \| "combo" \| "columnStacked" \| "barStacked" \| "columnPercentStacked" \| "barPercentStacked" \| "bar3D" \| "line3D" \| "pie3D" \| "column3D" | no |  |

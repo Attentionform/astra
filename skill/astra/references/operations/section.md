@@ -7,6 +7,9 @@ Needs `operation`, one of: `setColumns`, `split`, `merge`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "section" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
 | `operation` | "setColumns" \| "split" \| "merge" | yes |  |
 | `target` | string (1 to 256 characters) | no |  |
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |

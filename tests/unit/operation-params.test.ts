@@ -181,7 +181,7 @@ describe('the advertised table parameters match what the operations read', () =>
   const table = OperationSchema.options.find((o) => (o.shape.action as { value: string }).value === 'table')!;
   const shape = table.shape as Record<string, any>;
   // Keys that choose the operation or its target, or that every operation can carry.
-  const NOT_PER_OPERATION = new Set(['action', 'target', 'tableId', 'operation', 'op', 'params', 'trackChanges', 'expectedVersion', 'rowIndex', 'colIndex', 'row', 'col', 'columnIndex']);
+  const NOT_PER_OPERATION = new Set(['action', 'target', 'tableId', 'operation', 'op', 'params', 'trackChanges', 'author', 'date', 'expectedVersion', 'rowIndex', 'colIndex', 'row', 'col', 'columnIndex']);
 
   it('every table parameter in the schema is read by at least one operation', () => {
     const read = new Set(Object.values(TABLE_SUBOP_KEYS).flat());

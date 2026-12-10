@@ -9,8 +9,8 @@ import { toError } from './errors';
  * operation reads, or the call fails before anything is applied.
  */
 
-/** Keys that select or guard the operation rather than configure it. */
-const STRUCTURAL = new Set(['action', 'target', 'tableId', 'operation', 'op', 'params', 'trackChanges', 'expectedVersion']);
+/** Keys that select or guard the operation, or say how it is tracked, rather than configure it. */
+const STRUCTURAL = new Set(['action', 'target', 'tableId', 'operation', 'op', 'params', 'trackChanges', 'author', 'date', 'expectedVersion']);
 
 const ROW = ['rowIndex', 'row'] as const;
 const COL = ['colIndex', 'col', 'columnIndex'] as const;
@@ -22,7 +22,7 @@ const COL = ['colIndex', 'col', 'columnIndex'] as const;
  * the schema without an entry here.
  */
 export const TABLE_SUBOP_KEYS: Readonly<Record<string, readonly string[]>> = {
-  updateCell: [...ROW, ...COL, 'text', 'author', 'date', 'removeFields'],
+  updateCell: [...ROW, ...COL, 'text', 'removeFields'],
   setCaption: ['captionText', 'captionPosition', 'removeFields'],
   addRow: ['afterIndex', 'cells'],
   deleteRow: ['index', ...ROW],

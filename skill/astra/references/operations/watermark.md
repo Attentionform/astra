@@ -5,6 +5,9 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "watermark" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
 | `text` | string (up to 500 characters) | no |  |
 | `color` | string (up to 16 characters) | no | (see below) |
 | `fontSize` | number (0 to 500) or string | no |  |

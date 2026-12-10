@@ -7,6 +7,9 @@ Needs `operation`, one of: `set`, `remove`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "headerFooter" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
 | `operation` | "set" \| "remove" | yes |  |
 | `targetType` | "header" \| "footer" | yes |  |
 | `pageType` | "default" \| "first" \| "even" | no |  |

@@ -23,7 +23,7 @@ import { toError } from '../errors';
 import { HYPERLINK_REL_TYPE } from './hyperlink';
 import { COMPOSE_CODE_FONT } from '../compose/constants';
 import { unescapeMarkedText } from '../compose/text-spans';
-import { takeRevisionId } from '../ooxml/revision-ids';
+import { REVISION_TAGS, takeRevisionId } from '../ooxml/revision-ids';
 import { trackInsertedBlock } from '../ooxml/tracked-marks';
 import { trackingRequested } from '../tracking-policy';
 import { requireColour } from './colour';
@@ -336,7 +336,7 @@ function isCaptionParagraph(n: Node | undefined): boolean {
  * says how its own section starts (ECMA-376 17.6.22). The following section
  * drops its header/footer references and title page, so it inherits them.
  */
-function finishSectionBreak(breakP: Element): void {
+function finishSectionBreak(breakP: Element, nextRevisionId: () => number): void {
   const newSectPr = breakP.getElementsByTagName('w:sectPr')[0];
   const governing = findGoverningSectPr(breakP);
   if (!newSectPr || !governing) return; // no later section: keep the minimal sectPr (not expected in a valid document)
@@ -344,6 +344,13 @@ function finishSectionBreak(breakP: Element): void {
   while (newSectPr.firstChild) newSectPr.removeChild(newSectPr.firstChild);
   for (const child of Array.from(governing.childNodes)) {
     if (child.nodeType === 1) newSectPr.appendChild(child.cloneNode(true));
+  }
+  // A pending change of the section properties (w:sectPrChange from a tracked page setup) is copied with them: both
+  // sections had the old properties. Each copy is a revision of its own and takes a new id; two revisions with one id
+  // make the file invalid.
+  const revisionNames = new Set<string>(REVISION_TAGS);
+  for (const el of Array.from(newSectPr.getElementsByTagName('*'))) {
+    if (revisionNames.has(el.localName) && el.getAttribute('w:id') !== null) el.setAttribute('w:id', String(nextRevisionId()));
   }
   upsertSectPrChild(governing, 'w:type').setAttribute('w:val', breakVal);
   for (const child of Array.from(governing.childNodes)) {
@@ -1559,7 +1566,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
   // section (mirrors section.split; the break itself terminates the first).
   if (insertType === 'sectionBreak') {
     const breakNode = createdNodes[0];
-    if (!toHeaderFooter) finishSectionBreak(breakNode.xml as Element);
+    if (!toHeaderFooter) finishSectionBreak(breakNode.xml as Element, () => takeRevisionId(ast));
     const breakSection = placedSection ?? bodyAnchorSection;
     const breakIdx = breakSection.nodes.findIndex((n: Node) => n.id === breakNode.id);
     const secIdx = ast.sections.indexOf(breakSection);

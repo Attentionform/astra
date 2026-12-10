@@ -7,6 +7,9 @@ Needs `operation`, one of: `apply`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "namedStyle" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
 | `operation` | "apply" | yes |  |
 | `styleName` | string (1 to 128 characters) | yes |  |
 | `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | no |  |

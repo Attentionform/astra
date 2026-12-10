@@ -7,6 +7,9 @@ Needs `operation`, one of: `insert`, `resize`, `reposition`, `setWrap`, `setCapt
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "image" | yes |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
 | `operation` | "insert" \| "resize" \| "reposition" \| "setWrap" \| "setCaption" \| "delete" \| "setAltText" | yes |  |
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
 | `target` | string (1 to 256 characters) | no |  |

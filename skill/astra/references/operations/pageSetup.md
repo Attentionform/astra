@@ -5,7 +5,10 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "pageSetup" | yes |  |
-| `params` | object { orientation, paperSize, margins, gutterPosition, mirrorMargins, columns, sectionIndex, target, fitMedia } | no |  |
+| `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
+| `params` | object { orientation, paperSize, margins, gutterPosition, mirrorMargins, columns, sectionIndex, target, fitMedia, trackChanges, author, date } | no |  |
 | `orientation` | "portrait" \| "landscape" | no |  |
 | `paperSize` | string or object { width, height } | no |  |
 | `margins` | any or object { top, bottom, left, right, header, footer, gutter } | no |  |

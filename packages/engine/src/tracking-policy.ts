@@ -1,3 +1,5 @@
+import { resolveRevisionStamp } from './ooxml/track-changes-emitter';
+
 /**
  * Which edits Word records with Track Changes, and what kind of revision mark each one gets.
  *
@@ -169,6 +171,18 @@ export function trackingRequested(op: unknown, documentSetting: boolean | undefi
   const o = rec(op);
   const explicit = rec(o?.params)?.trackChanges ?? o?.trackChanges;
   return explicit !== undefined ? explicit === true : documentSetting === true;
+}
+
+/**
+ * Who and when a tracked edit is attributed to: the operation's `author` and `date` (flat or in `params`), else the
+ * document's default author and the current time. A cover page's `author` and `date` are the text of the cover, not
+ * the reviser, so a tracked cover page is attributed to the default author.
+ */
+export function revisionStampOf(op: unknown, settingsAuthor: unknown): { author: string; date: string } {
+  const o = rec(op);
+  const params = rec(o?.params);
+  const own = o?.action !== 'coverPage';
+  return resolveRevisionStamp(own ? (o?.author ?? params?.author) : undefined, own ? (o?.date ?? params?.date) : undefined, settingsAuthor);
 }
 
 /** One edit that was applied without a revision mark, with the reason. */

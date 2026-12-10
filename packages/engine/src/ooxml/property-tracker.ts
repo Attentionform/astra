@@ -134,8 +134,23 @@ function addChange(container: Element, kind: Kind, old: Element[], ctx: Revision
   stampRevision(change, id, ctx.author, ctx.date);
   const holder = createWordElement(doc, `w:${kind.container}`);
   for (const c of old) holder.appendChild(c.cloneNode(true));
+  if (kind === SECT) spellOutOrientation(holder, container);
   change.appendChild(holder);
   container.appendChild(change);
+}
+
+/**
+ * Word's Reject of a section change restores only the attributes the old properties write: a page size with no
+ * `w:orient` (portrait, the default) left the section marked landscape with portrait width. When the new page size
+ * has an orientation, the old one states its own.
+ */
+function spellOutOrientation(old: Element, now: Element): void {
+  const pageSize = (sectPr: Element) => kids(sectPr).find(c => isW(c) && local(c) === 'pgSz');
+  const was = pageSize(old);
+  const is = pageSize(now);
+  // An attribute set by an edit may carry no namespace; one read from the file has it.
+  const orientOf = (el: Element) => el.getAttributeNS(W, 'orient') || el.getAttribute('w:orient');
+  if (was && is && orientOf(is) && !orientOf(was)) was.setAttributeNS(W, 'w:orient', 'portrait');
 }
 
 function ensureContainer(owner: Element, kind: Kind): Element {

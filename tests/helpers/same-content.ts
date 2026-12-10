@@ -104,6 +104,8 @@ class Canonicaliser {
         if (word && name === 'date' && ns === W) continue;
         if ((local === 'docPr' || local === 'cNvPr') && name === 'id') continue;
         if (name === 'anchorId' || name === 'editId') continue;
+        // Portrait is the default orientation of a page (ECMA-376 17.6.13): stated or not, the page is the same.
+        if (word && local === 'pgSz' && name === 'orient' && attr.value === 'portrait') continue;
       }
       if (ns === R) {
         a[`r:${name}`] = this.target(attr.value, part, seen);

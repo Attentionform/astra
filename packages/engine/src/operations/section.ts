@@ -2,9 +2,8 @@ import { describeSections, sectionIndexOfTarget } from './section-target';
 import { fitMediaToSection } from './media-fit';
 import { createWordElement } from '../ooxml/ns';
 import { markParagraphMark } from '../ooxml/tracked-marks';
-import { takeRevisionId } from '../ooxml/revision-ids';
-import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
-import { trackingRequested } from '../tracking-policy';
+import { REVISION_TAGS, takeRevisionId } from '../ooxml/revision-ids';
+import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { DocumentAST, Section, Node } from '../ast';
 import { BaseOperation } from './base';
 import { DocxParser, upsertSectPrChild } from '../parser';
@@ -198,7 +197,7 @@ export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: 
     // OP-11: mirror the AST split in the live DOM. Intermediate sections are
     // delimited by a w:sectPr inside the preceding paragraph's w:pPr; without
     // this the split is AST-only and lost on save.
-    injectSectionBreakOnSplit(origSection, newSection, parser);
+    injectSectionBreakOnSplit(origSection, newSection, parser, () => takeRevisionId(ast));
     return;
   }
 
@@ -220,7 +219,7 @@ export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: 
       // would join the next one in Word, which the merge does not do, so that case is applied and reported.
       const holder = firstSec.nodes[firstSec.nodes.length - 1]?.xml as Element | undefined;
       if (holder && holder.tagName === 'w:p' && holdsOnlyTheBreak(holder)) {
-        const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+        const stamp = revisionStampOf(op, ast.settings.defaultAuthor);
         const id = takeRevisionId(ast);
         markParagraphMark(holder, 'del', id, stamp.author, stamp.date);
         outcome = { revisionIds: [id] };
@@ -247,7 +246,7 @@ export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: 
  * (body-level) sectPr so page size/margins/cols survive; creates a fresh
  * sectPr when none exists.
  */
-function injectSectionBreakOnSplit(origSection: Section, newSection: Section, parser?: DocxParser): void {
+function injectSectionBreakOnSplit(origSection: Section, newSection: Section, parser: DocxParser | undefined, nextRevisionId: () => number): void {
   const prevNode = origSection.nodes.length > 0
     ? origSection.nodes[origSection.nodes.length - 1]
     : undefined;
@@ -269,6 +268,13 @@ function injectSectionBreakOnSplit(origSection: Section, newSection: Section, pa
       // when they differ so serialization stays in one DOM.
       if (created.ownerDocument !== doc && typeof doc.importNode === 'function') {
         created = doc.importNode(created, true) as Element;
+      }
+      // A pending change of the section properties (w:sectPrChange from a tracked page setup) is copied with them: both
+      // sections had the old properties, so rejecting the change returns both. Each copy is a revision of its own and
+      // takes a new id; two revisions with one id make the file invalid.
+      const revisionNames = new Set<string>(REVISION_TAGS);
+      for (const el of Array.from(created.getElementsByTagName('*'))) {
+        if (revisionNames.has(el.localName) && el.getAttribute('w:id') !== null) el.setAttribute('w:id', String(nextRevisionId()));
       }
     } else {
       created = createWordElement(doc, 'w:sectPr');
@@ -314,10 +320,6 @@ function injectSectionBreakOnSplit(origSection: Section, newSection: Section, pa
   const body = doc.getElementsByTagName('w:body')[0];
   if (!body) return;
   const p = createWordElement(doc, 'w:p');
-  const breakId = isSectionReproducible()
-    ? `p_secbreak_${sectionHash8(`${newSection.id}:break`)}`
-    : `p_secbreak_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  p.setAttribute('data-astra-id', breakId);
   const pPr = createWordElement(doc, 'w:pPr');
   p.appendChild(pPr);
   pPr.appendChild(buildSectPr(doc));
@@ -339,7 +341,19 @@ function injectSectionBreakOnSplit(origSection: Section, newSection: Section, pa
     if (bodySectPr) body.insertBefore(p, bodySectPr);
     else body.appendChild(p);
   }
-  const breakNode: Node = {
+  origSection.nodes.push(sectionBreakNode(p, newSection.id));
+}
+
+/**
+ * The block of an empty paragraph that only holds a section break, for a paragraph the engine adds: its id is set on
+ * the element, so the section checks find the break among the blocks.
+ */
+export function sectionBreakNode(p: Element, key: string): Node {
+  const breakId = isSectionReproducible()
+    ? `p_secbreak_${sectionHash8(`${key}:break`)}`
+    : `p_secbreak_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  p.setAttribute('data-astra-id', breakId);
+  return {
     id: breakId,
     type: 'paragraph',
     xml: p,
@@ -357,7 +371,6 @@ function injectSectionBreakOnSplit(origSection: Section, newSection: Section, pa
     version: 1,
     checksum: isSectionReproducible() ? `secbreak_${sectionHash8(breakId)}` : `secbreak_${Date.now()}`
   };
-  origSection.nodes.push(breakNode);
 }
 
 /**

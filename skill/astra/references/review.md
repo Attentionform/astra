@@ -19,6 +19,7 @@ A second way is the `trackedChange` action:
 ]
 ```
 
+- Every edit takes `trackChanges`, `author` and `date`: text, formatting, moves, table rows and cells, lists, page setup, sections, headers and footers, images, fields. `"trackChanges": false` keeps one edit untracked in a document that tracks changes.
 - The default author for a session or a command: MCP `open_document` `author`, CLI `--author <name>` (also the variable `ASTRA_AUTHOR`). An operation's own `author` wins.
 - Accept or reject: `trackedChange` with `operation` `accept` or `reject` and `ids`, or `acceptAll` and `rejectAll`. Any id of a change selects the whole change, as in Word: an inserted row, or a run of inserted paragraphs, goes as one.
 - To accept or reject one paragraph of a longer change alone (one cell of an inserted row, one of several inserted paragraphs), use `target` with that paragraph's node id instead of `ids`. The change's record lists them under `pieces`.

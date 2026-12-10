@@ -1,8 +1,7 @@
 import { createWordElement, createMathElement } from '../ooxml/ns';
 import { takeRevisionId } from '../ooxml/revision-ids';
-import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { trackDeletedContent, trackInsertedRuns } from '../ooxml/tracked-marks';
-import { trackingRequested } from '../tracking-policy';
+import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { toError } from '../errors';
 import { latexToOmml } from '../ooxml/omml';
 import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
@@ -376,7 +375,7 @@ export async function executeEquation(
   const revisionIds: number[] = [];
   if (tracked) {
     // The old equation stays and is marked deleted; the new one follows as an insertion.
-    const stamp = resolveRevisionStamp((op as { author?: string }).author, (op as { date?: string }).date, ast.settings.defaultAuthor);
+    const stamp = revisionStampOf(op, ast.settings.defaultAuthor);
     const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
     revisionIds.push(...trackDeletedContent(targetEl, ctx));
     targetEl.appendChild(replacement);
