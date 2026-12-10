@@ -2,7 +2,7 @@ import { writeParagraphText } from './ooxml/run-model';
 import { headingLevelOfStyle, headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
 import { relationshipElements, createRelationshipElement } from './ooxml/relationships-dom';
 import { firstFreeRevisionId, maxRevisionId, REVISION_TAGS, takeRevisionId } from './ooxml/revision-ids';
-import { countRevisions, resolveRevisions, listRevisions, readRevision, expandMoveSelection, expandCellSelection, expandRowSelection, expandContainedSelection, type RevisionResolution, type RevisionSelector } from './ooxml/revisions';
+import { countRevisions, resolveRevisions, listRevisions, readRevision, expandMoveSelection, expandCellSelection, expandRowSelection, expandContainedSelection, type RevisionResolution, type UnresolvedRevision, type RevisionSelector } from './ooxml/revisions';
 import { commentThreadMap, commentThreadsCoveredBy, deleteCommentThread, listComments } from './ooxml/comments';
 import path from 'path';
 import AdmZip from './adm-zip-safe';
@@ -4020,13 +4020,22 @@ export class DocxParser {
         expandContainedSelection(document, picked);
         selected.set(document, picked);
       }
-      if (selector.ids || selector.nodeId) for (const {part, document} of parts) {
+      // Decision 8: chosen revisions (by id, by author or by node) are resolved all or nothing. A dry run on a copy of every part
+      // finds the ones that cannot be resolved; then nothing is written and each is named, so the caller can resolve the others by id.
+      const blockers: UnresolvedRevision[] = [];
+      for (const {part, document} of parts) {
         const original = Array.from(document.getElementsByTagName('*'));
         const clone = document.cloneNode(true) as Document;
         const copy = Array.from(clone.getElementsByTagName('*'));
         const chosen = new Set(original.flatMap((el, i) => selected.get(document)?.has(el) ? [copy[i]] : []));
+        if (!chosen.size) continue;
         const preview = resolveRevisions([clone], mode, {part, selected:chosen});
-        if (preview.unresolved.length) throw new Error(`E_VALIDATION: Selected revisions cannot be resolved safely: ${preview.unresolved.map(x => x.reason).join('; ')}.`);
+        for (const entry of preview.unresolved) blockers.push({...entry, part});
+      }
+      if (blockers.length) {
+        const named = blockers.map(x => `${x.revisionId !== undefined ? `revision ${x.revisionId}` : 'a revision without an id'} (${x.kind}${x.nodeId ? `, node ${x.nodeId}` : ''}, ${x.part}): ${x.reason}`);
+        const ids = blockers.flatMap(x => x.revisionId !== undefined ? [x.revisionId] : []);
+        throw new Error(`E_VALIDATION: Selected revisions cannot be resolved safely, so none was ${mode === 'accept' ? 'accepted' : 'rejected'}: ${named.join('; ')}. Remedy: ${ids.length ? `${mode} the other revisions by id, leaving out ${ids.join(', ')}, and resolve those in Word` : `resolve these in Word, then ${mode} the others`}.`);
       }
     }
     const result: RevisionResolution = {resolved:0, resolvedIds:[], byKind:{}, unresolved:[]};

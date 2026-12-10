@@ -62,6 +62,7 @@ export async function trackRowReplacements<T>(
 
   const tracked = await trackPropertyChanges([tbl], ctx, mutate);
   const ids = [...tracked.ids];
+  const written = new Set(tracked.ids);
   const newRows = new Set<Element>();
   const tag = newLink();
   const dropped = new Set<number>();
@@ -80,9 +81,12 @@ export async function trackRowReplacements<T>(
       start.set(row, row);
       continue;
     }
-    // Property changes the tracker wrote inside a row that is replaced belong to the replaced row.
+    // Property changes the tracker wrote inside a row that is replaced belong to the replaced row. Only those of this edit go:
+    // a change that an earlier edit left pending is part of the row as it was, so removing it would make an untouched row look edited.
     for (const el of Array.from(row.getElementsByTagNameNS(W, '*')).filter((e) => ['tcPrChange', 'trPrChange'].includes(local(e)))) {
-      dropped.add(Number(el.getAttributeNS(W, 'id') ?? el.getAttribute('w:id')));
+      const id = Number(el.getAttributeNS(W, 'id') || el.getAttribute('w:id'));
+      if (!written.has(id)) continue;
+      dropped.add(id);
       el.parentNode?.removeChild(el);
     }
     if (text(row) === old.xml) {

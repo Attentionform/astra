@@ -309,13 +309,17 @@ describe('mixed formatting edits', () => {
     expect(parser.getDocumentDom().toString()).toBe(before);
   });
 
-  it('reports unresolved revisions when selecting by author', async () => {
+  it('selecting by author resolves nothing when one of the author\'s revisions is blocked, and names it (decision 8)', async () => {
     const {parser, engine} = await fromParagraph('<w:p><w:ins w:id="7" w:author="A"><w:r><w:t>one</w:t></w:r></w:ins><w:moveFrom w:id="8" w:author="A"><w:r><w:t>two</w:t></w:r></w:moveFrom></w:p>');
     const out = await engine.executeBatch({operations:[{action:'trackedChange',operation:'accept',author:'A'}]} as never);
-    expect(out.success, JSON.stringify(out.errors)).toBe(true);
-    expect(out.revisionResolution?.unresolved).toEqual(expect.arrayContaining([expect.objectContaining({kind:'moveFrom'})]));
+    expect(out.success).toBe(false);
+    expect(JSON.stringify(out.errors)).toMatch(/revision 8 \(moveFrom/);
+    expect(JSON.stringify(out.errors)).toMatch(/leaving out 8/);
+    expect(parser.getDocumentDom().getElementsByTagName('w:ins').length).toBe(1);
+    const rest = await engine.executeBatch({operations:[{action:'trackedChange',operation:'accept',ids:[7]}]} as never);
+    expect(rest.success, JSON.stringify(rest.errors)).toBe(true);
     expect(parser.getDocumentDom().getElementsByTagName('w:ins').length).toBe(0);
-    expect(out.revisionsPending).toBe(1);
+    expect(rest.revisionsPending).toBe(1);
   });
 
   it('reads and resolves a comment through the operation interface', async () => {

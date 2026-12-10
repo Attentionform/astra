@@ -308,3 +308,36 @@ describe('revision resolution', () => {
   });
 
 });
+
+/** Decision 8: accept or reject of chosen revisions writes nothing when one of them cannot be resolved, and names it, by every way of choosing. */
+describe('chosen revisions: all or nothing, with the blockers named', () => {
+  const body =
+    '<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id="4" w:author="Alice" w:date="2026-01-01T00:00:00Z"><w:rPr><w:i/></w:rPr></w:rPrChange></w:rPr><w:t>Example</w:t></w:r></w:p>' +
+    '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tblPrEx><w:tPrChange w:id="7" w:author="Alice"><w:tblPrEx/></w:tPrChange></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>';
+  async function run(operation: Record<string, unknown>) {
+    const parser = new DocxParser(documentWithRevisions(body));
+    const ast = await parser.getAST();
+    const result = await new OperationEngine(ast, parser).executeBatch({ operations: [{ action: 'trackedChange', ...operation }] } as never);
+    return { result, dom: parser.getDocumentDom() };
+  }
+
+  it.each(['accept', 'reject'])('%s by author: one of the author\'s revisions is blocked, so nothing is written, and the blocker is named', async (operation) => {
+    const { result, dom } = await run({ operation, author: 'Alice' });
+    expect(result.success).toBe(false);
+    const text = JSON.stringify(result.errors);
+    expect(text).toMatch(/cannot be resolved safely/);
+    expect(text).toMatch(/revision 7/);
+    expect(text).toMatch(/tPrChange/);
+    expect(dom.getElementsByTagName('w:rPrChange').length).toBe(1);
+  });
+
+  it('by id: the blocked id is named with its revision id, and the caller can then resolve the other by id', async () => {
+    const blocked = await run({ operation: 'reject', ids: [4, 7] });
+    expect(blocked.result.success).toBe(false);
+    expect(JSON.stringify(blocked.result.errors)).toMatch(/revision 7/);
+    expect(blocked.dom.getElementsByTagName('w:rPrChange').length).toBe(1);
+    const rest = await run({ operation: 'reject', ids: [4] });
+    expect(rest.result.success, JSON.stringify(rest.result.errors)).toBe(true);
+    expect(rest.dom.getElementsByTagName('w:rPrChange').length).toBe(0);
+  });
+});

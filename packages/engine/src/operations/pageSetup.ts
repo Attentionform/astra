@@ -3,7 +3,7 @@ import { DocumentAST } from '../ast';
 import { BaseOperation } from './base';
 import { DocxParser, upsertSectPrChild } from '../parser';
 import { sectionPosition } from './section-number';
-import { sectionIndexOfTarget } from './section-target';
+import { describeSections, sectionIndexOfTarget } from './section-target';
 import { fitMediaToSection } from './media-fit';
 import { orientPageDimensions, readPageDimensions, readPageOrientation } from '../ooxml/page-size';
 import { pageSetupFromSectPr } from '../parser/sections';
@@ -177,6 +177,16 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
   }
   if (columns !== undefined && (!Number.isInteger(columns) || columns < 1)) {
     throw toError('E_VALIDATION', `columns must be a whole number of 1 or more, got ${String(columns)}`, 'give the number of text columns, for example 2');
+  }
+
+  // Decision 1: a column count with no section named is applied only when there is one section. With several, the caller chooses,
+  // as section.setColumns asks, so a one-column cover is not turned into two columns without a word.
+  if (columns !== undefined && sectionIndex === undefined && sectPrs.length > 1) {
+    throw toError(
+      'E_VALIDATION',
+      `pageSetup columns: the document has ${sectPrs.length} sections and the request names none`,
+      `pass target (the id of a paragraph in the section) or sectionIndex (1 to ${sectPrs.length}). Sections: ${describeSections(ast)}`
+    );
   }
 
   const settingsXml = parser.getZipAdapter().readTextOrNull(SETTINGS_PART);

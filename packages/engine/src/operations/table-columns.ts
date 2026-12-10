@@ -13,7 +13,7 @@ import { createWordElement } from '../ooxml/ns';
 import { ensureTableGrid, sortChildrenBySchema, TBLPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { cellCovering, columnWidths, readTableGrid, type GridRow, type TableGrid } from '../ooxml/table-grid';
 import { cellFrom, convertLegacyMerges, removeWithEmptyWrappers, setCellLayout } from './table-merge';
-import { containerWidth } from './table-layout';
+import { containerWidth, scaleGrid } from './table-layout';
 
 /** A column narrower than this (1 pt) cannot hold anything; 22 in is the widest table Word shows. */
 const MIN_COLUMN_TWIPS = 20;
@@ -131,6 +131,22 @@ function checkWidth(operation: string, width: number): void {
   }
 }
 
+/** Scales `widths` to add up to `target`. The column at `keep` (a width the caller asked for) keeps its width and the others make room. */
+function fitColumns(widths: number[], target: number, keep: number | null): number[] {
+  const kept = keep === null ? 0 : widths[keep];
+  const others = widths.filter((_, i) => i !== keep);
+  const room = target - kept;
+  const scaled = room >= MIN_COLUMN_TWIPS * others.length ? scaleGrid(others, room) : null;
+  if (!scaled || scaled.some((w) => w < MIN_COLUMN_TWIPS)) {
+    return fail(
+      `addColumn width ${kept} leaves no room for the other columns: the table has to stay ${target} twips wide to fit, and each column needs at least ${MIN_COLUMN_TWIPS}`,
+      `pass a smaller width (at most ${target - MIN_COLUMN_TWIPS * others.length}), or leave width out so every column is scaled`,
+    );
+  }
+  if (keep === null) return scaled;
+  return [...scaled.slice(0, keep), kept, ...scaled.slice(keep)];
+}
+
 /**
  * Inserts a column after grid column `afterIndex` (from 0). Returns warnings.
  */
@@ -150,7 +166,26 @@ export function addGridColumn(tbl: Element, afterIndex: number, requestedWidth: 
   checkWidth('addColumn', width);
   const before = tableWidth(tbl);
   const widths = [...old.slice(0, position), width, ...old.slice(position)];
-  writeGrid(tbl, widths);
+
+  // Decision 7: a table that fitted its space keeps fitting it. The columns are scaled in proportion (a width the caller asked for is kept),
+  // which is a deliberate difference from Word's automation, where the table grows past the margin. A table that was already wider than
+  // its space is left to grow. A percentage table keeps its percentage, and its grid keeps its total so the ratios stay exact.
+  // Everything is decided here, before the first change, so a refusal leaves the table as it was.
+  const warnings: string[] = [];
+  const container = containerWidth(tbl, pageSetup);
+  const oldTotal = sum(old);
+  const total = sum(widths);
+  let target: number | null = null;
+  if (before.type === 'dxa' && container.twips !== null && total > container.twips && oldTotal <= container.twips) target = container.twips;
+  else if (before.type === 'pct' && total > oldTotal) target = oldTotal;
+  let finalWidths = widths;
+  if (target !== null) {
+    finalWidths = fitColumns(widths, target, requestedWidth !== undefined ? position : null);
+    const share = Math.round((finalWidths[position === 0 ? 1 : 0] / widths[position === 0 ? 1 : 0]) * 100);
+    const space = before.type === 'pct' ? `its width of ${Math.round((before.w ?? 5000) / 50)} percent` : `${container.label} (${Math.round((target / 1440) * 100) / 100} in)`;
+    warnings.push(`addColumn scaled the columns to ${share}% of their width so the table still fits ${space}`);
+  }
+  writeGrid(tbl, finalWidths);
 
   for (const row of grid.rows) {
     const left = position > 0 ? cellCovering(row, position - 1) : undefined;
@@ -171,16 +206,6 @@ export function addGridColumn(tbl: Element, afterIndex: number, requestedWidth: 
     }
   }
 
-  // As in Word, the other columns keep their width and the table grows. Whether to shrink it to fit is open decision 7.
-  const warnings: string[] = [];
-  const total = sum(widths);
-  const container = containerWidth(tbl, pageSetup);
-  if (before.type === 'dxa' && container.twips !== null && total > container.twips && sum(old) <= container.twips) {
-    warnings.push(
-      `layoutWarning: addColumn made the table ${Math.round((total / 1440) * 100) / 100} in wide, ${container.label} is ${Math.round((container.twips / 1440) * 100) / 100} in; Word clips a table at the page edge. Use setTableWidth to fit it.`,
-    );
-  }
-  const finalWidths = widths;
   const after = readTableGrid(tbl);
   writeCellWidths(after, finalWidths);
   if (before.type === 'dxa') setTableWidthDxa(tbl, sum(finalWidths));

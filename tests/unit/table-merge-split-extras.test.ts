@@ -217,7 +217,9 @@ describe('columns on a merged table', () => {
     const xml = parser.readDocumentXml();
     expect(xml.match(/<w:gridCol /g)).toHaveLength(5);
     expect(xml).toMatch(/<w:gridSpan w:val="4"\/>/);
-    expect(xml).toMatch(/<w:tblW w:w="10000" w:type="dxa"\/>/);
+    // The table fitted the text width (9000 of 9360 twips); 10000 would not, so the columns are scaled (decision 7), the asked 1000 kept.
+    expect(xml).toMatch(/<w:tblW w:w="9360" w:type="dxa"\/>/);
+    expect(xml).toMatch(/<w:gridCol w:w="1000"\/>/);
     expect(xml.match(/<w:tc>/g) ?? xml.match(/<w:tc[ >]/g)).toHaveLength(5 + 2 + 5);
   });
 

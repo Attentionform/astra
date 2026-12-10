@@ -41,6 +41,11 @@ const DIFFERENT = new Set([
   // next row of the merge (see table-merge-split-extras.test.ts).
   'r06-delete-merge-start',
   'r10-delete-start-of-pair',
+  // Decision 7: a new column that would push a table that fitted past the margin scales every column so the table still
+  // fits. Word's automation keeps the widths and lets the table grow. The cells, spans and text are the same as Word's.
+  'c01-add-after-2',
+  'c02-add-at-end',
+  'c03-add-after-1',
 ]);
 
 describe.each([
@@ -70,6 +75,25 @@ describe.each([
 });
 
 describe('where ASTra differs from Word on purpose', () => {
+  it.each(['c01-add-after-2', 'c02-add-at-end', 'c03-add-after-1'])('%s: the cells of Word, with every width scaled so the table fits the text width', async (name) => {
+    const c = columnCases.find((x) => x.name === name)!;
+    const out = await run(c);
+    expect(out.result.success, JSON.stringify(out.result.errors)).toBe(true);
+    const got = out.shape()!;
+    const expected = word[name].shape!;
+    // The table (9000 twips) fitted the text width (9360); after the new column it is as wide as the text width, no wider.
+    const textWidth = 9360;
+    expect(c.doc.widths.reduce((a: number, b: number) => a + b, 0)).toBeLessThanOrEqual(textWidth);
+    expect(got.grid.reduce((a: number, b: number) => a + b, 0)).toBe(textWidth);
+    const factor = textWidth / expected.grid.reduce((a: number, b: number) => a + b, 0);
+    const scaled = {
+      grid: expected.grid.map((w: number) => w * factor),
+      rows: expected.rows.map((r: Array<{ w: number | null }>) => r.map((x) => ({ ...x, w: x.w === null ? null : x.w * factor }))),
+    };
+    expect(sameShape(got, scaled as never, 3), `ASTra\n${show(got)}\nWord scaled\n${show(scaled as never)}`).toBe(true);
+    expect(JSON.stringify(out.result.warnings)).toMatch(/addColumn scaled the columns/);
+  });
+
   it('a range that cuts through a vertical merge grows to cover it, and the result says so', async () => {
     const c = mergeCases.find((x) => x.name === 'm08-cut-vmerge')!;
     const out = await run(c);
