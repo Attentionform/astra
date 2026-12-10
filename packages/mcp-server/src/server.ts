@@ -101,6 +101,7 @@ export type { WorkerOptions } from './worker';
 
 /** Re-exported so smoke tests can pin the locked tool set without transport. */
 export { LEAN6_TOOL_NAMES, GIT_HISTORY_TOOL_NAMES, PARITY_TOOL_NAMES };
+export { createMcpSessionStore, type McpSessionStore };
 export type { Lean6ToolName, GitHistoryToolName, ParityToolName };
 
 type TextResult = {

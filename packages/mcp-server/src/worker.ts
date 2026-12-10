@@ -88,6 +88,11 @@ export interface WorkerOptions {
   maxInFlight?: number;
   /** The folder for results that are too large for a line. A private folder in the system temporary folder when omitted. */
   spillDir?: string;
+  /**
+   * Leave the open documents open when this worker ends. For a store that several workers share (the CLI session daemon runs one worker for each
+   * connection), so that a client that disconnects does not close the documents that others, or its own next command, use.
+   */
+  keepSessions?: boolean;
 }
 
 interface ErrorBody { code: string; message: string; remedy?: string; maybeApplied?: boolean }
@@ -350,10 +355,12 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
   shuttingDown = true;
   // Requests that were already accepted finish (or reach their time limit) before the documents are closed.
   while (done.size > 0 || working.size > 0) await Promise.allSettled([...done, ...working]);
-  try {
-    store.clear();
-  } catch {
-    /* a store that cannot be cleared is dropped with the process */
+  if (options.keepSessions !== true) {
+    try {
+      store.clear();
+    } catch {
+      /* a store that cannot be cleared is dropped with the process */
+    }
   }
   ended = true;
   return 0;

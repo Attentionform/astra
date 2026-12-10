@@ -12,6 +12,7 @@ import { cmdCreate } from './create-cmd';
 import { cmdImport } from './import-cmd';
 import { cmdCompose } from './compose-cmd';
 import { cmdSkill } from './skill-cmd';
+import { cmdSession, runSessionDaemon, sessionDaemonRequested } from './session-cmd';
 import { cmdStats } from './stats-cmd';
 import { cmdVisual } from './visual-cmd';
 import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine';
@@ -27,6 +28,9 @@ import { cmdHistory, cmdPreviewRevert, cmdRedo, cmdRevert } from './history-cmd'
 export async function run(argv: string[]): Promise<number> {
   // The MCP server and the worker take over standard input and output, so they are handled before the global flags.
   if (isServeRequest(argv)) return runServe(argv);
+  // The background process of `astra session` (started by `session open`, never typed by hand).
+  const daemonArgs = sessionDaemonRequested(argv);
+  if (daemonArgs) return runSessionDaemon(daemonArgs.dir, daemonArgs.idleMs);
   const out: GlobalOpts = { json: false, verbose: false };
   const rest: string[] = [];
   let officeFlag: string | undefined;
@@ -86,6 +90,8 @@ export async function run(argv: string[]): Promise<number> {
         return await cmdCompose(out, cmdArgs);
       case 'skill':
         return await cmdSkill(out, cmdArgs);
+      case 'session':
+        return await cmdSession(out, cmdArgs);
       case 'stats':
         return await cmdStats(out, cmdArgs);
       case 'visual':
@@ -108,12 +114,12 @@ export async function run(argv: string[]): Promise<number> {
       case '-h':
       case 'help':
         if (cmdArgs.length === 0) return printUsage(out);
-        if (['inspect', 'validate', 'sanitize', 'batch', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
+        if (['inspect', 'validate', 'sanitize', 'batch', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'session', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
           return printCommandHelp(out, cmdArgs[0]);
         }
         return usage(out, `unknown help topic "${cmdArgs[0]}"`);
       default:
-        return usage(out, `unknown command "${cmd}". Expected inspect|validate|sanitize|batch|normalize|export|search|create|import|compose|skill|stats|visual|history|preview-revert|revert|redo.`);
+        return usage(out, `unknown command "${cmd}". Expected inspect|validate|sanitize|batch|normalize|export|search|create|import|compose|skill|session|stats|visual|history|preview-revert|revert|redo.`);
     }
   } catch (err: unknown) {
     return failHuman(out, err, { fallbackCode: 'E_VALIDATION' });

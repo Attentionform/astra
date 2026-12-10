@@ -55,3 +55,17 @@ astra compose report.docx new-section.md --anchor 3F2A9C10 --position after
 
 - A reply lists `warnings`, `revisionsPending` (tracked changes still open) and `normalized` (repairs ASTra made). Read them.
 - The ids of blocks you just added come back in the reply. Tables are numbered by position (`t_001`), so read the ids again after you add or remove a table.
+
+## Many steps on one document from the command line
+
+Each `astra batch <docx>` starts a process and writes the file. For a long edit, keep the document open:
+
+```bash
+astra session open report.docx              # prints SESSION sess_...
+astra session batch sess_... ops.json       # repeat as often as you like
+astra session call sess_... inspect_document '{"fidelity":"compact"}'
+astra session save sess_...                 # the file changes only here
+astra session close sess_...
+```
+
+A background process holds the document. If it stops or crashes, the edits you did not save are lost, and the next command says so: open the document again and redo them. Save often. `astra session stop` refuses while sessions are open; `--force` drops them.

@@ -71,6 +71,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   import   <file.md> [-o <out.docx>] [--template <name>] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   compose  <docx> <file.md|-> [--anchor <nodeId|start|end>] [--position before|after] [--out <docx>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>] [--strict] [--no-history] [--backup[=<path>]]
   skill    install --agent <claude|codex|gemini|opencode|antigravity|all> [--scope user|project] [--dir <folder>] [--force] | list | print [<file>]
+  session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]
   stats    <docx>
   visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
   history  <docx> [--init|--track|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]
@@ -468,6 +469,31 @@ astra skill print references/review.md
 | `antigravity` | `~/.gemini/config/skills` | `.agents/skills` |
 
 The folders are the ones that each agent's own documentation names. The skill goes into `<folder>/astra/`. Install again after an upgrade: the same version is left as it is, an older one is replaced, and a folder named `astra` that this command did not make is refused unless you pass `--force`. `--dir <folder>` copies the skill into any other skills folder.
+
+---
+
+### 4.6.3 Edit session (`astra session`)
+
+Each `astra batch` starts a process, reads the file and writes it. For an edit in many steps, `astra session` keeps the document open in a background process, as an MCP session does, and the steps talk to it.
+
+```bash
+astra session open report.docx                 # SESSION sess_...  revision=1 validation=valid
+astra session call sess_... inspect_document '{"fidelity":"compact","limit":20}'
+astra session batch sess_... ops.json          # an array of operations, or {"operations":[...]}
+astra session batch sess_... -                 # operations on standard input
+astra session save sess_... [--out edited.docx]
+astra session close sess_...
+astra session status
+astra session stop [--force]
+```
+
+- Nothing is written to the file until `save`. `save` keeps the session open, so you can go on and save again.
+- `call` runs any MCP tool by name with JSON parameters (`inspect_document`, `search_content`, `visual_inspect`, `get_document_history`, ...). It adds the `sessionId` when the tool takes one. The same checks and answers as the MCP server apply, and the answer is one line of JSON.
+- The one-off commands do not use the daemon, and they are unchanged.
+- **Where it runs.** The background process runs under your user. It listens on a socket in a folder that only you can enter (`$TMPDIR/astra-session-<uid>`, a named pipe on Windows), and it needs a token that only you can read. `ASTRA_SESSION_DIR` moves the folder. The folder of the document you open is allowed; `--allowed-dir <folder>` adds more. It keeps the environment variables of the command that started it (`OOXML_VALIDATOR_CLI`, `ASTRA_AUTHOR`, `ASTRA_OFFICE_VERSION`): run `session stop` and `session open` again to change them.
+- **When it stops.** It stops by itself after 30 minutes with no open session and no command (`ASTRA_SESSION_IDLE_MS` changes this). It never stops by itself while a session is open. `session stop` is refused while sessions are open, because their unsaved edits would be lost; `--force` drops them.
+- **If it crashes.** The open documents and their unsaved edits are lost. The next command answers `E_NOT_FOUND` and names `session open`. Save often.
+- **Two commands at once.** Commands for one session run one after the other in the order they arrive; commands for different sessions run together.
 
 ---
 

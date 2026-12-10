@@ -88,6 +88,21 @@ try {
   r = run(['mcp', '--version']);
   check(r.status === 0 && /^\d+\.\d+\.\d+/.test(r.stdout.trim()), 'astra mcp --version works');
 
+  // The session daemon is the program started again in the background: it must work from the compiled program, with a Windows pipe or a Unix socket.
+  env.ASTRA_SESSION_DIR = path.join(work, 'session');
+  r = run(['session', 'open', doc]);
+  const sessionId = /^SESSION (sess_\S+)/m.exec(r.stdout)?.[1];
+  check(r.status === 0 && sessionId !== undefined, `session open starts the daemon (${(r.stderr || r.stdout).trim()})`);
+  r = run(['session', 'batch', sessionId ?? 'none', '-'], JSON.stringify([{ action: 'insert', type: 'paragraph', text: 'session text', anchor: 'end' }]));
+  check(r.status === 0, `session batch edits the open document (${(r.stderr || r.stdout).trim()})`);
+  r = run(['session', 'save', sessionId ?? 'none']);
+  check(r.status === 0, `session save writes the file (${(r.stderr || r.stdout).trim()})`);
+  r = run(['session', 'close', sessionId ?? 'none']);
+  r = run(['session', 'stop']);
+  check(r.status === 0 && r.stdout.includes('stopped'), `session stop ends the daemon (${(r.stderr || r.stdout).trim()})`);
+  r = run(['search', doc, 'session text']);
+  check(r.status === 0 && r.stdout.includes('session text'), 'the text saved by the session is in the file');
+
   // Upgrade in place (the same version again) and uninstall.
   r = install();
   check(r.status === 0, 'running the installer again works');
