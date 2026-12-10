@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import tempfile
-import uuid
 from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Sequence, Union
 
 from .errors import AstraError, BatchError, SessionError, ValidationError, error_from_body
@@ -35,10 +34,10 @@ class Transaction:
         return self.add(_replace_text(find, text, target, options))
 
     def add_paragraph(self, text: str, **options: Any) -> "Transaction":
-        return self.add(*_paragraph(text, options))
+        return self.add(_paragraph(text, options))
 
     def add_heading(self, text: str, *, level: int = 1, **options: Any) -> "Transaction":
-        return self.add(*_heading(text, level, options))
+        return self.add(_heading(text, level, options))
 
     def table(self, rows: Sequence[Sequence[str]], **options: Any) -> "Transaction":
         return self.add(_table(rows, options))
@@ -63,18 +62,17 @@ def _replace_text(find: str, text: str, target: str, options: Dict[str, Any]) ->
     return {"action": "replace", "target": target, "find": find, "text": text, **options}
 
 
-def _paragraph(text: str, options: Dict[str, Any]) -> List[Operation]:
-    """The operations that add a paragraph. With ``style`` the style is applied in the same batch (``namedStyle``), so the live view is right at once."""
+def _paragraph(text: str, options: Dict[str, Any]) -> Operation:
+    """An insert of a paragraph. With ``style`` the paragraph gets that paragraph style as part of the insertion (``params.style``)."""
     options = dict(options)
     style = options.pop("style", None)
     op: Operation = {"action": "insert", "type": "paragraph", "anchor": options.pop("anchor", "end"), "position": options.pop("position", "after"), "text": text, **options}
-    if style is None:
-        return [op]
-    op.setdefault("id", f"sdk_{uuid.uuid4().hex[:12]}")
-    return [op, {"action": "namedStyle", "operation": "apply", "target": op["id"], "styleName": style}]
+    if style is not None:
+        op["params"] = {**op.get("params", {}), "style": style}
+    return op
 
 
-def _heading(text: str, level: int, options: Dict[str, Any]) -> List[Operation]:
+def _heading(text: str, level: int, options: Dict[str, Any]) -> Operation:
     if not isinstance(level, int) or isinstance(level, bool) or level < 1 or level > 9:
         raise ValidationError("E_VALIDATION", f"add_heading: level must be an integer from 1 to 9 (got {level!r}).", "Pass level 1 to 9.")
     return _paragraph(text, {**options, "style": f"Heading {level}"})
@@ -172,10 +170,10 @@ class Document:
         return self.batch([_replace_text(find, text, target, options)])
 
     def add_paragraph(self, text: str, **options: Any) -> Dict[str, Any]:
-        return self.batch(_paragraph(text, options))
+        return self.batch([_paragraph(text, options)])
 
     def add_heading(self, text: str, *, level: int = 1, **options: Any) -> Dict[str, Any]:
-        return self.batch(_heading(text, level, options))
+        return self.batch([_heading(text, level, options)])
 
     def table(self, rows: Sequence[Sequence[str]], **options: Any) -> Dict[str, Any]:
         return self.batch([_table(rows, options)])

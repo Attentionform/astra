@@ -5,7 +5,7 @@ import json
 import os
 import threading
 from importlib import resources
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from .errors import AstraError
 
@@ -42,7 +42,8 @@ class AgentTools:
         tools = _all_tools()
         self.definitions = [t for t in tools if allowed is None or t["name"] in allowed]
         self._names = {t["name"] for t in self.definitions}
-        self._sessions: Dict[str, "WorkerClient"] = {}
+        #: session id -> (the process that holds it, that process's generation when it was opened)
+        self._sessions: Dict[str, Tuple["WorkerClient", int]] = {}
         self._lock = threading.Lock()
 
     # -- for the model ---------------------------------------------------------------------------
@@ -60,16 +61,16 @@ class AgentTools:
     def adopt(self, document: "Document") -> str:
         """Lets the model work on a document that the program opened: returns the ``sessionId`` to tell the model."""
         with self._lock:
-            self._sessions[document.session_id] = document._worker
+            self._sessions[document.session_id] = (document._worker, document._generation)
         return document.session_id
 
     def call(self, name: str, arguments: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Runs one tool call. Returns ``{"ok": True, "result": ...}`` or ``{"ok": False, "error": {...}}``."""
         if name not in self._names:
             return {"ok": False, "error": {"code": "E_VALIDATION", "message": f"Unknown tool '{name}' in the {self.profile} profile.", "remedy": f"Use one of: {', '.join(sorted(self._names))}."}}
+        if arguments is not None and not isinstance(arguments, dict):
+            return {"ok": False, "error": {"code": "E_VALIDATION", "message": "The arguments must be an object.", "remedy": "Send the arguments as a JSON object."}}
         args = dict(arguments or {})
-        if not isinstance(arguments or {}, dict):
-            return {"ok": False, "error": {"code": "E_VALIDATION", "message": "The arguments must be an object."}}
         root = self._astra.roots[0]
         for key in _PATH_KEYS:
             value = args.get(key)
@@ -79,9 +80,14 @@ class AgentTools:
             session = args.get("sessionId")
             if isinstance(session, str):
                 with self._lock:
-                    worker = self._sessions.get(session)
-                if worker is None:
+                    held = self._sessions.get(session)
+                if held is None:
                     raise AstraError("E_SESSION", f"Unknown session '{session}'.", "Call open_document or new_document first.")
+                worker, generation = held
+                if not worker.alive or worker.generation != generation:
+                    with self._lock:
+                        self._sessions.pop(session, None)
+                    raise AstraError("E_SESSION", f"The astra process that held session '{session}' ended, and its unsaved edits are gone.", "Call open_document again and repeat the edits that were not saved.")
             else:
                 worker = self._astra._next_worker()
             result = worker.call(name, args, timeout=self._astra.timeout)
@@ -89,7 +95,7 @@ class AgentTools:
             return {"ok": False, "error": {"code": err.code, "message": err.message, **({"remedy": err.remedy} if err.remedy else {}), **({"details": err.details} if err.details is not None else {})}}
         if name in ("open_document", "new_document") and isinstance(result, dict) and "sessionId" in result:
             with self._lock:
-                self._sessions[str(result["sessionId"])] = worker
+                self._sessions[str(result["sessionId"])] = (worker, worker.generation)
         if name == "close_document" and isinstance(args.get("sessionId"), str):
             with self._lock:
                 self._sessions.pop(args["sessionId"], None)

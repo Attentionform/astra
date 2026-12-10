@@ -2,7 +2,6 @@
 // One object for a Word document: open or create it, edit it with methods or batches, read and search it, and write it out checked against the Office schema.
 // Every edit still goes through `OperationEngine`; this class adds the bookkeeping that a caller would otherwise write by hand.
 
-import { randomUUID } from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -163,22 +162,15 @@ abstract class Editor {
   }
 
   /**
-   * Inserts a paragraph. Returns the batch result, whose created ids are found by `inspect` or `ast`. With `style` the paragraph gets that named style in the
-   * same batch (`namedStyle`), so the live view of the document (style labels, heading paths, the sections) is right at once, as it is after a reload.
+   * Inserts a paragraph. Returns the batch result, whose created ids are found by `inspect` or `ast`. With `style` the paragraph is inserted with that
+   * paragraph style (a name such as `Heading 2` or an id), as part of the insertion: a tracked insert needs no separate formatting change.
    */
   addParagraph(text: string, options: InsertOptions & { style?: string } = {}): Promise<ExecutionResult> {
     const { anchor, position, style, ...rest } = options;
-    const insert = {
-      action: 'insert',
-      type: 'paragraph',
-      anchor: anchor ?? 'end',
-      position: position ?? 'after',
-      text,
-      ...rest,
-    } as Record<string, unknown>;
-    if (style === undefined) return this.batch([insert as OperationInput]);
-    const id = typeof insert.id === 'string' ? insert.id : `sdk_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-    return this.batch([{ ...insert, id } as OperationInput, { action: 'namedStyle', operation: 'apply', target: id, styleName: style } as OperationInput]);
+    const params = { ...((rest as { params?: Record<string, unknown> }).params ?? {}), ...(style === undefined ? {} : { style }) };
+    return this.batch([
+      { action: 'insert', type: 'paragraph', anchor: anchor ?? 'end', position: position ?? 'after', text, ...rest, ...(Object.keys(params).length > 0 ? { params } : {}) } as OperationInput,
+    ]);
   }
 
   /** Inserts a heading of level 1 to 9 (a paragraph with the style `Heading <level>`). */

@@ -272,3 +272,22 @@ describe('the strict operation gate and styled paragraphs', () => {
     expect(await doc.inspect({ fidelity: 'compact' })).toMatch(/\| Heading2 \| Sub/);
   });
 });
+
+describe('insert with params.style (engine)', () => {
+  it('the new paragraph reports its style at once, as it does after a reload', async () => {
+    const doc = await Document.create({ markdown: '# T\n\nBody\n' });
+    await doc.batch([{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'Sub', params: { style: 'Heading 2' } } as never]);
+    const live = (await doc.inspect({ fidelity: 'compact' })).split('\n').find((l) => l.includes('| Sub'));
+    const reloaded = (await (await Document.open(await doc.toBuffer())).inspect({ fidelity: 'compact' })).split('\n').find((l) => l.includes('| Sub'));
+    expect(live).toMatch(/\| Heading2 \| Sub/);
+    // Only the id differs between a session and a reload.
+    expect(live!.split(' | ').slice(1)).toEqual(reloaded!.split(' | ').slice(1));
+  });
+
+  it('a tracked styled insert is one insertion: Reject All removes the paragraph whole', async () => {
+    const doc = await Document.create({ markdown: '# T\n\nBody\n' });
+    await doc.addHeading('Added', { level: 2, trackChanges: true, author: 'Rev' } as never);
+    await doc.batch([{ action: 'trackedChange', operation: 'rejectAll' } as never]);
+    expect(await doc.inspect({ fidelity: 'compact' })).not.toContain('Added');
+  });
+});

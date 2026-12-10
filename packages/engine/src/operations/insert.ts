@@ -805,6 +805,8 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
   // Code-bookmark id minted by the paragraph path for fenced code (null for
   // every other insert type); drives the hasBookmark metadata flag below.
   let codeBookmarkId: string | null = null;
+  /** The paragraph style that `params.style` gave the new paragraph; the live node reports it as a loaded document would. */
+  let insertedStyleId: string | undefined;
 
   if (insertType === 'paragraph') {
     const newNodeXml = createWordElement(doc, 'w:p');
@@ -875,6 +877,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       const pStyle = createWordElement(doc, 'w:pStyle');
       pStyle.setAttribute('w:val', styleId);
       appendInSchemaOrder(pPr, pStyle, PPR_CHILD_ORDER);
+      insertedStyleId = styleId;
     }
     if (isCodeBlock && codeLang) {
       // Canonical allocator (scan + process-wide high-water reservation):
@@ -1427,7 +1430,8 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
         hasEquation: false,
         hasField: false,
         hasImage: false,
-        hasHyperlink: false
+        hasHyperlink: false,
+        ...(insertedStyleId !== undefined && item.type === 'paragraph' ? { namedStyle: insertedStyleId } : {})
       },
       version: 1,
       checksum: await calculateNodeChecksum(xmlStr)

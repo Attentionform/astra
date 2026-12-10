@@ -276,3 +276,27 @@ def test_a_crash_message_carries_the_last_error_output(tmp_path):
         assert "exit code 3" in caught.value.message and "fatal: out of memory" in caught.value.message
     finally:
         client.close()
+
+
+def test_agent_tools_tell_a_model_that_a_crash_took_its_session(astra):
+    tools = astra.agent_tools("edit")
+    opened = tools.call("new_document", {"outPath": "made.docx"})
+    assert opened["ok"], opened
+    sid = opened["result"]["sessionId"]
+    worker = astra._workers[0]
+    worker._proc.kill()
+    deadline = time.monotonic() + 10
+    while worker.alive and time.monotonic() < deadline:
+        time.sleep(0.05)
+    lost = tools.call("inspect_document", {"sessionId": sid})
+    assert lost["ok"] is False and lost["error"]["code"] == "E_SESSION" and "unsaved edits are gone" in lost["error"]["message"]
+    again = tools.call("new_document", {"outPath": "again.docx"})  # the next call starts a new process
+    assert again["ok"], again
+
+
+def test_agent_tools_refuse_arguments_that_are_not_an_object(astra):
+    tools = astra.agent_tools("edit")
+    for bad in (["a"], "text", 3):
+        outcome = tools.call("inspect_document", bad)  # type: ignore[arg-type]
+        assert outcome["ok"] is False and outcome["error"]["code"] == "E_VALIDATION"
+    assert json.loads(tools.call_json("inspect_document", "[1]"))["error"]["code"] == "E_VALIDATION"
