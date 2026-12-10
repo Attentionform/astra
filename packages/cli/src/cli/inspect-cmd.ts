@@ -375,9 +375,20 @@ function printReviewRecords(out: GlobalOpts, kind: 'comments' | 'revisions', rec
     for (const c of list) print(out, `  #${c.id} ${c.author ?? ''}: ${String(c.text ?? '').replace(/\s+/g, ' ')}`);
     return;
   }
+  // One line per change, as Word lists them; a change that spans paragraphs (a row, cells, several paragraphs) lists
+  // them below it, so that one of them can be resolved alone with `target`.
   const list = rec.revisions ?? rec.group ?? [];
-  print(out, `revisions: ${list.length}${rec.nextOffset !== undefined ? ` (next --review-offset ${rec.nextOffset})` : ''}`);
-  for (const r of list) print(out, `  #${String(r.id)} ${String(r.kind ?? '')} ${String(r.author ?? '')}: ${String(r.fullText ?? r.text ?? '').replace(/\s+/g, ' ').slice(0, 200)}`);
+  print(out, `revisions: ${list.length}${rec.total !== undefined ? ` of ${String(rec.total)}` : ''}${rec.nextOffset !== undefined ? ` (next --review-offset ${rec.nextOffset})` : ''}`);
+  for (const r of list) {
+    const ids = Array.isArray(r.ids) ? (r.ids as number[]) : [];
+    const scope = typeof r.scope === 'string' ? ` ${r.scope}` : '';
+    const more = ids.length > 1 ? ` (${ids.length} ids, any of them selects the change)` : '';
+    print(out, `  #${String(r.id)} ${String(r.kind ?? '')}${scope} ${String(r.author ?? '')}: ${String(r.fullText ?? r.text ?? '').replace(/\s+/g, ' ').slice(0, 200)}${more}`);
+    const pieces = Array.isArray(r.pieces) ? (r.pieces as Array<{ nodeId?: string; text?: string }>) : [];
+    for (const piece of pieces) print(out, `      ${piece.nodeId ?? '-'}: ${String(piece.text ?? '').replace(/\s+/g, ' ')}`);
+    if (typeof r.piecesTotal === 'number') print(out, `      ... ${r.piecesTotal - pieces.length} more paragraphs`);
+  }
+  if (list.some(r => Array.isArray(r.pieces))) print(out, '  (resolve one paragraph of a change alone: trackedChange accept|reject with target <nodeId>)');
 }
 
 /** What to do after a window that did not show everything, in command-line words. */

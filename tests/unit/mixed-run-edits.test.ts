@@ -265,13 +265,21 @@ describe('mixed formatting edits', () => {
     expect(p.getElementsByTagName('w:ins')[0].getAttribute('w:id')).toBe('41');
   });
 
-  it('refuses a duplicated revision ID without changing the document', async () => {
-    const {parser, engine} = await fromParagraph('<w:p><w:ins w:id="8" w:author="A"><w:r><w:t>one</w:t></w:r></w:ins><w:ins w:id="8" w:author="A"><w:r><w:t>two</w:t></w:r></w:ins></w:p>');
+  it('refuses a revision ID that two changes share, without changing the document', async () => {
+    const {parser, engine} = await fromParagraph('<w:p><w:ins w:id="8" w:author="A"><w:r><w:t>one</w:t></w:r></w:ins><w:r><w:t> kept </w:t></w:r><w:ins w:id="8" w:author="A"><w:r><w:t>two</w:t></w:r></w:ins></w:p>');
     const before = parser.getDocumentDom().toString();
     const out = await engine.executeBatch({operations:[{action:'trackedChange',operation:'accept',ids:[8]}]} as never);
     expect(out.success).toBe(false);
     expect(out.errors.some(e => e.error.includes('ambiguous'))).toBe(true);
     expect(parser.getDocumentDom().toString()).toBe(before);
+  });
+
+  it('a revision ID repeated inside one change selects that change', async () => {
+    const {parser, engine} = await fromParagraph('<w:p><w:ins w:id="8" w:author="A"><w:r><w:t>one</w:t></w:r></w:ins><w:ins w:id="8" w:author="A"><w:r><w:t>two</w:t></w:r></w:ins></w:p>');
+    const out = await engine.executeBatch({operations:[{action:'trackedChange',operation:'accept',ids:[8]}]} as never);
+    expect(out.success, JSON.stringify(out.errors)).toBe(true);
+    expect(parser.getDocumentDom().getElementsByTagName('w:ins').length).toBe(0);
+    expect(parser.getDocumentDom().getElementsByTagName('w:p')[0].textContent).toBe('onetwo');
   });
 
   it('preserves a tab inside a mixed run when tracking a deletion', async () => {

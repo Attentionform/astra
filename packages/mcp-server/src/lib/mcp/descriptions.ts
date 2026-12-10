@@ -93,7 +93,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
   ),
   execute_batch: withSharedDocs(
     'Apply 1..500 strictly-typed operations atomically (strict discriminatedUnion per action; sequential:true default preserves document order; ' +
-      'Tracked edits return revisionIds; ones Word cannot track (comment, bookmark, style, properties) return notTracked; trackedChange accept/reject selects by ids, author or target and reports revisionResolution {resolved,unresolved,removedBookmarks,removedComments,staleLinks}. Comment operations include resolve, unresolve and delete and take an id as 3 or comment:3. ' +
+      'Tracked edits return revisionIds; ones Word cannot track (comment, bookmark, style, properties) return notTracked; trackedChange accept/reject selects by ids (any id of a change selects the whole change, as Word does), author or target (only the revisions inside that node, e.g. one cell of an inserted row) and reports revisionResolution {resolved,unresolved,removedBookmarks,removedComments,staleLinks}. Comment operations include resolve, unresolve and delete and take an id as 3 or comment:3. ' +
       'single edit = 1-item batch). Caps 500 ops / 200MB throw E_QUOTA with remedy (maxSteps: optional positive integer). ' +
       'Client-supplied ids: insert/equation/footnote/chart accept `id`; other operations reject it. ' +
       'Style ops support word-level spans: `match` styles only the matched substring (run splitting; `matchAll` styles ' +
@@ -136,7 +136,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'A file that already had validator errors when it was opened is saved when the edit adds none: the envelope then carries validation:{ok:false,valid:false,errorCount,tolerated:true,preExistingErrors,introducedErrors:0,messages}; a clean save carries validation:{ok:true,valid:true,errorCount:0}. ' +
       'An edit that adds an error is refused with E_VALIDATION naming both numbers, with errorCount and the first 10 errors as errors[{description,xPath}] (validate_document lists them all). Pass {"strict":true} (or start the server with --strict-validation, or set ASTRA_STRICT_VALIDATION=1) to refuse every validator error as before. ' +
       'Paragraphs that share a w14:paraId are renumbered by the save: the first keeps its id, each later copy gets a new one and is listed in normalized, and the state before is recorded in the history (revert_document returns it); strict refuses such a document instead. ' +
-      'The success envelope also carries revisionsPending (every revision element left in the saved package; a move counts as each of its markers) plus a revisionsRemedy when >0. ' +
+      'The success envelope also carries revisionsPending (the tracked changes left in the saved package, counted as Word lists them) plus a revisionsRemedy when >0. ' +
       'The success envelope also carries advisory changedValues [{nodeId,before,after}] (old saved text -> new live text, ' +
       `bounded: at most ${CHANGED_VALUES_MAX} entries, each side at most ${CHANGED_VALUE_TEXT_MAX} chars, truncated flag honest; ` +
       'empty + reason when no baseline is computable). ' +

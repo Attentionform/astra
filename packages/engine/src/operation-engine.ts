@@ -268,7 +268,7 @@ export function revisionsRemedy(count: number, unresolved?: readonly UnresolvedR
   const stuck = Math.min(n, list.reduce((sum, item) => sum + item.count, 0));
   if (stuck <= 0) {
     return (
-      `Document has ${n} pending tracked revision(s) (w:ins/w:del) — exports/PDFs will show redline markup. ` +
+      `Document has ${n} pending tracked change(s) — exports/PDFs will show redline markup. ` +
       `Remedy: run { action: 'trackedChange', operation: 'acceptAll' } to accept, ` +
       `or sanitize --accept-all-revisions before shipping a redline-free file.`
     );
@@ -278,7 +278,7 @@ export function revisionsRemedy(count: number, unresolved?: readonly UnresolvedR
   const more = list.length > 5 ? `; and ${list.length - 5} more` : '';
   const free = n - stuck;
   return (
-    `Document still has ${n} tracked revision element(s) (a move counts as each of its markers). ` +
+    `Document still has ${n} tracked change(s). ` +
     `${stuck} cannot be resolved automatically: ${shown}${more}. ` +
     `Running acceptAll or rejectAll again does not resolve them. ` +
     (free > 0 ? `The other ${free} are not blocked. ` : '') +

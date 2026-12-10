@@ -1,4 +1,4 @@
-import { REVISION_TAGS, countRevisionElements } from './revision-ids';
+import { REVISION_TAGS } from './revision-ids';
 import { TCPR_CHILD_ORDER, sortChildrenBySchema } from './schema-order';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -10,13 +10,16 @@ export interface UnresolvedRevision {
   reason: string;
   part: string;
   nodeId?: string;
-  /** The element's `w:id`, when it has one. Lets a caller tell this revision from another of the same kind in the same part. */
+  /** The id of the change, as `listRevisions` gives it, when it has one. One entry stands for the whole change. */
   revisionId?: string;
 }
 
 export interface RevisionResolution {
+  /** The number of changes, as Word lists them, that were resolved in whole or in part. */
   resolved: number;
+  /** The id of every revision element that was resolved. */
   resolvedIds: number[];
+  /** Resolved changes by kind. */
   byKind: Record<string, number>;
   unresolved: UnresolvedRevision[];
   removedNodeIds?: string[];
@@ -30,9 +33,18 @@ export interface RevisionResolution {
 }
 
 export interface RevisionSelector { ids?: number[]; author?: string; nodeId?: string }
+
+/** A paragraph that a change spans, so that a caller can resolve the change one paragraph at a time with `target`. */
+export interface RevisionPiece { nodeId?: string; text: string }
+
 export interface RevisionEntry {
+  /** The id of the change: the id of its first revision element (for rows, the row mark). */
   id: number | null;
+  /** The id of every revision element of the change, in document order. Any of them selects the whole change. */
+  ids: number[];
   kind: string;
+  /** `row` for inserted or deleted table rows, `column` for the cells of one column change. */
+  scope?: 'row' | 'column';
   author: string;
   date: string;
   part: string;
@@ -40,31 +52,307 @@ export interface RevisionEntry {
   group?: string;
   text: string;
   textLength: number;
+  /** The paragraphs the change spans, when it spans more than one (at most 20; `piecesTotal` gives the number). */
+  pieces?: RevisionPiece[];
+  piecesTotal?: number;
+}
+
+/** One change as Word lists and resolves it: the revision elements that Word shows as one revision. */
+export interface Change {
+  /** The revision elements of the change, in document order. */
+  members: Element[];
+  kind: string;
+  author: string;
+  scope?: 'row' | 'column';
+  /**
+   * Revision elements of other changes that resolving this one resolves too: the text inserted or deleted inside the
+   * cells of a column change. Word lists that text apart but accepts or rejects it with the column.
+   */
+  alsoResolves?: Element[];
+}
+
+/** Containers whose edges end a change: two changes on either side of a cell boundary or a note are two changes. */
+const BLOCK_CONTAINERS = new Set(['body', 'hdr', 'ftr', 'footnotes', 'endnotes', 'footnote', 'endnote', 'comments', 'comment', 'tc', 'txbxContent', 'docPartBody', 'docParts', 'docPart']);
+/** Containers that only group what is inside them. */
+const PASS_THROUGH = new Set(['hyperlink', 'smartTag', 'fldSimple', 'bdo', 'dir', 'customXml', 'sdt', 'sdtContent']);
+/** Properties: they take no place in the text. Their own changes are grouped apart. */
+const PROPERTIES = new Set(['pPr', 'rPr', 'sectPr', 'tblPr', 'tblPrEx', 'tblGrid', 'trPr', 'tcPr', 'sdtPr', 'sdtEndPr', 'background']);
+const RUN_WRAPPERS = new Set(['ins', 'del', 'moveFrom', 'moveTo']);
+/** Children of a run that take no place: a run that holds only these is not text. */
+const RUN_SILENT = new Set(['rPr', 'commentReference', 'lastRenderedPageBreak']);
+const CUSTOM_XML_RANGE = /^customXml(Ins|Del|MoveFrom|MoveTo)Range(Start|End)$/;
+
+const authorOf = (el: Element): string => el.getAttributeNS(W_NS, 'author') ?? '';
+
+/**
+ * The changes of one part, as Word lists them (measured through COM on 33 documents, 2026-12-10). A change is a
+ * stretch of revisions of one kind by one author with nothing unchanged between them, whatever their dates: runs, a
+ * paragraph mark and the next paragraph join; unchanged text, an unchanged paragraph mark, a cell boundary and the edge
+ * of a table end it. A row marked inserted or deleted is one change with every revision of its kind by its author
+ * inside it, and rows that follow each other in a table with the same kind and author are one change. The cell marks of
+ * one column change are one change; the text inserted or deleted in those cells is listed apart, as Word lists it, and
+ * is resolved with the column (`alsoResolves`). Formatting changes of runs that follow each other, and of paragraphs that follow each
+ * other, are one change each. The two sides of a move are two changes, one per move range. Anything else is a change
+ * of its own. Changes come in document order.
+ */
+export function groupChanges(doc: Document): Change[] {
+  const all = Array.from(doc.getElementsByTagName('*')).filter(el => el.namespaceURI === W_NS && REVISION_NAMES.has(el.localName));
+  if (!all.length) return [];
+  const order = new Map(all.map((el, i) => [el, i] as const));
+  const owner = new Map<Element, Change>();
+  const changes: Change[] = [];
+  const open = (kind: string, author: string, scope?: Change['scope']): Change => {
+    const change: Change = { members: [], kind, author, ...(scope ? { scope } : {}) };
+    changes.push(change);
+    return change;
+  };
+  const claim = (change: Change, el: Element): void => {
+    if (owner.has(el)) return;
+    owner.set(el, change);
+    change.members.push(el);
+  };
+
+  // Rows marked inserted or deleted.
+  const rowsOf = new Map<Element, Element[]>();
+  const rowBefore = (row: Element): Element | undefined => {
+    let table: Node | null = row.parentNode;
+    while (table && local(table) !== 'tbl') table = table.parentNode;
+    if (!table) return undefined;
+    if (!rowsOf.has(table as Element)) rowsOf.set(table as Element, throughWrappers(table as Element, 'tr'));
+    const rows = rowsOf.get(table as Element)!;
+    const at = rows.indexOf(row);
+    return at > 0 ? rows[at - 1] : undefined;
+  };
+  const rowChange = new Map<Element, Change>();
+  for (const row of Array.from(doc.getElementsByTagNameNS(W_NS, 'tr'))) {
+    const properties = children(row).find(el => el.localName === 'trPr');
+    const mark = properties ? children(properties).find(el => el.namespaceURI === W_NS && (el.localName === 'ins' || el.localName === 'del')) : undefined;
+    if (!mark || owner.has(mark)) continue;
+    const kind = mark.localName;
+    const author = authorOf(mark);
+    const before = rowBefore(row);
+    const joined = before ? rowChange.get(before) : undefined;
+    const change = joined && joined.kind === kind && joined.author === author ? joined : open(kind, author, 'row');
+    claim(change, mark);
+    for (const inner of revisionElementsIn(row)) if (inner.localName === kind && authorOf(inner) === author) claim(change, inner);
+    rowChange.set(row, change);
+  }
+
+  // Column changes: cell marks of one kind, author and date in one grid column of one table (as expandCellSelection).
+  const columns = new Map<string, Change>();
+  const tableNumbers = new Map<Node, number>();
+  for (const mark of all) {
+    if (!['cellIns', 'cellDel', 'cellMerge'].includes(mark.localName) || owner.has(mark) || local(mark.parentNode) !== 'tcPr') continue;
+    const cell = mark.parentNode!.parentNode as Element;
+    let row: Node | null = cell.parentNode;
+    while (row && local(row) !== 'tr') row = row.parentNode;
+    let table: Node | null = row;
+    while (table && local(table) !== 'tbl') table = table.parentNode;
+    const place = row ? rowPlaces(row as Element).find(item => item.tc === cell) : undefined;
+    let key = '';
+    if (table && place) {
+      if (!tableNumbers.has(table)) tableNumbers.set(table, tableNumbers.size);
+      key = `${tableNumbers.get(table)}|${place.col}|${mark.localName}|${authorOf(mark)}|${mark.getAttributeNS(W_NS, 'date')}`;
+    }
+    const change = (key && columns.get(key)) || open(mark.localName, authorOf(mark), 'column');
+    if (key) columns.set(key, change);
+    claim(change, mark);
+    if (mark.localName !== 'cellMerge') {
+      const inner = mark.localName === 'cellIns' ? 'ins' : 'del';
+      // The mark that ends the cell is part of the column change; the text is listed apart (Word, case c13).
+      const blocks = children(cell).filter(child => child.localName === 'p' || child.localName === 'tbl' || child.localName === 'sdt');
+      for (const el of revisionElementsIn(cell)) {
+        if (el.localName !== inner || authorOf(el) !== authorOf(mark)) continue;
+        if (isParagraphMark(el) && el.parentNode!.parentNode!.parentNode === blocks[blocks.length - 1]) claim(change, el);
+        else (change.alsoResolves ??= []).push(el);
+      }
+    }
+  }
+
+  // Text, paragraph marks and run formatting, in document order.
+  const moves = findMoveGroups(doc);
+  let current: { key: string; change: Change } | null = null;
+  let rangeStart: Element | null = null;
+  const stop = (): void => { current = null; };
+  const markerKind = (name: string): string => {
+    const side = name.match(/^customXml(Ins|Del|MoveFrom|MoveTo)Range/)![1];
+    return side.charAt(0).toLowerCase() + side.slice(1);
+  };
+  const atom = (el: Element): void => {
+    if (owner.has(el)) { stop(); return; }
+    const kind = plainMarkKind(el, moves) ?? el.localName;
+    const key = `${kind}|${authorOf(el)}|${moves.get(el)?.name ?? ''}`;
+    if (!current || current.key !== key) current = { key, change: open(kind, authorOf(el)) };
+    if (rangeStart && markerKind(rangeStart.localName) === kind) claim(current.change, rangeStart);
+    rangeStart = null;
+    claim(current.change, el);
+  };
+  const visitRun = (run: Element): void => {
+    const parts = children(run);
+    if (!parts.some(part => !RUN_SILENT.has(part.localName))) return;
+    const properties = parts.find(part => part.localName === 'rPr');
+    const format = properties ? children(properties).find(el => el.namespaceURI === W_NS && el.localName === 'rPrChange') : undefined;
+    if (format) atom(format);
+    else stop();
+  };
+  const visit = (el: Element): void => {
+    if (el.namespaceURI !== W_NS) { stop(); return; }
+    const name = el.localName;
+    if (name === 'p') {
+      const properties = children(el).find(child => child.localName === 'pPr');
+      for (const child of children(el)) if (child !== properties) visit(child);
+      const markProps = properties ? children(properties).find(child => child.localName === 'rPr') : undefined;
+      const marks = markProps ? children(markProps).filter(child => child.namespaceURI === W_NS && RUN_WRAPPERS.has(child.localName)) : [];
+      if (!marks.length) stop();
+      for (const found of marks) atom(found);
+    } else if (name === 'tbl') {
+      stop();
+      for (const row of throughWrappers(el, 'tr')) for (const cell of throughWrappers(row, 'tc')) visit(cell);
+      stop();
+    } else if (RUN_WRAPPERS.has(name)) {
+      atom(el);
+    } else if (name === 'r') {
+      visitRun(el);
+    } else if (CUSTOM_XML_RANGE.test(name)) {
+      if (name.endsWith('Start')) rangeStart = el;
+      else if (current && current.change.kind === markerKind(name)) claim(current.change, el);
+    } else if (ZERO_WIDTH.has(name) || PROPERTIES.has(name)) {
+      // Takes no place.
+    } else if (PASS_THROUGH.has(name)) {
+      for (const child of children(el)) visit(child);
+    } else if (BLOCK_CONTAINERS.has(name)) {
+      stop();
+      for (const child of children(el)) visit(child);
+      stop();
+    } else {
+      stop();
+    }
+  };
+  if (doc.documentElement) for (const child of children(doc.documentElement)) visit(child);
+
+  // Paragraph formatting: paragraphs that follow each other in one container, by one author.
+  let lastFormat: { paragraph: Element; change: Change } | null = null;
+  const blockBefore = (paragraph: Element): Element | null => {
+    let node: Node | null = paragraph.previousSibling;
+    while (node && (node.nodeType !== 1 || ZERO_WIDTH.has(local(node)) || CUSTOM_XML_RANGE.test(local(node)))) node = node.previousSibling;
+    return node as Element | null;
+  };
+  for (const el of all) {
+    if (el.localName !== 'pPrChange' || owner.has(el) || local(el.parentNode) !== 'pPr') continue;
+    const paragraph = el.parentNode!.parentNode as Element;
+    const author = authorOf(el);
+    const change: Change = lastFormat && lastFormat.paragraph === blockBefore(paragraph) && lastFormat.change.author === author ? lastFormat.change : open('pPrChange', author);
+    claim(change, el);
+    lastFormat = { paragraph, change };
+  }
+
+  for (const el of all) if (!owner.has(el)) claim(open(el.localName, authorOf(el)), el);
+  for (const change of changes) change.members.sort((a, b) => order.get(a)! - order.get(b)!);
+  // Changes come in the order of the text, as Word lists them: a paragraph mark is written in the paragraph's
+  // properties but stands at its end, after the paragraph's text.
+  const everything = Array.from(doc.getElementsByTagName('*'));
+  const index = new Map(everything.map((el, i) => [el, i] as const));
+  const place = (el: Element): number => {
+    if (!isParagraphMark(el)) return index.get(el)!;
+    const paragraph = el.parentNode!.parentNode!.parentNode as Element;
+    return index.get(paragraph)! + paragraph.getElementsByTagName('*').length + 0.5;
+  };
+  const first = new Map(changes.map(change => [change, change.members.reduce((low, el) => Math.min(low, place(el)), Infinity)] as const));
+  return changes.filter(change => change.members.length).sort((a, b) => first.get(a)! - first.get(b)!);
+}
+
+/** The numeric ids of a change's revision elements, in document order, each once. */
+function changeIds(change: Change): number[] {
+  const ids: number[] = [];
+  for (const el of change.members) {
+    const value = el.getAttributeNS(W_NS, 'id');
+    if (value && /^\d+$/.test(value) && !ids.includes(Number(value))) ids.push(Number(value));
+  }
+  return ids;
+}
+
+/** The text a reader sees in an element: its w:t and w:delText. */
+function seenText(element: Element): string {
+  let text = '';
+  for (const el of Array.from(element.getElementsByTagName('*'))) {
+    if (el.namespaceURI === W_NS && (el.localName === 't' || el.localName === 'delText')) text += el.textContent ?? '';
+  }
+  return text;
+}
+
+const paragraphOf = (el: Element): Element | null => {
+  for (let node: Node | null = el; node; node = node.parentNode) if (local(node) === 'p') return node as Element;
+  return null;
+};
+const cellText = (cell: Element): string => throughWrappers(cell, 'p').map(seenText).join('\n');
+
+/** The text of a change: rows by their cells, cells by their text, text by its runs, a paragraph break as a new line. */
+function changeText(change: Change): string {
+  if (change.scope === 'row') {
+    const rows: Element[] = [];
+    for (const el of change.members) {
+      if (local(el.parentNode) === 'trPr') rows.push(el.parentNode!.parentNode as Element);
+    }
+    return rows.map(row => throughWrappers(row, 'tc').map(cellText).join(' | ')).join(' / ');
+  }
+  if (change.scope === 'column') {
+    return change.members.filter(el => local(el.parentNode) === 'tcPr').map(el => cellText(el.parentNode!.parentNode as Element)).join(' / ');
+  }
+  // A paragraph mark comes first in the file (in the paragraph properties) but ends the paragraph's text.
+  const paragraphs = new Map<Element | null, { text: string; mark: boolean }>();
+  for (const el of change.members) {
+    const paragraph = paragraphOf(el);
+    const slot = paragraphs.get(paragraph) ?? { text: '', mark: false };
+    paragraphs.set(paragraph, slot);
+    if (isParagraphMark(el)) slot.mark = true;
+    else if (el.localName === 'rPrChange') slot.text += seenText(el.parentNode!.parentNode as Element);
+    else if (el.localName === 'pPrChange' && paragraph) { slot.text += seenText(paragraph); slot.mark = true; }
+    else slot.text += seenText(el);
+  }
+  return [...paragraphs.values()].map(slot => slot.text + (slot.mark ? '\n' : '')).join('').replace(/\n+$/, '');
+}
+
+function describeChange(change: Change, part: string, nodeIdOf: ((element: Element) => string | undefined) | undefined, moves: Map<Element, MoveGroup>): { entry: RevisionEntry; fullText: string } {
+  const first = change.members[0];
+  const ids = changeIds(change);
+  const fullText = changeText(change);
+  const entry: RevisionEntry = {
+    id: ids[0] ?? null,
+    ids,
+    kind: change.kind,
+    ...(change.scope ? { scope: change.scope } : {}),
+    author: change.author,
+    date: first.getAttributeNS(W_NS, 'date') ?? '',
+    part,
+    text: fullText.slice(0, 60),
+    textLength: fullText.length,
+  };
+  const nodeId = nodeIdOf?.(first);
+  if (nodeId) entry.nodeId = nodeId;
+  const move = moves.get(first);
+  if (move) entry.group = move.name;
+  if (nodeIdOf) {
+    const paragraphs: Element[] = [];
+    for (const el of change.members) {
+      const paragraph = paragraphOf(el);
+      if (paragraph && !paragraphs.includes(paragraph)) paragraphs.push(paragraph);
+    }
+    if (paragraphs.length > 1) {
+      entry.pieces = paragraphs.slice(0, 20).map(paragraph => {
+        const id = nodeIdOf(paragraph);
+        return { ...(id ? { nodeId: id } : {}), text: seenText(paragraph).slice(0, 60) };
+      });
+      if (paragraphs.length > 20) entry.piecesTotal = paragraphs.length;
+    }
+  }
+  return { entry, fullText };
 }
 
 export function listRevisions(parts: readonly {part: string; document: Document; nodeIdOf?: (element: Element) => string | undefined}[], options: {offset?: number; limit?: number} = {}): {revisions: RevisionEntry[]; total: number; nextOffset?: number} {
   const all: RevisionEntry[] = [];
   for (const {part, document, nodeIdOf} of parts) {
     const moves = findMoveGroups(document);
-    for (const element of Array.from(document.getElementsByTagName('*'))) {
-      if (element.namespaceURI !== W_NS || !REVISION_NAMES.has(element.localName)) continue;
-      const value = element.getAttributeNS(W_NS, 'id');
-      const fullText = element.textContent ?? '';
-      const entry: RevisionEntry = {
-        id: value && /^\d+$/.test(value) ? Number(value) : null,
-        kind: element.localName,
-        author: element.getAttributeNS(W_NS, 'author') ?? '',
-        date: element.getAttributeNS(W_NS, 'date') ?? '',
-        part,
-        text: fullText.slice(0,60),
-        textLength: fullText.length,
-      };
-      const nodeId = nodeIdOf?.(element);
-      if (nodeId) entry.nodeId = nodeId;
-      const group = moves.get(element);
-      if (group) entry.group = group.name;
-      all.push(entry);
-    }
+    for (const change of groupChanges(document)) all.push(describeChange(change, part, nodeIdOf, moves).entry);
   }
   const offset = Math.max(0, options.offset ?? 0);
   const limit = Math.max(0, Math.min(50, options.limit ?? 50));
@@ -72,24 +360,20 @@ export function listRevisions(parts: readonly {part: string; document: Document;
   return {revisions:all.slice(offset,offset+limit), total:all.length, ...(nextOffset !== undefined ? {nextOffset} : {})};
 }
 
+/**
+ * The change, or changes, that hold a revision element with this id. Two changes are ambiguous unless they are the
+ * two sides of one move.
+ */
 export function readRevision(parts: readonly {part: string; document: Document; nodeIdOf?: (element: Element) => string | undefined}[], id: number): {group: (RevisionEntry & {fullText: string})[]; ambiguous: boolean} {
   const group: (RevisionEntry & {fullText: string})[] = [];
   const moveKeys = new Set<string>();
   for (const part of parts) {
     const moves = findMoveGroups(part.document);
-    for (const element of Array.from(part.document.getElementsByTagName('*'))) {
-      if (element.namespaceURI !== W_NS || !REVISION_NAMES.has(element.localName) || element.getAttributeNS(W_NS, 'id') !== String(id)) continue;
-      const fullText = element.textContent ?? '';
-      const move = moves.get(element);
-      group.push({
-        id, kind:element.localName,
-        author:element.getAttributeNS(W_NS, 'author') ?? '',
-        date:element.getAttributeNS(W_NS, 'date') ?? '',
-        part:part.part,
-        ...(part.nodeIdOf?.(element) ? {nodeId:part.nodeIdOf(element)} : {}),
-        ...(move ? {group:move.name} : {}),
-        text:fullText.slice(0,60), textLength:fullText.length, fullText,
-      });
+    for (const change of groupChanges(part.document)) {
+      if (!change.members.some(el => el.getAttributeNS(W_NS, 'id') === String(id))) continue;
+      const { entry, fullText } = describeChange(change, part.part, part.nodeIdOf, moves);
+      group.push({ ...entry, fullText });
+      const move = moves.get(change.members[0]);
       if (move) moveKeys.add(`${part.part}:${move.name}`);
     }
   }
@@ -97,6 +381,40 @@ export function readRevision(parts: readonly {part: string; document: Document; 
     group.length !== 2 || moveKeys.size !== 1 ||
     !group.some(entry => entry.kind === 'moveFrom') || !group.some(entry => entry.kind === 'moveTo')
   )};
+}
+
+/** A chosen revision element brings in the rest of its change, as Accept and Reject in Word act on the whole change. */
+export function expandChangeSelection(changes: readonly Change[], selected: Set<Element>): void {
+  for (const change of changes) {
+    if (!change.members.some(el => selected.has(el))) continue;
+    for (const el of change.members) selected.add(el);
+    for (const el of change.alsoResolves ?? []) selected.add(el);
+  }
+}
+
+/**
+ * The mark that ends the last paragraph of a cell in a row marked inserted or deleted belongs to the row, and in a
+ * cell marked inserted or deleted it belongs to the column: when the row or cell mark itself is not chosen, the
+ * paragraph mark is left out, so that resolving the text of one cell keeps the row or column pending, as selecting
+ * that text and accepting or rejecting it does in Word.
+ */
+export function keepRowCellMarks(selected: Set<Element>): void {
+  for (const el of [...selected]) {
+    if (!isParagraphMark(el) || (el.localName !== 'ins' && el.localName !== 'del')) continue;
+    const paragraph = el.parentNode!.parentNode!.parentNode as Element;
+    const cell = paragraph.parentNode as Element | null;
+    if (!cell || local(cell) !== 'tc') continue;
+    const blocks = children(cell).filter(child => child.localName === 'p' || child.localName === 'tbl' || child.localName === 'sdt');
+    if (blocks[blocks.length - 1] !== paragraph) continue;
+    let row: Node | null = cell.parentNode;
+    while (row && local(row) !== 'tr') row = row.parentNode;
+    const properties = row ? children(row as Element).find(child => child.localName === 'trPr') : undefined;
+    const rowMark = properties ? children(properties).find(child => child.localName === el.localName && child.namespaceURI === W_NS) : undefined;
+    const cellProperties = children(cell).find(child => child.localName === 'tcPr');
+    const cellName = el.localName === 'ins' ? 'cellIns' : 'cellDel';
+    const cellMark = cellProperties ? children(cellProperties).find(child => child.localName === cellName && child.namespaceURI === W_NS) : undefined;
+    if ((rowMark && !selected.has(rowMark)) || (cellMark && !selected.has(cellMark))) selected.delete(el);
+  }
 }
 
 /** A selected side of a move always brings its counterpart into the transaction. */
@@ -231,10 +549,16 @@ function mergeParagraphMark(marker: Element): boolean {
   while (sibling && sibling.nodeType !== 1) sibling = sibling.nextSibling;
   if (!sibling || local(sibling) !== 'p') return false;
   const next = sibling as Element;
-  const zeroWidth = new Set(['bookmarkStart', 'bookmarkEnd', 'commentRangeStart', 'commentRangeEnd', 'commentReference', 'proofErr']);
+  const zeroWidth = new Set(['bookmarkStart', 'bookmarkEnd', 'commentRangeStart', 'commentRangeEnd', 'commentReference', 'proofErr',
+    'moveFromRangeStart', 'moveFromRangeEnd', 'moveToRangeStart', 'moveToRangeEnd']);
+  const runParts = ['rPr', 't', 'tab', 'br', 'lastRenderedPageBreak', 'noBreakHyphen', 'softHyphen'];
+  const plainRun = (el: Element, deleted: boolean): boolean =>
+    el.localName === 'r' && children(el).every(child => runParts.includes(child.localName) || (deleted && child.localName === 'delText'));
+  // Text still pending in another revision moves into the joined paragraph and stays pending there, as in Word.
   const plain = (p: Element): boolean => children(p).every(el => {
     if (el.localName === 'pPr' || zeroWidth.has(el.localName)) return true;
-    return el.localName === 'r' && children(el).every(child => ['rPr', 't', 'tab', 'br', 'lastRenderedPageBreak', 'noBreakHyphen', 'softHyphen'].includes(child.localName));
+    if (el.namespaceURI === W_NS && RUN_WRAPPERS.has(el.localName)) return children(el).every(run => plainRun(run, el.localName === 'del' || el.localName === 'moveFrom'));
+    return plainRun(el, false);
   });
   if (!plain(paragraph) || !plain(next)) return false;
   // A paragraph with no text left is a whole-paragraph deletion. The block pass owns it, because Word
@@ -306,6 +630,12 @@ function dropEmptiedLastParagraph(paragraph: Element, emptied: ReadonlySet<Eleme
   next.parentNode!.removeChild(next);
 }
 
+/** 'del' or 'ins' for a moveFrom or moveTo paragraph mark that no move range covers: Word treats it as a plain one. */
+function plainMarkKind(el: Element, moves: Map<Element, MoveGroup>): 'del' | 'ins' | null {
+  if ((el.localName !== 'moveFrom' && el.localName !== 'moveTo') || !isParagraphMark(el) || moves.has(el)) return null;
+  return el.localName === 'moveFrom' ? 'del' : 'ins';
+}
+
 interface MoveGroup { name: string; members: Element[]; marks: Element[]; markers: Element[]; valid: boolean }
 function findMoveGroups(doc: Document): Map<Element, MoveGroup> {
   const groups = new Map<string, MoveGroup>();
@@ -341,6 +671,12 @@ function findMoveGroups(doc: Document): Map<Element, MoveGroup> {
       const open1 = [...open.entries()].filter(([key]) => key.startsWith(sidePrefix));
       const name = own.length === 1 ? own[0].getAttributeNS(W_NS, 'name') : open1.length === 1 ? open1[0][1].name : null;
       if (!name) continue;
+      // The mark sits at the end of the paragraph. A range that ends inside the paragraph ends before the mark, so the
+      // mark is not part of the move: Word lists and resolves it as a deleted (moveFrom) or inserted (moveTo) paragraph
+      // mark, apart from the moved text (measured through COM, 2026-12-10).
+      const rangeId = own.length === 1 ? own[0].getAttributeNS(W_NS, 'id') : open1.length === 1 ? open1[0][0].slice(sidePrefix.length) : null;
+      const endTag = tag === 'moveFrom' ? 'moveFromRangeEnd' : 'moveToRangeEnd';
+      if (Array.from(paragraph.getElementsByTagNameNS(W_NS, endTag)).some(end => end.getAttributeNS(W_NS, 'id') === rangeId)) continue;
       const group = groups.get(name) ?? { name, members: [], marks: [], markers: [], valid: true };
       groups.set(name, group);
       group.members.push(el);
@@ -376,10 +712,10 @@ const PROPERTY_KEEP: Record<string, readonly string[]> = {
   tcPr: ['cellIns', 'cellDel', 'cellMerge', 'tcPrChange'],
 };
 
-/** Count revision elements, including unsupported kinds, without changing a document. */
+/** The number of changes, as Word lists them, in these parts. */
 export function countRevisions(documents: readonly Document[]): number {
   let count = 0;
-  for (const doc of documents) count += countRevisionElements(doc);
+  for (const doc of documents) count += groupChanges(doc).length;
   return count;
 }
 
@@ -955,13 +1291,24 @@ function isInside(el: Element, kind: string): boolean {
 /** Resolve supported revisions in one part. Unhandled structural revisions remain reported. */
 export function resolveRevisions(documents: readonly Document[], mode: 'accept' | 'reject', options: { removeDeletedCells?: boolean; part?: string; selected?: ReadonlySet<Element>; nodeIdOf?: (element: Element) => string | undefined; commentsOk?: (ids: number[]) => boolean } = {}): RevisionResolution {
   const result: RevisionResolution = { resolved: 0, resolvedIds: [], byKind: {}, unresolved: [] };
+  // Counts are of changes as Word lists them: the changes of each part are found before anything is resolved.
+  let changeOf = new Map<Element, Change>();
+  const touched = new Set<Change | Element>();
   const noteResolved = (el: Element): void => {
-    result.resolved++;
-    result.byKind[el.localName] = (result.byKind[el.localName] ?? 0) + 1;
+    const change = changeOf.get(el);
+    if (!touched.has(change ?? el)) {
+      touched.add(change ?? el);
+      result.resolved++;
+      const kind = change?.kind ?? el.localName;
+      result.byKind[kind] = (result.byKind[kind] ?? 0) + 1;
+    }
     const value = el.getAttributeNS(W_NS, 'id');
     if (value && /^\d+$/.test(value)) result.resolvedIds.push(Number(value));
   };
+  const reported = new Map<Change, UnresolvedRevision>();
   for (const doc of documents) {
+    changeOf = new Map();
+    for (const change of groupChanges(doc)) for (const el of change.members) changeOf.set(el, change);
     // The mark properties of a paragraph mark that a resolved mark leaves empty are dropped at the end.
     const markHolders = new Set<Element>();
     for (const found of Array.from(doc.getElementsByTagName('*'))) {
@@ -1024,7 +1371,8 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
     for (const el of elements.reverse()) {
       if (options.selected && !options.selected.has(el)) continue;
       if (!el.parentNode || !isAttached(el)) continue;
-      const kind = el.localName;
+      // A moved-paragraph mark outside any move range is a deleted or inserted paragraph mark, as Word treats it.
+      const kind = plainMarkKind(el, moveGroups) ?? el.localName;
       const parent = el.parentNode as Element;
       const parentKind = local(parent);
       const grandparentKind = local(parent.parentNode);
@@ -1200,9 +1548,16 @@ export function resolveRevisions(documents: readonly Document[], mode: 'accept' 
       }
       if (!supported) {
         pending.add(el);
-        const nodeId = options.nodeIdOf?.(el);
-        const revisionId = el.getAttributeNS(W_NS, 'id');
-        result.unresolved.push({ kind, count: 1, reason, part: options.part ?? 'word/document.xml', ...(nodeId ? {nodeId} : {}), ...(revisionId ? { revisionId } : {}) });
+        // One entry for each change. Elements are visited from the end of the part, so the element that comes first in
+        // the file, the outer one (a row mark before its cells), gives the reason.
+        const change = changeOf.get(el);
+        const known = change ? reported.get(change) : undefined;
+        if (known) { known.reason = reason; continue; }
+        const nodeId = options.nodeIdOf?.(change?.members[0] ?? el);
+        const revisionId = change ? changeIds(change)[0]?.toString() : el.getAttributeNS(W_NS, 'id');
+        const entry: UnresolvedRevision = { kind: change?.kind ?? kind, count: 1, reason, part: options.part ?? 'word/document.xml', ...(nodeId ? {nodeId} : {}), ...(revisionId ? { revisionId } : {}) };
+        if (change) reported.set(change, entry);
+        result.unresolved.push(entry);
         continue;
       }
       noteResolved(el);

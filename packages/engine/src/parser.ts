@@ -2,7 +2,7 @@ import { writeParagraphText } from './ooxml/run-model';
 import { headingLevelOfStyle, headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
 import { relationshipElements, createRelationshipElement } from './ooxml/relationships-dom';
 import { firstFreeRevisionId, maxRevisionId, REVISION_TAGS, takeRevisionId } from './ooxml/revision-ids';
-import { countRevisions, resolveRevisions, listRevisions, readRevision, expandMoveSelection, expandCellSelection, expandRowSelection, expandContainedSelection, type RevisionResolution, type UnresolvedRevision, type RevisionSelector } from './ooxml/revisions';
+import { countRevisions, resolveRevisions, listRevisions, readRevision, expandMoveSelection, expandChangeSelection, keepRowCellMarks, groupChanges, expandCellSelection, expandRowSelection, expandContainedSelection, type RevisionResolution, type UnresolvedRevision, type RevisionSelector } from './ooxml/revisions';
 import { commentThreadMap, commentThreadsCoveredBy, deleteCommentThread, listComments } from './ooxml/comments';
 import path from 'path';
 import AdmZip from './adm-zip-safe';
@@ -4014,10 +4014,19 @@ export class DocxParser {
           for (let n: globalThis.Node | null = el; n; n = n.parentNode) if (n === target) inside = true;
           if ((selector.ids && id !== '' && selector.ids.includes(Number(id))) || (selector.author !== undefined && el.getAttributeNS(el.namespaceURI, 'author') === selector.author) || (target && inside)) picked.add(el);
         }
-        expandMoveSelection(document, picked);
-        expandCellSelection(document, picked);
-        expandRowSelection(document, picked);
-        expandContainedSelection(document, picked);
+        // An id stands for its whole change, as Accept and Reject in Word act on the change the cursor is in. A target
+        // stands for the revisions inside that node only, as selecting text first does in Word; the mark that ends a
+        // cell of an inserted or deleted row then stays with the row.
+        const changes = selector.ids ? groupChanges(document) : [];
+        for (let size = -1; size !== picked.size;) {
+          size = picked.size;
+          if (selector.ids) expandChangeSelection(changes, picked);
+          expandMoveSelection(document, picked);
+          expandCellSelection(document, picked);
+          expandRowSelection(document, picked);
+          expandContainedSelection(document, picked);
+        }
+        if (selector.nodeId) keepRowCellMarks(picked);
         selected.set(document, picked);
       }
       // Decision 8: chosen revisions (by id, by author or by node) are resolved all or nothing. A dry run on a copy of every part

@@ -61,7 +61,7 @@ describe('package parts are read from the current package, never from a stale co
   it('a change written to a part after the first read is seen by the next read and resolved once', async () => {
     const { parser, engine } = await open(withPart('footer', 'FIRST'));
     expect(parser.countPackageRevisions()).toBe(1);
-    parser.getZipAdapter().writeText('word/footer1.xml', `<w:ftr xmlns:w="${W}"><w:p><w:ins w:id="4" w:author="A" w:date="${DATE}"><w:r><w:t>SECOND</w:t></w:r></w:ins><w:ins w:id="5" w:author="A" w:date="${DATE}"><w:r><w:t>THIRD</w:t></w:r></w:ins></w:p></w:ftr>`);
+    parser.getZipAdapter().writeText('word/footer1.xml', `<w:ftr xmlns:w="${W}"><w:p><w:ins w:id="4" w:author="A" w:date="${DATE}"><w:r><w:t>SECOND</w:t></w:r></w:ins><w:r><w:t> and </w:t></w:r><w:ins w:id="5" w:author="A" w:date="${DATE}"><w:r><w:t>THIRD</w:t></w:r></w:ins></w:p></w:ftr>`);
     expect(parser.countPackageRevisions()).toBe(2);
     const accept = await engine.executeBatch({ operations: [{ action: 'trackedChange', operation: 'acceptAll' }] } as never);
     expect(accept.success, JSON.stringify(accept.errors)).toBe(true);

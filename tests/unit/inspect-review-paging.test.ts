@@ -4,10 +4,11 @@ import { createBlankDocxBuffer } from '@attentionform/astra-engine';
 import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
 import { handleInspectDocument } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
 
+// Each insertion is followed by unchanged text, so that each is a change of its own, as Word lists them.
 async function open(paragraphs: number, revisions: number) {
   const zip = new AdmZip(createBlankDocxBuffer('blank'));
   const body = Array.from({ length: paragraphs }, (_, i) => `<w:p><w:r><w:t>para${String(i).padStart(3, '0')}</w:t></w:r></w:p>`).join('')
-    + `<w:p>${Array.from({ length: revisions }, (_, i) => `<w:ins w:id="${i + 1}" w:author="A"><w:r><w:t>rev${i}</w:t></w:r></w:ins>`).join('')}</w:p>`;
+    + `<w:p>${Array.from({ length: revisions }, (_, i) => `<w:ins w:id="${i + 1}" w:author="A"><w:r><w:t>rev${i}</w:t></w:r></w:ins><w:r><w:t> </w:t></w:r>`).join('')}</w:p>`;
   zip.updateFile('word/document.xml', Buffer.from(zip.readAsText('word/document.xml').replace(/<w:body>[\s\S]*?(<w:sectPr)/, `<w:body>${body}$1`)));
   const store = createMcpSessionStore();
   const handle = await store.openBuffer(zip.toBuffer(), 'paging.docx');

@@ -20,8 +20,9 @@ A second way is the `trackedChange` action:
 ```
 
 - The default author for a session or a command: MCP `open_document` `author`, CLI `--author <name>` (also the variable `ASTRA_AUTHOR`). An operation's own `author` wins.
-- Accept or reject: `trackedChange` with `operation` `accept` or `reject` and `ids`, or `acceptAll` and `rejectAll`.
-- List the changes with their ids: `inspect_document` `include: ["revisions"]`, or `astra inspect <file> --include revisions`.
+- Accept or reject: `trackedChange` with `operation` `accept` or `reject` and `ids`, or `acceptAll` and `rejectAll`. Any id of a change selects the whole change, as in Word: an inserted row, or a run of inserted paragraphs, goes as one.
+- To accept or reject one paragraph of a longer change alone (one cell of an inserted row, one of several inserted paragraphs), use `target` with that paragraph's node id instead of `ids`. The change's record lists them under `pieces`.
+- List the changes with their ids: `inspect_document` `include: ["revisions"]`, or `astra inspect <file> --include revisions`. One record is one change as Word lists it.
 - A reply with `revisionsPending` above 0 says that tracked changes are still in the file. Say so to the user.
 
 ## Comments

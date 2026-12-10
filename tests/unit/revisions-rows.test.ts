@@ -54,7 +54,8 @@ describe('a tracked row', () => {
   });
 
   it('selecting the row mark by id resolves the whole row and lists every id', async () => {
-    const body = table(plainRow('keep'), insertedRow('new', 10), insertedRow('other', 30));
+    // The next row is another author's: rows that follow each other by one author are one change, as in Word.
+    const body = table(plainRow('keep'), insertedRow('new', 10), insertedRow('other', 30, 'B'));
     const out = await run(body, [{ action: 'trackedChange', operation: 'reject', ids: [10] }]);
     expect(out.result.success, JSON.stringify(out.result.errors)).toBe(true);
     expect(texts(out.xml)).toEqual(['keep', 'other', 'after']);

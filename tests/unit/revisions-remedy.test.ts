@@ -88,10 +88,11 @@ describe('FX-07: remedy after a resolution that left revisions behind', () => {
   });
 });
 
-describe('revisionsPending is the honest number of revision elements (FX-07)', () => {
-  it('counts a whole-paragraph move as each of its revision elements', async () => {
+describe('revisionsPending is the number of changes that Word lists', () => {
+  it('counts a move as Word lists it', async () => {
     const { engine } = await open(`${MOVE}<w:p/>`);
-    // two paragraph-mark markers and two wrappers; range markers are not revisions
+    // The ranges end inside the paragraphs, before their marks, so Word lists 4 changes: the moved text on each side
+    // and each paragraph mark as a deletion or an insertion. Range markers are not revisions.
     expect(engine.countPendingRevisions()).toBe(4);
     const result = await engine.executeBatch({ operations: [{ action: 'metadata', operation: 'setProperties', title: 'x' }] } as never);
     expect(result.revisionsPending).toBe(4);

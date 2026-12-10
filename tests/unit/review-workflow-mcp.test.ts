@@ -12,7 +12,7 @@ import { handleExecuteBatch, handleInspectDocument, handleOpenDocument, handleSe
 describe('MCP review workflow', () => {
   it('pages revisions even when the document has fewer body nodes than the review offset', async () => {
     const zip = new AdmZip(createBlankDocxBuffer('blank'));
-    const revisions = Array.from({length:55}, (_, i) => `<w:ins w:id="${i + 1}" w:author="A"><w:r><w:t>word${i}</w:t></w:r></w:ins>`).join('');
+    const revisions = Array.from({length:55}, (_, i) => `<w:ins w:id="${i + 1}" w:author="A"><w:r><w:t>word${i}</w:t></w:r></w:ins><w:r><w:t> </w:t></w:r>`).join('');
     const xml = zip.readAsText('word/document.xml').replace(/<w:body>[\s\S]*?(<w:sectPr)/, `<w:body><w:p>${revisions}</w:p>$1`);
     zip.updateFile('word/document.xml', Buffer.from(xml));
     const store = createMcpSessionStore();
