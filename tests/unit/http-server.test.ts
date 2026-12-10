@@ -16,10 +16,15 @@ let docx: Buffer;
 
 const call = async (method: string, route: string, body?: Buffer | object | string, headers: Record<string, string> = {}, token: string | null = TOKEN) => {
   const raw = body === undefined ? undefined : Buffer.isBuffer(body) ? body : typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(body));
-  const res = await fetch(base + route, {
+  const send = () => fetch(base + route, {
     method,
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(raw && !Buffer.isBuffer(body) && typeof body !== 'string' ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: raw as never,
+  });
+  // The server closes a connection that was idle for its keep-alive time (5 s); a client that reuses it at that moment gets a reset before the request is read. Send again once.
+  const res = await send().catch((err: { cause?: { code?: string } }) => {
+    if (err?.cause?.code === 'ECONNRESET') return send();
+    throw err;
   });
   const bytes = Buffer.from(await res.arrayBuffer());
   let json: any;
