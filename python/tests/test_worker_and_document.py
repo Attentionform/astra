@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import threading
 import time
 
@@ -437,3 +438,39 @@ def test_to_bytes_does_not_mark_the_document_saved(astra):
     doc.close()
     with astra.open(target) as again:
         assert "Draft." in texts(again)
+
+
+def test_agent_tools_show_the_model_no_host_path(astra, tmp_path):
+    # Blind evaluation ISS-24: results show paths relative to the roots (and those work when sent back); errors name no host path, and the private
+    # scratch folder of Astra is neither shown nor usable.
+    tools = astra.agent_tools("full")
+    host = astra.create(markdown="Host text\n")
+    seen = []
+
+    def call(name, args):
+        outcome = tools.call(name, args)
+        seen.append(json.dumps(outcome))
+        return outcome
+
+    # The host's unsaved documents live in the scratch folder: the model may not reach them.
+    host_file = os.path.join(astra._scratch(), "new-1.docx")
+    for path in ("../outside/secret.docx", "/etc/passwd", "missing.docx", host_file, "doc.docx\0.txt", "a\nb.docx", 'say "/home/x" quoted.docx'):
+        assert call("open_document", {"path": path})["error"]["code"] in ("E_SANDBOX", "E_VALIDATION", "E_NOT_FOUND", "E_IO"), path
+    scratch_write = call("new_document", {"outPath": astra._scratch() + "/mine.docx"})
+    assert scratch_write["ok"] is False and scratch_write["error"]["code"] == "E_SANDBOX"
+    (tmp_path / "sub").mkdir()
+    made = call("new_document", {"outPath": "sub/made.docx"})
+    assert made["ok"] is True, made
+    sid = made["result"]["sessionId"]
+    saved = call("save_document", {"sessionId": sid})
+    assert saved["ok"] is True, saved
+    shown = made["result"].get("path") or saved["result"].get("path")
+    assert shown == "sub/made.docx", (made, saved)
+    call("close_document", {"sessionId": sid})
+    again = call("open_document", {"path": shown})
+    assert again["ok"] is True, again
+    everything = "\n".join(seen)
+    for secret in (str(tmp_path), astra._scratch()):
+        assert secret not in everything
+    assert "/tmp/" not in everything and "/home/" not in everything
+    host.close()

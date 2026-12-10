@@ -10,6 +10,7 @@ export { composeDocument } from './compose/markdown';
 export type { ComposeOptions } from './compose/markdown';
 export { DocumentManager } from './document-manager';
 export { ENGINE_ERROR_CODES, getEngineErrorCode, getEngineRemedy, isEngineErrorCode } from './errors';
+export { redactHostPaths } from './sandbox/paths';
 export type { EngineError, EngineErrorCode } from './errors';
 export { convertAstToHtml } from './export/html';
 export type { ExportNodeLike } from './export/html';

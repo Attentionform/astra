@@ -191,6 +191,68 @@ describe('no roots and several roots (round 2 review)', () => {
   });
 });
 
+// Blind evaluation ISS-24: the model must not learn where the host keeps its folders. Results show paths relative to
+// the allowed folders (and those paths work when passed back); errors name no host path at all.
+describe('no host path reaches the model', () => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+  it('errors and results hold no absolute path, and the relative paths they show work', async () => {
+    const a = mkdtempSync(join(tmpdir(), 'astra-hide-a-'));
+    const b = mkdtempSync(join(tmpdir(), 'astra-hide-b-'));
+    try {
+      writeFileSync(join(a, 'a.png'), PNG);
+      writeFileSync(join(b, 'b.png'), PNG);
+      const kit = createAgentToolkit({ roots: [a, b], profile: 'full' });
+      const seen: string[] = [];
+      const call = async (name: string, args: unknown) => {
+        const r = await kit.call(name, args);
+        seen.push(JSON.stringify(r));
+        return r as any;
+      };
+      for (const p of ['../outside/secret.docx', join(outside, 'secret.docx'), 'missing.docx', '%2e%2e%2fx.docx', 'file:///etc/passwd.docx']) {
+        expect((await call('open_document', { path: p })).ok, p).toBe(false);
+      }
+      const { sessionId } = (await call('new_document', { markdown: 'Text\n' })).result;
+      const image = (filePath: string) => ({ action: 'image', operation: 'insert', anchor: 'end', filePath, width: 914400, height: 914400 });
+      expect((await call('execute_batch', { sessionId, operations: [image(join(a, 'a.png')), image(join(b, 'b.png'))] })).ok).toBe(false);
+      expect((await call('execute_batch', { sessionId, operations: [image(join(outside, 'x.png'))] })).ok).toBe(false);
+      // A relative image path is found in the root that holds it.
+      expect((await call('execute_batch', { sessionId, operations: [image('b.png')] })).ok).toBe(true);
+      const saved = await call('save_document', { sessionId, path: 'sub/out.docx' });
+      expect(saved.result.path).toBe(join('sub', 'out.docx'));
+      await call('close_document', { sessionId });
+      // The path a result showed opens the same file.
+      const reopened = await call('open_document', { path: saved.result.path });
+      expect(reopened.ok).toBe(true);
+      expect(reopened.result.path).toBe(join('sub', 'out.docx'));
+      const everything = seen.join('\n');
+      for (const host of [a, b, outside, tmpdir()]) expect(everything).not.toContain(host);
+      expect(everything).not.toMatch(/"(?:\/|[A-Za-z]:\\\\)[^"]*"/);
+      await kit.closeAll();
+    } finally {
+      rmSync(a, { recursive: true, force: true });
+      rmSync(b, { recursive: true, force: true });
+    }
+  });
+
+  it('an error that quotes a host path stays a well-formed outcome', async () => {
+    const kit = createAgentToolkit({ roots: [dir] });
+    // The engine quotes the path it could not find; a redaction must not break the quotes around it.
+    const outcome = await kit.call('open_document', { path: join(outside, 'quoted "name".docx') });
+    expect(outcome.ok).toBe(false);
+    expect(JSON.stringify(outcome)).not.toContain(outside);
+    await kit.closeAll();
+  });
+
+  it('document text that names a path is not changed in a result', async () => {
+    const kit = createAgentToolkit({ roots: [dir], profile: 'edit' });
+    const { sessionId } = await ok(kit, 'new_document', { markdown: 'Install to /usr/local/bin and C:\\Tools.\n' });
+    const text = (await ok(kit, 'inspect_document', { sessionId, fidelity: 'standard' })).text as string;
+    expect(text).toContain('/usr/local/bin');
+    await kit.closeAll();
+  });
+});
+
 describe('the same contract as Python astra.agent_tools() (tests/parity/agent-tools.json)', () => {
   it('read and edit offer exactly the tools of the shared list, and full holds every tool of edit', () => {
     for (const profile of ['read', 'edit'] as const) {

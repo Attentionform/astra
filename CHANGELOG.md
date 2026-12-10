@@ -58,6 +58,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Agent tools told the model where the host keeps its files.** A refused path listed every allowed folder in its remedy, including the private scratch folder of the Python `Astra`, and the TypeScript `AgentToolkit` returned absolute paths in `open_document`, `save_document` and its errors. Now the model sees paths relative to the allowed folders, and those paths work when sent back (a relative path is taken from the first folder that holds it). Every absolute path in an error is `[redacted-path]`. The MCP server redacts remedies as it already redacted messages, and names `--allowed-dir` instead of the folders. Python `AgentTools` refuses a path in its scratch folder, so the model cannot reach documents the host made with `astra.create()`.
+
 - **An aborted `Document.transaction()` changed every block id.** The rollback read the document again and gave the blocks new ids (`md_0001` became `41E5F245`), so ids held from before no longer resolved. The blocks now get back the ids and versions they had, as a failed batch already did.
 - **`Document.open(file, { history: true })` failed on a file that already had history.** The first save threw `History is already initialized`, for example when a program ran twice on the same file. The history is now kept, and the state the document was opened in is recorded as a step when it differs from the last one (a change made outside ASTra).
 

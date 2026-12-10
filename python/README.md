@@ -31,7 +31,7 @@ for block in response.content:
         outcome = tools.call(block.name, block.input)   # {"ok": True, "result": ...} or {"ok": False, "error": {...}}
 ```
 
-`tools.openai()` gives the schemas for the OpenAI API, and `tools.call_json(name, arguments_text)` runs a call whose arguments are text. The schemas are those of the MCP server, the same that the TypeScript package serves. A relative path from the model is taken from the first root, and a path outside the roots is refused.
+`tools.openai()` gives the schemas for the OpenAI API, and `tools.call_json(name, arguments_text)` runs a call whose arguments are text. The schemas are those of the MCP server, the same that the TypeScript package serves. A relative path from the model is taken from the first root that holds it, and a path outside the roots (or in the private scratch folder) is refused. The model never sees where the roots are: paths in results are relative, and absolute paths in errors are redacted.
 
 ## Install
 

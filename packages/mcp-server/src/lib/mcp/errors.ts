@@ -2,7 +2,7 @@
 // Zero logic edits (only `export` added to two previously-private shared helpers
 // so handlers can import them; behavior identical). Single source of truth is
 // the shared @attentionform/astra-engine table — no local code lists.
-import { getEngineErrorCode, type EngineErrorCode } from '@attentionform/astra-engine';
+import { getEngineErrorCode, redactHostPaths, type EngineErrorCode } from '@attentionform/astra-engine';
 
 // ── Error contract ───────────────────────────────────────────────────────────
 // Q0b: full central engine set (previously the 7-code subset below;
@@ -23,7 +23,7 @@ export interface McpErrorShape {
 }
 
 export function mcpError(code: McpErrorCode, message: string, remedy: string): McpErrorShape {
-  return { ok: false, code, message: rewritePhantomMcpToolNames(message), remedy: rewritePhantomMcpToolNames(remedy) };
+  return { ok: false, code, message: rewritePhantomMcpToolNames(redactHostPaths(message)), remedy: rewritePhantomMcpToolNames(redactHostPaths(remedy)) };
 }
 
 /**
@@ -47,8 +47,8 @@ export function mcpErrorFrom(
   const message = rewritePhantomMcpToolNames(sanitizeMcpClientMessage(rawMessage));
   const remedy =
     (err as { remedy?: unknown } | null)?.remedy && typeof (err as { remedy?: unknown }).remedy === 'string'
-      ? rewritePhantomMcpToolNames(String((err as { remedy?: unknown }).remedy))
-      : rewritePhantomMcpToolNames(fallbackRemedy);
+      ? rewritePhantomMcpToolNames(redactHostPaths(String((err as { remedy?: unknown }).remedy)))
+      : rewritePhantomMcpToolNames(redactHostPaths(fallbackRemedy));
   const shape: McpErrorShape = { ok: false, code: resolved, message, remedy };
   const carried = err as { errorCount?: unknown; errors?: unknown } | null;
   if (carried && Array.isArray(carried.errors) && carried.errors.length > 0 && typeof carried.errorCount === 'number') {
@@ -88,14 +88,7 @@ export function sanitizeMcpClientMessage(raw: unknown): string {
   // Windows drive-letter (C:\…) + UNC (\\host\share) shapes. Bare project-
   // relative paths are left intact (only absolute shapes redact).
   // NOTE: longest-prefix bases first so /private/tmp/… matches as one unit.
-  text = text.replace(/\/private\/[^\s"'`()[ \]]*/g, '[redacted-path]');
-  text = text.replace(/\/home\/[^\s"'`()[ \]]*/g, '[redacted-path]');
-  text = text.replace(/\/tmp\/[^\s"'`()[ \]]*/g, '[redacted-path]');
-  text = text.replace(/\/var\/[^\s"'`()[ \]]*/g, '[redacted-path]');
-  text = text.replace(/\/Users\/[^\s"'`()[ \]]*/g, '[redacted-path]');
-  text = text.replace(/\/(?:etc|opt|usr|srv|mnt|media|data)(?:\/[^\s"'`()[ \]]*)?/g, '[redacted-path]');
-  text = text.replace(/[A-Za-z]:\\[^\s"'`()[ \]]*/g, '[redacted-path]');
-  text = text.replace(/\\\\[^\s"'`()[ \]]+/g, '[redacted-path]');
+  text = redactHostPaths(text);
   // Collapse leftover ` (…:line:col)` remnants after redaction.
   text = text.replace(/\s*\([^\n()]*:\d+:\d+\)/g, '');
   if (text.length > 2000) text = text.slice(0, 2000);

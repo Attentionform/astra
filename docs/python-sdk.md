@@ -59,7 +59,7 @@ for block in response.content:
 
 The profiles match the TypeScript `createAgentToolkit` (`@attentionform/astra-engine/agent`): `read` and `edit` offer the same tools, `edit` runs only the `insert`, `replace`, `delete` and `style` actions of `execute_batch`, and `describe_operation` is in `edit`. `tests/parity/agent-tools.json` is the shared list; a test in each language reads it. `full` is the one difference: in Python it is every tool of the MCP server, in TypeScript it is `edit` plus `export_document`.
 
-`tools.openai()` gives the schemas for the OpenAI API and `tools.call_json(name, arguments_text)` runs a call whose arguments are text. The schemas are those of the MCP server (`schemas/mcp`), kept in the package as `_tools.json` and checked against them by `python/scripts/sync_schemas.py --check`. A relative path from the model is taken from the first root; a path outside the roots is refused.
+`tools.openai()` gives the schemas for the OpenAI API and `tools.call_json(name, arguments_text)` runs a call whose arguments are text. The schemas are those of the MCP server (`schemas/mcp`), kept in the package as `_tools.json` and checked against them by `python/scripts/sync_schemas.py --check`. A relative path from the model is taken from the first root that holds it (the first root for a new file); a path outside the roots, or in the private scratch folder of `Astra`, is refused. The model never sees where the roots are: a path in a result is relative to them and works when sent back, and every absolute path in an error becomes `[redacted-path]`.
 
 ## Async
 

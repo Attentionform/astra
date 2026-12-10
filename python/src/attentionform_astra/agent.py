@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from importlib import resources
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
@@ -21,8 +22,33 @@ _EDIT = (*_READ, "new_document", "execute_batch", "describe_operation", "validat
 PROFILES = {"read": _READ, "edit": _EDIT, "full": None}
 #: The actions of ``execute_batch`` that the ``edit`` profile allows, as in the TypeScript toolkit; ``full`` allows every action.
 EDIT_ACTIONS = ("insert", "replace", "delete", "style")
-#: Parameters that name a file or folder. A relative value is taken from the first root, and the process refuses what is outside the roots.
-_PATH_KEYS = ("path", "outPath", "outputDir")
+#: Parameters that name a file or folder. A relative value is taken from the first root that holds it (else the first root), and a value outside the
+#: roots is refused here: the private scratch folder of ``Astra`` is not the agent's.
+_PATH_KEYS = ("path", "outPath", "outputDir", "allowedDir")
+
+_STOP = r"[^\s\"'`()\[\]]"
+#: Absolute host paths, as the TypeScript ``redactHostPaths`` finds them (POSIX homes, temp and system folders, macOS, Windows drives and shares).
+_HOST_PATHS = [
+    re.compile(r"/private/" + _STOP + "*"),
+    re.compile(r"/home/" + _STOP + "*"),
+    re.compile(r"/tmp/" + _STOP + "*"),
+    re.compile(r"/var/" + _STOP + "*"),
+    re.compile(r"/Users/" + _STOP + "*"),
+    re.compile(r"/(?:root|etc|opt|usr|srv|mnt|media|data|workspace|app)(?=[/\s\"'`()\[\]]|$)(?:/" + _STOP + "*)?"),
+    re.compile(r"[A-Za-z]:\\" + _STOP + "*"),
+    re.compile(r"\\\\" + _STOP + "+"),
+]
+
+
+def _redact_host_paths(text: str) -> str:
+    for pattern in _HOST_PATHS:
+        text = pattern.sub("[redacted-path]", text)
+    return text
+
+
+def _inside(path: str, root: str) -> bool:
+    path, root = os.path.normcase(path), os.path.normcase(root)
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
 def _all_tools() -> List[Dict[str, Any]]:
@@ -80,11 +106,15 @@ class AgentTools:
             if refused is not None:
                 shown = refused.get("action") if isinstance(refused, dict) else refused
                 return {"ok": False, "error": {"code": "E_VALIDATION", "message": f'The operation "{shown}" is not available in the {self.profile} profile.', "remedy": f"Use {', '.join(EDIT_ACTIONS)}, or create the tools with the full profile."}}
-        root = self._astra.roots[0]
         for key in _PATH_KEYS:
             value = args.get(key)
-            if isinstance(value, str) and value and not os.path.isabs(value):
-                args[key] = os.path.join(root, value)
+            if isinstance(value, str) and value:
+                if "\0" in value or "\n" in value or "\r" in value:
+                    return {"ok": False, "error": {"code": "E_SANDBOX", "message": "The path is not usable (a null byte or a line break).", "remedy": "Use a plain file path."}}
+                target = self._absolute(value)
+                if target is None:
+                    return self._publish({"ok": False, "error": {"code": "E_SANDBOX", "message": "The path is outside the allowed folders.", "remedy": "Use a path relative to the allowed folders, such as report.docx."}})
+                args[key] = target
         try:
             session = args.get("sessionId")
             if isinstance(session, str):
@@ -101,14 +131,53 @@ class AgentTools:
                 worker = self._astra._next_worker()
             result = worker.call(name, args, timeout=self._astra.timeout)
         except AstraError as err:
-            return {"ok": False, "error": {"code": err.code, "message": err.message, **({"remedy": err.remedy} if err.remedy else {}), **({"details": err.details} if err.details is not None else {})}}
+            return self._publish({"ok": False, "error": {"code": err.code, "message": err.message, **({"remedy": err.remedy} if err.remedy else {}), **({"details": err.details} if err.details is not None else {})}})
         if name in ("open_document", "new_document") and isinstance(result, dict) and "sessionId" in result:
             with self._lock:
                 self._sessions[str(result["sessionId"])] = (worker, worker.generation)
         if name == "close_document" and isinstance(args.get("sessionId"), str):
             with self._lock:
                 self._sessions.pop(args["sessionId"], None)
-        return {"ok": True, "result": result}
+        return self._publish({"ok": True, "result": result})
+
+    # -- paths -----------------------------------------------------------------------------------
+
+    def _absolute(self, value: str) -> Optional[str]:
+        """The absolute path for ``value`` inside the roots, or ``None`` when it is outside them. The process still checks links, hidden names and types."""
+        roots = self._astra.roots
+        if os.path.isabs(value):
+            target = value
+        else:
+            target = next((os.path.join(r, value) for r in roots if os.path.lexists(os.path.join(r, value))), os.path.join(roots[0], value))
+        real = os.path.realpath(target)
+        return target if any(_inside(real, r) for r in roots) else None
+
+    def _publish(self, outcome: Dict[str, Any]) -> Dict[str, Any]:
+        """What the model sees: a path inside the roots relative to them (it works when sent back), the scratch folder and, in an error, every other
+        absolute path as ``[redacted-path]``. Document text in a result is left as it is. Each string is changed on its own, so no JSON escape breaks."""
+        # Longest first, so a root inside another root is taken out whole.
+        roots = sorted(set(self._astra.roots), key=len, reverse=True)
+        scratch = re.compile(re.escape(self._astra._scratch()) + _STOP + "*")
+        error = not outcome.get("ok")
+
+        def hide(text: str) -> str:
+            for root in roots:
+                if text == root:
+                    return "."
+                text = text.replace(root + os.sep, "")
+            text = scratch.sub("[redacted-path]", text)
+            return _redact_host_paths(text) if error else text
+
+        def walk(value: Any) -> Any:
+            if isinstance(value, str):
+                return hide(value)
+            if isinstance(value, list):
+                return [walk(v) for v in value]
+            if isinstance(value, dict):
+                return {k: walk(v) for k, v in value.items()}
+            return value
+
+        return walk(outcome)
 
     def call_json(self, name: str, arguments_json: str) -> str:
         """For a model that sends its arguments as text (OpenAI): parses them, runs the call and returns the outcome as JSON text."""

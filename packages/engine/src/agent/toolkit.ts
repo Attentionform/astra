@@ -17,6 +17,7 @@ import { convertAstToHtml } from '../export/html';
 import { convertAstToMarkdown } from '../export/markdown';
 import { TEMPLATE_NAMES } from '../ooxml/new-document-parts';
 import { getEngineErrorCode, getEngineRemedy } from '../errors';
+import { redactHostPaths } from '../sandbox/paths';
 import { PathSandbox } from './sandbox';
 
 export type ToolProfile = 'read' | 'edit' | 'full';
@@ -240,12 +241,38 @@ export class AgentToolkit {
       const issue = checked.error.issues[0];
       return fail('E_VALIDATION', `${issue.path.join('.') || 'arguments'}: ${issue.message}`, 'Fix the arguments to match the tool schema and retry.');
     }
+    let outcome: ToolOutcome;
     try {
-      return { ok: true, result: await this.run(name, args) };
+      outcome = { ok: true, result: await this.run(name, args) };
     } catch (err) {
-      return outcomeOfError(err);
+      outcome = outcomeOfError(err);
     }
+    return this.publish(outcome);
   }
+
+  /**
+   * What the model sees: no folder of the host. Paths inside the allowed folders are shown relative to them (and work
+   * when passed back); every other absolute path is redacted. The host reads real paths from `document(sessionId)`.
+   */
+  private publish(outcome: ToolOutcome): ToolOutcome {
+    // A result can hold document text, which may name a path of its own ("/usr/bin"): only the allowed folders are
+    // taken out of it. An error names no document text worth keeping, so every absolute path in it is redacted. Each
+    // string is changed on its own, so no JSON escape can break.
+    const sandbox = this.sandbox;
+    const hide = (text: string): string => {
+      const shown = sandbox ? sandbox.hide(text) : text;
+      return outcome.ok ? shown : redactHostPaths(shown);
+    };
+    const walk = (value: unknown): unknown => {
+      if (typeof value === 'string') return hide(value);
+      if (Array.isArray(value)) return value.map(walk);
+      const plain = value !== null && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+      if (plain) return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, walk(v)]));
+      return value;
+    };
+    return walk(outcome) as ToolOutcome;
+  }
+
 
   /**
    * The folder that image files of a batch are read from. The engine takes one folder per batch, so the root is the one that holds the images the
@@ -259,7 +286,7 @@ export class AgentToolkit {
       if (typeof file === 'string') roots.add(this.sandbox.rootOf(file));
     }
     if (roots.size > 1) {
-      throw new AstraError('E_VALIDATION', `The images of one batch come from ${roots.size} different folders (${[...roots].join(', ')}).`, 'Send one batch for each folder, or copy the images into one of the roots.');
+      throw new AstraError('E_VALIDATION', `The images of one batch come from ${roots.size} different allowed folders.`, 'Send one batch for each folder, or copy the images into one folder.');
     }
     return [...roots][0] ?? this.sandbox.roots[0];
   }

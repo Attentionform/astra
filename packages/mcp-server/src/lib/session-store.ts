@@ -523,7 +523,8 @@ export function getMcpAllowedRoots(): string[] {
 export function describeAllowedFolders(): string {
   const named = getExistingExtraRoots();
   if (named.length > 0) {
-    return `inside the folder${named.length > 1 ? 's' : ''} this server allows: ${[...new Set(named)].join(', ')}`;
+    // The folders are not named: an answer goes to a model, which must not learn where files live on the host.
+    return `inside the folder${named.length > 1 ? 's' : ''} this server allows (--allowed-dir)`;
   }
   return 'inside ./documents or the system temp folder, or start the server with --allowed-dir <folder> to allow another folder';
 }

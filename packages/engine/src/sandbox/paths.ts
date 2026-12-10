@@ -282,3 +282,23 @@ export function writeFileNoFollowSync(
   }
   assertWriteTargetNoSymlink(path.resolve(target));
 }
+
+/**
+ * Text for a caller that must not learn where files live on the host (an AI agent, a client of a shared server):
+ * every absolute path is replaced with `[redacted-path]`. POSIX homes, temp and system folders, macOS
+ * `/private` and `/Users`, Windows drive letters and UNC shares are covered; a relative path is kept.
+ */
+export function redactHostPaths(raw: string): string {
+  let text = String(raw ?? '');
+  // Longest bases first, so /private/tmp/… is one unit.
+  text = text.replace(/\/private\/[^\s"'`()[ \]]*/g, '[redacted-path]');
+  text = text.replace(/\/home\/[^\s"'`()[ \]]*/g, '[redacted-path]');
+  text = text.replace(/\/tmp\/[^\s"'`()[ \]]*/g, '[redacted-path]');
+  text = text.replace(/\/var\/[^\s"'`()[ \]]*/g, '[redacted-path]');
+  text = text.replace(/\/Users\/[^\s"'`()[ \]]*/g, '[redacted-path]');
+  // A system folder counts only as a whole name (/data, /data/x), never as the start of a word (/database).
+  text = text.replace(/\/(?:root|etc|opt|usr|srv|mnt|media|data|workspace|app)(?=[/\s"'`()[\]]|$)(?:\/[^\s"'`()[ \]]*)?/g, '[redacted-path]');
+  text = text.replace(/[A-Za-z]:\\[^\s"'`()[ \]]*/g, '[redacted-path]');
+  text = text.replace(/\\\\[^\s"'`()[ \]]+/g, '[redacted-path]');
+  return text;
+}

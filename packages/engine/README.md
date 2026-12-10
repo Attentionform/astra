@@ -215,6 +215,8 @@ await kit.closeAll();
 
 `asOpenAITools()` gives the same list in the OpenAI format; `definitions` has the plain name, description and JSON Schema for any other framework. A failed call comes back as `{ ok: false, error: { code, message, remedy } }`, so the model can read the remedy and try again. `adopt(document)` hands the agent a `Document` that your code opened.
 
+The model never sees where the folders are on the host. A path in a result is relative to the allowed folders (`report.docx`, `sub/out.docx`), and that path works when the model sends it back: a relative path is taken from the first folder that holds it, or the first folder for a new file. Every absolute path in an error becomes `[redacted-path]`. Document text in a result is not changed. Your code reads real paths from `kit.document(sessionId).path`.
+
 ## How the engine works
 
 ### Stable node ids
