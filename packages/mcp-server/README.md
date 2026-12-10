@@ -2,7 +2,7 @@
 
 Official Model Context Protocol (MCP) server for the ASTra document engine.
 
-`@attentionform/astra-mcp-server` exposes a comprehensive, 21-tool agentic interface over standard I/O (`stdio`). It enables AI coding assistants, including **Claude Desktop**, **Cursor**, **Windsurf**, **Cline**, and custom LLM agents, to inspect, query, mutate, and export Microsoft Word (`.docx`) documents with transactional integrity and zero schema corruption.
+`@attentionform/astra-mcp-server` exposes a comprehensive, 22-tool agentic interface over standard I/O (`stdio`). It enables AI coding assistants, including **Claude Desktop**, **Cursor**, **Windsurf**, **Cline**, and custom LLM agents, to inspect, query, mutate, and export Microsoft Word (`.docx`) documents with transactional integrity and zero schema corruption.
 
 ---
 
@@ -120,9 +120,9 @@ npx -y @attentionform/astra-mcp-server --check-schemas ./fresh-schemas
 
 ---
 
-## The 21 MCP Tools
+## The 22 MCP Tools
 
-ASTra provides a complete set of 21 tools organized by capability. The server returns all 21 tools over `tools/list`:
+ASTra provides a complete set of 22 tools organized by capability. The server returns all 22 tools over `tools/list`:
 
 ### `open_document`
 Opens a `.docx` file into an isolated in-memory editing session.
@@ -367,6 +367,18 @@ Restore the captured original to the open document: `{sessionId, discard?}`. Uns
 | `discard` | `boolean` | No | Discard unsaved session edits when true. |
 
 Original capture is automatic when an existing document first receives a new MCP history. Older histories may have no original. Sanitizing a document does not remove sensitive content from its history or captured original. When `save_document` writes to a new path that already holds a document with no history, the bytes it overwrote become that history's original. `get_document_history` reports `original.available`, or the reason it is unavailable. A session that opens while another process is still creating the history reports `reason: "initializing"`; it becomes eligible for export and restore only after that initialization finishes and the stored original has the SHA-256 of the file this session opened, and a different original never makes it eligible. First history creation uses an exclusive `.astra-init.lock` in the history folder on filesystems that honor exclusive file creation. If a killed process leaves it, `save_document`, `revert_document`, `redo_document` and `restore_original_document` refuse before touching the file and name the lock (with the creating process id and host name when known); ASTra never removes it or waits for it, and clearing it by hand is described in the CLI guide (`docs/cli-guide.md`, "Interrupted captures and a stuck initialization lock"). Two ASTra processes saving to the same document are not coordinated after the history exists, so one can lose an edit; give each document one writer at a time. Do not run ASTra 0.4.x and 0.5.x on the same document. Network filesystem coordination is not guaranteed.
+
+---
+
+### `describe_operation`
+Returns every field of one `execute_batch` action, with types, limits, required fields and examples. Reads no document and needs no session. `tools/list` gives `execute_batch` operations in a short form, and this tool is the long form.
+
+**Parameters:**
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `action` | `string` | Yes | The action to describe: `insert`, `replace`, `table`, and so on. |
+
+**Returns:** `{ ok: true, action, operations?, types?, schema, examples }`
 
 ---
 

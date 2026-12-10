@@ -168,6 +168,9 @@ const TABLE: Record<string, Record<string, Equivalent>> = {
     stripMacros: { cli: 'sanitize --strip-macros' },
   },
   normalize_document: { sessionId: SESSION },
+  describe_operation: {
+    action: { cli: 'batch --schema' },
+  },
   import_document: {
     sessionId: SESSION,
     path: { cli: 'import <file.md>' },

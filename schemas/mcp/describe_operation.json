@@ -1,0 +1,47 @@
+{
+  "name": "describe_operation",
+  "description": "Every field of one execute_batch action, with its type, limits, which fields are required, and examples. Call it before the first use of an action that you do not know, then send the operation to execute_batch. Reads no document and needs no session. Example {\"action\":\"table\"} -> {\"ok\":true,\"action\":\"table\",\"operations\":[\"updateCell\",...],\"schema\":{...},\"examples\":{\"table_updateCell\":{...}}}.",
+  "parameters": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "insert",
+          "replace",
+          "delete",
+          "style",
+          "clearFormat",
+          "move",
+          "table",
+          "section",
+          "pageSetup",
+          "namedStyle",
+          "field",
+          "equation",
+          "list",
+          "headerFooter",
+          "chart",
+          "image",
+          "callout",
+          "footnote",
+          "endnote",
+          "watermark",
+          "pageBorder",
+          "coverPage",
+          "hyperlink",
+          "bookmark",
+          "comment",
+          "trackedChange",
+          "metadata"
+        ]
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "additionalProperties": false
+  },
+  "x-generated-from": "astra-mcp-server@0.5.4"
+}

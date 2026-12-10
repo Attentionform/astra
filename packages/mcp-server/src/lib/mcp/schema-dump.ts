@@ -27,6 +27,8 @@ import { EXPORT_DOCUMENT_DESCRIPTION, ExportDocumentSchema } from '../../tools/e
 import { VISUAL_INSPECT_DESCRIPTION, VisualInspectSchema } from '../../tools/visual';
 import { COMPOSE_DOCUMENT_DESCRIPTION, ComposeDocumentSchema } from '../../tools/compose-document';
 import { NEW_DOCUMENT_DESCRIPTION, NewDocumentSchema } from '../../tools/new-document';
+import { DESCRIBE_OPERATION_DESCRIPTION, DescribeOperationSchema } from '../../tools/describe-operation';
+import { operationActions, operationCheatSheet } from '@attentionform/astra-engine/internal';
 import packageJson from '../../../package.json';
 
 export const SCHEMA_STAMP_KEY = 'x-generated-from';
@@ -64,6 +66,7 @@ export function getToolDefinitions(): ToolDefinition[] {
     { name: 'sanitize_document', description: PARITY_DESCRIPTIONS.sanitize_document, schema: SanitizeDocumentSchema },
     { name: 'normalize_document', description: PARITY_DESCRIPTIONS.normalize_document, schema: NormalizeDocumentSchema },
     { name: 'import_document', description: PARITY_DESCRIPTIONS.import_document, schema: ImportDocumentSchema },
+    { name: 'describe_operation', description: DESCRIBE_OPERATION_DESCRIPTION, schema: DescribeOperationSchema },
   ];
 }
 
@@ -79,6 +82,38 @@ export function compactToolSchema(schema: unknown): Record<string, unknown> {
   return raw;
 }
 
+/**
+ * The input schema that a client sees for a tool. For `execute_batch` the list of operations is given in its short form: each item is an object with an
+ * `action` (and, where the action has them, an `operation`), and the description names every action with its operations. The full fields of an action come
+ * from `describe_operation`. Calls are still checked against the complete schema (`ExecuteBatchSchema`), so nothing is accepted that was not before.
+ */
+export function publishedToolSchema(tool: { name: string; schema: unknown }): Record<string, unknown> {
+  const raw = compactToolSchema(tool.schema);
+  if (tool.name !== 'execute_batch') return raw;
+  const properties = raw.properties as Record<string, Record<string, unknown>>;
+  properties.operations = {
+    type: 'array',
+    minItems: 1,
+    maxItems: 500,
+    items: {
+      type: 'object',
+      description: `One operation. Fields depend on the action: call describe_operation({action}) for the exact fields, which are required, and examples. Actions: ${operationCheatSheet()}.`,
+      properties: {
+        action: { type: 'string', enum: operationActions() },
+        operation: { type: 'string' },
+        target: { type: 'string' },
+        anchor: { type: 'string' },
+        position: { type: 'string', enum: ['before', 'after'] },
+        text: { type: 'string' },
+      },
+      required: ['action'],
+      additionalProperties: true,
+    },
+  };
+  delete raw.definitions;
+  return raw;
+}
+
 export function generateSchemasToDir(
   targetDir: string,
   version: string = getServerVersion()
@@ -89,7 +124,7 @@ export function generateSchemasToDir(
   const stamp = buildStamp(version);
   const written: string[] = [];
   for (const tool of getToolDefinitions()) {
-    const raw = compactToolSchema(tool.schema);
+    const raw = publishedToolSchema(tool);
     const payload = {
       name: tool.name,
       description: tool.description,

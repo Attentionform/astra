@@ -60,6 +60,7 @@ export const PARITY_TOOL_NAMES = [
   'sanitize_document',
   'normalize_document',
   'import_document',
+  'describe_operation',
 ] as const;
 
 export type ParityToolName = (typeof PARITY_TOOL_NAMES)[number];

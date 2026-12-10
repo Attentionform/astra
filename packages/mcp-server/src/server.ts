@@ -2,7 +2,7 @@
 /**
  * @attentionform/astra-mcp-server — Track-B lean-6 MCP server over stdio.
  *
- * Exposes 21 tools (lean-6 + new_document + compose_document + export + visual + git history + document audit):
+ * Exposes 22 tools (lean-6 + new_document + compose_document + export + visual + git history + document audit):
  *   open_document / inspect_document / search_content /
  *   execute_batch / save_document / close_document / new_document /
  *   compose_document /
@@ -74,6 +74,7 @@ import {
 import { ExportDocumentSchema, EXPORT_DOCUMENT_DESCRIPTION, handleExportDocument } from './tools/export';
 import { VisualInspectSchema, VISUAL_INSPECT_DESCRIPTION, handleVisualInspect } from './tools/visual';
 import { NewDocumentSchema, NEW_DOCUMENT_DESCRIPTION, handleNewDocument } from './tools/new-document';
+import { DescribeOperationSchema, DESCRIBE_OPERATION_DESCRIPTION, handleDescribeOperation } from './tools/describe-operation';
 import { ComposeDocumentSchema, COMPOSE_DOCUMENT_DESCRIPTION, handleComposeDocument } from './tools/compose-document';
 import {
   handleGetStats,
@@ -87,7 +88,7 @@ import {
   formatMismatchWarning,
   generateSchemasToDir,
   getToolDefinitions,
-  compactToolSchema,
+  publishedToolSchema,
 } from './lib/mcp/schema-dump';
 import packageJson from '../package.json';
 
@@ -113,7 +114,7 @@ function toTextResult(result: unknown): TextResult {
     result !== null &&
     (result as { ok?: unknown }).ok === false;
   return {
-    content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+    content: [{ type: 'text', text: JSON.stringify(result) }],
     ...(failed ? { isError: true as const } : {}),
   };
 }
@@ -225,7 +226,7 @@ export function takeDirFlag(argv: readonly string[], flag: string): string | und
 }
 
 /**
- * Builds the MCP server bound to `store` (21 tools: lean-6 + new_document + compose_document + export + visual + git history + document audit).
+ * Builds the MCP server bound to `store` (22 tools: lean-6 + new_document + compose_document + export + visual + git history + document audit).
  * A fresh store is created per call when omitted (no module-level singleton —
  * matches the backend session-store ownership rule).
  */
@@ -346,12 +347,18 @@ export function createAstraMcpServer(store: McpSessionStore = createMcpSessionSt
     async (args: unknown) => toTextResult(await handleImportDocument(store, args))
   );
 
+  server.registerTool(
+    'describe_operation',
+    { description: DESCRIBE_OPERATION_DESCRIPTION, inputSchema: DescribeOperationSchema },
+    async (args: unknown) => toTextResult(await handleDescribeOperation(store, args))
+  );
+
   // Preserve the SDK's strict Zod call validation while sending the same
   // schemas with shared definitions to clients and to --dump-schemas.
   server.server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools:getToolDefinitions().map(tool => ({
       name:tool.name, description:tool.description,
-      inputSchema:compactToolSchema(tool.schema) as {type:'object'; [key:string]:unknown},
+      inputSchema:publishedToolSchema(tool) as {type:'object'; [key:string]:unknown},
     })),
   }));
 

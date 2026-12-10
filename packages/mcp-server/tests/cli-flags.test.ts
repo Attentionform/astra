@@ -32,6 +32,7 @@ const ALL_TOOLS = [
   'sanitize_document',
   'normalize_document',
   'import_document',
+  'describe_operation',
 ];
 
 let stdoutChunks: string[] = [];
@@ -71,9 +72,9 @@ function allOutput(): string {
 }
 
 describe('mcp-server cli flags', () => {
-  it('served tool list holds all twenty-one tools', () => {
+  it('served tool list holds all twenty-two tools', () => {
     expect(getServedToolNames().sort()).toEqual([...ALL_TOOLS].sort());
-    expect(getServedToolNames()).toHaveLength(21);
+    expect(getServedToolNames()).toHaveLength(22);
   });
 
   it('--help prints usage on stdout, exit 0, server never starts', async () => {
@@ -85,7 +86,7 @@ describe('mcp-server cli flags', () => {
     expect(out).toContain('--allowed-dir');
     expect(out).toContain('stdio');
     expect(out).toContain('Examples:');
-    expect(out).toMatch(/21 tools/);
+    expect(out).toMatch(/22 tools/);
     for (const tool of ALL_TOOLS) expect(out).toContain(tool);
     expect(stderrChunks.join('')).toBe('');
     expect(allOutput()).not.toContain('serving');

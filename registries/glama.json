@@ -102,6 +102,10 @@
     {
       "name": "import_document",
       "description": "Ingest an on-disk Markdown file into an open session under directory sandboxing"
+    },
+    {
+      "name": "describe_operation",
+      "description": "List every field of one execute_batch action, with limits, required fields and examples (no session needed)"
     }
   ],
   "tags": [

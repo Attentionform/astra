@@ -168,7 +168,7 @@ async function runRealClientTests(): Promise<void> {
   let sessionId = "";
   const serverPath = path.join(REPO_ROOT, 'packages/mcp-server/dist/index.js');
 
-  await step('2. Connect MCP client over StdioServerTransport & verify 21 tools', async () => {
+  await step('2. Connect MCP client over StdioServerTransport & verify 22 tools', async () => {
     // Rebuild dist when stale (mirrors the harness dist-staleness pattern).
     const distEntry = path.join(REPO_ROOT, 'packages', 'mcp-server', 'dist', 'index.js');
     const srcEntry = path.join(REPO_ROOT, 'packages', 'mcp-server', 'src', 'index.ts');
@@ -203,6 +203,7 @@ async function runRealClientTests(): Promise<void> {
     const expectedTools = [
       'close_document',
       'compose_document',
+      'describe_operation',
       'execute_batch',
       'export_document',
       'export_original_document',
@@ -224,7 +225,7 @@ async function runRealClientTests(): Promise<void> {
       'visual_inspect',
     ].sort();
 
-    assert(toolNames.length === 21, `Expected 21 tools, got ${toolNames.length}`);
+    assert(toolNames.length === 22, `Expected 22 tools, got ${toolNames.length}`);
     assert(
       JSON.stringify(toolNames) === JSON.stringify(expectedTools),
       `Tools mismatch: ${JSON.stringify(toolNames)}`

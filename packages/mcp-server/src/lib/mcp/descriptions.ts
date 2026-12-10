@@ -228,6 +228,11 @@ export const EXPORT_AUDIT_TRAIL_DESCRIPTION: string = withSharedDocs(
 );
 
 export const PARITY_DESCRIPTIONS: Record<ParityToolName, string> = {
+  // Not tied to a session, so it does not carry the shared session text.
+  describe_operation:
+    'Every field of one execute_batch action, with its type, limits, which fields are required, and examples. ' +
+      'Call it before the first use of an action that you do not know, then send the operation to execute_batch. ' +
+      'Reads no document and needs no session. Example {"action":"table"} -> {"ok":true,"action":"table","operations":["updateCell",...],"schema":{...},"examples":{"table_updateCell":{...}}}.',
   validate_document: withSharedDocs(
     'Preflight read-only OOXML audit for a session: runs the same validator gate save_document enforces, ' +
       'before anything is written. Detects schema violations while they are still cheap to fix. ' +

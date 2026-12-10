@@ -23,6 +23,7 @@ import {
   ImportDocumentSchema,
 } from '../../packages/mcp-server/src/lib/mcp/schemas';
 import { NewDocumentSchema } from '../../packages/mcp-server/src/tools/new-document';
+import { DescribeOperationSchema } from '../../packages/mcp-server/src/tools/describe-operation';
 import { ComposeDocumentSchema } from '../../packages/mcp-server/src/tools/compose-document';
 import { ExportDocumentSchema } from '../../packages/mcp-server/src/tools/export';
 import { VisualInspectSchema } from '../../packages/mcp-server/src/tools/visual';
@@ -166,6 +167,7 @@ const TOOL_SCHEMAS: Record<string, unknown> = {
   sanitize_document: SanitizeDocumentSchema,
   normalize_document: NormalizeDocumentSchema,
   import_document: ImportDocumentSchema,
+  describe_operation: DescribeOperationSchema,
 };
 
 describe('docs truth: cli commands match dispatch', () => {

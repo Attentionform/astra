@@ -281,7 +281,7 @@ describe('OpenCode Integration Suite', () => {
     });
 
     it('executes full turnkey workflow: listTools -> open -> inspect -> search -> execute_batch -> export -> save -> close', async () => {
-      // 1. Calls tools/list and asserts all 21 tools are exposed
+      // 1. Calls tools/list and asserts all 22 tools are exposed
       const toolsResult = await client.listTools();
       const toolNames = toolsResult.tools.map((t) => t.name).sort();
       expect(toolNames).toEqual([

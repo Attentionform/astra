@@ -20,6 +20,7 @@ import {
 import { ExportDocumentSchema, handleExportDocument } from './tools/export';
 import { VisualInspectSchema, handleVisualInspect } from './tools/visual';
 import { NewDocumentSchema, handleNewDocument } from './tools/new-document';
+import { DescribeOperationSchema, handleDescribeOperation } from './tools/describe-operation';
 import { ComposeDocumentSchema, handleComposeDocument } from './tools/compose-document';
 import { handleGetStats, handleImportDocument, handleNormalizeDocument, handleSanitizeDocument, handleValidateDocument } from './lib/mcp/handlers/parity';
 import packageJson from '../package.json';
@@ -68,6 +69,7 @@ function toolTable(): Record<string, Tool> {
     sanitize_document: t(SanitizeDocumentSchema, (s, a) => handleSanitizeDocument(s, a)),
     normalize_document: t(NormalizeDocumentSchema, (s, a) => handleNormalizeDocument(s, a)),
     import_document: t(ImportDocumentSchema, (s, a) => handleImportDocument(s, a)),
+    describe_operation: t(DescribeOperationSchema, (s, a) => handleDescribeOperation(s, a)),
   };
 }
 

@@ -54,6 +54,7 @@ describe('mcp-server lean-6 surface', () => {
     expect(Object.keys(registered).sort()).toEqual([
       'close_document',
       'compose_document',
+      'describe_operation',
       'execute_batch',
       'export_document',
       'export_original_document',

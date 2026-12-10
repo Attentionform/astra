@@ -130,7 +130,7 @@ describe('what the skill tells an agent to run exists', () => {
     const problems: string[] = [];
     for (const [rel, md] of Object.entries(files)) {
       for (const m of md.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)) {
-        if (/^(open|inspect|search|execute|save|close|new|compose|export|visual|get|preview|revert|redo|validate|sanitize|normalize|import|restore)_/.test(m[1]) && !tools.has(m[1])) problems.push(`${rel}: ${m[1]}`);
+        if (/^(open|inspect|search|execute|save|close|new|compose|export|visual|get|preview|revert|redo|validate|sanitize|normalize|import|restore|describe)_/.test(m[1]) && !tools.has(m[1])) problems.push(`${rel}: ${m[1]}`);
       }
     }
     expect(problems).toEqual([]);

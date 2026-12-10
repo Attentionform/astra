@@ -2,7 +2,7 @@
 
 The official Model Context Protocol (MCP) reference for ASTra.
 
-ASTra exposes **21 tools** over standard input/output (`stdio`, using JSON-RPC). They let AI agents and developer tools inspect, search, edit, export and keep a history of Microsoft Word (`.docx`) documents. Every save is checked against the document schema first, and a batch of edits is applied all-or-nothing.
+ASTra exposes **22 tools** over standard input/output (`stdio`, using JSON-RPC). They let AI agents and developer tools inspect, search, edit, export and keep a history of Microsoft Word (`.docx`) documents. Every save is checked against the document schema first, and a batch of edits is applied all-or-nothing.
 
 ---
 
@@ -11,7 +11,7 @@ ASTra exposes **21 tools** over standard input/output (`stdio`, using JSON-RPC).
 1. [Quick Client Integration](#1-quick-client-integration)
 2. [Security & Sandboxing Model](#2-security--sandboxing-model)
 3. [The Standard Agent Workflow](#3-the-standard-agent-workflow)
-4. [Complete 21-Tool Reference](#4-complete-21-tool-reference)
+4. [Complete 22-Tool Reference](#4-complete-22-tool-reference)
    - [Document Management](#41-document-management)
    - [Inspection & Query](#42-inspection--query)
    - [Mutation & Composition](#43-mutation--composition)
@@ -131,7 +131,7 @@ Autonomous agents should interact with documents through this canonical lifecycl
 
 ---
 
-## 4. Complete 21-Tool Reference
+## 4. Complete 22-Tool Reference
 
 ### 4.1 Document Management
 
@@ -393,6 +393,20 @@ The resolver reports revision kinds it cannot safely apply. In particular, accep
   "createdNodeIds": ["_bk_new_6e7accf7"]
 }
 ```
+
+**The tool list gives `operations` in a short form.** To keep `tools/list` small (about 56,000 characters for all 22 tools, from about 95,000), `execute_batch` lists each operation as an object with an `action`, and names every action with its operations in the description. Every call is still checked against the complete schema, so a wrong field or a missing required field is refused as before. To get the exact fields of an action, call `describe_operation`.
+
+---
+
+#### `describe_operation`
+Returns every field of one `execute_batch` action, with its type, limits, which fields are required, and examples. It reads no document and needs no session.
+
+**Input Parameters:**
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `action` | `string` | Yes | One of the 27 actions (`insert`, `replace`, `table`, and so on). |
+
+**Success Response:** `{ ok: true, action, operations?, types?, schema, examples }`. `operations` lists the values of `operation` that the action takes, and `types` the values of `type` (for `insert`). `schema` is the JSON Schema (draft 7) of the action, made from the schema that checks every call, and `examples` maps each example name to one valid operation. The command line prints the same schema with `astra batch --schema <action>`.
 
 ---
 

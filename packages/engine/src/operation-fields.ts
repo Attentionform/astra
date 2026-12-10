@@ -24,3 +24,27 @@ export function operationJsonSchema(action: string): Record<string, unknown> | u
   if (raw.definitions && Object.keys(raw.definitions as Record<string, unknown>).length === 0) delete raw.definitions;
   return raw;
 }
+
+/** The values of an enum field (a choice such as `operation` or `type`) of one action, or `undefined` when the field is absent or is not a choice. */
+export function operationChoices(action: string, field: 'operation' | 'type'): string[] | undefined {
+  const schema = operationJsonSchema(action) as { properties?: Record<string, Record<string, unknown>>; definitions?: Record<string, Record<string, unknown>> } | undefined;
+  let prop = schema?.properties?.[field];
+  const ref = typeof prop?.$ref === 'string' ? prop.$ref : Array.isArray(prop?.allOf) && typeof (prop.allOf[0] as { $ref?: unknown })?.$ref === 'string' ? ((prop.allOf[0] as { $ref: string }).$ref) : undefined;
+  if (ref) prop = schema?.definitions?.[ref.replace('#/definitions/', '')];
+  return Array.isArray(prop?.enum) ? (prop.enum as unknown[]).map(String) : undefined;
+}
+
+/**
+ * One line that names every action and, for an action that has them, its operations (or, for `insert`, its types). It is the short form of
+ * the operation schema that a tool list can carry; `describe_operation` and `astra batch --schema <action>` give the full fields.
+ */
+export function operationCheatSheet(): string {
+  return operationActions()
+    .map((action) => {
+      const choices = operationChoices(action, 'operation');
+      if (choices) return `${action}(${choices.join('|')})`;
+      const types = operationChoices(action, 'type');
+      return types ? `${action}(type ${types.join('|')})` : action;
+    })
+    .join('; ');
+}
