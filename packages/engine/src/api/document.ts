@@ -3,6 +3,7 @@
 // Every edit still goes through `OperationEngine`; this class adds the bookkeeping that a caller would otherwise write by hand.
 
 import * as fsp from 'node:fs/promises';
+import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { DocxParser, readDocxFileBuffer } from '../parser';
@@ -32,7 +33,8 @@ import { convertDocxToPdfDetailed } from '../export/pdf';
 import type { PdfConversionResult, PdfExportOptions } from '../export/pdf';
 import { atomicWriteFile } from '../document-manager';
 import { refreshAstInPlace } from '../ast-refresh';
-import { commitChange, initAstraRepo, isTrackedPackageFile } from '../git';
+import { cloneAST } from '../ast';
+import { assertGitHistoryReady, commitChange, commitStateIfDiffersFromHead, getRepoDir, initAstraRepo, isTrackedPackageFile } from '../git';
 import { getEngineErrorCode, getEngineRemedy, isEngineErrorCode } from '../errors';
 import type { EngineErrorCode } from '../errors';
 import type { DocumentAST } from '../ast';
@@ -413,13 +415,15 @@ export class Document extends Editor {
   transaction<T>(fn: (tx: DocumentTransaction) => Promise<T>): Promise<T> {
     return this.enqueue(async () => {
       const snapshot = this._parser.createAtomicSnapshot('transaction');
+      // The ids and versions of the blocks, so a rollback gives them back: ids a caller holds keep working.
+      const identity = cloneAST(this._ast);
       const revision = this.revision;
       const tx = new DocumentTransaction(this, (batch) => this.execute(batch));
       try {
         return await fn(tx);
       } catch (err) {
         this._parser.restoreAtomicSnapshot(snapshot);
-        await refreshAstInPlace(this._ast, this._parser);
+        await refreshAstInPlace(this._ast, this._parser, { carryIdentityFrom: identity });
         this.revision = revision;
         throw err;
       } finally {
@@ -526,7 +530,16 @@ export class Document extends Editor {
   /** Records the saved state in the history of `dest`: the first save also records the state the document was opened in. */
   private async record(dest: string): Promise<string> {
     if (this.historyOpen !== null) {
-      await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.sourceBytes ?? undefined);
+      const repoDir = getRepoDir(dest);
+      if (fs.existsSync(path.join(repoDir, '.git'))) {
+        // The file already has history (an earlier session, or an earlier run of the same program): keep it, and
+        // record the state the document was opened in when it differs, so a change made outside ASTra is a step of
+        // its own.
+        await assertGitHistoryReady(repoDir);
+        await commitStateIfDiffersFromHead(dest, this.historyOpen.xml, 'Opened with the SDK', this.historyOpen.extras);
+      } else {
+        await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.sourceBytes ?? undefined);
+      }
       this.historyOpen = null;
     }
     return commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras());

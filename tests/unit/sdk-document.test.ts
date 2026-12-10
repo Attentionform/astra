@@ -73,6 +73,28 @@ describe('Document: open, create, save, close (row 37)', () => {
     expect(entries.length).toBeGreaterThanOrEqual(3);
   });
 
+  // A file that already has history (a second session, a program run twice, a file replaced outside ASTra) keeps it:
+  // opening with history once failed with "History is already initialized" at the first save.
+  it('keeps the history a file already has, and records a change made outside ASTra as a step', async () => {
+    const file = join(dir, 'again.docx');
+    writeFileSync(file, await (await Document.create({ markdown: 'v1\n' })).toBuffer());
+    const first = await Document.open(file, { history: true });
+    await first.addParagraph('v2');
+    await first.save();
+    await first.close();
+    const before = (await getHistory(file)).length;
+    // Replaced outside ASTra, then opened again with history.
+    writeFileSync(file, await (await Document.create({ markdown: 'outside\n' })).toBuffer());
+    const second = await Document.open(file, { history: true });
+    await second.addParagraph('v3');
+    const saved = await second.save();
+    expect(saved.historyId).toBeTruthy();
+    await second.close();
+    const entries = await getHistory(file);
+    expect(entries.length).toBe(before + 2);
+    expect(entries.map((e) => e.message.trim())).toContain('Opened with the SDK');
+  });
+
   it('save without a path says what to do', async () => {
     const doc = await Document.create();
     await expect(doc.save()).rejects.toMatchObject({ code: 'E_STATE', remedy: expect.stringContaining('doc.save(') });
@@ -192,6 +214,32 @@ describe('Document: edit methods and transactions (row 38)', () => {
       }),
     ).rejects.toBeInstanceOf(BatchError);
     expect(texts(doc)).toEqual(before);
+  });
+
+  // Blind evaluation ISS-18: an aborted transaction gave every block a new id (md_0001 became 41E5F245), so ids a
+  // caller held from before the transaction no longer resolved.
+  it('the ids from before an aborted transaction still work after it', async () => {
+    const doc = await Document.create({ markdown: '# Original\n\nKeep me unchanged.\n' });
+    const before = await doc.inspect({ fidelity: 'compact' });
+    const id = (await doc.search('Keep me unchanged')).hits[0]!.nodeId!;
+    await expect(
+      doc.transaction(async (tx) => {
+        await tx.addParagraph('Rolled back');
+        await tx.replaceText('Keep me unchanged', 'MUTATED');
+        throw new Error('abort');
+      }),
+    ).rejects.toThrow('abort');
+    expect(await doc.inspect({ fidelity: 'compact' })).toBe(before);
+    await doc.replace(id, 'Updated after abort');
+    expect(texts(doc)).toContain('Updated after abort');
+    await expect(
+      doc.transaction(async (tx) => {
+        await tx.addParagraph('Rolled back too');
+        await tx.replace('p_missing', 'x');
+      }),
+    ).rejects.toBeInstanceOf(BatchError);
+    await doc.replace(id, 'Updated again');
+    expect(texts(doc)).toContain('Updated again');
   });
 
   it('other calls wait for a transaction, and a transaction object is dead after it ends', async () => {

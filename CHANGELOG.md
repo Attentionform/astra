@@ -58,6 +58,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **An aborted `Document.transaction()` changed every block id.** The rollback read the document again and gave the blocks new ids (`md_0001` became `41E5F245`), so ids held from before no longer resolved. The blocks now get back the ids and versions they had, as a failed batch already did.
+- **`Document.open(file, { history: true })` failed on a file that already had history.** The first save threw `History is already initialized`, for example when a program ran twice on the same file. The history is now kept, and the state the document was opened in is recorded as a step when it differs from the last one (a change made outside ASTra).
+
 - **`new_document` and `visual_inspect` work over HTTP.** `POST /v1/tools/new_document` was listed by `GET /v1/tools` but always failed: it needed an `outPath`, which needs a session, and the session it made was not registered. It now makes a session of its own, as an upload does. `visual_inspect` without `outputDir` named a folder of the server in its answer and wrote images no route served; with `outputDir` the images landed in a subfolder that the download route refused. The images now go into the session folder, named flat, and each downloads with `GET /v1/documents/<sessionId>/files/<name>`.
 
 - **Python `Document.to_bytes()` lost later saves.** It saved to a temporary file, which made that file the document's file; the next `save()` reported success and wrote into the deleted folder, so the document's own file kept the old text. `to_bytes()` now writes a copy with the new `save_document` `copy: true` (Word's Save a Copy), which leaves the session's file, unsaved changes and history as they were.
