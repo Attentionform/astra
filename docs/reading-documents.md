@@ -11,10 +11,10 @@ The tier of `inspect_document` is set with `fidelity`: `outline`, `compact`, `st
 | The shape of the document | `fidelity: "outline"` (MCP) or `astra inspect --outline` (CLI) | One row per heading: id, level, style, text, and the headings above it | Show body text, tables or images |
 | Its size | `get_stats` or `astra stats` | Words, paragraphs, tables, images and a page estimate | Show structure or ids |
 | Where a phrase is | `search_content` or `astra search` | The ids of the nodes that match | Return the rows around a match |
-| The rows around a node you know | `aroundNode` with `window` (MCP) | The rows from `window` before to `window` after the node | Combine with `offset` or `limit` (the call is refused) |
-| A range of rows | `offset` and `limit` (MCP) | A page of rows, with `nextOffset` while more remain | Combine with `aroundNode` |
+| The rows around a node you know | `aroundNode` with `window` (MCP) or `--around <id> --window <n>` (CLI) | The rows from `window` before to `window` after the node | Combine with `offset` or `limit` (the call is refused) |
+| A range of rows | `offset` and `limit` (MCP) or `--offset` and `--limit` (CLI) | A page of rows, with `nextOffset` while more remain | Combine with `aroundNode` |
 | Shorter rows | `maxTextLength` (MCP) or `--max-text` (CLI) | Row text cut at that many characters, with `...` | Change which rows are returned |
-| A reply that stays under a size | `maxTokens` (MCP) | Whole rows only; the reply says `truncated` when it cut | Promise an exact size (see below) |
+| A reply that stays under a size | `maxTokens` (MCP) or `--max-tokens <n>` (CLI) | Whole rows only; the reply says `truncated` when it cut | Promise an exact size (see below) |
 | One part of the file | `sectionId` (MCP) or `--section` (CLI) | One page section of the file, or one node by its id | Select by heading: see "What a section is" |
 | Formatting detail | `fidelity: "full"` with a `sectionId` | The run and paragraph properties of those rows | Run on a whole document |
 | The text as prose | `astra export --format markdown` | The document as Markdown, without ids | Give you ids to edit with |
