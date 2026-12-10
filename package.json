@@ -20,7 +20,8 @@
     "cla:sign": "npx tsx scripts/cla/sign.ts",
     "lint": "eslint .",
     "build:standalone": "node scripts/build-standalone.mjs",
-    "build": "npm run build:packages"
+    "build": "npm run build:packages",
+    "gen:skill": "npx tsx scripts/gen-skill.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

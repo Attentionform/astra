@@ -1,0 +1,53 @@
+# Operation `style`
+
+Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| `action` | "style" | yes |  |
+| `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
+| `properties` | object { bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase } | no |  |
+| `params` | object { bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase } | no |  |
+| `bold` | boolean | no |  |
+| `italic` | boolean | no |  |
+| `underline` | boolean | no |  |
+| `strikethrough` | boolean | no |  |
+| `doubleStrikethrough` | boolean | no |  |
+| `vertAlign` | "superscript" \| "subscript" \| "baseline" | no |  |
+| `alignment` | "left" \| "center" \| "right" \| "both" \| "justify" | no |  |
+| `keepWithNext` | boolean or any | no | true on, false off, null back to the style. |
+| `keepLines` | boolean or any | no | true on, false off, null back to the style. |
+| `pageBreakBefore` | boolean or any | no | true on, false off, null back to the style. |
+| `contextualSpacing` | boolean or any | no | true on, false off, null back to the style. |
+| `color` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), "auto", or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `fontSize` | number (0 to 3276) or string | no | Font size: a number of half-points (24 is 12 pt) or a string in points such as "12pt"; at most 1638 pt. |
+| `sz` | number (0 to 3276) or string | no | Font size: a number of half-points (24 is 12 pt) or a string in points such as "12pt"; at most 1638 pt. |
+| `fontFamily` | string (up to 128 characters) | no |  |
+| `highlight` | "yellow" \| "green" \| "cyan" \| "magenta" \| "blue" \| "red" \| "darkBlue" \| "darkCyan" \| "darkGreen" \| "darkMagenta" \| "darkRed" \| "darkYellow" \| "darkGray" \| "lightGray" \| "black" \| "white" \| "none" | no |  |
+| `lineSpacing` | number | no |  |
+| `spacingBefore` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
+| `spacingAfter` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
+| `indentLeft` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
+| `indentRight` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
+| `indentFirstLine` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
+| `indentHanging` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
+| `match` | string (1 to 1000 characters) | no | Word-level span: style only this literal substring (run splitting); an absent match fails with E_NOT_FOUND. |
+| `matchAll` | boolean | no | Style every occurrence of match (default false: first occurrence only). |
+| `matchCase` | boolean | no | Case-sensitive match (default true: pass false for case-insensitive). |
+| `expectedVersion` | integer | no |  |
+
+## Examples
+
+Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
+
+style:
+
+```json
+{"action":"style","target":"<nodeId>","bold":true}
+```
+
+style_spacing:
+
+```json
+{"action":"style","target":"<nodeId>","alignment":"center","spacingBefore":240,"spacingAfter":120,"lineSpacing":360,"indentLeft":720}
+```

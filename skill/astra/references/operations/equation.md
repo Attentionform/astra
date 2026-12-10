@@ -1,0 +1,34 @@
+# Operation `equation`
+
+Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
+
+Needs `operation`, one of: `insert`, `replace`.
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| `action` | "equation" | yes |  |
+| `operation` | "insert" \| "replace" | yes |  |
+| `latex` | string (1 to 50000 characters) | yes |  |
+| `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
+| `position` | "before" \| "after" | no |  |
+| `target` | string (1 to 256 characters) | no |  |
+| `id` | string (1 to 256 characters) | no |  |
+| `mode` | "auto" \| "latex" \| "plain" | no |  |
+| `expectedVersion` | integer | no |  |
+| `params` | object | no |  |
+
+## Examples
+
+Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
+
+equation_insert:
+
+```json
+{"action":"equation","operation":"insert","anchor":"<nodeId>","position":"after","latex":"E = mc^2"}
+```
+
+equation_replace:
+
+```json
+{"action":"equation","operation":"replace","target":"<equationNodeId>","latex":"a^2 + b^2 = c^2"}
+```

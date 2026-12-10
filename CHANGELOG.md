@@ -8,6 +8,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **The ASTra skill, and `astra skill install --agent claude|codex|gemini|opencode|antigravity|all`.** A short `SKILL.md` with eight topic files (reading and search, editing and batches, review, tables and charts, table of contents and layout, styles and units, visual check, history) that uses the MCP tools when they exist and the command line otherwise. The operation reference in it is generated from `OperationSchema` (`npm run gen:skill`), and `tests/unit/skill.test.ts` fails when a generated file is out of date or an example names a command, flag, tool or operation that does not exist. The skill is inside the program (npm package and standalone binary) with its version; `skill list` and `skill print` show where it goes and what it says.
 - **`astra compose <docx> <file.md|->`** adds Markdown to a document that exists, at `--anchor <nodeId|start|end>` with `--position before|after`, or at the end. It calls the same compose function as MCP `compose_document`, goes through the validation gate of `batch`, can write to `--out`, and records the edit in the history. The reply lists the ids of the new nodes as `astra inspect` reports them for the saved file.
 
 ### Changed

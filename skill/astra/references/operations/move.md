@@ -1,0 +1,22 @@
+# Operation `move`
+
+Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| `action` | "move" | yes |  |
+| `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
+| `anchor` | string (1 to 256 characters) | yes | A node id, or 'start' / 'end' for the first / last block. |
+| `position` | "before" \| "after" | yes |  |
+| `expectedVersion` | integer | no |  |
+| `params` | object | no |  |
+
+## Examples
+
+Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
+
+move:
+
+```json
+{"action":"move","target":"<nodeId>","anchor":"<otherNodeId>","position":"after"}
+```

@@ -19,6 +19,7 @@ The `astra` CLI provides a unified toolchain for headless document automation, C
    - [Document Creation (`astra create`)](#45-document-creation-astra-create)
    - [Markdown Import (`astra import`)](#46-markdown-import-astra-import)
    - [Adding Markdown to an existing document (`astra compose`)](#461-adding-markdown-to-an-existing-document-astra-compose)
+   - [Agent skill (`astra skill`)](#462-agent-skill-astra-skill)
    - [Multi-Format Export (`astra export`)](#47-multi-format-export-astra-export)
    - [Text Search (`astra search`)](#48-text-search-astra-search)
    - [Structure Normalization (`astra normalize`)](#49-structure-normalization-astra-normalize)
@@ -69,6 +70,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   create   <out.docx> [--template <name>] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--from-md <file.md>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   import   <file.md> [-o <out.docx>] [--template <name>] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   compose  <docx> <file.md|-> [--anchor <nodeId|start|end>] [--position before|after] [--out <docx>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>] [--strict] [--no-history] [--backup[=<path>]]
+  skill    install --agent <claude|codex|gemini|opencode|antigravity|all> [--scope user|project] [--dir <folder>] [--force] | list | print [<file>]
   stats    <docx>
   visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
   history  <docx> [--init|--track|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]
@@ -399,6 +401,29 @@ astra create slides.docx --template blank --page-size Letter --landscape
 
 ---
 
+### 4.6 Markdown Import (`astra import`)
+
+Converts a Markdown file into a `.docx` document.
+
+```bash
+astra import release_notes.md -o release_notes.docx --template blank
+```
+
+**Options:**
+| Flag | Type | Description |
+|---|---|---|
+| `-o <out.docx>` | `string` | Destination file path. |
+| `--template` | `report\|memo\|blank` | Base template styling (default: `blank`). |
+| `--page-size`, `--landscape`, `--portrait`, `--margins` | | The page of the document, as for `create`. |
+| `--force` | `flag` | Overwrite destination file if it exists. |
+| `--allowed-dir <dir>` | `string` | Folder that block image/chart refs resolve against. |
+| `--dollar-math` | `flag` | Also read `$...$` as inline math (off by default because prices and shell text can look like math). `$$` blocks and `\(...\)` are always math. |
+| `--style-guide <name\|path>` | `string` | House style (bundled `report\|technical\|legal` or guide `.md` path; same resolve/jail semantics as `create --from-md`: file refs jail to `--allowed-dir` else cwd). Same skinning as `create --from-md`. |
+
+**Math & equation options:** `$...$` syntax is treated as inline math only when `--dollar-math` is specified. Display equations (`$$...$$`), standard LaTeX inline delimiters (`\(...\)`), and equation accents are always parsed and compiled into native Office Math (OMML).
+
+---
+
 ### 4.6.1 Adding Markdown to an existing document (`astra compose`)
 
 `import` and `create --from-md` make a new file. `compose` adds Markdown to a file that exists, at a place you choose. It is the command-line side of the MCP tool `compose_document`: both call the same compose function.
@@ -422,26 +447,27 @@ The result goes through the same validation gate as `batch`, and a compose that 
 
 ---
 
-### 4.6 Markdown Import (`astra import`)
+### 4.6.2 Agent skill (`astra skill`)
 
-Converts a Markdown file into a `.docx` document.
+The skill is a short `SKILL.md` and eight topic files that teach a coding agent how to work with ASTra: read cheaply, edit with batches, review (tracked changes and comments), tables and charts, table of contents and page layout, style guides and units, a visual check, and history. It uses the MCP tools when the agent has them and this command line when it does not. The operation reference in it is made from the schema that checks operations, and CI runs every example in it against the built program, so it cannot name a command, flag, tool or operation that does not exist.
 
 ```bash
-astra import release_notes.md -o release_notes.docx --template blank
+astra skill list
+astra skill install --agent claude
+astra skill install --agent claude,codex --scope project
+astra skill install --dir ./my-agent/skills
+astra skill print references/review.md
 ```
 
-**Options:**
-| Flag | Type | Description |
+| Agent | User folder | Project folder |
 |---|---|---|
-| `-o <out.docx>` | `string` | Destination file path. |
-| `--template` | `report\|memo\|blank` | Base template styling (default: `blank`). |
-| `--page-size`, `--landscape`, `--portrait`, `--margins` | | The page of the document, as for `create`. |
-| `--force` | `flag` | Overwrite destination file if it exists. |
-| `--allowed-dir <dir>` | `string` | Folder that block image/chart refs resolve against. |
-| `--dollar-math` | `flag` | Also read `$...$` as inline math (off by default because prices and shell text can look like math). `$$` blocks and `\(...\)` are always math. |
-| `--style-guide <name\|path>` | `string` | House style (bundled `report\|technical\|legal` or guide `.md` path; same resolve/jail semantics as `create --from-md`: file refs jail to `--allowed-dir` else cwd). Same skinning as `create --from-md`. |
+| `claude` (Claude Code) | `~/.claude/skills` | `.claude/skills` |
+| `codex` (OpenAI Codex) | `~/.agents/skills` | `.agents/skills` |
+| `gemini` (Gemini CLI) | `~/.gemini/skills` | `.gemini/skills` |
+| `opencode` | `~/.config/opencode/skills` | `.opencode/skills` |
+| `antigravity` | `~/.gemini/config/skills` | `.agents/skills` |
 
-**Math & equation options:** `$...$` syntax is treated as inline math only when `--dollar-math` is specified. Display equations (`$$...$$`), standard LaTeX inline delimiters (`\(...\)`), and equation accents are always parsed and compiled into native Office Math (OMML).
+The folders are the ones that each agent's own documentation names. The skill goes into `<folder>/astra/`. Install again after an upgrade: the same version is left as it is, an older one is replaced, and a folder named `astra` that this command did not make is refused unless you pass `--force`. `--dir <folder>` copies the skill into any other skills folder.
 
 ---
 

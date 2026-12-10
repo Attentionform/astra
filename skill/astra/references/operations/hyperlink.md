@@ -1,0 +1,25 @@
+# Operation `hyperlink`
+
+Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
+
+Needs `operation`, one of: `insert`.
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| `action` | "hyperlink" | yes |  |
+| `operation` | "insert" | no |  |
+| `target` | string (1 to 256 characters) | yes |  |
+| `text` | string (up to 5000 characters) | no |  |
+| `url` | string (up to 2000 characters) | no |  |
+| `bookmarkName` | string (up to 256 characters) | no |  |
+| `expectedVersion` | integer | no |  |
+
+## Examples
+
+Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
+
+hyperlink_insert:
+
+```json
+{"action":"hyperlink","operation":"insert","target":"<nodeId>","text":"Project page","url":"https://example.com"}
+```

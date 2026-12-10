@@ -1,0 +1,67 @@
+# Operation `image`
+
+Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
+
+Needs `operation`, one of: `insert`, `resize`, `reposition`, `setWrap`, `setCaption`, `delete`, `setAltText`.
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| `action` | "image" | yes |  |
+| `operation` | "insert" \| "resize" \| "reposition" \| "setWrap" \| "setCaption" \| "delete" \| "setAltText" | yes |  |
+| `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
+| `target` | string (1 to 256 characters) | no |  |
+| `fileData` | string (up to 20000000 characters) | no |  |
+| `filePath` | string (1 to 1024 characters) | no |  |
+| `width` | integer (1 to 100000000) | no |  |
+| `height` | integer (1 to 100000000) | no |  |
+| `wrapMode` | "inline" \| "square" \| "tight" \| "through" \| "topAndBottom" \| "behindText" \| "inFrontOfText" | no |  |
+| `captionText` | string (up to 5000 characters) | no |  |
+| `removeFields` | boolean | no |  |
+| `altText` | string (up to 5000 characters) | no |  |
+| `expectedVersion` | integer | no |  |
+
+## Examples
+
+Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
+
+image_insert:
+
+```json
+{"action":"image","operation":"insert","anchor":"<nodeId>","filePath":"logo.png","width":2743200,"height":1828800,"altText":"Company logo"}
+```
+
+image_resize:
+
+```json
+{"action":"image","operation":"resize","target":"<imageNodeId>","width":1828800,"height":1371600}
+```
+
+image_reposition:
+
+```json
+{"action":"image","operation":"reposition","target":"<imageNodeId>","wrapMode":"square"}
+```
+
+image_setWrap:
+
+```json
+{"action":"image","operation":"setWrap","target":"<imageNodeId>","wrapMode":"topAndBottom"}
+```
+
+image_setCaption:
+
+```json
+{"action":"image","operation":"setCaption","target":"<imageNodeId>","captionText":"Figure 1: Layout"}
+```
+
+image_delete:
+
+```json
+{"action":"image","operation":"delete","target":"<imageNodeId>"}
+```
+
+image_setAltText:
+
+```json
+{"action":"image","operation":"setAltText","target":"<imageNodeId>","altText":"Company logo"}
+```

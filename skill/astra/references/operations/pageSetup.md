@@ -1,0 +1,28 @@
+# Operation `pageSetup`
+
+Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| `action` | "pageSetup" | yes |  |
+| `params` | object { orientation, paperSize, margins, gutterPosition, mirrorMargins, columns, sectionIndex, target, fitMedia } | no |  |
+| `orientation` | "portrait" \| "landscape" | no |  |
+| `paperSize` | string or object { width, height } | no |  |
+| `margins` | any or object { top, bottom, left, right, header, footer, gutter } | no |  |
+| `gutterPosition` | "left" \| "top" | no |  |
+| `mirrorMargins` | boolean | no |  |
+| `columns` | integer (1 to 12) | no |  |
+| `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
+| `target` | string (1 to 256 characters) | no |  |
+| `fitMedia` | boolean | no |  |
+| `expectedVersion` | integer | no |  |
+
+## Examples
+
+Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
+
+pageSetup:
+
+```json
+{"action":"pageSetup","orientation":"landscape","paperSize":"A4","margins":"20mm"}
+```

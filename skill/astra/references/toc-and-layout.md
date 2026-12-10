@@ -1,0 +1,51 @@
+# Table of contents, sections, headers and page setup
+
+## Table of contents
+
+```json
+[
+  { "action": "field", "operation": "insertTOC", "anchor": "3F2A9C10", "position": "after", "title": "Contents", "levels": 3 },
+  { "action": "field", "operation": "updateFields" }
+]
+```
+
+- The table lists headings by their style (`Heading1` to `Heading9`, `Title`). Add or change the headings first, then update the fields.
+- Page numbers inside a table of contents are estimates in the file. A render with LibreOffice fills in the real ones (`visual-check.md`). `--require-verified-toc` on `astra export` (MCP `requireVerifiedToc`) refuses output whose numbers are not verified.
+- A block cannot be inserted into the middle of a table of contents. Insert before or after it.
+
+## Page setup
+
+```json
+[{ "action": "pageSetup", "orientation": "landscape", "paperSize": "A4", "margins": "20mm" }]
+```
+
+`paperSize` is a name (`A4`, `Letter`) or a size such as `148x210mm`. `margins` is one length such as `20mm` or `0.75in`.
+
+## Sections
+
+A section is a run of pages with its own page setup, columns, header and footer. Sections count from 1.
+
+```json
+[
+  { "action": "insert", "type": "sectionBreak", "anchor": "3F2A9C10", "position": "after", "breakType": "nextPage" },
+  { "action": "section", "operation": "setColumns", "target": "7B41D2E5", "columns": 2, "spacing": 720 },
+  { "action": "pageSetup", "target": "7B41D2E5", "orientation": "landscape" }
+]
+```
+
+`target` can be the id of any block in the section, so you do not have to count sections.
+
+## Headers, footers and page numbers
+
+```json
+[
+  { "action": "headerFooter", "operation": "set", "targetType": "footer", "text": "Confidential", "alignment": "center" },
+  { "action": "field", "operation": "insertPageNumber", "target": "footer" }
+]
+```
+
+`headerFooter` text accepts the tokens `{PAGE}` and `{NUMPAGES}`. `pageType` is `default`, `first` or `even`.
+
+## Other layout operations
+
+`pageBorder`, `watermark`, `coverPage`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.

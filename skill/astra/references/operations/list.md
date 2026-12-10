@@ -1,0 +1,45 @@
+# Operation `list`
+
+Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
+
+Needs `operation`, one of: `create`, `continue`, `changeLevel`, `remove`.
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| `action` | "list" | yes |  |
+| `operation` | "create" \| "continue" \| "changeLevel" \| "remove" | yes |  |
+| `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
+| `listType` | "bullet" \| "numbered" | no |  |
+| `previousNodeId` | string (1 to 256 characters) | no |  |
+| `level` | integer (0 to 9) | no | List level, counting from 1 (1 is the top level, up to 9). changeLevel also takes 0 to take the paragraph out of the list. |
+| `delta` | integer (-9 to 9) | no | changeLevel: move this many levels deeper (positive) or shallower (negative); below level 1 leaves the list. |
+| `expectedVersion` | integer | no |  |
+| `params` | object | no |  |
+
+## Examples
+
+Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
+
+list_create:
+
+```json
+{"action":"list","operation":"create","target":"<nodeId>","listType":"bullet"}
+```
+
+list_continue:
+
+```json
+{"action":"list","operation":"continue","target":"<nodeId>","previousNodeId":"<listNodeId>"}
+```
+
+list_changeLevel:
+
+```json
+{"action":"list","operation":"changeLevel","target":"<nodeId>","delta":1}
+```
+
+list_remove:
+
+```json
+{"action":"list","operation":"remove","target":"<nodeId>"}
+```

@@ -1,0 +1,56 @@
+# Editing and batches
+
+An edit is an operation. You send a list of operations as one batch. The batch is checked against the schema first, applied in order, and validated as OOXML. If anything fails, nothing is written.
+
+```bash
+astra batch report.docx ops.json --out report.docx --force
+```
+
+MCP: pass the same list as `operations` to `execute_batch`, then call `save_document`.
+
+## The common operations
+
+Ids in the examples are placeholders. Take real ids from `inspect` or `search`.
+
+```json
+[
+  { "action": "replace", "target": "3F2A9C10", "text": "New text for the whole paragraph" },
+  { "action": "replace", "target": "3F2A9C10", "find": "old words", "text": "new words" },
+  { "action": "replace", "target": "document", "find": "Acme", "all": true, "text": "Globex" },
+  { "action": "insert", "type": "paragraph", "anchor": "3F2A9C10", "position": "after", "text": "A new paragraph" },
+  { "action": "delete", "target": "3F2A9C10" },
+  { "action": "move", "target": "3F2A9C10", "anchor": "7B41D2E5", "position": "after" },
+  { "action": "style", "target": "3F2A9C10", "bold": true }
+]
+```
+
+- `anchor` can be a node id, `start` or `end`. `position` is `before` or `after`.
+- `replace` with `find` changes only those words and keeps the formatting of the rest of the paragraph.
+- Every field of every operation is in `operations.md` and `operations/<action>.md`.
+- From the command line, `astra batch --schema <action>` prints the same fields.
+
+## Several blocks at once: Markdown
+
+`compose_document` (MCP) and `astra compose` (CLI) add Markdown to the document at a place you choose. Headings, paragraphs, lists, tables, code, footnotes, callouts (`> [!NOTE]`) and images are read.
+
+```bash
+astra compose report.docx new-section.md --anchor 3F2A9C10 --position after
+```
+
+`astra create new.docx --from-md draft.md` and `astra import draft.md` make a new file from Markdown.
+
+## Batch options
+
+| Need | MCP | Command line |
+|---|---|---|
+| Keep going after an error | `sequential`, `rollbackOnError` | `--stream --on-error continue` |
+| See what would change, without writing | nothing is written until `save_document` | `--dry-run` |
+| Another output file | `save_document` `outPath` | `--out <file>` |
+| Images from a folder | `allowedDir` | `--allowed-dir <dir>` |
+| A house style | `styleGuide` | `--style-guide <name\|path>` |
+| One backup before the first write | | `--backup` |
+
+## After an edit
+
+- A reply lists `warnings`, `revisionsPending` (tracked changes still open) and `normalized` (repairs ASTra made). Read them.
+- The ids of blocks you just added come back in the reply. Tables are numbered by position (`t_001`), so read the ids again after you add or remove a table.

@@ -1,0 +1,40 @@
+# Operation `section`
+
+Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
+
+Needs `operation`, one of: `setColumns`, `split`, `merge`.
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| `action` | "section" | yes |  |
+| `operation` | "setColumns" \| "split" \| "merge" | yes |  |
+| `target` | string (1 to 256 characters) | no |  |
+| `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
+| `columns` | integer (1 to 12) | no |  |
+| `spacing` | number | no |  |
+| `separator` | boolean | no |  |
+| `fitMedia` | boolean | no |  |
+| `expectedVersion` | integer | no |  |
+| `params` | object | no |  |
+
+## Examples
+
+Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
+
+section_setColumns:
+
+```json
+{"action":"section","operation":"setColumns","columns":2,"spacing":720}
+```
+
+section_split:
+
+```json
+{"action":"section","operation":"split","target":"<nodeId>"}
+```
+
+section_merge:
+
+```json
+{"action":"section","operation":"merge","sectionIndex":1}
+```

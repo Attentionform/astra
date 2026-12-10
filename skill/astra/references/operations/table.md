@@ -1,0 +1,207 @@
+# Operation `table`
+
+Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
+
+Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `addColumn`, `deleteColumn`, `mergeCells`, `splitCell`, `setBorder`, `setShading`, `setColumnWidths`, `setColumnWidth`, `setHeaderRepeat`, `setCantSplit`, `setVerticalAlign`, `setCellShading`, `setRowHeight`, `setRowHeights`, `setTableWidth`, `setCellAlignment`, `setTableAlignment`, `setCellPadding`, `setCellTextColor`, `setKeepTogether`.
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| `action` | "table" | yes |  |
+| `target` | string (1 to 256 characters) | no |  |
+| `tableId` | string (1 to 256 characters) | no |  |
+| `operation` | "updateCell" \| "setCaption" \| "addRow" \| "deleteRow" \| "addColumn" \| "deleteColumn" \| "mergeCells" \| "splitCell" \| "setBorder" \| "setShading" \| "setColumnWidths" \| "setColumnWidth" \| "setHeaderRepeat" \| "setCantSplit" \| "setVerticalAlign" \| "setCellShading" \| "setRowHeight" \| "setRowHeights" \| "setTableWidth" \| "setCellAlignment" \| "setTableAlignment" \| "setCellPadding" \| "setCellTextColor" \| "setKeepTogether" | no | (see below) |
+| `op` | "updateCell" \| "setCaption" \| "addRow" \| "deleteRow" \| "addColumn" \| "deleteColumn" \| "mergeCells" \| "splitCell" \| "setBorder" \| "setShading" \| "setColumnWidths" \| "setColumnWidth" \| "setHeaderRepeat" \| "setCantSplit" \| "setVerticalAlign" \| "setCellShading" \| "setRowHeight" \| "setRowHeights" \| "setTableWidth" \| "setCellAlignment" \| "setTableAlignment" \| "setCellPadding" \| "setCellTextColor" \| "setKeepTogether" | no | Alias of operation. |
+| `trackChanges` | boolean | no |  |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
+| `params` | object | no |  |
+| `rowIndex` | integer | no | Row number, counting from 1 (row 1 is the first row, usually the header). |
+| `colIndex` | integer | no | Column number, counting from 1. |
+| `row` | integer | no | Alias of rowIndex (counting from 1). |
+| `col` | integer | no | Alias of colIndex (counting from 1). |
+| `columnIndex` | integer | no | Alias of colIndex (counting from 1). |
+| `text` | string (up to 100000 characters) | no |  |
+| `removeFields` | boolean | no | updateCell, setCaption: as in replace. |
+| `cells` | array of string (up to 100000 characters) (up to 100 items) | no | addRow: the text of the new cells, from the first column. |
+| `afterIndex` | integer | no | addRow: insert after this row number; addColumn: after this column number (counting from 1; default the last). |
+| `index` | integer | no | deleteRow, deleteColumn: the number to remove. |
+| `fill` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `headerFill` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `zebra` | boolean | no |  |
+| `textColor` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `widths` | array of number (up to 100 items) | no |  |
+| `columnWidths` | array of number (up to 100 items) | no |  |
+| `width` | integer (at least 1) | no |  |
+| `height` | integer (at least 1) | no |  |
+| `rule` | "atLeast" \| "exact" \| "auto" | no |  |
+| `widthIn` | number | no | setTableWidth: inches; give one of widthIn, widthPercent, widthTwips. |
+| `widthPercent` | number | no | setTableWidth: 1 to 100, of the text width. |
+| `widthTwips` | integer | no |  |
+| `columns` | "scale" \| "keep" or integer (1 to 63) | no | setTableWidth: scale (default) or keep. splitCell: how many columns. |
+| `rows` | integer (1 to 63) | no | splitCell: how many rows (a divisor of the rows a merged cell covers). |
+| `heightIn` | number | no | setRowHeights: inches; or heightTwips; none with rule auto. |
+| `heightTwips` | integer | no |  |
+| `border` | string (up to 32 characters) | no |  |
+| `color` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), "auto", or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `sz` | integer (1 to 96) | no | Border width in eighths of a point (8 is 1 pt), a whole number from 1 to 96. |
+| `vAlign` | string (up to 16 characters) | no |  |
+| `align` | "left" \| "center" \| "right" | no |  |
+| `alignment` | "left" \| "center" \| "right" | no |  |
+| `padding` | integer or object { top, left, bottom, right } | no |  |
+| `fromRow` | integer | no | mergeCells: first row of the range. |
+| `fromCol` | integer | no | mergeCells: first column of the range. |
+| `toRow` | integer | no | mergeCells: last row (default fromRow). |
+| `toCol` | integer | no | mergeCells: last column (default fromCol). |
+| `captionText` | string (up to 5000 characters) | no |  |
+| `captionPosition` | "above" \| "below" | no |  |
+| `expectedVersion` | integer | no |  |
+
+**`operation`**: Parameters each operation reads (row and col count from 1): updateCell(row,col,text,author,date,removeFields); setCaption(captionText,captionPosition,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col,columns,rows); setBorder(border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.
+
+## Examples
+
+Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
+
+table_updateCell:
+
+```json
+{"action":"table","operation":"updateCell","target":"<tableNodeId>","rowIndex":1,"colIndex":1,"text":"Cell"}
+```
+
+table_setCaption:
+
+```json
+{"action":"table","operation":"setCaption","target":"<tableNodeId>","captionText":"Table 1: Results","captionPosition":"above"}
+```
+
+table_addRow:
+
+```json
+{"action":"table","operation":"addRow","target":"<tableNodeId>","afterIndex":1,"cells":["a","b"]}
+```
+
+table_deleteRow:
+
+```json
+{"action":"table","operation":"deleteRow","target":"<tableNodeId>","index":2}
+```
+
+table_addColumn:
+
+```json
+{"action":"table","operation":"addColumn","target":"<tableNodeId>","afterIndex":1}
+```
+
+table_deleteColumn:
+
+```json
+{"action":"table","operation":"deleteColumn","target":"<tableNodeId>","index":2}
+```
+
+table_mergeCells:
+
+```json
+{"action":"table","operation":"mergeCells","target":"<tableNodeId>","fromRow":1,"fromCol":1,"toRow":1,"toCol":2}
+```
+
+table_splitCell:
+
+```json
+{"action":"table","operation":"splitCell","target":"<tableNodeId>","rowIndex":1,"colIndex":1,"columns":2}
+```
+
+table_setBorder:
+
+```json
+{"action":"table","operation":"setBorder","target":"<tableNodeId>","border":"all","sz":8,"color":"1F2937"}
+```
+
+table_setShading:
+
+```json
+{"action":"table","operation":"setShading","target":"<tableNodeId>","headerFill":"1E3A8A","zebra":true}
+```
+
+table_setColumnWidths:
+
+```json
+{"action":"table","operation":"setColumnWidths","target":"<tableNodeId>","widths":[3000,3000]}
+```
+
+table_setColumnWidth:
+
+```json
+{"action":"table","operation":"setColumnWidth","target":"<tableNodeId>","colIndex":1,"width":3000}
+```
+
+table_setHeaderRepeat:
+
+```json
+{"action":"table","operation":"setHeaderRepeat","target":"<tableNodeId>","rowIndex":1}
+```
+
+table_setCantSplit:
+
+```json
+{"action":"table","operation":"setCantSplit","target":"<tableNodeId>"}
+```
+
+table_setVerticalAlign:
+
+```json
+{"action":"table","operation":"setVerticalAlign","target":"<tableNodeId>","rowIndex":1,"colIndex":1,"vAlign":"center"}
+```
+
+table_setCellShading:
+
+```json
+{"action":"table","operation":"setCellShading","target":"<tableNodeId>","rowIndex":1,"colIndex":1,"fill":"FFF2CC"}
+```
+
+table_setRowHeight:
+
+```json
+{"action":"table","operation":"setRowHeight","target":"<tableNodeId>","rowIndex":1,"height":400,"rule":"atLeast"}
+```
+
+table_setRowHeights:
+
+```json
+{"action":"table","operation":"setRowHeights","target":"<tableNodeId>","heightIn":0.4,"rule":"atLeast"}
+```
+
+table_setTableWidth:
+
+```json
+{"action":"table","operation":"setTableWidth","target":"<tableNodeId>","widthPercent":100}
+```
+
+table_setCellAlignment:
+
+```json
+{"action":"table","operation":"setCellAlignment","target":"<tableNodeId>","rowIndex":1,"colIndex":2,"align":"right"}
+```
+
+table_setTableAlignment:
+
+```json
+{"action":"table","operation":"setTableAlignment","target":"<tableNodeId>","align":"center"}
+```
+
+table_setCellPadding:
+
+```json
+{"action":"table","operation":"setCellPadding","target":"<tableNodeId>","padding":100}
+```
+
+table_setCellTextColor:
+
+```json
+{"action":"table","operation":"setCellTextColor","target":"<tableNodeId>","rowIndex":1,"colIndex":1,"color":"C00000"}
+```
+
+table_setKeepTogether:
+
+```json
+{"action":"table","operation":"setKeepTogether","target":"<tableNodeId>"}
+```

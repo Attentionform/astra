@@ -1,0 +1,100 @@
+# Operation `insert`
+
+Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
+
+| Field | Type | Required | Note |
+|---|---|---|---|
+| `action` | "insert" | yes |  |
+| `type` | "paragraph" \| "pageBreak" \| "sectionBreak" \| "table" \| "xml" \| "divider" \| "horizontalRule" \| "image" \| "chart" | yes |  |
+| `anchor` | string (1 to 256 characters) | no | (see below) |
+| `position` | "before" \| "after" | no |  |
+| `text` | string (up to 500000 characters) | no |  |
+| `xml` | string (up to 500000 characters) | no |  |
+| `id` | string (1 to 256 characters) | no |  |
+| `headers` | array of string (up to 10000 characters) (up to 100 items) | no |  |
+| `rows` | array of array of string (up to 10000 characters) (up to 100 items) (up to 1000 items) | no |  |
+| `cellPadding` | integer or object { top, left, bottom, right } | no |  |
+| `color` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), "auto", or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `thickness` | number | no |  |
+| `lineStyle` | string (up to 32 characters) | no |  |
+| `spacingBefore` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
+| `spacingAfter` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
+| `breakType` | "nextPage" \| "nextColumn" \| "continuous" \| "evenPage" \| "oddPage" | no |  |
+| `fileData` | string (up to 20000000 characters) | no |  |
+| `width` | integer (1 to 100000000) | no |  |
+| `height` | integer (1 to 100000000) | no |  |
+| `widthEmu` | integer (1 to 100000000) | no |  |
+| `heightEmu` | integer (1 to 100000000) | no |  |
+| `widthIn` | number | no |  |
+| `heightIn` | number | no |  |
+| `chartType` | "column" \| "bar" \| "line" \| "pie" \| "doughnut" \| "area" \| "scatter" \| "combo" \| "columnStacked" \| "barStacked" \| "columnPercentStacked" \| "barPercentStacked" \| "bar3D" \| "line3D" \| "pie3D" \| "column3D" | no |  |
+| `holeSize` | integer (1 to 90) | no |  |
+| `title` | string (up to 1000 characters) | no |  |
+| `categories` | array of string (up to 500 characters) (up to 1000 items) | no |  |
+| `series` | array of object { name, values, color } (up to 100 items) | no |  |
+| `view3D` | object | no |  |
+| `shape` | string (up to 32 characters) | no |  |
+| `wrapMode` | "inline" \| "square" \| "tight" \| "through" \| "topAndBottom" \| "behindText" \| "inFrontOfText" | no |  |
+| `captionText` | string (up to 5000 characters) | no |  |
+| `captionPosition` | "above" \| "below" | no |  |
+| `keepTogether` | boolean | no |  |
+| `headerBold` | boolean | no |  |
+| `headerFill` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `zebraFill` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `altText` | string (up to 5000 characters) | no |  |
+| `trackChanges` | boolean | no |  |
+| `author` | string (1 to 128 characters) | no |  |
+| `date` | string | no |  |
+| `target` | "body" \| "header" \| "footer" | no |  |
+| `pageType` | "default" \| "first" \| "even" | no |  |
+| `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
+| `expectedVersion` | integer | no |  |
+| `params` | object { cellPadding } | no |  |
+
+**`anchor`**: A node id from inspect_document, or 'start' / 'end' for the first / last block of the document (no inspect needed; '@start' and '@end' work too). With 'start', position defaults to 'before'; with 'end', to 'after'.
+
+## Examples
+
+Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
+
+insert_paragraph:
+
+```json
+{"action":"insert","type":"paragraph","anchor":"<nodeId>","position":"after","text":"New paragraph"}
+```
+
+insert_pageBreak:
+
+```json
+{"action":"insert","type":"pageBreak","anchor":"<nodeId>","position":"after"}
+```
+
+insert_sectionBreak:
+
+```json
+{"action":"insert","type":"sectionBreak","anchor":"<nodeId>","position":"after","breakType":"nextPage"}
+```
+
+insert_table:
+
+```json
+{"action":"insert","type":"table","anchor":"<nodeId>","position":"after","headers":["A","B"],"rows":[["1","2"]]}
+```
+
+insert_xml:
+
+```json
+{"action":"insert","type":"xml","anchor":"<nodeId>","position":"after","xml":"<w:p><w:r><w:t>Raw paragraph</w:t></w:r></w:p>"}
+```
+
+insert_divider:
+
+```json
+{"action":"insert","type":"divider","anchor":"<nodeId>","position":"after"}
+```
+
+insert_horizontalRule:
+
+```json
+{"action":"insert","type":"horizontalRule","anchor":"<nodeId>","position":"after"}
+```
