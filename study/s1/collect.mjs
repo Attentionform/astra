@@ -424,23 +424,42 @@ async function layoutFromPdf(pdf) {
   return { pages, pw: size ? Number(size[1]) : null, ph: size ? Number(size[2]) : null, words, bottoms: bottoms.map((b) => Math.round(b)) };
 }
 
-// Find each block's text in the PDF, in order: the page and the height of its first word.
+// Find each block's text in the PDF: the page and the height of its first word. Text whose opening occurs once in
+// the PDF is an anchor; the anchors that keep document order (the longest increasing chain) are trusted, and every
+// other block is searched for only between the trusted anchors around it. One wrong early match cannot derail the rest.
 function matchBlocks(texts, words) {
   let S = ''; const starts = [];
   for (const w of words) { starts.push(S.length); S += w[3]; }
   const wordAt = (pos) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= pos) lo = mid; else hi = mid - 1; } return words[lo]; };
-  let ptr = 0; let matched = 0;
-  const res = texts.map((t) => {
-    const key = norm(t || '');
-    if (key.length < 6) return null;
-    for (const [len, window] of [[40, 60000], [16, 6000]]) {
-      const k = key.slice(0, len);
-      const at = S.indexOf(k, ptr);
-      if (at >= 0 && at - ptr <= window) { ptr = at + k.length; matched++; const w = wordAt(at); return [w[0], Math.round(w[2] * 10) / 10, Math.round(w[1])]; }
-    }
-    return null;
+  const keys = texts.map((t) => norm(t || '').slice(0, 40));
+  const unique = [];
+  keys.forEach((k, i) => {
+    if (k.length < 12) return;
+    const first = S.indexOf(k);
+    if (first >= 0 && S.indexOf(k, first + 1) < 0) unique.push([i, first]);
   });
-  return { res, matched };
+  // longest chain of anchors increasing in both block order and position
+  const n = unique.length; const tails = []; const prev = new Array(n).fill(-1); const tailIx = [];
+  for (let j = 0; j < n; j++) {
+    const pos = unique[j][1];
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (tails[mid] < pos) lo = mid + 1; else hi = mid; }
+    tails[lo] = pos; tailIx[lo] = j; prev[j] = lo > 0 ? tailIx[lo - 1] : -1;
+  }
+  const pos = new Array(texts.length).fill(-1);
+  for (let j = tails.length ? tailIx[tails.length - 1] : -1; j >= 0; j = prev[j]) pos[unique[j][0]] = unique[j][1];
+  // fill the gaps: search each remaining block between the anchors around it, in order
+  let left = 0; let rightIx = 0;
+  const anchorsAfter = []; for (let i = texts.length - 1, next = S.length; i >= 0; i--) { anchorsAfter[i] = next; if (pos[i] >= 0) next = pos[i]; }
+  for (let i = 0; i < texts.length; i++) {
+    if (pos[i] >= 0) { left = pos[i] + Math.min(keys[i].length, 1); continue; }
+    const k = keys[i]; if (k.length < 6) continue;
+    const at = S.indexOf(k, left);
+    if (at >= 0 && at < anchorsAfter[i]) { pos[i] = at; left = at + 1; }
+  }
+  let matched = 0;
+  const res = pos.map((p) => { if (p < 0) return null; matched++; const w = wordAt(p); return [w[0], Math.round(w[2] * 10) / 10, Math.round(w[1])]; });
+  return { res, matched, anchors: tails.length };
 }
 
 // ---------- main ----------
@@ -496,8 +515,8 @@ async function one(p, worker) {
       else if (!fs.existsSync(pdf)) row.lo = { outcome: 'render_failed', detail: r.log.replace(/\s+/g, ' ').replace(/\/tmp\/\S+/g, '').slice(0, 120) };
       else {
         const lay = await layoutFromPdf(pdf);
-        const { res, matched } = matchBlocks(texts, lay.words);
-        row.lo = { outcome: 'rendered', pages: lay.pages, pw: lay.pw, ph: lay.ph, bottoms: lay.bottoms, words: lay.words.length, matched };
+        const { res, matched, anchors } = matchBlocks(texts, lay.words);
+        row.lo = { outcome: 'rendered', pages: lay.pages, pw: lay.pw, ph: lay.ph, bottoms: lay.bottoms, words: lay.words.length, matched, anchors };
         row.blocks.forEach((b, i) => { b.lo = res[i]; });
       }
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }

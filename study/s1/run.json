@@ -1,1 +1,1 @@
-{ "shards": 2, "limit": 3, "note": "smoke run: 2 shards x 3 documents" }
+{ "shards": 40, "limit": 0, "note": "full run: 4,000 documents" }
