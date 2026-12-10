@@ -513,6 +513,118 @@ for label, ref in [('Word', ref_word), ('LibreOffice', ref_lo)]:
     metrics[f'e3fit_{label}'] = s
 metrics['fit'] = fit
 
+
+# ---------------------------------------------------------------- D2: per-font calibration from LibreOffice heights
+P('\n## E. Calibrating fonts from LibreOffice\'s paragraph heights\n')
+P('For two blocks that follow each other on the same LibreOffice page, the distance between their first lines is the '
+  'height of the first block plus the spacing between them. From single-line paragraphs this gives the line height of '
+  'each font; from paragraphs of several lines, the characters that fit on a line, so the width of each font. The fit '
+  'uses the train half only.\n')
+
+
+def observed(docs_):
+    """(font, size, kind, observed twips, model pieces) for consecutive matched paragraphs on one LibreOffice page."""
+    out = []
+    for d in docs_:
+        b = d['blocks']
+        for i in range(len(b) - 1):
+            x, y = b[i], b[i + 1]
+            if x['k'] != 'p' or y['k'] != 'p' or not x.get('lo') or not y.get('lo'):
+                continue
+            if x['lo'][0] != y['lo'][0] or x.get('img') or x.get('lb') or x.get('tb') or x.get('cj') or x['s'] != y['s']:
+                continue
+            if x.get('sz') != y.get('sz') or x.get('f') != y.get('f') or (x.get('ch') or 0) < 2:
+                continue
+            delta = (y['lo'][1] - x['lo'][1]) * 20
+            if delta <= 0:
+                continue
+            font = d['fonts'][x['f']] if x.get('f') is not None and x['f'] < len(d['fonts']) else None
+            width, height, cols, grid = section_geometry(d, x['s'], BASE)
+            if cols != 1 or grid:
+                continue
+            sa = 280 if x.get('saa') else (x.get('sa') or 0)
+            sb = 280 if y.get('sba') else (y.get('sb') or 0)
+            if x.get('cs') and y.get('cs') and x.get('st') == y.get('st'):
+                sa, sb = 0, 0
+            out.append({'font': (font or '?').strip().lower(), 'sz': x.get('sz') or 20, 'ch': x['ch'], 'bo': x.get('bo', 0), 'cap': x.get('cap', 0),
+                        'lr': x.get('lr'), 'ln': x.get('ln'), 'space': sa + sb, 'delta': delta,
+                        'width': width - (x.get('il') or 0) - (x.get('ir') or 0), 'ifl': (x.get('ifl') or 0) - (x.get('ih') or 0)})
+    return out
+
+
+obs_train = observed([d for d in rendered if half(d) == 0])
+fitted_fonts = {}
+by_font = defaultdict(list)
+for o in obs_train:
+    by_font[o['font']].append(o)
+P('| font | paragraphs | line height (em), table | fitted | character width (em), table | fitted |\n|---|---|---|---|---|---|')
+for font, rows in sorted(by_font.items(), key=lambda kv: -len(kv[1]))[:25]:
+    cw0, lh0 = font_metrics(font)
+    # line height: single-line auto-spaced paragraphs whose text is clearly one line
+    singles = []
+    for o in rows:
+        em = o['sz'] * 10
+        if o['lr'] not in (None, 'auto') or o['ch'] * cw0 * em > 0.6 * o['width']:
+            continue
+        mult = (o['ln'] or 240) / 240
+        singles.append((o['delta'] - o['space']) / (em * mult))
+    lh = statistics.median(singles) if len(singles) >= 30 else None
+    # width: paragraphs of 3+ lines; lines observed from height, width from lines
+    widths = []
+    lh_use = lh or lh0
+    for o in rows:
+        em = o['sz'] * 10
+        if o['lr'] not in (None, 'auto'):
+            continue
+        mult = (o['ln'] or 240) / 240
+        n = round((o['delta'] - o['space']) / (em * mult * lh_use))
+        if n < 3 or n > 60:
+            continue
+        # n lines hold ch characters: the last line is on average half full
+        per_line = o['ch'] / (n - 0.5)
+        widths.append(o['width'] / per_line / em / (1 + 0.06 * o['bo'] + 0.25 * o['cap']))
+    cw = statistics.median(widths) if len(widths) >= 30 else None
+    if lh or cw:
+        fitted_fonts[font] = (cw or cw0, lh or lh0)
+    f2 = lambda v: f'{v:.3f}' if v else 'too few'
+    P(f'| {font} | {len(rows)} | {lh0:.3f} | {f2(lh)} ({len(singles)}) | {cw0:.3f} | {f2(cw)} ({len(widths)}) |')
+metrics['fittedFonts'] = fitted_fonts
+
+# E4: the model with the fitted fonts, judged on the test half.
+FONTS_TABLE = dict(FONTS)
+FONTS.update(fitted_fonts)
+best = (None, -1)
+for w in [0.96, 0.98, 1.0, 1.02, 1.04]:
+    for l in [0.98, 1.0, 1.02, 1.04]:
+        p = dict(BASE, width=w, line=l)
+        sc, _ = score(sample, p)
+        if sc > best[1]:
+            best = (p, sc)
+fit2 = best[0] or BASE
+P(f'\nWith the fitted fonts, the global factors chosen on the train half: width x{fit2["width"]}, line x{fit2["line"]}. On the **test half**:\n')
+P(HEAD)
+for label, ref in [('Word', ref_word), ('LibreOffice', ref_lo)]:
+    sel = [d for d in test if ref(d) is not None]
+    pairs, _ = e3_eval(sel, fit2, ref)
+    s_ = summary(pairs, f'E3 with fitted fonts, against {label}')
+    P(row(s_))
+    metrics[f'e3fonts_{label}'] = s_
+pairs = []
+for d in test:
+    wp = word_block_pages(d)
+    if wp is None:
+        continue
+    starts, _ = paginate(d, fit2)
+    for i, x in enumerate(d['blocks']):
+        if x['k'] == 'p' and 0 <= x.get('ol', -1) <= 2 and x['ch'] + x['cj'] > 0:
+            pairs.append((starts[i], wp[i]))
+P('\nHeadings on the test half, against Word\'s markers:\n')
+P('| estimate | reference | headings | exact | within 1 page | median error |\n|---|---|---|---|---|---|')
+P(hrow(heading_pairs(test, 'e1', 'word'), 'TOC page map (today)', 'Word markers'))
+P(hrow(pairs, 'E3 with fitted fonts', 'Word markers'))
+metrics['fit2'] = fit2
+FONTS.clear(); FONTS.update(FONTS_TABLE)
+
 P('\n## Limits\n')
 P('- Word\'s page count and markers are those of the Word that last saved the file, with its fonts and printer; they are not re-measured.')
 P('- LibreOffice uses metric-compatible fonts where Microsoft\'s are missing (Carlito for Calibri, Caladea for Cambria); '
