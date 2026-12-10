@@ -62,7 +62,7 @@ async function measure(label, buf) {
   r.checksumAllBlocks = await time(() => { for (const n of nodes) if (n.xml) calculateNodeChecksumSync(new (require('@xmldom/xmldom').XMLSerializer)().serializeToString(n.xml)); }, 3);
   // A one-word edit, whole batch.
   r.oneWordEdit = await time(async (i) => {
-    const res = await eng.executeBatch({ operations: [{ action: 'replace', target: target.id, find: i % 2 ? 'beta' : 'BETA', text: i % 2 ? 'BETA' : 'beta' }] });
+    const res = await eng.executeBatch({ operations: [{ action: 'replace', target: target.id, find: i % 2 ? 'BETA' : 'beta', text: i % 2 ? 'beta' : 'BETA' }] });
     if (!res.success) throw new Error('edit failed: ' + JSON.stringify(res.errors).slice(0, 200));
   });
   r.rssAfterEditsMb = rssMb();
