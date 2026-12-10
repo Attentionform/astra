@@ -1165,6 +1165,26 @@ function chartSeriesPlotFieldsError(op: unknown): Error | null {
  * Strict single-operation validator. Returns ok:true with the parsed op or
  * throws with a remedy (never a silent fallback, never null).
  */
+/**
+ * `author` and `date` in `params` are checked as the top-level keys are. Most actions take `params` as an open
+ * object, so the schema does not see them there; an empty author or a date such as "yesterday" would reach the file.
+ */
+function paramsStampError(op: unknown): string | null {
+  // On a cover page and in the document properties, author and date are text of the document, not a revision stamp.
+  const action = (op as { action?: unknown })?.action;
+  if (action === 'coverPage' || action === 'metadata') return null;
+  const params = (op as { params?: unknown })?.params;
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return null;
+  const { author, date } = params as Record<string, unknown>;
+  const checks: Array<[string, unknown, z.ZodTypeAny]> = [['author', author, revisionAuthor], ['date', date, revisionDate]];
+  for (const [key, value, schema] of checks) {
+    if (value === undefined) continue;
+    const result = schema.safeParse(value);
+    if (!result.success) return `params.${key}: ${result.error.issues[0]?.message ?? 'invalid'}`;
+  }
+  return null;
+}
+
 export function validateOperationStrict(op: unknown): { ok: true; operation: Operation } {
   const received =
     op !== null && typeof op === 'object' && 'action' in (op as Record<string, unknown>)
@@ -1186,6 +1206,8 @@ export function validateOperationStrict(op: unknown): { ok: true; operation: Ope
     if (comboError) throw comboError;
     const paramsError = unknownParamsError(op, NESTED_PARAM_KEYS);
     if (paramsError) throw paramsError;
+    const stampError = paramsStampError(op);
+    if (stampError) throw new Error(`E_VALIDATION: invalid operation (action '${received}'). ${stampError}. Remedy: give author as 1 to 128 characters and date as an ISO 8601 timestamp such as 2026-10-24T09:30:00Z.`);
     return { ok: true, operation: parsed.data };
   }
   const detail = formatZodIssues(parsed.error.issues);

@@ -168,4 +168,14 @@ describe('trackChanges, author and date on every action Word can record', () => 
     expect(pgSz).not.toContain('landscape');
     expect(pgSz).toContain('w:w="12240"');
   });
+
+  it('author and date inside params are checked as the top-level keys are', () => {
+    for (const op of [
+      { action: 'table', target: 't_001', op: 'setBorder', params: { date: 'yesterday' } },
+      { action: 'table', target: 't_001', op: 'setBorder', params: { author: '' } },
+      { action: 'move', target: 'a', anchor: 'b', position: 'after', params: { author: '' } },
+      { action: 'style', target: 'a', bold: true, params: { author: ' ' } },
+    ]) expect(() => validateOperationStrict(op as never), JSON.stringify(op)).toThrow(/params\.(author|date)/);
+    expect(() => validateOperationStrict({ action: 'table', target: 't_001', op: 'setBorder', params: { author: 'R', date: DATE } } as never)).not.toThrow();
+  });
 });

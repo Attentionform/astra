@@ -99,10 +99,11 @@ describe('tracked table cell edit', () => {
     ).toThrow(/date must be an ISO 8601 timestamp/);
   });
 
-  it('does not accept author on a sub-operation that writes no revision', () => {
-    expect(() => validateOperationStrict({ action: 'table', target: 't_001', op: 'setBorder', params: { author: 'X' } })).toThrow(
-      /unknown parameter "author" for table setBorder/,
-    );
+  // Every table sub-operation writes a revision when tracked (a border is a table property change), so each takes author and date.
+  it('accepts author and date on every table sub-operation, flat or in params', () => {
+    expect(() => validateOperationStrict({ action: 'table', target: 't_001', op: 'setBorder', params: { author: 'X', date: '2025-03-04T05:06:07Z' } })).not.toThrow();
+    expect(() => validateOperationStrict({ action: 'table', target: 't_001', operation: 'setBorder', author: 'X' })).not.toThrow();
+    expect(() => validateOperationStrict({ action: 'table', target: 't_001', op: 'setBorder', params: { author: '' } })).toThrow();
   });
 });
 

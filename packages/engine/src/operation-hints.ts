@@ -179,7 +179,10 @@ function actionShapes(): ActionShape[] {
   for (const option of options) {
     const literal = option.shape['action']?.def?.values?.[0];
     if (typeof literal !== 'string') continue;
-    const shape: ActionShape = { action: literal, keys: Object.keys(option.shape).filter((k) => k !== 'action') };
+    // The keys every edit takes (tracking, version check) say least about the action, so they are listed last.
+    const common = new Set(['trackChanges', 'author', 'date', 'expectedVersion']);
+    const own = Object.keys(option.shape).filter((k) => k !== 'action');
+    const shape: ActionShape = { action: literal, keys: [...own.filter((k) => !common.has(k)), ...own.filter((k) => common.has(k))] };
     const sub = subOperationValues(option.shape as unknown as Record<string, unknown>);
     if (sub.length > 0) shape.subOperations = sub;
     shapes.push(shape);
