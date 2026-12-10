@@ -1101,11 +1101,22 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
 
     newNodeXml.appendChild(tblPr);
 
-    const defaultHeaders = op.headers || ['Column 1', 'Column 2'];
-    const defaultRows = op.rows || [['Data 1', 'Data 2']];
+    // No headers and no rows: a small starter table. Rows without headers: a table with no header row (nothing is invented). Headers without rows: a header row.
+    const defaultHeaders: string[] | undefined = op.headers ?? (op.rows ? undefined : ['Column 1', 'Column 2']);
+    const defaultRows = op.rows ?? (op.headers ? [] : [['Data 1', 'Data 2']]);
+    // Every row has the cells of the grid: a ragged table is not one Word can lay out as written.
+    const widths = [...(defaultHeaders ? [defaultHeaders.length] : []), ...defaultRows.map((r) => r.length)];
+    if (widths.length === 0 || widths[0] === 0 || widths.some((w) => w !== widths[0])) {
+      const where = defaultHeaders ? `headers has ${defaultHeaders.length} cell(s)` : 'the first row has ' + String(defaultRows[0]?.length ?? 0) + ' cell(s)';
+      const bad = defaultRows.findIndex((r) => r.length !== (defaultHeaders ? defaultHeaders.length : defaultRows[0].length));
+      throw new Error(
+        `E_VALIDATION: insert table needs the same number of cells in every row, and at least one (${where}${bad >= 0 ? `; rows[${bad}] has ${defaultRows[bad].length}` : ''}). ` +
+          `Remedy: pass headers and rows with equal lengths; use an empty string for a cell with no text.`
+      );
+    }
 
     // ECMA-376 requires <w:tblGrid> between <w:tblPr> and <w:tr>
-    const colCount = Math.max(defaultHeaders.length, defaultRows.length > 0 ? defaultRows[0].length : 1);
+    const colCount = widths[0];
     const tblGrid = createWordElement(doc, 'w:tblGrid');
     // The grid fills the text width of the section that the table goes into (Letter's 6.5 in when the section has no page size).
     const colWidth = Math.round(textWidthTwipsOf(bodyAnchorSection.pageSetup) / colCount);
@@ -1117,28 +1128,30 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
     newNodeXml.appendChild(tblGrid);
 
     // Header Row (B-6: repeat on every page + never split across pages)
-    const headerTr = createWordElement(doc, 'w:tr');
-    const headerTrPr = createWordElement(doc, 'w:trPr');
-    headerTrPr.appendChild(createWordElement(doc, 'w:cantSplit'));
-    headerTrPr.appendChild(createWordElement(doc, 'w:tblHeader'));
-    headerTr.appendChild(headerTrPr);
-    const nestedHeaderBold = (op.params as Record<string, unknown> | undefined)?.headerBold;
-    const explicitHeaderBold = nestedHeaderBold !== undefined ? nestedHeaderBold : op.headerBold;
-    if (explicitHeaderBold !== undefined && typeof explicitHeaderBold !== 'boolean') {
-      throw new Error(
-        `E_VALIDATION: insert table headerBold must be a boolean (got '${String(explicitHeaderBold)}'). ` +
-          `Remedy: pass headerBold:true or headerBold:false, or omit it to follow the style guide.`
-      );
+    if (defaultHeaders) {
+      const headerTr = createWordElement(doc, 'w:tr');
+      const headerTrPr = createWordElement(doc, 'w:trPr');
+      headerTrPr.appendChild(createWordElement(doc, 'w:cantSplit'));
+      headerTrPr.appendChild(createWordElement(doc, 'w:tblHeader'));
+      headerTr.appendChild(headerTrPr);
+      const nestedHeaderBold = (op.params as Record<string, unknown> | undefined)?.headerBold;
+      const explicitHeaderBold = nestedHeaderBold !== undefined ? nestedHeaderBold : op.headerBold;
+      if (explicitHeaderBold !== undefined && typeof explicitHeaderBold !== 'boolean') {
+        throw new Error(
+          `E_VALIDATION: insert table headerBold must be a boolean (got '${String(explicitHeaderBold)}'). ` +
+            `Remedy: pass headerBold:true or headerBold:false, or omit it to follow the style guide.`
+        );
+      }
+      const headerBold = typeof explicitHeaderBold === 'boolean' ? explicitHeaderBold : guide?.tables?.headerBold !== false;
+      defaultHeaders.forEach(h => {
+        const tc = createWordElement(doc, 'w:tc');
+        const p = createWordElement(doc, 'w:p');
+        populateTableCell(doc, p, String(h), { defaultBold: headerBold, ast, parser });
+        tc.appendChild(p);
+        headerTr.appendChild(tc);
+      });
+      newNodeXml.appendChild(headerTr);
     }
-    const headerBold = typeof explicitHeaderBold === 'boolean' ? explicitHeaderBold : guide?.tables?.headerBold !== false;
-    defaultHeaders.forEach(h => {
-      const tc = createWordElement(doc, 'w:tc');
-      const p = createWordElement(doc, 'w:p');
-      populateTableCell(doc, p, String(h), { defaultBold: headerBold, ast, parser });
-      tc.appendChild(p);
-      headerTr.appendChild(tc);
-    });
-    newNodeXml.appendChild(headerTr);
 
     // Data Rows (B-6: never split a row across pages)
     defaultRows.forEach(rowCells => {

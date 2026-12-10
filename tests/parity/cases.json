@@ -359,6 +359,60 @@
           "Appendix"
         ]
       ]
+    },
+    {
+      "name": "a table from rows alone has no invented header row",
+      "markdown": "# Data\n",
+      "steps": [
+        {
+          "do": "table",
+          "rows": [
+            [
+              "a",
+              "b",
+              "c"
+            ],
+            [
+              "1",
+              "2",
+              "3"
+            ]
+          ]
+        },
+        {
+          "do": "expect_error",
+          "operations": [
+            {
+              "action": "insert",
+              "type": "table",
+              "anchor": "end",
+              "position": "after",
+              "rows": [
+                [
+                  "1",
+                  "2",
+                  "3"
+                ],
+                [
+                  "4",
+                  "5"
+                ]
+              ]
+            }
+          ],
+          "code": "E_VALIDATION"
+        }
+      ],
+      "rows": [
+        [
+          "Heading1",
+          "Data"
+        ],
+        [
+          "table:2x3",
+          "r1c1 a | r1c2 b | r1c3 c ; r2c1 1 | r2c2 2 | r2c3 3"
+        ]
+      ]
     }
   ]
 }

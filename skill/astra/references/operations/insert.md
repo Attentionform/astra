@@ -11,8 +11,8 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `text` | string (up to 500000 characters) | no |  |
 | `xml` | string (up to 500000 characters) | no |  |
 | `id` | string (1 to 256 characters) | no |  |
-| `headers` | array of string (up to 10000 characters) (up to 100 items) | no |  |
-| `rows` | array of array of string (up to 10000 characters) (up to 100 items) (up to 1000 items) | no |  |
+| `headers` | array of string (up to 10000 characters) (up to 100 items) | no | Table header row (repeats on each page). With rows and no headers the table has no header row. |
+| `rows` | array of array of string (up to 10000 characters) (up to 100 items) (up to 1000 items) | no | Table body rows; every row has as many cells as headers and as every other row. |
 | `cellPadding` | integer or object { top, left, bottom, right } | no |  |
 | `color` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), "auto", or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
 | `thickness` | number | no |  |
