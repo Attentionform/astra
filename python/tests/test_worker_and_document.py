@@ -405,3 +405,35 @@ def test_agent_tools_follow_the_contract_shared_with_typescript(astra):
     sid = full_tools.call("new_document", {"outPath": "contract2.docx"})["result"]["sessionId"]
     outcome = full_tools.call("execute_batch", {"sessionId": sid, "operations": [{"action": "section", "operation": "insert"}]})
     assert "is not available" not in outcome.get("error", {}).get("message", "")
+
+
+def test_to_bytes_leaves_the_document_saving_to_its_own_file(astra):
+    # to_bytes() writes a copy. It once moved the session onto a temporary file that was then deleted, so the next
+    # save() reported ok while the document's own file kept the old text (blind evaluation ISS-11).
+    target = astra.work / "kept.docx"
+    with astra.create(markdown="First version.\n", path=target) as made:
+        made.save()
+    # Reopened: the document's file is known only to the worker session, as for any file a user opens.
+    doc = astra.open(target)
+    doc.replace_text("First", "Second")
+    history = doc.call("get_document_history")["totalCommits"]
+    data = doc.to_bytes()
+    assert doc.call("get_document_history")["totalCommits"] == history
+    assert data[:2] == b"PK"
+    saved = doc.save()
+    assert saved["ok"] is True and saved["path"] == str(target)
+    doc.close()
+    with astra.open(target) as again:
+        assert "Second version." in texts(again)
+
+
+def test_to_bytes_does_not_mark_the_document_saved(astra):
+    target = astra.work / "dirty.docx"
+    with astra.create(markdown="Draft.\n", path=target) as made:
+        made.save()
+    doc = astra.open(target)
+    doc.replace_text("Draft", "Final")
+    doc.to_bytes()
+    doc.close()
+    with astra.open(target) as again:
+        assert "Draft." in texts(again)

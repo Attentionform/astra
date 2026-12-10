@@ -95,7 +95,7 @@ async function saveOk(
 ): Promise<string> {
   const saved = await LEAN6_HANDLERS.save_document(store, { sessionId, message });
   expect(saved.ok).toBe(true);
-  if (!saved.ok) throw new Error('save failed in test setup');
+  if (!saved.ok || saved.commitOid === undefined) throw new Error('save failed in test setup');
   return saved.commitOid;
 }
 

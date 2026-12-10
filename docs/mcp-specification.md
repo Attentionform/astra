@@ -215,6 +215,7 @@ Runs pre-write ECMA-376 schema validation and commits all modified XML parts to 
 | `allowMacros` | `boolean` | No | Explicit macro policy to keep macros on save. |
 | `stripMacros` | `boolean` | No | Explicit macro policy to strip macros on save. |
 | `strict` | `boolean` | No | Refuse a save with any validator errors, including errors already present when opened. Defaults to the server setting. |
+| `copy` | `boolean` | No | Write a copy to `outPath`, as Word's Save a Copy. The session keeps its own file, its unsaved changes and its history, and nothing is committed; the result has `copy: true` and no `commitOid`. Needs an `outPath` other than the document's own file. |
 
 The default save policy permits an already-invalid file when no additional normalized error signatures are detected; the `validation` result reports tolerated errors. Strict mode can be enabled per call, by `--strict-validation`, or by `ASTRA_STRICT_VALIDATION=1`. The comparison counts errors by normalized signature, so fixing one error and introducing another with the same signature within one save can be missed; strict mode refuses both.
 

@@ -225,10 +225,15 @@ class Document:
         return result
 
     def to_bytes(self) -> bytes:
-        """The document as the bytes of a ``.docx`` (saved to a private temporary file, which is deleted)."""
+        """The document as the bytes of a ``.docx``.
+
+        Written as a copy to a private temporary file, which is then deleted. Like Word's Save a Copy, it leaves the
+        document as it was: the same file, the same unsaved changes and history, so a later ``save()`` still writes
+        to the document's own file.
+        """
         with tempfile.TemporaryDirectory(prefix="astra-bytes-", dir=self._astra._scratch()) as folder:
             target = os.path.join(folder, "document.docx")
-            self._call("save_document", {"outPath": target})
+            self._call("save_document", {"outPath": target, "copy": True})
             with open(target, "rb") as handle:
                 return handle.read()
 

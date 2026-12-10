@@ -132,6 +132,9 @@ export const SaveDocumentSchema = z
     // strict:true refuses every validator error, including errors the file already had when it was
     // opened. Omitted: the server default (--strict-validation / ASTRA_STRICT_VALIDATION=1, else off).
     strict: z.boolean().optional(),
+    // copy:true writes a copy to outPath, as Word's Save a Copy: the session keeps its own file, its unsaved
+    // changes and its history; nothing is committed. Needs an outPath other than the document's own file.
+    copy: z.boolean().optional(),
   })
   .strict();
 

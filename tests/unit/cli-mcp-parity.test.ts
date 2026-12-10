@@ -69,6 +69,7 @@ const TABLE: Record<string, Record<string, Equivalent>> = {
     allowMacros: { cli: 'batch --allow-macros' },
     stripMacros: { cli: 'batch --strip-macros' },
     strict: { cli: 'batch --strict' },
+    copy: { cli: 'batch --out' }, // a command writes its result to --out and leaves the input file as it was
   },
   close_document: { sessionId: SESSION },
   new_document: {

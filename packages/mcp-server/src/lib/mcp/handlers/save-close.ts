@@ -65,8 +65,11 @@ export async function executeSaveDocument(
   sessionId: string;
   path: string;
   revision: number;
-  commitOid: string;
-  commitMessage: string;
+  /** Absent for a copy (copy: true): a copy records no history. */
+  commitOid?: string;
+  commitMessage?: string;
+  /** True when this wrote a copy and left the session's file, state and history as they were. */
+  copy?: true;
   /** Result of the validator gate: clean, or tolerated with the number of errors the file already had. */
   validation:
     | { ok: true; valid: true; errorCount: 0 }
@@ -141,6 +144,13 @@ export async function executeSaveDocument(
     // escapes via nearest-ancestor canonicalization). Throws E_SANDBOX.
     const rawTarget = parsed.data.outPath ?? handle.filePath;
     const target = validateSaveTarget(rawTarget);
+    const copy = parsed.data.copy === true;
+    if (copy && (parsed.data.outPath === undefined || target === handle.filePath)) {
+      throw Object.assign(new Error('E_VALIDATION: save_document: copy writes a copy, so it needs an outPath other than the document\'s own file'), {
+        code: 'E_VALIDATION',
+        remedy: 'Give outPath a new .docx path with copy: true, or leave copy out to save the document itself.',
+      });
+    }
     const macroParts = handle.parser.getMacroParts();
     const isStripped = parsed.data.stripMacros === true || handle.parser.getDroppedMacroEntries().length > 0;
     if (macroParts.length > 0 && !/\.(docm|dotm)$/i.test(target)) {
@@ -214,7 +224,7 @@ export async function executeSaveDocument(
         errors: summarizeValidationErrors(validation.errors),
       });
     }
-    if (dupPreState) {
+    if (dupPreState && !copy) {
       try {
         await ensureGitRepo(target, dupPreState.xml, dupPreState.extras);
         await commitStateIfDiffersFromHead(target, dupPreState.xml, 'save_document: state before duplicate paragraph ids were renumbered', dupPreState.extras);
@@ -229,6 +239,40 @@ export async function executeSaveDocument(
     const saveGateNormalized = readParserNormalizations(handle.parser);
     const buf = handle.parser.rezip();
     const saveNormalized = mergeNormalized(saveGateNormalized, readParserNormalizations(handle.parser));
+    if (copy) {
+      // Save a Copy: the bytes go to the target; the session's file, revision markers, baseline and history stay.
+      try {
+        assertWriteTargetNoSymlink(target);
+        await fsp.mkdir(pathDirname(target), { recursive: true });
+        assertWriteTargetNoSymlink(target);
+        await writeFileNoFollow(target, buf);
+      } catch (err: unknown) {
+        if (getEngineErrorCode(err) === 'E_SANDBOX' || (err as { code?: string })?.code === 'E_SANDBOX') throw err;
+        const msg = err instanceof Error ? err.message : String(err);
+        throw Object.assign(new Error(`save_document: write failed for the copy: ${msg}`), {
+          code: 'E_IO',
+          remedy: 'Check the outPath directory is writable and retry save_document.',
+        });
+      }
+      const pending = countPendingRevisionsInParser(handle.parser);
+      const pendingRemedy = revisionsRemedy(pending);
+      return {
+        ok: true as const,
+        sessionId: handle.sessionId,
+        path: target,
+        copy: true as const,
+        revision: handle.revision,
+        revisionsPending: pending,
+        validation: validationField(validation, verdict),
+        ...(pendingRemedy ? { revisionsRemedy: pendingRemedy } : {}),
+        changedValues: [],
+        changedValuesTruncated: false,
+        changedValuesReason: 'A copy is not compared with an earlier save.',
+        normalized: saveNormalized,
+        ...(identity.titleSetFrom ? { title: identity.title, titleSetFrom: identity.titleSetFrom } : {}),
+        ...(identity.creatorSet ? { creatorSet: identity.creatorSet } : {}),
+      };
+    }
     // What the history will record, taken BEFORE the target is touched: when the package parts cannot be collected,
     // the save fails with the file, the history and the session exactly as they were. The parser does not change
     // between here and the commit, so this is the saved package.
@@ -451,8 +495,9 @@ export async function handleSaveDocument(
   sessionId: string;
   path: string;
   revision: number;
-  commitOid: string;
-  commitMessage: string;
+  commitOid?: string;
+  commitMessage?: string;
+  copy?: true;
   /** Result of the validator gate: clean, or tolerated with the number of errors the file already had. */
   validation:
     | { ok: true; valid: true; errorCount: 0 }

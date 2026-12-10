@@ -58,6 +58,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Python `Document.to_bytes()` lost later saves.** It saved to a temporary file, which made that file the document's file; the next `save()` reported success and wrote into the deleted folder, so the document's own file kept the old text. `to_bytes()` now writes a copy with the new `save_document` `copy: true` (Word's Save a Copy), which leaves the session's file, unsaved changes and history as they were.
+
 - **Every edit can be tracked, untracked or stamped on its own.** `trackChanges`, `author` and `date` were read by some operations only: a tracked `move`, `table` `addRow`, `list`, `pageSetup` or `headerFooter` took the session author, and `astra batch` refused `author` on a table row. All operations that change the document but `bookmark`, `comment`, `trackedChange` and `metadata` now take the three, at the top level or in `params`, and an explicit `trackChanges` wins over the document's setting in both directions.
 - **`author` and `date` inside `params` were not checked.** An empty author or a date such as `yesterday` passed the check and reached the file. They are now checked as the top-level keys are (not on `coverPage` and `metadata`, where they are document text).
 - **A tracked `section` `split` warned that the sections could not be checked.** The break moves into an inserted paragraph of its own, as Word records it, and that paragraph was not listed among the document's blocks. It is now.
