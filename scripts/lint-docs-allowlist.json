@@ -21,6 +21,11 @@
       "file": "packages/mcp-server/README.md",
       "match": "ASTRA[_]ALLOWED[_]DIR",
       "why": "canonical ignore note"
+    },
+    {
+      "file": "packages/cli/README.md",
+      "match": "Antigr[a]vity",
+      "why": "Antigravity is a real coding agent that `astra skill install` supports; it is named as a product, not as an internal term"
     }
   ]
 }

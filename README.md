@@ -410,6 +410,7 @@ ASTra sits between your tool and the file. It reads the document as a compact ou
 ## Documentation
 
 - [MCP Specification](docs/mcp-specification.md): all 22 tools, inputs and outputs, folder restrictions, client setup.
+- [Server mode](docs/server-mode.md): the tools over HTTP for a web or mobile app, its safeguards, and the Docker image.
 - [CLI Guide](docs/cli-guide.md): every command and option, batch syntax, JSON streaming and CI use.
 - [Page Layout](docs/page-layout.md): sections, orientation, headers and footers, columns, page borders and multi-level lists.
 - [Architecture](docs/architecture.md): how documents are parsed, addressed, edited and validated.

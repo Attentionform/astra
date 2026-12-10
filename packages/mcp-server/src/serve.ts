@@ -3,3 +3,4 @@
  * on its own, even when it is bundled into the main script of a program.
  */
 export * from './server';
+export { startHttpServer, type HttpServerOptions, type RunningHttpServer } from './http';

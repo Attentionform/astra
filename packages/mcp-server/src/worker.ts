@@ -39,13 +39,13 @@ export const WORKER_DEFAULT_LIMITS = {
   maxInFlight: 16,
 } as const;
 
-type Handler = (store: McpSessionStore, args: unknown) => Promise<unknown>;
-interface Tool { schema: z.ZodType; handler: Handler }
+export type Handler = (store: McpSessionStore, args: unknown) => Promise<unknown>;
+export interface Tool { schema: z.ZodType; handler: Handler }
 
 const asSchema = (schema: unknown): z.ZodType => (schema instanceof z.ZodType ? schema : z.object(schema as z.ZodRawShape));
 
 /** Every tool that the MCP server serves, by name. A test compares this list with the server's. */
-function toolTable(): Record<string, Tool> {
+export function toolTable(): Record<string, Tool> {
   const t = (schema: unknown, handler: Handler): Tool => ({ schema: asSchema(schema), handler });
   return {
     open_document: t(OpenDocumentSchema, (s, a) => LEAN6_HANDLERS.open_document(s, a)),

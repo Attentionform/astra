@@ -117,6 +117,36 @@ jobs:
           path: release-out/
           if-no-files-found: error
 
+  # The server image (docs/server-mode.md): the linux-x64 archive plus LibreOffice and fonts, driven over HTTP the way a web or mobile client would.
+  docker:
+    name: Server image
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Get the linux-x64 archive
+        uses: actions/download-artifact@v4
+        with:
+          name: archive-linux-x64
+          path: release-out
+
+      - name: Build the image from the archive
+        run: |
+          mkdir context
+          tar -xzf release-out/astra-*-linux-x64.tar.gz -C context --strip-components=1
+          docker build -f docker/Dockerfile -t astra-server context
+
+      - name: Drive the image as a client would
+        run: node scripts/docker-smoke.mjs --image astra-server --astra "$PWD/context/astra"
+
   manifests:
     name: Homebrew formula and WinGet manifest
     needs: build

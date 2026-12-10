@@ -4,13 +4,14 @@
  * Both are served by `@attentionform/astra-mcp-server`. `mcp` is the MCP server on standard input and output, and `--stdio-worker` is the JSON-lines
  * worker (see `docs/worker-protocol.md`). The options after the name are those of the server.
  */
+import * as fs from 'fs';
 import * as path from 'path';
 import { printStderr } from './output';
 import { CLI_NAME, EXIT_FAIL } from './output';
 
 /** True when the arguments ask for the MCP server or the worker, which take over standard input and output. */
 export function isServeRequest(argv: readonly string[]): boolean {
-  return argv[0] === 'mcp' || argv.includes('--stdio-worker');
+  return argv[0] === 'mcp' || argv[0] === 'serve' || argv.includes('--stdio-worker');
 }
 
 export async function runServe(argv: readonly string[]): Promise<number> {
@@ -22,6 +23,7 @@ export async function runServe(argv: readonly string[]): Promise<number> {
     return EXIT_FAIL;
   }
   if (argv[0] === 'mcp') return server.main(['node', 'astra-mcp-server', ...argv.slice(1)]);
+  if (argv[0] === 'serve') return runHttpServe(server, argv.slice(1));
 
   const args = argv.filter((a) => a !== '--stdio-worker');
   // The worker takes the same folder options as the MCP server; anything else is a mistake.
@@ -40,4 +42,80 @@ export async function runServe(argv: readonly string[]): Promise<number> {
     process.env.ASTRA_EXTRA_DOC_ROOTS = [...new Set([...current, ...roots])].join(path.delimiter);
   }
   return server.runWorker({ input: process.stdin, output: process.stdout });
+}
+
+const SERVE_USAGE = [
+  `Usage: ${CLI_NAME} serve --http [--host <addr>] [--port <n>] [--token-file <file>] [--work-dir <dir>] [--max-upload-mb <n>] [--max-sessions <n>] [--max-concurrent <n>] [--timeout-ms <n>] [--session-idle-ms <n>] [--cors-origin <origin>] [--allow-network-references]`,
+  '',
+  'Serve the MCP tools over HTTP for a web or mobile client. Documents are uploaded (POST /v1/documents), edited with the tools (POST /v1/tools/<tool>), and downloaded (GET /v1/documents/<sessionId>/file).',
+  '  The token comes from --token-file, or from the environment variable ASTRA_SERVER_TOKEN (at least 24 characters, for example `openssl rand -hex 32`). It is never taken from an option, so it stays out of process lists. A request without it gets 401.',
+  '  --host <addr>          address to listen on (default 127.0.0.1). Any other address needs a TLS proxy in front: the server speaks plain HTTP.',
+  '  --port <n>             port (default 8787).  --work-dir <dir>  where the session folders go (default: a new private folder in the temporary folder).',
+  '  --max-upload-mb <n> 25 · --max-sessions <n> 32 · --max-concurrent <n> 8 · --timeout-ms <n> 120000 · --session-idle-ms <n> 900000: the limits.',
+  '  --cors-origin <origin> allow browsers on this one origin.  --allow-network-references  let a renderer load content from the network (off by default).',
+  'Hosting ASTra for other people is a competing offering and needs its own licence (LICENSING.md).',
+  'Exit 0 on a clean stop · 2 bad args.',
+].join('\n');
+
+async function runHttpServe(server: typeof import('@attentionform/astra-mcp-server/serve'), args: string[]): Promise<number> {
+  if (args.includes('--help') || args.includes('-h')) {
+    process.stdout.write(`${SERVE_USAGE}\n`);
+    return 0;
+  }
+  const opts: Record<string, string> = {};
+  let http = false;
+  let allowNetwork = false;
+  const valued = new Set(['--host', '--port', '--token-file', '--work-dir', '--max-upload-mb', '--max-sessions', '--max-concurrent', '--timeout-ms', '--session-idle-ms', '--cors-origin']);
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--http') http = true;
+    else if (a === '--allow-network-references') allowNetwork = true;
+    else if (valued.has(a) && args[i + 1] !== undefined) opts[a] = args[++i];
+    else {
+      printStderr(`${CLI_NAME}: serve: unknown or incomplete option "${a}". Remedy: run \`${CLI_NAME} serve --help\`.`);
+      return 2;
+    }
+  }
+  if (!http) {
+    printStderr(`${CLI_NAME}: serve needs --http. Remedy: run \`${CLI_NAME} serve --http\` (see --help).`);
+    return 2;
+  }
+  const number = (name: string, scale = 1): number | undefined => {
+    if (opts[name] === undefined) return undefined;
+    const n = Number(opts[name]);
+    if (!Number.isFinite(n) || n < 0) throw new Error(`${name} must be a number`);
+    return Math.round(n * scale);
+  };
+  let token = process.env.ASTRA_SERVER_TOKEN ?? '';
+  try {
+    if (opts['--token-file']) token = fs.readFileSync(opts['--token-file'], 'utf8').trim();
+    if (token.length < 24) {
+      printStderr(`${CLI_NAME}: serve: a token of at least 24 characters is required. Remedy: put one in a file (\`openssl rand -hex 32 > token\`) and pass --token-file, or set ASTRA_SERVER_TOKEN.`);
+      return 2;
+    }
+    const running = await server.startHttpServer({
+      token,
+      ...(opts['--host'] ? { host: opts['--host'] } : {}),
+      ...(number('--port') !== undefined ? { port: number('--port') } : {}),
+      ...(opts['--work-dir'] ? { workDir: opts['--work-dir'] } : {}),
+      ...(number('--max-upload-mb', 1024 * 1024) !== undefined ? { maxUploadBytes: number('--max-upload-mb', 1024 * 1024) } : {}),
+      ...(number('--max-sessions') !== undefined ? { maxSessions: number('--max-sessions') } : {}),
+      ...(number('--max-concurrent') !== undefined ? { maxConcurrent: number('--max-concurrent') } : {}),
+      ...(number('--timeout-ms') !== undefined ? { requestTimeoutMs: number('--timeout-ms') } : {}),
+      ...(number('--session-idle-ms') !== undefined ? { sessionIdleMs: number('--session-idle-ms') } : {}),
+      ...(opts['--cors-origin'] ? { corsOrigin: opts['--cors-origin'] } : {}),
+      ...(allowNetwork ? { allowNetworkReferences: true } : {}),
+    });
+    printStderr(`${CLI_NAME}: serving http://${running.host}:${running.port} (token required; plain HTTP, put TLS in front for any address but 127.0.0.1)`);
+    await new Promise<void>((resolve) => {
+      const stop = (): void => resolve();
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+    });
+    await running.close();
+    return 0;
+  } catch (err) {
+    printStderr(`${CLI_NAME}: serve: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`);
+    return 2;
+  }
 }
