@@ -1032,11 +1032,13 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
     const tblStyle = createWordElement(doc, 'w:tblStyle');
     tblStyle.setAttribute('w:val', 'TableGrid');
     tblPr.appendChild(tblStyle);
-    // The table is as wide as the text area (100%). Without w:tblW Word fits the table to its text, so a
-    // table of two short columns came out narrow while LibreOffice drew it at the width of the grid.
+    // The table is as wide as the text area: its width in twips is the sum of the grid, set below once the grid is
+    // known, and every cell carries its own width, as Word writes its own tables. Without w:tblW Word fits the
+    // table to its text. With a percentage width, or without cell widths, Word lays out on screen a grid of its
+    // own: rows marked as inserted or deleted came out of line with the others, and ended short of the right edge.
     const tblW = createWordElement(doc, 'w:tblW');
-    tblW.setAttribute('w:w', '5000');
-    tblW.setAttribute('w:type', 'pct');
+    tblW.setAttribute('w:w', '0');
+    tblW.setAttribute('w:type', 'dxa');
     tblPr.appendChild(tblW);
     tblPr.appendChild(tblBorders);
 
@@ -1126,6 +1128,17 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       tblGrid.appendChild(gridCol);
     }
     newNodeXml.appendChild(tblGrid);
+    tblW.setAttribute('w:w', String(colWidth * colCount));
+    const newCell = (): Element => {
+      const tc = createWordElement(doc, 'w:tc');
+      const tcPr = createWordElement(doc, 'w:tcPr');
+      const tcW = createWordElement(doc, 'w:tcW');
+      tcW.setAttribute('w:w', String(colWidth));
+      tcW.setAttribute('w:type', 'dxa');
+      tcPr.appendChild(tcW);
+      tc.appendChild(tcPr);
+      return tc;
+    };
 
     // Header Row (B-6: repeat on every page + never split across pages)
     if (defaultHeaders) {
@@ -1144,7 +1157,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       }
       const headerBold = typeof explicitHeaderBold === 'boolean' ? explicitHeaderBold : guide?.tables?.headerBold !== false;
       defaultHeaders.forEach(h => {
-        const tc = createWordElement(doc, 'w:tc');
+        const tc = newCell();
         const p = createWordElement(doc, 'w:p');
         populateTableCell(doc, p, String(h), { defaultBold: headerBold, ast, parser });
         tc.appendChild(p);
@@ -1160,7 +1173,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       trPr.appendChild(createWordElement(doc, 'w:cantSplit'));
       tr.appendChild(trPr);
       rowCells.forEach(cellText => {
-        const tc = createWordElement(doc, 'w:tc');
+        const tc = newCell();
         const p = createWordElement(doc, 'w:p');
         populateTableCell(doc, p, String(cellText), { defaultBold: false, ast, parser });
         tc.appendChild(p);

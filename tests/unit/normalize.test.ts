@@ -75,6 +75,12 @@ function wEl(doc: Document, tag: string): Element {
   return doc.createElementNS(WORD_NS, tag);
 }
 
+/** Puts tcPr first in the cell, in place of the cell's own (a table ASTra inserts gives every cell its width). */
+function replaceTcPr(tc: Element, tcPr: Element): void {
+  for (const c of Array.from(tc.childNodes)) if (c.nodeType === 1 && (c as Element).tagName === 'w:tcPr') tc.removeChild(c);
+  tc.insertBefore(tcPr, tc.firstChild);
+}
+
 /** Injects a defective tcPr (alias + val-less shd + wrong order) into every cell. */
 function makeBrokenXml(cleanXml: string): { xml: string; cells: number } {
   const doc = parseXml(cleanXml);
@@ -103,7 +109,7 @@ function makeBrokenXml(cleanXml: string): { xml: string; cells: number } {
     tcPr.appendChild(shd);
     tcPr.appendChild(alias);
     tcPr.appendChild(mar);
-    tc.insertBefore(tcPr, tc.firstChild);
+    replaceTcPr(tc, tcPr);
   }
   return { xml: serializer.serializeToString(doc), cells };
 }
@@ -328,7 +334,7 @@ describe('allowlist normalizer', () => {
       tcBorders.appendChild(borderChild(side));
     }
     tcPr.appendChild(tcBorders);
-    tc.insertBefore(tcPr, tc.firstChild);
+    replaceTcPr(tc, tcPr);
     // A paragraph without direct formatting: fresh pPr holding only a reversed pBdr.
     const paras = doc.getElementsByTagName('w:p');
     let target: Element | null = null;
@@ -381,7 +387,7 @@ describe('allowlist normalizer', () => {
     const tc = doc.getElementsByTagName('w:tc')[0] as unknown as Element;
     const tcPr = wEl(doc, 'w:tcPr');
     tcPr.appendChild(wEl(doc, 'w:zzzUnknown'));
-    tc.insertBefore(tcPr, tc.firstChild);
+    replaceTcPr(tc, tcPr);
     const strangeXml = serializer.serializeToString(doc);
     const { parts } = normalizePackage({ 'word/document.xml': strangeXml });
     expect(parts['word/document.xml']).toContain('w:zzzUnknown');

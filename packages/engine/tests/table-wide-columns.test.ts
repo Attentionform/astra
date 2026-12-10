@@ -181,7 +181,7 @@ describe('wide table column bounds and validation', () => {
     expect(val.errors).toHaveLength(0);
   });
 
-  it('inserts table with 100% preferred width (pct 5000) next to indented paragraph and passes validation', async () => {
+  it('inserts a table as wide as the text area (in twips) next to an indented paragraph and passes validation', async () => {
     const { parser, ast } = await freshDoc();
     const engine = new OperationEngine(ast, parser);
     const anchor = ast.sections[0].nodes[0].id;
@@ -210,8 +210,8 @@ describe('wide table column bounds and validation', () => {
     const tblW = directChildren(tblPr, 'w:tblW')[0];
 
     expect(tblW).toBeDefined();
-    expect(tblW.getAttribute('w:w')).toBe('5000');
-    expect(tblW.getAttribute('w:type')).toBe('pct');
+    expect(tblW.getAttribute('w:w')).toBe('9360');
+    expect(tblW.getAttribute('w:type')).toBe('dxa');
 
     const buf = parser.rezip();
     const val = await validateDocxBuffer(buf);

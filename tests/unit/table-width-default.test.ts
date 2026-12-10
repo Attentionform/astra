@@ -3,7 +3,8 @@ import { DocxParser, OperationEngine, createBlankDocxBuffer } from '@attentionfo
 
 /**
  * A table written by `insert` is as wide as the text area. It carried no w:tblW, and Word fits such a table to
- * its text (two short columns gave a narrow table) while LibreOffice drew it at the width of the grid.
+ * its text (two short columns gave a narrow table) while LibreOffice drew it at the width of the grid. The width is
+ * in twips, the sum of the grid, as Word writes it: with a percentage Word laid tracked rows out of line on screen.
  */
 async function insertTable(extra: Record<string, unknown> = {}): Promise<Element> {
   const parser = new DocxParser(createBlankDocxBuffer('blank'));
@@ -21,12 +22,14 @@ const kids = (el: Element): string[] =>
   Array.from(el.childNodes).filter((n) => n.nodeType === 1).map((n) => (n as Element).tagName);
 
 describe('inserted table width', () => {
-  it('is 100% of the text area (5000 fiftieths of a percent)', async () => {
+  it('is the text area (6.5 in on Letter), in twips, the sum of the grid', async () => {
     const tbl = await insertTable();
     const tblPr = tbl.getElementsByTagName('w:tblPr')[0];
     const tblW = tblPr.getElementsByTagName('w:tblW')[0];
-    expect(tblW.getAttribute('w:w')).toBe('5000');
-    expect(tblW.getAttribute('w:type')).toBe('pct');
+    expect(tblW.getAttribute('w:w')).toBe('9360');
+    expect(tblW.getAttribute('w:type')).toBe('dxa');
+    const grid = Array.from(tbl.getElementsByTagName('w:gridCol')).map((g) => Number(g.getAttribute('w:w')));
+    expect(grid.reduce((a, b) => a + b, 0)).toBe(9360);
   });
 
   it('sits in schema order: after the style, before the borders and the cell margins', async () => {
