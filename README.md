@@ -194,6 +194,7 @@ Add `--json` to any command for machine-readable output. The [CLI Guide](docs/cl
 | Let an AI assistant (Claude Desktop, Claude Code, Cursor, Windsurf, or any MCP client) read, create and edit Word files | The 22-tool MCP server | [`@attentionform/astra-mcp-server`](packages/mcp-server/README.md) |
 | Inspect, edit, validate, convert or clean documents from a terminal, a script or CI | The command-line tool | [`@attentionform/astra`](packages/cli/README.md) |
 | Build document editing and validation into your own Node.js program | The engine library | [`@attentionform/astra-engine`](packages/engine/README.md) |
+| Edit Word files from Python, or give an AI agent the same tools there (Anthropic and OpenAI schemas included) | The Python package, with the program inside its wheel | [`attentionform-astra`](docs/python-sdk.md) |
 | Check any `.docx` against the Office Open XML schema | The validator | [`@attentionform/ooxml-validator`](packages/ooxml-validator/README.md) |
 
 The MCP server and the command-line tool are thin layers over the engine, so they behave the same way and obey the same safety rules.
