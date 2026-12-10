@@ -42,7 +42,7 @@ if (r.status !== 2 || !/token/.test(r.stderr)) fail('the container starts withou
 ok('without a token the container refuses to start');
 
 // 2. Start it as it should run: read-only, no capabilities, limits.
-r = sh('docker', ['run', '-d', '--name', name, '-p', '127.0.0.1:0:8787', '-e', `ASTRA_SERVER_TOKEN=${token}`, '--read-only', '--tmpfs', '/work', '--tmpfs', '/tmp', '--tmpfs', '/home/astra:uid=10001',
+r = sh('docker', ['run', '-d', '--name', name, '-p', '127.0.0.1:0:8787', '-e', `ASTRA_SERVER_TOKEN=${token}`, '--read-only', '--tmpfs', '/work:uid=10001,mode=0700', '--tmpfs', '/tmp', '--tmpfs', '/home/astra:uid=10001',
   '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--memory', '2g', '--pids-limit', '512', image]);
 if (r.status !== 0) fail('docker run', r.stderr);
 const port = sh('docker', ['port', name, '8787/tcp']).stdout.trim().split(':').pop();

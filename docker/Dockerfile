@@ -5,7 +5,7 @@
 #
 # Run it with a token and the limits that a container gives you; see docs/server-mode.md:
 #   docker run --rm -p 127.0.0.1:8787:8787 -e ASTRA_SERVER_TOKEN="$(openssl rand -hex 32)" \
-#     --read-only --tmpfs /work --tmpfs /tmp --tmpfs /home/astra --cap-drop ALL --security-opt no-new-privileges \
+#     --read-only --tmpfs /work:uid=10001,mode=0700 --tmpfs /tmp --tmpfs /home/astra:uid=10001 --cap-drop ALL --security-opt no-new-privileges \
 #     --memory 2g --pids-limit 256 astra-server
 FROM debian:bookworm-slim
 

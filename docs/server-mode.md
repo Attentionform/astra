@@ -77,7 +77,7 @@ tar -xzf astra-<version>-linux-x64.tar.gz
 docker build -f docker/Dockerfile -t astra-server astra-<version>-linux-x64
 docker run --rm -p 127.0.0.1:8787:8787 \
   -e ASTRA_SERVER_TOKEN="$(openssl rand -hex 32)" \
-  --read-only --tmpfs /work --tmpfs /tmp --tmpfs /home/astra:uid=10001 \
+  --read-only --tmpfs /work:uid=10001,mode=0700 --tmpfs /tmp --tmpfs /home/astra:uid=10001 \
   --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 256 \
   astra-server
 ```

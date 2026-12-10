@@ -162,7 +162,16 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   const madeWorkDir = options.workDir === undefined;
   const workRoot = options.workDir ? path.resolve(options.workDir) : fs.mkdtempSync(path.join(os.tmpdir(), 'astra-http-'));
   fs.mkdirSync(workRoot, { recursive: true, mode: 0o700 });
-  if (process.platform !== 'win32') fs.chmodSync(workRoot, 0o700);
+  if (process.platform !== 'win32') {
+    try {
+      fs.chmodSync(workRoot, 0o700);
+    } catch (err) {
+      // A folder that another user made (a container mount) cannot be changed; it is fine only if nobody but its owner can enter it.
+      if ((fs.statSync(workRoot).mode & 0o077) !== 0) {
+        throw new Error(`The work folder ${workRoot} can be entered by other users and cannot be made private (${(err as Error).message}). Use a folder that only this user owns, mode 0700.`);
+      }
+    }
+  }
   const realRoot = fs.realpathSync(workRoot);
   // The tools check every path against the allowed folders; the work folder is the only one the server adds.
   const current = (process.env.ASTRA_EXTRA_DOC_ROOTS || '').split(path.delimiter).filter(Boolean);
