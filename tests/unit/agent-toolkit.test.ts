@@ -56,7 +56,7 @@ describe('a whole job through the tools', () => {
     expect(text).toContain('Acme pays Acme');
     const found = await ok(kit, 'search_content', { sessionId, query: 'Second' });
     expect(found.total).toBe(1);
-    const nodeId = found.hits[0].nodeId as string;
+    const nodeId = found.matches[0].id as string;
     const dry = await ok(kit, 'execute_batch', { sessionId, dryRun: true, operations: [{ action: 'replace', target: nodeId, text: 'Changed.' }] });
     expect(dry.dryRun).toBe(true);
     expect((await ok(kit, 'search_content', { sessionId, query: 'Changed' })).total).toBe(0);

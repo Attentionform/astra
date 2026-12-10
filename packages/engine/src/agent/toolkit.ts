@@ -10,6 +10,7 @@ import * as path from 'node:path';
 import { z } from 'zod';
 import { Document, AstraError, BatchError } from '../api/document';
 import { OperationSchema, parseBatch } from '../operation-schema';
+import { searchMatches } from '../search';
 import { convertAstToHtml } from '../export/html';
 import { convertAstToMarkdown } from '../export/markdown';
 import { TEMPLATE_NAMES } from '../ooxml/new-document-parts';
@@ -255,7 +256,9 @@ export class AgentToolkit {
       case 'search_content': {
         const { sessionId: _s, query, ...options } = args;
         void _s;
-        return this.session(args).search(String(query), options as never);
+        const found = await this.session(args).search(String(query), options as never);
+        // The same shape as MCP `search_content`, from the same function: `matches[].id` is the target for an edit.
+        return { total: found.total, matches: searchMatches(found.hits), ...(found.nextOffset !== undefined ? { nextOffset: found.nextOffset } : {}) };
       }
       case 'execute_batch': {
         const doc = this.session(args);

@@ -298,10 +298,12 @@
    "SEARCH_MAX_LIMIT",
    "SEARCH_REGEX_MAX_PATTERN",
    "SEARCH_REGEX_TIME_BUDGET_MS",
-   "searchDocument"
+   "searchDocument",
+   "searchMatches"
   ],
   "types": [
    "SearchHit",
+   "SearchMatch",
    "SearchOptions",
    "SearchResult",
    "SearchScope"

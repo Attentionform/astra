@@ -64,6 +64,43 @@ export interface SearchHit {
   kind: string;
 }
 
+/** A hit as the tools report it (MCP `search_content`, `AgentToolkit`). */
+export interface SearchMatch {
+  /** The node to use as a target (or `comment:<id>` for a comment); absent for a header, footer or note that no body node holds. */
+  id?: string;
+  /** For a comment: the node it is attached to. */
+  nodeId?: string;
+  /** For a header or footer paragraph: its stable id, the same on every read and after a save and reload. */
+  paragraphId?: string;
+  /** For a table: the address of the cell that holds the match, such as `t_001:r3c1`. */
+  cell?: string;
+  part: string;
+  kind: string;
+  headingPath: string[];
+  preview: string;
+  match: { start: number; end: number };
+  revision?: 'deleted' | 'inserted' | 'changed';
+}
+
+/** The hits in the shape that every tool reports: `id` is the target to pass to an edit, `comment:<id>` for a comment. One function, so that the tools cannot drift apart. */
+export function searchMatches(hits: readonly SearchHit[]): SearchMatch[] {
+  return hits.map((h) => {
+    const id = h.commentId !== undefined ? `comment:${h.commentId}` : h.nodeId;
+    return {
+      ...(id ? { id } : {}),
+      ...(h.commentId !== undefined && h.nodeId ? { nodeId: h.nodeId } : {}),
+      ...(h.cell ? { cell: h.cell } : {}),
+      ...(h.paragraphId ? { paragraphId: h.paragraphId } : {}),
+      part: h.part,
+      kind: h.kind,
+      headingPath: h.headingPath,
+      preview: h.preview,
+      match: h.match,
+      ...(h.revision ? { revision: h.revision } : {}),
+    };
+  });
+}
+
 export interface SearchResult {
   /** All hits, not only the ones in this page. */
   total: number;

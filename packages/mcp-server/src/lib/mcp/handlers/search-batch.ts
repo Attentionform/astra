@@ -2,7 +2,7 @@
 // Zero logic edits.
 import * as path from 'path';
 import { type BaseOperation, type OperationInput, getEngineErrorCode } from '@attentionform/astra-engine';
-import { searchDocument, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '@attentionform/astra-engine/search';
+import { searchDocument, searchMatches, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '@attentionform/astra-engine/search';
 import { assertEngineQuotas, BatchOperationsSchema, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, operationIssueRemedy, revisionsRemedy, validateOperationsStrict } from '@attentionform/astra-engine/internal';
 import { canonicalizeForMcp, getMcpAllowedRoots, type McpSessionStore } from '../../session-store';
 import { assertPathAllowed, resolveMcpStyleGuide } from '../../../tools/compose-document';
@@ -86,21 +86,7 @@ export async function handleSearchContent(
         offset,
         limit,
       });
-      const matches: SearchMatch[] = result.hits.map((h) => {
-        const id = h.commentId !== undefined ? `comment:${h.commentId}` : h.nodeId;
-        return {
-          ...(id ? { id } : {}),
-          ...(h.commentId !== undefined && h.nodeId ? { nodeId: h.nodeId } : {}),
-          ...(h.cell ? { cell: h.cell } : {}),
-          ...(h.paragraphId ? { paragraphId: h.paragraphId } : {}),
-          part: h.part,
-          kind: h.kind,
-          headingPath: h.headingPath,
-          preview: h.preview,
-          match: h.match,
-          ...(h.revision ? { revision: h.revision } : {}),
-        };
-      });
+      const matches: SearchMatch[] = searchMatches(result.hits);
       const out = {
         ok: true as const,
         sessionId: handle.sessionId,
