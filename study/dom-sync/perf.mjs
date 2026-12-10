@@ -62,13 +62,13 @@ async function measure(label, buf) {
   r.checksumAllBlocks = await time(() => { for (const n of nodes) if (n.xml) calculateNodeChecksumSync(new (require('@xmldom/xmldom').XMLSerializer)().serializeToString(n.xml)); }, 3);
   // A one-word edit, whole batch.
   r.oneWordEdit = await time(async (i) => {
-    const res = await eng.executeBatch({ operations: [{ action: 'replace', target: target.id, find: i % 2 ? 'BETA' : 'beta', text: i % 2 ? 'beta' : 'BETA' }] });
+    const res = await eng.executeBatch({ operations: [{ action: 'replace', target: target.id, find: i % 2 ? 'BETA' : 'beta', text: i % 2 ? 'beta' : 'BETA', occurrence: 1 }] });
     if (!res.success) throw new Error('edit failed: ' + JSON.stringify(res.errors).slice(0, 200));
   });
   r.rssAfterEditsMb = rssMb();
   // A failed batch: the edit, then an operation on a missing id; everything is rolled back.
   r.failedBatchRollback = await time(async () => {
-    const res = await eng.executeBatch({ operations: [{ action: 'replace', target: target.id, find: 'gamma', text: 'GAMMA' }, { action: 'replace', target: 'no-such-node', text: 'x' }] });
+    const res = await eng.executeBatch({ operations: [{ action: 'replace', target: target.id, find: 'gamma', text: 'GAMMA', occurrence: 1 }, { action: 'replace', target: 'no-such-node', text: 'x' }] });
     if (res.success) throw new Error('expected failure');
   }, 5);
   // 120 operations in one batch.
@@ -76,7 +76,7 @@ async function measure(label, buf) {
   if (paras.length >= 20) {
     r.batchOps = paras.length;
     r.batch120 = await time(async (i) => {
-      const res = await eng.executeBatch({ operations: paras.map((n) => ({ action: 'replace', target: n.id, find: i % 2 ? 'DELTA' : 'delta', text: i % 2 ? 'delta' : 'DELTA' })) });
+      const res = await eng.executeBatch({ operations: paras.map((n) => ({ action: 'replace', target: n.id, find: i % 2 ? 'DELTA' : 'delta', text: i % 2 ? 'delta' : 'DELTA', occurrence: 1 })) });
       if (!res.success) throw new Error('batch failed: ' + JSON.stringify(res.errors).slice(0, 200));
     }, 3);
   }
