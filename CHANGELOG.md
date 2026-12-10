@@ -58,6 +58,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **The TypeScript `Document` could not do what MCP does when reading and checking.** It gains `read` (windows, zoom, tracked changes and comments, as `inspect_document`), `listRevisions`, `listComments`, `toMarkdown`, `toHtml` and `validate` (a verdict, not an exception). A created document is dirty until it is saved. A failed batch's remedy is written for an SDK caller, not as a command-line step.
+
 - **The TypeScript `Document` had no default author.** `Document.open` and `Document.create` take `author`, which names the tracked changes and comments that an edit does not name itself (it stays in force after a rolled-back transaction).
 
 - **Python `Document.validate()` returned an invalid result instead of raising.** It now raises `ValidationError`, with the whole result in `details`, as its docstring said.

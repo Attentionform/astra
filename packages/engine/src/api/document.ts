@@ -22,6 +22,10 @@ import type { OfficeVersion } from '../ooxml/office-version';
 import type { TemplateName } from '../ooxml/new-document-parts';
 import type { NewPageOptions } from '../templates/page';
 import { ToonGenerator } from '../toon';
+import { readDocument } from '../read-document';
+import type { ReadDocumentOptions } from '../read-document';
+import { convertAstToHtml } from '../export/html';
+import { convertAstToMarkdown } from '../export/markdown';
 import type { ToonRequest } from '../toon';
 import { searchDocument } from '../search';
 import type { SearchOptions, SearchResult } from '../search';
@@ -63,8 +67,11 @@ export class BatchError extends AstraError {
     const first = result.errors[0];
     const raw = first ? String(first.error) : 'The batch failed.';
     const line = raw.split('\n')[0].slice(0, 2000);
-    const hint = first?.hint ?? first?.remedy;
-    super(getEngineErrorCode(raw) ?? 'E_VALIDATION', `Batch failed at operation ${first ? first.operationIndex : 0}: ${line}`, hint ?? undefined);
+    // The operation's own remedy first, then one written into its error text ("... Remedy: ..."), then the hint. The engine's generic remedy
+    // names command-line steps, so an SDK caller gets one in its own terms instead.
+    const embedded = /Remedy:\s*(.+)$/.exec(line)?.[1]?.trim();
+    const remedy = first?.remedy ?? first?.libraryRemedy ?? embedded ?? first?.hint ?? 'Read current node ids with doc.search() or doc.inspect(), fix the operation and retry.';
+    super(getEngineErrorCode(raw) ?? 'E_VALIDATION', `Batch failed at operation ${first ? first.operationIndex : 0}: ${line}`, remedy);
     this.name = 'BatchError';
     this.result = result;
   }
@@ -115,6 +122,23 @@ export interface SaveResult {
   toleratedErrors: number;
   /** The id of the history entry, when history is on. */
   historyId?: string;
+}
+
+/** What `Document.read` takes: the options of `inspect_document` (window, zoom, revisions and comments). */
+export type ReadOptions = Pick<ReadDocumentOptions, 'fidelity' | 'sectionId' | 'maxTextLength' | 'offset' | 'limit' | 'aroundNode' | 'window' | 'maxTokens' | 'include' | 'reviewOffset' | 'reviewLimit' | 'revisionId' | 'commentId'>;
+
+/** What `Document.validate` reports. */
+export interface DocumentValidation {
+  /** True when the document passes the Office schema. */
+  valid: boolean;
+  /** True when `save` and `toBuffer` would write it: valid, or invalid only in ways the file already was when it was opened. */
+  savable: boolean;
+  /** The schema errors found (up to a limit). */
+  errors: ValidationError[];
+  /** How many errors the opened file already had. */
+  preExistingErrors: number;
+  /** The errors that the edits added; empty when they added none. */
+  introducedErrors: ValidationError[];
 }
 
 /** Shared by `replace`, `replaceText`, `addParagraph`, `addHeading` and `table`. */
@@ -357,9 +381,9 @@ export class Document extends Editor {
     return this.filePath;
   }
 
-  /** True when the document changed since it was opened or last saved. */
+  /** True when the document changed since it was opened or last saved, and for a created document that was never saved (it has no file yet). */
   get isDirty(): boolean {
-    return this.revision !== this.savedRevision;
+    return this.revision !== this.savedRevision || (this.filePath === null && this.sourceBytes === null);
   }
 
   get closed(): boolean {
@@ -457,6 +481,67 @@ export class Document extends Editor {
   /** Searches the whole document: body, table cells, headers, footers, notes, charts, equations and, when asked, comments. */
   search(query: string, options?: SearchOptions): Promise<SearchResult> {
     return this.enqueue(() => searchDocument(this._parser, this._ast, query, options));
+  }
+
+  /**
+   * Reads the document as the MCP tool `inspect_document` does: a window of nodes (`offset`/`limit`, or `aroundNode` with `window`), cut at
+   * `maxTokens`, and with `include: ['revisions', 'comments']` the tracked changes and comment threads (paged with `reviewOffset`/`reviewLimit`,
+   * or one of them by `revisionId`/`commentId`). The text is in `toonText`. Throws `AstraError` E_VALIDATION for a bad option.
+   */
+  read(options: ReadOptions = {}): Promise<ReturnType<typeof readDocument>> {
+    return this.enqueue(async () => {
+      const windowingRequested = ['offset', 'limit', 'aroundNode', 'window', 'maxTokens'].some((k) => (options as Record<string, unknown>)[k] !== undefined);
+      try {
+        return readDocument(this._parser, this._ast, { ...options, windowingRequested, label: 'read', toon: new ToonGenerator() });
+      } catch (err) {
+        throw asAstraError(err, 'E_VALIDATION');
+      }
+    });
+  }
+
+  /** The tracked changes of the whole package (body, headers, footers, notes), a page at a time, or one of them in full with `id`. */
+  async listRevisions(options: { offset?: number; limit?: number; id?: number } = {}): Promise<unknown> {
+    const read = await this.read({ fidelity: 'outline', include: ['revisions'], ...(options.offset !== undefined ? { reviewOffset: options.offset } : {}), ...(options.limit !== undefined ? { reviewLimit: options.limit } : {}), ...(options.id !== undefined ? { revisionId: options.id } : {}) });
+    return read.revisions;
+  }
+
+  /** The comment threads, a page at a time, or one thread in full with `id`. */
+  async listComments(options: { offset?: number; limit?: number; id?: number } = {}): Promise<unknown> {
+    const read = await this.read({ fidelity: 'outline', include: ['comments'], ...(options.offset !== undefined ? { reviewOffset: options.offset } : {}), ...(options.limit !== undefined ? { reviewLimit: options.limit } : {}), ...(options.id !== undefined ? { commentId: options.id } : {}) });
+    return read.comments;
+  }
+
+  /** The document as Markdown. */
+  toMarkdown(): Promise<string> {
+    return this.enqueue(async () => convertAstToMarkdown(this._ast));
+  }
+
+  /** The document as HTML. */
+  toHtml(): Promise<string> {
+    return this.enqueue(async () => convertAstToHtml(this._ast));
+  }
+
+  /**
+   * Checks the document against the Office schema without writing it. Unlike `toBuffer`, it does not throw for an invalid document: it says
+   * whether it is valid, whether `save` would write it, and which errors the edits added.
+   */
+  validate(): Promise<DocumentValidation> {
+    return this.enqueue(async () => {
+      let bytes: Buffer;
+      try {
+        bytes = this._parser.rezip();
+      } catch (err) {
+        throw asAstraError(err);
+      }
+      const result: ValidationResult = await validateDocxBuffer(bytes, { maxErrors: BASELINE_MAX_ERRORS, officeVersion: this.officeVersion });
+      const errors = result.errors ?? [];
+      if (result.ok) return { valid: true, savable: true, errors: [], preExistingErrors: 0, introducedErrors: [] };
+      const verdict = judgeAgainstBaseline(result, await this.baselineOfOpenFile());
+      const preExistingErrors = verdict.kind === 'tolerated' || verdict.kind === 'introduced' ? verdict.preExisting : 0;
+      const introducedErrors = verdict.kind === 'introduced' ? (verdict.introduced as unknown as ValidationError[]) : verdict.kind === 'tolerated' ? [] : errors;
+      const savable = verdict.kind === 'tolerated' && !this.options.strictValidation;
+      return { valid: false, savable, errors, preExistingErrors, introducedErrors };
+    });
   }
 
   /** The style problems of the document against a style guide (the guide given at open, or `guide`). */

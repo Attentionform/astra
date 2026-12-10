@@ -110,6 +110,38 @@ describe('Document: open, create, save, close (row 37)', () => {
     await expect(Document.create({ author: '  ' })).rejects.toMatchObject({ code: 'E_VALIDATION' });
   });
 
+  // Blind evaluation ISS-20, ISS-21, ISS-22 and ISS-23: the reading, export and checking that MCP has, on Document itself.
+  it('reads windows, tracked changes and comments, exports Markdown and HTML, and validates without throwing', async () => {
+    const doc = await Document.create({ markdown: '# Title\n\nAlpha one.\n\nBeta two.\n\nGamma three.\n', author: 'Reviewer' });
+    expect(doc.isDirty).toBe(true); // created, never saved
+    const beta = (await doc.search('Beta two')).hits[0]!.nodeId!;
+    await doc.replace(beta, 'Beta changed.', { trackChanges: true });
+    const window = await doc.read({ fidelity: 'compact', aroundNode: beta, window: 1 });
+    expect(window.toonText).toContain('Beta');
+    expect(window.returnedNodes).toBeLessThan(window.totalNodes);
+    const revisions = (await doc.listRevisions()) as { revisions: Array<{ author?: string }> };
+    expect(JSON.stringify(revisions)).toContain('Reviewer');
+    expect(await doc.listComments()).toBeDefined();
+    expect(await doc.toMarkdown()).toContain('# Title');
+    expect(await doc.toHtml()).toMatch(/<h1[^>]*>Title<\/h1>/);
+    expect(await doc.validate()).toEqual({ valid: true, savable: true, errors: [], preExistingErrors: 0, introducedErrors: [] });
+    await expect(doc.read({ aroundNode: 'no-such-id' })).rejects.toMatchObject({ code: 'E_VALIDATION' });
+    const file = join(dir, 'dirty.docx');
+    await doc.save(file);
+    expect(doc.isDirty).toBe(false);
+    // Bytes that were opened, not created, are not dirty until edited.
+    const reopened = await Document.open(await doc.toBuffer());
+    expect(reopened.isDirty).toBe(false);
+  });
+
+  it('a failed batch has a remedy in SDK terms, not a command-line one', async () => {
+    const doc = await Document.create({ markdown: 'Text\n' });
+    const err = await doc.replace('no-such-id', 'x').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AstraError);
+    expect((err as AstraError).remedy).not.toMatch(/astra inspect/);
+    expect((err as AstraError).remedy.length).toBeGreaterThan(10);
+  });
+
   it('save without a path says what to do', async () => {
     const doc = await Document.create();
     await expect(doc.save()).rejects.toMatchObject({ code: 'E_STATE', remedy: expect.stringContaining('doc.save(') });
@@ -273,7 +305,7 @@ describe('Document: edit methods and transactions (row 38)', () => {
   });
 
   it('sanitize returns a copy and leaves the document alone', async () => {
-    const doc = await Document.create({ markdown: 'Text\n' });
+    const doc = await Document.open(await (await Document.create({ markdown: 'Text\n' })).toBuffer());
     const { buffer, report } = await doc.sanitize();
     expect(buffer.length).toBeGreaterThan(0);
     expect(report).toBeTruthy();

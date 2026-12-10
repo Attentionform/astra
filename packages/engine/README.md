@@ -36,6 +36,14 @@ await doc.save('contract-edited.docx');                      // validated first;
 await doc.close();
 ```
 
+Reading and checking go through the same rules as the MCP tools:
+
+- `doc.read({ aroundNode, window, offset, limit, maxTokens, include: ['revisions', 'comments'] })` reads a window, as `inspect_document` does; `doc.inspect()` gives the plain text of the whole document.
+- `doc.listRevisions()` and `doc.listComments()` page through the tracked changes and comment threads (`{ id }` gives one in full).
+- `doc.toMarkdown()` and `doc.toHtml()` export the text.
+- `doc.validate()` says whether the document passes the Office schema, whether `save` would write it, and which errors the edits added, without throwing.
+- `doc.isDirty` is true for a created document until it is saved.
+
 `Document.open(file, { author: 'Review bot' })` (or `Document.create`) names the tracked changes and comments that an edit does not name itself; without it they say "ASTra".
 
 A failed batch throws `BatchError` (with the operation errors in `errors`); any other failure is an `AstraError` with a `code` such as `E_VALIDATION` and a `remedy`.
