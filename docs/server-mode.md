@@ -39,6 +39,7 @@ Every request but `/healthz` carries `Authorization: Bearer <token>`. Bodies and
 | `GET /v1/tools` | The tool names. |
 | `POST /v1/documents` | The body is a `.docx`. Opens it and answers as `open_document` does, with the `sessionId`. |
 | `POST /v1/tools/<tool>` | The body is the JSON parameters of the MCP tool; the answer is its result. |
+| `POST /v1/tools/new_document` | Makes a new document in a session of its own and answers with its `sessionId`, as an upload does. Give `template` and `page`; the server names the file, so `outPath` and `sessionId` are refused. |
 | `GET /v1/documents/<sessionId>/file` | Saves the document and returns it. |
 | `PUT /v1/documents/<sessionId>/files/<name>` | Uploads a file (an image for an operation) into the session. |
 | `GET /v1/documents/<sessionId>/files/<name>` | Downloads a file that a tool wrote (an export, a render). |
@@ -61,7 +62,7 @@ The tools `open_document` and `import_document` read a file of the server by pat
 
 - **Authentication is required.** A wrong or missing token gets 401. The token is compared in constant time. An address that sends ten wrong tokens in a minute is refused for the rest of that minute.
 - **One private folder for each session.** A document and the files of its session live in a folder that only the server process can enter. Two sessions never share a folder, and closing a session, or an idle session expiring, deletes the folder.
-- **A client names files, never places.** A parameter that is a path (`path`, `allowedDir`, `filePath`, `inPath`) is refused with 403. An output name (`outPath`, `outputDir`) must be a plain file name, such as `export.pdf`, and is written in the session folder. Images for an operation are uploaded first and named by that plain name. The answers never contain a folder of the server.
+- **A client names files, never places.** A parameter that is a path (`path`, `allowedDir`, `filePath`, `inPath`) is refused with 403. An output name (`outPath`) must be a plain file name, such as `export.pdf`, and is written in the session folder. `visual_inspect` writes its page images in the session folder (its `outputDir` is refused); each image it names downloads with `GET /v1/documents/<sessionId>/files/<name>`. Images for an operation are uploaded first and named by that plain name. The answers never contain a folder of the server.
 - **Limits.** Upload size (also when the length is not declared), JSON size, request time, concurrent requests, open sessions, and the bytes in a session folder. Archives are checked at open for size and compression ratio, so a zip bomb is refused and leaves nothing behind. Regular-expression searches have a time budget.
 - **No network loading.** `allowNetworkReferences: true` is refused unless the operator started the server with `--allow-network-references`.
 - **Browsers.** No cross-origin call is allowed unless `--cors-origin` names one origin.

@@ -251,6 +251,14 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
       out[key] = path.join(dir, file);
     }
     if (info && (name === 'execute_batch' || name === 'compose_document')) out['allowedDir'] = info.dir;
+    // The page images go into the session's own folder, named flat, so each one downloads with GET .../files/<name>
+    // and the result names no folder of the server.
+    if (name === 'visual_inspect' && info) {
+      if (params['outputDir'] !== undefined) {
+        throw new HttpError(400, 'E_VALIDATION', 'outputDir is not taken over HTTP: the page images are written to the session.', 'Leave outputDir out; download each image named in the result with GET /v1/documents/<sessionId>/files/<name>.');
+      }
+      out['outputDir'] = info.dir;
+    }
     return out;
   };
 
@@ -260,7 +268,10 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   /** A session's own folder with its separator (`<root>/s-Ab12Cd/`): the random folder name is the server's, so it goes out with the root. */
   const sessionFolder = new RegExp(`${escapeRegExp(jsonText(realRoot + path.sep))}s-[A-Za-z0-9]+${escapeRegExp(jsonText(path.sep))}`, 'g');
   const prefixes = [...new Set([realRoot, workRoot])].map((root) => jsonText(root + path.sep));
-  const publish = (value: unknown): string => prefixes.reduce((text, prefix) => text.split(prefix).join(''), JSON.stringify(value).replace(sessionFolder, ''));
+  /** A session's folder named on its own (an output folder such as visual_inspect's outDir) is the session itself: ".". */
+  const sessionFolderValue = new RegExp(`${escapeRegExp(jsonText(realRoot + path.sep))}s-[A-Za-z0-9]+(?=")`, 'g');
+  const publish = (value: unknown): string =>
+    prefixes.reduce((text, prefix) => text.split(prefix).join(''), JSON.stringify(value).replace(sessionFolder, '').replace(sessionFolderValue, '.'));
 
   const send = (res: http.ServerResponse, status: number, body: unknown, extraHeaders: Record<string, string> = {}): void => {
     const text = publish(body);
@@ -304,6 +315,40 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
       if (typeof id === 'string') await forget(id);
     }
     send(res, 200, result);
+  };
+
+  /**
+   * new_document over HTTP: the server makes the session and its folder and names the file, as an upload does;
+   * the result's sessionId works with every tool and with GET /v1/documents/<sessionId>/file.
+   */
+  const newDocument = async (res: http.ServerResponse, tool: Tool, params: Record<string, unknown>): Promise<void> => {
+    for (const key of ['sessionId', 'outPath'] as const) {
+      if (params[key] !== undefined) {
+        throw new HttpError(400, 'E_VALIDATION', `${key} is not taken by new_document over HTTP: the server keeps the new document in a session of its own.`, 'Leave it out; the result gives the sessionId, and GET /v1/documents/<sessionId>/file downloads the document.');
+      }
+    }
+    if (sessions.size >= maxSessions) throw new HttpError(429, 'E_QUOTA', `The server holds ${sessions.size} open sessions, its limit.`, 'Close a session (DELETE /v1/documents/<sessionId>) or wait.');
+    const prepared = prepare('new_document', params, undefined);
+    const dir = fs.mkdtempSync(path.join(realRoot, 's-'));
+    fs.chmodSync(dir, 0o700);
+    try {
+      const parsed = tool.schema.safeParse({ ...prepared, outPath: path.join(dir, DOCUMENT_NAME) });
+      if (!parsed.success) {
+        throw new HttpError(400, 'E_VALIDATION', parsed.error.issues.map((i) => `${i.path.join('.') || 'params'}: ${i.message}`).join('; '), 'Check the parameters of new_document (GET /v1/tools lists the tools).');
+      }
+      const made = await withTimeout(tool.handler(store, parsed.data));
+      if (isRecord(made) && made['ok'] === false) {
+        fs.rmSync(dir, { recursive: true, force: true });
+        const code = typeof made['code'] === 'string' ? made['code'] : 'E_FAILED';
+        return send(res, STATUS_BY_CODE[code] ?? 422, made);
+      }
+      const sessionId = isRecord(made) ? String(made['sessionId']) : '';
+      sessions.set(sessionId, { dir, lastUse: Date.now(), tail: Promise.resolve() });
+      return send(res, 200, made);
+    } catch (err) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw err;
+    }
   };
 
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
@@ -383,6 +428,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
           }
         }
         if (!isRecord(params)) throw new HttpError(400, 'E_VALIDATION', 'The body must be a JSON object.');
+        if (name === 'new_document') return await newDocument(res, tool, params);
         const info = params['sessionId'] === undefined ? undefined : sessionOf(params['sessionId']);
         return await callTool(res, name, tool, prepare(name, params, info), info);
       }

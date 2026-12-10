@@ -58,6 +58,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **`new_document` and `visual_inspect` work over HTTP.** `POST /v1/tools/new_document` was listed by `GET /v1/tools` but always failed: it needed an `outPath`, which needs a session, and the session it made was not registered. It now makes a session of its own, as an upload does. `visual_inspect` without `outputDir` named a folder of the server in its answer and wrote images no route served; with `outputDir` the images landed in a subfolder that the download route refused. The images now go into the session folder, named flat, and each downloads with `GET /v1/documents/<sessionId>/files/<name>`.
+
 - **Python `Document.to_bytes()` lost later saves.** It saved to a temporary file, which made that file the document's file; the next `save()` reported success and wrote into the deleted folder, so the document's own file kept the old text. `to_bytes()` now writes a copy with the new `save_document` `copy: true` (Word's Save a Copy), which leaves the session's file, unsaved changes and history as they were.
 
 - **Every edit can be tracked, untracked or stamped on its own.** `trackChanges`, `author` and `date` were read by some operations only: a tracked `move`, `table` `addRow`, `list`, `pageSetup` or `headerFooter` took the session author, and `astra batch` refused `author` on a table row. All operations that change the document but `bookmark`, `comment`, `trackedChange` and `metadata` now take the three, at the top level or in `params`, and an explicit `trackChanges` wins over the document's setting in both directions.

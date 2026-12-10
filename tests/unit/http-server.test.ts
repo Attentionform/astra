@@ -342,3 +342,53 @@ describe('configuration', () => {
     await cors.close();
   });
 });
+
+// Blind evaluation ISS-01 and ISS-02: new_document was listed but could not be used over HTTP, and visual_inspect
+// named a folder of the server and wrote images no route could download.
+describe('new_document and visual_inspect over HTTP', () => {
+  it('new_document makes a session that edits, downloads and closes like an uploaded one', async () => {
+    const made = await tool('new_document', { template: 'report' });
+    expect(made.status, JSON.stringify(made.json)).toBe(200);
+    const sessionId = made.json.sessionId as string;
+    expect(sessionId).toBeTruthy();
+    expect(made.bytes.toString('utf8')).not.toContain(work);
+    const edit = await tool('execute_batch', { sessionId, operations: append('Added over HTTP.') });
+    expect(edit.status, JSON.stringify(edit.json)).toBe(200);
+    const file = await call('GET', `/v1/documents/${sessionId}/file`);
+    expect(file.status).toBe(200);
+    expect(new AdmZip(file.bytes).readAsText('word/document.xml')).toContain('Added over HTTP.');
+    expect((await call('DELETE', `/v1/documents/${sessionId}`)).status).toBe(200);
+  });
+
+  it('new_document refuses an outPath or a sessionId with a remedy', async () => {
+    for (const extra of [{ outPath: 'x.docx' }, { sessionId: 'sess_x' }]) {
+      const r = await tool('new_document', { template: 'blank', ...extra });
+      expect(r.status).toBe(400);
+      expect(r.json.code).toBe('E_VALIDATION');
+      expect(r.json.remedy).toContain('GET /v1/documents/<sessionId>/file');
+    }
+  });
+
+  it('visual_inspect writes flat page images in the session that each download, and names no server folder', async () => {
+    const sessionId = (await upload()).sessionId;
+    const shot = await tool('visual_inspect', { sessionId, withVisual: true });
+    if (shot.json?.code === 'E_DEPENDENCY') return; // no LibreOffice on this machine; CI installs it
+    expect(shot.status, JSON.stringify(shot.json)).toBe(200);
+    const text = shot.bytes.toString('utf8');
+    expect(text).not.toContain(work);
+    expect(text).not.toMatch(/\/tmp\/|ASTra\/visual/);
+    expect(text).not.toMatch(/"s-[A-Za-z0-9]+"/);
+    expect(shot.json.outDir).toBe('.');
+    const images = (shot.json.images ?? []) as Array<{ path: string }>;
+    expect(images.length).toBeGreaterThan(0);
+    for (const image of images) {
+      expect(image.path).not.toContain('/');
+      const got = await call('GET', `/v1/documents/${sessionId}/files/${encodeURIComponent(image.path)}`);
+      expect(got.status).toBe(200);
+      expect(got.bytes.subarray(1, 4).toString()).toBe('PNG');
+    }
+    const refused = await tool('visual_inspect', { sessionId, withVisual: true, outputDir: 'vis_out' });
+    expect(refused.status).toBe(400);
+    expect((await call('DELETE', `/v1/documents/${sessionId}`)).status).toBe(200);
+  });
+});
