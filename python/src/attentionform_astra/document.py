@@ -201,8 +201,22 @@ class Document:
     # -- output ----------------------------------------------------------------------------------
 
     def validate(self) -> Dict[str, Any]:
-        """Checks the document against the Office schema; raises when it is not valid."""
-        return self._call("validate_document")
+        """Checks the document against the Office schema. Returns the result when it is valid; raises :class:`ValidationError` when it is not, with the
+        whole result (``validation`` with its errors, ``normalizeHint``) in ``details``."""
+        result = self._call("validate_document")
+        validation = result.get("validation") if isinstance(result, dict) else None
+        if isinstance(validation, dict) and validation.get("valid") is False:
+            errors = validation.get("errors") or []
+            first = errors[0] if errors and isinstance(errors[0], dict) else {}
+            count = validation.get("errorCount", len(errors))
+            detail = f": {first.get('description')}" if first.get("description") else ""
+            raise ValidationError(
+                "E_VALIDATION",
+                f"The document does not pass the Office schema ({count} error{'s' if count != 1 else ''}){detail}",
+                "Fix the parts the errors name, or run doc.call('normalize_document') for the supported repairs, then validate again.",
+                details=result,
+            )
+        return result
 
     def save(self, path: Optional[str] = None, **options: Any) -> Dict[str, Any]:
         """Writes the document to its file, or to ``path`` (as Word's Save As: later saves go there too). The session stays open.

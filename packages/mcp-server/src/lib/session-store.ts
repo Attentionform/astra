@@ -1255,6 +1255,13 @@ export class McpSessionStore {
       buf = await fsp.readFile(cleanPath);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
+      // A file that is not there is E_NOT_FOUND, so a client can tell it from a file it cannot read.
+      if ((err as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
+        throw Object.assign(new Error(`open_document: no file at "${cleanPath}"`), {
+          code: 'E_NOT_FOUND',
+          remedy: 'Check the path (a relative path is read from the folder the server runs in), or create the document with new_document.',
+        });
+      }
       throw Object.assign(new Error(`open_document: cannot read "${cleanPath}": ${msg}`), {
         code: 'E_IO',
         remedy: 'Check the path exists and is readable, then retry open_document.',

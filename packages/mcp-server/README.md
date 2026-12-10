@@ -542,6 +542,8 @@ When a tool operation cannot be completed, ASTra responds with structured error 
 }
 ```
 
+A failed `execute_batch` also carries `operationErrors` (each with `operationIndex`, `error` and `hint`) and `rollbackTriggered: true`: nothing of the batch was applied. A missing file on `open_document` is `E_NOT_FOUND`.
+
 ### Common Error Codes
 - `E_SANDBOX`: Requested file path lies outside declared `--allowed-dir` directories.
 - `E_VALIDATION`: Operation parameters failed Zod schema checks or OOXML validation.

@@ -5,9 +5,19 @@
 import { getEngineErrorCode, redactHostPaths, type EngineErrorCode } from '@attentionform/astra-engine';
 import { isInsideMcpAllowedRoots } from '../session-store';
 
+/**
+ * Host paths in errors are redacted, because the client is usually a model. A worker whose client is the program on
+ * the same machine (the Python SDK's own calls, started with --show-paths) shows them: a developer needs the path to
+ * debug, and the SDK's agent tools redact for the model themselves.
+ */
+let hostPathsShown = false;
+export function showHostPathsInErrors(shown: boolean): void {
+  hostPathsShown = shown;
+}
+
 /** A remedy names a path only inside the allowed folders: the client works there, and a recovery backup or a lock
  * to remove is found there. Every other host path is redacted. */
-const redactRemedy = (text: string): string => redactHostPaths(text, isInsideMcpAllowedRoots);
+const redactRemedy = (text: string): string => (hostPathsShown ? text : redactHostPaths(text, isInsideMcpAllowedRoots));
 
 // ── Error contract ───────────────────────────────────────────────────────────
 // Q0b: full central engine set (previously the 7-code subset below;
@@ -25,10 +35,13 @@ export interface McpErrorShape {
   /** Present when the failure is a validation refusal: how many errors there are, and the first of them. */
   errorCount?: number;
   errors?: Array<{ description: string; xPath?: string }>;
+  /** Present when a batch failed: each failed operation's index, error and hint. Nothing was applied. */
+  operationErrors?: Array<{ operationIndex: number; error: string; hint?: string }>;
+  rollbackTriggered?: true;
 }
 
 export function mcpError(code: McpErrorCode, message: string, remedy: string): McpErrorShape {
-  return { ok: false, code, message: rewritePhantomMcpToolNames(redactHostPaths(message)), remedy: rewritePhantomMcpToolNames(redactRemedy(remedy)) };
+  return { ok: false, code, message: rewritePhantomMcpToolNames(hostPathsShown ? message : redactHostPaths(message)), remedy: rewritePhantomMcpToolNames(redactRemedy(remedy)) };
 }
 
 /**
@@ -55,7 +68,11 @@ export function mcpErrorFrom(
       ? rewritePhantomMcpToolNames(redactRemedy(String((err as { remedy?: unknown }).remedy)))
       : rewritePhantomMcpToolNames(redactRemedy(fallbackRemedy));
   const shape: McpErrorShape = { ok: false, code: resolved, message, remedy };
-  const carried = err as { errorCount?: unknown; errors?: unknown } | null;
+  const carried = err as { errorCount?: unknown; errors?: unknown; operationErrors?: unknown } | null;
+  if (carried && Array.isArray(carried.operationErrors) && carried.operationErrors.length > 0) {
+    shape.operationErrors = carried.operationErrors as McpErrorShape['operationErrors'];
+    shape.rollbackTriggered = true;
+  }
   if (carried && Array.isArray(carried.errors) && carried.errors.length > 0 && typeof carried.errorCount === 'number') {
     shape.errorCount = carried.errorCount;
     shape.errors = carried.errors as McpErrorShape['errors'];
@@ -93,7 +110,7 @@ export function sanitizeMcpClientMessage(raw: unknown): string {
   // Windows drive-letter (C:\…) + UNC (\\host\share) shapes. Bare project-
   // relative paths are left intact (only absolute shapes redact).
   // NOTE: longest-prefix bases first so /private/tmp/… matches as one unit.
-  text = redactHostPaths(text);
+  if (!hostPathsShown) text = redactHostPaths(text);
   // Collapse leftover ` (…:line:col)` remnants after redaction.
   text = text.replace(/\s*\([^\n()]*:\d+:\d+\)/g, '');
   if (text.length > 2000) text = text.slice(0, 2000);

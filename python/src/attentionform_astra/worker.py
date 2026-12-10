@@ -68,7 +68,8 @@ class WorkerClient:
         return self._generation
 
     def _start_locked(self) -> None:
-        argv = [*self._command, "--stdio-worker"]
+        # --show-paths: errors name real paths, for the developer; AgentTools redacts them for a model itself.
+        argv = [*self._command, "--stdio-worker", "--show-paths"]
         for root in self._roots:
             argv += ["--allowed-dir", root]
         env = {**os.environ, **(self._env or {})}

@@ -58,6 +58,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Python `Document.validate()` returned an invalid result instead of raising.** It now raises `ValidationError`, with the whole result in `details`, as its docstring said.
+- **A failed batch did not say which operation failed.** `execute_batch` errors now carry `operationErrors` (index, error, hint) and `rollbackTriggered`, over MCP, the worker (`error.details`) and Python (`BatchError.details`).
+- **A missing file was `E_IO` with a redacted path.** `open_document` gives `E_NOT_FOUND` (Python `NotFoundError`) for a file that is not there. The worker takes `--show-paths`, which the Python SDK passes, so a developer's errors name real paths; the agent tools still redact them for a model.
+
 - **`sanitize --client-safe` left email addresses in link targets.** A `mailto:` link kept `Target="mailto:john@example.com"` in `word/_rels/document.xml.rels` after the text was redacted. Every part's relationships are now scanned: a mail, phone or fax link, or a web link with an email address in it, is removed and its text kept (redacted). The note after the summary also said that `pii=` counts document properties; it counts every redaction.
 - **The HTTP server reset the connection on a streamed upload over the limit.** A chunked body over `--max-upload-mb` now gets the `413 E_LIMIT` JSON answer with `Connection: close`, as a body with a declared length did.
 - **A client blocked for wrong tokens was not told how long to wait.** The `429` answer now has `Retry-After` and says the seconds left; old wrong-token counts are dropped, so a server open to many addresses does not keep them all.

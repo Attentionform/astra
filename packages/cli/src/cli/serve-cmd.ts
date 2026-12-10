@@ -28,12 +28,14 @@ export async function runServe(argv: readonly string[]): Promise<number> {
   const args = argv.filter((a) => a !== '--stdio-worker');
   // The worker takes the same folder options as the MCP server; anything else is a mistake.
   const roots: string[] = [];
+  let showHostPaths = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '--allowed-dir' && args[i + 1] && !args[i + 1].startsWith('-')) roots.push(path.resolve(args[++i]));
+    if (a === '--show-paths') showHostPaths = true;
+    else if (a === '--allowed-dir' && args[i + 1] && !args[i + 1].startsWith('-')) roots.push(path.resolve(args[++i]));
     else if (a.startsWith('--allowed-dir=') && a.length > '--allowed-dir='.length) roots.push(path.resolve(a.slice('--allowed-dir='.length)));
     else {
-      printStderr(`${CLI_NAME}: --stdio-worker takes only --allowed-dir <dir> (repeatable). Remedy: remove '${a}'.`);
+      printStderr(`${CLI_NAME}: --stdio-worker takes only --allowed-dir <dir> (repeatable) and --show-paths. Remedy: remove '${a}'.`);
       return 2;
     }
   }
@@ -41,7 +43,7 @@ export async function runServe(argv: readonly string[]): Promise<number> {
     const current = (process.env.ASTRA_EXTRA_DOC_ROOTS || '').split(path.delimiter).filter(Boolean);
     process.env.ASTRA_EXTRA_DOC_ROOTS = [...new Set([...current, ...roots])].join(path.delimiter);
   }
-  return server.runWorker({ input: process.stdin, output: process.stdout });
+  return server.runWorker({ input: process.stdin, output: process.stdout, ...(showHostPaths ? { showHostPaths: true } : {}) });
 }
 
 const SERVE_USAGE = [

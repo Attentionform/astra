@@ -12,6 +12,7 @@ import type { Readable, Writable } from 'stream';
 import { z } from 'zod';
 import { canonicalizeForAsset, isPathInsideDir } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from './lib/session-store';
+import { showHostPathsInErrors } from './lib/mcp/errors';
 import {
   CloseDocumentSchema, ExecuteBatchSchema, ExportOriginalDocumentSchema, GetDocumentHistorySchema, GetStatsSchema, ImportDocumentSchema, InspectDocumentSchema,
   NormalizeDocumentSchema, OpenDocumentSchema, PreviewRevertSchema, RedoDocumentSchema, RestoreOriginalDocumentSchema, RevertDocumentSchema, SanitizeDocumentSchema,
@@ -93,9 +94,11 @@ export interface WorkerOptions {
    * connection), so that a client that disconnects does not close the documents that others, or its own next command, use.
    */
   keepSessions?: boolean;
+  /** Show host paths in error messages and remedies instead of redacting them: for a client that is the program on this machine, not a model. */
+  showHostPaths?: boolean;
 }
 
-interface ErrorBody { code: string; message: string; remedy?: string; maybeApplied?: boolean }
+interface ErrorBody { code: string; message: string; remedy?: string; maybeApplied?: boolean; details?: Record<string, unknown> }
 interface Running { cancel: (code: 'E_CANCELLED') => void }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -105,13 +108,17 @@ function errorOf(result: Record<string, unknown>): ErrorBody {
   const code = typeof result['code'] === 'string' ? result['code'] : 'E_FAILED';
   const message = typeof result['message'] === 'string' ? result['message'] : typeof result['error'] === 'string' ? result['error'] : 'The tool failed.';
   const remedy = typeof result['remedy'] === 'string' ? result['remedy'] : undefined;
-  return { code, message, ...(remedy ? { remedy } : {}) };
+  // The rest of the result (a failed batch's errors with their operation index, rollbackTriggered, a validation
+  // refusal's errorCount and errors) goes along as details, so a client can say which operation failed and why.
+  const details = Object.fromEntries(Object.entries(result).filter(([key]) => !['ok', 'code', 'message', 'error', 'remedy'].includes(key)));
+  return { code, message, ...(remedy ? { remedy } : {}), ...(Object.keys(details).length > 0 ? { details } : {}) };
 }
 
 /**
  * Runs the worker until the input ends or a `shutdown` request arrives. Resolves with the exit code. Open documents are closed first.
  */
 export async function runWorker(options: WorkerOptions): Promise<number> {
+  if (options.showHostPaths) showHostPathsInErrors(true);
   const store = options.store ?? createMcpSessionStore();
   const tools = toolTable();
   const maxLineBytes = options.maxLineBytes ?? WORKER_DEFAULT_LIMITS.maxLineBytes;

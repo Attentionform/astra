@@ -342,6 +342,12 @@ export async function handleExecuteBatch(
         const engineCode = getEngineErrorCode(rawMessage) ?? 'E_VALIDATION';
         throw Object.assign(new Error(`execute_batch failed: ${message}`), {
           code: engineCode,
+          // Every failed operation, so a client can say which one failed and why; the batch was rolled back.
+          operationErrors: res.errors.map((e) => ({
+            operationIndex: e.operationIndex,
+            error: sanitizeMcpClientMessage(String(e.error)).split('\n')[0],
+            ...(e.hint ? { hint: String(e.hint) } : {}),
+          })),
           remedy: hint !== '' ? hint : engineRemedy !== '' ? engineRemedy : 'Re-read ids via inspect_document and retry the batch sequentially.',
         });
       }

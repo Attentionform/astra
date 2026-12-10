@@ -474,3 +474,48 @@ def test_agent_tools_show_the_model_no_host_path(astra, tmp_path):
         assert secret not in everything
     assert "/tmp/" not in everything and "/home/" not in everything
     host.close()
+
+
+def test_validate_raises_for_a_document_that_is_not_valid(astra, tmp_path):
+    # Blind evaluation ISS-12: validate() said it raises, but returned {"valid": False} instead.
+    doc = astra.create(markdown="Fine.\n")
+    assert doc.validate()["validation"]["valid"] is True
+    # Bytes that break the schema: an attribute value that is not a number.
+    import zipfile
+
+    broken = tmp_path / "broken.docx"
+    source = tmp_path / "source.docx"
+    doc.save(str(source))
+    doc.close()
+    with zipfile.ZipFile(source) as zin, zipfile.ZipFile(broken, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "word/document.xml":
+                data = data.replace(b"<w:body>", b'<w:body><w:p><w:pPr><w:spacing w:before="notanumber"/></w:pPr></w:p>', 1)
+            zout.writestr(item, data)
+    with astra.open(broken) as bad:
+        with pytest.raises(ValidationError) as caught:
+            bad.validate()
+    assert caught.value.code == "E_VALIDATION" and "Office schema" in caught.value.message
+    assert caught.value.details["validation"]["valid"] is False
+
+
+def test_a_failed_batch_carries_the_operation_errors(astra):
+    # Blind evaluation ISS-13: BatchError.details was None.
+    doc = astra.create(markdown="Alpha\n")
+    with pytest.raises(BatchError) as caught:
+        doc.batch([{"action": "insert", "type": "paragraph", "anchor": "end", "text": "x"}, {"action": "replace", "target": "no-such-node", "text": "y"}])
+    details = caught.value.details
+    assert details and details["rollbackTriggered"] is True
+    assert details["operationErrors"][0]["operationIndex"] == 1 and "no-such-node" in details["operationErrors"][0]["error"]
+    doc.close()
+
+
+def test_a_missing_file_is_not_found_and_names_the_real_path(astra):
+    # Blind evaluation ISS-14: a missing file was E_IO with "[redacted-path]"; the developer needs the path.
+    from attentionform_astra import NotFoundError
+
+    with pytest.raises(NotFoundError) as caught:
+        astra.open(astra.work / "missing.docx")
+    assert caught.value.code == "E_NOT_FOUND"
+    assert str(astra.work / "missing.docx") in caught.value.message

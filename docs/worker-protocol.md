@@ -45,7 +45,7 @@ A response always has `"type":"response"` and the request's `id` (`null` when th
 {"type":"response","id":"7","ok":false,"error":{"code":"E_VALIDATION","message":"...","remedy":"..."}}
 ```
 
-`result` is exactly what the MCP tool returns. When the tool answers `ok:false`, the worker gives its `code`, `message` and `remedy` as `error`.
+`result` is exactly what the MCP tool returns. When the tool answers `ok:false`, the worker gives its `code`, `message` and `remedy` as `error`, and the rest of the tool's answer as `error.details` (for a failed batch: `operationErrors`, each with its `operationIndex`, `error` and `hint`, and `rollbackTriggered`).
 
 Responses may arrive in a different order from the requests. Requests that name the same `sessionId` run one after another in the order they were sent; requests for different sessions, and requests with no session (`open_document`, `new_document`), run together, at most `maxInFlight` at a time.
 

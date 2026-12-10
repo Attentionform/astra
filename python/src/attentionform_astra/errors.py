@@ -33,7 +33,8 @@ class ValidationError(AstraError):
 
 
 class BatchError(ValidationError):
-    """A batch failed and nothing was applied. ``details`` holds the errors, with the index of the operation."""
+    """A batch failed and nothing was applied. ``details`` holds ``operationErrors`` (each with its ``operationIndex``, ``error`` and ``hint``) and
+    ``rollbackTriggered``."""
 
 
 class NotFoundError(AstraError):
