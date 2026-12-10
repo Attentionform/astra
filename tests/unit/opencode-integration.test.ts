@@ -287,6 +287,7 @@ describe('OpenCode Integration Suite', () => {
       expect(toolNames).toEqual([
         'close_document',
         'compose_document',
+        'describe_operation',
         'execute_batch',
         'export_document',
         'export_original_document',
@@ -307,7 +308,7 @@ describe('OpenCode Integration Suite', () => {
         'validate_document',
         'visual_inspect',
       ]);
-      expect(toolsResult.tools.length).toBe(21);
+      expect(toolsResult.tools.length).toBe(22);
 
       // 2. Calls open_document on test-gallery/T1_coffee_onepager.docx
       expect(fs.existsSync(COFFEE_DOC_PATH)).toBe(true);

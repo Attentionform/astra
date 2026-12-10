@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { AdmZip, DocxParser, createBlankDocxBuffer, validateDocxBuffer } from '@attentionform/astra-engine';
 import { validateOperationStrict } from '../../packages/engine/src/operation-schema';
+import { operationJsonSchema } from '../../packages/engine/src/operation-fields';
 import { COLOUR_NAMES, HIGHLIGHT_COLOURS, colourPattern, normalizeColour } from '../../packages/engine/src/operations/colour';
 import { run as runCli, EXIT_FAIL, EXIT_OK } from '../../packages/cli/src/cli';
 import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
@@ -101,8 +102,9 @@ describe('the schema pattern agrees with the helper', () => {
     });
   }
 
-  it('the generated MCP schema carries the pattern and a description on a colour field', () => {
-    const schema = fs.readFileSync(path.resolve(__dirname, '../../schemas/mcp/execute_batch.json'), 'utf8');
+  it('the schema that describe_operation serves carries the pattern and a description on a colour field', () => {
+    // tools/list gives execute_batch in a short form; the full fields of an action come from OperationSchema, here through the same function describe_operation uses.
+    const schema = JSON.stringify(operationJsonSchema('style'));
     expect(schema).toContain(colourPattern({ allowAuto: true }).replace(/\\/g, '\\\\'));
     expect(schema).toContain('A colour: 6 hex digits such as FF0000');
   });
