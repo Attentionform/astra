@@ -17,3 +17,11 @@ if (!globalThis.localStorage) {
 if (!(global as any).localStorage) {
   (global as any).localStorage = storageStub;
 }
+
+// DOM-sync study (branch study/dom-sync): name the running test in the census records.
+if (process.env.ASTRA_SYNC_CENSUS) {
+  beforeEach(() => {
+    const st = expect.getState();
+    (globalThis as any).__astraCensusTest = `${(st.testPath ?? '').replace(/^.*?(tests\/|packages\/)/, '$1')} > ${st.currentTestName ?? ''}`;
+  });
+}

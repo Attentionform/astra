@@ -1,0 +1,86 @@
+# DOM-sync study (study/dom-sync/README.md). Runs only on the study/dom-sync branch, never on main.
+# census: the whole test suite with ASTRA_SYNC_CENSUS set, so every batch records whether the block list agrees with
+# the XML. perf: timing of opens, edits and rollbacks on large documents. analyze: the report.
+name: study-dom-sync
+on:
+  push:
+    branches: ['study/dom-sync']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dom-sync-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  census:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm install -g npm@^11
+      - run: npm ci
+      - run: npm run build:packages
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.403'
+          cache: true
+          cache-dependency-path: packages/ooxml-validator/native/packages.lock.json
+      - run: npm run build:native --workspace=@attentionform/ooxml-validator
+      - name: Install LibreOffice and Poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-writer libreoffice-calc poppler-utils fonts-crosextra-carlito fonts-crosextra-caladea
+      - name: Test suite with the census on
+        continue-on-error: true
+        env:
+          ASTRA_SYNC_CENSUS: ${{ runner.temp }}/census
+        run: npx vitest run --reporter=default --reporter=json --outputFile=vitest.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dom-census
+          path: |
+            ${{ runner.temp }}/census/
+            vitest.json
+          retention-days: 30
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm install -g npm@^11
+      - run: npm ci
+      - run: npm run build --workspace=@attentionform/ooxml-validator && npm run build --workspace=@attentionform/astra-engine
+      - run: node --max-old-space-size=6144 study/dom-sync/perf.mjs perf.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dom-perf
+          path: perf.json
+          retention-days: 30
+  analyze:
+    needs: [census, perf]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: art/
+      - name: Report
+        run: |
+          C=$(find art/dom-census -type d -name census | head -1); V=$(find art/dom-census -name vitest.json | head -1)
+          python3 study/dom-sync/analyze.py "${C:-art/none}" "${V:-art/none}" art/dom-perf/perf.json report
+          cat report/RESULT.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dom-report
+          path: report/
+          retention-days: 30

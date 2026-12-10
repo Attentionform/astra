@@ -9,6 +9,7 @@ import { listPlaceholders, planFill, type PlaceholderHit } from './placeholders'
 import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
 import { DocumentAST, cloneAST, calculateNodeChecksumSync, type Node as DocumentNode } from './ast';
 import { refreshAstInPlace } from './ast-refresh';
+import { identityOf, recordSyncCensus, syncCensusEnabled } from './debug/sync-census';
 import { reconcileSections } from './parser/sections';
 import { DocxParser } from './parser';
 import type { OperationInput } from './operation-schema';
@@ -566,15 +567,22 @@ export class OperationEngine {
    * @public
    */
   public async execute(op: BaseOperation): Promise<{ warnings: string[] }> {
-    return this.executeSync(op);
+    if (!syncCensusEnabled()) return this.executeInner(op);
+    const before = identityOf(this.ast);
+    let ok = false; let notes: string | null = null;
+    try {
+      const r = await this.executeInner(op);
+      ok = true;
+      return r;
+    } catch (e) {
+      notes = String((e as Error)?.message ?? e);
+      throw e;
+    } finally {
+      await recordSyncCensus({ kind: 'execute', ast: this.ast, parser: this.parser, operations: [op], success: ok, rollback: !ok, dryRun: false, before, notes });
+    }
   }
 
-  /**
-   * `execute` without the promise. Nothing in an operation waits for input or output, so a new document can be built in one synchronous call.
-   *
-   * @internal
-   */
-  public executeSync(op: BaseOperation): { warnings: string[] } {
+  private async executeInner(op: BaseOperation): Promise<{ warnings: string[] }> {
     this.insertParaIds = null;
     this.validateOperation(op);
     // Anchor 'start'/'end' resolves against the live AST at execution time.
@@ -635,15 +643,22 @@ export class OperationEngine {
    * @public
    */
   public async executeBatch(batch: BatchPayload): Promise<ExecutionResult> {
-    return this.executeBatchSync(batch);
+    if (!syncCensusEnabled()) return this.executeBatchInner(batch);
+    const before = identityOf(this.ast);
+    let result: ExecutionResult | undefined;
+    try {
+      result = await this.executeBatchInner(batch);
+      return result;
+    } finally {
+      await recordSyncCensus({
+        kind: 'batch', ast: this.ast, parser: this.parser, operations: Array.isArray(batch?.operations) ? batch.operations : [],
+        success: result?.success === true, rollback: result?.rollbackTriggered === true || result === undefined, dryRun: batch?.dryRun === true,
+        before, notes: result ? JSON.stringify(result.errors ?? []) + JSON.stringify(result.warnings ?? []) : null,
+      });
+    }
   }
 
-  /**
-   * `executeBatch` without the promise, for building a new document synchronously.
-   *
-   * @internal
-   */
-  public executeBatchSync(batch: BatchPayload): ExecutionResult {
+  private async executeBatchInner(batch: BatchPayload): Promise<ExecutionResult> {
     this.insertParaIds = null;
     const result: ExecutionResult = {
       success: true,
