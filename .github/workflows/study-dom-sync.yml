@@ -12,7 +12,21 @@ concurrency:
   group: dom-sync-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      census: ${{ steps.p.outputs.census }}
+      censusRun: ${{ steps.p.outputs.censusRun }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        # study/dom-sync/run.json: {"census": false, "censusRun": <run id>} reuses the census of an earlier run.
+        run: |
+          echo "census=$(jq -r '.census // true' study/dom-sync/run.json)" >> "$GITHUB_OUTPUT"
+          echo "censusRun=$(jq -r '.censusRun // ""' study/dom-sync/run.json)" >> "$GITHUB_OUTPUT"
   census:
+    needs: plan
+    if: needs.plan.outputs.census == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -66,14 +80,19 @@ jobs:
           path: perf.json
           retention-days: 30
   analyze:
-    needs: [census, perf]
-    if: always()
+    needs: [plan, census, perf]
+    if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: art/
+      - name: Census of an earlier run
+        if: needs.plan.outputs.census != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "${{ needs.plan.outputs.censusRun }}" --repo "${{ github.repository }}" --name dom-census --dir art/dom-census
       - name: Report
         run: |
           C=$(find art/dom-census -type d -name census | head -1); V=$(find art/dom-census -name vitest.json | head -1)
