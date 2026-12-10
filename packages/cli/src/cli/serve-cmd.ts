@@ -50,7 +50,7 @@ const SERVE_USAGE = [
   'Serve the MCP tools over HTTP for a web or mobile client. Documents are uploaded (POST /v1/documents), edited with the tools (POST /v1/tools/<tool>), and downloaded (GET /v1/documents/<sessionId>/file).',
   '  The token comes from --token-file, or from the environment variable ASTRA_SERVER_TOKEN (at least 24 characters, for example `openssl rand -hex 32`). It is never taken from an option, so it stays out of process lists. A request without it gets 401.',
   '  --host <addr>          address to listen on (default 127.0.0.1). Any other address needs a TLS proxy in front: the server speaks plain HTTP.',
-  '  --port <n>             port (default 8787).  --work-dir <dir>  where the session folders go (default: a new private folder in the temporary folder).',
+  '  --port <n>             port (default: ASTRA_PORT, else 8787).  --work-dir <dir>  where the session folders go (default: a new private folder in the temporary folder).',
   '  --max-upload-mb <n> 25 · --max-sessions <n> 32 · --max-concurrent <n> 8 · --timeout-ms <n> 120000 · --session-idle-ms <n> 900000: the limits.',
   '  --cors-origin <origin> allow browsers on this one origin.  --allow-network-references  let a renderer load content from the network (off by default).',
   'Hosting ASTra for other people is a competing offering and needs its own licence (LICENSING.md).',
@@ -86,6 +86,8 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
     if (!Number.isFinite(n) || n < 0) throw new Error(`${name} must be a number`);
     return Math.round(n * scale);
   };
+  // The port can also come from ASTRA_PORT, so a container's health check and its server read the same value.
+  if (opts['--port'] === undefined && process.env.ASTRA_PORT) opts['--port'] = process.env.ASTRA_PORT;
   let token = process.env.ASTRA_SERVER_TOKEN ?? '';
   try {
     if (opts['--token-file']) token = fs.readFileSync(opts['--token-file'], 'utf8').trim();

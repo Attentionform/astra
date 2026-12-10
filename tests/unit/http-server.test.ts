@@ -69,6 +69,12 @@ describe('authentication', () => {
     for (let i = 0; i < 13; i++) statuses.push((await fetch(url, { headers: { Authorization: 'Bearer x'.repeat(8) } })).status);
     expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
     expect(statuses.slice(10).every((s) => s === 429)).toBe(true);
+    // The block says how long to wait, as a 503 does (blind evaluation ISS-04).
+    const blocked = await fetch(url, { headers: { Authorization: 'Bearer x'.repeat(8) } });
+    const wait = Number(blocked.headers.get('retry-after'));
+    expect(wait).toBeGreaterThan(0);
+    expect(wait).toBeLessThanOrEqual(60);
+    expect(((await blocked.json()) as { remedy: string }).remedy).toBe(`Wait ${wait} seconds.`);
     // Even the right token waits out the block from the same address: the throttle is for the address.
     await strict.close();
   });
@@ -208,16 +214,21 @@ describe('limits', () => {
   it('refuses a body over the limit, declared or streamed, and a JSON body over its limit', async () => {
     const big = Buffer.alloc(3 * 1024 * 1024, 0x50);
     expect((await call('POST', '/v1/documents', big)).status).toBe(413);
-    // Streamed with no length: the server counts the bytes itself and stops reading.
-    const status = await new Promise<number>((resolve) => {
-      const req = http.request(base + '/v1/documents', { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Transfer-Encoding': 'chunked' } }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
-      req.on('error', () => resolve(413));
-      req.write(Buffer.alloc(1024 * 1024, 0x50));
-      req.write(Buffer.alloc(1024 * 1024, 0x50));
-      req.write(Buffer.alloc(1024 * 1024, 0x50));
+    // Streamed with no length: the server counts the bytes itself, and the client gets the 413 answer, not a reset
+    // connection (blind evaluation ISS-03).
+    const streamed = await new Promise<{ status: number; body: string; connection?: string }>((resolve, reject) => {
+      const req = http.request(base + '/v1/documents', { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Transfer-Encoding': 'chunked' } }, (res) => {
+        const parts: Buffer[] = [];
+        res.on('data', (c: Buffer) => parts.push(c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(parts).toString('utf8'), connection: res.headers.connection }));
+      });
+      req.on('error', reject);
+      for (let i = 0; i < 6; i++) req.write(Buffer.alloc(1024 * 1024, 0x50));
       req.end();
     });
-    expect(status).toBe(413);
+    expect(streamed.status).toBe(413);
+    expect(JSON.parse(streamed.body)).toMatchObject({ ok: false, code: 'E_LIMIT' });
+    expect(streamed.connection).toBe('close');
     const { sessionId } = await upload();
     expect((await call('POST', '/v1/tools/execute_batch', JSON.stringify({ sessionId, operations: append('x'.repeat(300 * 1024)) }))).status).toBe(413);
     await call('DELETE', `/v1/documents/${sessionId}`);

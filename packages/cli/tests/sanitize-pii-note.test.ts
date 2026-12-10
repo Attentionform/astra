@@ -68,7 +68,10 @@ describe('sanitize says what the PII check covers', () => {
     expect(r.stdout).toMatch(/^SANITIZED .*pii=\d+ bodyRedactions=\d+/);
     expect(r.stderr).toContain('sanitize NOTE: The PII check looks for email addresses;');
     expect(r.stderr).toContain('(for example CPF and CNPJ)');
-    expect(r.stderr).toMatch(/pii=\d+ counts document properties and bodyRedactions=\d+ counts body text\./);
+    expect(r.stderr).toMatch(/pii=\d+ counts every redaction; bodyRedactions=\d+ counts those in the body text and its links\./);
+    // pii is the whole count, the body count is part of it.
+    const [, pii, body] = /pii=(\d+) bodyRedactions=(\d+)/.exec(r.stdout)!.map(Number);
+    expect(pii).toBeGreaterThanOrEqual(body);
     expect(r.stderr).toContain(piiCoverageSentence());
   });
 

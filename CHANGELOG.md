@@ -58,6 +58,11 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **`sanitize --client-safe` left email addresses in link targets.** A `mailto:` link kept `Target="mailto:john@example.com"` in `word/_rels/document.xml.rels` after the text was redacted. Every part's relationships are now scanned: a mail, phone or fax link, or a web link with an email address in it, is removed and its text kept (redacted). The note after the summary also said that `pii=` counts document properties; it counts every redaction.
+- **The HTTP server reset the connection on a streamed upload over the limit.** A chunked body over `--max-upload-mb` now gets the `413 E_LIMIT` JSON answer with `Connection: close`, as a body with a declared length did.
+- **A client blocked for wrong tokens was not told how long to wait.** The `429` answer now has `Retry-After` and says the seconds left; old wrong-token counts are dropped, so a server open to many addresses does not keep them all.
+- **The Docker health check always probed port 8787.** The server and the health check now both read `ASTRA_PORT`: run the image with `-e ASTRA_PORT=<n>` to change the port.
+
 - **Agent tools told the model where the host keeps its files.** A refused path listed every allowed folder in its remedy, including the private scratch folder of the Python `Astra`, and the TypeScript `AgentToolkit` returned absolute paths in `open_document`, `save_document` and its errors. Now the model sees paths relative to the allowed folders, and those paths work when sent back (a relative path is taken from the first folder that holds it). Every absolute path in an error is `[redacted-path]`. The MCP server redacts remedies as it already redacted messages, and names `--allowed-dir` instead of the folders. Python `AgentTools` refuses a path in its scratch folder, so the model cannot reach documents the host made with `astra.create()`.
 
 - **An aborted `Document.transaction()` changed every block id.** The rollback read the document again and gave the blocks new ids (`md_0001` became `41E5F245`), so ids held from before no longer resolved. The blocks now get back the ids and versions they had, as a failed batch already did.

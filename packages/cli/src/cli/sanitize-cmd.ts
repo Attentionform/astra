@@ -14,7 +14,7 @@ import { macroFlagsUsageError, macroOutputRefusal, readDocx, writeDocx } from '.
  */
 function piiNote(report: { purgedPII: number; bodyPII: number }, bodyChecked: boolean): string {
   const counts = bodyChecked
-    ? `pii=${report.purgedPII} counts document properties and bodyRedactions=${report.bodyPII} counts body text.`
+    ? `pii=${report.purgedPII} counts every redaction; bodyRedactions=${report.bodyPII} counts those in the body text and its links.`
     : `pii=${report.purgedPII} counts document properties only; the body text was not checked.`;
   return `${CLI_NAME}: sanitize NOTE: ${piiCoverageSentence()} ${counts}`;
 }

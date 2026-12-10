@@ -2413,6 +2413,8 @@ export function sanitizePackageEntries(
     strippedComments += deleteRemovedComments(out, removedCommentIds, touched);
   }
 
+  if (o.purgePII) bodyPII += scrubPiiLinks(out, touched, scanned);
+
   assertSanitizePostconditions(out, o, unresolvedRevisions);
 
   return {
@@ -2439,6 +2441,88 @@ export function sanitizePackageEntries(
       strippedSvgActive: [...strippedSvg].sort(),
     },
   };
+}
+
+/** Link schemes whose target is a person's address or number. */
+const PII_LINK_SCHEME = /^\s*(?:mailto|tel|sms|callto|fax):/i;
+/** DrawingML link elements: they hold nothing but the link, so they go with it. */
+const DRAWING_LINK_NAMES = new Set(['hlinkClick', 'hlinkHover', 'hlinkMouseOver']);
+/** What a link that is kept but whose target held personal data points at. */
+const REDACTED_LINK_TARGET = 'https://redacted.invalid/';
+
+/** True when an external link target holds personal data: a mail, phone or fax link, or an address or SSN inside a web link. */
+function linkTargetHasPii(target: string): boolean {
+  if (PII_LINK_SCHEME.test(target)) return true;
+  let decoded = target;
+  try {
+    decoded = decodeURIComponent(target);
+  } catch {
+    // A target that is not percent-encoded correctly is read as written.
+  }
+  return new RegExp(EMAIL_RE.source).test(decoded) || new RegExp(SSN_RE.source).test(decoded);
+}
+
+/**
+ * A link's address lives in its part's relationships (`word/_rels/document.xml.rels`), not in the text, so the text
+ * pass never sees it. Every external relationship whose target holds personal data is removed: a `w:hyperlink` on it
+ * is unwrapped (its runs stay, with their already redacted text) and a DrawingML link element is dropped. A
+ * relationship that something else refers to is kept with its target replaced, so no reference dangles. Returns how
+ * many targets were scrubbed.
+ */
+function scrubPiiLinks(out: Map<string, Buffer>, touched: Set<string>, scanned: Set<string>): number {
+  let count = 0;
+  for (const [relsName, data] of [...out]) {
+    if (!/(?:^|\/)_rels\/[^/]+\.rels$/i.test(relsName)) continue;
+    scanned.add(relsName);
+    const relsXml = splitXmlProlog(data.toString('utf8'));
+    const relsDoc = parseFailClosedXml(relsXml.body, relsName);
+    const flagged = new Map<string, Element>();
+    for (const rel of Array.from(relsDoc.getElementsByTagNameNS(REL_NS, 'Relationship'))) {
+      const id = rel.getAttribute('Id');
+      if (id && rel.getAttribute('TargetMode') === 'External' && linkTargetHasPii(rel.getAttribute('Target') ?? '')) flagged.set(id, rel);
+    }
+    if (flagged.size === 0) continue;
+    const owner = relsOwnerPart(relsName);
+    const ownerData = owner ? out.get(owner) : undefined;
+    // Ids that something other than a link element refers to: their relationship stays, with a neutral target.
+    const keep = new Set<string>();
+    if (owner && ownerData && /\.xml$/i.test(owner)) {
+      const ownerXml = splitXmlProlog(ownerData.toString('utf8'));
+      const ownerDoc = parseFailClosedXml(ownerXml.body, owner);
+      const unwrap: Element[] = [];
+      const drop: Element[] = [];
+      const all = ownerDoc.getElementsByTagName('*');
+      for (let i = 0; i < all.length; i++) {
+        const el = all[i];
+        for (let a = 0; a < el.attributes.length; a++) {
+          const attr = el.attributes[a];
+          if (attr.namespaceURI !== DOC_REL_NS || !flagged.has(attr.value)) continue;
+          if (el.namespaceURI === W_NS && el.localName === 'hyperlink') unwrap.push(el);
+          else if (DRAWING_LINK_NAMES.has(el.localName ?? '')) drop.push(el);
+          else keep.add(attr.value);
+        }
+      }
+      for (const el of unwrap) {
+        const parent = el.parentNode;
+        if (!parent) continue;
+        while (el.firstChild) parent.insertBefore(el.firstChild, el);
+        parent.removeChild(el);
+      }
+      for (const el of drop) el.parentNode?.removeChild(el);
+      if (unwrap.length + drop.length > 0) {
+        out.set(owner, Buffer.from(serializeWithProlog(ownerXml.head, ownerDoc), 'utf8'));
+        touched.add(owner);
+      }
+    }
+    for (const [id, rel] of flagged) {
+      if (keep.has(id)) rel.setAttribute('Target', REDACTED_LINK_TARGET);
+      else rel.parentNode?.removeChild(rel);
+      count += 1;
+    }
+    out.set(relsName, Buffer.from(serializeWithProlog(relsXml.head, relsDoc), 'utf8'));
+    touched.add(relsName);
+  }
+  return count;
 }
 
 /**

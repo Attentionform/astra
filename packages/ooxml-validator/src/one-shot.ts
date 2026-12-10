@@ -50,7 +50,8 @@ export function runValidatorOneShot(file: string, options: ValidateOptions = {})
     });
 
     child.on('close', (code) => {
-      if (code !== 0) {
+      // 0 is a valid file and 1 a file that is not valid (or cannot be read); both print the JSON result.
+      if (code !== 0 && code !== 1) {
         return reject(new Error(`OOXML Validator exited with code ${code}. stderr: ${stderr || stdout}`));
       }
 

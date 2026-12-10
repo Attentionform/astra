@@ -18,7 +18,7 @@ The server speaks plain HTTP and listens on `127.0.0.1`. To reach it from anothe
 | Option | Default | Meaning |
 |---|---|---|
 | `--host <addr>` | `127.0.0.1` | The address to listen on. |
-| `--port <n>` | `8787` | The port; `0` picks a free one. |
+| `--port <n>` | `ASTRA_PORT`, else `8787` | The port; `0` picks a free one. |
 | `--token-file <file>` | | The file that holds the token. |
 | `--work-dir <dir>` | a new private folder | Where the session folders go. |
 | `--max-upload-mb <n>` | `25` | The largest uploaded document or file. |
@@ -82,5 +82,7 @@ docker run --rm -p 127.0.0.1:8787:8787 \
   --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 256 \
   astra-server
 ```
+
+To serve on another port, set `-e ASTRA_PORT=<n>` (and publish that port): the server and the image's health check both read it. A `--port` option added to the command would move the server but not the health check, and Docker would mark the container unhealthy.
 
 The memory and process limits belong to the container: set them with `--memory` and `--pids-limit` to what your load needs. A render of a large document uses much more memory than an edit.

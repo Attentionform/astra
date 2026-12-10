@@ -93,7 +93,8 @@ const STATUS_BY_CODE: Record<string, number> = {
 };
 
 class HttpError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string, readonly remedy?: string, readonly extra?: Record<string, unknown>) {
+  /** `extra` goes into the JSON body; `headers` into the answer's headers. */
+  constructor(readonly status: number, readonly code: string, message: string, readonly remedy?: string, readonly extra?: Record<string, unknown>, readonly headers?: Record<string, string>) {
     super(message);
   }
 }
@@ -117,11 +118,27 @@ function dirSize(dir: string): number {
 }
 
 /** Reads a body of at most `limit` bytes. A longer one is refused as soon as it is known, without reading the rest. */
+/**
+ * The rest of a body that is refused is read and dropped, so the client is still sending when the 413 answer arrives
+ * and reads it; closing at once would reset the connection and lose the answer. The answer closes the connection,
+ * and a client that keeps sending is cut off after `DRAIN_MS`.
+ */
+const DRAIN_MS = 5_000;
+/** How long wrong tokens from one address are counted: ten in this window and the address waits until it ends. */
+const AUTH_WINDOW_MS = 60_000;
+function drain(req: http.IncomingMessage): void {
+  req.removeAllListeners('data');
+  req.on('data', () => undefined);
+  req.resume();
+  setTimeout(() => req.destroy(), DRAIN_MS).unref();
+}
+
 function readBody(req: http.IncomingMessage, limit: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const declared = Number(req.headers['content-length']);
     if (Number.isFinite(declared) && declared > limit) {
-      reject(new HttpError(413, 'E_LIMIT', `The body is ${declared} bytes; the limit is ${limit}.`, 'Send a smaller body.'));
+      drain(req);
+      reject(new HttpError(413, 'E_LIMIT', `The body is ${declared} bytes; the limit is ${limit}.`, 'Send a smaller body.', undefined, { Connection: 'close' }));
       return;
     }
     const chunks: Buffer[] = [];
@@ -129,8 +146,8 @@ function readBody(req: http.IncomingMessage, limit: number): Promise<Buffer> {
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
       if (size > limit) {
-        reject(new HttpError(413, 'E_LIMIT', `The body is longer than the limit of ${limit} bytes.`, 'Send a smaller body.'));
-        req.destroy();
+        drain(req);
+        reject(new HttpError(413, 'E_LIMIT', `The body is longer than the limit of ${limit} bytes.`, 'Send a smaller body.', undefined, { Connection: 'close' }));
         return;
       }
       chunks.push(chunk);
@@ -225,6 +242,8 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   const reaper = setInterval(() => {
     const now = Date.now();
     for (const [id, info] of sessions) if (now - info.lastUse > idleMs) void forget(id);
+    // A wrong-token count lasts a minute; drop the old ones, or a server open to many addresses keeps them all.
+    for (const [address, entry] of failures) if (now - entry.since >= AUTH_WINDOW_MS) failures.delete(address);
   }, Math.max(1000, Math.min(idleMs / 4, 30_000)));
   reaper.unref();
 
@@ -281,7 +300,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
 
   const sendError = (res: http.ServerResponse, err: unknown): void => {
     if (err instanceof HttpError) {
-      send(res, err.status, { ok: false, code: err.code, message: err.message, ...(err.remedy ? { remedy: err.remedy } : {}), ...(err.extra ?? {}) }, err.status === 503 ? { 'Retry-After': '1' } : {});
+      send(res, err.status, { ok: false, code: err.code, message: err.message, ...(err.remedy ? { remedy: err.remedy } : {}), ...(err.extra ?? {}) }, { ...(err.status === 503 ? { 'Retry-After': '1' } : {}), ...(err.headers ?? {}) });
       return;
     }
     const message = err instanceof Error ? err.message.split('\n')[0] : 'The request failed.';
@@ -367,12 +386,13 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     const given = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : '';
     const address = req.socket.remoteAddress ?? 'unknown';
     const failed = failures.get(address);
-    if (failed && Date.now() - failed.since < 60_000 && failed.count >= 10) {
-      throw new HttpError(429, 'E_QUOTA', 'Too many requests with a wrong token.', 'Wait a minute.');
+    if (failed && Date.now() - failed.since < AUTH_WINDOW_MS && failed.count >= 10) {
+      const wait = Math.max(1, Math.ceil((failed.since + AUTH_WINDOW_MS - Date.now()) / 1000));
+      throw new HttpError(429, 'E_QUOTA', 'Too many requests with a wrong token.', `Wait ${wait} seconds.`, undefined, { 'Retry-After': String(wait) });
     }
     if (!given || !sameToken(given, options.token)) {
       const now = Date.now();
-      const entry = failed && now - failed.since < 60_000 ? failed : { count: 0, since: now };
+      const entry = failed && now - failed.since < AUTH_WINDOW_MS ? failed : { count: 0, since: now };
       entry.count += 1;
       failures.set(address, entry);
       res.setHeader('WWW-Authenticate', 'Bearer');

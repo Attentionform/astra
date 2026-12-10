@@ -21,13 +21,14 @@ COPY . /opt/astra/
 RUN chmod 0755 /opt/astra /opt/astra/astra /opt/astra/ooxml-validator \
  && chmod -R a+rX /opt/astra
 
-ENV HOME=/home/astra
+# The server and the health check both read ASTRA_PORT: change the port with `-e ASTRA_PORT=<n>`, not with --port.
+ENV HOME=/home/astra ASTRA_PORT=8787
 USER 10001:10001
 WORKDIR /work
 EXPOSE 8787
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8787 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\":true' <&3"]
+  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${ASTRA_PORT} && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\":true' <&3"]
 
 # The token comes from ASTRA_SERVER_TOKEN or `--token-file`; without one the server does not start.
 ENTRYPOINT ["/opt/astra/astra", "serve", "--http"]

@@ -32,6 +32,17 @@ public static class Program
     }
 
     const string Usage = "Usage: ooxml-validator <file> [Office2007|Office2010|Office2013|Office2016|Office2019|Office2021|Microsoft365]";
+    const string Help = Usage + "\n\n" +
+      "Checks an Office file (.docx, .xlsx, .pptx and their macro and template forms) against the Office schema and\n" +
+      "prints the result as JSON on stdout: {\"file\", \"ok\", \"errors\"}. The version names the schema to check against\n" +
+      "(default Microsoft365).\n\n" +
+      "Exit codes: 0 the file is valid; 1 the file is not valid or cannot be read (the JSON says why); 2 wrong arguments.";
+
+    if (args.Length == 1 && args[0] is "--help" or "-h")
+    {
+      Console.WriteLine(Help);
+      return 0;
+    }
 
     if (args.Length is 0 or > 2)
     {
@@ -76,7 +87,7 @@ public static class Program
 
       var json = JsonSerializer.Serialize(result, jsonOptions);
       Console.WriteLine(json);
-      return 0;
+      return result.Ok ? 0 : 1;
     }
     catch (Exception ex)
     {
@@ -90,7 +101,7 @@ public static class Program
         }
       };
       Console.WriteLine(JsonSerializer.Serialize(errorResult, jsonOptions));
-      return 0;
+      return 1;
     }
   }
 

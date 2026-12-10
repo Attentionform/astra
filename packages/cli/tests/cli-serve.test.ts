@@ -57,4 +57,34 @@ describe('astra serve', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  // Blind evaluation ISS-05: the Docker health check reads ASTRA_PORT, so the server must listen where it says.
+  it('listens on ASTRA_PORT when --port is not given', async () => {
+    const net = await import('node:net');
+    const free = await new Promise<number>((resolve) => {
+      const probe = net.createServer().listen(0, '127.0.0.1', () => {
+        const { port } = probe.address() as { port: number };
+        probe.close(() => resolve(port));
+      });
+    });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-cli-port-'));
+    try {
+      const child = spawn(process.execPath, [CLI_JS, 'serve', '--http', '--work-dir', path.join(dir, 'work')], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ASTRA_SERVER_TOKEN: TOKEN, ASTRA_PORT: String(free) } });
+      let stderr = '';
+      const port = await new Promise<number>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`no listening line: ${stderr}`)), 20_000);
+        child.stderr.on('data', (d: Buffer) => {
+          stderr += d.toString('utf8');
+          const m = /serving http:\/\/127\.0\.0\.1:(\d+)/.exec(stderr);
+          if (m) { clearTimeout(timer); resolve(Number(m[1])); }
+        });
+        child.on('exit', (code) => reject(new Error(`exited ${code}: ${stderr}`)));
+      });
+      expect(port).toBe(free);
+      expect((await fetch(`http://127.0.0.1:${free}/healthz`)).status).toBe(200);
+      await new Promise<void>((resolve) => { child.on('exit', () => resolve()); child.kill('SIGTERM'); });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
