@@ -1,3 +1,4 @@
+import { printedPageEstimator } from '../manipulators/toc-printed-pages';
 import { appendRunText } from '../ooxml/paragraph-text';
 import { textWidthTwipsOf } from './chart-size';
 import { createWordElement } from '../ooxml/ns';
@@ -132,7 +133,8 @@ export async function executeField(op: FieldOperation, ast: DocumentAST, parser?
         }
       } catch { rendererMap = undefined; }
       const levels = resolvedLevels || 3;
-      const entries = TOCManipulator.scanHeadings(ast, levels, rendererMap, stylesFromDom(parser?.getStylesDom()), estimatedMap);
+      const printedPage = printedPageEstimator(doc.getElementsByTagName('w:body')[0], estimatedMap);
+      const entries = TOCManipulator.scanHeadings(ast, levels, rendererMap, stylesFromDom(parser?.getStylesDom()), estimatedMap, printedPage);
       const tocNodes = await TOCManipulator.generateTOCNode(doc, resolvedTitle || 'Table of Contents', entries, fieldId, levels, textWidthTwipsOf(targetSection.pageSetup));
 
       for (const n of tocNodes) stampMissingParaIds(n.xml, doc, `toc:${n.id}`);

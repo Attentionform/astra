@@ -34,6 +34,9 @@ export function ph(label: string): string {
   return run(`[${label}]`, { style: 'Placeholder' });
 }
 
+/** What the Contents page of a template says until the contents are filled (by compose, or by Update Field in Word). */
+export const CONTENTS_PLACEHOLDER = 'Right-click and choose Update Field to build the contents.';
+
 /** A complex field: instruction plus the text Word shows until it updates. */
 export function field(instr: string, cached: string, o: { dirty?: boolean; rPr?: string } = {}): string {
   const rPr = o.rPr ? `<w:rPr>${o.rPr}</w:rPr>` : '';

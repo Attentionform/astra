@@ -58,6 +58,40 @@ export function buildEmbeddedNodePages(
       currentPage++;
       lineCount = 0;
     }
+    // A paragraph that carries a section break ends the page, unless the next section continues on it.
+    if (nodeType !== 'table' && /<w:pPr>(?:(?!<\/w:pPr>)[^])*<w:sectPr[\s>]/.test(raw) && !/<w:type w:val="continuous"\s*\/>/.test(raw)) {
+      if (lineCount > 0) { currentPage++; lineCount = 0; }
+      else if (nodePages[id] === currentPage) { currentPage++; }
+    }
   }
   return { nodePages, totalPages: highestPage, linesPerPage: LINES_PER_PAGE };
+}
+
+/**
+ * The nodes in the order of the document. A node that is not in the body (a cell-scoped node, a node that was removed) goes last, in the
+ * order that it came.
+ */
+export function inDocumentOrder<T extends { id: string }>(documentDom: Document | undefined, nodes: T[]): T[] {
+  const body = documentDom?.getElementsByTagName?.('w:body')?.[0];
+  if (!body) return nodes;
+  const position = new Map<string, number>();
+  let next = 0;
+  const walk = (el: Element): void => {
+    const id = el.getAttribute?.('data-astra-id');
+    if (id && !position.has(id)) position.set(id, next++);
+    for (let c = el.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 1) {
+        // A paragraph or table is a node; do not descend into a table, whose cells hold scoped nodes.
+        if ((c as Element).tagName === 'w:tbl' || (c as Element).tagName === 'w:p') {
+          const cid = (c as Element).getAttribute('data-astra-id');
+          if (cid && !position.has(cid)) position.set(cid, next++);
+          continue;
+        }
+        walk(c as Element);
+      }
+    }
+  };
+  walk(body);
+  const rank = (n: T): number => position.get(n.id) ?? Number.MAX_SAFE_INTEGER;
+  return nodes.map((n, i) => ({ n, i })).sort((a, b) => rank(a.n) - rank(b.n) || a.i - b.i).map((x) => x.n);
 }

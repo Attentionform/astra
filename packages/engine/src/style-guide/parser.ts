@@ -11,7 +11,7 @@
  * malformed (default applied + warning).
  */
 import { createDefaultStyleGuide } from './defaults';
-import { closestNames } from '../operation-hints';
+import { closestNames } from '../closest-names';
 import { tableHeaderPairNote } from './guide-contrast';
 import { parseLength, splitLength } from '../page/length';
 import {

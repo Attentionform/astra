@@ -24,7 +24,7 @@ import type { StyleGuideConfig } from './types';
 import { createDefaultStyleGuide } from './defaults';
 import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
 import { toError } from '../errors';
-import { closestNames } from '../operation-hints';
+import { closestNames } from '../closest-names';
 import { BUNDLED_GUIDE_SOURCES } from './bundled-guides.generated';
 
 /**

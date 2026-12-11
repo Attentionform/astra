@@ -257,13 +257,13 @@
     },
     "new/blank": {
       "kind": "single",
-      "inputSha": "3bb4f3c05c5a2bd6",
+      "inputSha": "20196f98f50f63f8",
       "frozen": {
         "flat": "271f96b175ffac1e",
         "markdown": "e3b0c44298fc1c14",
         "html": "edbf41fa6420eab7",
         "stats": "b8820da85db3382d",
-        "noop": "3bb4f3c05c5a2bd6",
+        "noop": "20196f98f50f63f8",
         "toon": "ed981e61204bcaa4",
         "wireframe": "386ffe83da52ac48",
         "firstSectionPageSetup": "678f73c1c1e4aa08",

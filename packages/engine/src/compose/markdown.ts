@@ -169,6 +169,7 @@
  */
 
 import { linkColourOf } from '../operations/link-colour';
+import { findContentsPlaceholder, fillContentsOperations } from './template-contents';
 import { appendRunText } from '../ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -771,6 +772,18 @@ export async function composeDocument(
         }
       }
       removeBoundaries(templatePlan);
+      // The Contents page: built from the headings now, in this transaction. A document with no heading keeps the placeholder.
+      const contents = findContentsPlaceholder(ast);
+      if (contents && !titleOnly) {
+        // The field is marked dirty, so Word asks to update the fields on its own; the settings of the template stay as they were.
+        const settingsBefore = parser.getZipAdapter().readTextOrNull('word/settings.xml');
+        const built = await engine.executeBatch({ operations: fillContentsOperations(contents), sequential: true });
+        if (built.success && settingsBefore !== null) parser.getZipAdapter().writeText('word/settings.xml', settingsBefore);
+        if (!built.success && !built.errors.every((e) => /needs at least one heading/.test(e.error))) {
+          throw new Error(built.errors.map((e) => e.error).join('; '));
+        }
+        for (const warning of built.warnings) if (!aggregate.warnings.includes(warning)) aggregate.warnings.push(warning);
+      }
       const marker = readTemplateMarker(parser);
       if (marker && marker !== 'invalid') markTemplateComposed(parser, marker);
     } catch (err: unknown) {

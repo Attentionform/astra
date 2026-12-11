@@ -84,7 +84,7 @@ import {
   findParagraphsToRenumber,
 } from './parser/para-ids';
 import type { DuplicateParaId } from './parser/para-ids';
-import { buildEmbeddedNodePages } from './parser/node-pages';
+import { buildEmbeddedNodePages, inDocumentOrder } from './parser/node-pages';
 import {
   invalidPackageError,
   readPartData,
@@ -1594,6 +1594,10 @@ export class DocxParser {
       });
     });
 
+    // The nodes of the summary are in the order of the document. The map of nodes holds them in the order that they were first seen, so a node
+    // that was added later (composed text, a table of contents) would come after everything else.
+    summary.nodes = inDocumentOrder(this.documentDom, summary.nodes);
+
     // IN-07 + G2-6: embed a renderer-compatible nodePages map (+ geometry
     // params via pageSetup) so visual_review can resolve node_ids without the
     // fixed-45 heuristic diverging from canvas pagination. Explicit page breaks
@@ -1605,14 +1609,15 @@ export class DocxParser {
     // recompute only when nodes change; repeat broadcasts are O(1) hits.
     try {
       const sectPrXml: string = summary.pageSetup?.rawXml ?? '';
+      const ordered = summary.nodes;
       // Cheap identity fingerprint: ids + text lengths (no word-splitting, so
       // O(N) integers vs the O(N·words) embedded pass). Guards against a missed
       // revision bump ever serving a stale map.
       let fingerprint = '';
       try {
-        const parts: string[] = new Array(summary.nodes.length);
-        for (let i = 0; i < summary.nodes.length; i++) {
-          const n: StructuralSummary['nodes'][number] = summary.nodes[i];
+        const parts: string[] = new Array(ordered.length);
+        for (let i = 0; i < ordered.length; i++) {
+          const n: StructuralSummary['nodes'][number] = ordered[i];
           parts[i] = `${n?.id ?? ''}:${(n?.text ?? '').length}:${(n?.type ?? '')}`;
         }
         // Simple FNV-ish hash to keep the key small for large docs.
@@ -1643,7 +1648,7 @@ export class DocxParser {
         // cached totalPages/nodePages are the broadcast-critical fields.
       } else {
         this._nodePagesComputes += 1;
-        const embedded = buildEmbeddedNodePages(summary.nodes, summary.pageSetup?.rawXml);
+        const embedded = buildEmbeddedNodePages(ordered, summary.pageSetup?.rawXml);
         summary.nodePages = embedded.nodePages;
         summary.totalPages = embedded.totalPages;
         summary.pageMapSource = 'estimate';

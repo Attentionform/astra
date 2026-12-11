@@ -1,5 +1,5 @@
 import { DESIGN, DESIGN_VERSION, themed, type TemplateLook } from './themes';
-import { A4, LETTER, buildPackage, coverRuleIndent, textWidth, cell, field, marker, p, pageBreak, pageXofY, para, ph, phPara, run, runningTitle, sectionBreak, table, type PageSetup } from './lib';
+import { CONTENTS_PLACEHOLDER, A4, LETTER, buildPackage, coverRuleIndent, textWidth, cell, field, marker, p, pageBreak, pageXofY, para, ph, phPara, run, runningTitle, sectionBreak, table, type PageSetup } from './lib';
 
 /** The report: cover, contents, then a body region that holds labelled placeholders. */
 export function report(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
@@ -19,7 +19,7 @@ export function report(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   ];
   const contents = [
     para('Contents', 'TOCHeading'),
-    p(field('TOC \\o "1-3" \\h \\z \\u', 'Right-click and choose Update Field to build the contents.', { dirty: true })),
+    p(field('TOC \\o "1-3" \\h \\z \\u', CONTENTS_PLACEHOLDER, { dirty: true })),
     pageBreak(),
   ];
   const region = [

@@ -308,6 +308,14 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       pPr: `<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${textWidth - 10}"/></w:tabs><w:spacing w:after="40"/><w:ind w:left="240"/>`,
     }),
     paraStyle({
+      id: 'TOC3',
+      name: 'toc 3',
+      basedOn: 'Normal',
+      next: 'BodyText',
+      uiPriority: 39,
+      pPr: `<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${textWidth - 10}"/></w:tabs><w:spacing w:after="40"/><w:ind w:left="480"/>`,
+    }),
+    paraStyle({
       id: 'FootnoteText',
       name: 'footnote text',
       basedOn: 'Normal',

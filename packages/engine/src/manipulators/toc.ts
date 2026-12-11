@@ -192,7 +192,9 @@ export class TOCManipulator {
     maxLevels = 3,
     rendererNodePages?: Record<string, number> | null,
     styles: StylesMap = ast.styles,
-    estimatedNodePages?: Record<string, number> | null
+    estimatedNodePages?: Record<string, number> | null,
+    /** For an estimate: the page that the section prints for a physical page (a cover that is not numbered makes Contents page 1). */
+    printedPage?: (nodeId: string, physicalPage: number) => number
   ): TOCEntry[] {
     const pageMap = buildPageMap(ast, rendererNodePages ?? undefined);
     // A page map that is only an estimate (the parser's line count) is still an estimate: the entries say so.
@@ -268,7 +270,8 @@ export class TOCManipulator {
             }
           }
 
-          const pageNumber = pageMap.nodePages[node.id] || 1;
+          const physical = pageMap.nodePages[node.id] || 1;
+          const pageNumber = pageMap.isEstimate && printedPage ? printedPage(node.id, physical) : physical;
           entries.push({
             headingText: text,
             level: headingLevel,

@@ -1,6 +1,6 @@
 import { DESIGN, DESIGN_VERSION, MANUSCRIPT, themed, type TemplateLook } from './themes';
 import { NUM_HEADINGS } from './design';
-import { LETTER, buildPackage, coverRuleIndent, fixedWidth, textHeight, textWidth, cell, field, marker, p, pageBreak, pageXofY, para, ph, phPara, run, runningTitle, sectionBreak, table, type PageSetup } from './lib';
+import { CONTENTS_PLACEHOLDER, LETTER, buildPackage, coverRuleIndent, fixedWidth, textHeight, textWidth, cell, field, marker, p, pageBreak, pageXofY, para, ph, phPara, run, runningTitle, sectionBreak, table, type PageSetup } from './lib';
 
 const D = DESIGN;
 const slot = (id: number, name: string, inner: string): string => `<w:bookmarkStart w:id="${id}" w:name="astra_slot_${name}"/>${inner}<w:bookmarkEnd w:id="${id}"/>`;
@@ -144,7 +144,7 @@ function coverBlock(page: PageSetup, ruleColor: string): string[] {
 
 const contents = (): string[] => [
   para('Contents', 'TOCHeading'),
-  p(field('TOC \\o "1-3" \\h \\z \\u', 'Right-click and choose Update Field to build the contents.', { dirty: true })),
+  p(field('TOC \\o "1-3" \\h \\z \\u', CONTENTS_PLACEHOLDER, { dirty: true })),
   pageBreak(),
 ];
 

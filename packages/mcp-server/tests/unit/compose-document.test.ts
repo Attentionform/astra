@@ -569,7 +569,8 @@ describe('compose_document handler', () => {
     // Check citation references in the References section
     const refHeadingIdx = nodes.findIndex((n) => n.text === 'References');
     expect(refHeadingIdx).toBeGreaterThan(0);
-    const refEntries = nodes.slice(refHeadingIdx + 1).map((n) => n.text ?? '');
+    // The summary lists nodes in document order, so the empty paragraph that ends the template comes last: it is not an entry.
+    const refEntries = nodes.slice(refHeadingIdx + 1).map((n) => n.text ?? '').filter((t) => t.trim() !== '');
     expect(refEntries.length).toBe(15);
     expect(refEntries[0]).toMatch(/^\[1\] Author 1/);
     expect(refEntries[14]).toMatch(/^\[15\] Author 15/);
