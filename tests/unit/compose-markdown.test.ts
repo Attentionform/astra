@@ -186,12 +186,12 @@ describe('compose code fences', () => {
       'print(2)',
     ]);
     expect(fenceDoc.getElementsByTagName('w:br').length).toBe(1);
-    // Code blocks use the template Code character style (Consolas/indigo/
-    // 10pt) with block shading, a box border, an indent, and a language
+    // Code blocks use the template Code character style (the guide's code
+    // font, the body text colour, 10pt) with block shading, a box border, an indent, and a language
     // bookmark so export rebuilds the fence with its tag.
     expect(xml).toContain('w:val="Code"');
     expect(xml).toContain('Consolas');
-    expect(xml).toContain('w:val="4338CA"');
+    expect(xml).not.toContain('4338CA');
     expect(xml).toContain('w:fill="F1F5F9"');
     expect(xml).toContain('_AstraCode_python');
 
@@ -861,7 +861,7 @@ describe('compose inline spans', () => {
     expect(spanDoc.getElementsByTagName('w:hyperlink').length).toBe(1);
     expect(
       Array.from(spanDoc.getElementsByTagName('w:rFonts')).filter(
-        (e) => (e as unknown as Element).getAttribute('w:ascii') === 'Courier New'
+        (e) => (e as unknown as Element).getAttribute('w:ascii') === 'Consolas'
       ).length
     ).toBe(1);
     expect(Array.from(spanDoc.getElementsByTagName('w:t')).map((e) => (e as unknown as Element).textContent)).toEqual([

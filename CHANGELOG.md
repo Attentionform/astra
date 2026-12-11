@@ -30,6 +30,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **Composed code is not indigo and takes the style guide's Code Font.** Fenced code blocks were written in indigo (`4338CA`) and a fixed Consolas, so code looked like a link. The text now keeps the body text colour and takes `typography.codeFont` of the guide (Consolas in the built-in guide), in fenced blocks, in inline code and in inline code inside table cells. A guide that names another code font, such as Cascadia Code, is followed. With the `legacy` guide, inline code stays in Courier New and blocks in Consolas. The block shading and border still follow `codeBlocks`. Exports recognise more code fonts as code (Inconsolata, Iosevka, Hack, Monaco, Lucida Console, Andale).
+
 - **Composing onto a template with a title keeps a Heading 1 in the body.** The leading `#` of the Markdown fills the title of a template (report, proposal, technical-spec, research-paper, novel, newsletter, letter, memo), so the next level down is now the top of the body: `##` gives Heading 1, `###` Heading 2 and `####` Heading 3. Before, `##` gave Heading 2 and the body had no Heading 1, so a table of contents built from Heading 1 was empty. `#####` after a title is refused with the levels that work. The blank document and templates without a title (invoice) keep the levels as written.
 
 - **Markdown tables keep their column alignment.** `:---:` centres a column and `---:` right-aligns it. A column with no mark is right-aligned when every filled cell is a formatted amount (`$12,400`, `+21.4%`, `1,200`, `3.14`); bare whole numbers such as years, order numbers and ZIP codes stay as written. Write `---:` to align them.

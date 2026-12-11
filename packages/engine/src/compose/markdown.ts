@@ -37,7 +37,7 @@
  *   section-break op is ever emitted, so break spam is impossible here.
  * - Fenced (or indented) code: paragraph insert with line breaks preserved
  *   (they land as `w:br`), the template Code character style on the runs
- *   (Consolas/indigo/10pt) with block shading, border, and indent on the
+ *   (the guide's code font, body text colour, 10pt) with block shading, border, and indent on the
  *   paragraph, and the fence language in a bookmark so exporters rebuild
  *   the fence with its tag. Fence content stays fully literal: no footnote, endnote,
  *   citation, image, chart, or markup processing happens inside it. Fences
@@ -192,7 +192,7 @@ import { compileMarkdownDetailed, resolveComposeStyleGuide } from './compile';
 import { contentBoxOf, columnLayoutNote } from '../operations/chart-size';
 import { lastSection, locateNode } from '../parser/sections';
 import { sortChildrenBySchema, RPR_CHILD_ORDER } from '../ooxml/schema-order';
-import { COMPOSE_CODE_FONT } from './constants';
+import { inlineCodeFont } from './constants';
 import { loneEmptyParagraphIds } from './pristine-seed';
 import { fillSlot, markTemplateComposed, planTemplateSeed, readTemplateMarker, removeBoundaries, splitLeadingTitle, type TemplateSeedPlan } from './template-seed';
 import { TEMPLATE_NAMES } from '../ooxml/new-document-parts';
@@ -280,7 +280,8 @@ function assertTemplateSeed(parser: DocxParser, template: string): void {
 function applyInlineSpans(
   parser: DocxParser,
   ast: { sections: Array<{ nodes: Array<{ id: string; xml?: Element; version: number }> }> } & Record<string, unknown>,
-  operations: Operation[]
+  operations: Operation[],
+  codeFont: string
 ): void {
   const docParser = parser as unknown as {
     getNode(id: string): Element | undefined;
@@ -384,8 +385,8 @@ function applyInlineSpans(
         if (seg.strike) rPr.appendChild(createWordElement(doc, 'w:strike'));
         if (seg.code) {
           const rFonts = createWordElement(doc, 'w:rFonts');
-          rFonts.setAttribute('w:ascii', COMPOSE_CODE_FONT);
-          rFonts.setAttribute('w:hAnsi', COMPOSE_CODE_FONT);
+          rFonts.setAttribute('w:ascii', codeFont);
+          rFonts.setAttribute('w:hAnsi', codeFont);
           rPr.appendChild(rFonts);
         }
         if (seg.linkUrl === undefined && baseColor) {
@@ -761,7 +762,7 @@ export async function composeDocument(
     }
   }
   try {
-    applyInlineSpans(parser, ast as never, operations);
+    applyInlineSpans(parser, ast as never, operations, inlineCodeFont(styleGuide));
   } catch (err: unknown) {
     try {
       if (preBatchSnapshot !== null) {

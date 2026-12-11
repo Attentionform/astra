@@ -39,7 +39,7 @@ export interface StyleGuideCharts {
 }
 
 /**
- * The type settings of a style guide: the font, the code font, and the look of the first two heading levels. They are checked and not drawn.
+ * The type settings of a style guide: the font, the code font, and the look of the first two heading levels. The code font is drawn: composed code (fenced blocks and inline code) takes it. The others are checked and not drawn.
  */
 export interface StyleGuideTypography {
   fontFamily?: string;

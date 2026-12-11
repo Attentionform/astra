@@ -887,7 +887,7 @@ export function compileMarkdownDetailed(
     const id = nextId();
     const anchor = insertAnchor();
     // Code blocks style at insert time (params.codeBlock): the insert
-    // path applies the Code character style (Consolas/indigo/10pt) with
+    // path applies the Code character style (the guide's code font, body text colour, 10pt) with
     // block shading, border, and indent, and records the fence language
     // in a bookmark so export rebuilds the fence with its tag.
     ops.push({

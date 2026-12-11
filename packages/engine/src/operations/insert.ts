@@ -21,7 +21,7 @@ import { resolveReproducibleMode } from '../zip-hardening';
 import { appendElementsToHeaderFooter, resolveHeaderFooterTarget } from './headerFooter';
 import { toError } from '../errors';
 import { HYPERLINK_REL_TYPE } from './hyperlink';
-import { COMPOSE_CODE_FONT } from '../compose/constants';
+import { blockCodeFont, inlineCodeFont } from '../compose/constants';
 import { unescapeMarkedText } from '../compose/text-spans';
 import { REVISION_TAGS, takeRevisionId } from '../ooxml/revision-ids';
 import { trackInsertedBlock } from '../ooxml/tracked-marks';
@@ -532,9 +532,9 @@ function populateTableCell(
   doc: Document,
   p: Element,
   cellText: string,
-  options: { defaultBold?: boolean; ast?: DocumentAST; parser?: DocxParser }
+  options: { defaultBold?: boolean; ast?: DocumentAST; parser?: DocxParser; guide?: StyleGuideConfig }
 ): void {
-  const { defaultBold = false, ast, parser } = options;
+  const { defaultBold = false, ast, parser, guide } = options;
   if (cellText.length === 0) {
     const r = createWordElement(doc, 'w:r');
     if (defaultBold) {
@@ -589,8 +589,8 @@ function populateTableCell(
         if (seg.strike) rPr.appendChild(createWordElement(doc, 'w:strike'));
         if (seg.code) {
           const rFonts = createWordElement(doc, 'w:rFonts');
-          rFonts.setAttribute('w:ascii', COMPOSE_CODE_FONT);
-          rFonts.setAttribute('w:hAnsi', COMPOSE_CODE_FONT);
+          rFonts.setAttribute('w:ascii', inlineCodeFont(guide));
+          rFonts.setAttribute('w:hAnsi', inlineCodeFont(guide));
           rPr.appendChild(rFonts);
         }
         sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
@@ -651,8 +651,8 @@ function populateTableCell(
         if (lSeg.strike) rPr.appendChild(createWordElement(doc, 'w:strike'));
         if (lSeg.code) {
           const rFonts = createWordElement(doc, 'w:rFonts');
-          rFonts.setAttribute('w:ascii', COMPOSE_CODE_FONT);
-          rFonts.setAttribute('w:hAnsi', COMPOSE_CODE_FONT);
+          rFonts.setAttribute('w:ascii', inlineCodeFont(guide));
+          rFonts.setAttribute('w:hAnsi', inlineCodeFont(guide));
           rPr.appendChild(rFonts);
         }
         const color = createWordElement(doc, 'w:color');
@@ -819,8 +819,8 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
     const newNodeXml = createWordElement(doc, 'w:p');
     newNodeXml.setAttribute('data-astra-id', newId);
     // Code blocks (fenced code via compose, or explicit params.codeBlock):
-    // text runs carry the template Code character style (Consolas/indigo/
-    // 10pt) with direct formatting mirroring it, and the paragraph gets
+    // text runs carry the template Code character style (the guide's code
+    // font, body text colour, 10pt) with direct formatting mirroring it, and the paragraph gets
     // block shading, a box border, and an indent. A fenced language rides in
     // a bookmark (_AstraCode_<lang>) so exporters rebuild the fence with its
     // tag instead of silently dropping it.
@@ -915,12 +915,9 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
             rStyle.setAttribute('w:val', 'Code');
             rPr.appendChild(rStyle);
             const rFonts = createWordElement(doc, 'w:rFonts');
-            rFonts.setAttribute('w:ascii', 'Consolas');
-            rFonts.setAttribute('w:hAnsi', 'Consolas');
+            rFonts.setAttribute('w:ascii', blockCodeFont(guide));
+            rFonts.setAttribute('w:hAnsi', blockCodeFont(guide));
             rPr.appendChild(rFonts);
-            const color = createWordElement(doc, 'w:color');
-            color.setAttribute('w:val', '4338CA');
-            rPr.appendChild(color);
             const sz = createWordElement(doc, 'w:sz');
             sz.setAttribute('w:val', '20');
             rPr.appendChild(sz);
@@ -1166,7 +1163,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       defaultHeaders.forEach(h => {
         const tc = newCell();
         const p = createWordElement(doc, 'w:p');
-        populateTableCell(doc, p, String(h), { defaultBold: headerBold, ast, parser });
+        populateTableCell(doc, p, String(h), { defaultBold: headerBold, ast, parser, guide });
         tc.appendChild(p);
         headerTr.appendChild(tc);
       });
@@ -1182,7 +1179,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       rowCells.forEach(cellText => {
         const tc = newCell();
         const p = createWordElement(doc, 'w:p');
-        populateTableCell(doc, p, String(cellText), { defaultBold: false, ast, parser });
+        populateTableCell(doc, p, String(cellText), { defaultBold: false, ast, parser, guide });
         tc.appendChild(p);
         tr.appendChild(tc);
       });

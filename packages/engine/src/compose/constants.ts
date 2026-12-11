@@ -2,6 +2,18 @@
 import { toError } from '../errors';
 
 export const COMPOSE_CODE_FONT = 'Courier New';
+/** The font of a fenced code block when no guide names one. */
+export const COMPOSE_CODE_BLOCK_FONT = 'Consolas';
+
+/** The font of inline code: the guide's code font, else the old inline font (no guide, the `legacy` look). */
+export function inlineCodeFont(guide?: { typography?: { codeFont?: string } }): string {
+  return guide?.typography?.codeFont || COMPOSE_CODE_FONT;
+}
+
+/** The font of a fenced code block: the guide's code font, else Consolas. */
+export function blockCodeFont(guide?: { typography?: { codeFont?: string } }): string {
+  return guide?.typography?.codeFont || COMPOSE_CODE_BLOCK_FONT;
+}
 /** Header-row cell fill (6-digit hex, optional leading `#` accepted).
  * Legacy built-in for guideless composes; a guided compose emits the guide
  * `tables.headerFill` instead (see compileMarkdown). */

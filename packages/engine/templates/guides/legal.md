@@ -1,7 +1,7 @@
 # Style Guide: Legal
 
-<!-- Rendering today: tables.headerFill/headerText/headerBold/alternatingFill/borderColor/keepTogether, typography.fontFamily and heading1/heading2 (the Heading 1 and Heading 2 styles), callouts.defaultTheme/tagThemes, codeBlocks.*, chart palette, layout.preventOrphanHeadings. -->
-<!-- Advisory-only (parsed, linted, never rendered): palette base colors, typography.codeFont, callouts.preferredThemes, layout.margin and layout.widowControl. -->
+<!-- Rendering today: tables.headerFill/headerText/headerBold/alternatingFill/borderColor/keepTogether, typography.fontFamily and heading1/heading2 (the Heading 1 and Heading 2 styles), callouts.defaultTheme/tagThemes, codeBlocks.*, typography.codeFont (composed code, inline and in blocks), chart palette, layout.preventOrphanHeadings. -->
+<!-- Advisory-only (parsed, linted, never rendered): palette base colors, callouts.preferredThemes, layout.margin and layout.widowControl. -->
 
 Formal instruments theme in strict grayscale with unsplittable table rows so signature blocks never split across pages.
 

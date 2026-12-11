@@ -223,7 +223,8 @@ export function isMonospaceRun(el: Element): boolean {
       rFonts.getAttribute('w:rFonts'),
     ].filter(Boolean) as string[];
 
-    const monoPattern = /consolas|courier|mono|code|terminal|fixedsys|menlo|fira|source\s*code/i;
+    // A guide's Code Font can be any code face, so the common ones are named: Inconsolata, Iosevka, Hack, Monaco, Lucida Console, Andale.
+    const monoPattern = /consolas|courier|mono|code|terminal|fixedsys|menlo|fira|source\s*code|inconsolata|iosevka|\bhack\b|monaco|lucida\s*console|andale/i;
     for (const font of fonts) {
       if (monoPattern.test(font)) {
         return true;

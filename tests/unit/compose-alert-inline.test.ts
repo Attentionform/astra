@@ -28,7 +28,7 @@ describe('inline formatting inside alert callouts', () => {
     const tbl = xml.slice(xml.indexOf('<w:tbl>'), xml.indexOf('</w:tbl>'));
     expect(tbl).toMatch(/<w:b\/>[\s\S]*?<w:t[^>]*>bold<\/w:t>/);
     expect(tbl).toMatch(/<w:i\/>[\s\S]*?<w:t[^>]*>italic<\/w:t>/);
-    expect(tbl).toContain('Courier New');
+    expect(tbl).toContain('Consolas');
     expect(tbl).toContain('<w:hyperlink');
     expect(tbl).toContain('a link');
     // The theme colours survive the rebuilt runs.
