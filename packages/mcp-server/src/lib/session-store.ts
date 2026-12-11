@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomUUID, createHash } from 'crypto';
 import { type DocumentAST, type DocxParserMacroOptions, DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, type OriginalInfo, type StyleGuideConfig } from '@attentionform/astra-engine';
-import { canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, type ValidationBaseline } from '@attentionform/astra-engine/internal';
+import { canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, type ValidationBaseline } from '@attentionform/astra-engine/internal';
 
 /**
  * Sprint-2 Muse session store (MCP Lean-6 backing).
@@ -540,7 +540,7 @@ setTrustedWriteRootsProvider(getMcpAllowedRoots);
  * instead of joining the jail lexically.
  */
 function getExistingExtraRoots(): string[] {
-  const raw = (process.env.ASTRA_EXTRA_DOC_ROOTS || '').trim();
+  const raw = extraRootsSetting(path.delimiter).trim();
   if (!raw) return [];
   const out: string[] = [];
   for (const part of raw.split(path.delimiter)) {

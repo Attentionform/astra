@@ -299,3 +299,40 @@ describe('astra --stdio-worker and astra mcp (the built program)', () => {
     expect(out).toContain('Tools served');
   });
 });
+
+describe('folders of a client that shares a process with others (blind evaluation ISS-10)', () => {
+  it('a folder named by one client is not allowed for another, and a session keeps the folders of the client that opened it', async () => {
+    const saved = process.env.ASTRA_EXTRA_DOC_ROOTS;
+    delete process.env.ASTRA_EXTRA_DOC_ROOTS;
+    const base = mkdtempSync(join(tmpdir(), 'astra-roots-'));
+    const folderA = join(base, 'a');
+    const folderB = join(base, 'b');
+    mkdirSync(folderA);
+    mkdirSync(folderB);
+    writeFileSync(join(folderA, 'one.docx'), createBlankDocxBuffer('blank'));
+    writeFileSync(join(folderB, 'two.docx'), createBlankDocxBuffer('blank'));
+    const { createMcpSessionStore } = await import('../../packages/mcp-server/src/lib/session-store');
+    const store = createMcpSessionStore();
+    const sessionRoots = new Map<string, readonly string[]>();
+    const a = harness({ store, keepSessions: true, extraRoots: [folderA], sessionRoots });
+    const b = harness({ store, keepSessions: true, extraRoots: [folderB], sessionRoots });
+    try {
+      const opened = await a.ask('open_document', { path: join(folderA, 'one.docx') });
+      expect(opened.ok, JSON.stringify(opened)).toBe(true);
+      const sessionId = opened.result.sessionId as string;
+      // Client B never named folder A.
+      const refused = await b.ask('open_document', { path: join(folderA, 'one.docx') });
+      expect(refused.ok).toBe(false);
+      expect(refused.error.code).toBe('E_SANDBOX');
+      expect((await b.ask('open_document', { path: join(folderB, 'two.docx') })).ok).toBe(true);
+      // The session of A can still be saved by its own folder, from another client.
+      const saved1 = await b.ask('save_document', { sessionId });
+      expect(saved1.ok, JSON.stringify(saved1)).toBe(true);
+    } finally {
+      await a.end();
+      await b.end();
+      if (saved !== undefined) process.env.ASTRA_EXTRA_DOC_ROOTS = saved;
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});

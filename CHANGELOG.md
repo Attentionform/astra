@@ -58,6 +58,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **The session daemon shared folders between clients.** `astra session --allowed-dir` added its folders to the whole process, so a later client of the same daemon was allowed the folders of an earlier one. A folder is now allowed for the client that named it and for the sessions that client opened, and for nobody else.
+- **Installers.** `install.sh` reads a `file://` address when only `wget` is installed, and does not stop when the new program cannot print its version. Both installers keep `LICENSE` and the notices beside the program and remove them on uninstall. `install.ps1` finds a PATH entry that uses a variable (`%LOCALAPPDATA%\Programs\astra`) as the same folder, and says when a running program leaves an `.old` file for the next install to remove.
+
 - **The edit profile of the TypeScript toolkit gave schema text for an action it does not offer.** `execute_batch` with a `table` operation, or `describe_operation({action:'table'})`, now says the action is not in the profile and names the four it offers and the `full` profile.
 
 - **The TypeScript toolkit replaced a link at a save target.** `save_document`, `new_document` and `export_document` of `createAgentToolkit` refuse a path that goes through a link inside an allowed folder, including a link whose target does not exist (`E_SANDBOX`), as the MCP server and Python tools do.

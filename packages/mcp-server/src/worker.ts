@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Readable, Writable } from 'stream';
 import { z } from 'zod';
-import { canonicalizeForAsset, isPathInsideDir } from '@attentionform/astra-engine/internal';
+import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from './lib/session-store';
 import { showHostPathsInErrors } from './lib/mcp/errors';
 import {
@@ -83,6 +83,10 @@ export interface WorkerOptions {
   input: Readable;
   output: Writable;
   store?: McpSessionStore;
+  /** Folders allowed for this client only, in addition to the process's own (the session daemon gives each client its own). */
+  extraRoots?: readonly string[];
+  /** With `extraRoots`: the folders of each session, shared by the clients of one daemon. A session keeps the folders of the client that opened it, whoever uses it later. */
+  sessionRoots?: Map<string, readonly string[]>;
   maxLineBytes?: number;
   defaultTimeoutMs?: number;
   maxInlineBytes?: number;
@@ -224,7 +228,15 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
         if (settled) { release(); return; }
         started = true;
         try {
-          const raw = await tool.handler(store, params);
+          const asked = sessionKey ?? undefined;
+          const scoped = options.extraRoots ? [...options.extraRoots, ...((asked !== undefined && options.sessionRoots?.get(asked)) || [])] : null;
+          const raw = await (scoped
+            ? withExtraRoots([...extraRootsSetting(path.delimiter).split(path.delimiter).filter(Boolean), ...scoped], path.delimiter, () => tool.handler(store, params))
+            : tool.handler(store, params));
+          if (options.extraRoots && options.sessionRoots && isRecord(raw)) {
+            if (typeof raw['sessionId'] === 'string' && (method === 'open_document' || method === 'new_document')) options.sessionRoots.set(raw['sessionId'], options.extraRoots);
+            if (method === 'close_document' && asked !== undefined) options.sessionRoots.delete(asked);
+          }
           if (isRecord(raw) && raw['ok'] === false) settle({ type: 'response', id, ok: false, error: errorOf(raw) });
           else settle(resultLine(id, raw, resultPath));
         } catch (err) {

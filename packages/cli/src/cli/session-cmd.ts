@@ -96,6 +96,8 @@ export async function runSessionDaemon(dir: string, idleMs: number): Promise<num
   let lastActivity = Date.now();
   let stopping = false;
 
+  // The folders of each open session: the ones that its client named. A session keeps them for its own steps and no other session gets them.
+  const sessionRoots = new Map<string, readonly string[]>();
   const net1 = net.createServer((conn) => {
     connections += 1;
     lastActivity = Date.now();
@@ -128,14 +130,11 @@ export async function runSessionDaemon(dir: string, idleMs: number): Promise<num
         conn.end(`${JSON.stringify({ type: 'stopping', sessions: open })}\n`);
         return;
       }
-      if (Array.isArray(hello.allowDir)) {
-        const dirs = (hello.allowDir as unknown[]).filter((d): d is string => typeof d === 'string' && path.isAbsolute(d));
-        const current = (process.env.ASTRA_EXTRA_DOC_ROOTS || '').split(path.delimiter).filter(Boolean);
-        process.env.ASTRA_EXTRA_DOC_ROOTS = [...new Set([...current, ...dirs])].join(path.delimiter);
-      }
+      // The folders of this client are for its requests only: they are not added to the process, so a later client never inherits them.
+      const dirs = Array.isArray(hello.allowDir) ? (hello.allowDir as unknown[]).filter((d): d is string => typeof d === 'string' && path.isAbsolute(d)) : [];
       const rest = nl === -1 ? Buffer.alloc(0) : first.subarray(nl + 1);
       if (rest.length > 0) conn.unshift(rest);
-      void server.runWorker({ input: conn, output: conn, store, keepSessions: true });
+      void server.runWorker({ input: conn, output: conn, store, keepSessions: true, extraRoots: dirs, sessionRoots });
     });
   });
   await new Promise<void>((resolve, reject) => {

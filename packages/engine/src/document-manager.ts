@@ -16,6 +16,7 @@ import {
   canonicalizeForAsset as canonicalizeForSandbox,
   isPathInsideDir,
 } from './sandbox/paths';
+import { extraRootsSetting } from './sandbox/extra-roots';
 
 // ── UX-B autosave + atomic-write (UX-01 P0-1; OX-08 torn-zip) ─────────────────
 // Autosave data path (no rerouting anywhere): renderer idle timer (UX-B,
@@ -1046,7 +1047,7 @@ export const S1B_ALLOWED_DOC_EXTENSIONS = new Set(['.docx']);
  * `--allowed-dir`-style configuration flows in here; `ASTRA_ALLOWED_DIR`
  * is dropped per D3 and never read. */
 function getSandboxExtraRoots(): string[] {
-  const raw = (process.env.ASTRA_EXTRA_DOC_ROOTS || '').trim();
+  const raw = extraRootsSetting(path.delimiter).trim();
   if (!raw) return [];
   const out: string[] = [];
   for (const part of raw.split(path.delimiter)) {

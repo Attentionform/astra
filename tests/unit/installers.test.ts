@@ -146,6 +146,25 @@ describe.runIf(unix)('install.sh', () => {
     expect(existsSync(bin)).toBe(false);
   });
 
+  it('installs from a file:// address with wget only, keeps the licence beside the program, and uninstall removes it (blind evaluation ISS-08)', () => {
+    // A PATH with the tools of the script and a wget that cannot read file:// (as the real one cannot), and no curl.
+    const tools = path.join(dir, 'tools');
+    mkdirSync(tools, { recursive: true });
+    for (const name of ['sh', 'tar', 'mktemp', 'grep', 'head', 'cut', 'sed', 'mv', 'cp', 'chmod', 'mkdir', 'rm', 'uname', 'sha256sum', 'shasum', 'gzip', 'cat', 'printf', 'dirname', 'basename', 'tr']) {
+      const found = spawnSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).stdout.trim();
+      if (found && !existsSync(path.join(tools, name))) symlinkSync(found, path.join(tools, name));
+    }
+    writeFileSync(path.join(tools, 'wget'), '#!/bin/sh\necho "wget: unsupported scheme" >&2\nexit 1\n');
+    chmodSync(path.join(tools, 'wget'), 0o755);
+    const bin = path.join(dir, 'w', 'bin');
+    const r = sh(['--dir', bin], { PATH: tools });
+    expect(r.status, r.stderr).toBe(0);
+    expect(version(bin)).toBe('astra 1.1.0');
+    expect(existsSync(path.join(bin, 'LICENSE'))).toBe(true);
+    expect(sh(['--uninstall', '--dir', bin]).status).toBe(0);
+    expect(existsSync(path.join(bin, 'LICENSE'))).toBe(false);
+  });
+
   it('uninstalls, and an uninstall with nothing installed is not an error', () => {
     const bin = path.join(dir, 'e', 'bin');
     expect(sh(['--dir', bin]).status).toBe(0);

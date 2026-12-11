@@ -29,10 +29,20 @@ $Base = $env:ASTRA_DOWNLOAD_BASE
 if (-not $Base) { $Base = 'https://github.com/Attentionform/astra/releases' }
 if (-not $Dir) { $Dir = Join-Path $env:LOCALAPPDATA 'Programs\astra' }
 
+# The same folder, whether the PATH entry spells it out or uses a variable such as %LOCALAPPDATA%.
+function Test-SameFolder([string]$A, [string]$B) {
+  $x = [Environment]::ExpandEnvironmentVariables($A).TrimEnd('\')
+  $y = [Environment]::ExpandEnvironmentVariables($B).TrimEnd('\')
+  return ($x -ieq $y)
+}
+
+# The licence files that the release carries are kept beside the program.
+$notices = @('LICENSE', 'NOTICE', 'VALIDATOR-NOTICE', 'THIRD_PARTY_NOTICES.md', 'DOTNET-LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')
+
 function Remove-FromUserPath([string]$Folder) {
   $current = [Environment]::GetEnvironmentVariable('Path', 'User')
   if (-not $current) { return }
-  $kept = @($current.Split(';') | Where-Object { $_ -and ($_.TrimEnd('\') -ine $Folder.TrimEnd('\')) })
+  $kept = @($current.Split(';') | Where-Object { $_ -and -not (Test-SameFolder $_ $Folder) })
   [Environment]::SetEnvironmentVariable('Path', ($kept -join ';'), 'User')
 }
 
@@ -41,6 +51,7 @@ if ($Uninstall) {
     $p = Join-Path $Dir $f
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force; Write-Output "removed $p" }
   }
+  foreach ($f in $notices) { Remove-Item -LiteralPath (Join-Path $Dir $f) -Force -ErrorAction SilentlyContinue }
   if (-not $NoPath) { Remove-FromUserPath $Dir }
   exit 0
 }
@@ -97,11 +108,17 @@ try {
     }
     Copy-Item -LiteralPath (Join-Path $src $f) -Destination $dest -Force
     Remove-Item -LiteralPath "$dest.old" -Force -ErrorAction SilentlyContinue
+    # A program that is running keeps its old file: it is removed by the next install.
+    if (Test-Path -LiteralPath "$dest.old") { Write-Output "note: $dest.old is still in use; the next install removes it" }
+  }
+  foreach ($f in $notices) {
+    $from = Join-Path $src $f
+    if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $Dir $f) -Force -ErrorAction SilentlyContinue }
   }
 
   if (-not $NoPath) {
     $current = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $has = $current -and (@($current.Split(';') | Where-Object { $_.TrimEnd('\') -ieq $Dir.TrimEnd('\') }).Count -gt 0)
+    $has = $current -and (@($current.Split(';') | Where-Object { $_ -and (Test-SameFolder $_ $Dir) }).Count -gt 0)
     if (-not $has) {
       $joined = if ($current) { "$current;$Dir" } else { $Dir }
       [Environment]::SetEnvironmentVariable('Path', $joined, 'User')

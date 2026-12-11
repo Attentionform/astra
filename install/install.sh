@@ -13,6 +13,9 @@
 #                       <base>/latest/download/<file> and <base>/download/v<version>/<file>. A file:// URL works.
 set -eu
 
+# The licence files that the release carries are kept beside the program.
+NOTICES="LICENSE NOTICE VALIDATOR-NOTICE THIRD_PARTY_NOTICES.md DOTNET-LICENSE.TXT THIRD-PARTY-NOTICES.TXT"
+
 BASE="${ASTRA_DOWNLOAD_BASE:-https://github.com/Attentionform/astra/releases}"
 VERSION="${ASTRA_VERSION:-}"
 DIR="${ASTRA_INSTALL_DIR:-$HOME/.local/bin}"
@@ -39,6 +42,7 @@ if [ "$UNINSTALL" = 1 ]; then
   for f in astra ooxml-validator; do
     if [ -e "$DIR/$f" ]; then rm -f "$DIR/$f"; printf 'removed %s\n' "$DIR/$f"; fi
   done
+  for f in $NOTICES; do rm -f "$DIR/$f"; done
   exit 0
 fi
 
@@ -55,12 +59,19 @@ esac
 TARGET="$OS-$CPU"
 
 if command -v curl >/dev/null 2>&1; then
-  fetch() { curl -fsSL --retry 2 -o "$2" "$1"; }
+  fetch_web() { curl -fsSL --retry 2 -o "$2" "$1"; }
 elif command -v wget >/dev/null 2>&1; then
-  fetch() { wget -q -O "$2" "$1"; }
+  fetch_web() { wget -q -O "$2" "$1"; }
 else
   die "neither curl nor wget is installed. Remedy: install one of them."
 fi
+# A file:// address (ASTRA_DOWNLOAD_BASE=file:///folder) is copied: wget does not read it.
+fetch() {
+  case "$1" in
+    file://*) cp "${1#file://}" "$2" ;;
+    *) fetch_web "$1" "$2" ;;
+  esac
+}
 if command -v sha256sum >/dev/null 2>&1; then
   sha256() { sha256sum "$1" | cut -d' ' -f1; }
 elif command -v shasum >/dev/null 2>&1; then
@@ -103,8 +114,13 @@ for f in ooxml-validator astra; do
   chmod 755 "$DIR/.$f.new.$$"
   mv -f "$DIR/.$f.new.$$" "$DIR/$f"
 done
+for f in $NOTICES; do
+  if [ -f "$SRC/$f" ]; then cp "$SRC/$f" "$DIR/$f" 2>/dev/null || true; fi
+done
 
-printf 'installed astra %s to %s\n' "$("$DIR/astra" --version 2>/dev/null | sed 's/^astra //')" "$DIR"
+SHOWN="$("$DIR/astra" --version 2>/dev/null | sed 's/^astra //' || true)"
+[ -n "$SHOWN" ] || SHOWN="(version not read: run $DIR/astra --version)"
+printf 'installed astra %s to %s\n' "$SHOWN" "$DIR"
 case ":$PATH:" in
   *":$DIR:"*) ;;
   *) printf 'note: %s is not on your PATH. Add it, for example: export PATH="%s:$PATH"\n' "$DIR" "$DIR" ;;
