@@ -66,8 +66,11 @@ describe('Phase 8.3 — Stress Testing', () => {
     const elapsed = performance.now() - start;
 
     expect(elapsed).toBeLessThan(10000);
-    // Even if individual ops fail (due to mock xml), the engine should handle them
-    expect(res.appliedCount + res.errors.length).toBe(100);
+    // Even if individual ops fail (due to mock xml), the engine runs every one (sequential: false) and reports each failure;
+    // a batch with a failure is then rolled back, which adds one entry (operationIndex -1).
+    const perOperation = res.errors.filter((e) => e.operationIndex >= 0).length;
+    expect(res.appliedCount + perOperation).toBe(100);
+    if (perOperation > 0) expect(res.rollbackTriggered).toBe(true);
   });
 
   it('should produce consistent TOON diffs after edits', () => {

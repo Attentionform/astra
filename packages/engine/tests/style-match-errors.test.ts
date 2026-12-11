@@ -33,7 +33,7 @@ async function writeParagraph(engine: OperationEngine, ast: { sections: Array<{ 
 }
 
 async function batchErrors(engine: OperationEngine, operations: unknown) {
-  const res = await engine.executeBatch({ operations: operations as never, sequential: false, rollbackOnError: false });
+  const res = await engine.executeBatch({ operations: operations as never, sequential: false });
   expect(res.success).toBe(false);
   expect(res.errors.length).toBeGreaterThan(0);
   return res.errors[0];

@@ -180,10 +180,10 @@ export interface BatchPayload {
    */
   operations: OperationInput[];
   /**
-   * The operations run in the order that you list them. Pass `false` to run them in a fixed order that avoids conflicts between operation kinds instead.
+   * The operations run in the order that you list them. Pass `false` to run them in a fixed order that avoids conflicts between operation kinds instead:
+   * then every operation runs and every failure is reported. Either way a batch with a failure is rolled back as a whole.
    */
   sequential?: boolean;
-  rollbackOnError?: boolean;
   /**
    * The folder that image `filePath` reads may come from. It wins over `OperationEngineOptions.allowedDir`. Without either, an image `filePath` that is relative throws `E_SANDBOX`.
    * A batch with no `filePath` never reads the file system.
@@ -643,13 +643,12 @@ export class OperationEngine {
     // Sort operations safely (stage 4.3) unless sequential (the default).
     // NOTE: `?? 99` (not `|| 99`) — rank 0 (metadata) is valid and must be
     // preserved; `||` would coerce 0 to 99 and run metadata last.
-    const sortedOps = sequential ? [...batch.operations] : [...batch.operations].sort((a, b) => {
-      const actA = this.resolveAction(a);
-      const actB = this.resolveAction(b);
-      const orderA = this.sortOrder[actA] ?? 99;
-      const orderB = this.sortOrder[actB] ?? 99;
-      return orderA - orderB;
-    });
+    // The index each operation has in the caller's list, in the order they run (a stable sort keeps the caller's order within one kind).
+    const runOrder = batch.operations.map((_, index) => index);
+    if (!sequential) {
+      runOrder.sort((a, b) => (this.sortOrder[this.resolveAction(batch.operations[a])] ?? 99) - (this.sortOrder[this.resolveAction(batch.operations[b])] ?? 99));
+    }
+    const sortedOps = runOrder.map((index) => batch.operations[index]);
 
     // 4.4 Atomic Rollback: Deep clone the AST and its DOM nodes
     const snapshot = cloneAST(this.ast);
@@ -675,10 +674,14 @@ export class OperationEngine {
     const structuralBaseline = this.structuralBaselineFor(sortedOps);
     this.owedRevisionRefresh = null;
 
+    // With sequential: false every operation runs and every failure is reported; the batch is then rolled back as a whole (below the loop).
+    let firstFailure: { code: NonNullable<ReturnType<typeof getEngineErrorCode>>; message: string; remedy: string } | null = null;
     try {
       let guidedHeadings = false;
       for (let i = 0; i < sortedOps.length; i++) {
         const op = sortedOps[i];
+        // The index the caller gave the operation: sequential: false runs them in another order.
+        const callerIndex = runOrder[i];
         try {
           // 4.1 Layer 8 Validation
           this.validateOperation(op);
@@ -797,27 +800,27 @@ export class OperationEngine {
           // `libraryRemedy` gives the same text with the library equivalent next to each tool.
           const library = libraryRemedy(propRemedy ?? hint);
           result.errors.push({
-            operationIndex: i,
+            operationIndex: callerIndex,
             error: stack,
             hint,
             ...(propRemedy !== undefined ? { remedy: propRemedy } : {}),
             ...(library !== undefined ? { libraryRemedy: library } : {}),
           });
 
-          if (sequential || batch.rollbackOnError === true) {
+          const failureRemedy = propRemedy ?? hint ?? 're-inspect ids via inspect_document and retry with a valid node id';
+          firstFailure ??= { code: getEngineErrorCode(err) ?? 'E_VALIDATION', message: `Batch operation ${callerIndex} failed: ${msg}`, remedy: failureRemedy };
+          if (sequential) {
             // Single envelope: the thrown error keeps the op failure's
             // machine code and remedy (thrown batch errors used to drop
             // both, forcing message-parsing for HTTP mapping). The batch's
             // self-correction hint rides as the remedy fallback when the op
             // error carried none of its own.
-            throw toError(
-              getEngineErrorCode(err) ?? 'E_VALIDATION',
-              `Batch operation ${i} failed: ${msg}`,
-              propRemedy ?? hint ?? 're-inspect ids via inspect_document and retry with a valid node id'
-            );
+            throw toError(firstFailure.code, firstFailure.message, firstFailure.remedy);
           }
         }
       }
+      // sequential: false ran every operation; one or more failed, so nothing of the batch is kept.
+      if (firstFailure) throw toError(firstFailure.code, firstFailure.message, firstFailure.remedy);
 
       await this.settleRevisionRefresh();
       // Post-Batch structural validation

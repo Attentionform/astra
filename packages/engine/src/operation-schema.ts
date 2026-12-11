@@ -1049,7 +1049,6 @@ export const BatchOperationsSchema = z.object({
     });
   }),
   sequential: z.boolean().optional(),
-  rollbackOnError: z.boolean().optional(),
   maxSteps: z.number().int().min(1).optional(),
   /**
    * R-8: optional per-batch zip-bomb ceiling overrides (same knobs as env
@@ -1275,7 +1274,6 @@ export interface BatchParseIssue {
 export interface ParsedBatch {
   operations: OperationInput[];
   sequential?: boolean;
-  rollbackOnError?: boolean;
   maxSteps?: number;
   /** Limits on how far a package may expand when it is read: the largest ratio, and the largest size in bytes. They mean the same as the command-line flags. */
   maxRatio?: number;
@@ -1290,7 +1288,7 @@ const ParseBatchEnvelope = BatchOperationsSchema.extend({ allowedDir: z.string()
  * Parses a batch that arrives as data (JSON from a file, a request or a model) into a typed batch,
  * or lists what is wrong with it. Nothing is applied and nothing throws for bad input.
  *
- * Accepts `{ operations: [...], sequential?, rollbackOnError?, maxSteps?, maxRatio?, maxUncompressedBytes?, allowedDir? }`
+ * Accepts `{ operations: [...], sequential?, maxSteps?, maxRatio?, maxUncompressedBytes?, allowedDir? }`
  * or a bare array of operations. It checks the envelope, every operation against its schema, and the rules that
  * span fields (body inserts need an anchor and position, an image insert needs one source, a combo chart needs
  * plot fields, unknown keys inside `params`). Each issue carries the operation index.

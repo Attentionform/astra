@@ -38,7 +38,7 @@ describe('replace and style on a paragraph with inline math', () => {
     const { parser, ast, node } = await reloadWith(sentence);
     const before = parser.rezip();
     const res: any = await new OperationEngine(ast, parser).executeBatch({
-      operations: [{ action: 'replace', target: node.id, text: 'New text' }] as never, rollbackOnError: true,
+      operations: [{ action: 'replace', target: node.id, text: 'New text' }] as never,
     });
     expect(res.success).toBe(false);
     expect(String(res.errors[0].error)).toContain('E_VALIDATION');
@@ -49,7 +49,7 @@ describe('replace and style on a paragraph with inline math', () => {
   it('replace on a plain paragraph still works', async () => {
     const { parser, ast, node } = await reloadWith((p, doc) => { p.appendChild(textRun(doc, 'Plain text.')); });
     const res: any = await new OperationEngine(ast, parser).executeBatch({
-      operations: [{ action: 'replace', target: node.id, text: 'New text' }] as never, rollbackOnError: true,
+      operations: [{ action: 'replace', target: node.id, text: 'New text' }] as never,
     });
     expect(res.success).toBe(true);
   });
@@ -57,7 +57,7 @@ describe('replace and style on a paragraph with inline math', () => {
   it('style with match formats the text and keeps the formula', async () => {
     const { parser, ast, node } = await reloadWith(sentence);
     const res: any = await new OperationEngine(ast, parser).executeBatch({
-      operations: [{ action: 'style', target: node.id, bold: true, match: 'Let' }] as never, rollbackOnError: true,
+      operations: [{ action: 'style', target: node.id, bold: true, match: 'Let' }] as never,
     });
     expect(res.success).toBe(true);
     expect(mathCount(parser)).toBe(1);

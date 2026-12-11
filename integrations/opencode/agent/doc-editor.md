@@ -89,8 +89,7 @@ Executes an atomic transactional sequence of 1 to 500 strictly-typed operations 
 - **Parameters**:
   * `sessionId` (string, required): Active session identifier.
   * `operations` (array, required): 1–500 operation objects matching ASTra's discriminated union schemas.
-  * `sequential` (boolean, optional, default: `true`): Executes operations sequentially in document order.
-  * `rollbackOnError` (boolean, optional, no default in the schema): sequential batches (the default) abort and roll back on the first error with or without it — pass `true` to force the same abort-and-rollback on non-sequential (`sequential:false`) batches, which otherwise record the error and continue.
+  * `sequential` (boolean, optional, default: `true`): Executes operations in the order given. With `false` they run in a fixed order by kind and every failure is reported. Either way, a batch with a failure is rolled back as a whole.
   * `maxSteps` (number, optional): Optional step budget (positive integer, no ceiling; omit for unbounded — loops end by natural completion/abort). `ENGINE_MAX_STEPS` (25) is a documented hint only.
 - **Supported Operations**:
   * `insert`: `{ action: "insert", type: "paragraph", anchor: "3F2A9C1B", position: "after", text: "New paragraph content" }`

@@ -61,9 +61,6 @@
         "sequential": {
           "type": "boolean"
         },
-        "rollbackOnError": {
-          "type": "boolean"
-        },
         "maxSteps": {
           "type": "integer",
           "minimum": 1,

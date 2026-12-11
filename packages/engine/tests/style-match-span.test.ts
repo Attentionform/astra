@@ -564,7 +564,7 @@ describe('unread style-key locations refuse instead of silently ignoring', () =>
     const op = { action: 'style', target: para.id, color: 'FF0000', params: { wrapper: [{ match: 'bbb' }] } };
     expect(validateOperationsStrict([op]).ok).toBe(true);
     const before = xmlOf(para);
-    const res = await engine.executeBatch({ operations: [op] as never, sequential: false, rollbackOnError: false });
+    const res = await engine.executeBatch({ operations: [op] as never, sequential: false });
     expect(res.success).toBe(false);
     expect(String(res.errors[0].error)).toContain('params.wrapper[0]');
     expect(String(res.errors[0].error)).toContain('silently ignored');
@@ -580,7 +580,7 @@ describe('unread style-key locations refuse instead of silently ignoring', () =>
     const op = { action: 'style', target: para.id, color: 'FF0000', params: wrapper };
     expect(validateOperationsStrict([op]).ok).toBe(true);
     const before = xmlOf(para);
-    const res = await engine.executeBatch({ operations: [op] as never, sequential: false, rollbackOnError: false });
+    const res = await engine.executeBatch({ operations: [op] as never, sequential: false });
     expect(res.success).toBe(false);
     expect(String(res.errors[0].error)).toContain('params.a.a.a');
     expect(xmlOf(para)).toBe(before);

@@ -733,3 +733,21 @@ def test_agent_tools_edit_profile_lists_only_the_edit_actions(astra):
         assert refused not in batch["description"]
     full = {t["name"]: t for t in astra.agent_tools("full").anthropic()}
     assert len(full["execute_batch"]["input_schema"]["properties"]["operations"]["items"]["properties"]["action"]["enum"]) > 20
+
+
+def test_a_failed_batch_changes_nothing_in_either_order(astra):
+    # A batch with sequential=False used to keep the edits before the failed operation (DOM-sync census, chaos soak).
+    for sequential in (True, False):
+        doc = astra.create(markdown="Alpha paragraph.\n\nGamma paragraph.\n")
+        alpha = doc.search("Alpha")["matches"][0]["id"]
+        gamma = doc.search("Gamma")["matches"][0]["id"]
+        with pytest.raises(BatchError):
+            doc.batch(
+                [
+                    {"action": "replace", "target": alpha, "text": "CHANGED alpha."},
+                    {"action": "list", "operation": "continue", "target": gamma, "listType": "bullet"},
+                ],
+                sequential=sequential,
+            )
+        assert doc.search("CHANGED")["total"] == 0
+        doc.close()

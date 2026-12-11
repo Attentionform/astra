@@ -28,7 +28,6 @@ export async function typedBatchContract(): Promise<void> {
       { action: 'comment', operation: 'insert', target: 'p_1', text: 'check this' },
     ],
     sequential: true,
-    rollbackOnError: true,
   });
   const fromOperationInput: OperationInput = { action: 'replace', target: 'p_1', text: 'x' };
   await engine.executeBatch({ operations: [fromOperationInput] });

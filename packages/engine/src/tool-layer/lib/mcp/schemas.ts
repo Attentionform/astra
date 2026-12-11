@@ -97,7 +97,6 @@ export const ExecuteBatchSchema = z
     sessionId: z.string().min(1).max(128),
     operations: z.array(OperationSchema).min(1).max(500),
     sequential: z.boolean().optional(),
-    rollbackOnError: z.boolean().optional(),
     maxSteps: z.number().int().min(1).optional(),
     // Check the batch and report what it would change, then undo it: the document, its revision and its history stay as they were.
     dryRun: z.boolean().optional().describe('Check the batch and report what it would do (preview of the nodes it changes), without changing the document.'),

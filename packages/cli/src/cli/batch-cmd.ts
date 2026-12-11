@@ -28,11 +28,13 @@ export function batchSchemaPayload(): Record<string, unknown> {
 export interface OpsFile {
   operations: unknown[];
   sequential?: boolean;
-  rollbackOnError?: boolean;
   maxSteps?: number;
   maxRatio?: number;
   maxUncompressedBytes?: number;
 }
+
+/** The keys an ops file may have besides a bare array. */
+const OPS_FILE_KEYS = ['operations', 'sequential', 'maxSteps', 'maxRatio', 'maxUncompressedBytes'] as const;
 
 export function parseOpsFile(raw: string): OpsFile {
   let parsed: unknown;
@@ -46,6 +48,14 @@ export function parseOpsFile(raw: string): OpsFile {
   }
   if (Array.isArray(parsed)) return { operations: parsed };
   if (typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as { operations?: unknown }).operations)) {
+    // A key the command does not read would be ignored, and the batch would run without what the file asked for.
+    const unknown = Object.keys(parsed).filter((key) => !(OPS_FILE_KEYS as readonly string[]).includes(key));
+    if (unknown.length > 0) {
+      throw new Error(
+        `E_VALIDATION: ops file has ${unknown.map((k) => `"${k}"`).join(', ')}, which batch does not read. Remedy: the ops file may hold ${OPS_FILE_KEYS.join(', ')}; ` +
+          'image folders come from --allowed-dir, and a batch with a failed operation is always rolled back.'
+      );
+    }
     return parsed as OpsFile;
   }
   throw new Error(
@@ -1002,7 +1012,6 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     : BatchOperationsSchema.safeParse({
         operations: engineOps,
         ...(opsFile.sequential !== undefined ? { sequential: opsFile.sequential } : {}),
-        ...(opsFile.rollbackOnError !== undefined ? { rollbackOnError: opsFile.rollbackOnError } : {}),
         ...(opsFile.maxSteps !== undefined ? { maxSteps: opsFile.maxSteps } : {}),
         ...(opsFile.maxRatio !== undefined ? { maxRatio: opsFile.maxRatio } : {}),
         ...(opsFile.maxUncompressedBytes !== undefined ? { maxUncompressedBytes: opsFile.maxUncompressedBytes } : {}),
@@ -1173,7 +1182,6 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
         // Strict schema already gated the payload; engine re-validates deep values.
         operations: batchInput.operations as unknown as Parameters<OperationEngine['executeBatch']>[0]['operations'],
         sequential: batchInput.sequential,
-        rollbackOnError: batchInput.rollbackOnError,
         maxSteps: batchInput.maxSteps,
         dryRun: ctx.dryRun,
         ...(ctx.allowedDir !== undefined ? { allowedDir: ctx.allowedDir } : {}),
@@ -1805,13 +1813,12 @@ export async function runStreamSession(
     }
     const clearOnly = engineOps.length === 0 && clearCount > 0;
     let batchData:
-      | { operations: unknown[]; sequential?: boolean; rollbackOnError?: boolean; maxSteps?: number; maxRatio?: number; maxUncompressedBytes?: number }
+      | { operations: unknown[]; sequential?: boolean; maxSteps?: number; maxRatio?: number; maxUncompressedBytes?: number }
       | null = null;
     if (!clearOnly) {
       const checked = BatchOperationsSchema.safeParse({
         operations: engineOps,
         ...(opsFile.sequential !== undefined ? { sequential: opsFile.sequential } : {}),
-        ...(opsFile.rollbackOnError !== undefined ? { rollbackOnError: opsFile.rollbackOnError } : {}),
         ...(opsFile.maxSteps !== undefined ? { maxSteps: opsFile.maxSteps } : {}),
         ...(opsFile.maxRatio !== undefined ? { maxRatio: opsFile.maxRatio } : {}),
         ...(opsFile.maxUncompressedBytes !== undefined ? { maxUncompressedBytes: opsFile.maxUncompressedBytes } : {}),
@@ -1873,7 +1880,6 @@ export async function runStreamSession(
       const input = batchData as {
         operations: unknown[];
         sequential?: boolean;
-        rollbackOnError?: boolean;
         maxSteps?: number;
       };
       const res = await withZipCeilingEnv(mergedCeilings, () =>
@@ -1881,7 +1887,6 @@ export async function runStreamSession(
           engine.executeBatch({
             operations: input.operations as unknown as Parameters<OperationEngine['executeBatch']>[0]['operations'],
             sequential: input.sequential,
-            rollbackOnError: input.rollbackOnError,
             maxSteps: input.maxSteps,
             ...(opts.allowedDir !== undefined ? { allowedDir: opts.allowedDir } : {}),
           })

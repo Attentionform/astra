@@ -17,7 +17,6 @@ async function buildBaseBytes(): Promise<Buffer> {
   const first = ast.sections[0].nodes[0].id;
   const engine = new OperationEngine(ast, parser);
   const r = await engine.executeBatch({
-    rollbackOnError: true,
     operations: [
       { action: 'insert', type: 'paragraph', anchor: first, position: 'after', text: 'list item A', id: 'li_a' },
       { action: 'insert', type: 'paragraph', anchor: 'li_a', position: 'after', text: 'list item B', id: 'li_b' },
@@ -108,7 +107,7 @@ describe('operation x node kind matrix', () => {
         if (!byType[type]) { untyped.push('NOTFOUND ' + type); continue; }
         const before = parser.rezip();
         const engine = new OperationEngine(ast, parser);
-        const res: any = await engine.executeBatch({ operations: [c.build(byType[type], otherParagraph)] as never, rollbackOnError: true });
+        const res: any = await engine.executeBatch({ operations: [c.build(byType[type], otherParagraph)] as never });
         const key = c.name + ' on ' + type;
         if (res.success === false) {
           const first = String(res.errors?.[0]?.error ?? '');

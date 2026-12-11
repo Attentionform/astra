@@ -187,7 +187,6 @@ export async function handleExecuteBatch(
   const batchCheck = BatchOperationsSchema.safeParse({
     operations: parsed.data.operations,
     sequential: parsed.data.sequential,
-    rollbackOnError: parsed.data.rollbackOnError,
     maxSteps: parsed.data.maxSteps,
   });
   if (!batchCheck.success) {
@@ -311,7 +310,6 @@ export async function handleExecuteBatch(
         res = await handle.engine.executeBatch({
           operations: parsed.data.operations as unknown as OperationInput[],
           sequential,
-          rollbackOnError: parsed.data.rollbackOnError,
           maxSteps: parsed.data.maxSteps,
           ...(parsed.data.dryRun === true ? { dryRun: true } : {}),
           ...(batchAllowedDir !== undefined ? { allowedDir: batchAllowedDir } : {}),

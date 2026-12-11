@@ -124,7 +124,6 @@ describe('image target guards and version validation', () => {
 
     const res = await engine.executeBatch({
       operations: [deleteOnTable],
-      rollbackOnError: true,
     });
 
     expect(res.success).toBe(false);

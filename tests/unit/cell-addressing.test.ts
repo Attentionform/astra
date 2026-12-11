@@ -365,7 +365,7 @@ describe('cell addresses', () => {
           { action: 'replace', target: `${idOf(f)}:r2c1`, text: 'Doomed' },
           { action: 'replace', target: 'no_such_node', text: 'x' },
         ],
-        { rollbackOnError: true },
+        {},
       );
       expect(result.success).toBe(false);
       expect(result.rollbackTriggered).toBe(true);

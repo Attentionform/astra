@@ -44,7 +44,7 @@ astra compose report.docx new-section.md --anchor 3F2A9C10 --position after
 
 | Need | MCP | Command line |
 |---|---|---|
-| Keep going after an error | `sequential`, `rollbackOnError` | `--stream --on-error continue` |
+| See every failure of a batch at once | `sequential: false` (the batch still changes nothing) | `--stream --on-error continue` (each line is its own batch) |
 | See what would change, without writing | nothing is written until `save_document` | `--dry-run` |
 | Another output file | `save_document` `outPath` | `--out <file>` |
 | Images from a folder | `allowedDir` | `--allowed-dir <dir>` |

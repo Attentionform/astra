@@ -120,7 +120,6 @@ describe('paragraph operations work on header and footer paragraphs', () => {
     const [id] = idsOf(t, 'word/header1.xml');
     const before = partXml(t, 'word/header1.xml');
     const r = await t.engine.executeBatch({
-      rollbackOnError: true,
       operations: [
         { action: 'replace', target: id, find: 'Keep', text: 'Lose' },
         { action: 'replace', target: 'ZZZZZZZZ', text: 'x' },

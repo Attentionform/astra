@@ -56,7 +56,6 @@ const TABLE: Record<string, Record<string, Equivalent>> = {
     sessionId: SESSION,
     operations: { cli: 'batch <ops.json|->' },
     sequential: { cli: 'batch --sequential' },
-    rollbackOnError: { cli: 'batch <ops.json|->' }, // the `rollbackOnError` field of the ops file
     maxSteps: { cli: 'batch <ops.json|->' }, // the `maxSteps` field of the ops file
     dryRun: { cli: 'batch --dry-run' },
     allowedDir: { cli: 'batch --allowed-dir' },

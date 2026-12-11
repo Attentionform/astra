@@ -8,7 +8,6 @@ describe('parseBatch: valid input', () => {
     const res = parseBatch({
       operations: [replace],
       sequential: true,
-      rollbackOnError: true,
       maxSteps: 5,
       maxRatio: 100,
       maxUncompressedBytes: 1_000_000,
@@ -97,7 +96,7 @@ describe('F13: bare table and chart pass the schema; the engine checks the sub-o
     expect(parseBatch([{ action: 'table' }]).ok).toBe(true);
     const parser = DocxParser.createNewDocument('blank');
     const engine = new OperationEngine(await parser.getAST(), parser);
-    const result = await engine.executeBatch({ operations: [{ action: 'table' }], rollbackOnError: true }).catch((e: Error) => ({ success: false, errors: [{ error: e.message }] }));
+    const result = await engine.executeBatch({ operations: [{ action: 'table' }] }).catch((e: Error) => ({ success: false, errors: [{ error: e.message }] }));
     expect(result.success).toBe(false);
   });
 });

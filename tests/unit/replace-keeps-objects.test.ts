@@ -83,7 +83,6 @@ describe('replace keeps pictures and comment anchors, and refuses object nodes',
     const first = ast.sections[0].nodes[0].id;
     const engine = new OperationEngine(ast, parser);
     const r = await engine.executeBatch({
-      rollbackOnError: true,
       operations: [
         { action: 'equation', operation: 'insert', anchor: first, position: 'after', latex: '\\frac{a}{b}', id: 'eq_1' },
         { action: 'insert', type: 'chart', anchor: 'eq_1', position: 'after', chartType: 'column', title: 'T',
@@ -108,7 +107,6 @@ describe('replace keeps pictures and comment anchors, and refuses object nodes',
     const target = ast.sections[0].nodes.find((n) => n.type === 'paragraph' && (n.metadata.text ?? '').length > 0)!;
     const engine = new OperationEngine(ast, parser);
     const r = await engine.executeBatch({
-      rollbackOnError: true,
       operations: [{ action: 'comment', operation: 'insert', target: target.id, text: 'check' }] as never,
     });
     expect(r.success).toBe(true);

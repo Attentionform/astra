@@ -141,7 +141,7 @@ Every command uses the same exit codes, so scripts and CI jobs can rely on them:
 - **Unknown settings are refused:** An operation that carries a setting it does not read, for example `bold` inside `params` of a table `updateCell`, is refused with `E_VALIDATION` (exit code 1) before anything is applied. The message names the setting and the ones the operation accepts: `unknown parameter "bold" for table updateCell; allowed: …`.
 - **Style operation refusal:** A `style` operation must set at least one style property, and border configurations read only `style`, `sz`, and `color`. Submitting a style operation without properties or with unrecognized attributes is refused with `E_VALIDATION`.
 - **History safety checks:** History commands (`history`, `preview-revert`, `revert`, `redo`) strictly refuse any history directory whose `.git` entry is a redirect file with error code `E_IO`.
-- **Atomic batch execution:** Batch operations execute sequentially with all-or-nothing rollback semantics (`rollbackOnError: true`). If any operation fails, preceding mutations roll back and the file remains untouched. Take node IDs from a fresh `inspect` or `search`; IDs of nodes created during an editing session (`_bk_new_...`) are valid only within that session.
+- **Atomic batch execution:** A batch is all or nothing. If any operation fails, the whole batch is rolled back and the file remains untouched. Take node IDs from a fresh `inspect` or `search`; IDs of nodes created during an editing session (`_bk_new_...`) are valid only within that session.
 
 ---
 
@@ -290,7 +290,7 @@ The match runs across runs and keeps the formatting around it. Text that a track
 
 **Style operations & validation:** A `style` operation must set at least one style property, and border configurations read only `style`, `sz`, and `color`. Submitting a style operation without properties or with unrecognized attributes is refused with `E_VALIDATION`.
 
-**Atomic rollback & session scope:** Batches run sequentially with all-or-nothing rollback semantics (`rollbackOnError: true`). If any single operation in a batch fails schema validation or execution, the entire batch rolls back and leaves the file untouched. Take node IDs from a fresh `inspect` or `search`; IDs of nodes created during an editing session (`_bk_new_...`) are valid only within that session.
+**Atomic rollback & session scope:** A batch is all or nothing. If any single operation in a batch fails schema validation or execution, the entire batch rolls back and leaves the file untouched. Take node IDs from a fresh `inspect` or `search`; IDs of nodes created during an editing session (`_bk_new_...`) are valid only within that session.
 
 **Callout op shape** (also in `astra batch --schema` as `callout_insert`):
 ```json

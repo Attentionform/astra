@@ -16,7 +16,6 @@ async function loadBase() {
   const first = seedAst.sections[0].nodes[0].id;
   const engine = new OperationEngine(seedAst, seed);
   const r = await engine.executeBatch({
-    rollbackOnError: true,
     operations: [
       { action: 'insert', type: 'chart', anchor: first, position: 'after', chartType: 'column', title: 'T',
         categories: ['a', 'b'], series: [{ name: 's', values: [1, 2] }], id: 'chart_1' },
@@ -53,7 +52,7 @@ async function loadBase() {
 
 async function run(op: Record<string, unknown>) {
   const { parser, ast, bytes, ids } = await loadBase();
-  const res: any = await new OperationEngine(ast, parser).executeBatch({ operations: [op] as never, rollbackOnError: true });
+  const res: any = await new OperationEngine(ast, parser).executeBatch({ operations: [op] as never });
   return { res, unchanged: Buffer.compare(parser.rezip(), bytes) === 0, ids };
 }
 
@@ -92,12 +91,12 @@ describe('equation replace refuses nodes that hold an object', () => {
   ] as Array<[string, (id: string) => Record<string, unknown>]>)(
     'equation.replace on a paragraph with a %s anchor gives E_VALIDATION and changes nothing', async (_kind, anchorOp) => {
       const { parser, ast, ids } = await loadBase();
-      const seeded = await new OperationEngine(ast, parser).executeBatch({ operations: [anchorOp(ids.paragraph)] as never, rollbackOnError: true });
+      const seeded = await new OperationEngine(ast, parser).executeBatch({ operations: [anchorOp(ids.paragraph)] as never });
       expect(seeded.success).toBe(true);
       const bytes = parser.rezip();
       const reloaded = new DocxParser(bytes);
       const res: any = await new OperationEngine(await reloaded.getAST(), reloaded)
-        .executeBatch({ operations: [{ action: 'equation', operation: 'replace', target: ids.paragraph, latex: 'x' }] as never, rollbackOnError: true });
+        .executeBatch({ operations: [{ action: 'equation', operation: 'replace', target: ids.paragraph, latex: 'x' }] as never });
       expect(res.success).toBe(false);
       expect(firstError(res)).toContain('[E_VALIDATION]');
       expect(firstError(res)).toContain('holds a picture, chart, comment or note anchor');
