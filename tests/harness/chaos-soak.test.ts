@@ -27,7 +27,9 @@ import {
  *   to replay an exact sequence; the seed is logged on every run.
  * - Asserts: 0 OOM, 0 unhandled rejections/exceptions, 100% validator
  *   ok:true (strict schema + quotas + 6-layer validateNode spot-checks +
- *   package integrity), every batch applied without rollback.
+ *   package integrity). Every batch is applied without rollback, or, when a
+ *   random list continue has no list before it, rolled back whole in either
+ *   order: the same document.xml, ids and versions as before the batch.
  */
 
 const SOAK_ITERATIONS = 50;
@@ -127,6 +129,8 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
         let maxOpsSeen = 0;
         let maxBytesSeen = 0;
         let maxStepsSeen = 0;
+        let failedSequential = 0;
+        let failedSorted = 0;
 
         for (let iter = 0; iter < SOAK_ITERATIONS; iter++) {
           const parser = new DocxParser(createSoakDocBuffer(6 + (iter % 4)));
@@ -140,6 +144,9 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
           );
           expect(paraIds.length).toBeGreaterThan(3);
           expect(tableIds.length).toBeGreaterThan(0);
+          // Every node's id, type and version before the batch: a failed batch must leave them all as they were.
+          const nodesBefore = JSON.stringify(ast.sections.flatMap((s) => s.nodes.map((n) => [n.id, n.type, n.version])));
+          const documentXmlBefore = new AdmZip(parser.rezip()).readAsText('word/document.xml');
 
           const sequential = iter % 2 === 0;
           // ENGINE_MAX_STEPS is a hint only (not a ceiling): most iterations draw
@@ -363,9 +370,13 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
           const exported = parser.rezip();
           const written = new AdmZip(exported).readAsText('word/document.xml');
           expect(written).toContain('<w:sectPr');
-          // A sequential batch that failed was rolled back: the document is written as it was loaded.
-          if (!iterSucceeded && sequential) {
-            expect(written).toBe(new AdmZip(createSoakDocBuffer(6 + (iter % 4))).readAsText('word/document.xml'));
+          // A failed batch was rolled back in either order: the document is written as it was before, with the same ids and versions.
+          if (!iterSucceeded) {
+            expect(res.rollbackTriggered).toBe(true);
+            expect(written).toBe(documentXmlBefore);
+            expect(JSON.stringify(ast.sections.flatMap((s) => s.nodes.map((n) => [n.id, n.type, n.version])))).toBe(nodesBefore);
+            if (sequential) failedSequential++;
+            else failedSorted++;
           }
           if (iterSucceeded) successBatches++;
         }
@@ -375,6 +386,9 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
         expect(batchCount).toBe(SOAK_ITERATIONS);
         expect(sequentialCount).toBeGreaterThan(0);
         expect(sortedCount).toBeGreaterThan(0);
+        // Both orders had failed batches, so the rollback check above ran for each.
+        expect(failedSequential).toBeGreaterThan(0);
+        expect(failedSorted).toBeGreaterThan(0);
         expect(tableOps).toBeGreaterThan(0);
         expect(styleOps).toBeGreaterThan(0);
         expect(redlineOps).toBeGreaterThan(0);
