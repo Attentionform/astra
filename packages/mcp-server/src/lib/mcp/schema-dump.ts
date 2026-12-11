@@ -91,6 +91,22 @@ export function publishedToolSchema(tool: { name: string; schema: unknown }): Re
   const raw = compactToolSchema(tool.schema);
   if (tool.name !== 'execute_batch') return raw;
   const properties = raw.properties as Record<string, Record<string, unknown>>;
+  // The other parameters may point at shared definitions, which are dropped below: put each one in place.
+  const definitions = (raw.definitions ?? {}) as Record<string, Record<string, unknown>>;
+  const inline = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(inline);
+    if (value === null || typeof value !== 'object') return value;
+    const node = value as Record<string, unknown>;
+    const ref = typeof node.$ref === 'string' ? definitions[node.$ref.replace('#/definitions/', '')] : undefined;
+    if (ref) return inline({ ...ref, ...Object.fromEntries(Object.entries(node).filter(([k]) => k !== '$ref')) });
+    const all = node.allOf;
+    if (Array.isArray(all) && all.length === 1 && typeof (all[0] as Record<string, unknown>)?.$ref === 'string') {
+      const rest = Object.fromEntries(Object.entries(node).filter(([k]) => k !== 'allOf'));
+      return inline({ ...definitions[String((all[0] as Record<string, unknown>).$ref).replace('#/definitions/', '')], ...rest });
+    }
+    return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, inline(v)]));
+  };
+  for (const key of Object.keys(properties)) if (key !== 'operations') properties[key] = inline(properties[key]) as Record<string, unknown>;
   properties.operations = {
     type: 'array',
     minItems: 1,

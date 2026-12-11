@@ -218,12 +218,8 @@
      "maximum": 9007199254740991
     },
     "dryRun": {
-     "description": "Check the batch and report what it would do (preview of the nodes it changes), without changing the document.",
-     "allOf": [
-      {
-       "$ref": "#/definitions/__schema82"
-      }
-     ]
+     "type": "boolean",
+     "description": "Check the batch and report what it would do (preview of the nodes it changes), without changing the document."
     },
     "allowedDir": {
      "type": "string",
