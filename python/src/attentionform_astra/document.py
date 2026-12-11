@@ -238,6 +238,16 @@ class Document:
             self.path = saved
         return result
 
+    def sanitize(self, **options: Any) -> Dict[str, Any]:
+        """Removes what the document carries without showing (edit-session ids, author names, picture metadata, personal data; on request tracked changes and
+        comments). Changes this document and returns the report. Options: ``zeroRetention``, ``purgeRSIDs``, ``purgeAuthors``, ``purgeExif``, ``purgePII``,
+        ``acceptAllRevisions``, ``stripComments``, ``replacementAuthor``."""
+        return self._call("sanitize_document", dict(options))
+
+    def stats(self) -> Dict[str, Any]:
+        """The words, paragraphs, tables, callouts and images, and an estimate of the pages."""
+        return self._call("get_stats")
+
     def to_bytes(self) -> bytes:
         """The document as the bytes of a ``.docx``.
 
@@ -254,6 +264,14 @@ class Document:
     def to_pdf(self, path: str, **options: Any) -> Dict[str, Any]:
         """Renders the document to a PDF file (needs LibreOffice, or Word on Windows)."""
         return self._call("export_document", {"format": "pdf", "outPath": self._astra._resolve(path), **options}, timeout=600.0)
+
+    def to_pdf_bytes(self, **options: Any) -> bytes:
+        """The document as the bytes of a PDF (needs LibreOffice, or Word on Windows). Goes through a private temporary file, as ``to_bytes`` does."""
+        with tempfile.TemporaryDirectory(prefix="astra-pdf-", dir=self._astra._scratch()) as folder:
+            target = os.path.join(folder, "document.pdf")
+            self._call("export_document", {"format": "pdf", "outPath": target, **options}, timeout=600.0)
+            with open(target, "rb") as handle:
+                return handle.read()
 
     def to_markdown(self, **options: Any) -> str:
         """The document as Markdown text."""

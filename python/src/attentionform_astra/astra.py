@@ -17,7 +17,8 @@ class Astra:
     """Runs ASTra for a program.
 
     ``roots`` are the folders that documents may be read from and written to (the current folder when none is given); a private scratch folder is
-    always added. ``workers`` is the number of ASTra processes: a document lives in the process that opened it, and opening takes the processes in turn.
+    always added. With ``roots=[]`` no host folder is used: documents are created in memory (``create``) or from bytes (``open_bytes``) and read back with
+    ``to_bytes``, and ``agent_tools`` offers no tool that names a file. ``workers`` is the number of ASTra processes: a document lives in the process that opened it, and opening takes the processes in turn.
 Each process keeps at most ``max_documents`` documents open (default 10) of ``max_memory_mb`` in all (default 200). When it is full, opening a
 document closes the oldest one that has no unsaved edits (its session id then gives ``SessionError``); when none can be closed, the open raises
 ``AstraError`` E_QUOTA.
@@ -31,7 +32,7 @@ document closes the oldest one that has no unsaved edits (its session id then gi
     def __init__(
         self,
         *,
-        roots: Sequence[str] = (),
+        roots: Optional[Sequence[str]] = None,
         command: Optional[Sequence[str]] = None,
         author: Optional[str] = None,
         workers: int = 1,
@@ -45,7 +46,9 @@ document closes the oldest one that has no unsaved edits (its session id then gi
             raise ValueError("workers must be at least 1")
         self.author = author
         self.timeout = timeout
-        self.roots = [os.path.realpath(r) for r in (roots or [os.getcwd()])]
+        # No roots given means the current folder. An empty list means no host folders at all: documents live in memory (see open_bytes), and the
+        # model's tools name no file.
+        self.roots = [os.path.realpath(r) for r in ([os.getcwd()] if roots is None else roots)]
         self._scratch_dir = os.path.realpath(tempfile.mkdtemp(prefix="astra-py-"))
         merged = {**(env or {})}
         if author:
@@ -78,6 +81,8 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         return self._scratch_dir
 
     def _resolve(self, path: str) -> str:
+        if not self.roots:
+            raise AstraError("E_SANDBOX", "This Astra has no folders (roots=[]), so a document cannot be read from or written to a path.", "Use open_bytes(data) and doc.to_bytes(), or give Astra(roots=[...]).")
         return os.path.abspath(os.fspath(path))
 
     def open(self, path: "str | os.PathLike[str]", *, author: Optional[str] = None, allow_macros: bool = False, strip_macros: bool = False) -> Document:
@@ -93,21 +98,58 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         result = worker.call("open_document", params, timeout=self.timeout)
         return Document(self, worker, str(result["sessionId"]), params["path"], worker.generation)
 
-    def create(self, *, template: Optional[str] = None, markdown: Optional[str] = None, path: "Optional[str | os.PathLike[str]]" = None) -> Document:
+    def open_bytes(self, data: "bytes | bytearray | memoryview", *, author: Optional[str] = None, strip_macros: bool = False) -> Document:
+        """Opens a ``.docx`` that is held in memory (the bytes of an upload, a database row or a response). The document has no file, so ``save()``
+        needs a path (when there are roots) and ``to_bytes()`` gives it back. Needs no ``roots``."""
+        raw = bytes(data)
+        if not raw:
+            raise AstraError("E_VALIDATION", "The bytes are empty.", "Pass the bytes of a .docx file.")
+        # The bytes pass through a private file in the scratch folder, which is deleted when this Astra closes; no other folder is touched.
+        staged = os.path.join(self._scratch_dir, f"open-{next(self._files)}.docx")
+        with open(staged, "wb") as handle:
+            handle.write(raw)
+        worker = self._next_worker()
+        params: Dict[str, Any] = {"path": staged}
+        if author or self.author:
+            params["author"] = author or self.author
+        if strip_macros:
+            params["stripMacros"] = True
+        try:
+            result = worker.call("open_document", params, timeout=self.timeout)
+        except AstraError:
+            try:
+                os.unlink(staged)
+            except OSError:
+                pass
+            raise
+        document = Document(self, worker, str(result["sessionId"]), None, worker.generation)
+        return document
+
+    def create(
+        self,
+        *,
+        template: Optional[str] = None,
+        markdown: Optional[str] = None,
+        path: "Optional[str | os.PathLike[str]]" = None,
+        page: Optional[Dict[str, Any]] = None,
+    ) -> Document:
         """Makes a new document from a template (``blank`` by default), optionally filled from Markdown, and opens it.
 
-        Without ``path`` the file lives in the scratch folder until :meth:`Document.save` is given a place.
+        ``page`` is ``{"size": "A4", "orientation": "landscape", "margins": "20mm"}``. Without ``path`` the document is in memory until
+        :meth:`Document.save` is given a place (or :meth:`Document.to_bytes` reads it).
         """
         worker = self._next_worker()
         existed = path is not None and os.path.exists(self._resolve(os.fspath(path)))
-        target = self._resolve(os.fspath(path)) if path is not None else os.path.join(self._scratch_dir, f"new-{next(self._files)}.docx")
-        params: Dict[str, Any] = {"outPath": target}
+        target = self._resolve(os.fspath(path)) if path is not None else None
+        params: Dict[str, Any] = {} if target is None else {"outPath": target}
+        if page:
+            params["page"] = page
         if template:
             params["template"] = template
         if self.author:
             params["author"] = self.author
         result = worker.call("new_document", params, timeout=self.timeout)
-        document = Document(self, worker, str(result["sessionId"]), target if path is not None else None, worker.generation)
+        document = Document(self, worker, str(result["sessionId"]), target, worker.generation)
         if markdown:
             try:
                 document.compose(markdown)

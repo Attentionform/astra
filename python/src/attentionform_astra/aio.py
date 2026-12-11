@@ -122,6 +122,15 @@ class AsyncDocument:
     async def to_pdf(self, path: str, **options: Any) -> Dict[str, Any]:
         return await self._run(self._document.to_pdf, path, **options)
 
+    async def to_pdf_bytes(self, **options: Any) -> bytes:
+        return await self._run(self._document.to_pdf_bytes, **options)
+
+    async def sanitize(self, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.sanitize, **options)
+
+    async def stats(self) -> Dict[str, Any]:
+        return await self._run(self._document.stats)
+
     async def to_markdown(self, **options: Any) -> str:
         return await self._run(self._document.to_markdown, **options)
 
@@ -152,6 +161,11 @@ class AsyncAstra:
     async def open(self, path: str, **options: Any) -> AsyncDocument:
         loop = asyncio.get_running_loop()
         document = await loop.run_in_executor(None, functools.partial(self._astra.open, path, **options))
+        return AsyncDocument(document)
+
+    async def open_bytes(self, data: bytes, **options: Any) -> AsyncDocument:
+        loop = asyncio.get_running_loop()
+        document = await loop.run_in_executor(None, functools.partial(self._astra.open_bytes, data, **options))
         return AsyncDocument(document)
 
     async def create(self, **options: Any) -> AsyncDocument:

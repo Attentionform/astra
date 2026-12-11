@@ -547,3 +547,50 @@ def test_a_dry_run_batch_reports_and_changes_nothing(astra):
     assert result["dryRun"] is True and result["preview"]
     assert doc.search("Beta")["total"] == 0 and doc.search("Alpha")["total"] == 1
     doc.close()
+
+
+def test_a_program_with_no_folders_works_in_memory(command):
+    # Blind evaluation ISS-31 (and ISS-17): roots=[] uses no host folder; bytes in, bytes out, and the model's tools name no file.
+    with Astra(roots=[], command=command) as astra:
+        made = astra.create(markdown="# Offer\n\nIn memory.\n", page={"size": "A4"})
+        assert made.path is None
+        data = made.to_bytes()
+        assert data[:2] == b"PK"
+        again = astra.open_bytes(data)
+        assert "In memory" in again.inspect()
+        again.replace_text("In memory", "Still in memory")
+        assert again.stats()["words"] > 2
+        report = again.sanitize(purgeRSIDs=True)
+        assert report["ok"] is True
+        assert b"Still in memory" in b"".join(_zip_parts(again.to_bytes()))
+        with pytest.raises(AstraError) as caught:
+            astra.open("anything.docx")
+        assert caught.value.code == "E_SANDBOX"
+        with pytest.raises(AstraError):
+            again.save()  # no file yet
+        tools = astra.agent_tools("full")
+        names = {d["name"] for d in tools.definitions}
+        assert {"open_document", "save_document", "import_document"}.isdisjoint(names)
+        assert "outPath" not in json.dumps([d for d in tools.definitions if d["name"] in ("new_document", "export_document")])
+        assert "pdf" not in json.dumps([d for d in tools.definitions if d["name"] == "export_document"])
+        outcome = tools.call("new_document", {"template": "memo"})
+        assert outcome["ok"] is True, outcome
+        sid = outcome["result"]["sessionId"]
+        assert tools.call("compose_document", {"sessionId": sid, "markdown": "Added by the model.\n"})["ok"] is True
+        held = tools.document(sid)
+        assert "Added by the model" in held.inspect()
+        assert held.to_bytes()[:2] == b"PK"
+        with pytest.raises(SessionError):
+            tools.document("sess_nope")
+        refused = tools.call("open_document", {"path": "x.docx"})
+        assert refused["ok"] is False and refused["error"]["code"] == "E_VALIDATION"
+        assert tools.call_json("inspect_document", "{not json")  # a text answer, with a remedy
+        assert "remedy" in json.loads(tools.call_json("inspect_document", "{not json"))["error"]
+
+
+def _zip_parts(data):
+    import io
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return [archive.read("word/document.xml")]

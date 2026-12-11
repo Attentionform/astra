@@ -15,7 +15,7 @@ with Astra(roots=["."]) as astra:
         doc.save()
 ```
 
-- `Astra(roots=[...])` runs the ASTra process. Documents may be read from and written to the `roots` only (the current folder when none are given).
+- `Astra(roots=[...])` runs the ASTra process. Documents may be read from and written to the `roots` only (the current folder when none are given; `roots=[]` uses no host folder: `create`, `open_bytes` and `to_bytes` work in memory).
 - `astra.open(path)` and `astra.create(template=..., markdown=...)` give a `Document`: `inspect`, `search`, `batch`, `replace`, `replace_text`, `add_paragraph`, `add_heading`, `table`, `delete`, `compose`, `transaction`, `validate`, `save`, `to_bytes`, `to_pdf`, `to_markdown`, `close`.
 - A batch is atomic: when one operation fails, none is applied and `BatchError` is raised, with the engine's code, message and remedy.
 - If the ASTra process ends, a waiting call raises `WorkerCrashed`; the next call starts a new process, and a document that was open in the old one raises `SessionError` that says its unsaved edits are gone. Save often.

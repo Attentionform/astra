@@ -8,7 +8,7 @@ import threading
 from importlib import resources
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
-from .errors import AstraError
+from .errors import AstraError, SessionError
 
 if TYPE_CHECKING:  # pragma: no cover
     from .astra import Astra
@@ -51,6 +51,29 @@ def _inside(path: str, root: str) -> bool:
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
+#: Tools that read or write a file of the host: not offered when the ``Astra`` has no roots.
+_PATH_TOOLS = ("open_document", "save_document", "import_document")
+
+
+#: What a tool says about itself when there are no folders: it names no path, and PDF (which is written to a file) is not offered.
+_NO_PATH_DESCRIPTIONS = {
+    "new_document": "Create a new document from a template (blank, report, memo and others) with an optional page {size, orientation, margins}. It is kept in memory. Returns a sessionId. Add content with compose_document.",
+    "export_document": "Return the document as Markdown or HTML text in content. view original shows the text without the tracked changes.",
+}
+
+
+def _without_paths(tool: Dict[str, Any]) -> Dict[str, Any]:
+    """The tool as a model sees it when the ``Astra`` has no folders: no ``outPath``, and no PDF."""
+    schema = tool.get("input_schema")
+    if not isinstance(schema, dict) or tool["name"] not in _NO_PATH_DESCRIPTIONS:
+        return tool
+    props = {k: v for k, v in schema.get("properties", {}).items() if k not in ("outPath", "imageMode", "assetPrefix", "tagged_pdf", "tagged", "strict", "renderer", "allowNetworkReferences", "showMarkup", "requireVerifiedToc", "force")}
+    if tool["name"] == "export_document":
+        props["format"] = {"type": "string", "enum": ["html", "markdown", "md"], "description": 'Target format: "html", "markdown" or "md".'}
+    required = [k for k in schema.get("required", []) if k in props]
+    return {**tool, "description": _NO_PATH_DESCRIPTIONS[tool["name"]], "input_schema": {**schema, "properties": props, "required": required}}
+
+
 def _all_tools() -> List[Dict[str, Any]]:
     return json.loads(resources.files("attentionform_astra").joinpath("_tools.json").read_text(encoding="utf-8"))
 
@@ -70,6 +93,9 @@ class AgentTools:
         allowed = PROFILES[profile]
         tools = _all_tools()
         self.definitions = [t for t in tools if allowed is None or t["name"] in allowed]
+        if not astra.roots:
+            # No folders: no tool names a file, as in the TypeScript toolkit without roots. The program keeps the documents (adopt, document).
+            self.definitions = [_without_paths(t) for t in self.definitions if t["name"] not in _PATH_TOOLS]
         self._names = {t["name"] for t in self.definitions}
         #: session id -> (the process that holds it, that process's generation when it was opened)
         self._sessions: Dict[str, Tuple["WorkerClient", int]] = {}
@@ -92,6 +118,18 @@ class AgentTools:
         with self._lock:
             self._sessions[document.session_id] = (document._worker, document._generation)
         return document.session_id
+
+    def document(self, session_id: str) -> "Document":
+        """The :class:`Document` behind a ``sessionId`` that the model got from ``new_document`` or ``open_document`` (or that ``adopt`` returned), for the
+        program to read back (``to_bytes()``) or save. Raises ``SessionError`` when there is no such session."""
+        from .document import Document
+
+        with self._lock:
+            held = self._sessions.get(session_id)
+        if held is None:
+            raise SessionError("E_SESSION", f"Unknown session '{session_id}'.", "Use a sessionId that this AgentTools gave to the model, or adopt() a document first.")
+        worker, generation = held
+        return Document(self._astra, worker, session_id, None, generation)
 
     def call(self, name: str, arguments: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Runs one tool call. Returns ``{"ok": True, "result": ...}`` or ``{"ok": False, "error": {...}}``."""
@@ -131,7 +169,7 @@ class AgentTools:
                 worker = self._astra._next_worker()
             result = worker.call(name, args, timeout=self._astra.timeout)
         except AstraError as err:
-            return self._publish({"ok": False, "error": {"code": err.code, "message": err.message, **({"remedy": err.remedy} if err.remedy else {}), **({"details": err.details} if err.details is not None else {})}})
+            return self._publish({"ok": False, "error": {"code": err.code, "message": err.message, **({"remedy": err.remedy} if err.remedy else {}), **({"details": err.details} if err.details is not None else {}), **({"maybeApplied": err.maybe_applied} if err.maybe_applied is not None else {})}})
         if name in ("open_document", "new_document") and isinstance(result, dict) and "sessionId" in result:
             with self._lock:
                 self._sessions[str(result["sessionId"])] = (worker, worker.generation)
@@ -145,6 +183,8 @@ class AgentTools:
     def _absolute(self, value: str) -> Optional[str]:
         """The absolute path for ``value`` inside the roots, or ``None`` when it is outside them. The process still checks links, hidden names and types."""
         roots = self._astra.roots
+        if not roots:
+            return None
         if os.path.isabs(value):
             target = value
         else:
@@ -184,5 +224,5 @@ class AgentTools:
         try:
             arguments = json.loads(arguments_json) if arguments_json else {}
         except ValueError:
-            return json.dumps({"ok": False, "error": {"code": "E_VALIDATION", "message": "The arguments are not valid JSON."}})
+            return json.dumps({"ok": False, "error": {"code": "E_VALIDATION", "message": "The arguments are not valid JSON.", "remedy": "Send the arguments as one JSON object."}})
         return json.dumps(self.call(name, arguments))
