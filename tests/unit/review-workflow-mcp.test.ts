@@ -36,7 +36,8 @@ describe('MCP review workflow', () => {
       const catalog = await client.listTools();
       expect(JSON.stringify(catalog.tools).length).toBeLessThan(60_000);
       expect(catalog.tools.map(tool => tool.name)).toContain('describe_operation');
-      expect(JSON.stringify(catalog.tools.find(tool => tool.name === 'execute_batch')?.description)).toContain('trackedChange');
+      // The review operations are named in the list of actions of execute_batch (the parameters), and describe_operation gives their fields.
+      expect(JSON.stringify(catalog.tools.find(tool => tool.name === 'execute_batch'))).toContain('trackedChange');
       const call = async (name:string, args:Record<string, unknown>) => {
         const result = await client.callTool({name, arguments:args});
         const content = result.content as Array<{type:string; text?:string}>;

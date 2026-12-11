@@ -88,6 +88,17 @@ function knownKeys(input: unknown, path: readonly PropertyKey[]): string[] {
   return properties ? Object.keys(properties) : [];
 }
 
+/** The operation at `path` (an item of `operations`) as JSON with `wrong` renamed to `right`, or `undefined` when it cannot be done or is too long to show. */
+function renamedOperation(input: unknown, path: readonly PropertyKey[], wrong: string, right: string): string | undefined {
+  if (path.length !== 2 || path[0] !== 'operations' || typeof path[1] !== 'number') return undefined;
+  const op = (input as { operations?: unknown[] } | undefined)?.operations?.[path[1]];
+  if (typeof op !== 'object' || op === null || Array.isArray(op) || !(wrong in op) || right in op) return undefined;
+  const fixed: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(op)) fixed[k === wrong ? right : k] = v;
+  const text = JSON.stringify(fixed);
+  return text.length <= 600 ? text : undefined;
+}
+
 /**
  * The message and the remedy for parameters that failed the schema. When an object holds a key that the schema does not know, the remedy names the key it
  * most likely stands for ("textassistant" for "text"): one that is required and missing, or, in an operation, a field of its action. A model that
@@ -110,6 +121,9 @@ export function describeValidationFailure(tool: string, issues: readonly z.core.
       // A key that begins with a known one and goes on ("textApril 14") is the key and its value written together: say what to send.
       const joined = key.length > likely.length && key.toLowerCase().startsWith(likely.toLowerCase()) ? key.slice(likely.length).trim() : '';
       if (joined) hints.push(`If ${JSON.stringify(joined)} is the value, send ${JSON.stringify({ [likely]: joined })} as a key and its value.`);
+      // The operation with the key renamed, ready to send again: a model that writes a key wrong again and again can copy this one.
+      const fixed = renamedOperation(input, issue.path, key, likely);
+      if (fixed) hints.push(`Send the operation as ${fixed}.`);
     }
   }
   const check = `Check the parameters of ${tool} against the tool schema.`;

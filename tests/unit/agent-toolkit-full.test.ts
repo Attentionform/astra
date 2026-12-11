@@ -189,6 +189,9 @@ describe('a document that the host and the agent work on together', () => {
     const remedy = out.error?.remedy ?? '';
     expect(remedy).toContain('did you mean "text"');
     expect(remedy).toContain('{"text":"April 14"}');
+    // The operation comes back with the key renamed, to send again as it is.
+    const garbled = await callLoose(kit, 'execute_batch', { sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', textassistant: 'April 14' }] });
+    expect(garbled.error?.remedy).toContain('{"action":"insert","type":"paragraph","anchor":"end","position":"after","text":"April 14"}');
     // A key that only looks like a known one (no value joined to it) gets no such sentence.
     const plain = await callLoose(kit, 'execute_batch', { sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', txet: 'Hello' }] });
     expect(plain.error?.remedy ?? '').not.toContain('is the value');
