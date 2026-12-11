@@ -30,6 +30,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **Composing onto a template with a title keeps a Heading 1 in the body.** The leading `#` of the Markdown fills the title of a template (report, proposal, technical-spec, research-paper, novel, newsletter, letter, memo), so the next level down is now the top of the body: `##` gives Heading 1, `###` Heading 2 and `####` Heading 3. Before, `##` gave Heading 2 and the body had no Heading 1, so a table of contents built from Heading 1 was empty. `#####` after a title is refused with the levels that work. The blank document and templates without a title (invoice) keep the levels as written.
+
+- **Markdown tables keep their column alignment.** `:---:` centres a column and `---:` right-aligns it. A column with no mark is right-aligned when every filled cell is a formatted amount (`$12,400`, `+21.4%`, `1,200`, `3.14`); bare whole numbers such as years, order numbers and ZIP codes stay as written. Write `---:` to align them.
+
 - **Plain and rich text content controls can be edited.** An edit that reached the text of an inline content control was refused. A control that holds free text (plain or rich text, not locked, not bound to custom XML, text only) is now edited like a link: its text changes and the control stays around it. Drop-down lists, dates, checkboxes, pictures, gallery parts and groups stay whole. An edit inside a control (inline or around the paragraph) that is locked against editing or bound to custom XML is refused with a remedy, because Word would put a bound value back when it opens the file.
 
 - **Breaking: `rollbackOnError` is removed** from `executeBatch`, `parseBatch`, MCP `execute_batch`, CLI ops files and the Python tools. A batch with a failure is always rolled back, so the option had nothing left to choose. A batch or ops file that names it is refused.
@@ -76,6 +80,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - A new table of contents is written the way Word writes one: the field is marked dirty, so Word builds it on opening and prints its own page numbers; the whole table sits in the "Table of Contents" gallery content control, so Word offers Update Table; the paragraph properties of every entry are in schema order (tab stops before the indent); and the `TOCHeading` and `TOC1` to `TOC9` styles are added when the document lacks them (a style the document has keeps its own definition). Rejecting a tracked table of contents removes the content control with it.
 
 ### Fixed
+
+- **Cell alignment, text colour and keep-with-next reach text in a content control.** In a table cell whose paragraphs sit in a content control, `setCellAlignment`, `setCellTextColor` and `setKeepTogether` found no paragraph and added an empty one. They now use the paragraphs of the cell, and text colour also reaches the runs inside an inline content control, a smart tag and a simple field.
 
 - **Replace with `find` keeps the formatting around the change.** When the found text spans runs with different formatting, the whole match was deleted and written again with the formatting of its first character. Replacing "State of New York" (with "New York" in bold and underlined) by "State of Delaware" gave a plain "Delaware", "ACME Corp" (bold, then italic) became "ACME Inc" all in bold, and a tracked replace showed "State of" deleted and inserted again. The old and new text of a match are now compared, as a whole-paragraph `replace` does: text that stays keeps its runs, a changed character takes the formatting of the one it replaces, and a tracked edit marks only what changed. A field or link inside the match stays when only the text around it changes. A phrase that shares only a space with the new one is still one replacement.
 

@@ -1,4 +1,5 @@
 import { visibleText } from '../ooxml/paragraph-text';
+import { cellParagraphs } from '../ooxml/cell-paragraphs';
 import { writeCellText, writeParagraphText } from '../ooxml/run-model';
 import { DocumentAST, Node, calculateNodeChecksum } from '../ast';
 import { BaseOperation, validateVersion } from './base';
@@ -147,21 +148,30 @@ export function contrastRatio(firstHex: string, secondHex: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** Wrappers whose runs are part of the paragraph's text: links, revisions, inline content controls, smart tags and simple fields. */
+const RUN_WRAPPERS = ['w:hyperlink', 'w:ins', 'w:del', 'w:moveFrom', 'w:moveTo', 'w:sdt', 'w:smartTag', 'w:customXml', 'w:fldSimple'];
+
+/** The runs of a paragraph, those inside its wrappers included, in no fixed order. */
+function paragraphRuns(p: Element): Element[] {
+  const runs: Element[] = [...directChildren(p, 'w:r')];
+  for (const tag of RUN_WRAPPERS) {
+    for (const wrap of directChildren(p, tag)) {
+      const wRuns = wrap.getElementsByTagName('w:r');
+      for (let i = 0; i < wRuns.length; i++) runs.push(wRuns[i] as Element);
+    }
+  }
+  return runs;
+}
+
 /**
- * First explicit 6-digit w:color in a cell's OWN paragraphs (direct w:p
- * children only — never descends into a nested table), or null when the
+ * First explicit 6-digit w:color in a cell's OWN paragraphs (those in content
+ * controls included — never descends into a nested table), or null when the
  * cell relies on the default. Callers treat null as black ('000000'):
  * w:color="auto" and absent color both render as black on a light page.
  */
 function firstExplicitCellTextColor(tc: Element): string | null {
-  for (const p of directChildren(tc, 'w:p')) {
-    const runs: Element[] = [...directChildren(p, 'w:r')];
-    for (const tag of ['w:hyperlink', 'w:ins', 'w:del']) {
-      for (const wrap of directChildren(p, tag)) {
-        const wRuns = wrap.getElementsByTagName('w:r');
-        for (let i = 0; i < wRuns.length; i++) runs.push(wRuns[i] as Element);
-      }
-    }
+  for (const p of cellParagraphs(tc)) {
+    const runs = paragraphRuns(p);
     for (const r of runs) {
       const rPr = directChildren(r, 'w:rPr')[0];
       const colorEl = rPr?.getElementsByTagName('w:color')[0] as Element | undefined;
@@ -223,25 +233,19 @@ function noteAutoText(warnings: string[], seen: Set<string>, fill: string, text:
 
 /**
  * Paints an explicit text color onto every run of a cell's OWN paragraphs
- * (direct w:p children — never into a nested table). Cells without runs
+ * (those in content controls included — never into a nested table). Cells without runs
  * are left alone (no empty-run synthesis); the caller still reports the
  * intended color through the contrast guardrail.
  */
 function paintCellTextColor(tc: Element, doc: Document, normColor: string): void {
-  let ps = directChildren(tc, 'w:p');
+  let ps = cellParagraphs(tc);
   if (ps.length === 0) {
     const p = createWordElement(doc, 'w:p');
     tc.appendChild(p);
     ps = [p];
   }
   for (const p of ps) {
-    const runs: Element[] = [...directChildren(p, 'w:r')];
-    for (const tag of ['w:hyperlink', 'w:ins', 'w:del']) {
-      for (const wrap of directChildren(p, tag)) {
-        const wRuns = wrap.getElementsByTagName('w:r');
-        for (let i = 0; i < wRuns.length; i++) runs.push(wRuns[i] as Element);
-      }
-    }
+    const runs = paragraphRuns(p);
     for (const r of runs) {
       let rPr = directChildren(r, 'w:rPr')[0];
       if (!rPr) {
@@ -1537,8 +1541,8 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
     }
     case 'setCellAlignment': {
       // Per-cell / per-column / per-row / whole-table horizontal alignment.
-      // Writes w:jc on each targeted cell's OWN paragraphs (direct w:p
-      // children — never into a nested table). Logical-column resolution
+      // Writes w:jc on each targeted cell's OWN paragraphs (those in content
+      // controls included — never into a nested table). Logical-column resolution
       // reuses resolveTableCell / findLogicalTableCell, so merged tables
       // behave exactly like setCellShading (cover cells reject loudly when
       // addressed directly, and are skipped for column-wide application).
@@ -1585,7 +1589,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         }
       }
       const applyAlign = (tc: Element) => {
-        let ps = directChildren(tc, 'w:p');
+        let ps = cellParagraphs(tc);
         if (ps.length === 0) {
           const p = createWordElement(tblEl.ownerDocument, 'w:p');
           tc.appendChild(p);
@@ -1798,8 +1802,8 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
     }
     case 'setCellTextColor': {
       // Header-capable text color (row 0 = header row): writes w:color on the
-      // runs of each targeted cell's OWN paragraphs (direct w:p children —
-      // never into a nested table). Targeting mirrors setCellAlignment:
+      // runs of each targeted cell's OWN paragraphs (those in content controls
+      // included — never into a nested table). Targeting mirrors setCellAlignment:
       // cell (row+col), row, column, or whole table when both omitted.
       // `textColor` is the name setShading and setCellShading use for the same thing, so it is
       // accepted here as an alias of `color` (an agent that learnt one name tries the other).
@@ -1826,20 +1830,14 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         return v && /^[0-9A-Fa-f]{6}$/.test(v) ? v.toUpperCase() : 'FFFFFF';
       };
       const applyTextColor = (tc: Element, rIdx: number, cIdx: number) => {
-        let ps = directChildren(tc, 'w:p');
+        let ps = cellParagraphs(tc);
         if (ps.length === 0) {
           const p = createWordElement(tblEl.ownerDocument, 'w:p');
           tc.appendChild(p);
           ps = [p];
         }
         for (const p of ps) {
-          const runs: Element[] = [...directChildren(p, 'w:r')];
-          for (const tag of ['w:hyperlink', 'w:ins', 'w:del']) {
-            for (const wrap of directChildren(p, tag)) {
-              const wRuns = wrap.getElementsByTagName('w:r');
-              for (let i = 0; i < wRuns.length; i++) runs.push(wRuns[i] as Element);
-            }
-          }
+          const runs = paragraphRuns(p);
           for (const r of runs) {
             let rPr = directChildren(r, 'w:rPr')[0];
             if (!rPr && tblEl.ownerDocument) {
@@ -1939,7 +1937,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       rows.forEach((tr, rIdx) => {
         if (rIdx === rows.length - 1 || !tblEl.ownerDocument) return;
         for (const tc of rowCells(tr)) {
-          let ps = directChildren(tc, 'w:p');
+          let ps = cellParagraphs(tc);
           if (ps.length === 0) {
             const p = createWordElement(tblEl.ownerDocument, 'w:p');
             tc.appendChild(p);

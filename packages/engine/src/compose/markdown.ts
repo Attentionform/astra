@@ -582,6 +582,8 @@ export async function composeDocument(
         ...(options?.styleGuide !== undefined ? { styleGuide: options.styleGuide } : {}),
         ...(options?.dollarMath ? { dollarMath: true } : {}),
         ...(contentBox ? { contentBox } : {}),
+        // The first # filled the title slot, so the next level down is the top of the body.
+        ...(slotTitle !== null ? { headingShift: 1 } : {}),
       });
   if (!titleOnly) validateComposedOperations(operations);
   // A quote is written in the Quote paragraph style; an opened document that lacks the style gets it first.

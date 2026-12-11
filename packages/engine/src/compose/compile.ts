@@ -42,6 +42,7 @@ import {
 import type { CitationDef, InlineToken, SpanSegment } from './text-spans';
 import { QUOTE_INDENT_TWIPS } from '../ooxml/quote-style';
 import { failOnImageOrHtml, parseInlineTokens, plainJoin, segmentsNeedSplit, validateLinkUrl } from './text-spans';
+import { columnAlignments } from './table-alignment';
 
 interface FootnoteDef {
   label: string;
@@ -80,6 +81,11 @@ export interface CompileOptions {
   position?: 'before' | 'after';
   /** The box that an image has to fit, in EMU: the text area of the section that the blocks land in. Absent = the Letter box. */
   contentBox?: { widthEmu: number; heightEmu: number };
+  /**
+   * Moves every heading up this many levels. Compose passes 1 when the leading `#` filled the title of a template, so `##` gives
+   * Heading 1 and the body keeps a Heading 1. A heading never goes above Heading 1.
+   */
+  headingShift?: number;
 }
 
 /**
@@ -172,6 +178,8 @@ type BlockToken = Token & {
   header?: Array<{ text: string; tokens?: InlineToken[] }>;
   rows?: Array<Array<{ text: string; tokens?: InlineToken[] }>>;
   lang?: string;
+  /** Table only: the mark of each column in the separator row. */
+  align?: Array<'left' | 'center' | 'right' | null>;
 };
 
 /**
@@ -1010,10 +1018,17 @@ export function compileMarkdownDetailed(
         break;
 
       case 'heading': {
-        const depth = token.depth ?? 0;
-        if (depth < 1 || depth > 3) {
-          fail(line, `heading level ${depth} is out of scope (levels 1-3 only)`, 'use #, ##, or ###');
+        const written = token.depth ?? 0;
+        const shift = options?.headingShift ?? 0;
+        if (written < 1 || written > 3 + shift) {
+          fail(
+            line,
+            `heading level ${written} is out of scope (levels 1-${3 + shift} only${shift ? ', because the first # is the title' : ''})`,
+            shift ? `use ## for a section, ### and #### below it` : 'use #, ##, or ###'
+          );
         }
+        // The level the heading gets: the written one, moved up when the first # filled the title.
+        const depth = Math.max(1, written - shift);
         const text = token.text ?? '';
         if (HEADING_ATTR_PATTERN.test(text)) {
           fail(line, 'custom heading attributes are out of scope', 'drop the {#id}/{.class} suffix and use a plain heading');
@@ -1035,7 +1050,8 @@ export function compileMarkdownDetailed(
         if (styleGuide?.layout?.preventOrphanHeadings === false) {
           ops.push({ action: 'style', target: id, keepWithNext: false } as Operation);
         }
-        underTitle = depth === 1 && lastBlockKind === 'none';
+        // Only a written # that opens the document is a title; a ## moved up to Heading 1 is a section.
+        underTitle = written === 1 && shift === 0 && lastBlockKind === 'none';
         const gapAfterPrevious = spaceAfterPreviousBlock();
         if (gapAfterPrevious !== undefined && depth === 3) {
           ops.push({ action: 'style', target: id, spacingBefore: gapAfterPrevious } as Operation);
@@ -1201,6 +1217,10 @@ export function compileMarkdownDetailed(
             fill: headerFill,
           } as Operation);
         }
+        // Markdown column alignment, and right-aligned columns of amounts. The whole column takes it, header included.
+        columnAlignments(token.align ?? header.map(() => null), rows).forEach((align, c) => {
+          if (align) ops.push({ action: 'table', target: id, operation: 'setCellAlignment', colIndex: c + 1, align } as Operation);
+        });
         // Guide alternating fill: shaded odd data rows, painted per cell (the
         // header keeps its own fill). Legacy composes carry no guide, so no stripes.
         const stripe = guidedAlternatingFill(styleGuide);

@@ -7,11 +7,11 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { DocxParser, OperationEngine, composeDocument, searchDocument } from '../../packages/engine/src/internal';
 
-async function withCell(cellBody: string) {
+async function withCell(cellBody: string, moreRows = '') {
   const parser = DocxParser.createNewDocument('blank');
   await composeDocument(parser, 'Intro.\n');
   const zip = new AdmZip(parser.rezip());
-  const table = `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${cellBody}</w:tc></w:tr></w:tbl>`;
+  const table = `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${cellBody}</w:tc></w:tr>${moreRows}</w:tbl>`;
   zip.updateFile('word/document.xml', Buffer.from(zip.readAsText('word/document.xml').replace(/<w:sectPr\b/, `${table}<w:p/><w:sectPr`)));
   const reopened = new DocxParser(zip.toBuffer());
   return { parser: reopened, ast: await reopened.getAST() };
@@ -44,6 +44,38 @@ describe('paragraphs of a cell inside a content control', () => {
     expect(xml).not.toContain('Ada Park');
     expect(xml).toMatch(/<w:sdtContent><w:p\b[^]*Grace Hopper[^]*<\/w:sdtContent>/);
     expect(xml.match(/Grace Hopper/g)).toHaveLength(1);
+  });
+
+  it.each([
+    ['setCellAlignment', { operation: 'setCellAlignment', rowIndex: 1, colIndex: 1, align: 'right' }, /<w:sdtContent><w:p\b[^>]*><w:pPr>[^]*?<w:jc w:val="right"\/>/],
+    ['setCellTextColor', { operation: 'setCellTextColor', rowIndex: 1, colIndex: 1, color: 'FF0000' }, /<w:sdtContent><w:p\b[^]*?<w:color w:val="FF0000"\/>[^]*?Ada Park/],
+    ['setKeepTogether', { operation: 'setKeepTogether', keepTogether: true }, /<w:sdtContent><w:p\b[^>]*><w:pPr>[^]*?<w:keepNext\/>/],
+  ])('%s reaches the paragraph inside the control and adds none', async (_name, params, expected) => {
+    // keepTogether keeps each row but the last with the next, so the table has a second row.
+    const { parser, ast } = await withCell(control('Ada Park'), '<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>Next</w:t></w:r></w:p></w:tc></w:tr>');
+    const table = (await searchDocument(parser, ast, 'Ada Park')).hits[0]!.cell!.split(':')[0];
+    const engine = new OperationEngine(ast, parser);
+    const edit = await engine.executeBatch({ operations: [{ action: 'table', target: table, ...params }] as never });
+    expect(edit.success, JSON.stringify(edit.errors)).toBe(true);
+    const xml = parser.readDocumentXml();
+    expect(xml).toMatch(expected);
+    const cell = xml.match(/<w:tc>[^]*?<\/w:tc>/)![0];
+    expect(cell.match(/<w:p\b/g)).toHaveLength(1);
+  });
+
+  it('setCellTextColor colours the runs inside an inline control, smart tag and simple field of the cell', async () => {
+    const inline = '<w:p><w:r><w:t xml:space="preserve">Name: </w:t></w:r><w:sdt><w:sdtPr><w:alias w:val="Name"/></w:sdtPr><w:sdtContent><w:r><w:t>Ada</w:t></w:r></w:sdtContent></w:sdt>'
+      + '<w:smartTag w:uri="urn:x" w:element="place"><w:r><w:t xml:space="preserve"> Oslo</w:t></w:r></w:smartTag>'
+      + '<w:fldSimple w:instr=" PAGE "><w:r><w:t xml:space="preserve"> 1</w:t></w:r></w:fldSimple></w:p>';
+    const { parser, ast } = await withCell(inline);
+    const table = (await searchDocument(parser, ast, 'Oslo')).hits[0]!.cell!.split(':')[0];
+    const edit = await new OperationEngine(ast, parser).executeBatch({ operations: [{ action: 'table', target: table, operation: 'setCellTextColor', rowIndex: 1, colIndex: 1, color: 'FF0000' }] as never });
+    expect(edit.success, JSON.stringify(edit.errors)).toBe(true);
+    const cell = parser.readDocumentXml().match(/<w:tc>[^]*?<\/w:tc>/)![0];
+    for (const word of ['Name: ', 'Ada', ' Oslo', ' 1']) {
+      const run = cell.match(new RegExp(`<w:r>(?:(?!</w:r>).)*>${word}</w:t></w:r>`))![0];
+      expect(run, word).toContain('<w:color w:val="FF0000"/>');
+    }
   });
 
   it.each([
