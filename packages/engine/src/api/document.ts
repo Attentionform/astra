@@ -5,6 +5,7 @@
 import * as fsp from 'node:fs/promises';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
+import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { DocxParser, readDocxFileBuffer } from '../parser';
 import { composeDocument } from '../compose/markdown';
@@ -313,17 +314,19 @@ export interface DocumentSessionParts {
   ast: DocumentAST;
   engine: OperationEngine;
   /** The edit counters: both sides read and write them. */
-  state: { revision: number; savedRevision: number };
+  state: { revision: number; savedRevision: number; lastWrittenSha256?: string };
   /** The file the document was opened from or saved to, or `null` when it has none. */
   filePath: string | null;
   /** The bytes the document was opened from, or `null` for a document that was created and never saved. */
   originalBytes: Buffer | null;
+  /** The session replaced the content of the document (a restore of the original): the document takes the new parts. */
+  rebind(next: { parser?: DocxParser; ast?: DocumentAST; engine?: OperationEngine }): void;
 }
 
 export class Document extends Editor {
-  private readonly _parser: DocxParser;
-  private readonly _ast: DocumentAST;
-  private readonly engine: OperationEngine;
+  private _parser: DocxParser;
+  private _ast: DocumentAST;
+  private engine: OperationEngine;
   private readonly options: DocumentOpenOptions;
   private readonly officeVersion: OfficeVersion;
   private readonly sourceBytes: Buffer | null;
@@ -333,14 +336,17 @@ export class Document extends Editor {
   private isClosed = false;
   private closing: Promise<void> | null = null;
   /** The edit counters. An agent toolkit that works on this document through its session store shares this object, so both see the same revision. */
-  private readonly state: { revision: number; savedRevision: number };
+  private readonly state: { revision: number; savedRevision: number; lastWrittenSha256?: string };
   private get revision(): number { return this.state.revision; }
   private set revision(value: number) { this.state.revision = value; }
   private get savedRevision(): number { return this.state.savedRevision; }
   private set savedRevision(value: number) { this.state.savedRevision = value; }
   private historyOpen: { xml: string; extras: Record<string, Buffer> } | null = null;
+  /** The file whose history this document records into, once it has recorded a save. */
+  private historyDest: string | null = null;
+  private historyOpenWithoutSource = false;
 
-  private constructor(parser: DocxParser, ast: DocumentAST, filePath: string | null, sourceBytes: Buffer | null, options: DocumentOpenOptions, shared?: DocumentSessionParts) {
+  private constructor(parser: DocxParser, ast: DocumentAST, filePath: string | null, sourceBytes: Buffer | null, options: DocumentOpenOptions, shared?: Omit<DocumentSessionParts, 'rebind'>) {
     if (options.author !== undefined && (typeof options.author !== 'string' || options.author.trim() === '' || options.author.length > 128)) {
       throw new AstraError('E_VALIDATION', 'author must be a name of 1 to 128 characters.', 'Pass author: "Your Name", or leave it out.');
     }
@@ -397,14 +403,22 @@ export class Document extends Editor {
    * @internal
    */
   sessionParts(): DocumentSessionParts {
-    return { parser: this._parser, ast: this._ast, engine: this.engine, state: this.state, filePath: this.filePath, originalBytes: this.sourceBytes };
+    return {
+      parser: this._parser, ast: this._ast, engine: this.engine, state: this.state, filePath: this.filePath, originalBytes: this.sourceBytes,
+      rebind: (next) => {
+        if (next.parser) this._parser = next.parser;
+        if (next.ast) this._ast = next.ast;
+        if (next.engine) this.engine = next.engine;
+        this.baseline = undefined;
+      },
+    };
   }
 
   /**
    * A `Document` over the parts of a session (see `sessionParts`): the tree, the parser and the engine are shared, not copied.
    * @internal
    */
-  static fromSessionParts(parts: DocumentSessionParts): Document {
+  static fromSessionParts(parts: Omit<DocumentSessionParts, 'rebind'>): Document {
     return new Document(parts.parser, parts.ast, parts.filePath, parts.originalBytes, {}, parts);
   }
 
@@ -741,6 +755,8 @@ export class Document extends Editor {
       try {
         await fsp.mkdir(path.dirname(dest), { recursive: true });
         await atomicWriteFile(dest, bytes);
+        // A tool of the session (`restoreOriginal`) refuses a file that it did not write itself: tell it what this save wrote.
+        this.state.lastWrittenSha256 = createHash('sha256').update(bytes).digest('hex');
         if (this.options.history) historyId = await this.record(dest);
       } catch (err) {
         throw asAstraError(err, 'E_IO');
@@ -759,6 +775,11 @@ export class Document extends Editor {
 
   /** Records the saved state in the history of `dest`: the first save also records the state the document was opened in. */
   private async record(dest: string): Promise<string> {
+    if (this.historyOpen === null && this.historyDest !== null && dest !== this.historyDest && !fs.existsSync(path.join(getRepoDir(dest), '.git'))) {
+      // Saved to another file: that file has no history yet, so its history starts with the state saved there. The bytes the document was opened from belong to the first file.
+      this.historyOpen = { xml: this._parser.readDocumentXml(), extras: this.trackedExtras() };
+      this.historyOpenWithoutSource = true;
+    }
     if (this.historyOpen !== null) {
       const repoDir = getRepoDir(dest);
       if (fs.existsSync(path.join(repoDir, '.git'))) {
@@ -768,11 +789,14 @@ export class Document extends Editor {
         await assertGitHistoryReady(repoDir);
         await commitStateIfDiffersFromHead(dest, this.historyOpen.xml, 'Opened with the SDK', this.historyOpen.extras);
       } else {
-        await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.sourceBytes ?? undefined);
+        await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.historyOpenWithoutSource ? undefined : (this.sourceBytes ?? undefined));
       }
       this.historyOpen = null;
+      this.historyOpenWithoutSource = false;
     }
-    return commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras());
+    const oid = await commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras());
+    this.historyDest = dest;
+    return oid;
   }
 
   /**

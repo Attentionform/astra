@@ -1452,18 +1452,23 @@ export class McpSessionStore {
    * opened it, not a tool), so `export_original_document` reports that no original is kept; a save through `save_document` starts the history as it does
    * for any file.
    */
-  public adoptDocument(parts: { parser: DocxParser; ast: DocumentAST; engine: OperationEngine; state: { revision: number; savedRevision: number }; filePath: string | null; originalBytes: Buffer | null }): DocHandle {
+  public adoptDocument(parts: { parser: DocxParser; ast: DocumentAST; engine: OperationEngine; state: { revision: number; savedRevision: number; lastWrittenSha256?: string }; filePath: string | null; originalBytes: Buffer | null; rebind(next: { parser?: DocxParser; ast?: DocumentAST; engine?: OperationEngine }): void }): DocHandle {
     const expiredEvicted = this.evictExpired();
     const id = this.resolveOpenSessionId(undefined, 'adopt');
     // A session counts from 1, and a clean session has the same revision as its saved one: keep the host's difference, if it has one.
     parts.state.revision += 1;
     parts.state.savedRevision += 1;
+    const current = { parser: parts.parser, ast: parts.ast, engine: parts.engine };
     const handle: DocHandle = {
       sessionId: id,
       filePath: parts.filePath ?? 'memory.docx',
-      parser: parts.parser,
-      ast: parts.ast,
-      engine: parts.engine,
+      // A tool may replace the content of a session (restore_original_document loads the original into a new parser): the host's document follows.
+      get parser(): DocxParser { return current.parser; },
+      set parser(value: DocxParser) { current.parser = value; parts.rebind({ parser: value }); },
+      get ast(): DocumentAST { return current.ast; },
+      set ast(value: DocumentAST) { current.ast = value; parts.rebind({ ast: value }); },
+      get engine(): OperationEngine { return current.engine; },
+      set engine(value: OperationEngine) { current.engine = value; parts.rebind({ engine: value }); },
       toon: new ToonGenerator(),
       get revision(): number { return parts.state.revision; },
       set revision(value: number) { parts.state.revision = value; },

@@ -107,6 +107,21 @@ describe('a document that the host and the agent work on together', () => {
     await kit.closeAll();
   });
 
+  it('the document that the host holds follows a restore of the original that the agent runs', async () => {
+    const kit = createAgentToolkit({ roots: [dir], profile: 'full' });
+    const file = join(dir, 'restored.docx');
+    writeFileSync(file, createBlankDocxBuffer('blank'));
+    const opened = await ok(kit, 'open_document', { path: 'restored.docx' });
+    const doc = kit.document(opened.sessionId)!;
+    await ok(kit, 'compose_document', { sessionId: opened.sessionId, markdown: 'Agent text.\n' });
+    await ok(kit, 'save_document', { sessionId: opened.sessionId });
+    expect(await doc.toMarkdown()).toContain('Agent text');
+    await ok(kit, 'restore_original_document', { sessionId: opened.sessionId });
+    expect(await doc.toMarkdown()).not.toContain('Agent text');
+    expect(doc.isDirty).toBe(false);
+    await kit.closeAll();
+  });
+
   it('a session that a tool opened is a Document for the host, the same one each time', async () => {
     const kit = createAgentToolkit({ roots: [dir], profile: 'full' });
     const made = await ok(kit, 'new_document', {});

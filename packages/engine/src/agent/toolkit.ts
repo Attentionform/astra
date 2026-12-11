@@ -209,6 +209,7 @@ export class AgentToolkit {
         const raw = await (scoped
           ? withExtraRoots([...extraRootsSetting().split(path.delimiter).filter(Boolean), ...this.roots], path.delimiter, () => tool.handler(this.store, params))
           : tool.handler(this.store, params));
+        this.syncView(sessionKey);
         if (isRecord(raw) && raw['ok'] === false) return { ok: false, error: toolErrorBody(raw) };
         if (name === 'close_document' && sessionKey !== null) this.views.delete(sessionKey);
         return { ok: true, result: raw };
@@ -225,6 +226,14 @@ export class AgentToolkit {
       });
     }
     return this.publish(await mine);
+  }
+
+  /** A tool may have replaced the content of the session (a restore of the original): the `Document` that the host holds for it takes the new parts. */
+  private syncView(sessionKey: string | null): void {
+    const view = sessionKey === null ? undefined : this.views.get(sessionKey);
+    if (!view || sessionKey === null || !this.store.has(sessionKey)) return;
+    const handle = this.store.get(sessionKey);
+    if (view.parser !== handle.parser || view.ast !== handle.ast) view.sessionParts().rebind({ parser: handle.parser, ast: handle.ast, engine: handle.engine });
   }
 
   /** Puts the path parameters in `args` inside the roots. Returns the refusal when one is not usable or outside them. */

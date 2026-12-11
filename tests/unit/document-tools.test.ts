@@ -124,3 +124,63 @@ describe('every tool has a method of Document', () => {
     });
   }
 });
+
+describe('the methods keep the document and its session in step (self-review)', () => {
+  async function savedTwice(name: string) {
+    const file = join(dir, name);
+    const original = createBlankDocxBuffer('blank');
+    writeFileSync(file, original);
+    const doc = await Document.open(file, { history: true });
+    await doc.compose('# Plan\n\nFirst version.\n');
+    await doc.save();
+    const hit = (await doc.search('First version')).hits[0];
+    await doc.replace(hit.nodeId as string, 'Second version.');
+    await doc.save();
+    return { doc, file, original };
+  }
+
+  it('restoreOriginal puts the original in the document that the program holds', async () => {
+    const { doc, file, original } = await savedTwice('restore.docx');
+    await doc.restoreOriginal();
+    expect(await doc.toMarkdown()).not.toContain('version');
+    expect(readFileSync(file).equals(original)).toBe(true);
+    expect(doc.isDirty).toBe(false);
+    // The held document still edits and saves after the restore.
+    await doc.compose('Back again.\n');
+    await doc.save();
+    expect(await doc.toMarkdown()).toContain('Back again');
+    await doc.close();
+  });
+
+  it('revert refuses unsaved edits and discardUnsaved drops them, as the tool does', async () => {
+    const { doc } = await savedTwice('unsaved.docx');
+    await doc.compose('Unsaved line.\n');
+    expect(doc.isDirty).toBe(true);
+    await expect(doc.revert({ steps: 1 })).rejects.toMatchObject({ code: 'E_CONFLICT' });
+    await doc.revert({ steps: 1, discardUnsaved: true });
+    const text = await doc.toMarkdown();
+    expect(text).not.toContain('Unsaved line');
+    expect(text).toContain('First version');
+    expect(doc.isDirty).toBe(false);
+    await doc.close();
+  });
+
+  it('history follows the file after save to another path', async () => {
+    const { doc } = await savedTwice('moved.docx');
+    const moved = join(dir, 'moved-copy.docx');
+    await doc.save(moved);
+    expect(doc.path).toBe(moved);
+    const history = await doc.history();
+    expect(history.documentPath).toBe(moved);
+    await doc.close();
+  });
+
+  it('calls that run together keep their order, and a closed document says so', async () => {
+    const { doc } = await savedTwice('order.docx');
+    const [a, b] = await Promise.all([doc.history(), doc.previewRevert({ steps: 1 })]);
+    expect(a.totalCommits).toBeGreaterThanOrEqual(2);
+    expect(b).toBeTruthy();
+    await doc.close();
+    await expect(doc.history()).rejects.toBeInstanceOf(AstraError);
+  });
+});
