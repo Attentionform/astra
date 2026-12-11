@@ -88,11 +88,17 @@ function knownKeys(input: unknown, path: readonly PropertyKey[]): string[] {
   return properties ? Object.keys(properties) : [];
 }
 
-/** The operation at `path` (an item of `operations`) as JSON with `wrong` renamed to `right`, or `undefined` when it cannot be done or is too long to show. */
-function renamedOperation(input: unknown, path: readonly PropertyKey[], wrong: string, right: string): string | undefined {
+/** The operation at `path` when `path` names an item of `operations`. */
+function operationAt(input: unknown, path: readonly PropertyKey[]): Record<string, unknown> | undefined {
   if (path.length !== 2 || path[0] !== 'operations' || typeof path[1] !== 'number') return undefined;
   const op = (input as { operations?: unknown[] } | undefined)?.operations?.[path[1]];
-  if (typeof op !== 'object' || op === null || Array.isArray(op) || !(wrong in op) || right in op) return undefined;
+  return typeof op === 'object' && op !== null && !Array.isArray(op) ? (op as Record<string, unknown>) : undefined;
+}
+
+/** The operation at `path` (an item of `operations`) as JSON with `wrong` renamed to `right`, or `undefined` when it cannot be done or is too long to show. */
+function renamedOperation(input: unknown, path: readonly PropertyKey[], wrong: string, right: string): string | undefined {
+  const op = operationAt(input, path);
+  if (op === undefined || !(wrong in op) || right in op) return undefined;
   const fixed: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(op)) fixed[k === wrong ? right : k] = v;
   const text = JSON.stringify(fixed);
@@ -119,7 +125,10 @@ export function describeValidationFailure(tool: string, issues: readonly z.core.
       if (!likely) continue;
       hints.push(`"${key}" is not a parameter of ${here || 'the call'}; did you mean "${likely}"?`);
       // A key that begins with a known one and goes on ("textApril 14") is the key and its value written together: say what to send.
-      const joined = key.length > likely.length && key.toLowerCase().startsWith(likely.toLowerCase()) ? key.slice(likely.length).trim() : '';
+      // Only when the key has no value of its own: with a value, the rest of the key is noise, and the repaired operation below says what to send.
+      const value = operationAt(input, issue.path)?.[key];
+      const empty = value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+      const joined = empty && key.length > likely.length && key.toLowerCase().startsWith(likely.toLowerCase()) ? key.slice(likely.length).trim() : '';
       if (joined) hints.push(`If ${JSON.stringify(joined)} is the value, send ${JSON.stringify({ [likely]: joined })} as a key and its value.`);
       // The operation with the key renamed, ready to send again: a model that writes a key wrong again and again can copy this one.
       const fixed = renamedOperation(input, issue.path, key, likely);
