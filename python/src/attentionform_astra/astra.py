@@ -132,11 +132,15 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         markdown: Optional[str] = None,
         path: "Optional[str | os.PathLike[str]]" = None,
         page: Optional[Dict[str, Any]] = None,
+        style_guide: Optional[str] = None,
     ) -> Document:
         """Makes a new document from a template (``blank`` by default), optionally filled from Markdown, and opens it.
 
-        ``page`` is ``{"size": "A4", "orientation": "landscape", "margins": "20mm"}``. Without ``path`` the document is in memory until
-        :meth:`Document.save` is given a place (or :meth:`Document.to_bytes` reads it).
+        ``page`` is ``{"size": "A4", "orientation": "landscape", "margins": "20mm"}``. ``style_guide`` is a bundled guide name
+        (``corporate``, ``legal``, ``technical`` or ``default``) or the path of a guide ``.md`` file: the document takes the fonts, widow
+        control and margin that the guide sets, and later edits and ``compose`` calls follow the guide. A ``page`` margin you give wins over
+        the margin of the guide. Without ``path`` the document is in memory until :meth:`Document.save` is given a place (or
+        :meth:`Document.to_bytes` reads it).
         """
         worker = self._next_worker()
         existed = path is not None and os.path.exists(self._resolve(os.fspath(path)))
@@ -146,6 +150,8 @@ document closes the oldest one that has no unsaved edits (its session id then gi
             params["page"] = page
         if template:
             params["template"] = template
+        if style_guide:
+            params["styleGuide"] = style_guide
         if self.author:
             params["author"] = self.author
         result = worker.call("new_document", params, timeout=self.timeout)

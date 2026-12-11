@@ -144,7 +144,10 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
         return failWithCode(out, rawMsg, inferBatchCode(err, 'E_VALIDATION'), undefined, undefined, err);
       }
     }
-    const parser = DocxParser.createNewDocument(template as CreateTemplate, pageOptions === undefined ? undefined : { page: pageOptions });
+    const parser = DocxParser.createNewDocument(template as CreateTemplate, {
+      ...(pageOptions === undefined ? {} : { page: pageOptions }),
+      ...(styleGuide !== undefined && styleGuide !== 'legacy' ? { guide: styleGuide } : {}),
+    });
     const composed = await withGatedEngineOutput(out, () =>
       composeDocument(parser, mdSource, {
         ...(allowedDirRaw !== undefined ? { allowedDir: allowedDirRaw } : {}),

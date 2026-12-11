@@ -49,6 +49,8 @@ import { readDocxFileBuffer, getMimeType } from './parser/io';
 import { toError } from './errors';
 import { buildTemplate } from './templates';
 import { resolveNewPage, type NewPageOptions } from './templates/page';
+import { pageMarginsOf, templateLookOf } from './style-guide/template-look';
+import type { StyleGuideConfig } from './style-guide/types';
 import { assertWordPrefix } from './ooxml/word-prefix-guard';
 import type { PackageReport } from './package-report';
 import { addNodeInDocumentOrder, bodySectPr, listFileSections, splitIntoSections } from './parser/sections';
@@ -4149,23 +4151,28 @@ export class DocxParser {
    * `{ size: 'A4' }`, `{ size: '148x210mm', margins: '20mm' }`, `{ size: 'Letter', orientation: 'landscape' }`. Without it the page is Letter.
    * The template is built for that page, so its tables and tab stops fit it. An unknown name, a page that cannot be laid out, or the old
    * `pageSize` option is an `E_VALIDATION` error that says what to use. `newDocumentWarnings` on the result lists a poor fit.
+   * `guide` gives the look: the fonts and the widow control that the guide sets, and its margin (the `page.margins` you give wins).
    *
    * @public
    */
-  public static createNewDocument(templateType: string = 'blank', options?: { page?: NewPageOptions }): DocxParser {
+  public static createNewDocument(templateType: string = 'blank', options?: { page?: NewPageOptions; guide?: StyleGuideConfig }): DocxParser {
     const name = (templateType || 'blank').toLowerCase().trim() || 'blank';
     if (!(TEMPLATE_NAMES as readonly string[]).includes(name)) {
       throw new Error(`E_VALIDATION: unknown template '${templateType}'. Remedy: use one of ${TEMPLATE_NAMES.join(', ')}.`);
     }
     const given = options as Record<string, unknown> | undefined;
-    if (given && Object.keys(given).some((k) => k !== 'page')) {
-      const old = Object.keys(given).filter((k) => k !== 'page');
+    if (given && Object.keys(given).some((k) => k !== 'page' && k !== 'guide')) {
+      const old = Object.keys(given).filter((k) => k !== 'page' && k !== 'guide');
       throw new Error(
         `E_VALIDATION: unknown option ${old.map((k) => `'${k}'`).join(', ')}.${old.includes('pageSize') ? " 'pageSize' was replaced by page.size." : ''} Remedy: pass { page: { size, orientation, margins } }, for example { page: { size: 'A4' } }.`
       );
     }
-    const { page, warnings } = resolveNewPage(name, given?.page);
-    const buf = buildTemplate(name, page);
+    // The guide gives the look and the caller's own page wins: an explicit margin is never replaced by the margin of a guide.
+    const guide = given?.guide as StyleGuideConfig | undefined;
+    const callerPage = given?.page as NewPageOptions | undefined;
+    const guideMargins = callerPage?.margins === undefined ? pageMarginsOf(guide) : undefined;
+    const { page, warnings } = resolveNewPage(name, guideMargins === undefined ? callerPage : { ...callerPage, margins: guideMargins });
+    const buf = buildTemplate(name, page, templateLookOf(guide));
     // The template carries the build date and no author. A new document is stamped with the time it is made (or the pinned
     // reproducible time) and, only when ASTRA_AUTHOR is set, that author.
     const zip = new AdmZip(buf);

@@ -49,7 +49,7 @@ export const NEW_DOCUMENT_DESCRIPTION =
   'A template brings styles, page setup, header, footer and placeholders such as [Client name], all editable. ' +
   'outPath names a file inside an allowed folder (the folders named with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS; only when none are named, ./documents and the system temp folder) and writes the file at once; leave it out to work in memory (save_document then needs an outPath). An existing file is not overwritten without force:true (E_CONFLICT). ' +
   'page {size,orientation,margins} sets the paper as in pageSetup (size a name or "148x210mm", 1 to 22 inches a side). ' +
-  'styleGuide (bundled name or .md path in the document folder) attaches a house style: later batches inherit its table, chart and callout defaults and save_document reports styleWarnings; it cannot be removed. ' +
+  'styleGuide (bundled name corporate|legal|technical|default, or an .md path in the document folder) attaches a house style: the new document takes the fonts, widow control and margin that the guide sets (a page.margins you give wins), later batches inherit its table, chart and callout defaults, and save_document reports styleWarnings; it cannot be removed. ' +
   'Returns {ok:true,path?,sessionId,revision,template,bytes}. Example {"outPath":"new-report.docx","template":"report"}';
 
 type NewDocumentOk = {
@@ -184,7 +184,10 @@ export async function handleNewDocument(
 
   let parser: DocxParser;
   try {
-    parser = DocxParser.createNewDocument(template, parsed.data.page !== undefined ? { page: parsed.data.page as NewPageOptions } : undefined);
+    parser = DocxParser.createNewDocument(template, {
+      ...(parsed.data.page !== undefined ? { page: parsed.data.page as NewPageOptions } : {}),
+      ...(resolvedGuide !== undefined ? { guide: resolvedGuide.config } : {}),
+    });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return newDocError(

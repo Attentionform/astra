@@ -390,7 +390,10 @@ export class Document extends Editor {
   /** Creates a document from a template (default `blank`), and from Markdown when `markdown` is given. */
   static async create(options: DocumentCreateOptions = {}): Promise<Document> {
     try {
-      const parser = DocxParser.createNewDocument(options.template ?? 'blank', options.page ? { page: options.page } : undefined);
+      const parser = DocxParser.createNewDocument(options.template ?? 'blank', {
+        ...(options.page ? { page: options.page } : {}),
+        ...(options.compose?.styleGuide !== undefined && options.compose.styleGuide !== 'legacy' ? { guide: options.compose.styleGuide } : {}),
+      });
       let composed: ExecutionResult | undefined;
       if (options.markdown !== undefined) {
         composed = await composeDocument(parser, options.markdown, options.compose);

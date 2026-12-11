@@ -37,7 +37,7 @@ describe('resolveStyleGuide with the built-in names', () => {
       const message = String((err as Error).message);
       expect(message).toMatch(/unknown style guide 'nope'/);
       expect(message).toMatch(/available: corporate, default, legal, technical/);
-      expect(message).toContain('"default" is the built-in Default Corporate guide');
+      expect(message).toContain('"default" is the built-in guide that a document gets when it is given none');
     }
   });
 
@@ -89,12 +89,12 @@ describe('the command line', () => {
   it('the help names the built-in guide and says where legacy applies', () => {
     for (const command of ['validate', 'batch']) {
       const help = run([command, '--help']).stdout.replace(/\s+/g, ' ');
-      expect(help, command).toContain('`default` or `Default Corporate` is the built-in guide');
+      expect(help, command).toContain("`default`, the built-in guide");
       expect(help, command).toContain('`legacy` is not a guide name here; it applies to create, import and compose only.');
     }
     for (const command of ['create', 'import']) {
       const help = run([command, '--help']).stdout.replace(/\s+/g, ' ');
-      expect(help, command).toContain('`default` or `Default Corporate` is the built-in guide');
+      expect(help, command).toContain("`default`, the built-in guide");
       expect(help, command).toContain("alerts take the guide's slate theme");
     }
   });

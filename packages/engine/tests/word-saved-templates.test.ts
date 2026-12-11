@@ -21,7 +21,10 @@ describe.each(['', 'a5', 'custom'])('a template that Word opened and saved is st
       const text = textOf(new AdmZip(out).readAsText('word/document.xml'));
       expect(text).toContain('First paragraph of the body.');
       expect(text.match(/Quarterly Review/g)).toHaveLength(1);
-      expect(text).not.toMatch(/Summarise the purpose|State in one or two sentences|Open with the reason|Lead story headline|Chapter One/);
+      expect(text).not.toMatch(/Summarise the purpose|State in one or two sentences|Open with the reason|Lead story headline/);
+      // The novel keeps its first chapter heading when the Markdown brings only the title, so the manuscript still opens on a chapter.
+      if (name === 'novel') expect(text).toContain('Chapter One');
+      else expect(text).not.toContain('Chapter One');
       const valid = await validateDocxBuffer(out);
       expect(valid.ok, JSON.stringify(valid.errors)).toBe(true);
     });

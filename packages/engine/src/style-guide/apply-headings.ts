@@ -1,7 +1,7 @@
 /**
  * The heading look of a style guide, written into the styles of the document.
  *
- * `typography.heading1` and `heading2` give a colour and a weight, and `typography.fontFamily` the font. They go into the
+ * `typography.heading1` and `heading2` give a colour and a weight, and `typography.headingFont` (else `fontFamily`, when the guide sets one) the font. They go into the
  * Heading 1 and Heading 2 paragraph styles, so every heading of that level, new or old, follows the guide and a person who
  * edits the document in Word sees the same styles. A style the document does not define is left alone.
  */
@@ -35,7 +35,13 @@ export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, 
   const styles = Array.from(stylesDom.getElementsByTagName('w:style'));
   for (const level of [1, 2] as const) {
     const look = guide.typography?.[`heading${level}` as 'heading1' | 'heading2'];
-    const font = guide.typography?.fontFamily;
+    // The heading font, else the body font: one font for the document. Only a font that the guide text sets is written.
+    const explicit = guide.explicit;
+    const font = explicit?.includes('typography.headingfont')
+      ? guide.typography?.headingFont
+      : explicit?.includes('typography.fontfamily')
+        ? guide.typography?.fontFamily
+        : undefined;
     if (!look && !font) continue;
     const style = styles.find((s) => s.getAttribute('w:styleId') === `Heading${level}` && s.getAttribute('w:type') === 'paragraph');
     if (!style) continue;
@@ -51,7 +57,14 @@ export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, 
         if (b.hasAttribute('w:val')) { b.removeAttribute('w:val'); changed = true; }
       } else if (b.getAttribute('w:val') !== '0') { b.setAttribute('w:val', '0'); changed = true; }
     }
-    if (font) set('w:rFonts', { 'w:ascii': font, 'w:hAnsi': font, 'w:cs': font });
+    if (font) {
+      set('w:rFonts', { 'w:ascii': font, 'w:hAnsi': font, 'w:cs': font });
+      // A theme font attribute wins over the name in Word, so it goes when a font is named.
+      const fonts = child(rPr, 'w:rFonts');
+      for (const theme of ['w:asciiTheme', 'w:hAnsiTheme', 'w:cstheme']) {
+        if (fonts.hasAttribute(theme)) { fonts.removeAttribute(theme); changed = true; }
+      }
+    }
     sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
   }
   return changed;

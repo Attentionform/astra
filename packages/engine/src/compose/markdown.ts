@@ -222,7 +222,7 @@ export interface ComposeOptions {
   template?: (typeof TEMPLATE_NAMES)[number];
   /**
    * The style guide in use. Composed tables, charts, callouts and code blocks take their look from it, and an explicit parameter still wins. Markdown has no syntax for a table or alert theme,
-   * so the guide's `tables.headerFill` and `callouts.defaultTheme` apply to composed tables and `> [!TAG]` alerts. Without a guide, the built-in Default Corporate guide applies. `'legacy'` gives the older
+   * so the guide's `tables.headerFill` and `callouts.defaultTheme` apply to composed tables and `> [!TAG]` alerts. Without a guide, the built-in default guide applies. `'legacy'` gives the older
    * look, with grey table headers and no header text colour.
    */
   styleGuide?: StyleGuideConfig | 'legacy';

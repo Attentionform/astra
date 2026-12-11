@@ -1,4 +1,4 @@
-import { DESIGN, DESIGN_VERSION, MANUSCRIPT } from './themes';
+import { DESIGN, DESIGN_VERSION, MANUSCRIPT, themed, type TemplateLook } from './themes';
 import { NUM_HEADINGS } from './design';
 import { LETTER, buildPackage, coverRuleIndent, fixedWidth, textHeight, textWidth, cell, field, marker, p, pageBreak, pageXofY, para, ph, phPara, run, runningTitle, sectionBreak, table, type PageSetup } from './lib';
 
@@ -8,11 +8,11 @@ const rule = (): string => p('', { style: 'NoSpacing', raw: `<w:pBdr><w:bottom w
 const labelRow = (label: string, value: string): ReturnType<typeof cell>[] => [cell(run(label, { style: 'Strong' })), cell(value)];
 
 /** A blank document: the design system's styles and page setup, one empty paragraph, nothing visible. */
-export function blank(page: PageSetup = LETTER): Buffer {
-  return buildPackage({ theme: D, template: 'blank', designVersion: DESIGN_VERSION, body: p('', { style: 'Normal' }), page });
+export function blank(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
+  return buildPackage({ theme: themed(D, look), template: 'blank', designVersion: DESIGN_VERSION, body: p('', { style: 'Normal' }), page });
 }
 
-export function memo(page: PageSetup = LETTER): Buffer {
+export function memo(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   const w = textWidth(page);
   const s = fixedWidth(w);
   const body = [
@@ -40,10 +40,10 @@ export function memo(page: PageSetup = LETTER): Buffer {
     phPara('Second action, with owner and date', 'ListBullet'),
     marker(3, 'astra_body_end'),
   ].join('');
-  return buildPackage({ theme: D, template: 'memo', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY() } });
+  return buildPackage({ theme: themed(D, look), template: 'memo', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY() } });
 }
 
-export function letter(page: PageSetup = LETTER): Buffer {
+export function letter(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   const body = [
     phPara('Your name', 'NoSpacing'),
     phPara('Street address', 'NoSpacing'),
@@ -65,10 +65,10 @@ export function letter(page: PageSetup = LETTER): Buffer {
     p('', { style: 'NoSpacing', raw: '<w:spacing w:after="720"/>' }),
     phPara('Your name', 'NoSpacing'),
   ].join('');
-  return buildPackage({ theme: D, template: 'letter', designVersion: DESIGN_VERSION, body, page });
+  return buildPackage({ theme: themed(D, look), template: 'letter', designVersion: DESIGN_VERSION, body, page });
 }
 
-export function invoice(page: PageSetup = LETTER): Buffer {
+export function invoice(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   const w = textWidth(page);
   const s = fixedWidth(w);
   const half = Math.floor(w / 2);
@@ -123,7 +123,7 @@ export function invoice(page: PageSetup = LETTER): Buffer {
     phPara('Payment terms, late fees or a thank-you note.', 'BodyText'),
     marker(2, 'astra_body_end'),
   ].join('');
-  return buildPackage({ theme: D, template: 'invoice', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY() } });
+  return buildPackage({ theme: themed(D, look), template: 'invoice', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY() } });
 }
 
 function coverBlock(page: PageSetup, ruleColor: string): string[] {
@@ -148,7 +148,7 @@ const contents = (): string[] => [
   pageBreak(),
 ];
 
-export function proposal(page: PageSetup = LETTER): Buffer {
+export function proposal(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   const w = textWidth(page);
   const s = fixedWidth(w);
   const body = [
@@ -191,10 +191,10 @@ export function proposal(page: PageSetup = LETTER): Buffer {
       ],
     }),
   ].join('');
-  return buildPackage({ theme: D, template: 'proposal', designVersion: DESIGN_VERSION, body, page, parts: { defaultHeader: runningTitle(), defaultFooter: pageXofY('', 'END'), restartNumbering: true } });
+  return buildPackage({ theme: themed(D, look), template: 'proposal', designVersion: DESIGN_VERSION, body, page, parts: { defaultHeader: runningTitle(), defaultFooter: pageXofY('', 'END'), restartNumbering: true } });
 }
 
-export function technicalSpec(page: PageSetup = LETTER): Buffer {
+export function technicalSpec(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   const w = textWidth(page);
   const s = fixedWidth(w);
   const body = [
@@ -242,12 +242,12 @@ export function technicalSpec(page: PageSetup = LETTER): Buffer {
     }),
     marker(3, 'astra_body_end'),
   ].join('');
-  return buildPackage({ theme: D, template: 'technical-spec', designVersion: DESIGN_VERSION, body, page, parts: { defaultHeader: runningTitle(), defaultFooter: pageXofY() } });
+  return buildPackage({ theme: themed(D, look), template: 'technical-spec', designVersion: DESIGN_VERSION, body, page, parts: { defaultHeader: runningTitle(), defaultFooter: pageXofY() } });
 }
 
 const numbered = (text: string, level = 0): string => p(run(text), { style: level === 0 ? 'Heading1' : 'Heading2', raw: `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${NUM_HEADINGS}"/></w:numPr>` });
 
-export function researchPaper(page: PageSetup = LETTER): Buffer {
+export function researchPaper(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   const body = [
     p(slot(1, 'title', ph('Paper title')), { style: 'Title' }),
     phPara('Author names', 'CoverValue'),
@@ -272,10 +272,10 @@ export function researchPaper(page: PageSetup = LETTER): Buffer {
     phPara('Supplementary material.', 'BodyText'),
     marker(3, 'astra_body_end'),
   ].join('');
-  return buildPackage({ theme: D, template: 'research-paper', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY() } });
+  return buildPackage({ theme: themed(D, look), template: 'research-paper', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY() } });
 }
 
-export function manuscript(page: PageSetup = LETTER): Buffer {
+export function manuscript(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   const M = MANUSCRIPT;
   const body = [
     phPara('Author name', 'NoSpacing'),
@@ -295,12 +295,12 @@ export function manuscript(page: PageSetup = LETTER): Buffer {
   // Header on every page after the title page: surname / title / page number, right aligned.
   const hdr = p([ph('Surname'), run(' / '), ph('Title'), run(' / '), field('PAGE', '2')], { style: 'Header', raw: '<w:pBdr><w:bottom w:val="nil"/></w:pBdr><w:jc w:val="right"/>' });
   return buildPackage({
-    theme: M, template: 'novel', designVersion: DESIGN_VERSION, body, page,
+    theme: themed(M, look), template: 'novel', designVersion: DESIGN_VERSION, body, page,
     parts: { defaultHeader: hdr, firstHeader: '<w:p/>', titlePg: true },
   });
 }
 
-export function newsletter(page: PageSetup = LETTER): Buffer {
+export function newsletter(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   const body = [
     p('', { style: 'NoSpacing', raw: `<w:pBdr><w:top w:val="single" w:sz="36" w:space="0" w:color="${D.colors.accent}"/></w:pBdr><w:spacing w:before="0" w:after="160"/>` }),
     p(slot(1, 'title', ph('Publication name')), { style: 'Title', raw: '<w:jc w:val="center"/>' }),
@@ -335,5 +335,5 @@ export function newsletter(page: PageSetup = LETTER): Buffer {
       : []),
     marker(3, 'astra_body_end'),
   ].join('');
-  return buildPackage({ theme: D, template: 'newsletter', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY(), cols: 2, continuous: true } });
+  return buildPackage({ theme: themed(D, look), template: 'newsletter', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY(), cols: 2, continuous: true } });
 }

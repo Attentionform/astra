@@ -765,3 +765,28 @@ def test_create_with_markdown_lists_the_placeholders_left(astra):
     assert astra.create(markdown="Plain.\n").compose_result.get("placeholdersRemaining") is None
     assert astra.create().compose_result is None
     doc.close()
+
+
+def test_create_with_a_style_guide_gives_the_document_the_guide_look(astra, tmp_path):
+    import io
+    import zipfile
+
+    guide = tmp_path / "brand.md"
+    guide.write_text("# Style Guide: Brand\n\n## Typography\n- Font Family: Georgia\n- Heading Font: Palatino Linotype\n\n## Layout\n- Margin: narrow\n- Widow Control: false\n")
+    doc = astra.create(template="report", style_guide=str(guide), path=str(tmp_path / "brand.docx"))
+    with zipfile.ZipFile(io.BytesIO(doc.to_bytes())) as z:
+        styles = z.read("word/styles.xml").decode()
+        body = z.read("word/document.xml").decode()
+    assert 'w:ascii="Georgia"' in styles
+    assert 'w:ascii="Palatino Linotype"' in styles
+    assert '<w:widowControl w:val="0"/>' in styles
+    assert 'w:left="720"' in body
+    doc.close()
+
+
+def test_create_with_a_bundled_guide_name_and_with_a_wrong_one(astra):
+    doc = astra.create(template="report", style_guide="corporate")
+    doc.close()
+    with pytest.raises(ValidationError) as err:
+        astra.create(template="report", style_guide="report")
+    assert "'report' is now 'corporate'" in str(err.value)

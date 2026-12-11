@@ -17,7 +17,7 @@ import type { StyleGuideConfig } from './types';
 
 /** Corporate-neutral fallback; every field is valid OOXML-ready output. */
 export const DEFAULT_STYLE_GUIDE: StyleGuideConfig = {
-  name: 'Default Corporate',
+  name: 'Default',
   version: 1,
   description: 'Built-in corporate-neutral fallback applied when a guide omits a value.',
   palette: {

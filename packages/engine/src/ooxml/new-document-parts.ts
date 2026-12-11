@@ -91,7 +91,7 @@ const line = (width: number): string =>
 const EFFECT = '<a:effectStyle><a:effectLst/></a:effectStyle>';
 const FONT_FACES = '<a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/>';
 
-// Colours follow the built-in Default Corporate palette; fonts keep the
+// Colours follow the built-in default palette; fonts keep the
 // Calibri the styles already use, so adding the theme changes no layout.
 const THEME =
   XML_DECL +

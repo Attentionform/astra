@@ -56,11 +56,11 @@ function failValidation(message: string, remedy: string): never {
   throw toError('E_VALIDATION', message, remedy);
 }
 
-/** The names of the built-in guide that every document gets when it is given none (`DEFAULT_STYLE_GUIDE`). */
+/** The names of the built-in guide that every document gets when it is given none (`DEFAULT_STYLE_GUIDE`). `Default Corporate`, its old name, is still accepted. */
 export const BUILT_IN_GUIDE_NAMES = ['default', 'Default Corporate'] as const;
 
 /** Shown as the `filePath` of the built-in guide, which is not read from a file. */
-export const BUILT_IN_GUIDE_PATH = '(built-in: Default Corporate)';
+export const BUILT_IN_GUIDE_PATH = '(built-in: default)';
 
 const isBuiltInGuideName = (ref: string): boolean => {
   const key = ref.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
@@ -177,7 +177,7 @@ function resolveBundledGuide(name: string): ResolvedStyleGuide {
   const guess = near && !renamed ? `; did you mean '${near}'?` : '';
   failValidation(
     `unknown style guide '${trimmed}': no bundled guide found${renamed} (available: ${available.join(', ')})${guess}`,
-    `pass one of: ${available.join(', ')} ("default" is the built-in Default Corporate guide), or a file path to a style-guide.md`,
+    `pass one of: ${available.join(', ')} ("default" is the built-in guide that a document gets when it is given none), or a file path to a style-guide.md`,
   );
 }
 

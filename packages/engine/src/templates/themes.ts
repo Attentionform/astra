@@ -40,3 +40,30 @@ export const MANUSCRIPT: Theme = {
   colors: { ink: '111111', muted: '444444', accent: '111111', accentSoft: 'F2F2F2', rule: 'BBBBBB', wash: 'F5F5F5', placeholder: '595959' },
   sizes: { body: 24, title: 28, subtitle: 24, h1: 24, h2: 24, h3: 24, h4: 24, small: 20, code: 22 },
 };
+
+/**
+ * What a style guide changes in a built-in template: only the keys the guide sets. A key that is missing keeps the look of the template.
+ * The template gives the structure (cover, sections, furniture) and the guide gives the fonts, as one pair: the body font and the heading font.
+ */
+export interface TemplateLook {
+  /** The body font. Also the heading font when `headingFont` is not set. */
+  bodyFont?: string;
+  /** The font of the title and of every heading. */
+  headingFont?: string;
+  codeFont?: string;
+  /** False turns widow and orphan control off. */
+  widowControl?: boolean;
+}
+
+/** A theme with the look of a guide applied. Without a look the theme is returned as it is. */
+export function themed(base: Theme, look?: TemplateLook): Theme {
+  if (!look) return base;
+  const body = look.bodyFont ?? base.fonts.body;
+  // One font pair: a body font alone also goes to the headings, so a document never mixes three fonts.
+  const heading = look.headingFont ?? look.bodyFont ?? base.fonts.heading;
+  return {
+    ...base,
+    fonts: { body, heading, mono: look.codeFont ?? base.fonts.mono },
+    ...(look.widowControl !== undefined ? { widowControl: look.widowControl } : {}),
+  };
+}

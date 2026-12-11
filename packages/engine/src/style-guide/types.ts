@@ -42,7 +42,10 @@ export interface StyleGuideCharts {
  * The type settings of a style guide: the font, the code font, and the look of the first two heading levels. The code font is drawn: composed code (fenced blocks and inline code) takes it. The others are checked and not drawn.
  */
 export interface StyleGuideTypography {
+  /** The body font. Also the font of the headings and the title when `headingFont` is not set, so a document uses one font. */
   fontFamily?: string;
+  /** The font of the title and of every heading. */
+  headingFont?: string;
   codeFont?: string;
   heading1?: StyleGuideHeading;
   heading2?: StyleGuideHeading;
@@ -103,10 +106,11 @@ export const STYLE_GUIDE_MARGINS = ['standard', 'narrow', 'wide'] as const;
 export type StyleGuideMargin = (typeof STYLE_GUIDE_MARGINS)[number];
 
 /**
- * The layout settings of a style guide: the margin, and the control of lonely headings and widow lines. They are checked and not drawn.
+ * The layout settings of a style guide: the page margin, and the control of lonely headings and widow lines.
  */
 export interface StyleGuideLayout {
-  margin?: StyleGuideMargin;
+  /** The page margin on every side: `standard` (the template's own), `narrow` (0.5 in), `wide` (1 in above and below, 2 in at the sides) or a length such as `0.75in` or `2cm`. */
+  margin?: StyleGuideMargin | string;
   preventOrphanHeadings?: boolean;
   widowControl?: boolean;
 }
@@ -126,6 +130,11 @@ export interface StyleGuideConfig {
   callouts: StyleGuideCallouts;
   codeBlocks: StyleGuideCodeBlocks;
   layout: StyleGuideLayout;
+  /**
+   * The keys that the guide text sets, as `section.key` in lower case without spaces (`typography.fontfamily`). A key that is not listed
+   * took the built-in default, and a document keeps its own look for it. Absent on the built-in default guide, which sets nothing.
+   */
+  explicit?: string[];
 }
 
 /**

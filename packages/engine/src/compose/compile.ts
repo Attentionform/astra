@@ -58,7 +58,7 @@ export interface CompileOptions {
    * styling of their own: table header fills (guide `tables.headerFill`)
    * and alert callout themes (guide `callouts.defaultTheme`). Markdown
    * itself has no per-table or per-alert theme syntax, so a guided compose
-   * always prefers the guide. Omitted = the built-in "Default Corporate"
+   * always prefers the guide. Omitted = the built-in default guide
    * guide (navy header, bold white header text, shaded rows; alert colours
    * stay per tag); `'legacy'` = the old unskinned look (grey header).
    * Explicit op params still win downstream per the global precedence

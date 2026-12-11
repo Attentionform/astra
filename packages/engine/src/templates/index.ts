@@ -7,11 +7,11 @@ import { blank, invoice, letter, manuscript, memo, newsletter, proposal, researc
 import { report } from './report';
 import type { PageSetup } from './lib';
 
-import { DESIGN_VERSION } from './themes';
-export { DESIGN_VERSION };
+import { DESIGN_VERSION, type TemplateLook } from './themes';
+export { DESIGN_VERSION, type TemplateLook };
 export { LETTER, A4, type PageSetup } from './lib';
 
-type Builder = (page: PageSetup) => Buffer;
+type Builder = (page: PageSetup, look?: TemplateLook) => Buffer;
 
 const BUILDERS: Record<string, Builder> = {
   blank,
@@ -29,11 +29,11 @@ const BUILDERS: Record<string, Builder> = {
 /** The names of the built-in templates. */
 export const BUILDER_NAMES: readonly string[] = Object.keys(BUILDERS);
 
-/** Builds a template for a page. Throws for a name that is not a template. */
-export function buildTemplate(name: string, page: PageSetup): Buffer {
+/** Builds a template for a page, with the look of a guide when one is given. Throws for a name that is not a template. */
+export function buildTemplate(name: string, page: PageSetup, look?: TemplateLook): Buffer {
   const build = BUILDERS[name];
   if (!build) throw new Error(`unknown template '${name}'`);
-  return build(page);
+  return build(page, look);
 }
 
 /** The design version of a template this engine builds, or undefined for a name that is not one. */

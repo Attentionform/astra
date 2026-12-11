@@ -11,6 +11,8 @@
  * malformed (default applied + warning).
  */
 import { createDefaultStyleGuide } from './defaults';
+import { closestNames } from '../operation-hints';
+import { parseLength, splitLength } from '../page/length';
 import {
   STYLE_GUIDE_CALLOUT_THEMES,
   STYLE_GUIDE_MARGINS,
@@ -118,6 +120,28 @@ function isCalloutTheme(v: string): v is StyleGuideCalloutTheme {
   return (STYLE_GUIDE_CALLOUT_THEMES as readonly string[]).includes(v);
 }
 
+/** The keys of each section as a person writes them, for the did-you-mean of an unknown key. */
+const GUIDE_KEYS: Record<string, string[]> = {
+  palette: ['Primary', 'Secondary', 'Accent', 'Neutral Dark', 'Neutral Light', 'Chart Palette'],
+  tables: ['Header Fill', 'Header Text', 'Header Bold', 'Alternating Fill', 'Border Color', 'Keep Together', 'Space After'],
+  charts: ['Width', 'Height', '3D Width', '3D Height', 'Gridline Color', 'Font Family', 'Font Size', 'Title Size'],
+  typography: ['Font Family', 'Heading Font', 'Code Font', 'Heading 1', 'Heading 2'],
+  callouts: ['Default Theme', 'Preferred Themes', 'Space After', 'Note Theme', 'Tip Theme', 'Important Theme', 'Warning Theme', 'Caution Theme'],
+  codeBlocks: ['Background', 'Border Color'],
+  layout: ['Margin', 'Prevent Orphan Headings', 'Widow Control'],
+};
+
+/** The margin that a guide writes as a length, in twips, or null when it is not a length from 0.25 to 3 inches. */
+export function marginLengthTwips(text: string): number | null {
+  if (!splitLength(text)) return null;
+  try {
+    const twips = parseLength(text, 'margin');
+    return twips >= 360 && twips <= 4320 ? twips : null;
+  } catch {
+    return null;
+  }
+}
+
 function isMargin(v: string): v is StyleGuideMargin {
   return (STYLE_GUIDE_MARGINS as readonly string[]).includes(v);
 }
@@ -136,6 +160,7 @@ export function parseStyleGuide(markdown: string): StyleGuideParseResult {
     }
     const seenSections = new Set<string>();
     const seenKeys = new Set<string>();
+  const explicit = new Set<string>();
     let current: string | null = null;
     let titleSeen = false;
     const descriptionLines: string[] = [];
@@ -211,7 +236,7 @@ export function parseStyleGuide(markdown: string): StyleGuideParseResult {
         } else {
           seenKeys.add(dupKey);
         }
-        applyKey(config, warnings, current, kv.key, kv.value, lineNo);
+        applyKey(config, warnings, current, kv.key, kv.value, lineNo, explicit);
         continue;
       }
 
@@ -242,6 +267,7 @@ export function parseStyleGuide(markdown: string): StyleGuideParseResult {
     else delete config.description;
 
     // A guide that leaves a section out is normal: the built-in defaults fill it, and `defaultsUsed` says which.
+    config.explicit = [...explicit].sort();
     const defaultsUsed = KNOWN_SECTIONS.filter((s) => !seenSections.has(s));
     // A guide with no section at all is most likely not a guide (a wrong file, an empty file), so that one is worth a word.
     if (defaultsUsed.length === KNOWN_SECTIONS.length) {
@@ -383,10 +409,16 @@ function applyKey(
   rawKey: string,
   value: string,
   lineNo: number,
+  explicit: Set<string>,
 ): void {
   const key = normKey(rawKey);
+  const mark = `${section.toLowerCase()}.${key}`;
+  explicit.add(mark);
   const unknown = (): void => {
-    warnings.push(`line ${lineNo}: unrecognized key '${rawKey}' in '${section}' ignored`);
+    explicit.delete(mark);
+    const near = closestNames(rawKey, GUIDE_KEYS[section] ?? []);
+    const guess = near.length > 0 ? `; did you mean '${near[0]}'?` : '';
+    warnings.push(`line ${lineNo}: unrecognized key '${rawKey}' in '${section}' ignored${guess}`);
   };
 
   switch (section) {
@@ -548,6 +580,10 @@ function applyKey(
             warnings.push(`line ${lineNo}: typography.fontFamily is empty; default kept`);
           }
           return;
+        case 'headingfont':
+          if (value !== '') config.typography.headingFont = value;
+          else warnings.push(`line ${lineNo}: typography.headingFont is empty; the body font is used for headings`);
+          return;
         case 'codefont':
           if (value !== '') config.typography.codeFont = value;
           else {
@@ -672,8 +708,12 @@ function applyKey(
           const v = value.trim().toLowerCase();
           if (isMargin(v)) config.layout.margin = v;
           else {
-            config.layout.margin = d.margin;
-            warnings.push(`line ${lineNo}: unknown margin '${value}'; default '${d.margin}' applied`);
+            const twips = marginLengthTwips(value);
+            if (twips !== null) config.layout.margin = value.trim();
+            else {
+              config.layout.margin = d.margin;
+              warnings.push(`line ${lineNo}: margin '${value}' is not standard, narrow, wide or a length from 0.25 to 3 inches (such as 0.75in or 2cm); default '${d.margin}' applied`);
+            }
           }
           return;
         }
@@ -689,6 +729,7 @@ function applyKey(
       }
     }
     default:
+      explicit.delete(mark);
       warnings.push(`line ${lineNo}: key '${rawKey}' in unknown section ignored`);
   }
 }

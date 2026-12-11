@@ -291,7 +291,7 @@ describe('compose_document handler', () => {
     const xml = documentXmlOf(store, sessionId);
     expect(xml).toContain('w:b');
     expect(xml).toContain('w:i');
-    expect(xml).toContain('Courier New');
+    expect(xml).toContain('Consolas');
     expect(xml).toContain('w:hyperlink');
     expect(xml).toContain('>bold<');
     expect(xml).toContain('>italic<');

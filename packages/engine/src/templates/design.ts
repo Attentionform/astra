@@ -26,6 +26,8 @@ export interface Theme {
     /** Placeholder text colour (must keep 4.5:1 against white). */
     placeholder: string;
   };
+  /** False turns widow and orphan control off in every paragraph (on by default, as Word has it). */
+  widowControl?: boolean;
   /** `manuscript`: standard manuscript format (12 pt serif, double spacing, first-line indent, centred chapter headings). */
   variant?: 'manuscript';
   /** Half-points. */
@@ -405,7 +407,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
     `<w:styles xmlns:w="${W_NS}">` +
     '<w:docDefaults><w:rPrDefault><w:rPr>' +
     `${fonts(t, 'body')}<w:color w:val="${c.ink}"/><w:sz w:val="${s.body}"/><w:szCs w:val="${s.body}"/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/>` +
-    '</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:widowControl/><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+    `</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>${t.widowControl === false ? '<w:widowControl w:val="0"/>' : '<w:widowControl/>'}<w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
     paragraphs.slice(0, 1).join('') +
     characters.slice(0, 1).join('') +
     tables.slice(0, 1).join('') +

@@ -310,7 +310,7 @@ const engine = new OperationEngine(ast, parser, { styleGuide });
 - **What a guide sets:** table header fills and text colour (chosen for WCAG AA contrast), the colours of chart series that have none, the theme of callouts, and the background and borders of code blocks.
   `typography.heading1`, `typography.heading2` and `typography.fontFamily` are drawn on headings. The palette colours, the other `typography.*` values, `tables.borderColor`, `callouts.preferredThemes` and `layout.*` are read and checked, but they are not drawn.
 - **Composing from Markdown:** Markdown has no syntax for a table or alert theme, so the guide's `tables.headerFill` and `callouts.defaultTheme` apply to composed tables and `> [!TAG]` alerts.
-  Without a guide, the built-in Default Corporate guide applies. Pass `styleGuide: 'legacy'` for the older look with grey table headers.
+  Without a guide, the built-in `default` guide applies. Pass `styleGuide: 'legacy'` for the older look with grey table headers.
 - **Checking:** `lintDocumentStyle(ast, guide)` returns warnings (`{ nodeId, rule, message }`) for header contrast, repeated chart colours and tables that can split across pages. A warning never fails a save.
   `DocumentManager` returns them as `styleWarnings`.
 - **Finding a guide:** `resolveStyleGuide(ref, { allowedDir })` reads a bundled guide by name (`corporate`, `default`, `legal` or `technical`) or a `.md` file. An unknown name or a missing file throws `E_VALIDATION`.

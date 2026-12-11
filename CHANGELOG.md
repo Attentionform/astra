@@ -30,6 +30,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **The built-in guide is called `default` everywhere.** Its name in summaries is `Default` and its path `(built-in: default)`, so it reads like the other bundled guides. The old name `Default Corporate` is still accepted, and the help no longer lists it.
+
+- **A guide's fonts, widow control and margin reach a new document.** `Font Family` was written into the Heading 1 and 2 styles only, so a document used three fonts, and `Margin` and `Widow Control` were read and never used. A document made by `create`, `import` or `new_document` with a guide now takes the guide's body font, which is also the heading font and the title font unless the new key `Heading Font` is set, the `Code Font` for the code styles, `Widow Control`, and `Margin` (`standard`, `narrow`, `wide` or a length such as `0.75in`). Only a key the guide sets counts: a guide that leaves a key out keeps the look of the template, and `--style-guide default` is the same as no guide. A `--margins` you give wins over the guide. An unknown key in a guide gets a did-you-mean, and a margin that is not a preset or a length from 0.25 to 3 inches is refused with the choices. Python `Astra.create` takes `style_guide` for the same.
+
 - **The bundled guide `report` is now `corporate`.** The names now say what they are: `corporate`, `legal`, `technical` and `default` (the built-in guide) are listed together everywhere. `--style-guide report` fails with "'report' is now 'corporate'", and a misspelt name gets a did-you-mean. The build now removes a guide that no longer exists from `dist/templates/guides`, so a package never carries an old name.
 - **A guide that leaves a section out prints no warning.** A partial guide is normal. The sections that took the built-in defaults are listed in the JSON as `styleDefaultsUsed` (`create`, `import`, `compose`) and `styleGuideDefaultsUsed` (MCP `new_document`, `compose_document`). `WARNING` stays for a real problem: a bad value or an unknown key. `parseStyleGuide` and `resolveStyleGuide` return `defaultsUsed` next to `warnings`.
 

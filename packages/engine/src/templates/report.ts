@@ -1,8 +1,8 @@
-import { DESIGN, DESIGN_VERSION } from './themes';
+import { DESIGN, DESIGN_VERSION, themed, type TemplateLook } from './themes';
 import { A4, LETTER, buildPackage, coverRuleIndent, textWidth, cell, field, marker, p, pageBreak, pageXofY, para, ph, phPara, run, runningTitle, sectionBreak, table, type PageSetup } from './lib';
 
 /** The report: cover, contents, then a body region that holds labelled placeholders. */
-export function report(page: PageSetup = LETTER): Buffer {
+export function report(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   const cover = [
     p('', { style: 'NoSpacing', raw: `<w:pBdr><w:top w:val="single" w:sz="36" w:space="0" w:color="${DESIGN.colors.accent}"/></w:pBdr><w:spacing w:before="2400" w:after="240"/><w:ind w:right="${coverRuleIndent(page)}"/>` }),
     // Slot: the title placeholder, wrapped in a bookmark the compose shortcut may fill.
@@ -52,7 +52,7 @@ export function report(page: PageSetup = LETTER): Buffer {
   ];
   const body = [...cover, ...contents, marker(2, 'astra_body_start'), ...region, marker(3, 'astra_body_end')].join('');
   return buildPackage({
-    theme: DESIGN,
+    theme: themed(DESIGN, look),
     template: 'report',
     designVersion: DESIGN_VERSION,
     body,

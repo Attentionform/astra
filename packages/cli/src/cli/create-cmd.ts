@@ -130,7 +130,10 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
     }
     // Reuse the existing blank-doc builder (no new package edges): templates
     // are engine-owned, the CLI only gates + writes.
-    const parser = DocxParser.createNewDocument(template as CreateTemplate, pageOptions === undefined ? undefined : { page: pageOptions });
+    const parser = DocxParser.createNewDocument(template as CreateTemplate, {
+      ...(pageOptions === undefined ? {} : { page: pageOptions }),
+      ...(styleGuide !== undefined && styleGuide !== 'legacy' ? { guide: styleGuide } : {}),
+    });
     let appliedCount = 0;
     const composeWarnings: string[] = [];
     if (mdSource !== undefined) {

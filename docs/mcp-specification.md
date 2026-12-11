@@ -433,7 +433,7 @@ Compiles a Markdown document into valid OOXML structures and applies them to the
 | `markdown` | `string` | Yes | Markdown content string (up to 500,000 characters). |
 | `allowedDir` | `string` | No | Directory for resolving relative image and chart files. |
 | `template` | `string` | No | Target template to replace initial placeholders (`"report"`, `"memo"`, `"blank"`). Accepted on the first compose of a session only. |
-| `styleGuide` | `string` | No | Bundled guide name or guide `.md` path; attaches to the session. Omitted: the built-in Default Corporate look (navy table header, bold white header text, striped rows). `"legacy"`: the older grey header, for this call only. |
+| `styleGuide` | `string` | No | Bundled guide name or guide `.md` path; attaches to the session. Omitted: the built-in `default` look (navy table header, bold white header text, striped rows). `"legacy"`: the older grey header, for this call only. |
 | `anchor` | `string` | No | Where the composed blocks go: a node id, `"start"` or `"end"`. Omitted: after the last node. |
 | `position` | `string` | No | `"before"` or `"after"` (default) the `anchor`. Needs `anchor`. |
 

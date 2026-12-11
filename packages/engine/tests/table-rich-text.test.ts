@@ -78,10 +78,10 @@ describe('Table Cell Rich Text and Hyperlinks (AS-03)', () => {
     const strikeEls = tbl.getElementsByTagName('w:strike');
     expect(strikeEls.length).toBeGreaterThan(0);
 
-    // Check for code font elements
+    // Check for code font elements: inline code takes the Code Font of the guide (Consolas in the built-in default guide).
     const rFonts = Array.from(tbl.getElementsByTagName('w:rFonts'));
     const codeFonts = rFonts.filter(
-      (rf) => rf.getAttribute('w:ascii') === 'Courier New' && rf.getAttribute('w:hAnsi') === 'Courier New'
+      (rf) => rf.getAttribute('w:ascii') === 'Consolas' && rf.getAttribute('w:hAnsi') === 'Consolas'
     );
     expect(codeFonts.length).toBeGreaterThan(0);
 

@@ -1,7 +1,7 @@
 # Style Guide: Corporate
 
 <!-- Rendering today: tables.headerFill/headerText/headerBold/alternatingFill/borderColor/keepTogether, typography.fontFamily and heading1/heading2 (the Heading 1 and Heading 2 styles), callouts.defaultTheme/tagThemes, codeBlocks.*, typography.codeFont (composed code, inline and in blocks), chart palette, layout.preventOrphanHeadings. -->
-<!-- Advisory-only (parsed, linted, never rendered): palette base colors, callouts.preferredThemes, layout.margin and layout.widowControl. -->
+<!-- Advisory-only (parsed, linted, never rendered): palette base colors and callouts.preferredThemes. A new document takes typography.fontFamily, typography.headingFont, typography.codeFont, layout.margin and layout.widowControl. -->
 
 Executive reporting theme emphasizing authority, clarity, and high contrast for board-level documents.
 
@@ -15,6 +15,7 @@ Executive reporting theme emphasizing authority, clarity, and high contrast for 
 
 ## Typography
 - Font Family: Calibri
+- Heading Font: Cambria
 - Code Font: Consolas
 - Heading 1: #1E3A8A, bold
 - Heading 2: #0284C7, bold
