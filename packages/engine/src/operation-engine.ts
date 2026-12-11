@@ -1,4 +1,5 @@
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
+import type { PlaceholderHit } from './placeholders';
 import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
 import { DocumentAST, cloneAST } from './ast';
 import { refreshAstInPlace } from './ast-refresh';
@@ -245,6 +246,11 @@ export interface ExecutionResult {
   chartUpdates?: ChartUpdateReport[];
   /** Compose: where the document title was taken from when it was still a template placeholder. */
   titleSetFrom?: string;
+  /**
+   * Compose: the placeholders still in the document after it, such as the `[Client or audience]` of a template's cover or a Word content
+   * control without a value. Fill one with `replace`, its `target` and `find` set to its `text`. Absent when there is none.
+   */
+  placeholdersRemaining?: PlaceholderHit[];
   /** True when this result is from a `dryRun` batch: the batch was applied in memory and then undone, and nothing was kept. */
   dryRun?: boolean;
   /** Affected nodes, populated only for a successful dryRun batch. */

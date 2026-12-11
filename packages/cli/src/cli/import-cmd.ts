@@ -3,6 +3,7 @@ import * as path from 'path';
 import { composeDocument, DocxParser, resolveStyleGuide, type StyleGuideConfig } from '@attentionform/astra-engine';
 import { describePage, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
+import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
 import { failHuman, failWithCode, inferBatchCode, withGatedEngineOutput } from './errors';
 import { pageOptionsFrom, readPageFlag, type PageFlags } from './page-flags';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
@@ -174,7 +175,10 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
     }
     const pageSummary = describePage((await parser.getAST()).sections[0]?.pageSetup)?.summary;
     for (const w of parser.newDocumentWarnings) printStderr(`${CLI_NAME}: WARNING: ${w}`);
-    await writeDocx(dest, parser.rezip());
+    const written = parser.rezip();
+    await writeDocx(dest, written);
+    const placeholdersRemaining = await placeholdersOfWritten(written);
+    notePlaceholders(placeholdersRemaining);
     print(out, `IMPORTED ${src} -> ${dest} (template=${template}, applied=${composed.appliedCount})`);
     printJson(out, {
       ok: true,
@@ -190,6 +194,7 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
       ...(styleGuide === 'legacy' ? { styleGuide: 'legacy' } : styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(styleGuide) } : {}),
       ...(styleWarnings.length > 0 ? { styleWarnings } : {}),
       ...(composeWarnings.length > 0 ? { composeWarnings } : {}),
+      ...(placeholdersRemaining.length > 0 ? { placeholdersRemaining } : {}),
     });
     return EXIT_OK;
   } catch (err: unknown) {

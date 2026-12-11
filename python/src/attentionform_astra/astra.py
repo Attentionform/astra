@@ -152,7 +152,7 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         document = Document(self, worker, str(result["sessionId"]), target, worker.generation)
         if markdown:
             try:
-                document.compose(markdown)
+                document.compose_result = document.compose(markdown)
             except AstraError:
                 document.close()
                 # A file that this call made must not stay behind when the Markdown is refused.

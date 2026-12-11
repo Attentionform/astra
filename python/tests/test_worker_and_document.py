@@ -751,3 +751,17 @@ def test_a_failed_batch_changes_nothing_in_either_order(astra):
             )
         assert doc.search("CHANGED")["total"] == 0
         doc.close()
+
+
+def test_create_with_markdown_lists_the_placeholders_left(astra):
+    doc = astra.create(template="report", markdown="# Q3 Review\n\nRevenue grew.\n")
+    remaining = doc.compose_result["placeholdersRemaining"]
+    texts = [p["text"] for p in remaining]
+    assert "[Client or audience]" in texts and "[Report title]" not in texts
+    date = next(p for p in remaining if p["text"] == "[Date]")
+    doc.batch([{"action": "replace", "target": date["target"], "find": "[Date]", "text": "11 December 2026"}])
+    again = doc.compose("More text.\n")
+    assert "[Date]" not in [p["text"] for p in again.get("placeholdersRemaining", [])]
+    assert astra.create(markdown="Plain.\n").compose_result.get("placeholdersRemaining") is None
+    assert astra.create().compose_result is None
+    doc.close()

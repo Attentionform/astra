@@ -114,6 +114,10 @@ class Document:
         self._save_as: Optional[str] = None
         self._generation = generation
         self.closed = False
+        #: The result of the Markdown conversion that :meth:`Astra.create` ran when it was given ``markdown``: its warnings, and the
+        #: placeholders that the Markdown left (``placeholdersRemaining``, such as the cover fields of a template) to fill with ``replace``.
+        #: ``None`` without ``markdown``.
+        self.compose_result: Optional[Dict[str, Any]] = None
 
     # -- tool calls ------------------------------------------------------------------------------
 

@@ -1,0 +1,153 @@
+/**
+ * The placeholders still in a document: text a template put there for the writer to replace. A built-in template writes each one as a run in
+ * the `Placeholder` character style (`[Client or audience]`); Word writes the text of a content control that has no value yet, marked
+ * `w:showingPlcHdr` and usually in the `PlaceholderText` style. Ordinary text in brackets is not a placeholder.
+ *
+ * The listing reads the same units as search (body paragraphs, table cells, headers, footers, footnotes and endnotes), so each entry names the
+ * target that an edit takes: the paragraph id, the cell address, or the header or footer paragraph id.
+ */
+import type { DocumentAST } from './ast';
+import type { DocxParser } from './parser';
+import { collectUnits } from './search';
+import { runText } from './ooxml/paragraph-text';
+import { hasPlaceholderStyle, PLACEHOLDER_STYLES, showsPlaceholder } from './ooxml/placeholder-text';
+
+/** One placeholder that is still in the document. */
+export interface PlaceholderHit {
+  /** The placeholder text as it reads, such as `[Client or audience]`. Pass it as `find` to `replace`, with `target`. */
+  text: string;
+  /**
+   * What an edit targets to reach it: a paragraph id, a table cell address (`t_001:r2c3`) or a header or footer paragraph id. Absent for a
+   * footnote or endnote, which `replace` does not reach.
+   */
+  target?: string;
+  /** The package part that holds it. */
+  part: string;
+  /** The kind of unit: `paragraph`, `cell`, `header`, `footer`, `footnote` or `endnote`. */
+  kind: string;
+  /** The template slot that it is, such as `title`, when it is inside one. */
+  slot?: string;
+}
+
+const SLOT_PREFIX = 'astra_slot_';
+
+function childElement(parent: Element, tag: string): Element | null {
+  for (let child = parent.firstChild; child; child = child.nextSibling) {
+    if (child.nodeType === 1 && (child as Element).tagName === tag) return child as Element;
+  }
+  return null;
+}
+
+const isPlaceholderRun = (run: Element): boolean => hasPlaceholderStyle(childElement(run, 'w:rPr'));
+
+/** A paragraph that is itself inside a content control showing its placeholder (a block-level control) is placeholder text as a whole. */
+function controlAround(p: Element): Element | null {
+  for (let node = p.parentNode; node && node.nodeType === 1; node = node.parentNode) {
+    if ((node as Element).tagName === 'w:sdt' && showsPlaceholder(node as Element)) return node as Element;
+  }
+  return null;
+}
+
+/**
+ * The placeholders of one paragraph, in reading order. Placeholder runs next to each other make one placeholder, unless they belong to
+ * different content controls or slots, or the text is several bracketed labels written together (`[Method][Path]`).
+ */
+export function placeholdersOfParagraph(p: Element, around: Element | null = controlAround(p)): { text: string; slot?: string }[] {
+  const out: { text: string; slot?: string }[] = [];
+  const openSlots = new Map<string, string>();
+  let current: { text: string; slot?: string; control: Element | null } | null = null;
+  const close = (): void => {
+    if (current && current.text.trim() !== '') {
+      const slot = current.slot;
+      const labels = /^(?:\s*\[[^[\]]*\])+\s*$/.test(current.text) ? current.text.match(/\[[^[\]]*\]/g)! : [current.text.trim()];
+      for (const text of labels) out.push({ text, ...(slot !== undefined ? { slot } : {}) });
+    }
+    current = null;
+  };
+  const visit = (node: Element, control: Element | null): void => {
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType !== 1) continue;
+      const el = child as Element;
+      switch (el.tagName) {
+        case 'w:bookmarkStart': {
+          const name = el.getAttribute('w:name') ?? '';
+          if (name.startsWith(SLOT_PREFIX)) openSlots.set(el.getAttribute('w:id') ?? '', name.slice(SLOT_PREFIX.length));
+          break;
+        }
+        case 'w:bookmarkEnd':
+          openSlots.delete(el.getAttribute('w:id') ?? '');
+          break;
+        // Deleted text, or text a move took away, is not in the document any more. A text box is written twice; the fallback copy is not read.
+        case 'w:del':
+        case 'w:moveFrom':
+        case 'w:pPr':
+        case 'mc:Fallback':
+          break;
+        case 'w:sdt': {
+          const content = childElement(el, 'w:sdtContent');
+          if (content) visit(content, showsPlaceholder(el) ? el : control);
+          break;
+        }
+        case 'w:r': {
+          // A text box inside the run holds paragraphs of its own: they are read in place, apart from the text around them.
+          if (el.getElementsByTagName('w:txbxContent').length > 0) {
+            close();
+            visit(el, control);
+            close();
+          }
+          const text = runText(el);
+          if (text === '') break;
+          if (control === null && !isPlaceholderRun(el)) {
+            close();
+            break;
+          }
+          const slots = [...openSlots.values()];
+          const slot = slots.length > 0 ? slots[slots.length - 1] : undefined;
+          if (current && current.control === control && current.slot === slot) current.text += text;
+          else {
+            close();
+            current = { text, control, ...(slot !== undefined ? { slot } : {}) };
+          }
+          break;
+        }
+        default:
+          visit(el, control);
+      }
+    }
+  };
+  visit(p, around);
+  close();
+  return out;
+}
+
+/** A cheap look for any mark of a placeholder, so that a document without one is not read unit by unit. */
+function mayHavePlaceholders(parser: DocxParser, ast: DocumentAST): boolean {
+  const first = ast.sections.find((s) => s.nodes.length > 0)?.nodes[0]?.xml as Element | undefined;
+  const doc = first?.ownerDocument;
+  if (doc) {
+    if (doc.getElementsByTagName('w:showingPlcHdr').length > 0) return true;
+    const styles = doc.getElementsByTagName('w:rStyle');
+    for (let i = 0; i < styles.length; i++) if (PLACEHOLDER_STYLES.has((styles[i] as Element).getAttribute('w:val') ?? '')) return true;
+  }
+  const zip = parser.getZipAdapter();
+  for (const name of zip.entryNames?.() ?? []) {
+    if (!/^word\/(header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(name)) continue;
+    const xml = zip.readTextOrNull(name);
+    if (xml && (xml.includes('showingPlcHdr') || /w:rStyle w:val="Placeholder(?:Text)?"/.test(xml))) return true;
+  }
+  return false;
+}
+
+/** The placeholders still in the document, in reading order: the body first, then headers and footers, then notes. */
+export function listPlaceholders(parser: DocxParser, ast: DocumentAST): PlaceholderHit[] {
+  if (!mayHavePlaceholders(parser, ast)) return [];
+  const out: PlaceholderHit[] = [];
+  for (const unit of collectUnits(parser, ast, { scope: 'body', includeDeleted: false })) {
+    if (!unit.source) continue;
+    const target = unit.kind === 'footnote' || unit.kind === 'endnote' ? undefined : unit.cell ?? unit.paragraphId ?? unit.nodeId;
+    for (const found of placeholdersOfParagraph(unit.source)) {
+      out.push({ text: found.text, ...(target !== undefined ? { target } : {}), part: unit.part, kind: unit.kind, ...(found.slot !== undefined ? { slot: found.slot } : {}) });
+    }
+  }
+  return out;
+}

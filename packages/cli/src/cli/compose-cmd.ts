@@ -2,6 +2,7 @@ import * as path from 'path';
 import { composeDocument, DocxParser, resolveStyleGuide, type StyleGuideConfig } from '@attentionform/astra-engine';
 import { BASELINE_MAX_ERRORS, commitStateIfDiffersFromHead, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
+import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
 import { classifyFileReadError, failHuman, failWithCode, inferBatchCode, withGatedEngineOutput } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { macroFlagsUsageError, macroOptsFromFlags, macroOutputRefusal, macroStripNameRefusal, readDocx, readStdinText, writeDocx } from './io';
@@ -191,6 +192,8 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   const savedAfter = await liveIds(new DocxParser(buffer, macroOpts));
   const createdNodeIds = liveAfter.flatMap((id, index) => (beforeIds.has(id) ? [] : [liveAfter.length === savedAfter.length ? savedAfter[index] : id]));
   if (tolerated) printStderr(`${CLI_NAME}: NOTE: ${toleratedNote(tolerated)}`);
+  const placeholdersRemaining = await placeholdersOfWritten(buffer, macroOpts);
+  notePlaceholders(placeholdersRemaining);
   print(out, `COMPOSED ${mdPath === '-' ? 'stdin' : mdPath} -> ${target} (applied=${composed.appliedCount}, new nodes=${createdNodeIds.length}${anchor !== undefined ? `, ${position ?? 'after'} ${anchor}` : ', at the end'})`);
   if (createdNodeIds.length > 0) print(out, `new node ids: ${createdNodeIds.slice(0, 40).join(', ')}${createdNodeIds.length > 40 ? `, ... (${createdNodeIds.length - 40} more)` : ''}`);
   printJson(out, {
@@ -203,6 +206,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     ...(anchor !== undefined ? { anchor, position: position ?? 'after' } : {}),
     valid: true,
     ...(composed.warnings.length > 0 ? { composeWarnings: composed.warnings } : {}),
+    ...(placeholdersRemaining.length > 0 ? { placeholdersRemaining } : {}),
     ...(styleGuide === 'legacy' ? { styleGuide: 'legacy' } : styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(styleGuide) } : {}),
     ...(styleWarnings.length > 0 ? { styleWarnings } : {}),
     ...(history ? { history } : {}),

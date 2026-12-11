@@ -69,6 +69,11 @@ class AsyncDocument:
     def closed(self) -> bool:
         return self._document.closed
 
+    @property
+    def compose_result(self) -> Optional[Dict[str, Any]]:
+        """The result of the Markdown conversion that :meth:`AsyncAstra.create` ran when it was given ``markdown``; see :attr:`Document.compose_result`."""
+        return self._document.compose_result
+
     async def _run(self, fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, functools.partial(fn, *args, **kwargs))

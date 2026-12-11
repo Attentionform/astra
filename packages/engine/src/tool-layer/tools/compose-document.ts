@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as path from 'path';
 import { z } from 'zod';
+import type { PlaceholderHit } from '../../placeholders';
 import { composeDocument, getEngineErrorCode, resolveStyleGuide, TEMPLATE_NAMES, type EngineErrorCode, type ResolvedStyleGuide, type StyleGuideConfig } from '../../internal';
 import { compileMarkdown, hasUriScheme, isFileGuideRef, refreshAstInPlace, revisionsRemedy, summarizeStyleGuide, validateComposedOperations, nextComposeIdPrefix, type StyleGuideSummary } from '../../internal';
 import {
@@ -123,7 +124,7 @@ export const COMPOSE_DOCUMENT_DESCRIPTION =
   'Anything else fails with E_VALIDATION, a 1-based line number and nothing written: raw HTML, custom styles, deeper headings, nested lists or tables, task items. ' +
   'Math: $$...$$ or \\[...\\] blocks become display equations (top level only), \\(...\\) inline math (one line, up to 500 characters; not in links or table cells); dollarMath:true also reads $...$ (off by default: prices and shell text look like math). ' +
   'template (blank|report|memo|letter|proposal|invoice|technical-spec|research-paper|novel|newsletter) is for the first compose only, on a fresh document of that template, else nothing is written; to append leave it out, and for a new templated document call new_document first. ' +
-  'On a built-in template the Markdown replaces the untouched placeholder body (a leading plain # heading fills the title); otherwise it is appended with a TEMPLATE_* warning. ' +
+  'On a built-in template the Markdown replaces the untouched placeholder body (a leading plain # heading fills the title); otherwise it is appended with a TEMPLATE_* warning. Placeholders left (cover fields such as [Date]) come back as placeholdersRemaining [{text,target}]: fill each with replace {target, find:text}. ' +
   'An italic-only line right under the opening # title becomes the Subtitle. An empty or template dc:title is set from the first Title or Heading 1 (titleSetFrom). Citation numbers restart in each compose. ' +
   'styleGuide (bundled name or .md path) replaces the session guide for later batches and cannot be removed (open a new session to work without one). Without a guide the Default Corporate look applies; "legacy" gives the grey table header for this call only. ' +
   'Returns {ok:true,opCount,appliedCount,revision,createdNodeIds,results,validation:{valid,errorCount,errors},persistentIds}: createdNodeIds are new ids in document order, usable as anchors; persistentIds maps each created paragraph id (md_0003) to the id the saved file carries after reopening. It clears the redo stack (redoCleared). ' +
@@ -162,6 +163,11 @@ type ComposeDocumentOk = {
   persistentIds?: Record<string, string>;
   /** Set when dc:title was a template placeholder and is now written from the content: where it came from. */
   titleSetFrom?: string;
+  /**
+   * The placeholders still in the document, such as the `[Client or audience]` of a template's cover: fill each with execute_batch
+   * `replace`, its `target` and `find` set to its `text`. Absent when there is none.
+   */
+  placeholdersRemaining?: PlaceholderHit[];
   /** Per-op attribution (same rule as execute_batch: exact id claims, remainder best-effort). */
   results: BatchOpCreatedIds[];
   /** Read-only post-compose OOXML verdict (proof the composed package validates; save re-gates before writing). */
@@ -561,6 +567,7 @@ export async function handleComposeDocument(
         createdNodeIds,
         ...(Object.keys(persistentIds).length > 0 ? { persistentIds } : {}),
         ...(aggregate.titleSetFrom ? { titleSetFrom: aggregate.titleSetFrom } : {}),
+        ...(aggregate.placeholdersRemaining ? { placeholdersRemaining: aggregate.placeholdersRemaining } : {}),
         results,
         validation: {
           valid: validation.ok,

@@ -1,5 +1,6 @@
 import { ommlToLatex } from './omml';
 import { settleNestedRevisions } from './revision-nesting';
+import { cellParagraphs } from './cell-paragraphs';
 import { WORD_NS, createWordElement, stampRevision } from './ns';
 import { wordDiff } from './track-changes-emitter';
 import {NO_BREAK_HYPHEN, SOFT_HYPHEN, appendRunText, characterOf, markRunDeleted, normalizeLineEnds, runText, visibleText} from './paragraph-text';
@@ -714,7 +715,7 @@ export function replaceTextSpans(paragraph: Element, spans: readonly TextSpan[],
 
 /** Gives a table cell the new text: it goes in the cell's first paragraph, and the text of the others is removed. */
 export function writeCellText(cell: Element, text: string, options: RunEditOptions): number[] {
-  const paragraphs = kids(cell).filter(el => name(el) === 'p');
+  const paragraphs = cellParagraphs(cell);
   if (paragraphs.length === 0) {
     const created = createWordElement(cell.ownerDocument!, 'w:p');
     cell.appendChild(created);

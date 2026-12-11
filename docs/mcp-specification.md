@@ -466,9 +466,14 @@ An italic-only line directly under the opening `#` title becomes the `Subtitle` 
   "revision": 2,
   "dirty": true,
   "createdNodeIds": ["md_0001", "md_0002", "md_0003"],
-  "persistentIds": { "md_0001": "41E5F245", "md_0002": "6E34034E", "md_0003": "2A8D004A" }
+  "persistentIds": { "md_0001": "41E5F245", "md_0002": "6E34034E", "md_0003": "2A8D004A" },
+  "placeholdersRemaining": [
+    { "text": "[Client or audience]", "target": "5B1C0D2E", "part": "word/document.xml", "kind": "paragraph" }
+  ]
 }
 ```
+
+`placeholdersRemaining` lists what the Markdown did not fill: the cover fields of a template (`[Date]`, `[Client or audience]`), and Word content controls that still show their placeholder text, in the body, in table cells, in headers and footers, and in text boxes. Each entry has its `text` and a `target` (a paragraph id, or a cell address such as `t_002:r1c2`). Fill one with `execute_batch` `{"action":"replace","target":<target>,"find":<text>,"text":"..."}`. A placeholder in a footnote or endnote has no `target`. The field is absent when nothing is left.
 
 `createdNodeIds` are valid for the rest of the session, saved or not. `persistentIds` maps each created paragraph to the id the saved file carries, which is what a later session opened on that file reports. Tables have no paragraph id and are renumbered `t_001…` by position when the file is reopened, so they are not listed.
 

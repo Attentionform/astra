@@ -331,6 +331,12 @@ export class Document extends Editor {
   private readonly officeVersion: OfficeVersion;
   private readonly sourceBytes: Buffer | null;
   private baseline: ValidationBaseline | null | undefined;
+  /**
+   * The result of the Markdown conversion that `Document.create` ran when it was given `markdown`: its warnings, and the placeholders that
+   * the Markdown left (`placeholdersRemaining`, such as the cover fields of a template) to fill with `replace`. Absent without `markdown`.
+   */
+  get composeResult(): ExecutionResult | undefined { return this.createdFrom; }
+  private createdFrom: ExecutionResult | undefined;
   /** The file of the document lives in the shared state, so a session that saves it elsewhere (`save_document` with an outPath) moves it for the host too. */
   private get filePath(): string | null { return this.state.filePath ?? null; }
   private set filePath(value: string | null) { this.state.filePath = value; }
@@ -385,15 +391,18 @@ export class Document extends Editor {
   static async create(options: DocumentCreateOptions = {}): Promise<Document> {
     try {
       const parser = DocxParser.createNewDocument(options.template ?? 'blank', options.page ? { page: options.page } : undefined);
+      let composed: ExecutionResult | undefined;
       if (options.markdown !== undefined) {
-        const composed = await composeDocument(parser, options.markdown, options.compose);
+        composed = await composeDocument(parser, options.markdown, options.compose);
         if (!composed.success) {
           const first = composed.errors?.[0];
           throw new AstraError('E_VALIDATION', `The Markdown could not be converted: ${first ? JSON.stringify(first) : 'unknown error'}`, 'Fix the Markdown or use batch operations.');
         }
       }
       const ast = await parser.getAST();
-      return new Document(parser, ast, null, null, options);
+      const document = new Document(parser, ast, null, null, options);
+      document.createdFrom = composed;
+      return document;
     } catch (err) {
       throw asAstraError(err);
     }

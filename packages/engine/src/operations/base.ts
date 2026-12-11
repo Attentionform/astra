@@ -3,6 +3,7 @@ import { XMLSerializer } from '@xmldom/xmldom';
 import { DocumentAST, Node, NodeMetadata, calculateNodeChecksum } from '../ast';
 import { createWordElement } from '../ooxml/ns';
 import { rowCells, tableRows } from '../ooxml/table-grid';
+import { cellParagraphs } from '../ooxml/cell-paragraphs';
 import { toError } from '../errors';
 
 /**
@@ -224,7 +225,7 @@ function resolveCellParagraph(table: Node, addr: CellAddress): Element {
       `Use ${addr.tableId}:r${addr.row}c${start}.`
     );
   }
-  const paragraphs = elementChildren(cell, 'w:p');
+  const paragraphs = cellParagraphs(cell);
   if (addr.para !== undefined) {
     const chosen = paragraphs[addr.para - 1];
     if (!chosen) {
@@ -340,7 +341,7 @@ export function tableCellParagraphs(table: Node): CellParagraph[] {
       const start = logical + 1;
       logical += state.span;
       if (state.covered) continue;
-      const paragraphs = elementChildren(tc, 'w:p');
+      const paragraphs = cellParagraphs(tc);
       for (let i = 0; i < paragraphs.length; i++) {
         out.push({ address: `${table.id}:r${r + 1}c${start}${paragraphs.length > 1 ? `:p${i + 1}` : ''}`, paragraph: paragraphs[i], row: rows[r], cell: tc });
       }

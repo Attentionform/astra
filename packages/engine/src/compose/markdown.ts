@@ -197,6 +197,7 @@ import { loneEmptyParagraphIds } from './pristine-seed';
 import { fillSlot, markTemplateComposed, planTemplateSeed, readTemplateMarker, removeBoundaries, splitLeadingTitle, type TemplateSeedPlan } from './template-seed';
 import { TEMPLATE_NAMES } from '../ooxml/new-document-parts';
 import { applyDocumentIdentity } from '../document-title';
+import { listPlaceholders } from '../placeholders';
 import type { StyleGuideConfig } from '../style-guide/types';
 import { nlToSpace, segmentsNeedSplit } from './text-spans';
 import type { SpanSegment } from './text-spans';
@@ -775,5 +776,8 @@ export async function composeDocument(
     const identity = applyDocumentIdentity(ast, parser);
     if (identity.titleSetFrom) aggregate.titleSetFrom = identity.titleSetFrom;
   } catch { /* the properties are advisory; a failure here must not fail the compose */ }
+  // What the Markdown did not fill: the cover fields of a template, or a content control without a value. The caller fills them with replace.
+  const remaining = listPlaceholders(parser, ast);
+  if (remaining.length > 0) aggregate.placeholdersRemaining = remaining;
   return aggregate;
 }

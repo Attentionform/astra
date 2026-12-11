@@ -109,7 +109,7 @@ export interface SearchResult {
   nextOffset?: number;
 }
 
-interface Unit {
+export interface SearchUnit {
   nodeId?: string;
   paragraphId?: string;
   commentId?: string;
@@ -121,6 +121,8 @@ interface Unit {
   text: string;
   kind: string;
   revision?: SearchHit['revision'];
+  /** The paragraph that the unit was read from, for a paragraph, cell, header, footer or note unit. */
+  source?: Element;
 }
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -136,14 +138,14 @@ function withoutFallback(p: Element): Element {
   return copy;
 }
 
-function paragraphUnit(source: Element, part: string, base: Omit<Unit, 'text' | 'part' | 'revision'>, includeDeleted: boolean): Unit | null {
+function paragraphUnit(source: Element, part: string, base: Omit<SearchUnit, 'text' | 'part' | 'revision'>, includeDeleted: boolean): SearchUnit | null {
   const p = withoutFallback(source);
   if (includeDeleted) {
     const { text, revision } = textWithRevisions(p);
-    return text ? { ...base, part, text, ...(revision ? { revision } : {}) } : null;
+    return text ? { ...base, part, text, source, ...(revision ? { revision } : {}) } : null;
   }
   const text = visibleText(p);
-  return text ? { ...base, part, text } : null;
+  return text ? { ...base, part, text, source } : null;
 }
 
 /** What a paragraph holds besides its text, as units of their own: its equations and the charts that it carries. */
@@ -160,8 +162,8 @@ function isDeletedMath(el: Element): boolean {
   return false;
 }
 
-function equationUnits(p: Element, part: string, base: Omit<Unit, 'text' | 'part' | 'revision' | 'kind'>, includeDeleted: boolean): Unit[] {
-  const out: Unit[] = [];
+function equationUnits(p: Element, part: string, base: Omit<SearchUnit, 'text' | 'part' | 'revision' | 'kind'>, includeDeleted: boolean): SearchUnit[] {
+  const out: SearchUnit[] = [];
   for (const m of Array.from(p.getElementsByTagName('m:oMath'))) {
     const texts = Array.from(m.getElementsByTagName('m:t'));
     const live = texts.filter((t) => !isDeletedMath(t));
@@ -174,8 +176,8 @@ function equationUnits(p: Element, part: string, base: Omit<Unit, 'text' | 'part
 }
 
 /** The text of the charts that a paragraph carries (its `c:chart` references), read from the chart parts. */
-function chartUnitsOfParagraph(p: Element, part: string, base: Omit<Unit, 'text' | 'part' | 'revision' | 'kind'>, extras: Extras): Unit[] {
-  const out: Unit[] = [];
+function chartUnitsOfParagraph(p: Element, part: string, base: Omit<SearchUnit, 'text' | 'part' | 'revision' | 'kind'>, extras: Extras): SearchUnit[] {
+  const out: SearchUnit[] = [];
   for (const chart of Array.from(p.getElementsByTagName('c:chart'))) {
     const rId = chart.getAttribute('r:id');
     const target = rId ? extras.relationshipsOf(part)?.[rId] : undefined;
@@ -194,13 +196,13 @@ function chartUnitsOfParagraph(p: Element, part: string, base: Omit<Unit, 'text'
 }
 
 /** The units of a paragraph besides its text. */
-function extraUnits(p: Element, part: string, base: Omit<Unit, 'text' | 'part' | 'revision' | 'kind'>, includeDeleted: boolean, extras: Extras): Unit[] {
+function extraUnits(p: Element, part: string, base: Omit<SearchUnit, 'text' | 'part' | 'revision' | 'kind'>, includeDeleted: boolean, extras: Extras): SearchUnit[] {
   return [...equationUnits(p, part, base, includeDeleted), ...chartUnitsOfParagraph(p, part, base, extras)];
 }
 
 /** The cells of a table, with the address of each paragraph that an edit can use. */
-function tableUnits(node: Node, part: string, headingPath: string[], includeDeleted: boolean, extras: Extras): Unit[] {
-  const out: Unit[] = [];
+function tableUnits(node: Node, part: string, headingPath: string[], includeDeleted: boolean, extras: Extras): SearchUnit[] {
+  const out: SearchUnit[] = [];
   for (const { address, paragraph, row } of tableCellParagraphs(node)) {
     out.push(...extraUnits(paragraph, part, { nodeId: node.id, cell: address, headingPath }, includeDeleted, extras));
     const unit = paragraphUnit(paragraph, part, { nodeId: node.id, cell: address, headingPath, kind: 'cell' }, includeDeleted);
@@ -271,9 +273,9 @@ function noteParagraphs(parser: DocxParser, part: string, tag: string): Map<stri
   return out;
 }
 
-/** The units of the document in reading order. */
-function collectUnits(parser: DocxParser, ast: DocumentAST, options: Required<Pick<SearchOptions, 'scope' | 'includeDeleted'>>): Unit[] {
-  const units: Unit[] = [];
+/** The units of text of the document, in reading order. Search reads them, and so does the placeholder listing. */
+export function collectUnits(parser: DocxParser, ast: DocumentAST, options: Required<Pick<SearchOptions, 'scope' | 'includeDeleted'>>): SearchUnit[] {
+  const units: SearchUnit[] = [];
   const { scope, includeDeleted } = options;
   const wantBody = scope !== 'comments';
   const wantComments = scope === 'comments' || scope === 'all';
