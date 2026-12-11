@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { DocxParser, hasVisualPdfBackend } from '@attentionform/astra-engine';
 import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
-import { handleVisualInspect, placeImages } from '../../packages/engine/src/tool-layer/tools/visual';
+import { handleVisualInspect, placeImages, PAGE_PREVIEW_MAX_AGE_MS } from '../../packages/engine/src/tool-layer/tools/visual';
 import { withLoSlot } from '../helpers/lo-slot';
 
 const RUN_LIVE = process.env.ASTRA_RUN_SLOW === '1' && hasVisualPdfBackend().available;
@@ -100,6 +100,38 @@ describe('placing rendered images', () => {
     placeImages([rendered('a.png', 'old')], out, 'doc.docx');
     const [placed] = placeImages([rendered('b.png', 'new')], out, 'doc.docx');
     expect(fs.readFileSync(placed.path, 'utf8')).toBe('new');
+  });
+
+  it('removes the pages of an earlier render that the document no longer has, and nothing else', () => {
+    const out = fs.realpathSync(tmp('astra-vo-'));
+    const page = (n: number, name: string) => ({ ...rendered(name, `p${n}`), page: n });
+    placeImages([page(1, 'a1.png'), page(2, 'a2.png'), page(3, 'a3.png')], out, 'doc.docx');
+    fs.writeFileSync(path.join(out, 'other-page-1.png'), 'other document');
+    fs.writeFileSync(path.join(out, 'notes.txt'), 'mine');
+    placeImages([page(1, 'b1.png')], out, 'doc.docx');
+    expect(fs.readdirSync(out).sort()).toEqual(['doc-page-1.png', 'notes.txt', 'other-page-1.png']);
+  });
+
+  it('in .astra/pages also removes previews older than a week, of any document', () => {
+    const root = fs.realpathSync(tmp('astra-vo-'));
+    const out = path.join(root, '.astra', 'pages');
+    fs.mkdirSync(out, { recursive: true });
+    const old = path.join(out, 'gone-page-1.png');
+    const fresh = path.join(out, 'recent-page-1.png');
+    const notPreview = path.join(out, 'keep.txt');
+    for (const f of [old, fresh, notPreview]) fs.writeFileSync(f, 'x');
+    const longAgo = new Date(Date.now() - PAGE_PREVIEW_MAX_AGE_MS - 60_000);
+    fs.utimesSync(old, longAgo, longAgo);
+    fs.utimesSync(notPreview, longAgo, longAgo);
+    placeImages([rendered('a.png', 'new')], out, 'doc.docx');
+    expect(fs.readdirSync(out).sort()).toEqual(['doc-page-1.png', 'keep.txt', 'recent-page-1.png']);
+    // In a folder the caller chose, a preview of another document is never removed, however old.
+    const chosen = fs.realpathSync(tmp('astra-vo-'));
+    const theirs = path.join(chosen, 'old-page-1.png');
+    fs.writeFileSync(theirs, 'x');
+    fs.utimesSync(theirs, longAgo, longAgo);
+    placeImages([rendered('b.png', 'new')], chosen, 'doc.docx');
+    expect(fs.existsSync(theirs)).toBe(true);
   });
 
   it('refuses a symlink at the image name and leaves its target alone', () => {

@@ -372,9 +372,38 @@ function serializeSessionCopy(parser: DocxParser, ast: DocumentAST): Buffer {
  * planted before or during the write cannot redirect it. A file already under
  * that name is replaced: it is the previous render of the same page.
  */
-export function placeImages(images: VisualImageRef[], dir: string, docPath: string): VisualImageRef[] {
+/** How long a preview that the toolkit keeps in `.astra/pages` stays: older ones are removed at the next render. */
+export const PAGE_PREVIEW_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Removes the previews that no longer belong: those of this document from an earlier render (a document that got shorter), and, in the folder that the toolkit keeps
+ * (`.astra/pages`), any preview older than a week. Only files named `<name>-page-<n>.png|jpg|jpeg` are touched, in the folder that the previews are written to. */
+function pruneOldPreviews(dir: string, base: string, keep: ReadonlySet<string>, now: number): void {
+  const own = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-page-\\d+\\.(png|jpe?g)$`);
+  const anyPreview = /-page-\d+\.(png|jpe?g)$/;
+  const kept = path.basename(dir) === 'pages' && path.basename(path.dirname(dir)) === '.astra';
+  let names: string[];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (keep.has(name)) continue;
+    const file = path.join(dir, name);
+    try {
+      const stale = own.test(name) || (kept && anyPreview.test(name) && now - fs.lstatSync(file).mtimeMs > PAGE_PREVIEW_MAX_AGE_MS);
+      if (stale && fs.lstatSync(file).isFile()) fs.rmSync(file, { force: true });
+    } catch {
+      /* a file that cannot be removed stays */
+    }
+  }
+}
+
+export function placeImages(images: VisualImageRef[], dir: string, docPath: string, now: number = Date.now()): VisualImageRef[] {
   fs.mkdirSync(dir, { recursive: true });
   const base = path.basename(docPath || 'document', path.extname(docPath || '')).replace(/[^a-zA-Z0-9._-]+/g, '-') || 'document';
+  const names = new Set(images.map((img) => `${base}-page-${img.page}${path.extname(img.path) || (img.format === 'jpeg' ? '.jpg' : '.png')}`));
+  pruneOldPreviews(dir, base, names, now);
   return images.map((img) => {
     const ext = path.extname(img.path) || (img.format === 'jpeg' ? '.jpg' : '.png');
     const dest = path.join(dir, `${base}-page-${img.page}${ext}`);

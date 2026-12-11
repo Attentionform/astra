@@ -183,10 +183,10 @@ describe('a document that the host and the agent work on together', () => {
     const seen = await callLoose(kit, 'visual_inspect', { sessionId: made.sessionId, withVisual: true, pages: [1] });
     expect(seen.ok, JSON.stringify(seen.error)).toBe(true);
     const text = JSON.stringify(seen.result);
-    expect(text).toContain('astra-pages');
+    expect(text).toContain('.astra/pages');
     expect(text).not.toContain(tmpdir());
     expect(text).not.toContain(dir);
-    expect(existsSync(join(dir, 'astra-pages'))).toBe(true);
+    expect(existsSync(join(dir, '.astra', 'pages'))).toBe(true);
     await kit.closeAll();
   }, 120_000);
 

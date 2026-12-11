@@ -211,7 +211,7 @@ export class AgentToolkit {
         return this.publish(fail('E_SANDBOX', 'Page images are written to files, and this toolkit has no folders.', 'Ask for the layout without withVisual; the host program reads page images with Document.visualInspect().'));
       }
       // Images go inside the first folder, where the model can read them and the result shows a path that works; not into a temporary folder.
-      if (args['outputDir'] === undefined) args['outputDir'] = path.join(this.roots[0], 'astra-pages');
+      if (args['outputDir'] === undefined) args['outputDir'] = path.join(this.roots[0], '.astra', 'pages');
     }
     if (name === 'open_document' && this.options.allowMacros === true && args['allowMacros'] === undefined && args['stripMacros'] === undefined) args['allowMacros'] = true;
     if ((name === 'open_document' || name === 'new_document') && this.options.author !== undefined && args['author'] === undefined) args['author'] = this.options.author;

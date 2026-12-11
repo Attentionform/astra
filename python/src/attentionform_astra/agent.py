@@ -190,7 +190,7 @@ class AgentTools:
                 return {"ok": False, "error": {"code": "E_SANDBOX", "message": "Page images are written to files, and this toolkit has no folders.", "remedy": "Ask for the layout without withVisual; the program reads page images with Document.visual_inspect()."}}
             if "outputDir" not in args:
                 # Images go inside the first folder, where the model can read them and the result shows a path that works; not into a temporary folder.
-                args["outputDir"] = os.path.join(self._astra.roots[0], "astra-pages")
+                args["outputDir"] = os.path.join(self._astra.roots[0], ".astra", "pages")
         try:
             session = args.get("sessionId")
             if isinstance(session, str):
