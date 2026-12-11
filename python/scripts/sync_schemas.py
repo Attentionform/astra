@@ -13,10 +13,15 @@ OUT = HERE.parent / "src" / "attentionform_astra" / "_tools.json"
 
 
 def build() -> str:
+    # The schemas that the small profiles show for the two tools that name actions (see scripts/generate_mcp_schemas.ts): the same as TypeScript shows.
+    edit = json.loads((REPO / "schemas" / "mcp" / "_edit-profile.json").read_text(encoding="utf-8"))["tools"]
     tools = []
-    for path in sorted((REPO / "schemas" / "mcp").glob("*.json")):
+    for path in sorted((REPO / "schemas" / "mcp").glob("[!_]*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
-        tools.append({"name": data["name"], "description": data["description"], "input_schema": data["parameters"]})
+        tool = {"name": data["name"], "description": data["description"], "input_schema": data["parameters"]}
+        if data["name"] in edit:
+            tool["edit_input_schema"] = edit[data["name"]]
+        tools.append(tool)
     return json.dumps(tools, indent=1, ensure_ascii=False) + "\n"
 
 

@@ -1452,16 +1452,22 @@ export class McpSessionStore {
    * opened it, not a tool), so `export_original_document` reports that no original is kept; a save through `save_document` starts the history as it does
    * for any file.
    */
-  public adoptDocument(parts: { parser: DocxParser; ast: DocumentAST; engine: OperationEngine; state: { revision: number; savedRevision: number; lastWrittenSha256?: string }; filePath: string | null; originalBytes: Buffer | null; rebind(next: { parser?: DocxParser; ast?: DocumentAST; engine?: OperationEngine }): void }): DocHandle {
+  public adoptDocument(parts: { parser: DocxParser; ast: DocumentAST; engine: OperationEngine; state: { revision: number; savedRevision: number; lastWrittenSha256?: string; filePath?: string | null }; filePath: string | null; originalBytes: Buffer | null; rebind(next: { parser?: DocxParser; ast?: DocumentAST; engine?: OperationEngine }): void }): DocHandle {
     const expiredEvicted = this.evictExpired();
     const id = this.resolveOpenSessionId(undefined, 'adopt');
     // A session counts from 1, and a clean session has the same revision as its saved one: keep the host's difference, if it has one.
     parts.state.revision += 1;
     parts.state.savedRevision += 1;
+    if (parts.state.filePath === undefined) parts.state.filePath = parts.filePath;
+    if (parts.originalBytes && parts.state.lastWrittenSha256 === undefined) parts.state.lastWrittenSha256 = createHash('sha256').update(parts.originalBytes).digest('hex');
     const current = { parser: parts.parser, ast: parts.ast, engine: parts.engine };
     const handle: DocHandle = {
       sessionId: id,
-      filePath: parts.filePath ?? 'memory.docx',
+      // The file and the last bytes written are shared with the host's document: a save by either side is seen by the other.
+      get filePath(): string { return parts.state.filePath ?? 'memory.docx'; },
+      set filePath(value: string) { parts.state.filePath = path.isAbsolute(value) ? value : null; },
+      get lastWrittenSha256(): string | undefined { return parts.state.lastWrittenSha256; },
+      set lastWrittenSha256(value: string | undefined) { parts.state.lastWrittenSha256 = value; },
       // A tool may replace the content of a session (restore_original_document loads the original into a new parser): the host's document follows.
       get parser(): DocxParser { return current.parser; },
       set parser(value: DocxParser) { current.parser = value; parts.rebind({ parser: value }); },
@@ -1479,7 +1485,6 @@ export class McpSessionStore {
       mutex: new SessionMutex(),
       redoStack: this.createRedoStack(),
       pendingAudit: { ops: 0, nodeIds: [] },
-      ...(parts.originalBytes ? { lastWrittenSha256: createHash('sha256').update(parts.originalBytes).digest('hex') } : {}),
       originalInfo: { available: false, reason: 'not-applicable' },
       adopted: true,
     };

@@ -126,6 +126,70 @@ describe('a document that the host and the agent work on together', () => {
     await kit.closeAll();
   });
 
+  it('the file of the document follows a save_document with another outPath (REV-02)', async () => {
+    const kit = createAgentToolkit({ roots: [dir], profile: 'full' });
+    const made = await ok(kit, 'new_document', { outPath: 'follow-a.docx' });
+    const doc = kit.document(made.sessionId)!;
+    expect(doc.path).toBe(join(dir, 'follow-a.docx'));
+    await ok(kit, 'compose_document', { sessionId: made.sessionId, markdown: 'Moved text.\n' });
+    await ok(kit, 'save_document', { sessionId: made.sessionId, outPath: 'follow-b.docx' });
+    expect(doc.path).toBe(join(dir, 'follow-b.docx'));
+    await doc.addParagraph('More.');
+    await doc.save();
+    expect(existsSync(join(dir, 'follow-b.docx'))).toBe(true);
+    expect((await Document.open(join(dir, 'follow-b.docx'))).toMarkdown()).resolves.toContain('More.');
+    await kit.closeAll();
+  });
+
+  it('a save by the host gives the session its file, so save_document needs no outPath (REV-02)', async () => {
+    const kit = createAgentToolkit({ roots: [dir], profile: 'full' });
+    const doc = await Document.create({ markdown: 'One\n' });
+    const sid = kit.adopt(doc);
+    await doc.save(join(dir, 'host-saved.docx'));
+    await ok(kit, 'compose_document', { sessionId: sid, markdown: 'Two\n' });
+    const saved = await ok(kit, 'save_document', { sessionId: sid });
+    expect(saved.path).toBe('host-saved.docx');
+    expect((await Document.open(join(dir, 'host-saved.docx'))).toMarkdown()).resolves.toContain('Two');
+    await kit.closeAll();
+  });
+
+  it('with no folders, no tool or field names a path (REV-04)', async () => {
+    const kit = createAgentToolkit({ profile: 'full' });
+    const names = kit.definitions.map((d) => d.name);
+    expect(names).not.toContain('export_original_document');
+    expect(names).not.toContain('open_document');
+    const byName = (n: string) => kit.definitions.find((d) => d.name === n)!;
+    const fields = (n: string) => Object.keys((byName(n).inputSchema as { properties: Record<string, unknown> }).properties);
+    expect(fields('visual_inspect')).not.toContain('outputDir');
+    expect(fields('visual_inspect')).not.toContain('withVisual');
+    expect(fields('compose_document')).not.toContain('allowedDir');
+    expect(fields('execute_batch')).not.toContain('allowedDir');
+    expect(byName('compose_document').description).not.toContain('allowedDir');
+    expect(byName('visual_inspect').description).not.toContain('outputDir');
+    // A model that asks for page images anyway is refused, so no temp path comes back.
+    const made = await ok(kit, 'new_document', {});
+    const refused = await callLoose(kit, 'visual_inspect', { sessionId: made.sessionId, withVisual: true });
+    expect(refused.ok).toBe(false);
+    expect(refused.error?.code).toBe('E_SANDBOX');
+    const layout = await callLoose(kit, 'visual_inspect', { sessionId: made.sessionId });
+    expect(layout.ok).toBe(true);
+    await kit.closeAll();
+  });
+
+  it('page images go inside the first folder, and the result shows paths that work (REV-04)', async () => {
+    const kit = createAgentToolkit({ roots: [dir], profile: 'full' });
+    const made = await ok(kit, 'new_document', {});
+    await ok(kit, 'compose_document', { sessionId: made.sessionId, markdown: '# Layout\n\nBody text.\n' });
+    const seen = await callLoose(kit, 'visual_inspect', { sessionId: made.sessionId, withVisual: true, pages: [1] });
+    expect(seen.ok, JSON.stringify(seen.error)).toBe(true);
+    const text = JSON.stringify(seen.result);
+    expect(text).toContain('astra-pages');
+    expect(text).not.toContain(tmpdir());
+    expect(text).not.toContain(dir);
+    expect(existsSync(join(dir, 'astra-pages'))).toBe(true);
+    await kit.closeAll();
+  }, 120_000);
+
   it('a session that a tool opened is a Document for the host, the same one each time', async () => {
     const kit = createAgentToolkit({ roots: [dir], profile: 'full' });
     const made = await ok(kit, 'new_document', {});

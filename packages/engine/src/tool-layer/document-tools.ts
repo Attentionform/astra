@@ -27,10 +27,7 @@ function sessionOf(doc: Document): Held {
     session = { store, handle: store.adoptDocument(doc.sessionParts()) };
     held.set(doc, session);
   }
-  // The document may have been saved elsewhere since: the history of a file is the one next to it.
-  session.handle.filePath = doc.path ?? 'memory.docx';
-  // What the last write to the file was, by this document or by a tool: the tools refuse a file that changed since.
-  session.handle.lastWrittenSha256 = doc.sessionParts().state.lastWrittenSha256 ?? session.handle.lastWrittenSha256;
+  // The file and the last bytes written are shared with the document (see `adoptDocument`), so the session follows every save of the document.
   return session;
 }
 
@@ -59,8 +56,6 @@ export async function runDocumentTool(doc: Document, name: string, params: Recor
   }
   const dirs = foldersOf(doc, params);
   const raw = await withExtraRoots([...extraRootsSetting().split(path.delimiter).filter(Boolean), ...dirs], path.delimiter, () => tool.handler(store, parsed.data));
-  // A tool that wrote the file (a revert, a restore) tells the document, so that its next save and the next tool agree on what the file holds.
-  if (handle.lastWrittenSha256 !== undefined) doc.sessionParts().state.lastWrittenSha256 = handle.lastWrittenSha256;
   if (typeof raw === 'object' && raw !== null && (raw as { ok?: unknown }).ok === false) {
     const error = toolErrorBody(raw as Record<string, unknown>);
     throw new AstraError(error.code as ConstructorParameters<typeof AstraError>[0], error.message, error.remedy);

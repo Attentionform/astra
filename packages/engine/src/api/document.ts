@@ -314,8 +314,8 @@ export interface DocumentSessionParts {
   ast: DocumentAST;
   engine: OperationEngine;
   /** The edit counters: both sides read and write them. */
-  state: { revision: number; savedRevision: number; lastWrittenSha256?: string };
-  /** The file the document was opened from or saved to, or `null` when it has none. */
+  state: { revision: number; savedRevision: number; lastWrittenSha256?: string; filePath?: string | null };
+  /** The file the document was opened from or saved to, or `null` when it has none. This is where the shared state starts: after that `state.filePath` is the one that counts. */
   filePath: string | null;
   /** The bytes the document was opened from, or `null` for a document that was created and never saved. */
   originalBytes: Buffer | null;
@@ -331,12 +331,14 @@ export class Document extends Editor {
   private readonly officeVersion: OfficeVersion;
   private readonly sourceBytes: Buffer | null;
   private baseline: ValidationBaseline | null | undefined;
-  private filePath: string | null;
+  /** The file of the document lives in the shared state, so a session that saves it elsewhere (`save_document` with an outPath) moves it for the host too. */
+  private get filePath(): string | null { return this.state.filePath ?? null; }
+  private set filePath(value: string | null) { this.state.filePath = value; }
   private tail: Promise<unknown> = Promise.resolve();
   private isClosed = false;
   private closing: Promise<void> | null = null;
   /** The edit counters. An agent toolkit that works on this document through its session store shares this object, so both see the same revision. */
-  private readonly state: { revision: number; savedRevision: number; lastWrittenSha256?: string };
+  private readonly state: { revision: number; savedRevision: number; lastWrittenSha256?: string; filePath?: string | null };
   private get revision(): number { return this.state.revision; }
   private set revision(value: number) { this.state.revision = value; }
   private get savedRevision(): number { return this.state.savedRevision; }
@@ -354,11 +356,11 @@ export class Document extends Editor {
     this._parser = parser;
     this._ast = ast;
     this.options = options;
-    this.filePath = filePath;
     this.sourceBytes = sourceBytes;
     this.officeVersion = resolveOfficeVersion(options.officeVersion);
     this.engine = shared?.engine ?? new OperationEngine(ast, parser, options.engine);
     this.state = shared?.state ?? { revision: 0, savedRevision: 0 };
+    if (this.state.filePath === undefined) this.state.filePath = filePath;
     if (options.history) this.historyOpen = { xml: parser.readDocumentXml(), extras: this.trackedExtras() };
   }
 

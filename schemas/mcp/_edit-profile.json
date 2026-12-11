@@ -1,0 +1,112 @@
+{
+  "actions": [
+    "insert",
+    "replace",
+    "delete",
+    "style"
+  ],
+  "tools": {
+    "execute_batch": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "operations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "description": "One operation. Fields depend on the action: call describe_operation({action}) for the exact fields, which are required, and examples. Actions: insert(type paragraph|pageBreak|sectionBreak|table|xml|divider|horizontalRule|image|chart); replace; delete; style.",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "replace",
+                  "delete",
+                  "style"
+                ]
+              },
+              "operation": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "anchor": {
+                "type": "string"
+              },
+              "position": {
+                "type": "string",
+                "enum": [
+                  "before",
+                  "after"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "sequential": {
+          "type": "boolean"
+        },
+        "rollbackOnError": {
+          "type": "boolean"
+        },
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "dryRun": {
+          "type": "boolean",
+          "description": "Check the batch and report what it would do (preview of the nodes it changes), without changing the document."
+        },
+        "allowedDir": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "styleGuide": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "sessionId",
+        "operations"
+      ],
+      "additionalProperties": false
+    },
+    "describe_operation": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "insert",
+            "replace",
+            "delete",
+            "style"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

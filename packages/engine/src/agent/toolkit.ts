@@ -59,12 +59,22 @@ const PROFILES: Record<ToolProfile, readonly string[] | null> = { read: READ_TOO
 /** Parameters that name a file or folder: a relative value is taken from the first folder that holds it (else the first folder). */
 const PATH_KEYS = ['path', 'outPath', 'outputDir', 'allowedDir'] as const;
 /** The tools that read or write a file of the host: not offered when the toolkit has no folders. */
-const PATH_TOOLS = ['open_document', 'save_document', 'import_document'];
+const PATH_TOOLS = ['open_document', 'save_document', 'import_document', 'export_original_document'];
 /** What a tool says about itself when there are no folders: it names no path, and PDF (which is written to a file) is not offered. */
 const NO_PATH_DESCRIPTIONS: Record<string, string> = {
   new_document:
     'Create a new document from a template (blank, report, memo and others) with an optional page {size, orientation, margins}. It is kept in memory. Returns a sessionId. Add content with compose_document.',
   export_document: 'Return the document as Markdown or HTML text in content. view original shows the text without the tracked changes.',
+};
+const NO_PATH_DESCRIPTIONS_MORE: Record<string, string> = {
+  visual_inspect:
+    'See the layout of the document: a 2D telemetry (ASCII wireframe, page breakdown, margins, defects). It shows the live state, including unsaved edits. Returns {ok:true,sessionId,revision,dirty,telemetry}. Page images are files, so they are not offered here.',
+};
+/** Fields that name a folder or write a file, for the tools that otherwise stay: dropped from what the model sees when there are no folders. */
+const NO_PATH_FIELDS_BY_TOOL: Record<string, readonly string[]> = {
+  visual_inspect: ['outputDir', 'withVisual', 'pages', 'format', 'jpegQuality', 'dpi', 'renderer', 'pdfToImage', 'allowNetworkReferences', 'showMarkup'],
+  compose_document: ['allowedDir'],
+  execute_batch: ['allowedDir'],
 };
 const NO_PATH_DROPPED = ['outPath', 'imageMode', 'assetPrefix', 'tagged_pdf', 'tagged', 'strict', 'renderer', 'allowNetworkReferences', 'showMarkup', 'requireVerifiedToc', 'force'];
 
@@ -73,10 +83,13 @@ const fail = (code: string, message: string, remedy?: string): ToolOutcome => ({
 
 /** A tool as a model sees it when the toolkit has no folders: no `outPath`, and no PDF. */
 function withoutPaths(definition: ToolDefinition): ToolDefinition {
-  const description = NO_PATH_DESCRIPTIONS[definition.name];
-  if (description === undefined) return definition;
+  const dropped = NO_PATH_DESCRIPTIONS[definition.name] !== undefined ? NO_PATH_DROPPED : NO_PATH_FIELDS_BY_TOOL[definition.name];
+  if (dropped === undefined) return definition;
+  let description = NO_PATH_DESCRIPTIONS[definition.name] ?? NO_PATH_DESCRIPTIONS_MORE[definition.name] ?? definition.description;
+  // An image of a Markdown document comes from a file in a folder, and there is none: only a data URL works.
+  if (definition.name === 'compose_document') description = description.replace(/read from allowedDir \([^)]*\)/, '(a data URL; a file path or a remote URL fails)');
   const schema = definition.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
-  const properties: Record<string, unknown> = Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => !NO_PATH_DROPPED.includes(key)));
+  const properties: Record<string, unknown> = Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => !dropped.includes(key)));
   if (definition.name === 'export_document') properties['format'] = { type: 'string', enum: ['html', 'markdown', 'md'], description: 'Target format: "html", "markdown" or "md".' };
   const required = (schema.required ?? []).filter((key) => key in properties);
   return { ...definition, description, inputSchema: { ...schema, properties, required } };
@@ -193,6 +206,13 @@ export class AgentToolkit {
     }
     const refusedPath = this.resolvePaths(args);
     if (refusedPath) return this.publish(refusedPath);
+    if (name === 'visual_inspect' && args['withVisual'] === true) {
+      if (this.roots.length === 0) {
+        return this.publish(fail('E_SANDBOX', 'Page images are written to files, and this toolkit has no folders.', 'Ask for the layout without withVisual; the host program reads page images with Document.visualInspect().'));
+      }
+      // Images go inside the first folder, where the model can read them and the result shows a path that works; not into a temporary folder.
+      if (args['outputDir'] === undefined) args['outputDir'] = path.join(this.roots[0], 'astra-pages');
+    }
     if (name === 'open_document' && this.options.allowMacros === true && args['allowMacros'] === undefined && args['stripMacros'] === undefined) args['allowMacros'] = true;
     if ((name === 'open_document' || name === 'new_document') && this.options.author !== undefined && args['author'] === undefined) args['author'] = this.options.author;
     const tool = this.tools[name];
@@ -271,13 +291,17 @@ export class AgentToolkit {
   }
 }
 
-/** The edit counters of a session, as an object that a `Document` over the session can share. */
-function sessionState(handle: { revision: number; savedRevision: number }): { revision: number; savedRevision: number } {
+/** The edit counters, the file and the last bytes written of a session, as an object that a `Document` over the session can share. */
+function sessionState(handle: { revision: number; savedRevision: number; filePath: string; lastWrittenSha256?: string }): { revision: number; savedRevision: number; filePath: string | null; lastWrittenSha256?: string } {
   return {
     get revision(): number { return handle.revision; },
     set revision(value: number) { handle.revision = value; },
     get savedRevision(): number { return handle.savedRevision; },
     set savedRevision(value: number) { handle.savedRevision = value; },
+    get filePath(): string | null { return path.isAbsolute(handle.filePath) ? handle.filePath : null; },
+    set filePath(value: string | null) { handle.filePath = value ?? 'memory.docx'; },
+    get lastWrittenSha256(): string | undefined { return handle.lastWrittenSha256; },
+    set lastWrittenSha256(value: string | undefined) { handle.lastWrittenSha256 = value; },
   };
 }
 

@@ -1,6 +1,8 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import { getServedToolNames, SERVER_VERSION } from '../packages/mcp-server/src/index';
-import { generateSchemasToDir, getToolDefinitions } from '../packages/engine/src/tool-layer/lib/mcp/schema-dump';
+import { generateSchemasToDir, getToolDefinitions, publishedToolSchema } from '../packages/engine/src/tool-layer/lib/mcp/schema-dump';
+import { EDIT_ACTIONS } from '../packages/engine/src/agent/toolkit';
 
 function assertFullCoverage(): void {
   const served = [...getServedToolNames()].sort();
@@ -25,6 +27,13 @@ function run(): void {
   assertFullCoverage();
   const target = resolveTarget();
   const result = generateSchemasToDir(target, SERVER_VERSION);
+  // The two tools whose schema names the actions that a model may use: the small profiles (edit) list only EDIT_ACTIONS. Python takes them from here, so that
+  // both languages show a model the same schema.
+  const tools: Record<string, unknown> = {};
+  for (const tool of getToolDefinitions()) {
+    if (tool.name === 'execute_batch' || tool.name === 'describe_operation') tools[tool.name] = publishedToolSchema(tool, EDIT_ACTIONS);
+  }
+  fs.writeFileSync(path.join(target, '_edit-profile.json'), `${JSON.stringify({ actions: [...EDIT_ACTIONS], tools }, null, 2)}\n`, 'utf8');
   process.stdout.write(`[generate_mcp_schemas] Generating schemas for ${result.count} tools into: ${target}\n`);
   process.stdout.write(`[generate_mcp_schemas] Successfully wrote ${result.count} schema files.\n`);
 }

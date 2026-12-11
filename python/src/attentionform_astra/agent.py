@@ -52,7 +52,7 @@ def _inside(path: str, root: str) -> bool:
 
 
 #: Tools that read or write a file of the host: not offered when the ``Astra`` has no roots.
-_PATH_TOOLS = ("open_document", "save_document", "import_document")
+_PATH_TOOLS = ("open_document", "save_document", "import_document", "export_original_document")
 
 
 #: What a tool says about itself when there are no folders: it names no path, and PDF (which is written to a file) is not offered.
@@ -62,11 +62,32 @@ _NO_PATH_DESCRIPTIONS = {
 }
 
 
+_NO_PATH_DESCRIPTIONS_MORE = {
+    "visual_inspect": "See the layout of the document: a 2D telemetry (ASCII wireframe, page breakdown, margins, defects). It shows the live state, including unsaved edits. Returns {ok:true,sessionId,revision,dirty,telemetry}. Page images are files, so they are not offered here.",
+}
+
+#: Fields that name a folder or write a file, for the tools that otherwise stay: dropped from what the model sees when there are no folders.
+_NO_PATH_FIELDS_BY_TOOL = {
+    "visual_inspect": ("outputDir", "withVisual", "pages", "format", "jpegQuality", "dpi", "renderer", "pdfToImage", "allowNetworkReferences", "showMarkup"),
+    "compose_document": ("allowedDir",),
+    "execute_batch": ("allowedDir",),
+}
+
+
 def _without_paths(tool: Dict[str, Any]) -> Dict[str, Any]:
-    """The tool as a model sees it when the ``Astra`` has no folders: no ``outPath``, and no PDF."""
+    """The tool as a model sees it when the ``Astra`` has no folders: no ``outPath``, no PDF, no folder fields."""
     schema = tool.get("input_schema")
-    if not isinstance(schema, dict) or tool["name"] not in _NO_PATH_DESCRIPTIONS:
+    if not isinstance(schema, dict) or (tool["name"] not in _NO_PATH_DESCRIPTIONS and tool["name"] not in _NO_PATH_FIELDS_BY_TOOL):
         return tool
+    if tool["name"] in _NO_PATH_FIELDS_BY_TOOL:
+        dropped = _NO_PATH_FIELDS_BY_TOOL[tool["name"]]
+        description = _NO_PATH_DESCRIPTIONS_MORE.get(tool["name"], tool["description"])
+        if tool["name"] == "compose_document":
+            # An image of a Markdown document comes from a file in a folder, and there is none: only a data URL works.
+            description = re.sub(r"read from allowedDir \([^)]*\)", "(a data URL; a file path or a remote URL fails)", description, count=1)
+        props = {k: v for k, v in schema.get("properties", {}).items() if k not in dropped}
+        required = [k for k in schema.get("required", []) if k in props]
+        return {**tool, "description": description, "input_schema": {**schema, "properties": props, "required": required}}
     props = {k: v for k, v in schema.get("properties", {}).items() if k not in ("outPath", "imageMode", "assetPrefix", "tagged_pdf", "tagged", "strict", "renderer", "allowNetworkReferences", "showMarkup", "requireVerifiedToc", "force")}
     if tool["name"] == "export_document":
         props["format"] = {"type": "string", "enum": ["html", "markdown", "md"], "description": 'Target format: "html", "markdown" or "md".'}
@@ -93,12 +114,18 @@ class AgentTools:
         allowed = PROFILES[profile]
         tools = _all_tools()
         self.definitions = [t for t in tools if allowed is None or t["name"] in allowed]
+        if profile != "full":
+            # The small profiles list only the edit actions in execute_batch and describe_operation, as the TypeScript toolkit does.
+            self.definitions = [{**t, "input_schema": t["edit_input_schema"]} if "edit_input_schema" in t else t for t in self.definitions]
+        self.definitions = [{k: v for k, v in t.items() if k != "edit_input_schema"} for t in self.definitions]
         if not astra.roots:
             # No folders: no tool names a file, as in the TypeScript toolkit without roots. The program keeps the documents (adopt, document).
             self.definitions = [_without_paths(t) for t in self.definitions if t["name"] not in _PATH_TOOLS]
         self._names = {t["name"] for t in self.definitions}
-        #: session id -> (the process that holds it, that process's generation when it was opened)
-        self._sessions: Dict[str, Tuple["WorkerClient", int]] = {}
+        #: session id -> (the process that holds it, that process's generation when it was opened, the file of the document or None)
+        self._sessions: Dict[str, Tuple["WorkerClient", int, Optional[str]]] = {}
+        #: session id -> the Document that the program holds for it: one object for each session, as in the TypeScript toolkit
+        self._documents: Dict[str, "Document"] = {}
         self._lock = threading.Lock()
 
     # -- for the model ---------------------------------------------------------------------------
@@ -116,7 +143,8 @@ class AgentTools:
     def adopt(self, document: "Document") -> str:
         """Lets the model work on a document that the program opened: returns the ``sessionId`` to tell the model."""
         with self._lock:
-            self._sessions[document.session_id] = (document._worker, document._generation)
+            self._sessions[document.session_id] = (document._worker, document._generation, document.path)
+            self._documents[document.session_id] = document
         return document.session_id
 
     def document(self, session_id: str) -> "Document":
@@ -126,10 +154,14 @@ class AgentTools:
 
         with self._lock:
             held = self._sessions.get(session_id)
-        if held is None:
-            raise SessionError("E_SESSION", f"Unknown session '{session_id}'.", "Use a sessionId that this AgentTools gave to the model, or adopt() a document first.")
-        worker, generation = held
-        return Document(self._astra, worker, session_id, None, generation)
+            if held is None:
+                raise SessionError("E_SESSION", f"Unknown session '{session_id}'.", "Use a sessionId that this AgentTools gave to the model, or adopt() a document first.")
+            worker, generation, file = held
+            document = self._documents.get(session_id)
+            if document is None:
+                document = Document(self._astra, worker, session_id, file, generation)
+                self._documents[session_id] = document
+        return document
 
     def call(self, name: str, arguments: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Runs one tool call. Returns ``{"ok": True, "result": ...}`` or ``{"ok": False, "error": {...}}``."""
@@ -153,6 +185,12 @@ class AgentTools:
                 if target is None:
                     return self._publish({"ok": False, "error": {"code": "E_SANDBOX", "message": "The path is outside the allowed folders.", "remedy": "Use a path relative to the allowed folders, such as report.docx."}})
                 args[key] = target
+        if name == "visual_inspect" and args.get("withVisual") is True:
+            if not self._astra.roots:
+                return {"ok": False, "error": {"code": "E_SANDBOX", "message": "Page images are written to files, and this toolkit has no folders.", "remedy": "Ask for the layout without withVisual; the program reads page images with Document.visual_inspect()."}}
+            if "outputDir" not in args:
+                # Images go inside the first folder, where the model can read them and the result shows a path that works; not into a temporary folder.
+                args["outputDir"] = os.path.join(self._astra.roots[0], "astra-pages")
         try:
             session = args.get("sessionId")
             if isinstance(session, str):
@@ -160,10 +198,11 @@ class AgentTools:
                     held = self._sessions.get(session)
                 if held is None:
                     raise AstraError("E_SESSION", f"Unknown session '{session}'.", "Call open_document or new_document first.")
-                worker, generation = held
+                worker, generation, _file = held
                 if not worker.alive or worker.generation != generation:
                     with self._lock:
                         self._sessions.pop(session, None)
+                        self._documents.pop(session, None)
                     raise AstraError("E_SESSION", f"The astra process that held session '{session}' ended, and its unsaved edits are gone.", "Call open_document again and repeat the edits that were not saved.")
             else:
                 worker = self._astra._next_worker()
@@ -171,12 +210,28 @@ class AgentTools:
         except AstraError as err:
             return self._publish({"ok": False, "error": {"code": err.code, "message": err.message, **({"remedy": err.remedy} if err.remedy else {}), **({"details": err.details} if err.details is not None else {}), **({"maybeApplied": err.maybe_applied} if err.maybe_applied is not None else {})}})
         if name in ("open_document", "new_document") and isinstance(result, dict) and "sessionId" in result:
+            file = args.get("path") if name == "open_document" else args.get("outPath")
             with self._lock:
-                self._sessions[str(result["sessionId"])] = (worker, worker.generation)
+                self._sessions[str(result["sessionId"])] = (worker, worker.generation, file if isinstance(file, str) else None)
+        elif name == "save_document" and isinstance(args.get("sessionId"), str) and isinstance(args.get("outPath"), str) and not args.get("copy"):
+            self._set_file(args["sessionId"], args["outPath"])
         if name == "close_document" and isinstance(args.get("sessionId"), str):
             with self._lock:
                 self._sessions.pop(args["sessionId"], None)
+                closed = self._documents.pop(args["sessionId"], None)
+            if closed is not None:
+                closed.closed = True
         return self._publish({"ok": True, "result": result})
+
+    def _set_file(self, session_id: str, file: str) -> None:
+        """The document of a session was saved under another name: the session and the Document that the program holds follow it."""
+        with self._lock:
+            held = self._sessions.get(session_id)
+            if held is not None:
+                self._sessions[session_id] = (held[0], held[1], file)
+            document = self._documents.get(session_id)
+        if document is not None:
+            document.path = file
 
     # -- paths -----------------------------------------------------------------------------------
 

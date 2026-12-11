@@ -666,3 +666,70 @@ def test_history_revert_redo_the_original_and_import_work_on_a_document(astra):
     assert doc.describe_operation("replace")["action"] == "replace"
     assert "telemetry" in doc.visual_inspect(with_visual=False)
     doc.close()
+
+
+def test_agent_tools_document_has_the_file_of_the_session(astra):
+    # REV-03: AgentTools.document() gave a Document with no path, so doc.save() raised E_STATE.
+    work = astra.work
+    tools = astra.agent_tools("full")
+    made = tools.call("new_document", {"outPath": "hello.docx"})
+    assert made["ok"], made
+    sid = made["result"]["sessionId"]
+    doc = tools.document(sid)
+    assert doc.path == str(work / "hello.docx")
+    assert tools.document(sid) is doc
+    assert tools.call("compose_document", {"sessionId": sid, "markdown": "Written by the model.\n"})["ok"]
+    doc.save()  # no E_STATE
+    # The model saves under another name: the document follows.
+    assert tools.call("save_document", {"sessionId": sid, "outPath": "other.docx"})["ok"]
+    assert doc.path == str(work / "other.docx")
+    # A copy leaves the file as it is.
+    assert tools.call("save_document", {"sessionId": sid, "outPath": "copy.docx", "copy": True})["ok"]
+    assert doc.path == str(work / "other.docx")
+    # A session that the model opened has its file too.
+    opened = tools.call("open_document", {"path": "other.docx"})
+    assert opened["ok"], opened
+    assert tools.document(opened["result"]["sessionId"]).path == str(work / "other.docx")
+    # A document that the program adopted is the same object, with the file that the program gave it.
+    mine = astra.create(path=str(work / "mine.docx"), markdown="Mine.\n")
+    adopted = tools.adopt(mine)
+    assert tools.document(adopted) is mine
+    mine.save(str(work / "mine-moved.docx"))
+    assert tools.document(adopted).path == str(work / "mine-moved.docx")
+    # Closing by the model ends the session for the program too.
+    assert tools.call("close_document", {"sessionId": sid})["ok"]
+    with pytest.raises(Exception):
+        tools.document(sid)
+
+
+def test_agent_tools_with_no_folders_name_no_path(command):
+    # REV-04: with roots=[] the full profile still offered export_original_document, visual_inspect.outputDir and compose_document.allowedDir.
+    with Astra(roots=[], command=command) as astra:
+        tools = astra.agent_tools("full")
+        by_name = {t["name"]: t for t in tools.anthropic()}
+        for gone in ("open_document", "save_document", "import_document", "export_original_document"):
+            assert gone not in by_name
+        fields = lambda n: set(by_name[n]["input_schema"]["properties"])  # noqa: E731
+        assert "outputDir" not in fields("visual_inspect") and "withVisual" not in fields("visual_inspect")
+        assert "allowedDir" not in fields("compose_document") and "allowedDir" not in fields("execute_batch")
+        assert "allowedDir" not in by_name["compose_document"]["description"]
+        made = tools.call("new_document", {})
+        sid = made["result"]["sessionId"]
+        refused = tools.call("visual_inspect", {"sessionId": sid, "withVisual": True})
+        assert not refused["ok"] and refused["error"]["code"] == "E_SANDBOX"
+        assert tools.call("visual_inspect", {"sessionId": sid})["ok"]
+
+
+def test_agent_tools_edit_profile_lists_only_the_edit_actions(astra):
+    # REV-05: the edit profile sent all 27 actions in the schemas of execute_batch and describe_operation.
+    from attentionform_astra.agent import EDIT_ACTIONS
+
+    tools = {t["name"]: t for t in astra.agent_tools("edit").anthropic()}
+    batch = tools["execute_batch"]["input_schema"]["properties"]["operations"]["items"]
+    assert batch["properties"]["action"]["enum"] == list(EDIT_ACTIONS)
+    assert tools["describe_operation"]["input_schema"]["properties"]["action"]["enum"] == list(EDIT_ACTIONS)
+    # The cheat sheet names no action that the profile refuses.
+    for refused in ("coverPage", "watermark", "trackedChange", "pageBorder"):
+        assert refused not in batch["description"]
+    full = {t["name"]: t for t in astra.agent_tools("full").anthropic()}
+    assert len(full["execute_batch"]["input_schema"]["properties"]["operations"]["items"]["properties"]["action"]["enum"]) > 20
