@@ -43,6 +43,7 @@ Reading and checking go through the same rules as the MCP tools:
 - `doc.toMarkdown()` and `doc.toHtml()` export the text.
 - `doc.validate()` says whether the document passes the Office schema, whether `save` would write it, and which errors the edits added, without throwing.
 - `doc.isDirty` is true for a created document until it is saved.
+- Every tool of the MCP server has a method, so the SDK is as complete as the tools: `doc.history()`, `doc.previewRevert()`, `doc.revert()` and `doc.redo()` (the saved versions of the file; open it with `{ history: true }` so that each save is recorded), `doc.exportOriginal(outPath)` and `doc.restoreOriginal()` (the file as it was when ASTra first saw it), `doc.export({ format, outPath, ... })` (every option of `export_document`), `doc.visualInspect({ withVisual: true })` (the layout and page images), `doc.importFile(path)` (a Markdown file), `doc.compose(markdown)`, `doc.stats()`, `doc.sanitize()`, `doc.normalize()` and `Document.describeOperation(action)`. A method runs the handler of its tool, so it answers as the tool does, and a failure is an `AstraError` with the code and remedy of the tool. The paths are your program's own: they are not held to a folder.
 
 `Document.open(file, { author: 'Review bot' })` (or `Document.create`) names the tracked changes and comments that an edit does not name itself; without it they say "ASTra".
 

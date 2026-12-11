@@ -247,6 +247,11 @@ export interface DocHandle {
   /** sha256 of the file bytes read at open, to tell whether the file on disk is still the opened one. */
   openSha256?: string;
   /** Fingerprint of the last bytes read or successfully written by ASTra. */
+  /**
+   * True for a session over a document that the host program opened (`adoptDocument`): ASTra did not read the file when the session began, so the
+   * original that the history retains is looked up when it is asked for, not pinned at open.
+   */
+  adopted?: boolean;
   lastWrittenSha256?: string;
   /** Status of the retained original as this session last learned it. Read it through `resolveSessionOriginal`. */
   originalInfo?: OriginalInfo;
@@ -839,6 +844,13 @@ const sha256Of = (bytes: Buffer): string => createHash('sha256').update(bytes).d
  */
 export async function resolveSessionOriginal(handle: DocHandle): Promise<OriginalInfo> {
   const fallback: OriginalInfo = handle.originalInfo ?? { available: false, reason: 'not-applicable' };
+  if (handle.adopted && path.isAbsolute(handle.filePath)) {
+    // The host opened this document, so no original was pinned: the history next to the file keeps one when the host's saves made it (`Document` with `history: true`, or a save by a tool).
+    const current = await getOriginalInfo(handle.filePath);
+    handle.originalInfo = current;
+    handle.originalPin = current.available ? { kind: 'retained', sha256: current.sha256 } : undefined;
+    return current;
+  }
   const pin = handle.originalPin;
   if (!pin || !path.isAbsolute(handle.filePath)) return fallback;
   const current = await getOriginalInfo(handle.filePath);
@@ -1464,6 +1476,7 @@ export class McpSessionStore {
       pendingAudit: { ops: 0, nodeIds: [] },
       ...(parts.originalBytes ? { lastWrittenSha256: createHash('sha256').update(parts.originalBytes).digest('hex') } : {}),
       originalInfo: { available: false, reason: 'not-applicable' },
+      adopted: true,
     };
     this.sessions.set(id, handle);
     this.lastOpenEvicted = [...expiredEvicted, ...this.evictToFit(id)];

@@ -10,6 +10,7 @@ import { DocxParser, readDocxFileBuffer } from '../parser';
 import { composeDocument } from '../compose/markdown';
 import type { ComposeOptions } from '../compose/markdown';
 import { OperationEngine } from '../operation-engine';
+import { describeOperation } from '../operation-reference';
 import type { BatchPayload, ExecutionResult, OperationEngineOptions } from '../operation-engine';
 import { validateOperationsStrict } from '../operation-schema';
 import type { OperationInput } from '../operation-schema';
@@ -792,6 +793,102 @@ export class Document extends Editor {
         await fsp.rm(dir, { recursive: true, force: true });
       }
     });
+  }
+
+  /**
+   * Exports the document with every option of the `export_document` tool: `format` is `html`, `markdown` (or `md`) or `pdf`. Without `outPath` the result
+   * holds the text in `content` (Markdown and HTML); with it the file is written and the result names it, with the image files of a Markdown export
+   * (`imageMode: 'file'`, `assetPrefix`). `toMarkdown`, `toHtml` and `toPdf` are the short forms.
+   */
+  export(options: {
+    format: 'html' | 'markdown' | 'md' | 'pdf';
+    outPath?: string;
+    imageMode?: 'file' | 'embed';
+    view?: 'final' | 'original';
+    assetPrefix?: string;
+    tagged_pdf?: boolean;
+    tagged?: boolean;
+    strict?: boolean;
+    renderer?: 'auto' | 'word' | 'libreoffice';
+    allowNetworkReferences?: boolean;
+    showMarkup?: boolean;
+    requireVerifiedToc?: boolean;
+  }): Promise<Record<string, unknown>> {
+    return this.tool('export_document', options);
+  }
+
+  /** Runs a tool of the MCP server on this document and returns its result: the same code that `astra mcp`, the agent toolkit and the Python SDK run. */
+  private tool(name: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    return this.enqueue(async () => (await import('../tool-layer/document-tools.js')).runDocumentTool(this, name, params));
+  }
+
+  /**
+   * The saved versions of the file, newest first: each with its id (`oid`), message, author, time, and the nodes it touched. The history of a file is kept
+   * next to it (`.astra/`), so the document needs a path and a first save; open it with `history: true` to have every save of this class recorded.
+   */
+  history(options: { limit?: number; offset?: number } = {}): Promise<Record<string, unknown>> {
+    return this.tool('get_document_history', options);
+  }
+
+  /** What `revert` would change, with nothing changed: `steps` back from now, or to the version `commitOid`. */
+  previewRevert(options: { steps?: number; commitOid?: string } = {}): Promise<Record<string, unknown>> {
+    return this.tool('preview_revert', options);
+  }
+
+  /**
+   * Returns the document to an earlier saved version (`steps` back, or the version `commitOid`) and records the return as a new version, so the
+   * revert can be undone with `redo`. A document with unsaved edits is refused unless `discardUnsaved` is true.
+   */
+  revert(options: { steps?: number; commitOid?: string; discardUnsaved?: boolean; message?: string; author?: string; reason?: string } = {}): Promise<Record<string, unknown>> {
+    return this.tool('revert_document', options);
+  }
+
+  /** Undoes the last `revert`: the document returns to the state it had before it. */
+  redo(options: { message?: string; author?: string; reason?: string } = {}): Promise<Record<string, unknown>> {
+    return this.tool('redo_document', options);
+  }
+
+  /** Writes the file exactly as it was when ASTra first saw it to `outPath`, when the history kept it. `overwrite: true` replaces a file that is there. */
+  exportOriginal(outPath: string, options: { overwrite?: boolean } = {}): Promise<Record<string, unknown>> {
+    return this.tool('export_original_document', { ...options, outPath });
+  }
+
+  /**
+   * Replaces the working file with the exact original and records that as a new version. Unsaved edits are refused unless `discard` is true, and so is a
+   * file that was changed outside ASTra since its last recorded version.
+   */
+  restoreOriginal(options: { discard?: boolean } = {}): Promise<Record<string, unknown>> {
+    return this.tool('restore_original_document', options);
+  }
+
+  /**
+   * The layout of the document: a telemetry of the pages (a wireframe, margins, defects) and, with `withVisual: true`, an image for each page, rendered
+   * by Word or LibreOffice and written to `outputDir` or a folder of the system. It shows the live state, including unsaved edits. `pages` lists the page
+   * numbers to render (1 based); `showMarkup: true` draws tracked changes.
+   */
+  visualInspect(options: {
+    pages?: (number | string)[];
+    withVisual?: boolean;
+    format?: 'png' | 'jpeg';
+    jpegQuality?: number;
+    dpi?: number;
+    outputDir?: string;
+    renderer?: 'auto' | 'word' | 'libreoffice';
+    pdfToImage?: 'auto' | 'windows' | 'poppler';
+    allowNetworkReferences?: boolean;
+    showMarkup?: boolean;
+  } = {}): Promise<Record<string, unknown>> {
+    return this.tool('visual_inspect', options);
+  }
+
+  /** Reads the Markdown file `path` into the document, as `compose` does for a string (the tool `import_document`): `allowedDir` is the folder of the images it names. */
+  importFile(path: string, options: { allowedDir?: string; template?: 'report' | 'memo' | 'blank'; styleGuide?: string; dollarMath?: boolean } = {}): Promise<Record<string, unknown>> {
+    return this.tool('import_document', { ...options, path });
+  }
+
+  /** The fields, operations and examples of one action of `batch` (`describe_operation`). */
+  static describeOperation(action: string): Record<string, unknown> {
+    return describeOperation(action);
   }
 
   /**
