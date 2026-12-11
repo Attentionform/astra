@@ -191,7 +191,7 @@ export function proposal(page: PageSetup = LETTER): Buffer {
       ],
     }),
   ].join('');
-  return buildPackage({ theme: D, template: 'proposal', designVersion: DESIGN_VERSION, body, page, parts: { defaultHeader: runningTitle(), defaultFooter: pageXofY('', 'SECTIONPAGES'), restartNumbering: true } });
+  return buildPackage({ theme: D, template: 'proposal', designVersion: DESIGN_VERSION, body, page, parts: { defaultHeader: runningTitle(), defaultFooter: pageXofY('', 'END'), restartNumbering: true } });
 }
 
 export function technicalSpec(page: PageSetup = LETTER): Buffer {

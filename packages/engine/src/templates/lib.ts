@@ -4,6 +4,7 @@
  */
 import AdmZip from '../adm-zip-safe';
 import { clampZipEntryTimes } from '../zip-hardening';
+import { END_BOOKMARK } from '../ooxml/end-bookmark';
 import { W_NS, XML_DECL, esc, fontTableXml, numberingXml, settingsXml, stylesXml, themeXml, type Theme } from './design';
 
 export const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -255,8 +256,10 @@ export function sectPr(page: PageSetup, hf: { defaultHeader?: string; defaultFoo
 const hdrFtr = (tag: 'hdr' | 'ftr', body: string): string => `${XML_DECL}<w:${tag} xmlns:w="${W_NS}" xmlns:r="${R_NS}">${body}</w:${tag}>`;
 
 /** "Page X of Y" paragraph for a footer, with the right tab for the page number. */
-export function pageXofY(left = '', total: 'NUMPAGES' | 'SECTIONPAGES' = 'NUMPAGES'): string {
-  return p([left, run('\t'), run('Page '), field('PAGE', '1'), run(' of '), field(total, '1')], { style: 'Footer' });
+export function pageXofY(left = '', total: 'NUMPAGES' | 'END' = 'NUMPAGES'): string {
+  // 'END' counts to the end bookmark: the page number of the last page, as the numbers run (see ooxml/end-bookmark.ts).
+  const instr = total === 'END' ? `PAGEREF ${END_BOOKMARK} \\* ARABIC` : total;
+  return p([left, run('\t'), run('Page '), field('PAGE', '1'), run(' of '), field(instr, '1')], { style: 'Footer' });
 }
 
 /** Running title paragraph for a header: document title field at the left, optional text at the right. */
@@ -286,11 +289,14 @@ export interface BuildInput {
  * A body that ends with a table gets a closing paragraph of almost no height. Word needs a paragraph after a final table and adds one of
  * normal height when it is missing, which can start a page that holds only the footer.
  */
-function closeBody(body: string): string {
-  return body.endsWith('</w:tbl>')
-    ? `${body}<w:p><w:pPr><w:pStyle w:val="NoSpacing"/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>`
-    : body;
+function closeBody(body: string, endBookmark = false): string {
+  if (!endBookmark && !body.endsWith('</w:tbl>')) return body;
+  const mark = endBookmark ? `<w:bookmarkStart w:id="${END_BOOKMARK_ID}" w:name="${END_BOOKMARK}"/><w:bookmarkEnd w:id="${END_BOOKMARK_ID}"/>` : '';
+  return `${body}<w:p><w:pPr><w:pStyle w:val="NoSpacing"/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>${mark}</w:p>`;
 }
+
+/** The id of the end bookmark in a built template; the region markers use 1 to 3. */
+const END_BOOKMARK_ID = 100;
 
 export function buildPackage(inp: BuildInput): Buffer {
   const parts = inp.parts ?? {};
@@ -336,7 +342,7 @@ export function buildPackage(inp: BuildInput): Buffer {
   };
 
   const document =
-    `${XML_DECL}<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}"><w:body>${closeBody(placeMarkers(inp.body))}${sectPr(inp.page, refs)}</w:body></w:document>`;
+    `${XML_DECL}<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}"><w:body>${closeBody(placeMarkers(inp.body), inp.parts?.defaultFooter?.includes(END_BOOKMARK) === true)}${sectPr(inp.page, refs)}</w:body></w:document>`;
 
   const core =
     `${XML_DECL}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" ` +

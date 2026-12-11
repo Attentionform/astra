@@ -57,7 +57,7 @@ export function report(page: PageSetup = LETTER): Buffer {
     designVersion: DESIGN_VERSION,
     body,
     page,
-    parts: { defaultHeader: runningTitle(), defaultFooter: pageXofY('', 'SECTIONPAGES'), restartNumbering: true },
+    parts: { defaultHeader: runningTitle(), defaultFooter: pageXofY('', 'END'), restartNumbering: true },
   });
 }
 

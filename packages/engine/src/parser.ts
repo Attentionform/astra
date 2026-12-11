@@ -1,3 +1,4 @@
+import { keepEndBookmark } from './ooxml/end-bookmark';
 import { writeParagraphText } from './ooxml/run-model';
 import { headingLevelOfStyle, headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
 import { relationshipElements, createRelationshipElement } from './ooxml/relationships-dom';
@@ -2750,6 +2751,8 @@ export class DocxParser {
     }
     // Canonicalize DOM schema order (rPr, pPr, tblPr, tblBorders, tcPr, tblGrid, w14:paraId)
     canonicalizeDocumentDom(cleanDom, this.authoredMarkup, repairs);
+    // A footer that counts pages to the end bookmark needs it in the last paragraph, after content was added.
+    keepEndBookmark(cleanDom);
     return declareIgnorableExtensions(this.serializer.serializeToString(cleanDom));
   }
 
