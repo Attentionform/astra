@@ -86,6 +86,8 @@ export interface CompileOptions {
    * Heading 1 and the body keeps a Heading 1. A heading never goes above Heading 1.
    */
   headingShift?: number;
+  /** The paragraph style of body paragraphs, in place of Normal (a template whose design has its own body style). */
+  bodyStyle?: string;
 }
 
 /**
@@ -1135,6 +1137,8 @@ export function compileMarkdownDetailed(
         trackRefs(id, inline.footnoteEntries ?? inline.footnoteRefs, line);
         if (isSubtitle) {
           ops.push({ action: 'namedStyle', operation: 'apply', styleName: 'Subtitle', target: id } as Operation);
+        } else if (options?.bodyStyle) {
+          ops.push({ action: 'namedStyle', operation: 'apply', styleName: options.bodyStyle, target: id } as Operation);
         }
         underTitle = false;
         const gapAfterPrevious = spaceAfterPreviousBlock();

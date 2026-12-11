@@ -194,6 +194,7 @@ import { lastSection, locateNode } from '../parser/sections';
 import { sortChildrenBySchema, RPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { inlineCodeFont } from './constants';
 import { loneEmptyParagraphIds } from './pristine-seed';
+import { joinHeadingList, opensWithChapterHeading, paragraphStyleOf, profileOf } from './template-profile';
 import { fillSlot, markTemplateComposed, planTemplateSeed, readTemplateMarker, removeBoundaries, splitLeadingTitle, type TemplateSeedPlan } from './template-seed';
 import { TEMPLATE_NAMES } from '../ooxml/new-document-parts';
 import { applyDocumentIdentity } from '../document-title';
@@ -567,6 +568,15 @@ export async function composeDocument(
   // A heading that is the whole input fills the title and leaves no body content: the placeholder body is removed and nothing
   // takes its place. Any other input must hold at least one block, and compile says so when it does not.
   const titleOnly = slotTitle !== null && composeMarkdown.trim() === '';
+  // What the template's design keeps (see template-profile.ts).
+  const profile = templatePlan ? profileOf(templatePlan.template) : {};
+  // The first chapter heading of the template stays unless the Markdown brings its own, or there is no body to put under it.
+  let keptHeadingId: string | null = null;
+  if (templatePlan && profile.keepLeadingHeading && !titleOnly && !opensWithChapterHeading(composeMarkdown)) {
+    const first = templatePlan.regionIds[0];
+    const node = first === undefined ? undefined : parser.getNode(first);
+    if (node && paragraphStyleOf(node) === 'Heading1') keptHeadingId = first;
+  }
   // An image has to fit the text area of the section that it lands in: the section of the anchor, or the last section when the blocks are appended.
   const landsAfter = templatePlan?.anchorId ?? options?.anchor;
   const landing = (landsAfter !== undefined && anchorAliasOf(landsAfter) === null ? locateNode(liveAst.sections, landsAfter)?.section : undefined)
@@ -585,6 +595,7 @@ export async function composeDocument(
         ...(contentBox ? { contentBox } : {}),
         // The first # filled the title slot, so the next level down is the top of the body.
         ...(slotTitle !== null ? { headingShift: 1 } : {}),
+        ...(profile.bodyStyle ? { bodyStyle: profile.bodyStyle } : {}),
       });
   if (!titleOnly) validateComposedOperations(operations);
   // A quote is written in the Quote paragraph style; an opened document that lacks the style gets it first.
@@ -610,7 +621,7 @@ export async function composeDocument(
   // Seed-skip capture runs after compile+validate (so input errors still
   // throw with zero writes) but before any batch mutates the document.
   // A caller who names an anchor asked for an append: the blank paragraph stays, and so does its id.
-  const blankSeedIds = templatePlan ? templatePlan.regionIds : seedPlan.kind === 'ordinary' && options?.anchor === undefined ? loneEmptyParagraphIds(parser) : null;
+  const blankSeedIds = templatePlan ? templatePlan.regionIds.filter((id) => id !== keptHeadingId) : seedPlan.kind === 'ordinary' && options?.anchor === undefined ? loneEmptyParagraphIds(parser) : null;
   // Whole-package snapshot (every zip entry including relationships), so a
   // later rewind leaves no orphan rels or media behind. The narrower
   // document-only snapshot cannot cover hyperlink rels minted during span
@@ -747,6 +758,16 @@ export async function composeDocument(
     // bookmarks and mark the template as composed so a second compose appends. A failure rewinds the whole compose.
     try {
       if (slotTitle !== null && templatePlan.slot) fillSlot(templatePlan.slot, slotTitle);
+      if (profile.headingNumbering !== undefined) {
+        // Composed Heading 1 and Heading 2 join the template's numbered heading list.
+        for (const op of operations) {
+          const named = op as { action: string; operation?: string; styleName?: string; target?: string };
+          if (named.action !== 'namedStyle' || named.operation !== 'apply' || typeof named.target !== 'string') continue;
+          const level = named.styleName === 'Heading1' ? 0 : named.styleName === 'Heading2' ? 1 : -1;
+          const node = level < 0 ? undefined : parser.getNode(named.target);
+          if (node) joinHeadingList(node, profile.headingNumbering, level);
+        }
+      }
       removeBoundaries(templatePlan);
       const marker = readTemplateMarker(parser);
       if (marker && marker !== 'invalid') markTemplateComposed(parser, marker);

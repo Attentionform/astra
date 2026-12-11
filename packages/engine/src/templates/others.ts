@@ -181,8 +181,8 @@ export function proposal(page: PageSetup = LETTER): Buffer {
     }),
     para('Terms', 'Heading1'),
     phPara('Payment terms, validity of this proposal and any assumptions.', 'BodyText'),
-    para('Acceptance', 'Heading1'),
     marker(3, 'astra_body_end'),
+    para('Acceptance', 'Heading1'),
     table({
       style: 'AstraTableGrid', widths: [Math.floor(w / 2), w - Math.floor(w / 2)], textStyle: 'Normal',
       rows: [

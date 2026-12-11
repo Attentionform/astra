@@ -83,6 +83,12 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A novel composed from Markdown starts on a chapter page in manuscript format.** The body was put on the title page under the word count, without the chapter heading or the first-line indent. The template's "Chapter One" heading now stays when the Markdown has no `#` or `##` heading of its own (a heading of its own replaces it), and composed paragraphs take the manuscript body style: first-line indent and double spacing.
+
+- **A proposal composed from Markdown keeps its Acceptance heading.** The heading was removed with the placeholder body and the signature block stood without it. It now stays above the signature block.
+
+- **Headings composed onto a research paper are numbered.** Composed Heading 1 and Heading 2 join the numbered heading list of the template (1, 1.1), as the template's own sections do. Headings of other templates stay unnumbered.
+
 - **Cell alignment, text colour and keep-with-next reach text in a content control.** In a table cell whose paragraphs sit in a content control, `setCellAlignment`, `setCellTextColor` and `setKeepTogether` found no paragraph and added an empty one. They now use the paragraphs of the cell, and text colour also reaches the runs inside an inline content control, a smart tag and a simple field.
 
 - **Replace with `find` keeps the formatting around the change.** When the found text spans runs with different formatting, the whole match was deleted and written again with the formatting of its first character. Replacing "State of New York" (with "New York" in bold and underlined) by "State of Delaware" gave a plain "Delaware", "ACME Corp" (bold, then italic) became "ACME Inc" all in bold, and a tracked replace showed "State of" deleted and inserted again. The old and new text of a match are now compared, as a whole-paragraph `replace` does: text that stays keeps its runs, a changed character takes the formatting of the one it replaces, and a tracked edit marks only what changed. A field or link inside the match stays when only the text around it changes. A phrase that shares only a space with the new one is still one replacement.
