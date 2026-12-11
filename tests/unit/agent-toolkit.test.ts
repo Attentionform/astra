@@ -289,4 +289,15 @@ describe('the same contract as Python astra.agent_tools() (tests/parity/agent-to
     expect(Object.keys(answer.examples).length).toBeGreaterThan(0);
     expect((await bad(kit, 'describe_operation', { action: 'no-such-action' })).code).toBe('E_VALIDATION');
   });
+
+  it('names the full profile when the edit profile is asked for a table (blind evaluation ISS-28)', async () => {
+    const kit = createAgentToolkit({ profile: 'edit' });
+    const { sessionId } = await ok(kit, 'new_document', {});
+    const refused = await bad(kit, 'execute_batch', { sessionId, operations: [{ action: 'table', target: 'x', rows: [['a']] }] });
+    expect(refused.code).toBe('E_VALIDATION');
+    expect(`${refused.message} ${refused.remedy}`).toMatch(/full/);
+    const described = await bad(kit, 'describe_operation', { action: 'table' });
+    expect(`${described.message} ${described.remedy}`).toMatch(/full|profile/);
+    await kit.closeAll();
+  });
 });

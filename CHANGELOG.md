@@ -58,6 +58,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **The edit profile of the TypeScript toolkit gave schema text for an action it does not offer.** `execute_batch` with a `table` operation, or `describe_operation({action:'table'})`, now says the action is not in the profile and names the four it offers and the `full` profile.
+
 - **The TypeScript toolkit replaced a link at a save target.** `save_document`, `new_document` and `export_document` of `createAgentToolkit` refuse a path that goes through a link inside an allowed folder, including a link whose target does not exist (`E_SANDBOX`), as the MCP server and Python tools do.
 - **Stale SDK docs.** The engine README counts its entry points correctly, says that heading typography is drawn, lists `Document.validate`, the toolkit options (`maxSessions`, `adopt`, `document`, no `roots`, `dryRun`), and the live and deferred transactions of TypeScript and Python. The CLI guide names `--no-legend`.
 

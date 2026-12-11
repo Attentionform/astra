@@ -337,6 +337,14 @@ export class AgentToolkit {
     if (!offered) return fail('E_VALIDATION', `The tool "${name}" is not available in the ${this.profile} profile.`, `Use one of: ${this.definitions.map((d) => d.name).join(', ')}.`);
     const args = (rawArgs ?? {}) as Record<string, unknown>;
     if (typeof args !== 'object' || Array.isArray(args)) return fail('E_VALIDATION', 'The arguments must be an object.', 'Send a JSON object.');
+    // An action that this profile does not offer gets a plain answer that names the way to it, not the schema's list of options.
+    if (this.profile !== 'full') {
+      const asked = name === 'describe_operation' ? [args.action] : name === 'execute_batch' && Array.isArray(args.operations) ? (args.operations as { action?: unknown }[]).map((o) => o?.action) : [];
+      const refused = asked.find((a) => typeof a === 'string' && !(EDIT_ACTIONS as readonly string[]).includes(a));
+      if (refused !== undefined) {
+        return fail('E_VALIDATION', `The operation "${String(refused)}" is not available in the ${this.profile} profile.`, `Use ${EDIT_ACTIONS.join(', ')}, or create the toolkit with profile "full".`);
+      }
+    }
     const spec = toolSpecs(this.profile, this.sandbox !== null).find((t) => t.name === name)!;
     const checked = z.object(spec.shape).strict().safeParse(args);
     if (!checked.success) {
