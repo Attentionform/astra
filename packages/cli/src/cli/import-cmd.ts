@@ -1,7 +1,7 @@
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { composeDocument, DocxParser, resolveStyleGuide, type StyleGuideConfig } from '@attentionform/astra-engine';
-import { describePage, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
+import { describePage, isTemplateFileRef, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
 import { failHuman, failWithCode, inferBatchCode, withGatedEngineOutput } from './errors';
@@ -9,6 +9,7 @@ import { pageOptionsFrom, readPageFlag, type PageFlags } from './page-flags';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { writeDocx } from './io';
 import { CREATE_TEMPLATES, type CreateTemplate } from './create-cmd';
+import { parserFromTemplateFile, templateRefusal } from './template-source';
 
 export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number> {
   if (hasHelpFlag(args)) return printCommandHelp(out, 'import');
@@ -20,6 +21,8 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
   let styleGuideRaw: string | undefined;
   let dollarMath = false;
   let force = false;
+  let allowMacros = false;
+  let stripMacros = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     const page = readPageFlag('import', args, i, pageFlags);
@@ -64,6 +67,8 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
     else if (a.startsWith('--output=')) outRaw = a.slice('--output='.length);
     else if (a === '--dollar-math') dollarMath = true;
     else if (a === '--force') force = true;
+    else if (a === '--allow-macros') allowMacros = true;
+    else if (a === '--strip-macros') stripMacros = true;
     else if (a.startsWith('--')) return usage(out, `import: unknown flag "${a}"`);
     else if (!src) src = a;
     else return usage(out, 'import takes exactly one <file.md> argument');
@@ -79,9 +84,7 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
     return usage(out, 'import --style-guide requires a value (bundled guide name or path to a style-guide.md file)');
   }
   const template: string = templateRaw ?? 'blank';
-  if (!(CREATE_TEMPLATES as readonly string[]).includes(template)) {
-    return usage(out, `import --template must be one of ${CREATE_TEMPLATES.join('|')} (got "${template}")`);
-  }
+  const templateIsFile = isTemplateFileRef(template);
   const pageOptions = pageOptionsFrom('import', pageFlags);
   if (pageOptions !== undefined && 'error' in pageOptions) return usage(out, pageOptions.error);
   const srcExt = path.extname(src).toLowerCase();
@@ -97,6 +100,8 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
   const dest =
     outRaw ??
     path.join(path.dirname(path.resolve(src)), `${path.basename(src, path.extname(src))}.docx`);
+  const templateProblem = templateRefusal('import', template, dest, { allowMacros, stripMacros });
+  if (templateProblem !== null) return usage(out, templateProblem);
   if (!force) {
     try {
       await fsp.access(dest);
@@ -144,14 +149,21 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
         return failWithCode(out, rawMsg, inferBatchCode(err, 'E_VALIDATION'), undefined, undefined, err);
       }
     }
-    const parser = DocxParser.createNewDocument(template as CreateTemplate, {
-      ...(pageOptions === undefined ? {} : { page: pageOptions }),
-      ...(styleGuide !== undefined && styleGuide !== 'legacy' ? { guide: styleGuide } : {}),
-    });
+    let parser: DocxParser;
+    if (templateIsFile) {
+      const made = await parserFromTemplateFile(out, 'import', template, dest, { allowMacros, stripMacros }, pageOptions);
+      if ('exit' in made) return made.exit;
+      parser = made.parser;
+    } else {
+      parser = DocxParser.createNewDocument(template as CreateTemplate, {
+        ...(pageOptions === undefined ? {} : { page: pageOptions }),
+        ...(styleGuide !== undefined && styleGuide !== 'legacy' ? { guide: styleGuide } : {}),
+      });
+    }
     const composed = await withGatedEngineOutput(out, () =>
       composeDocument(parser, mdSource, {
         ...(allowedDirRaw !== undefined ? { allowedDir: allowedDirRaw } : {}),
-        template: template as CreateTemplate,
+        ...(templateIsFile ? {} : { template: template as CreateTemplate }),
         ...(styleGuide !== undefined ? { styleGuide } : {}),
         ...(dollarMath ? { dollarMath: true } : {}),
       })
@@ -173,16 +185,16 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
     for (const w of composeWarnings) printStderr(`${CLI_NAME}: WARNING: ${w}`);
     const validation = await parser.validateOOXML({ officeVersion: out.officeVersion });
     if (!validation.ok) {
-      return failHuman(out, `composed "${template}" document failed validation`, {
+      return failHuman(out, templateIsFile ? `the document made from the template file "${path.basename(template)}" failed validation` : `composed "${template}" document failed validation`, {
         fallbackCode: 'E_VALIDATION',
-        fallbackRemedy: 'retry with --template blank and report the template name',
+        fallbackRemedy: templateIsFile ? 'run astra validate on the template file; it has to be a valid Word document' : 'retry with --template blank and report the template name',
       });
     }
     const pageSummary = describePage((await parser.getAST()).sections[0]?.pageSetup)?.summary;
     for (const w of parser.newDocumentWarnings) printStderr(`${CLI_NAME}: WARNING: ${w}`);
     const written = parser.rezip();
     await writeDocx(dest, written);
-    const placeholdersRemaining = await placeholdersOfWritten(written);
+    const placeholdersRemaining = await placeholdersOfWritten(written, allowMacros ? { allowMacros: true } : undefined);
     notePlaceholders(placeholdersRemaining);
     print(out, `IMPORTED ${src} -> ${dest} (template=${template}, applied=${composed.appliedCount})`);
     printJson(out, {

@@ -75,6 +75,7 @@ const TABLE: Record<string, Record<string, Equivalent>> = {
   new_document: {
     outPath: { cli: 'create <out.docx>' },
     template: { cli: 'create --template' },
+    stripMacros: { cli: 'create --strip-macros' },
     page: { cli: 'create --page-size' },
     force: { cli: 'create --force' },
     styleGuide: { cli: 'create --style-guide' },

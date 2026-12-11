@@ -13,6 +13,11 @@ from .errors import AstraError, error_from_body
 from .worker import DEFAULT_TIMEOUT, WorkerClient
 
 
+def _is_template_file(value: str) -> bool:
+    """Whether ``template`` names a Word file: it ends in .docx, .dotx, .docm or .dotm, or holds a path separator."""
+    return value.lower().endswith((".docx", ".dotx", ".docm", ".dotm")) or "/" in value or "\\" in value
+
+
 class Astra:
     """Runs ASTra for a program.
 
@@ -133,8 +138,13 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         path: "Optional[str | os.PathLike[str]]" = None,
         page: Optional[Dict[str, Any]] = None,
         style_guide: Optional[str] = None,
+        strip_macros: bool = False,
     ) -> Document:
         """Makes a new document from a template (``blank`` by default), optionally filled from Markdown, and opens it.
+
+        ``template`` is a built-in name or the path of a Word file (``.docx``, ``.dotx``, ``.docm``, ``.dotm``) inside an allowed folder: the new
+        document keeps the styles, margins and headers of the file, Markdown is appended after its content, and the file is only read. A file with
+        macros is refused unless ``strip_macros=True`` removes them (a document that keeps macros is a ``.docm``, which this library does not write).
 
         ``page`` is ``{"size": "A4", "orientation": "landscape", "margins": "20mm"}``. ``style_guide`` is a bundled guide name
         (``corporate``, ``legal``, ``technical`` or ``default``) or the path of a guide ``.md`` file: the document takes the fonts, widow
@@ -149,7 +159,9 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         if page:
             params["page"] = page
         if template:
-            params["template"] = template
+            params["template"] = self._resolve(template) if _is_template_file(template) else template
+        if strip_macros:
+            params["stripMacros"] = True
         if style_guide:
             params["styleGuide"] = style_guide
         if self.author:

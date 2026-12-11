@@ -1,13 +1,14 @@
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { composeDocument, DocxParser, TEMPLATE_NAMES, resolveStyleGuide, type StyleGuideConfig } from '@attentionform/astra-engine';
-import { describePage, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
+import { describePage, isTemplateFileRef, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
 import { failHuman, failWithCode, inferBatchCode, withGatedEngineOutput } from './errors';
 import { pageOptionsFrom, readPageFlag, type PageFlags } from './page-flags';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { writeDocx } from './io';
+import { parserFromTemplateFile, templateRefusal } from './template-source';
 
 export const CREATE_TEMPLATES = TEMPLATE_NAMES;
 export type CreateTemplate = (typeof CREATE_TEMPLATES)[number];
@@ -22,6 +23,8 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
   let styleGuideRaw: string | undefined;
   let dollarMath = false;
   let force = false;
+  let allowMacros = false;
+  let stripMacros = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     const page = readPageFlag('create', args, i, pageFlags);
@@ -64,6 +67,8 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
     else if (a.startsWith('--style-guide=')) styleGuideRaw = a.slice('--style-guide='.length);
     else if (a === '--dollar-math') dollarMath = true;
     else if (a === '--force') force = true;
+    else if (a === '--allow-macros') allowMacros = true;
+    else if (a === '--strip-macros') stripMacros = true;
     else if (a.startsWith('--')) return usage(out, `create: unknown flag "${a}"`);
     else if (!dest) dest = a;
     else return usage(out, 'create takes exactly one <out.docx> argument');
@@ -79,9 +84,9 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
     return usage(out, 'create --style-guide requires a value (bundled guide name or path to a style-guide.md file)');
   }
   const template: string = templateRaw ?? 'blank';
-  if (!(CREATE_TEMPLATES as readonly string[]).includes(template)) {
-    return usage(out, `create --template must be one of ${CREATE_TEMPLATES.join('|')} (got "${template}")`);
-  }
+  const templateIsFile = isTemplateFileRef(template);
+  const templateProblem = templateRefusal('create', template, dest, { allowMacros, stripMacros });
+  if (templateProblem !== null) return usage(out, templateProblem);
   const pageOptions = pageOptionsFrom('create', pageFlags);
   if (pageOptions !== undefined && 'error' in pageOptions) return usage(out, pageOptions.error);
   if (!force) {
@@ -130,10 +135,18 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
     }
     // Reuse the existing blank-doc builder (no new package edges): templates
     // are engine-owned, the CLI only gates + writes.
-    const parser = DocxParser.createNewDocument(template as CreateTemplate, {
-      ...(pageOptions === undefined ? {} : { page: pageOptions }),
-      ...(styleGuide !== undefined && styleGuide !== 'legacy' ? { guide: styleGuide } : {}),
-    });
+    let parser: DocxParser;
+    if (templateIsFile) {
+      // A Word file as a template: it is only read. Its own styles, margins and colours stay; a guide acts only when one is named.
+      const made = await parserFromTemplateFile(out, 'create', template, dest, { allowMacros, stripMacros }, pageOptions);
+      if ('exit' in made) return made.exit;
+      parser = made.parser;
+    } else {
+      parser = DocxParser.createNewDocument(template as CreateTemplate, {
+        ...(pageOptions === undefined ? {} : { page: pageOptions }),
+        ...(styleGuide !== undefined && styleGuide !== 'legacy' ? { guide: styleGuide } : {}),
+      });
+    }
     let appliedCount = 0;
     const composeWarnings: string[] = [];
     if (mdSource !== undefined) {
@@ -145,7 +158,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
       const composed = await withGatedEngineOutput(out, () =>
         composeDocument(parser, mdSource as string, {
           ...(allowedDirRaw !== undefined ? { allowedDir: allowedDirRaw } : {}),
-          template: template as CreateTemplate,
+          ...(templateIsFile ? {} : { template: template as CreateTemplate }),
           ...(styleGuide !== undefined ? { styleGuide } : {}),
           ...(dollarMath ? { dollarMath: true } : {}),
         })
@@ -169,16 +182,16 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
     }
     const validation = await parser.validateOOXML({ officeVersion: out.officeVersion });
     if (!validation.ok) {
-      return failHuman(out, `fresh "${template}" template failed validation`, {
+      return failHuman(out, templateIsFile ? `the document made from the template file "${path.basename(template)}" failed validation` : `fresh "${template}" template failed validation`, {
         fallbackCode: 'E_VALIDATION',
-        fallbackRemedy: 'retry with --template blank and report the template name',
+        fallbackRemedy: templateIsFile ? 'run astra validate on the template file; it has to be a valid Word document' : 'retry with --template blank and report the template name',
       });
     }
     const pageSummary = describePage((await parser.getAST()).sections[0]?.pageSetup)?.summary;
     for (const w of parser.newDocumentWarnings) printStderr(`${CLI_NAME}: WARNING: ${w}`);
     const written = parser.rezip();
     await writeDocx(dest, written);
-    const placeholdersRemaining = mdSource !== undefined ? await placeholdersOfWritten(written) : [];
+    const placeholdersRemaining = mdSource !== undefined ? await placeholdersOfWritten(written, allowMacros ? { allowMacros: true } : undefined) : [];
     notePlaceholders(placeholdersRemaining);
     const fromMdSuffix = mdSource !== undefined ? `, fromMd=${path.basename(fromMdRaw as string)}, applied=${appliedCount}` : '';
     print(out, `CREATED ${dest} (template=${template}${pageSummary ? `, page=${pageSummary.split(';')[0]}` : ''}${fromMdSuffix})`);

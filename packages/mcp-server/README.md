@@ -266,7 +266,8 @@ Creates a fresh `.docx` file from a template and opens it into a session. `blank
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `outPath` | `string` | No | Destination file path inside an allowed directory. Leave it out to make the document in memory (no file is written until `save_document` with an `outPath`). |
-| `template` | `string` | No | One of `blank` (default), `report`, `memo`, `letter`, `proposal`, `invoice`, `technical-spec`, `research-paper`, `novel`, `newsletter`. |
+| `template` | `string` | No | One of `blank` (default), `report`, `memo`, `letter`, `proposal`, `invoice`, `technical-spec`, `research-paper`, `novel`, `newsletter`; or the path of a Word file (`.docx`, `.dotx`, `.docm`, `.dotm`) inside an allowed directory, which is only read: the new document keeps its styles, margins and headers, and Markdown composed onto it is appended after its content. |
+| `stripMacros` | `boolean` | No | For a template file with macros (`.dotm`, `.docm`): remove them and make a plain document. Without it such a file is refused naming the parts. This tool writes `.docx` only; `astra create --allow-macros` keeps macros in a `.docm`. |
 | `page` | `object` | No | `{ size, orientation, margins }`. `size` is a paper name (Letter default; Legal, Tabloid, Executive, Statement, Folio, A3, A4, A5, A6, B4, B5, B6), a size such as `"148x210mm"`, or `{ width, height }` (1 in to 22 in a side); `orientation` is `portrait` or `landscape`; `margins` is one length (`"20mm"`) or `{ top, bottom, left, right, header, footer, gutter }`. The template is built for that page. A page that cannot be laid out is refused with `E_VALIDATION`. The old `pageSize` was replaced by `page.size`. |
 | `force` | `boolean` | No | Overwrite existing file if it exists (default: `false`). |
 | `styleGuide` | `string` | No | Bundled guide name or guide `.md` path to attach. |

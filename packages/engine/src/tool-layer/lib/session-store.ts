@@ -622,7 +622,7 @@ function assertNoDotSegments(canonical: string, root: string): void {
  * or canonical location outside the workspace roots. Throws E_VALIDATION on
  * non-.docx extension. Symlinks/junctions are resolved BEFORE containment.
  */
-export function validateDocPath(rawPath: unknown): string {
+export function validateDocPath(rawPath: unknown, extensions: readonly string[] = ['.docx']): string {
   if (typeof rawPath !== 'string' || !rawPath.trim()) {
     throw Object.assign(new Error('Document path must be a non-empty string'), {
       code: 'E_SANDBOX',
@@ -678,10 +678,11 @@ export function validateDocPath(rawPath: unknown): string {
   }
   assertNoDotSegments(canonical, containingRoot);
   const ext = path.extname(trimmed).toLowerCase();
-  if (ext !== '.docx') {
-    throw Object.assign(new Error(`Document path must use a .docx extension (got "${ext || '(none)'}")`), {
+  if (!extensions.includes(ext)) {
+    const wanted = extensions.length === 1 ? extensions[0] : `${extensions.slice(0, -1).join(', ')} or ${extensions[extensions.length - 1]}`;
+    throw Object.assign(new Error(`Document path must use a ${wanted} extension (got "${ext || '(none)'}")`), {
       code: 'E_VALIDATION',
-      remedy: 'Pass a .docx file path.',
+      remedy: `Pass a ${wanted} file path.`,
     });
   }
   return resolved;

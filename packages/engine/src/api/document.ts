@@ -22,6 +22,7 @@ import type { ValidationBaseline } from '../ooxml/validation-baseline';
 import { resolveOfficeVersion } from '../ooxml/office-version';
 import type { OfficeVersion } from '../ooxml/office-version';
 import type { TemplateName } from '../ooxml/new-document-parts';
+import { isTemplateFileRef } from '../templates/custom-template';
 import type { NewPageOptions } from '../templates/page';
 import { ToonGenerator } from '../toon';
 import { readDocument } from '../read-document';
@@ -114,7 +115,12 @@ export interface DocumentOpenOptions {
 
 /** How to create a document. Everything is optional: no argument gives an empty document from the `blank` template. */
 export interface DocumentCreateOptions extends DocumentOpenOptions {
-  template?: TemplateName;
+  /**
+   * A built-in template name, or the path of a Word file (`.docx`, `.dotx`, `.docm`, `.dotm`) that is used as the template: the new document keeps its styles,
+   * margins and headers, Markdown is appended after its content, and `allowMacros` or `stripMacros` say what to do with macros (without one, a file with
+   * macros is refused). The file is only read.
+   */
+  template?: TemplateName | (string & {});
   page?: NewPageOptions;
   /** Markdown to turn into headings, paragraphs, tables and lists. */
   markdown?: string;
@@ -390,10 +396,18 @@ export class Document extends Editor {
   /** Creates a document from a template (default `blank`), and from Markdown when `markdown` is given. */
   static async create(options: DocumentCreateOptions = {}): Promise<Document> {
     try {
-      const parser = DocxParser.createNewDocument(options.template ?? 'blank', {
-        ...(options.page ? { page: options.page } : {}),
-        ...(options.compose?.styleGuide !== undefined && options.compose.styleGuide !== 'legacy' ? { guide: options.compose.styleGuide } : {}),
-      });
+      const template = options.template ?? 'blank';
+      const parser = isTemplateFileRef(template)
+        ? DocxParser.createFromTemplateFile(readDocxFileBuffer(path.resolve(template)), {
+            ...(options.allowMacros === true ? { allowMacros: true } : {}),
+            ...(options.stripMacros === true ? { stripMacros: true } : {}),
+            ...(options.page ? { page: options.page } : {}),
+            ...(options.author !== undefined ? { author: options.author } : {}),
+          })
+        : DocxParser.createNewDocument(template, {
+            ...(options.page ? { page: options.page } : {}),
+            ...(options.compose?.styleGuide !== undefined && options.compose.styleGuide !== 'legacy' ? { guide: options.compose.styleGuide } : {}),
+          });
       let composed: ExecutionResult | undefined;
       if (options.markdown !== undefined) {
         composed = await composeDocument(parser, options.markdown, options.compose);

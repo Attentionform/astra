@@ -2,10 +2,11 @@ import { z } from 'zod';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { DocxParser, TEMPLATE_NAMES, getEngineErrorCode, type EngineErrorCode, type NewPageOptions, type ResolvedStyleGuide } from '../../internal';
+import { DocxParser, TEMPLATE_NAMES, closestNames, isTemplateFileRef, getEngineErrorCode, type EngineErrorCode, type NewPageOptions, type ResolvedStyleGuide } from '../../internal';
 import { newPageField, assertWriteTargetNoSymlink, summarizeStyleGuide, writeFileNoFollow, type StyleGuideSummary } from '../../internal';
 import {
   buildClientSessionIdRejection,
+  validateDocPath,
   validateSaveTarget,
   type McpSessionStore,
 } from '../lib/session-store';
@@ -13,13 +14,18 @@ import { attachSessionStyleGuide, resolveMcpStyleGuide } from './compose-documen
 
 /** Templates mirrored from the CLI `create` command: the engine's built-in set. */
 export const NEW_DOCUMENT_TEMPLATES = TEMPLATE_NAMES;
+const TEMPLATE_FILE_EXTENSIONS = ['.docx', '.dotx', '.docm', '.dotm'] as const;
 export type NewDocumentTemplate = (typeof NEW_DOCUMENT_TEMPLATES)[number];
 
 export const NewDocumentSchema = z
   .object({
     // Without outPath the document is made in memory: no file is written, and save_document needs an outPath.
     outPath: z.string().min(1).max(1024).optional(),
-    template: z.enum(NEW_DOCUMENT_TEMPLATES).optional(),
+    // A built-in template name, or the path of a Word file (.docx, .dotx, .docm, .dotm) inside an allowed folder, used as the template.
+    template: z.string().trim().min(1).max(1024).optional(),
+    // A template file that holds macros is refused unless stripMacros removes them. The tools write .docx only, so a document that keeps macros (.docm) cannot be made here:
+    // the command line does it (astra create --allow-macros).
+    stripMacros: z.boolean().optional(),
     // Paper, orientation and margins of the new document (default Letter portrait).
     page: newPageField.optional(),
     force: z.boolean().optional(),
@@ -46,6 +52,7 @@ export type NewDocumentInput = z.infer<typeof NewDocumentSchema>;
 
 export const NEW_DOCUMENT_DESCRIPTION =
   `Create a new .docx from a template (${NEW_DOCUMENT_TEMPLATES.join('|')}; default blank) and open it in a session. ` +
+  'template may also be the path of a Word file (.docx, .dotx, .docm, .dotm) in an allowed folder: the new document keeps its styles, margins and headers, Markdown composed onto it is appended, and a file with macros is refused unless stripMacros removes them (these tools write .docx only; astra create --allow-macros keeps macros in a .docm). ' + +
   'A template brings styles, page setup, header, footer and placeholders such as [Client name], all editable. ' +
   'outPath names a file inside an allowed folder (the folders named with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS; only when none are named, ./documents and the system temp folder) and writes the file at once; leave it out to work in memory (save_document then needs an outPath). An existing file is not overwritten without force:true (E_CONFLICT). ' +
   'page {size,orientation,margins} sets the paper as in pageSetup (size a name or "148x210mm", 1 to 22 inches a side). ' +
@@ -58,7 +65,7 @@ type NewDocumentOk = {
   path?: string;
   sessionId: string;
   revision: number;
-  template: NewDocumentTemplate;
+  template: string;
   bytes: number;
   /** Compact summary of the guide attached at creation (absent when none). */
   styleGuide?: StyleGuideSummary;
@@ -117,7 +124,19 @@ export async function handleNewDocument(
       `Retry with {"template":"report"} or {"outPath":"<allowed-dir>/file.docx","template":"report"} (both optional, default blank; one of ${NEW_DOCUMENT_TEMPLATES.join('|')}).`
     );
   }
-  const template: NewDocumentTemplate = parsed.data.template ?? 'blank';
+  const template: string = parsed.data.template ?? 'blank';
+  const templateIsFile = isTemplateFileRef(template);
+  if (!templateIsFile && !(NEW_DOCUMENT_TEMPLATES as readonly string[]).includes(template)) {
+    const near = closestNames(template, NEW_DOCUMENT_TEMPLATES);
+    return newDocError(
+      'E_VALIDATION',
+      `new_document: unknown template '${template}'${near.length > 0 ? ` (did you mean '${near[0]}'?)` : ''}`,
+      `Retry with template as one of ${NEW_DOCUMENT_TEMPLATES.join('|')}, or as the path of a Word file (.docx, .dotx, .docm or .dotm) inside an allowed folder.`
+    );
+  }
+  if (parsed.data.stripMacros === true && !templateIsFile) {
+    return newDocError('E_VALIDATION', `new_document: stripMacros is for a template file with macros; the built-in template '${template}' has none.`, 'Omit stripMacros, or pass template as the path of a .dotm or .docm file.');
+  }
   const force = parsed.data.force ?? false;
 
   // Fail before writing: a squatted sessionId would otherwise write the file
@@ -186,6 +205,35 @@ export async function handleNewDocument(
   }
 
   let parser: DocxParser;
+  if (templateIsFile) {
+    // A Word file as the template: read inside the allowed folders like open_document, and only read.
+    let bytes: Buffer;
+    try {
+      const templatePath = validateDocPath(template, TEMPLATE_FILE_EXTENSIONS);
+      if (target !== undefined && path.resolve(target) === path.resolve(templatePath)) {
+        return newDocError('E_VALIDATION', `new_document: outPath "${path.basename(target)}" is the template file itself, and a template is only read.`, 'Choose another outPath for the new document.');
+      }
+      bytes = await fsp.readFile(templatePath);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const missing = (err as NodeJS.ErrnoException | null)?.code === 'ENOENT';
+      return newDocError(
+        missing ? 'E_NOT_FOUND' : resolveNewDocumentCode(err, 'E_IO'),
+        missing ? `new_document: no template file at "${template}"` : `new_document: ${msg}`,
+        (err as { remedy?: string })?.remedy || 'Check the template path (inside an allowed folder), or use a built-in template name.'
+      );
+    }
+    try {
+      parser = DocxParser.createFromTemplateFile(bytes, {
+        ...(parsed.data.stripMacros === true ? { stripMacros: true } : {}),
+        ...(parsed.data.page !== undefined ? { page: parsed.data.page as NewPageOptions } : {}),
+        ...(parsed.data.author !== undefined ? { author: parsed.data.author } : {}),
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return newDocError(resolveNewDocumentCode(err, 'E_VALIDATION'), `new_document: template file failed: ${msg}`, /macro/i.test(msg) ? 'Retry with {"stripMacros":true} to remove the macros. These tools write .docx only; to keep macros in a .docm use astra create --allow-macros on the command line.' : (err as { remedy?: string })?.remedy || 'The template must be a Word document.');
+    }
+  } else
   try {
     parser = DocxParser.createNewDocument(template, {
       ...(parsed.data.page !== undefined ? { page: parsed.data.page as NewPageOptions } : {}),

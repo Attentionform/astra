@@ -53,3 +53,55 @@ export function resolveNewPage(template: string, options: unknown): { page: Page
   }
   return { page, warnings };
 }
+
+/**
+ * Applies the page options that the caller gave to every section of a document that was made from a Word file: the size and the orientation
+ * to the page size, and the margins that were named to the margins (the others stay as the section has them). A document that is not asked for
+ * a page is not touched. Returns how many sections changed and a line that says what was done, or null when nothing was asked for.
+ */
+export function applyPageToAllSections(dom: Document, options: unknown): { sections: number; note: string } | null {
+  if (options === undefined || options === null) return null;
+  if (typeof options !== 'object' || Array.isArray(options)) throw toError('E_VALIDATION', 'the page option must be an object', 'pass { size, orientation, margins }');
+  const o = options as Record<string, unknown>;
+  for (const key of Object.keys(o)) {
+    if (key === 'size' || key === 'orientation' || key === 'margins') continue;
+    throw toError('E_VALIDATION', `unknown page field '${key}'`, 'the fields are size, orientation and margins');
+  }
+  if (o.orientation !== undefined && o.orientation !== 'portrait' && o.orientation !== 'landscape') {
+    throw toError('E_VALIDATION', `orientation must be "portrait" or "landscape", got ${JSON.stringify(o.orientation)}`, 'use "portrait" or "landscape"');
+  }
+  if (o.size === undefined && o.orientation === undefined && o.margins === undefined) return null;
+  const size = o.size === undefined ? undefined : resolvePageSize(o.size as PageSizeInput, 'page.size');
+  const margins = o.margins === undefined ? {} : resolveMargins(o.margins as MarginsInput, 'page.margins');
+  const sectPrs = Array.from(dom.getElementsByTagName('w:sectPr'));
+  let changed = 0;
+  for (const sectPr of sectPrs) {
+    const kid = (tag: string): Element | undefined => Array.from(sectPr.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).tagName === tag);
+    let pgSz = kid('w:pgSz');
+    if (!pgSz) {
+      pgSz = dom.createElementNS(sectPr.namespaceURI, 'w:pgSz');
+      sectPr.insertBefore(pgSz, kid('w:pgMar') ?? sectPr.firstChild);
+    }
+    let width = size?.width ?? Number(pgSz.getAttribute('w:w') ?? '12240');
+    let height = size?.height ?? Number(pgSz.getAttribute('w:h') ?? '15840');
+    if (o.orientation === 'landscape' && width < height) [width, height] = [height, width];
+    if (o.orientation === 'portrait' && width > height) [width, height] = [height, width];
+    pgSz.setAttribute('w:w', String(Math.round(width)));
+    pgSz.setAttribute('w:h', String(Math.round(height)));
+    if (width > height) pgSz.setAttribute('w:orient', 'landscape');
+    else pgSz.removeAttribute('w:orient');
+    const entries = Object.entries(margins).filter(([, v]) => typeof v === 'number');
+    if (entries.length > 0) {
+      let pgMar = kid('w:pgMar');
+      if (!pgMar) {
+        pgMar = dom.createElementNS(sectPr.namespaceURI, 'w:pgMar');
+        pgSz.parentNode!.insertBefore(pgMar, pgSz.nextSibling);
+      }
+      for (const [k, v] of entries) pgMar.setAttribute(`w:${k}`, String(Math.round(v as number)));
+    }
+    changed++;
+  }
+  const given = [o.size !== undefined ? 'size' : null, o.orientation !== undefined ? 'orientation' : null, Object.keys(margins).length > 0 ? 'margins' : null].filter((x): x is string => x !== null);
+  const what = given.length > 1 ? `${given.slice(0, -1).join(', ')} and ${given[given.length - 1]}` : given.join('');
+  return { sections: changed, note: `The page ${what} you gave ${given.length > 1 ? 'were' : 'was'} applied to ${changed === 1 ? 'the 1 section' : `all ${changed} sections`} of the file; the other page settings of each section stay as the file has them.` };
+}

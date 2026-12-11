@@ -25,6 +25,7 @@ export * from './ipc-validation';
 export * from './operation-schema';
 export * from './operation-reference';
 export { TEMPLATE_NAMES, type TemplateName } from './ooxml/new-document-parts';
+export { isTemplateFileRef, isMacroTemplateName, TEMPLATE_FILE_EXTENSION } from './templates/custom-template';
 export * from './operation-hints';
 export * from './operation-engine';
 export * from './batch';

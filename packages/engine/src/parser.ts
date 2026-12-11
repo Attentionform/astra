@@ -23,6 +23,7 @@ import { RelationshipsManipulator } from './manipulators/relationships';
 import { CorePropertiesManipulator, parseCorePropertiesXml, registerExistingCorePropertiesPart } from './manipulators/core-properties';
 import { StylePalette, extractStylePalette } from './ooxml/styles';
 import { clampZipEntryTimes, checkZipBombCeilings, resolveDeterministicZipDate, clampCorePropertiesDates, resolveReproducibleMode } from './zip-hardening';
+import { restampCoreProperties, retypeMainPartAsDocument, TEMPLATE_CUSTOM_NOTE, withoutBuiltInTemplateMarker } from './templates/custom-template';
 import { AUTHOR_ENV, deterministicRevisionIso, resolveDefaultAuthor } from './ooxml/track-changes-emitter';
 import { newDocumentParts, TEMPLATE_NAMES } from './ooxml/new-document-parts';
 import { assertNoXxe, assertNoXxeAdjacent } from './ooxml/xxe-guard';
@@ -48,7 +49,8 @@ import {
 import { readDocxFileBuffer, getMimeType } from './parser/io';
 import { toError } from './errors';
 import { buildTemplate } from './templates';
-import { resolveNewPage, type NewPageOptions } from './templates/page';
+import { closestNames } from './closest-names';
+import { applyPageToAllSections, resolveNewPage, type NewPageOptions } from './templates/page';
 import { pageMarginsOf, templateLookOf } from './style-guide/template-look';
 import type { StyleGuideConfig } from './style-guide/types';
 import { assertWordPrefix } from './ooxml/word-prefix-guard';
@@ -4163,7 +4165,8 @@ export class DocxParser {
   public static createNewDocument(templateType: string = 'blank', options?: { page?: NewPageOptions; guide?: StyleGuideConfig }): DocxParser {
     const name = (templateType || 'blank').toLowerCase().trim() || 'blank';
     if (!(TEMPLATE_NAMES as readonly string[]).includes(name)) {
-      throw new Error(`E_VALIDATION: unknown template '${templateType}'. Remedy: use one of ${TEMPLATE_NAMES.join(', ')}.`);
+      const near = closestNames(name, TEMPLATE_NAMES)[0];
+      throw new Error(`E_VALIDATION: unknown template '${templateType}'${near ? ` (did you mean '${near}'?)` : ''}. Remedy: use one of ${TEMPLATE_NAMES.join(', ')}, or the path of a Word file (.docx, .dotx, .docm or .dotm) as the template.`);
     }
     const given = options as Record<string, unknown> | undefined;
     if (given && Object.keys(given).some((k) => k !== 'page' && k !== 'guide')) {
@@ -4196,6 +4199,47 @@ export class DocxParser {
     parser.storedParts.clear();
     parser.getStructuralSummary();
     parser.newDocumentWarnings = warnings;
+    return parser;
+  }
+
+  /**
+   * Makes a new document from a Word file used as a template (`.docx`, `.dotx`, `.docm`, `.dotm`). The file is only read: the document keeps its styles,
+   * margins, headers, footers and colours, is retyped as a document (a template is a template by its content type), and is stamped with the time it is
+   * made and with `author` (else `ASTRA_AUTHOR`, else the author of the file is kept). A file that holds macros is refused unless `allowMacros` (kept, and the
+   * result has to be saved as `.docm`) or `stripMacros` (removed, and the result is a plain document) is set.
+   *
+   * @public
+   */
+  public static createFromTemplateFile(
+    template: Buffer,
+    options?: { allowMacros?: boolean; stripMacros?: boolean; author?: string; page?: NewPageOptions }
+  ): DocxParser {
+    const macro: DocxParserMacroOptions = {
+      ...(options?.allowMacros === true ? { allowMacros: true as const } : {}),
+      ...(options?.stripMacros === true ? { stripMacros: true as const } : {}),
+    };
+    // The file is read and checked like any file that is opened: a package that is not a Word document, a zip bomb and macros without a choice are refused here.
+    const opened = new DocxParser(template, macro);
+    const kept = opened.getMacroParts().filter((part) => !part.endsWith('.rels')).length > 0;
+    const zip = new AdmZip(opened.rezip());
+    const types = zip.readAsText('[Content_Types].xml');
+    zip.updateFile('[Content_Types].xml', Buffer.from(retypeMainPartAsDocument(types, kept), 'utf8'));
+    const pinned = resolveReproducibleMode(undefined);
+    const author = options?.author?.trim() || (process.env[AUTHOR_ENV]?.trim() ? resolveDefaultAuthor() : undefined);
+    const core = zip.getEntry('docProps/core.xml') ? zip.readAsText('docProps/core.xml') : null;
+    const stamped = restampCoreProperties(core, pinned ? resolveDeterministicZipDate() : new Date(), author);
+    const custom = zip.getEntry('docProps/custom.xml');
+    if (custom) zip.updateFile('docProps/custom.xml', Buffer.from(withoutBuiltInTemplateMarker(zip.readAsText('docProps/custom.xml')), 'utf8'));
+    if (core === null) zip.addFile('docProps/core.xml', Buffer.from(stamped, 'utf8'));
+    else zip.updateFile('docProps/core.xml', Buffer.from(stamped, 'utf8'));
+    if (pinned) clampZipEntryTimes(zip, resolveDeterministicZipDate());
+    const reopen = kept ? { allowMacros: true as const } : undefined;
+    let parser = new DocxParser(zip.toBuffer(), reopen);
+    // The page options that the caller gave are applied to every section, and the result says so.
+    const pageNote = applyPageToAllSections(parser.getDocumentDom(), options?.page);
+    if (pageNote) parser = new DocxParser(parser.rezip(), reopen);
+    parser.getStructuralSummary();
+    parser.newDocumentWarnings = [TEMPLATE_CUSTOM_NOTE, ...(pageNote ? [pageNote.note] : [])];
     return parser;
   }
 

@@ -790,3 +790,54 @@ def test_create_with_a_bundled_guide_name_and_with_a_wrong_one(astra):
     with pytest.raises(ValidationError) as err:
         astra.create(template="report", style_guide="report")
     assert "'report' is now 'corporate'" in str(err.value)
+
+
+def test_create_from_a_word_file_keeps_its_design_and_only_reads_it(astra, tmp_path):
+    import io
+    import zipfile
+
+    made = astra.create(template="report", path=str(tmp_path / "made.docx"))
+    made.save()
+    made.close()
+    src = tmp_path / "company.dotx"
+    with zipfile.ZipFile(tmp_path / "made.docx") as zin, zipfile.ZipFile(src, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "[Content_Types].xml":
+                data = data.replace(b"wordprocessingml.document.main+xml", b"wordprocessingml.template.main+xml")
+            zout.writestr(item, data)
+    before = src.read_bytes()
+    doc = astra.create(template=str(src), markdown="# Notes\n\nAppended.\n", path=str(tmp_path / "new.docx"))
+    with zipfile.ZipFile(io.BytesIO(doc.to_bytes())) as z:
+        types = z.read("[Content_Types].xml").decode()
+        body = z.read("word/document.xml").decode()
+    assert "wordprocessingml.document.main+xml" in types
+    assert "wordprocessingml.template.main+xml" not in types
+    assert "Appended." in body and "Prepared for" in body
+    assert src.read_bytes() == before
+    doc.close()
+    with pytest.raises(ValidationError) as err:
+        astra.create(template="reprot")
+    assert "did you mean 'report'" in str(err.value)
+
+
+def test_a_word_file_template_needs_a_folder_and_stays_inside_the_roots(command, tmp_path):
+    inside = tmp_path / "inside"
+    inside.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    with Astra(roots=[], command=command) as astra:
+        with pytest.raises(AstraError) as err:
+            astra.create(template=str(inside / "company.dotx"))
+        assert err.value.code == "E_SANDBOX"
+        # A built-in name needs no folder.
+        astra.create(template="memo").close()
+    made = inside / "company.docx"
+    with Astra(roots=[str(inside)], command=command) as astra:
+        astra.create(template="report", path=str(made)).save()
+        astra.create(template=str(made)).close()
+        stranger = outside / "other.docx"
+        stranger.write_bytes(made.read_bytes())
+        with pytest.raises(AstraError) as err:
+            astra.create(template=str(stranger))
+        assert err.value.code == "E_SANDBOX"
