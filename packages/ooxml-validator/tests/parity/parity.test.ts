@@ -22,10 +22,14 @@ describe('one-shot output matches the reference validator it was adapted from', 
     expect(Object.keys(golden.entries).sort()).toEqual(docs.map((d) => d.name).sort());
   });
 
-  it('gives the same exit code, ok flag and errors for every document', async () => {
+  // One deliberate difference: the reference exits 0 for every document, and this validator exits 1 when the document is not valid
+  // (blind evaluation ISS-07), so that a script can test the exit code. The ok flag and the errors are the same.
+  const expectedOf = (entry: GoldenEntry): GoldenEntry => ({ ...entry, exit: entry.ok === false ? 1 : entry.exit });
+
+  it('gives the same ok flag and errors for every document, and exit code 1 for an invalid one', async () => {
     const actual = await runCorpus(validatorBinary(), docs);
     const differing = Object.keys(golden.entries).filter(
-      (name) => JSON.stringify(actual[name]) !== JSON.stringify(golden.entries[name])
+      (name) => JSON.stringify(actual[name]) !== JSON.stringify(expectedOf(golden.entries[name]))
     );
     expect(differing).toEqual([]);
   }, 180_000);

@@ -465,7 +465,7 @@ def test_agent_tools_show_the_model_no_host_path(astra, tmp_path):
     saved = call("save_document", {"sessionId": sid})
     assert saved["ok"] is True, saved
     shown = made["result"].get("path") or saved["result"].get("path")
-    assert shown == "sub/made.docx", (made, saved)
+    assert shown.replace("\\", "/") == "sub/made.docx", (made, saved)  # the host's own separator
     call("close_document", {"sessionId": sid})
     again = call("open_document", {"path": shown})
     assert again["ok"] is True, again
