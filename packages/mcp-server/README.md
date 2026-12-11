@@ -33,16 +33,18 @@ astra-mcp-server --allowed-dir /path/to/your/documents
 
 ## As a library: the 22 tools for a model, in your process
 
-```typescript
-import { createMcpAgentToolkit } from '@attentionform/astra-mcp-server';
+The tools run in the engine, and this package serves them over MCP, HTTP and the stdio worker. A TypeScript program that wants the same 22 tools for its own model loop, with no server, uses `createAgentToolkit` from `@attentionform/astra-engine/agent`:
 
-const kit = createMcpAgentToolkit({ roots: ['/srv/contracts'], profile: 'full' }); // 'read' (4 tools), 'edit' (9) or 'full' (22)
+```typescript
+import { createAgentToolkit } from '@attentionform/astra-engine/agent';
+
+const kit = createAgentToolkit({ roots: ['/srv/contracts'], profile: 'full' }); // 'read' (4 tools), 'edit' (9) or 'full' (22)
 const tools = kit.asAnthropicTools();      // or kit.asOpenAITools(), or kit.definitions
 const outcome = await kit.call('open_document', { path: 'nda.docx' }); // { ok: true, result } or { ok: false, error: { code, message, remedy } }; it never throws
 await kit.closeAll();
 ```
 
-The tools, parameters, answers and errors are those of this server, with history, revert, redo, visual inspection and exact-original recovery. A path is relative to `roots` (an absolute path outside them is refused with `E_SANDBOX`), and a host path never appears in what the model sees. `edit` runs only the `insert`, `replace`, `delete` and `style` actions of `execute_batch`.
+The tools, parameters, answers and errors are those of this server. See the engine README for the options.
 
 ## Client Integration
 

@@ -61,7 +61,7 @@ for block in response.content:
         outcome = tools.call(block.name, block.input)   # {"ok": True, "result": ...} or {"ok": False, "error": {...}}
 ```
 
-The profiles match the TypeScript `createAgentToolkit` (`@attentionform/astra-engine/agent`): `read` and `edit` offer the same tools, `edit` runs only the `insert`, `replace`, `delete` and `style` actions of `execute_batch`, and `describe_operation` is in `edit`. `tests/parity/agent-tools.json` is the shared list; a test in each language reads it. `full` is `edit` plus the rest of the tools: in Python every tool of the MCP server (22), in TypeScript `createMcpAgentToolkit` of `@attentionform/astra-mcp-server` (all 22, as here). The lighter `createAgentToolkit` of `@attentionform/astra-engine/agent` has the tools that need no history (`compose_document`, `import_document`, `get_stats`, `normalize_document`, `sanitize_document`, `export_document`).
+The profiles match the TypeScript `createAgentToolkit` (`@attentionform/astra-engine/agent`): `read` and `edit` offer the same tools, `edit` runs only the `insert`, `replace`, `delete` and `style` actions of `execute_batch`, and `describe_operation` is in `edit`. `tests/parity/agent-tools.json` is the shared list; a test in each language reads it. `full` is `edit` plus the rest of the tools: all 22 tools of the MCP server in both languages, with the same descriptions, parameters and answers (the TypeScript toolkit runs the tool layer in its own process; Python runs it in the worker).
 
 The `operations` of `execute_batch` are published in the short form with `additionalProperties: true` (see `docs/mcp-specification.md`), so call the OpenAI API with `strict` off for that tool; the call is still checked against the full schema.
 

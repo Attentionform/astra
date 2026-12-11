@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtempSync, rmSync, existsSync, symlinkSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createAgentToolkit, PathSandbox } from '@attentionform/astra-engine/agent';
+import { createAgentToolkit } from '@attentionform/astra-engine/agent';
 import type { AgentToolkit } from '@attentionform/astra-engine/agent';
 import { Document } from '../../packages/engine/src/index';
 import parity from '../parity/agent-tools.json';
@@ -38,7 +38,8 @@ describe('tool lists by profile (row 40)', () => {
     const [read, edit, full] = [size('read'), size('edit'), size('full')];
     expect(read).toBeLessThan(edit);
     expect(edit).toBeLessThan(full);
-    expect(read).toBeLessThan(6_000);
+    // The tools are the MCP tools, with their descriptions: four of them are a little under 2 000 tokens.
+    expect(read).toBeLessThan(8_000);
     expect(createAgentToolkit({ roots: [dir], profile: 'read' }).definitions.map((d) => d.name)).toEqual(['open_document', 'inspect_document', 'search_content', 'close_document']);
   });
 
@@ -68,17 +69,17 @@ describe('a whole job through the tools', () => {
     expect(dry.dryRun).toBe(true);
     expect((await ok(kit, 'search_content', { sessionId, query: 'Changed' })).total).toBe(0);
     const applied = await ok(kit, 'execute_batch', { sessionId, operations: [{ action: 'replace', target: nodeId, text: 'Changed.', trackChanges: true }] });
-    expect(applied.success).toBe(true);
+    expect(applied.appliedCount).toBe(1);
     expect(applied.revisionsPending).toBeGreaterThan(0);
     const checked = await ok(kit, 'validate_document', { sessionId });
-    expect(checked).toMatchObject({ validation: { valid: true, errorCount: 0 }, savable: true, preExistingErrors: 0, introducedErrors: [] });
+    expect(checked).toMatchObject({ validation: { valid: true, errorCount: 0 }, dirty: true });
     const saved = await ok(kit, 'save_document', { sessionId, outPath: 'contract.docx' });
     expect(existsSync(join(dir, 'contract.docx'))).toBe(true);
-    expect(saved.bytes).toBeGreaterThan(1000);
+    expect(saved.path).toBe('contract.docx');
     await ok(kit, 'close_document', { sessionId });
     expect((await bad(kit, 'inspect_document', { sessionId })).code).toBe('E_SESSION');
     const reopened = await ok(kit, 'open_document', { path: join(dir, 'contract.docx') });
-    expect(reopened.outline).toContain('Contract');
+    expect((await ok(kit, 'inspect_document', { sessionId: reopened.sessionId, fidelity: 'outline' })).toonText).toContain('Contract');
     await kit.closeAll();
   });
 
@@ -121,8 +122,14 @@ describe('profiles and arguments are enforced', () => {
     expect(state.code).toBe('E_SESSION');
     expect(state.remedy).toMatch(/open_document|new_document/);
     expect((await bad(kit, 'inspect_document', { sessionId: 'x', extra: 1 })).code).toBe('E_VALIDATION');
-    await ok(kit, 'new_document', {});
-    expect((await bad(kit, 'new_document', {})).code).toBe('E_QUOTA');
+    // A document without unsaved edits makes room for the next one (the result says which one was closed); one with unsaved edits is never dropped.
+    const first = await ok(kit, 'new_document', {});
+    expect((await ok(kit, 'new_document', {})).evicted ?? []).toContain(first.sessionId);
+    const second = await ok(kit, 'new_document', {});
+    await ok(kit, 'execute_batch', { sessionId: second.sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'Unsaved.' }] });
+    const full = await bad(kit, 'new_document', {});
+    expect(full.code).toBe('E_QUOTA');
+    expect(full.remedy).toBeTruthy();
     await kit.closeAll();
   });
 });
@@ -153,11 +160,6 @@ describe('the path sandbox', () => {
     expect(existsSync(join(outside, 'not-there.docx'))).toBe(false);
     await kit.closeAll();
   });
-
-  it('needs roots, and resolves a relative path against the first root', () => {
-    expect(() => new PathSandbox([])).toThrow(/at least one folder/);
-    expect(new PathSandbox([dir]).resolve('a/b.docx')).toBe(join(dir, 'a', 'b.docx'));
-  });
 });
 
 describe('no roots and several roots (round 2 review)', () => {
@@ -174,22 +176,22 @@ describe('no roots and several roots (round 2 review)', () => {
     await kit.closeAll();
   });
 
-  it('an image from the second root is inserted, and images from two roots in one batch are refused with a remedy', async () => {
+  it('an image is inserted from the folder that allowedDir names, in either root, and never from outside the roots', async () => {
     const a = mkdtempSync(join(tmpdir(), 'astra-root-a-'));
     const b = mkdtempSync(join(tmpdir(), 'astra-root-b-'));
     try {
       writeFileSync(join(a, 'a.png'), PNG);
       writeFileSync(join(b, 'b.png'), PNG);
       const kit = createAgentToolkit({ roots: [a, b], profile: 'full' });
-      const created = await adoptMd(kit, 'Text\n');
-      const sessionId = created.sessionId;
+      const { sessionId } = await adoptMd(kit, 'Text\n');
       const image = (filePath: string) => ({ action: 'image', operation: 'insert', anchor: 'end', filePath, width: 914400, height: 914400 });
-      await ok(kit, 'execute_batch', { sessionId, operations: [image(join(b, 'b.png'))] });
-      await ok(kit, 'execute_batch', { sessionId, operations: [image('a.png')] }); // relative: from the first root
-      const mixed = await bad(kit, 'execute_batch', { sessionId, operations: [image(join(a, 'a.png')), image(join(b, 'b.png'))] });
-      expect(mixed.code).toBe('E_VALIDATION');
-      expect(mixed.remedy).toContain('one batch for each folder');
-      const outside_ = await bad(kit, 'execute_batch', { sessionId, operations: [image(join(outside, 'x.png'))] });
+      await ok(kit, 'execute_batch', { sessionId, allowedDir: b, operations: [image('b.png')] });
+      await ok(kit, 'execute_batch', { sessionId, allowedDir: a, operations: [image('a.png')] });
+      // A document that was not opened from a file has no folder of its own: the call must name one.
+      const unnamed = await bad(kit, 'execute_batch', { sessionId, operations: [image('a.png')] });
+      expect(unnamed.code).toBe('E_SANDBOX');
+      expect(unnamed.remedy).toContain('allowedDir');
+      const outside_ = await bad(kit, 'execute_batch', { sessionId, allowedDir: outside, operations: [image('x.png')] });
       expect(outside_.code).toBe('E_SANDBOX');
       await kit.closeAll();
     } finally {
@@ -222,17 +224,16 @@ describe('no host path reaches the model', () => {
       }
       const { sessionId } = (await adoptMd(kit, 'Text\n'));
       const image = (filePath: string) => ({ action: 'image', operation: 'insert', anchor: 'end', filePath, width: 914400, height: 914400 });
-      expect((await call('execute_batch', { sessionId, operations: [image(join(a, 'a.png')), image(join(b, 'b.png'))] })).ok).toBe(false);
-      expect((await call('execute_batch', { sessionId, operations: [image(join(outside, 'x.png'))] })).ok).toBe(false);
-      // A relative image path is found in the root that holds it.
-      expect((await call('execute_batch', { sessionId, operations: [image('b.png')] })).ok).toBe(true);
+      expect((await call('execute_batch', { sessionId, allowedDir: outside, operations: [image('x.png')] })).ok).toBe(false);
+      expect((await call('execute_batch', { sessionId, operations: [image('b.png')] })).ok).toBe(false);
+      // A relative folder is found in the root that holds it; the image is read from it.
+      expect((await call('execute_batch', { sessionId, allowedDir: b, operations: [image('b.png')] })).ok).toBe(true);
       const saved = await call('save_document', { sessionId, outPath: 'sub/out.docx' });
       expect(saved.result.path).toBe(join('sub', 'out.docx'));
       await call('close_document', { sessionId });
       // The path a result showed opens the same file.
       const reopened = await call('open_document', { path: saved.result.path });
       expect(reopened.ok).toBe(true);
-      expect(reopened.result.path).toBe(join('sub', 'out.docx'));
       const everything = seen.join('\n');
       for (const host of [a, b, outside, tmpdir()]) expect(everything).not.toContain(host);
       expect(everything).not.toMatch(/"(?:\/|[A-Za-z]:\\\\)[^"]*"/);

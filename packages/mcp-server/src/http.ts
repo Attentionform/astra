@@ -24,7 +24,7 @@ import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { createMcpSessionStore, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
-import { toolTable, type Tool } from './worker';
+import { toolTable, describeValidationFailure, type Tool } from '@attentionform/astra-engine/internal/tool-layer/tool-table';
 
 export interface HttpServerOptions {
   /** The bearer token that every request (but `/healthz`) must carry. At least 24 characters. */
@@ -313,7 +313,8 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   const callTool = async (res: http.ServerResponse, name: string, tool: Tool, params: Record<string, unknown>, info: SessionInfo | undefined): Promise<void> => {
     const parsed = tool.schema.safeParse(params);
     if (!parsed.success) {
-      throw new HttpError(400, 'E_VALIDATION', parsed.error.issues.map((i) => `${i.path.join('.') || 'params'}: ${i.message}`).join('; '), `Check the parameters of ${name} (GET /v1/tools lists the tools).`);
+      const why = describeValidationFailure(name, parsed.error.issues, params);
+      throw new HttpError(400, 'E_VALIDATION', why.message, `${why.remedy} GET /v1/tools lists the tools.`);
     }
     const run = (): Promise<unknown> => tool.handler(store, parsed.data);
     const result = await withTimeout(info ? inSession(info, run) : run());
@@ -355,7 +356,8 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     try {
       const parsed = tool.schema.safeParse({ ...prepared, outPath: path.join(dir, DOCUMENT_NAME) });
       if (!parsed.success) {
-        throw new HttpError(400, 'E_VALIDATION', parsed.error.issues.map((i) => `${i.path.join('.') || 'params'}: ${i.message}`).join('; '), 'Check the parameters of new_document (GET /v1/tools lists the tools).');
+        const why = describeValidationFailure('new_document', parsed.error.issues, params);
+        throw new HttpError(400, 'E_VALIDATION', why.message, `${why.remedy} GET /v1/tools lists the tools.`);
       }
       const made = await withTimeout(tool.handler(store, parsed.data));
       if (isRecord(made) && made['ok'] === false) {

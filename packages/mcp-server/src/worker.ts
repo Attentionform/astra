@@ -9,21 +9,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { Readable, Writable } from 'stream';
-import { z } from 'zod';
 import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { showHostPathsInErrors } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
-import {
-  CloseDocumentSchema, ExecuteBatchSchema, ExportOriginalDocumentSchema, GetDocumentHistorySchema, GetStatsSchema, ImportDocumentSchema, InspectDocumentSchema,
-  NormalizeDocumentSchema, OpenDocumentSchema, PreviewRevertSchema, RedoDocumentSchema, RestoreOriginalDocumentSchema, RevertDocumentSchema, SanitizeDocumentSchema,
-  SaveDocumentSchema, SearchContentSchema, ValidateDocumentSchema, GIT_HISTORY_HANDLERS, LEAN6_HANDLERS,
-} from '@attentionform/astra-engine/internal/tool-layer/lib/mcp-tool-adapter';
-import { ExportDocumentSchema, handleExportDocument } from '@attentionform/astra-engine/internal/tool-layer/tools/export';
-import { VisualInspectSchema, handleVisualInspect } from '@attentionform/astra-engine/internal/tool-layer/tools/visual';
-import { NewDocumentSchema, handleNewDocument } from '@attentionform/astra-engine/internal/tool-layer/tools/new-document';
-import { DescribeOperationSchema, handleDescribeOperation } from '@attentionform/astra-engine/internal/tool-layer/tools/describe-operation';
-import { ComposeDocumentSchema, handleComposeDocument } from '@attentionform/astra-engine/internal/tool-layer/tools/compose-document';
-import { handleGetStats, handleImportDocument, handleNormalizeDocument, handleSanitizeDocument, handleValidateDocument } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/handlers/parity';
+import { toolTable, describeValidationFailure, toolErrorBody, type ToolErrorBody } from '@attentionform/astra-engine/internal/tool-layer/tool-table';
 import packageJson from '../package.json';
 
 /** The version of the line protocol. It rises only when a message changes in a way that an older client cannot read. */
@@ -39,40 +28,6 @@ export const WORKER_DEFAULT_LIMITS = {
   /** Requests that run at once; the others wait. */
   maxInFlight: 16,
 } as const;
-
-export type Handler = (store: McpSessionStore, args: unknown) => Promise<unknown>;
-export interface Tool { schema: z.ZodType; handler: Handler }
-
-const asSchema = (schema: unknown): z.ZodType => (schema instanceof z.ZodType ? schema : z.object(schema as z.ZodRawShape));
-
-/** Every tool that the MCP server serves, by name. A test compares this list with the server's. */
-export function toolTable(): Record<string, Tool> {
-  const t = (schema: unknown, handler: Handler): Tool => ({ schema: asSchema(schema), handler });
-  return {
-    open_document: t(OpenDocumentSchema, (s, a) => LEAN6_HANDLERS.open_document(s, a)),
-    inspect_document: t(InspectDocumentSchema, (s, a) => LEAN6_HANDLERS.inspect_document(s, a)),
-    search_content: t(SearchContentSchema, (s, a) => LEAN6_HANDLERS.search_content(s, a)),
-    execute_batch: t(ExecuteBatchSchema, (s, a) => LEAN6_HANDLERS.execute_batch(s, a)),
-    save_document: t(SaveDocumentSchema, (s, a) => LEAN6_HANDLERS.save_document(s, a)),
-    close_document: t(CloseDocumentSchema, (s, a) => LEAN6_HANDLERS.close_document(s, a)),
-    new_document: t(NewDocumentSchema, (s, a) => handleNewDocument(s, a)),
-    compose_document: t(ComposeDocumentSchema, (s, a) => handleComposeDocument(s, a)),
-    export_document: t(ExportDocumentSchema, (s, a) => handleExportDocument(s, a)),
-    visual_inspect: t(VisualInspectSchema, (s, a) => handleVisualInspect(s, a)),
-    export_original_document: t(ExportOriginalDocumentSchema, (s, a) => GIT_HISTORY_HANDLERS.export_original_document(s, a)),
-    restore_original_document: t(RestoreOriginalDocumentSchema, (s, a) => GIT_HISTORY_HANDLERS.restore_original_document(s, a)),
-    get_document_history: t(GetDocumentHistorySchema, (s, a) => GIT_HISTORY_HANDLERS.get_document_history(s, a)),
-    preview_revert: t(PreviewRevertSchema, (s, a) => GIT_HISTORY_HANDLERS.preview_revert(s, a)),
-    revert_document: t(RevertDocumentSchema, (s, a) => GIT_HISTORY_HANDLERS.revert_document(s, a)),
-    redo_document: t(RedoDocumentSchema, (s, a) => GIT_HISTORY_HANDLERS.redo_document(s, a)),
-    validate_document: t(ValidateDocumentSchema, (s, a) => handleValidateDocument(s, a)),
-    get_stats: t(GetStatsSchema, (s, a) => handleGetStats(s, a)),
-    sanitize_document: t(SanitizeDocumentSchema, (s, a) => handleSanitizeDocument(s, a)),
-    normalize_document: t(NormalizeDocumentSchema, (s, a) => handleNormalizeDocument(s, a)),
-    import_document: t(ImportDocumentSchema, (s, a) => handleImportDocument(s, a)),
-    describe_operation: t(DescribeOperationSchema, (s, a) => handleDescribeOperation(s, a)),
-  };
-}
 
 /** The names of the tools that the worker serves, in the order of the table. */
 export function workerToolNames(): string[] {
@@ -105,21 +60,10 @@ export interface WorkerOptions {
   showHostPaths?: boolean;
 }
 
-interface ErrorBody { code: string; message: string; remedy?: string; maybeApplied?: boolean; details?: Record<string, unknown> }
+type ErrorBody = ToolErrorBody;
 interface Running { cancel: (code: 'E_CANCELLED') => void }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** The error body of a tool result that says `ok: false`, in the shape of the protocol. */
-function errorOf(result: Record<string, unknown>): ErrorBody {
-  const code = typeof result['code'] === 'string' ? result['code'] : 'E_FAILED';
-  const message = typeof result['message'] === 'string' ? result['message'] : typeof result['error'] === 'string' ? result['error'] : 'The tool failed.';
-  const remedy = typeof result['remedy'] === 'string' ? result['remedy'] : undefined;
-  // The rest of the result (a failed batch's errors with their operation index, rollbackTriggered, a validation
-  // refusal's errorCount and errors) goes along as details, so a client can say which operation failed and why.
-  const details = Object.fromEntries(Object.entries(result).filter(([key]) => !['ok', 'code', 'message', 'error', 'remedy'].includes(key)));
-  return { code, message, ...(remedy ? { remedy } : {}), ...(Object.keys(details).length > 0 ? { details } : {}) };
-}
 
 /**
  * Runs the worker until the input ends or a `shutdown` request arrives. Resolves with the exit code. Open documents are closed first.
@@ -237,7 +181,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
             if (typeof raw['sessionId'] === 'string' && (method === 'open_document' || method === 'new_document')) options.sessionRoots.set(raw['sessionId'], options.extraRoots);
             if (method === 'close_document' && asked !== undefined) options.sessionRoots.delete(asked);
           }
-          if (isRecord(raw) && raw['ok'] === false) settle({ type: 'response', id, ok: false, error: errorOf(raw) });
+          if (isRecord(raw) && raw['ok'] === false) settle({ type: 'response', id, ok: false, error: toolErrorBody(raw) });
           else settle(resultLine(id, raw, resultPath));
         } catch (err) {
           settle({ type: 'response', id, ok: false, error: { code: 'E_INTERNAL', message: err instanceof Error ? err.message.split('\n')[0] : String(err) } });
@@ -333,7 +277,8 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     }
     const parsed = tool.schema.safeParse(params);
     if (!parsed.success) {
-      fail(id, { code: 'E_VALIDATION', message: parsed.error.issues.map((i) => `${i.path.join('.') || 'params'}: ${i.message}`).join('; '), remedy: `Check the parameters of ${method} against the MCP tool schema.` });
+      const { message: why, remedy } = describeValidationFailure(method, parsed.error.issues, params);
+      fail(id, { code: 'E_VALIDATION', message: why, remedy });
       return;
     }
     const requested = message['timeoutMs'];

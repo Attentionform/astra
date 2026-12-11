@@ -267,6 +267,8 @@ export async function handleNewDocument(
     if (guideRef !== undefined && resolvedGuide !== undefined) {
       attachSessionStyleGuide(handle, guideRef, resolvedGuide);
     }
+    // The sessions that were closed to make room, as open_document says: a model that used one would otherwise find it gone without a reason.
+    const evicted = store.drainLastOpenEvicted();
     return {
       ok: true,
       ...(target !== undefined ? { path: target } : {}),
@@ -274,6 +276,7 @@ export async function handleNewDocument(
       revision: handle.revision,
       template,
       bytes,
+      ...(evicted.length > 0 ? { evicted } : {}),
       ...(parser.newDocumentWarnings.length > 0 ? { warnings: [...parser.newDocumentWarnings] } : {}),
       ...(resolvedGuide !== undefined
         ? {

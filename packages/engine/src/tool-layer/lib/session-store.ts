@@ -1434,6 +1434,48 @@ export class McpSessionStore {
     return live;
   }
 
+  /**
+   * Puts a document that the host program already holds into a new session, so that the tools can work on it: the session shares the parser, the tree and
+   * the engine of the host's document, and its edit counters, so an edit by either side is seen by the other. The store makes no history for it (the host
+   * opened it, not a tool), so `export_original_document` reports that no original is kept; a save through `save_document` starts the history as it does
+   * for any file.
+   */
+  public adoptDocument(parts: { parser: DocxParser; ast: DocumentAST; engine: OperationEngine; state: { revision: number; savedRevision: number }; filePath: string | null; originalBytes: Buffer | null }): DocHandle {
+    const expiredEvicted = this.evictExpired();
+    const id = this.resolveOpenSessionId(undefined, 'adopt');
+    // A session counts from 1, and a clean session has the same revision as its saved one: keep the host's difference, if it has one.
+    parts.state.revision += 1;
+    parts.state.savedRevision += 1;
+    const handle: DocHandle = {
+      sessionId: id,
+      filePath: parts.filePath ?? 'memory.docx',
+      parser: parts.parser,
+      ast: parts.ast,
+      engine: parts.engine,
+      toon: new ToonGenerator(),
+      get revision(): number { return parts.state.revision; },
+      set revision(value: number) { parts.state.revision = value; },
+      get savedRevision(): number { return parts.state.savedRevision; },
+      set savedRevision(value: number) { parts.state.savedRevision = value; },
+      byteSize: parts.originalBytes?.length ?? 0,
+      lastAccess: Date.now(),
+      mutex: new SessionMutex(),
+      redoStack: this.createRedoStack(),
+      pendingAudit: { ops: 0, nodeIds: [] },
+      ...(parts.originalBytes ? { lastWrittenSha256: createHash('sha256').update(parts.originalBytes).digest('hex') } : {}),
+      originalInfo: { available: false, reason: 'not-applicable' },
+    };
+    this.sessions.set(id, handle);
+    this.lastOpenEvicted = [...expiredEvicted, ...this.evictToFit(id)];
+    if (!this.sessions.get(id) || this.sessions.size > this.maxDocs || this.totalBytes() > this.maxBytes) {
+      this.sessions.delete(id);
+      parts.state.revision -= 1;
+      parts.state.savedRevision -= 1;
+      throw this.capacityError('adopt');
+    }
+    return handle;
+  }
+
   /** Returns the live handle (refreshes LRU). Throws E_SESSION with remedy when missing/expired. */
   public get(sessionId: string): DocHandle {
     const h = this.sessions.get(sessionId);

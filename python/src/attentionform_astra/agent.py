@@ -18,7 +18,7 @@ if TYPE_CHECKING:  # pragma: no cover
 _READ = ("open_document", "inspect_document", "search_content", "close_document")
 _EDIT = (*_READ, "new_document", "execute_batch", "describe_operation", "validate_document", "save_document")
 #: The tool names of each profile. ``read`` and ``edit`` are the same lists as the TypeScript ``AgentToolkit`` (``tests/parity/agent-tools.json`` checks both);
-#: ``full`` is every tool of the MCP server here, where the TypeScript ``full`` is ``edit`` and ``export_document`` (see docs/python-sdk.md).
+#: ``full`` is every tool of the MCP server, as in the TypeScript toolkit (see docs/python-sdk.md).
 PROFILES = {"read": _READ, "edit": _EDIT, "full": None}
 #: The actions of ``execute_batch`` that the ``edit`` profile allows, as in the TypeScript toolkit; ``full`` allows every action.
 EDIT_ACTIONS = ("insert", "replace", "delete", "style")

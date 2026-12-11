@@ -250,7 +250,6 @@
  "./agent": {
   "values": [
    "AgentToolkit",
-   "PathSandbox",
    "createAgentToolkit"
   ],
   "types": [

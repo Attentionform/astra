@@ -81,9 +81,14 @@ export function compactToolSchema(schema: unknown): Record<string, unknown> {
  * The input schema that a client sees for a tool. For `execute_batch` the list of operations is given in its short form: each item is an object with an
  * `action` (and, where the action has them, an `operation`), and the description names every action with its operations. The full fields of an action come
  * from `describe_operation`. Calls are still checked against the complete schema (`ExecuteBatchSchema`), so nothing is accepted that was not before.
+ * With `only`, the tool lists just those actions (a toolkit of a small profile): `execute_batch` names them in the description and the enum, and `describe_operation` takes them.
  */
-export function publishedToolSchema(tool: { name: string; schema: unknown }): Record<string, unknown> {
+export function publishedToolSchema(tool: { name: string; schema: unknown }, only?: readonly string[]): Record<string, unknown> {
   const raw = compactToolSchema(tool.schema);
+  if (tool.name === 'describe_operation' && only !== undefined) {
+    const action = (raw.properties as Record<string, Record<string, unknown>>).action;
+    if (action) action.enum = operationActions().filter((a) => only.includes(a));
+  }
   if (tool.name !== 'execute_batch') return raw;
   const properties = raw.properties as Record<string, Record<string, unknown>>;
   // The other parameters may point at shared definitions, which are dropped below: put each one in place.
@@ -108,9 +113,9 @@ export function publishedToolSchema(tool: { name: string; schema: unknown }): Re
     maxItems: 500,
     items: {
       type: 'object',
-      description: `One operation. Fields depend on the action: call describe_operation({action}) for the exact fields, which are required, and examples. Actions: ${operationCheatSheet()}.`,
+      description: `One operation. Fields depend on the action: call describe_operation({action}) for the exact fields, which are required, and examples. Actions: ${operationCheatSheet(only)}.`,
       properties: {
-        action: { type: 'string', enum: operationActions() },
+        action: { type: 'string', enum: operationActions().filter((a) => only === undefined || only.includes(a)) },
         operation: { type: 'string' },
         target: { type: 'string' },
         anchor: { type: 'string' },

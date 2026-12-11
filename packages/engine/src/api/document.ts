@@ -306,6 +306,19 @@ function asAstraError(err: unknown, fallback: EngineErrorCode = 'E_VALIDATION'):
  *
  * Nothing is written to disk except by `save` (and the PDF's temporary file). History (the `.astra` folder) is created only with `history: true`.
  */
+/** What a document shares with a session store that works on it too. */
+export interface DocumentSessionParts {
+  parser: DocxParser;
+  ast: DocumentAST;
+  engine: OperationEngine;
+  /** The edit counters: both sides read and write them. */
+  state: { revision: number; savedRevision: number };
+  /** The file the document was opened from or saved to, or `null` when it has none. */
+  filePath: string | null;
+  /** The bytes the document was opened from, or `null` for a document that was created and never saved. */
+  originalBytes: Buffer | null;
+}
+
 export class Document extends Editor {
   private readonly _parser: DocxParser;
   private readonly _ast: DocumentAST;
@@ -318,11 +331,15 @@ export class Document extends Editor {
   private tail: Promise<unknown> = Promise.resolve();
   private isClosed = false;
   private closing: Promise<void> | null = null;
-  private revision = 0;
-  private savedRevision = 0;
+  /** The edit counters. An agent toolkit that works on this document through its session store shares this object, so both see the same revision. */
+  private readonly state: { revision: number; savedRevision: number };
+  private get revision(): number { return this.state.revision; }
+  private set revision(value: number) { this.state.revision = value; }
+  private get savedRevision(): number { return this.state.savedRevision; }
+  private set savedRevision(value: number) { this.state.savedRevision = value; }
   private historyOpen: { xml: string; extras: Record<string, Buffer> } | null = null;
 
-  private constructor(parser: DocxParser, ast: DocumentAST, filePath: string | null, sourceBytes: Buffer | null, options: DocumentOpenOptions) {
+  private constructor(parser: DocxParser, ast: DocumentAST, filePath: string | null, sourceBytes: Buffer | null, options: DocumentOpenOptions, shared?: DocumentSessionParts) {
     if (options.author !== undefined && (typeof options.author !== 'string' || options.author.trim() === '' || options.author.length > 128)) {
       throw new AstraError('E_VALIDATION', 'author must be a name of 1 to 128 characters.', 'Pass author: "Your Name", or leave it out.');
     }
@@ -333,7 +350,8 @@ export class Document extends Editor {
     this.filePath = filePath;
     this.sourceBytes = sourceBytes;
     this.officeVersion = resolveOfficeVersion(options.officeVersion);
-    this.engine = new OperationEngine(ast, parser, options.engine);
+    this.engine = shared?.engine ?? new OperationEngine(ast, parser, options.engine);
+    this.state = shared?.state ?? { revision: 0, savedRevision: 0 };
     if (options.history) this.historyOpen = { xml: parser.readDocumentXml(), extras: this.trackedExtras() };
   }
 
@@ -370,6 +388,23 @@ export class Document extends Editor {
     } catch (err) {
       throw asAstraError(err);
     }
+  }
+
+  /**
+   * The parts that a session store needs to work on this same document: the parser, the tree and the engine, and the edit counters. The document and the
+   * session then edit one tree, so what an agent does through the tools is what `read`, `save` and `isDirty` of this document see.
+   * @internal
+   */
+  sessionParts(): DocumentSessionParts {
+    return { parser: this._parser, ast: this._ast, engine: this.engine, state: this.state, filePath: this.filePath, originalBytes: this.sourceBytes };
+  }
+
+  /**
+   * A `Document` over the parts of a session (see `sessionParts`): the tree, the parser and the engine are shared, not copied.
+   * @internal
+   */
+  static fromSessionParts(parts: DocumentSessionParts): Document {
+    return new Document(parts.parser, parts.ast, parts.filePath, parts.originalBytes, {}, parts);
   }
 
   /** The document tree. It changes in place as edits apply; read it between calls, not during one. */

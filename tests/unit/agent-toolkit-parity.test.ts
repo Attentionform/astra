@@ -1,27 +1,15 @@
 /**
- * Blind evaluation ISS-25 to ISS-29: the TypeScript toolkit and the MCP server describe the same tools with the same parameter names. The toolkit may
- * take fewer parameters than the MCP tool (`GAPS` lists each one that it does not take, and shrinks as they are added) but never a parameter of its own.
+ * The TypeScript toolkit and the MCP server are one tool layer: every tool has the same name, the same parameters, and the same answers. This test checks
+ * the names and the parameters against the published MCP schemas (`schemas/mcp`), and runs a whole job through the full profile.
  */
 import { describe, it, expect, afterAll } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAgentToolkit } from '@attentionform/astra-engine/agent';
 import type { AgentToolkit } from '@attentionform/astra-engine/agent';
 
 const schemaOf = (name: string): { properties: Record<string, unknown> } => JSON.parse(readFileSync(join(process.cwd(), 'schemas/mcp', `${name}.json`), 'utf8')).parameters;
-
-/** The MCP parameters that the toolkit does not take, by tool, and why. */
-const GAPS: Record<string, string[]> = {
-  open_document: ['sessionId', 'summaryOnly', 'allowMacros', 'validationTimeoutMs'], // ids are minted; macros are the host's choice (toolkit option allowMacros)
-  new_document: ['sessionId', 'styleGuide'],
-  execute_batch: ['allowedDir', 'styleGuide'], // the folder is the toolkit's roots
-  compose_document: ['allowedDir', 'styleGuide'],
-  import_document: ['allowedDir', 'styleGuide'],
-  sanitize_document: [], // allowMacros is taken and checked against the host's option
-  export_document: ['imageMode', 'assetPrefix', 'tagged_pdf', 'tagged', 'strict', 'renderer', 'allowNetworkReferences', 'showMarkup', 'requireVerifiedToc'],
-  save_document: ['message', 'author', 'allowMacros', 'stripMacros', 'strict'],
-};
 
 const dir = mkdtempSync(join(tmpdir(), 'astra-toolkit-parity-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -32,15 +20,18 @@ const ok = async (kit: AgentToolkit, name: string, args: unknown): Promise<any> 
   return (r as { result: any }).result;
 };
 
-describe('the toolkit and the MCP server share parameter names', () => {
+describe('the toolkit and the MCP server share every tool and parameter', () => {
   const full = createAgentToolkit({ roots: [dir], profile: 'full' });
+  it('the full profile lists every MCP tool', () => {
+    const published = readdirSync(join(process.cwd(), 'schemas/mcp')).filter((f) => f.endsWith('.json') && !f.startsWith('_')).map((f) => f.replace(/\.json$/, ''));
+    expect(full.definitions.map((d) => d.name).sort()).toEqual(published.sort());
+    expect(published).toHaveLength(22);
+  });
   for (const def of full.definitions) {
-    it(def.name, () => {
-      const mcp = Object.keys(schemaOf(def.name).properties);
-      const mine = Object.keys((def.inputSchema as { properties: Record<string, unknown> }).properties);
-      expect(mine.filter((p) => !mcp.includes(p)), `${def.name}: parameters that MCP does not have`).toEqual([]);
-      const gaps = GAPS[def.name] ?? [];
-      expect(mcp.filter((p) => !mine.includes(p)).sort(), `${def.name}: MCP parameters that the toolkit does not take`).toEqual([...gaps].sort());
+    it(`${def.name} takes the parameters that MCP takes`, () => {
+      const mcp = Object.keys(schemaOf(def.name).properties).sort();
+      const mine = Object.keys((def.inputSchema as { properties: Record<string, unknown> }).properties).sort();
+      expect(mine).toEqual(mcp);
     });
   }
 });
@@ -72,7 +63,8 @@ describe('the full profile does a whole job', () => {
     const clean = await ok(kit, 'sanitize_document', { sessionId, purgeRSIDs: true, purgeAuthors: true });
     expect(clean.dirty).toBe(true);
     const saved = await ok(kit, 'save_document', { sessionId, outPath: 'plan.docx' });
-    expect(saved.dirty).toBe(false);
+    expect(saved.path).toBe('plan.docx');
+    expect(saved.commitOid).toBeTruthy();
     // Another document takes the Markdown of a file.
     writeFileSync(join(dir, 'notes.md'), '## From a file\n\nImported text.\n');
     const second = await ok(kit, 'new_document', { outPath: 'second.docx' });
