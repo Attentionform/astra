@@ -231,7 +231,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
           const asked = sessionKey ?? undefined;
           const scoped = options.extraRoots ? [...options.extraRoots, ...((asked !== undefined && options.sessionRoots?.get(asked)) || [])] : null;
           const raw = await (scoped
-            ? withExtraRoots([...extraRootsSetting(path.delimiter).split(path.delimiter).filter(Boolean), ...scoped], path.delimiter, () => tool.handler(store, params))
+            ? withExtraRoots([...extraRootsSetting().split(path.delimiter).filter(Boolean), ...scoped], path.delimiter, () => tool.handler(store, params))
             : tool.handler(store, params));
           if (options.extraRoots && options.sessionRoots && isRecord(raw)) {
             if (typeof raw['sessionId'] === 'string' && (method === 'open_document' || method === 'new_document')) options.sessionRoots.set(raw['sessionId'], options.extraRoots);

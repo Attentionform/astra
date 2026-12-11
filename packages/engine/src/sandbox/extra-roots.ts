@@ -9,7 +9,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  */
 const scope = new AsyncLocalStorage<string>();
 
-export function extraRootsSetting(delimiter: string): string {
+export function extraRootsSetting(): string {
   return scope.getStore() ?? (process.env.ASTRA_EXTRA_DOC_ROOTS || '');
 }
 

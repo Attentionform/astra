@@ -540,7 +540,7 @@ setTrustedWriteRootsProvider(getMcpAllowedRoots);
  * instead of joining the jail lexically.
  */
 function getExistingExtraRoots(): string[] {
-  const raw = extraRootsSetting(path.delimiter).trim();
+  const raw = extraRootsSetting().trim();
   if (!raw) return [];
   const out: string[] = [];
   for (const part of raw.split(path.delimiter)) {

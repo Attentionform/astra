@@ -1047,7 +1047,7 @@ export const S1B_ALLOWED_DOC_EXTENSIONS = new Set(['.docx']);
  * `--allowed-dir`-style configuration flows in here; `ASTRA_ALLOWED_DIR`
  * is dropped per D3 and never read. */
 function getSandboxExtraRoots(): string[] {
-  const raw = extraRootsSetting(path.delimiter).trim();
+  const raw = extraRootsSetting().trim();
   if (!raw) return [];
   const out: string[] = [];
   for (const part of raw.split(path.delimiter)) {
