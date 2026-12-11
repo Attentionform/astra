@@ -11,6 +11,10 @@ import { createAgentToolkit, type AgentToolkit } from '@attentionform/astra-engi
 import { Document } from '../../packages/engine/src/index';
 import { getServedToolNames } from '../../packages/mcp-server/src/index';
 
+// A tool outcome as the tests read it: `ok` first, then the result or the error.
+type Loose = { ok: boolean; result?: unknown; error?: { code: string; message: string; remedy?: string } };
+const callLoose = (toolkit: AgentToolkit, name: string, args?: unknown) => toolkit.call(name, args) as Promise<Loose>;
+
 const parity = JSON.parse(readFileSync(join(process.cwd(), 'tests/parity/agent-tools.json'), 'utf8')) as { profiles: { read: string[]; edit: string[] }; editActions: string[] };
 
 describe('the full profile of createAgentToolkit', () => {
@@ -20,7 +24,7 @@ describe('the full profile of createAgentToolkit', () => {
   afterAll(async () => { await kit?.closeAll(); rmSync(dir, { recursive: true, force: true }); });
 
   const ok = async (name: string, args: Record<string, unknown>) => {
-    const out = await kit.call(name, args);
+    const out = await callLoose(kit, name, args);
     expect(out.ok, `${name}: ${JSON.stringify(out.error)}`).toBe(true);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return out.result as Record<string, any>;
@@ -63,18 +67,18 @@ describe('the full profile of createAgentToolkit', () => {
 
   it('keeps the model inside its folders and away from host paths, and holds the edit profile to four actions', async () => {
     const edit = createAgentToolkit({ roots: [dir], profile: 'edit' });
-    const outside = await edit.call('open_document', { path: join(tmpdir(), 'elsewhere.docx') });
+    const outside = await callLoose(edit, 'open_document', { path: join(tmpdir(), 'elsewhere.docx') });
     expect(outside.ok).toBe(false);
     expect(outside.error?.code).toBe('E_SANDBOX');
-    const missing = await edit.call('open_document', { path: 'nope.docx' });
+    const missing = await callLoose(edit, 'open_document', { path: 'nope.docx' });
     expect(missing.ok).toBe(false);
     expect(JSON.stringify(missing)).not.toContain(dir);
-    const { sessionId } = (await edit.call('new_document', { outPath: 'e.docx' })).result as { sessionId: string };
-    const table = await edit.call('execute_batch', { sessionId, operations: [{ action: 'table', target: 'x', rows: [['a']] }] });
+    const { sessionId } = (await callLoose(edit, 'new_document', { outPath: 'e.docx' })).result as { sessionId: string };
+    const table = await callLoose(edit, 'execute_batch', { sessionId, operations: [{ action: 'table', target: 'x', rows: [['a']] }] });
     expect(table.error?.code).toBe('E_VALIDATION');
     expect(`${table.error?.message} ${table.error?.remedy}`).toContain('full');
     expect(parity.editActions).toContain('replace');
-    expect((await edit.call('revert_document', { sessionId })).error?.code).toBe('E_VALIDATION');
+    expect((await callLoose(edit, 'revert_document', { sessionId })).error?.code).toBe('E_VALIDATION');
     await edit.closeAll();
   });
 });
@@ -85,7 +89,7 @@ describe('a document that the host and the agent work on together', () => {
   afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 
   const ok = async (kit: AgentToolkit, name: string, args: Record<string, unknown>) => {
-    const out = await kit.call(name, args);
+    const out = await callLoose(kit, name, args);
     expect(out.ok, `${name}: ${JSON.stringify(out)}`).toBe(true);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return (out as { result: any }).result;
@@ -154,7 +158,7 @@ describe('a document that the host and the agent work on together', () => {
   it('calls for one document run in the order they came, even when the host sends them together', async () => {
     const kit = createAgentToolkit({ roots: [dir], profile: 'full' });
     const { sessionId } = await ok(kit, 'new_document', {});
-    const add = (text: string) => kit.call('execute_batch', { sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text }] });
+    const add = (text: string) => callLoose(kit, 'execute_batch', { sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text }] });
     const results = await Promise.all(['one', 'two', 'three', 'four'].map(add));
     expect(results.every((r) => r.ok)).toBe(true);
     const text = (await ok(kit, 'export_document', { sessionId, format: 'markdown' })).content as string;
@@ -169,7 +173,7 @@ describe('a document that the host and the agent work on together', () => {
     const { sessionId } = await ok(kit, 'new_document', {});
     const found = await ok(kit, 'search_content', { sessionId, query: 'a' }).catch(() => ({ matches: [] }));
     void found;
-    const out = await kit.call('execute_batch', { sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', textassistant: 'Hello' }] });
+    const out = await callLoose(kit, 'execute_batch', { sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', textassistant: 'Hello' }] });
     expect(out.ok).toBe(false);
     const error = (out as { error: { code: string; remedy?: string } }).error;
     expect(error.code).toBe('E_VALIDATION');
@@ -186,7 +190,7 @@ describe('a document that the host and the agent work on together', () => {
     expect(Object.keys((made.inputSchema as { properties: object }).properties)).not.toContain('outPath');
     const exported = kit.definitions.find((d) => d.name === 'export_document')!;
     expect(JSON.stringify(exported.inputSchema)).not.toContain('pdf');
-    const refused = await kit.call('new_document', { outPath: 'x.docx' });
+    const refused = await callLoose(kit, 'new_document', { outPath: 'x.docx' });
     expect(refused.ok).toBe(false);
     expect((refused as { error: { code: string } }).error.code).toBe('E_SANDBOX');
     await kit.closeAll();
