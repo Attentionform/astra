@@ -64,6 +64,32 @@ export class PathSandbox {
   }
 
   /**
+   * `resolveFile` for a file that will be written. It also refuses a link anywhere between the allowed folder and the file, including a link whose target does
+   * not exist (a write would replace the link with a file), as the MCP server and the Python tools do.
+   */
+  resolveForWrite(raw: unknown, extensions: readonly string[], where: string): string {
+    const resolved = this.resolveFile(raw, extensions, where);
+    const root = this.roots.find((r) => {
+      const canonical = canonicalizeForAsset(resolved);
+      return canonical === r || isPathInsideDir(canonical, r);
+    });
+    // Components below the root, from the root down: the first link is refused.
+    const below = root ? path.relative(root, path.resolve(resolved)) : '';
+    let current = root ?? '';
+    for (const part of below.split(path.sep).filter(Boolean)) {
+      current = path.join(current, part);
+      let stat: fs.Stats;
+      try {
+        stat = fs.lstatSync(current);
+      } catch {
+        break; // the rest does not exist yet
+      }
+      if (stat.isSymbolicLink()) throw toError('E_SANDBOX', 'The output path goes through a link, which is refused.', 'Remove the link, and write to a plain path inside the allowed folders.');
+    }
+    return resolved;
+  }
+
+  /**
    * The absolute path of `raw`. A relative path is taken from the first allowed folder that holds it, else from the
    * first folder (a new file). So the relative paths that results show (see `hide`) can be passed back as they are.
    */

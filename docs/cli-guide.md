@@ -151,6 +151,8 @@ Every command uses the same exit codes, so scripts and CI jobs can rely on them:
 
 Inspects the internal structure of a `.docx` file using Token-Optimized Outline Notation (TOON).
 
+The output starts with a legend that explains the columns. `--no-legend` leaves it out (there is no `--omit-legend`; an unknown flag exits with code 2).
+
 ```bash
 # Basic inspection with standard fidelity
 astra inspect report.docx

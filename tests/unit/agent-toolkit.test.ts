@@ -146,6 +146,11 @@ describe('the path sandbox', () => {
     const { sessionId } = await ok(kit, 'new_document', {});
     expect((await bad(kit, 'save_document', { sessionId, outPath: join(outside, 'out.docx') })).code).toBe('E_SANDBOX');
     expect(existsSync(join(outside, 'out.docx'))).toBe(false);
+    // Blind evaluation ISS-33: a link inside the folder whose target is missing (a write would replace the link with a file) is refused too.
+    symlinkSync(join(outside, 'not-there.docx'), join(dir, 'dangling.docx'));
+    expect((await bad(kit, 'save_document', { sessionId, outPath: 'dangling.docx' })).code).toBe('E_SANDBOX');
+    expect((await bad(kit, 'new_document', { outPath: 'dangling.docx' })).code).toBe('E_SANDBOX');
+    expect(existsSync(join(outside, 'not-there.docx'))).toBe(false);
     await kit.closeAll();
   });
 

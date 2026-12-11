@@ -151,8 +151,39 @@ class Document:
     # -- reading ---------------------------------------------------------------------------------
 
     def inspect(self, fidelity: str = "compact", **options: Any) -> str:
-        """The document as the text that agents read: one row for each node, with its id."""
+        """The document as the text that agents read: one row for each node, with its id. Takes the window options (``offset``, ``limit``,
+        ``aroundNode``, ``window``, ``maxTokens``). It returns the text only: use :meth:`list_revisions`, :meth:`list_comments` or :meth:`read` for the
+        tracked changes and comments."""
+        if "include" in options or "revisionId" in options or "commentId" in options:
+            raise TypeError("inspect() returns text only. Use doc.list_revisions(), doc.list_comments() or doc.read(include=[...]) for tracked changes and comments.")
         return str(self._call("inspect_document", {"fidelity": fidelity, **options})["toonText"])
+
+    def read(self, fidelity: str = "compact", **options: Any) -> Dict[str, Any]:
+        """The whole answer of ``inspect_document``: ``toonText`` and the window fields, and with ``include=["revisions", "comments"]`` the tracked
+        changes and the comment threads (``revisions``, ``comments``)."""
+        return self._call("inspect_document", {"fidelity": fidelity, **options})
+
+    def list_revisions(self, *, offset: Optional[int] = None, limit: Optional[int] = None, id: Optional[int] = None) -> Any:
+        """The tracked changes of the whole package, a page at a time, or one in full with ``id``."""
+        params: Dict[str, Any] = {"fidelity": "outline", "include": ["revisions"]}
+        if offset is not None:
+            params["reviewOffset"] = offset
+        if limit is not None:
+            params["reviewLimit"] = limit
+        if id is not None:
+            params["revisionId"] = id
+        return self._call("inspect_document", params).get("revisions")
+
+    def list_comments(self, *, offset: Optional[int] = None, limit: Optional[int] = None, id: Optional[int] = None) -> Any:
+        """The comment threads, a page at a time, or one thread in full with ``id``."""
+        params: Dict[str, Any] = {"fidelity": "outline", "include": ["comments"]}
+        if offset is not None:
+            params["reviewOffset"] = offset
+        if limit is not None:
+            params["reviewLimit"] = limit
+        if id is not None:
+            params["commentId"] = id
+        return self._call("inspect_document", params).get("comments")
 
     def search(self, query: str, **options: Any) -> Dict[str, Any]:
         """Finds text in the whole document. The reply holds ``total`` and ``matches`` (each with an ``id`` that an edit can target)."""

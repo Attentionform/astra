@@ -409,7 +409,7 @@ export class AgentToolkit {
       }
       case 'new_document': {
         this.assertRoom();
-        const target = typeof args.outPath === 'string' ? this.sandbox!.resolve(args.outPath) : undefined;
+        const target = typeof args.outPath === 'string' ? this.sandbox!.resolveForWrite(args.outPath, ['.docx'], 'Use a .docx path relative to the allowed folders, such as report.docx.') : undefined;
         if (target !== undefined && args.force !== true && fs.existsSync(target)) {
           throw new AstraError('E_CONFLICT', 'The file already exists.', 'Pass force: true to overwrite it, or choose another outPath.');
         }
@@ -529,7 +529,7 @@ export class AgentToolkit {
       case 'save_document': {
         const doc = this.session(args);
         if (!this.sandbox) throw new AstraError('E_STATE', 'This toolkit has no folders to write to.', 'Give createAgentToolkit roots, or save the document from your own code: toolkit.document(sessionId).save(path).');
-        const target = typeof args.outPath === 'string' ? this.sandbox.resolve(args.outPath) : undefined;
+        const target = typeof args.outPath === 'string' ? this.sandbox.resolveForWrite(args.outPath, ['.docx'], 'Use a .docx path relative to the allowed folders, such as report.docx.') : undefined;
         if (target === undefined && doc.path === null) throw new AstraError('E_VALIDATION', 'This document has no file yet.', 'Pass outPath.');
         if (target === undefined) this.sandbox.resolve(doc.path);
         if (args.copy === true) {
@@ -552,7 +552,7 @@ export class AgentToolkit {
         const format = args.format === 'md' ? 'markdown' : String(args.format);
         const target =
           typeof args.outPath === 'string'
-            ? this.sandbox!.resolveFile(args.outPath, format === 'pdf' ? ['.pdf'] : format === 'html' ? ['.html', '.htm'] : ['.md', '.markdown'], `Use a ${format === 'pdf' ? '.pdf' : format === 'html' ? '.html' : '.md'} path relative to the allowed folders.`)
+            ? this.sandbox!.resolveForWrite(args.outPath, format === 'pdf' ? ['.pdf'] : format === 'html' ? ['.html', '.htm'] : ['.md', '.markdown'], `Use a ${format === 'pdf' ? '.pdf' : format === 'html' ? '.html' : '.md'} path relative to the allowed folders.`)
             : undefined;
         if (format === 'pdf') {
           if (target === undefined) throw new AstraError('E_VALIDATION', 'A PDF is written to a file, so export_document needs an outPath.', 'Pass outPath ending in .pdf.');

@@ -79,6 +79,15 @@ class AsyncDocument:
     async def inspect(self, fidelity: str = "compact", **options: Any) -> str:
         return await self._run(self._document.inspect, fidelity, **options)
 
+    async def read(self, fidelity: str = "compact", **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.read, fidelity, **options)
+
+    async def list_revisions(self, **options: Any) -> Any:
+        return await self._run(self._document.list_revisions, **options)
+
+    async def list_comments(self, **options: Any) -> Any:
+        return await self._run(self._document.list_comments, **options)
+
     async def search(self, query: str, **options: Any) -> Dict[str, Any]:
         return await self._run(self._document.search, query, **options)
 

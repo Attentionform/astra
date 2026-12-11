@@ -148,7 +148,7 @@ await engine.executeBatch(parsed.batch);
 
 ## What is public
 
-The package has four supported entry points. Everything else is internal.
+The package has five supported entry points and one internal entry point.
 
 | Import | What it holds | Promise |
 |--------|---------------|---------|
@@ -225,6 +225,8 @@ await kit.closeAll();
 
 `asOpenAITools()` gives the same list in the OpenAI format; `definitions` has the plain name, description and JSON Schema for any other framework. The tools and their parameters are those of the MCP server (`schemas/mcp`; a test compares the names). `full` has `compose_document`, `import_document` (a Markdown file), `get_stats`, `normalize_document`, `sanitize_document` and `export_document` (Markdown, HTML or PDF) on top of `edit`; `new_document` makes the document in memory, or at `outPath`, and `save_document` takes `outPath`. `execute_batch` lists its operations in the short form and `describe_operation` gives the fields of an action, so the tool list stays small. A failed call comes back as `{ ok: false, error: { code, message, remedy } }`, so the model can read the remedy and try again. `adopt(document)` hands the agent a `Document` that your code opened.
 
+`createAgentToolkit` options: `roots` (the only folders the agent may use; with none, no tool names a file and the tools that read or write a path are left out), `profile`, `author` (the name on tracked changes and comments), `maxSessions` (documents open at once, default 8; opening one more gives `E_QUOTA`) and `allowMacros`. `kit.adopt(doc)` gives the model a `Document` that your program opened and returns its `sessionId`; `kit.document(sessionId)` returns the `Document` behind a session, to read back with `toBuffer()`. `execute_batch` takes `dryRun: true`: it checks the batch and returns a `preview` without changing the document.
+
 The model never sees where the folders are on the host. A path in a result is relative to the allowed folders (`report.docx`, `sub/out.docx`), and that path works when the model sends it back: a relative path is taken from the first folder that holds it, or the first folder for a new file. Every absolute path in an error becomes `[redacted-path]`. Document text in a result is not changed. Your code reads real paths from `kit.document(sessionId).path`.
 
 ## How the engine works
@@ -235,6 +237,8 @@ The model never sees where the folders are on the host. A path in a result is re
 - An operation names a node by its id, so an agent or a script never depends on a text offset or a line number.
 
 ### Operations and batches
+`astra batch --schema <action>` prints the fields of one action, and `docs/mcp-specification.md` lists them all. `doc.transaction(async (tx) => ...)` is live (each edit applies at once; the document is restored if the callback throws), while the Python SDK's `with doc.transaction()` is deferred (the edits are sent when the block ends).
+
 `OperationEngine` applies 27 kinds of operation. Each has an `action` name, and TypeScript checks the fields of each one.
 - **Content:** `insert`, `replace`, `delete`, `move`
 - **Formatting:** `style`, `clearFormat`, `namedStyle`
@@ -252,6 +256,7 @@ ASTra validates documents with `@attentionform/ooxml-validator`, which uses the 
 | Path | What it does |
 |------|--------------|
 | `parser.rezip()` | Serializes the package and runs its integrity checks: duplicate paragraph ids, XXE, macro policy and package integrity. It does **not** run the schema validator. A well-formed but schema-invalid edit (for example `<w:sz w:val="notanumber"/>`) passes `rezip()`. |
+| `Document.validate()` and `Document.save()` | `validate()` runs the schema validator on the current state and returns `{valid, savable, errors, preExistingErrors, introducedErrors}`. `save()` validates the exact bytes before writing and refuses a write that adds an error. |
 | `validateDocxBuffer(buffer)` and `parser.validateOOXML()` | Run the schema validator and return the result. You decide whether to write the file. Call one of them after `rezip()` and before you write. |
 | `DocumentManager` (`createNewDocument`, `saveAsDocument`, `saveDocument`, and every write of an open document) | Validates the exact bytes before writing. Any reported error refuses the write, leaves the file untouched and returns memory to the last saved state. |
 | MCP `save_document` | Validates on save. By default a file that already had validator errors can be saved when the edit adds no new error; `--strict-validation` refuses every reported error. |
@@ -301,7 +306,7 @@ const engine = new OperationEngine(ast, parser, { styleGuide });
 - **Precedence:** an explicit parameter wins over the guide, and the guide wins over the built-in value. A guide fills in only the parameters that you leave out.
   When an explicit value clashes with the guide, you get a warning and the explicit value is used.
 - **What a guide sets:** table header fills and text colour (chosen for WCAG AA contrast), the colours of chart series that have none, the theme of callouts, and the background and borders of code blocks.
-  Colours of the palette, `typography.*`, `tables.borderColor`, `callouts.preferredThemes` and `layout.*` are read and checked, but they are not drawn.
+  `typography.heading1`, `typography.heading2` and `typography.fontFamily` are drawn on headings. The palette colours, the other `typography.*` values, `tables.borderColor`, `callouts.preferredThemes` and `layout.*` are read and checked, but they are not drawn.
 - **Composing from Markdown:** Markdown has no syntax for a table or alert theme, so the guide's `tables.headerFill` and `callouts.defaultTheme` apply to composed tables and `> [!TAG]` alerts.
   Without a guide, the built-in Default Corporate guide applies. Pass `styleGuide: 'legacy'` for the older look with grey table headers.
 - **Checking:** `lintDocumentStyle(ast, guide)` returns warnings (`{ nodeId, rule, message }`) for header contrast, repeated chart colours and tables that can split across pages. A warning never fails a save.

@@ -594,3 +594,16 @@ def _zip_parts(data):
 
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         return [archive.read("word/document.xml")]
+
+
+def test_tracked_changes_and_comments_have_their_own_calls(astra):
+    # Blind evaluation ISS-16: inspect(include=[...]) returned only the text and dropped the rest without a word.
+    doc = astra.create(markdown="Alpha text.\n")
+    target = doc.search("Alpha")["matches"][0]["id"]
+    doc.batch([{"action": "replace", "target": target, "text": "Beta text.", "trackChanges": True, "author": "Reviewer"}])
+    assert "Reviewer" in json.dumps(doc.list_revisions())
+    assert doc.list_comments() is not None
+    assert "revisions" in doc.read(include=["revisions"])
+    with pytest.raises(TypeError):
+        doc.inspect(include=["revisions"])
+    doc.close()

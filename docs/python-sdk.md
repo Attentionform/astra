@@ -41,6 +41,10 @@ with doc.transaction() as tx:          # one batch, sent when the block ends; no
     tx.add_paragraph("Revenue grew.")
 ```
 
+In Python the transaction is **deferred**: `tx` collects the edits and `doc` does not change until the block ends, so a read inside the block shows the old text. In TypeScript, `doc.transaction(async (tx) => ...)` is **live**: each edit applies at once, and the document is restored if the callback throws. Both leave the document unchanged when the transaction fails.
+
+The operations that `doc.batch()` takes are the 27 actions of `docs/mcp-specification.md` (`execute_batch`), and `astra batch --schema <action>` prints the fields of one. `dryRun=True` checks a batch without applying it: `doc.batch(ops, dryRun=True)`.
+
 ## When the process ends
 
 If the ASTra process ends (it is killed, or it runs out of memory), a call that waits raises `WorkerCrashed`. The next call starts a new process. A document that was open in the old process raises `SessionError` ("its unsaved edits are gone"); open it again and repeat what was not saved. Save at the points that matter. A call can have a time limit (`timeout=`); `WorkerTimeout` says `maybe_applied` because the process may have finished the call after the limit.
