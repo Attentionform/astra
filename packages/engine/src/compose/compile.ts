@@ -165,6 +165,9 @@ function subLine(blockRaw: string, blockLine: number, excerpt: string): number {
   return blockLine + lineAt(blockRaw, found) - 1;
 }
 
+/** A section whose text area is narrower than this (4.2 in) is narrow for tables: a newsletter column. */
+const NARROW_SECTION_EMU = 6000 * 635;
+
 type BlockToken = Token & {
   raw: string;
   text?: string;
@@ -1202,7 +1205,8 @@ export function compileMarkdownDetailed(
           headers: cleanHeaders,
           rows: cleanRows,
           id,
-          cellPadding: { top: 120, bottom: 120, left: 160, right: 160 },
+          // A narrow section (a newsletter column) gets smaller side margins in the cells, so words fit.
+          cellPadding: { top: 120, bottom: 120, ...(options?.contentBox && options.contentBox.widthEmu < NARROW_SECTION_EMU ? { left: 60, right: 60 } : { left: 160, right: 160 }) },
         } as Operation);
         lastInsertId = id;
         // Guided header fill (guide tables.headerFill; legacy D9D9D9

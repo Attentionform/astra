@@ -83,6 +83,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Tables in a narrow section no longer cut words.** A table made with equal columns broke words in a newsletter column ("Depart/ment", "Quarterl/y", "$1,240,0/00"). A new table now takes columns that follow its content when equal columns would cut a word: header words stay whole first, then the words of the body as far as the width allows, and the side margins of the cells are smaller in a narrow section. A table that fits in equal columns keeps them. The widths are an estimate of Calibri-like text.
+
 - **The footer of the report and proposal templates reads "Page 1 of 2", not "Page 2 of 1", in LibreOffice and in PDFs made with it.** The total was a `SECTIONPAGES` field, which Word computes and LibreOffice does not (it printed the stored "1"). The footer now counts pages with a `PAGEREF` to a bookmark (`_AstraEnd`) in the last paragraph, which both programs compute and which follows the numbering as it restarts after the cover. A save moves the bookmark into the last paragraph when content has been added after it. Checked in Word (field result 2 for a section of two pages) and in LibreOffice.
 
 - **A novel composed from Markdown starts on a chapter page in manuscript format.** The body was put on the title page under the word count, without the chapter heading or the first-line indent. The template's "Chapter One" heading now stays when the Markdown has no `#` or `##` heading of its own (a heading of its own replaces it), and composed paragraphs take the manuscript body style: first-line indent and double spacing.

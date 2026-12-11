@@ -22,6 +22,7 @@ import { appendElementsToHeaderFooter, resolveHeaderFooterTarget } from './heade
 import { toError } from '../errors';
 import { HYPERLINK_REL_TYPE } from './hyperlink';
 import { blockCodeFont, inlineCodeFont } from '../compose/constants';
+import { fitColumnWidths } from './table-fit';
 import { unescapeMarkedText } from '../compose/text-spans';
 import { REVISION_TAGS, takeRevisionId } from '../ooxml/revision-ids';
 import { trackInsertedBlock } from '../ooxml/tracked-marks';
@@ -1126,18 +1127,22 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
     const tblGrid = createWordElement(doc, 'w:tblGrid');
     // The grid fills the text width of the section that the table goes into (Letter's 6.5 in when the section has no page size).
     const colWidth = Math.round(textWidthTwipsOf(bodyAnchorSection.pageSetup) / colCount);
-    for (let c = 0; c < colCount; c++) {
+    // Columns follow the content when equal columns would cut a word, as in a narrow section (the header words first).
+    const sideMargins = cellPaddingRaw === undefined ? 216 : (() => { const pad = validateTableCellPadding(cellPaddingRaw); return (pad.left ?? 108) + (pad.right ?? 108); })();
+    const fitted = fitColumnWidths(defaultHeaders, defaultRows.map((row) => row.map(String)), colWidth * colCount, sideMargins);
+    const gridWidths = fitted ?? Array.from({ length: colCount }, () => colWidth);
+    for (const width of gridWidths) {
       const gridCol = createWordElement(doc, 'w:gridCol');
-      gridCol.setAttribute('w:w', String(colWidth));
+      gridCol.setAttribute('w:w', String(width));
       tblGrid.appendChild(gridCol);
     }
     newNodeXml.appendChild(tblGrid);
-    tblW.setAttribute('w:w', String(colWidth * colCount));
-    const newCell = (): Element => {
+    tblW.setAttribute('w:w', String(gridWidths.reduce((a, b) => a + b, 0)));
+    const newCell = (column: number): Element => {
       const tc = createWordElement(doc, 'w:tc');
       const tcPr = createWordElement(doc, 'w:tcPr');
       const tcW = createWordElement(doc, 'w:tcW');
-      tcW.setAttribute('w:w', String(colWidth));
+      tcW.setAttribute('w:w', String(gridWidths[column] ?? colWidth));
       tcW.setAttribute('w:type', 'dxa');
       tcPr.appendChild(tcW);
       tc.appendChild(tcPr);
@@ -1160,8 +1165,8 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
         );
       }
       const headerBold = typeof explicitHeaderBold === 'boolean' ? explicitHeaderBold : guide?.tables?.headerBold !== false;
-      defaultHeaders.forEach(h => {
-        const tc = newCell();
+      defaultHeaders.forEach((h, column) => {
+        const tc = newCell(column);
         const p = createWordElement(doc, 'w:p');
         populateTableCell(doc, p, String(h), { defaultBold: headerBold, ast, parser, guide });
         tc.appendChild(p);
@@ -1176,8 +1181,8 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       const trPr = createWordElement(doc, 'w:trPr');
       trPr.appendChild(createWordElement(doc, 'w:cantSplit'));
       tr.appendChild(trPr);
-      rowCells.forEach(cellText => {
-        const tc = newCell();
+      rowCells.forEach((cellText, column) => {
+        const tc = newCell(column);
         const p = createWordElement(doc, 'w:p');
         populateTableCell(doc, p, String(cellText), { defaultBold: false, ast, parser, guide });
         tc.appendChild(p);
