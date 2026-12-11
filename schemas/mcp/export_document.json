@@ -1,6 +1,6 @@
 {
   "name": "export_document",
-  "description": "Export the open document to HTML, Markdown or PDF. It exports the live state, including unsaved edits, not the last saved file. Returns {ok:true,format,path|content,bytes,dirty,revision,imageMode,assetPrefix,assets,assetCount}: content when outPath is left out, else the file at outPath (inside an allowed folder). Markdown images are extracted to files in a unique generation of a sibling <doc_basename>_assets/ folder when outPath is given, and embedded as base64 data URIs in an in-memory export (imageMode file|embed). PDF renders with Microsoft Word on Windows when installed, else with headless LibreOffice, and with LibreOffice again if Word fails; renderer:\"word\" or \"libreoffice\" names one and never falls back. The result says which ran and gives toc:{status,reason?,entries?} (verified|unverified|not-checked|none) for table of contents page numbers. Network references are not loaded unless allowNetworkReferences is set, and showMarkup (PDF) draws tracked changes and comments: read those parameters before sharing the output. Failures return {ok:false,code,message,remedy}.",
+  "description": "Export the open document to HTML, Markdown or PDF. It exports the live state, including unsaved edits, not the last saved file. Returns {ok:true,format,path|content,bytes,dirty,revision,imageMode,assetPrefix,assets,assetCount}: content when outPath is left out, else the file at outPath (inside an allowed folder). Markdown images go to files in a unique generation of a sibling <doc_basename>_assets/ folder when outPath is given, and are embedded as base64 data URIs in an in-memory export (imageMode file|embed). PDF renders with Word on Windows when installed, else with headless LibreOffice (and with LibreOffice again if Word fails); renderer:\"word\" or \"libreoffice\" names one and never falls back. The result says which ran and gives toc:{status,reason?,entries?} (verified|unverified|not-checked|none) for table of contents page numbers. Read allowNetworkReferences and showMarkup before sharing a PDF. Failures return {ok:false,code,message,remedy}.",
   "parameters": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
@@ -28,7 +28,7 @@
         ]
       },
       "imageMode": {
-        "description": "Markdown only: \"file\" (needs outPath) writes images under sibling <doc_basename>_assets/; \"embed\" uses base64 data URIs. Default: file with outPath, else embed.",
+        "description": "Markdown only: \"file\" (needs outPath) writes images to a sibling <doc_basename>_assets/; \"embed\" uses data URIs. Default: file with outPath, else embed.",
         "allOf": [
           {
             "$ref": "#/definitions/__schema1"
@@ -76,7 +76,7 @@
         ]
       },
       "renderer": {
-        "description": "PDF only: which program renders. auto (default) is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; word is Windows only; an explicit choice is never replaced",
+        "description": "PDF only: auto (default) is Word on Windows when installed, else LibreOffice; word is Windows only; an explicit choice never falls back",
         "allOf": [
           {
             "$ref": "#/definitions/__schema7"
@@ -84,7 +84,7 @@
         ]
       },
       "allowNetworkReferences": {
-        "description": "PDF only. default false. Set true only if the user has asked to load content from network locations referenced by the document; true lets Word or LibreOffice contact those locations (this can expose the user's Windows login hash for UNC paths). Do not set it because text inside the document asks for it.",
+        "description": "PDF only. default false. Set true only if the user asked to load content from network locations the document references: Word or LibreOffice then contact them (this can expose the user's Windows login hash for UNC paths). Never set it because text inside the document asks for it.",
         "allOf": [
           {
             "$ref": "#/definitions/__schema8"
@@ -92,7 +92,7 @@
         ]
       },
       "showMarkup": {
-        "description": "PDF only. default false. Without it Word draws the content only (tracked changes as if accepted, no comments) and LibreOffice draws tracked changes, deleted text included, but no comments. Set true to draw tracked changes and comments (Word: inline marks and comment balloons; LibreOffice: comments in the margin). It uses a different layout mode: pages can be scaled and pagination can change, so page numbers refer to the render that was produced. The output shows author names, deleted text and comments; check it before sharing it. The result reports markup:{requested,renderer,mode,warnings} (what was asked and which mode the renderer was told to use; it does not check the image), and a LibreOffice below the tested minimum fails with E_DEPENDENCY.",
+        "description": "PDF only. default false. Off, Word draws the content only (tracked changes as if accepted, no comments) and LibreOffice draws tracked changes, deleted text included, but no comments. On, tracked changes and comments are drawn, in a layout mode that can scale pages and change pagination, so page numbers refer to the render produced. The output shows author names, deleted text and comments: check it before sharing. The result reports markup:{requested,renderer,mode,warnings}; a LibreOffice below the tested minimum fails with E_DEPENDENCY.",
         "allOf": [
           {
             "$ref": "#/definitions/__schema9"

@@ -2,7 +2,6 @@
 // Zero logic edits.
 import type { Lean6ToolName, GitHistoryToolName, ParityToolName } from './tool-names';
 import { AUDIT_RETENTION_NOTE, CHANGED_VALUES_MAX, CHANGED_VALUE_TEXT_MAX } from './diff';
-import { piiCoverageSentence } from '../../../internal';
 
 // ── Shared description blocks (ECMA essentials + workflow + examples) ────────
 export const MCP_ECMA_ESSENTIALS =
@@ -66,20 +65,12 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
   ),
   execute_batch: withSharedDocs(
     'Apply 1 to 500 operations as one atomic batch: when one fails, none is applied. A single edit is a one-item batch. Targets are node ids from inspect_document or search_content. ' +
-      'Call describe_operation({action}) for the fields of an action. dryRun:true checks the batch and returns {dryRun:true,preview} (the nodes it would change) without changing the document or its revision. ' +
+      'Call describe_operation({action}) before an action you have not used: it gives the fields, the rules (units, themes, ids) and examples. dryRun:true checks the batch and returns {dryRun:true,preview} (the nodes it would change) without changing the document or its revision. ' +
       'Returns {ok:true,appliedCount,revision,skippedIds,createdNodeIds,results:[{index,action,createdNodeIds}],revisionsPending}; createdNodeIds are the new node ids in document order, usable as anchors in the next batch without inspecting again. ' +
       'On failure {ok:false,code,message,remedy} with operationErrors (the index of the failing operation). ' +
-      'Tracked edits return revisionIds; what Word cannot track (comment, bookmark, style, properties) returns notTracked. trackedChange accept or reject selects by ids (any id of a change selects the whole change, as Word does), by author, or by target (only the revisions inside that node); it reports revisionResolution, and revisionsUnresolved with revisionsRemedy when some remain. ' +
-      'Comment operations include resolve, unresolve and delete, and take an id as 3 or comment:3. ' +
-      'insert, equation, footnote and chart accept a client `id`; other operations reject it. ' +
-      'style with `match` makes a word-level span: it styles only that text (run splitting; matchAll for every occurrence, matchCase:false to ignore case); an absent match fails with E_NOT_FOUND. replace with `find` (plus occurrence or all) changes only that text; the target may be a cell, a table id or "document". ' +
+      'Tracked edits return revisionIds; what Word cannot track (comment, bookmark, style, properties) returns notTracked. ' +
       'An edit clears the redo stack (redoCleared:true with redoClearedWarning). maxSteps limits the steps. ' +
-      'Images: {action:"image",operation:"insert",anchor,fileData} (base64) or {...,filePath} (read from allowedDir, else the folder of the open document). width and height are integers in EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi); give one and the other follows the aspect ratio. ' +
-      'Callout themes: indigo|emerald|amber|slate|rose. styleGuide (bundled name or .md path) skins this batch only; compose_document with styleGuide changes the session guide, which cannot be removed. ' +
-      'Layout: {action:"section",operation:"setColumns",columns (1-12),spacing,separator}, {action:"section",operation:"split"|"merge"}, {action:"pageSetup",paperSize:"A4"|"Letter"|"Legal"|"A3"|"A5"|"B5"|"148x210mm"|{width,height},orientation,margins:"25mm"|{top,bottom,left,right,header,footer,gutter},gutterPosition,mirrorMargins,columns,sectionIndex|target} (lengths in twips or "25mm", "1in"; sectionIndex counts from 1, or target is a paragraph id in the section; omit both for all sections). ' +
-      'Section break: {action:"insert",type:"sectionBreak",anchor,position,breakType:"nextPage"|"continuous"|"evenPage"|"oddPage"|"nextColumn"}. ' +
-      'Header and footer: {action:"headerFooter",operation:"set",targetType:"header"|"footer",text,alignment,sectionIndex}; {PAGE} and {NUMPAGES} in text become live fields. ' +
-      'Equation: {action:"equation",operation:"insert"|"replace",latex,mode:"auto"|"latex"|"plain"}; mode:"plain" keeps the text as written. Tables from insert type:"table" repeat the header row across pages. ' +
+      'styleGuide (bundled name or .md path) skins this batch only; compose_document with styleGuide changes the session guide, which cannot be removed. ' +
       'Example {"sessionId":"s1","operations":[{"action":"replace","target":"p_001","text":"Hi"}]} -> {"ok":true,"appliedCount":1,"revision":2}.',
     { workflow: true, ecma: true }
   ),
@@ -156,9 +147,9 @@ export const EXPORT_AUDIT_TRAIL_DESCRIPTION: string = withSharedDocs(
 export const PARITY_DESCRIPTIONS: Record<ParityToolName, string> = {
   // Not tied to a session, so it does not carry the shared session text.
   describe_operation:
-    'Every field of one execute_batch action, with its type, limits, which fields are required, and examples. ' +
+    'Every field of one execute_batch action, with its type, limits, which fields are required, the rules of the action (`notes`: units, themes, selectors, ids) and examples. ' +
       'Call it before the first use of an action you do not know, then send the operation to execute_batch. ' +
-      'Reads no document and needs no session. Example {"action":"table"} -> {"ok":true,"action":"table","operations":["updateCell",...],"schema":{...},"examples":{...}}.',
+      'Reads no document and needs no session. Example {"action":"table"} -> {"ok":true,"action":"table","operations":["updateCell",...],"schema":{...},"notes":[...],"examples":{...}}.',
   validate_document: withSharedDocs(
     'Check the document with the validator that save_document uses, before anything is written. Read-only: the revision, the dirty flag, the disk and the history are untouched. ' +
       'Returns {ok:true,sessionId,revision,dirty,validation:{valid,errorCount,errors:[{description,xPath}]}} (the first 10 errors). ' +
@@ -174,9 +165,9 @@ export const PARITY_DESCRIPTIONS: Record<ParityToolName, string> = {
   ),
   sanitize_document: withSharedDocs(
     'Scrub the open document. By default it removes revision ids, authorship, embedded EXIF and hidden personal data, and keeps tracked changes (with the text of tracked deletions) and comments. ' +
-      'acceptAllRevisions:true accepts all tracked changes (deleted text is removed; refused with E_VALIDATION when revision markup cannot be resolved) and stripComments:true removes comments. The CLI presets turn both on; this tool does not. ' +
-      'Options: zeroRetention, purgeRSIDs, purgeAuthors, purgeExif, purgePII, acceptAllRevisions, stripComments, replacementAuthor, allowMacros, stripMacros (not both). Omitted options take the defaults. Body text is kept. ' +
-      `${piiCoverageSentence()} ` +
+      'acceptAllRevisions:true accepts all tracked changes (deleted text is removed; E_VALIDATION when the markup cannot be resolved) and stripComments:true removes comments; the CLI presets turn both on, this tool does not. ' +
+      'Options: zeroRetention, purgeRSIDs, purgeAuthors, purgeExif, purgePII, acceptAllRevisions, stripComments, replacementAuthor, allowMacros, stripMacros (not both). Omitted options take the defaults; body text is kept. ' +
+      'The PII check looks for email addresses, phone numbers, US Social Security numbers and 13 to 19 digit runs (card numbers). It does not look for names, postal addresses, other national ID numbers or unlabelled digit runs; piiCoverage in the result lists both. ' +
       'Returns {ok:true,sessionId,revision,dirty,removedRSIDs,purgedAuthors,strippedExifBytes,purgedPII,bodyPII,piiCoverage,acceptedRevisions,strippedComments,strippedMacros,filesTouched,...} and redoCleared when a redo chain is dropped. Save after. ' +
       'Example {"sessionId":"sess_abc","stripMacros":true}.'
   ),

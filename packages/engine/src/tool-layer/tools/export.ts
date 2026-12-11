@@ -13,13 +13,13 @@ export const ExportDocumentSchema = z.object({
   sessionId: z.string().describe('Active document session ID returned by open_document'),
   format: z.enum(['html', 'markdown', 'md', 'pdf']).describe('Target export format: "html", "markdown", "md", or "pdf"'),
   outPath: z.string().optional().describe('Optional output destination path (must reside inside allowed directory)'),
-  imageMode: z.enum(['file', 'embed']).optional().describe('Markdown only: "file" (needs outPath) writes images under sibling <doc_basename>_assets/; "embed" uses base64 data URIs. Default: file with outPath, else embed.'),
+  imageMode: z.enum(['file', 'embed']).optional().describe('Markdown only: "file" (needs outPath) writes images to a sibling <doc_basename>_assets/; "embed" uses data URIs. Default: file with outPath, else embed.'),
   view: z.enum(['final', 'original']).optional().describe('HTML/Markdown: final (default) accepts tracked changes, original rejects them'),
   assetPrefix: z.string().optional().describe('Markdown only: relative directory prefix for extracted image assets (default: "<doc_basename>_assets")'),
   tagged_pdf: z.boolean().optional().describe('PDF only: tagged (accessible) render (default true)'),
   tagged: z.boolean().optional().describe('Alias of tagged_pdf'),
   strict: z.boolean().optional().describe('PDF only: fail closed on preflight blockers (default false, warn-only)'),
-  renderer: z.enum(['auto', 'word', 'libreoffice']).optional().describe('PDF only: which program renders. auto (default) is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; word is Windows only; an explicit choice is never replaced'),
+  renderer: z.enum(['auto', 'word', 'libreoffice']).optional().describe('PDF only: auto (default) is Word on Windows when installed, else LibreOffice; word is Windows only; an explicit choice never falls back'),
   allowNetworkReferences: z.boolean().optional().describe(`PDF only. ${NETWORK_REFERENCES_PARAM_NOTE.replace(/^allowNetworkReferences: /, '')}`),
   showMarkup: z.boolean().optional().describe(`PDF only. ${SHOW_MARKUP_PARAM_NOTE.replace(/^showMarkup: /, '')}`),
   requireVerifiedToc: z.boolean().optional().describe('PDF only: write nothing unless toc.status is verified or none'),
@@ -30,10 +30,9 @@ export type ExportDocumentArgs = z.infer<typeof ExportDocumentSchema>;
 export const EXPORT_DOCUMENT_DESCRIPTION =
   'Export the open document to HTML, Markdown or PDF. It exports the live state, including unsaved edits, not the last saved file. ' +
   'Returns {ok:true,format,path|content,bytes,dirty,revision,imageMode,assetPrefix,assets,assetCount}: content when outPath is left out, else the file at outPath (inside an allowed folder). ' +
-  'Markdown images are extracted to files in a unique generation of a sibling <doc_basename>_assets/ folder when outPath is given, and embedded as base64 data URIs in an in-memory export (imageMode file|embed). ' +
-  'PDF renders with Microsoft Word on Windows when installed, else with headless LibreOffice, and with LibreOffice again if Word fails; renderer:"word" or "libreoffice" names one and never falls back. The result says which ran and gives toc:{status,reason?,entries?} (verified|unverified|not-checked|none) for table of contents page numbers. ' +
-  'Network references are not loaded unless allowNetworkReferences is set, and showMarkup (PDF) draws tracked changes and comments: read those parameters before sharing the output. ' +
-  'Failures return {ok:false,code,message,remedy}.';
+  'Markdown images go to files in a unique generation of a sibling <doc_basename>_assets/ folder when outPath is given, and are embedded as base64 data URIs in an in-memory export (imageMode file|embed). ' +
+  'PDF renders with Word on Windows when installed, else with headless LibreOffice (and with LibreOffice again if Word fails); renderer:"word" or "libreoffice" names one and never falls back. The result says which ran and gives toc:{status,reason?,entries?} (verified|unverified|not-checked|none) for table of contents page numbers. ' +
+  'Read allowNetworkReferences and showMarkup before sharing a PDF. Failures return {ok:false,code,message,remedy}.';
 
 /**
  * Q0b: pure mapper for export-stage failures (exported for the E-code

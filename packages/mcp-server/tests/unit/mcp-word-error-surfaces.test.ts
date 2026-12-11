@@ -5,6 +5,7 @@
  * genuine lowercase anchor miss keeps the stale-id hint (exclusion
  * semantics: only the "not found in node" word-miss shape is excluded).
  */
+import { describeOperation } from '../../../engine/src/operation-reference';
 import { describe, it, expect } from 'vitest';
 import { DocxParser } from '@attentionform/astra-engine';
 import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
@@ -28,11 +29,13 @@ async function firstNodeId(store: ReturnType<typeof createMcpSessionStore>, sess
 }
 
 describe('execute_batch docs name word-level span styling', () => {
-  it('description mentions match spans', () => {
-    expect(LEAN6_DESCRIPTIONS.execute_batch).toContain('word-level span');
-    expect(LEAN6_DESCRIPTIONS.execute_batch).toContain('matchAll');
-    expect(LEAN6_DESCRIPTIONS.execute_batch).toContain('matchCase');
-    expect(LEAN6_DESCRIPTIONS.execute_batch).toContain('E_NOT_FOUND');
+  it('describe_operation mentions match spans, and the description points to it', () => {
+    const style = JSON.stringify(describeOperation('style'));
+    expect(style).toContain('word-level span');
+    expect(style).toContain('matchAll');
+    expect(style).toContain('matchCase');
+    expect(style).toContain('E_NOT_FOUND');
+    expect(LEAN6_DESCRIPTIONS.execute_batch).toContain('describe_operation');
   });
 });
 

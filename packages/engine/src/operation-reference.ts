@@ -215,6 +215,35 @@ export function operationExampleKeys(): string[] {
   return Object.keys({ ...EXAMPLES, ...EXTRA_EXAMPLES });
 }
 
+/**
+ * The rules of an action that the schema cannot say: units, themes, ids and how a selector works. `describe_operation` returns them as `notes`, so the
+ * description of `execute_batch` does not carry them for every action in every conversation.
+ */
+const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
+  trackedChange: [
+    'accept and reject select by ids (any id of a change selects the whole change, as Word does), by author, or by target (only the revisions inside that node).',
+    'The result reports revisionResolution, and revisionsUnresolved with revisionsRemedy when some remain.',
+  ],
+  comment: ['resolve, unresolve and delete take the comment id as 3 or comment:3.'],
+  insert: ['A client `id` is accepted (insert, equation, footnote and chart accept it; other operations reject it).', 'A table from type:"table" repeats its header row across pages.'],
+  equation: ['A client `id` is accepted.', 'mode "plain" keeps the text as written; "auto" and "latex" read it as LaTeX.'],
+  footnote: ['A client `id` is accepted.'],
+  chart: ['A client `id` is accepted.'],
+  style: ['With `match` the style applies to that text only (a word-level span; runs are split). matchAll styles every occurrence and matchCase:false ignores case. A match that is not there fails with E_NOT_FOUND.'],
+  replace: ['With `find` (plus occurrence or all) only that text changes. The target may be a cell, a table id or "document".'],
+  image: [
+    'insert takes fileData (base64) or filePath (read from allowedDir, else the folder of the open document).',
+    'width and height are integers in EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi); give one and the other follows the aspect ratio.',
+  ],
+  callout: ['theme is one of indigo, emerald, amber, slate, rose.'],
+  section: ['setColumns takes columns (1-12), spacing and separator; split and merge take no more.'],
+  pageSetup: [
+    'paperSize is A4, Letter, Legal, A3, A5, B5, a size such as "148x210mm", or {width,height}. margins is "25mm" or {top,bottom,left,right,header,footer,gutter}.',
+    'Lengths are in twips or a string with a unit ("25mm", "1in"). sectionIndex counts from 1, or target is a paragraph id in the section; leave both out for all sections.',
+  ],
+  headerFooter: ['{PAGE} and {NUMPAGES} in text become live fields.'],
+};
+
 /** What `describe_operation` answers for one action: its operations and types, the JSON Schema of every field, and the examples. The MCP tool and the agent toolkit return this. */
 export function describeOperation(action: string): Record<string, unknown> {
   const examples = Object.fromEntries(Object.entries(operationExamples()).filter(([key]) => key === action || key.startsWith(`${action}_`)));
@@ -226,6 +255,7 @@ export function describeOperation(action: string): Record<string, unknown> {
     ...(operations ? { operations } : {}),
     ...(types ? { types } : {}),
     schema: operationJsonSchema(action),
+    ...(ACTION_NOTES[action] ? { notes: ACTION_NOTES[action] } : {}),
     examples,
   };
 }

@@ -46,11 +46,10 @@ export type NewDocumentInput = z.infer<typeof NewDocumentSchema>;
 
 export const NEW_DOCUMENT_DESCRIPTION =
   `Create a new .docx from a template (${NEW_DOCUMENT_TEMPLATES.join('|')}; default blank) and open it in a session. ` +
-  'A template is a starting document with styles, page setup, header, footer and bracketed placeholders such as [Client name]; every part can be edited afterwards. ' +
-  'outPath names a file inside an allowed folder (the folders named with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS; only when none are named, ./documents and the system temp folder) and writes the file at once; leave it out to work in memory, and nothing is written until save_document with an outPath. An existing file is not overwritten without force:true (E_CONFLICT). ' +
-  'page {size,orientation,margins} sets the paper as in pageSetup (size a name or "148x210mm", 1 to 22 inches a side); the template is built for it. ' +
-  'The fresh package is validated before writing (E_VALIDATION; no corrupt file is written). ' +
-  'styleGuide (bundled name or .md path in the document folder) attaches a house style to the session: later batches inherit its table, chart and callout defaults, and save_document reports styleWarnings. It cannot be removed. ' +
+  'A template brings styles, page setup, header, footer and placeholders such as [Client name], all editable. ' +
+  'outPath names a file inside an allowed folder (the folders named with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS; when none are named, ./documents and the system temp folder) and writes the file at once; leave it out to work in memory (save_document then needs an outPath). An existing file is not overwritten without force:true (E_CONFLICT). ' +
+  'page {size,orientation,margins} sets the paper as in pageSetup (size a name or "148x210mm", 1 to 22 inches a side). ' +
+  'styleGuide (bundled name or .md path in the document folder) attaches a house style: later batches inherit its table, chart and callout defaults and save_document reports styleWarnings; it cannot be removed. ' +
   'Returns {ok:true,path?,sessionId,revision,template,bytes}. Example {"outPath":"new-report.docx","template":"report"}';
 
 type NewDocumentOk = {

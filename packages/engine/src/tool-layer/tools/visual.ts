@@ -189,8 +189,8 @@ export type VisualInspectInput = z.infer<typeof VisualInspectSchema>;
 
 export const VISUAL_INSPECT_DESCRIPTION =
   'See the layout of the document: a 2D telemetry (ASCII wireframe, page breakdown, margins, defects) and, with withVisual:true, rendered page images (outputDir writes them to a folder inside the allowed directories instead of the temporary folder). ' +
-  'A renderer is recommended: check the pages you changed for overflow or a blank last page. It shows the live state, including unsaved edits. ' +
-  'Returns {ok:true,sessionId,revision,dirty,telemetry,...}; renders also report renderer, rasterizer, references (what was used, any fallback, network references not loaded) and toc (table of contents page numbers). ' +
+  'Use a renderer to check the pages you changed for overflow or a blank last page. It shows the live state, including unsaved edits. ' +
+  'Returns {ok:true,sessionId,revision,dirty,telemetry,...}; renders also report renderer, rasterizer, references (what was used, any fallback, network references not loaded) and toc. ' +
   'renderer (auto|word|libreoffice; word is Windows only) and pdfToImage (auto|windows|poppler) choose the programs; auto falls back visibly. ' +
   `${NETWORK_REFERENCES_PARAM_NOTE} ${SHOW_MARKUP_PARAM_NOTE}`;
 

@@ -1,6 +1,6 @@
 {
   "name": "describe_operation",
-  "description": "Every field of one execute_batch action, with its type, limits, which fields are required, and examples. Call it before the first use of an action you do not know, then send the operation to execute_batch. Reads no document and needs no session. Example {\"action\":\"table\"} -> {\"ok\":true,\"action\":\"table\",\"operations\":[\"updateCell\",...],\"schema\":{...},\"examples\":{...}}.",
+  "description": "Every field of one execute_batch action, with its type, limits, which fields are required, the rules of the action (`notes`: units, themes, selectors, ids) and examples. Call it before the first use of an action you do not know, then send the operation to execute_batch. Reads no document and needs no session. Example {\"action\":\"table\"} -> {\"ok\":true,\"action\":\"table\",\"operations\":[\"updateCell\",...],\"schema\":{...},\"notes\":[...],\"examples\":{...}}.",
   "parameters": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
