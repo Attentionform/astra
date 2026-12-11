@@ -31,6 +31,19 @@ astra-mcp-server --allowed-dir /path/to/your/documents
 
 ---
 
+## As a library: the 22 tools for a model, in your process
+
+```typescript
+import { createMcpAgentToolkit } from '@attentionform/astra-mcp-server';
+
+const kit = createMcpAgentToolkit({ roots: ['/srv/contracts'], profile: 'full' }); // 'read' (4 tools), 'edit' (9) or 'full' (22)
+const tools = kit.asAnthropicTools();      // or kit.asOpenAITools(), or kit.definitions
+const outcome = await kit.call('open_document', { path: 'nda.docx' }); // { ok: true, result } or { ok: false, error: { code, message, remedy } }; it never throws
+await kit.closeAll();
+```
+
+The tools, parameters, answers and errors are those of this server, with history, revert, redo, visual inspection and exact-original recovery. A path is relative to `roots` (an absolute path outside them is refused with `E_SANDBOX`), and a host path never appears in what the model sees. `edit` runs only the `insert`, `replace`, `delete` and `style` actions of `execute_batch`.
+
 ## Client Integration
 
 Add ASTra to your AI agent with a simple JSON snippet:

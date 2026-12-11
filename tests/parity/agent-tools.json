@@ -1,5 +1,5 @@
 {
-  "description": "What TypeScript createAgentToolkit and Python astra.agent_tools() must agree on. tests/unit/agent-toolkit.test.ts and python/tests/test_worker_and_document.py both read it. The `full` profile differs on purpose: TypeScript full is edit plus export_document (the host holds the other abilities as library calls), Python full is every MCP tool; the test only requires that full holds every tool of edit. The wording of the refusal differs (TypeScript names the allowed actions in the message, Python in the remedy); both name every allowed action.",
+  "description": "What TypeScript createAgentToolkit and Python astra.agent_tools() must agree on. tests/unit/agent-toolkit.test.ts and python/tests/test_worker_and_document.py both read it. The `full` profile of the engine toolkit has no history tools; the Python full and createMcpAgentToolkit (@attentionform/astra-mcp-server) full are every MCP tool; the tests only require that full holds every tool of edit. The wording of the refusal differs (TypeScript names the allowed actions in the message, Python in the remedy); both name every allowed action.",
   "profiles": {
     "read": [
       "open_document",

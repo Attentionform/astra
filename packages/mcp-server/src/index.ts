@@ -35,3 +35,5 @@ if (isDirectEntry()) {
     process.exitCode = 1;
   });
 }
+export { createMcpAgentToolkit, McpAgentToolkit, MCP_EDIT_ACTIONS } from './toolkit';
+export type { McpAgentToolkitOptions, McpToolDefinition, McpToolOutcome, McpToolProfile } from './toolkit';
