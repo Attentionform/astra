@@ -18,6 +18,9 @@ class Astra:
 
     ``roots`` are the folders that documents may be read from and written to (the current folder when none is given); a private scratch folder is
     always added. ``workers`` is the number of ASTra processes: a document lives in the process that opened it, and opening takes the processes in turn.
+Each process keeps at most ``max_documents`` documents open (default 10) of ``max_memory_mb`` in all (default 200). When it is full, opening a
+document closes the oldest one that has no unsaved edits (its session id then gives ``SessionError``); when none can be closed, the open raises
+``AstraError`` E_QUOTA.
 
     >>> with Astra() as astra:                         # doctest: +SKIP
     ...     with astra.open("report.docx") as doc:
@@ -35,6 +38,8 @@ class Astra:
         timeout: float = DEFAULT_TIMEOUT,
         restart: bool = True,
         env: Optional[Dict[str, str]] = None,
+        max_documents: Optional[int] = None,
+        max_memory_mb: Optional[int] = None,
     ) -> None:
         if workers < 1:
             raise ValueError("workers must be at least 1")
@@ -46,7 +51,15 @@ class Astra:
         if author:
             merged.setdefault("ASTRA_AUTHOR", author)
         self._workers: List[WorkerClient] = [
-            WorkerClient(command=command, roots=[*self.roots, self._scratch_dir], env=merged or None, restart=restart) for _ in range(workers)
+            WorkerClient(
+                command=command,
+                roots=[*self.roots, self._scratch_dir],
+                env=merged or None,
+                restart=restart,
+                max_documents=max_documents,
+                max_memory_mb=max_memory_mb,
+            )
+            for _ in range(workers)
         ]
         self._turn = itertools.count()
         self._files = itertools.count()

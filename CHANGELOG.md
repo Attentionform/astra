@@ -58,6 +58,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **The worker's document limits were fixed, and full-store errors named an internal type.** `--stdio-worker` takes `--max-documents` and `--max-memory-mb` (Python: `Astra(max_documents=..., max_memory_mb=...)`); a full store says how to raise the limit in the caller's terms; `new_document` refuses before it writes the file.
+- **The HTTP server closed idle sessions' documents once more than 10 were open.** Its document store now holds as many documents as `--max-sessions` allows, and keeps them at least as long as a session stays open.
+
 - **The TypeScript `Document` could not do what MCP does when reading and checking.** It gains `read` (windows, zoom, tracked changes and comments, as `inspect_document`), `listRevisions`, `listComments`, `toMarkdown`, `toHtml` and `validate` (a verdict, not an exception). A created document is dirty until it is saved. A failed batch's remedy is written for an SDK caller, not as a command-line step.
 
 - **The TypeScript `Document` had no default author.** `Document.open` and `Document.create` take `author`, which names the tracked changes and comments that an edit does not name itself (it stays in force after a rolled-back transaction).

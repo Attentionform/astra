@@ -3,12 +3,12 @@
 `astra --stdio-worker` runs ASTra as a long-lived process that a program other than an MCP client can drive: a Python or .NET host, a test harness, an editor plug-in. It serves the same tools as the MCP server (`astra mcp`), with the same parameters and results. Parsed documents stay in memory between requests, so a request pays no start-up cost.
 
 ```
-astra --stdio-worker [--allowed-dir <dir>]...
+astra --stdio-worker [--allowed-dir <dir>]... [--max-documents <n>] [--max-memory-mb <n>] [--show-paths]
 ```
 
 The worker reads **one JSON object per line** on standard input and writes **one JSON object per line** on standard output. Lines end with `\n` and use UTF-8. Standard output carries protocol lines only; logs go to standard error. The worker exits with code 0 when standard input ends or after a `shutdown` request, and closes every open document first.
 
-`--allowed-dir` names the folders that documents and result files may use, as for the MCP server (also `ASTRA_EXTRA_DOC_ROOTS`). Any other option is refused with exit code 2.
+`--allowed-dir` names the folders that documents and result files may use, as for the MCP server (also `ASTRA_EXTRA_DOC_ROOTS`). `--max-documents` (default 10) and `--max-memory-mb` (default 200) limit the documents open at once. When the worker is full, an open closes the oldest document without unsaved edits; when every one has unsaved edits, the open fails with `E_QUOTA`, and `new_document` fails before it writes the file. `--show-paths` puts real host paths in error messages instead of `[redacted-path]`, for a client that is a program on the same machine rather than a model. Any other option is refused with exit code 2.
 
 ## Start
 

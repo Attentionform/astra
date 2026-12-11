@@ -519,3 +519,21 @@ def test_a_missing_file_is_not_found_and_names_the_real_path(astra):
         astra.open(astra.work / "missing.docx")
     assert caught.value.code == "E_NOT_FOUND"
     assert str(astra.work / "missing.docx") in caught.value.message
+
+
+def test_document_limits_are_set_by_the_caller_and_a_refused_create_writes_no_file(tmp_path, command):
+    # Blind evaluation ISS-15: the limits were fixed at 10 documents, the error named an internal type, and new_document wrote the file first.
+    with Astra(roots=[str(tmp_path)], command=command, max_documents=2) as small:
+        first = small.create(markdown="One\n")
+        second = small.create(markdown="Two\n")
+        first.add_paragraph("unsaved")
+        second.add_paragraph("unsaved")
+        target = tmp_path / "third.docx"
+        with pytest.raises(AstraError) as caught:
+            small.create(markdown="Three\n", path=target)
+        assert caught.value.code == "E_QUOTA"
+        assert "McpSessionStoreOptions" not in caught.value.message + caught.value.remedy
+        assert "max_documents" in caught.value.remedy
+        assert not target.exists()
+    with pytest.raises(ValueError):
+        Astra(max_documents=0)

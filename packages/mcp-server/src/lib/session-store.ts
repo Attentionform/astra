@@ -48,6 +48,8 @@ export const CLIENT_SESSION_ID_ENV = 'ASTRA_ALLOW_CLIENT_SESSION_IDS';
 export interface McpSessionStoreOptions {
   maxDocs?: number;
   maxBytes?: number;
+  /** How the client of this store raises the limits, in its own terms (a flag of the program it started). Said when the store is full. */
+  limitHint?: string;
   idleMs?: number;
   /** Redo-stack depth cap (entries). Defaults to SESSION_REDO_MAX_DEPTH / env. */
   redoMaxDepth?: number;
@@ -957,6 +959,7 @@ export class McpSessionStore {
   private readonly sessions = new Map<string, DocHandle>();
   private readonly maxDocs: number;
   private readonly maxBytes: number;
+  private readonly limitHint: string | undefined;
   private readonly idleMs: number;
   private readonly allowClientSessionIds: boolean;
   private readonly redoMaxDepth: number;
@@ -977,6 +980,7 @@ export class McpSessionStore {
   private readonly commitMeta = new Map<string, CommitAuditMeta>();
 
   constructor(opts?: McpSessionStoreOptions) {
+    this.limitHint = opts?.limitHint;
     this.maxDocs = opts?.maxDocs ?? MCP_SESSION_MAX_DOCS;
     this.maxBytes = opts?.maxBytes ?? MCP_SESSION_MAX_BYTES;
     this.idleMs = opts?.idleMs ?? MCP_SESSION_IDLE_MS;
@@ -1149,6 +1153,40 @@ export class McpSessionStore {
   }
 
   /** LRU + byte-cap eviction (oldest insertion first). Never evicts `protectId`, locked, or dirty sessions. Returns evicted ids. */
+  /**
+   * The error for a full store: every other session is busy or holds unsaved edits, so none can be closed to make room. It names how to raise
+   * the limit in the client's terms (the store's `limitHint`), never an internal type.
+   */
+  private capacityError(tool: string, incomingBytes = 0): Error {
+    const raise = this.limitHint ? ` or ${this.limitHint}` : '';
+    return Object.assign(
+      new Error(
+        `${SESSION_QUOTA_CODE}: ${tool} refused: ${this.maxDocs} documents and ${this.maxBytes} bytes may be open at once ` +
+          `(${this.sessions.size} open, ${this.totalBytes() + incomingBytes} bytes with this one), and every open document is busy or has unsaved edits, so none can be closed to make room.`
+      ),
+      {
+        code: SESSION_QUOTA_CODE,
+        remedy: `Save or close a document with close_document, then retry ${tool}${raise}.`,
+      }
+    );
+  }
+
+  /**
+   * Throws the capacity error when a document of `bytes` would not fit even after closing every clean, idle session (which an open closes,
+   * oldest first). For a tool that writes a file before it opens it, so that a refusal leaves nothing behind.
+   */
+  public assertRoomFor(bytes: number, tool: string): void {
+    let docs = this.sessions.size + 1;
+    let total = this.totalBytes() + bytes;
+    for (const h of this.sessions.values()) {
+      if (docs <= this.maxDocs && total <= this.maxBytes) break;
+      if (h.mutex.isLocked() || this.isDirty(h)) continue;
+      docs -= 1;
+      total -= h.byteSize;
+    }
+    if (docs > this.maxDocs || total > this.maxBytes) throw this.capacityError(tool, bytes);
+  }
+
   private evictToFit(protectId?: string): string[] {
     const evicted: string[] = [];
     while (
@@ -1318,21 +1356,7 @@ export class McpSessionStore {
     // than silently dropping uncommitted work.
     if (this.sessions.size > this.maxDocs || this.totalBytes() > this.maxBytes) {
       this.sessions.delete(id);
-      throw Object.assign(
-        new Error(
-          `${SESSION_QUOTA_CODE}: open_document refused: session store at capacity ` +
-            `(${this.sessions.size}/${this.maxDocs} documents, ${this.totalBytes()}/${this.maxBytes} bytes) ` +
-            `and all other sessions are busy or hold unsaved edits. ` +
-            `Raise the limit via McpSessionStoreOptions maxDocs/maxBytes or close a clean session first.`
-        ),
-        {
-          code: SESSION_QUOTA_CODE,
-          remedy:
-            `Session store is at capacity and no evictable session exists (all others are busy or dirty). ` +
-            `Close an idle clean session via close_document and retry open_document, or ` +
-            `raise the limit via McpSessionStoreOptions maxDocs/maxBytes.`,
-        }
-      );
+      throw this.capacityError('open_document');
     }
     return live;
   }
@@ -1405,21 +1429,7 @@ export class McpSessionStore {
     }
     if (this.sessions.size > this.maxDocs || this.totalBytes() > this.maxBytes) {
       this.sessions.delete(id);
-      throw Object.assign(
-        new Error(
-          `${SESSION_QUOTA_CODE}: open_document refused: session store at capacity ` +
-            `(${this.sessions.size}/${this.maxDocs} documents, ${this.totalBytes()}/${this.maxBytes} bytes) ` +
-            `and all other sessions are busy or hold unsaved edits. ` +
-            `Raise the limit via McpSessionStoreOptions maxDocs/maxBytes or close a clean session first.`
-        ),
-        {
-          code: SESSION_QUOTA_CODE,
-          remedy:
-            `Session store is at capacity and no evictable session exists (all others are busy or dirty). ` +
-            `Close an idle clean session via close_document and retry open_document, or ` +
-            `raise the limit via McpSessionStoreOptions maxDocs/maxBytes.`,
-        }
-      );
+      throw this.capacityError('open_document');
     }
     return live;
   }

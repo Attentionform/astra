@@ -32,7 +32,13 @@ class WorkerClient:
         env: Optional[Dict[str, str]] = None,
         restart: bool = True,
         start_timeout: float = 60.0,
+        max_documents: Optional[int] = None,
+        max_memory_mb: Optional[int] = None,
     ) -> None:
+        for name, value in (("max_documents", max_documents), ("max_memory_mb", max_memory_mb)):
+            if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 1):
+                raise ValueError(f"{name} must be a whole number above 0")
+        self._limits = [*(["--max-documents", str(max_documents)] if max_documents else []), *(["--max-memory-mb", str(max_memory_mb)] if max_memory_mb else [])]
         self._command = find_command(command)
         self._roots = [os.path.abspath(r) for r in roots]
         self._env = env
@@ -69,7 +75,7 @@ class WorkerClient:
 
     def _start_locked(self) -> None:
         # --show-paths: errors name real paths, for the developer; AgentTools redacts them for a model itself.
-        argv = [*self._command, "--stdio-worker", "--show-paths"]
+        argv = [*self._command, "--stdio-worker", "--show-paths", *self._limits]
         for root in self._roots:
             argv += ["--allowed-dir", root]
         env = {**os.environ, **(self._env or {})}

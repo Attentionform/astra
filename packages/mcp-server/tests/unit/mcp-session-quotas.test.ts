@@ -112,19 +112,25 @@ describe('eviction refuses locked/dirty, all-busy open fails closed', () => {
   });
 
   it('all-busy store refuses new open with E_QUOTA and keeps uncommitted edits', async () => {
-    const store = createMcpSessionStore({ maxDocs: 2 });
+    const store = createMcpSessionStore({ maxDocs: 2, limitHint: 'start it with --max-documents' });
     const a = await store.openBuffer(createBlankDocxBuffer(), 'memory.docx');
     const b = await store.openBuffer(createBlankDocxBuffer(), 'memory.docx');
+    // A clean session can still be closed to make room.
+    expect(() => store.assertRoomFor(1000, 'new_document')).not.toThrow();
     store.bumpRevision(a);
     store.bumpRevision(b);
     expect(store.isDirty(a)).toBe(true);
     expect(store.isDirty(b)).toBe(true);
+    // Blind evaluation ISS-15: a tool that writes a file first can ask before writing.
+    expect(() => store.assertRoomFor(1000, 'new_document')).toThrow(/new_document refused/);
     try {
       await store.openBuffer(createBlankDocxBuffer(), 'memory.docx');
       expect.unreachable('third open must throw E_QUOTA');
     } catch (err: unknown) {
       expect((err as { code?: string }).code).toBe('E_QUOTA');
-      expect(String((err as { remedy?: unknown }).remedy)).toMatch(/close.*clean|raise the limit/i);
+      const text = `${(err as Error).message} ${String((err as { remedy?: unknown }).remedy)}`;
+      expect(text).toMatch(/close_document.*or start it with --max-documents/);
+      expect(text).not.toMatch(/McpSessionStoreOptions/);
     }
     expect(store.has(a.sessionId)).toBe(true);
     expect(store.has(b.sessionId)).toBe(true);

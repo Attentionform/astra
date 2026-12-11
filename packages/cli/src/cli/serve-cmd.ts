@@ -29,13 +29,26 @@ export async function runServe(argv: readonly string[]): Promise<number> {
   // The worker takes the same folder options as the MCP server; anything else is a mistake.
   const roots: string[] = [];
   let showHostPaths = false;
+  const limits: { maxDocuments?: number; maxMemoryBytes?: number } = {};
+  const positive = (flag: string, raw: string | undefined): number | undefined => {
+    const n = raw !== undefined && /^[0-9]+$/.test(raw) ? Number(raw) : NaN;
+    if (Number.isSafeInteger(n) && n > 0) return n;
+    printStderr(`${CLI_NAME}: ${flag} takes a whole number above 0. Remedy: pass ${flag} <n>.`);
+    return undefined;
+  };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--show-paths') showHostPaths = true;
+    else if (a === '--max-documents' || a === '--max-memory-mb') {
+      const n = positive(a, args[++i]);
+      if (n === undefined) return 2;
+      if (a === '--max-documents') limits.maxDocuments = n;
+      else limits.maxMemoryBytes = n * 1024 * 1024;
+    }
     else if (a === '--allowed-dir' && args[i + 1] && !args[i + 1].startsWith('-')) roots.push(path.resolve(args[++i]));
     else if (a.startsWith('--allowed-dir=') && a.length > '--allowed-dir='.length) roots.push(path.resolve(a.slice('--allowed-dir='.length)));
     else {
-      printStderr(`${CLI_NAME}: --stdio-worker takes only --allowed-dir <dir> (repeatable) and --show-paths. Remedy: remove '${a}'.`);
+      printStderr(`${CLI_NAME}: --stdio-worker takes only --allowed-dir <dir> (repeatable), --max-documents <n>, --max-memory-mb <n> and --show-paths. Remedy: remove '${a}'.`);
       return 2;
     }
   }
@@ -43,7 +56,7 @@ export async function runServe(argv: readonly string[]): Promise<number> {
     const current = (process.env.ASTRA_EXTRA_DOC_ROOTS || '').split(path.delimiter).filter(Boolean);
     process.env.ASTRA_EXTRA_DOC_ROOTS = [...new Set([...current, ...roots])].join(path.delimiter);
   }
-  return server.runWorker({ input: process.stdin, output: process.stdout, ...(showHostPaths ? { showHostPaths: true } : {}) });
+  return server.runWorker({ input: process.stdin, output: process.stdout, ...limits, ...(showHostPaths ? { showHostPaths: true } : {}) });
 }
 
 const SERVE_USAGE = [

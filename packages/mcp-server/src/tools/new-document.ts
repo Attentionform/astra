@@ -237,6 +237,13 @@ export async function handleNewDocument(
   }
 
   try {
+    // A full store refuses before the file is written, so that a refusal leaves no file behind.
+    store.assertRoomFor(buf.length, 'new_document');
+  } catch (err: unknown) {
+    return newDocError('E_QUOTA', err instanceof Error ? err.message : String(err), (err as { remedy?: string }).remedy ?? 'Close a document with close_document, then retry new_document.');
+  }
+
+  try {
     // M1: dangling-symlink leaf refused before mkdir/write (same guard as
     // save_document: lstat the full component chain + O_NOFOLLOW write).
     assertWriteTargetNoSymlink(target);

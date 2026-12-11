@@ -403,3 +403,29 @@ describe('new_document and visual_inspect over HTTP', () => {
     expect((await call('DELETE', `/v1/documents/${sessionId}`)).status).toBe(200);
   });
 });
+
+// Blind evaluation ISS-15: the document store kept its default of 10 documents while the server allowed 32 sessions, so the 11th session
+// closed the document of an idle one.
+describe('the document store holds as many documents as the server allows sessions', () => {
+  it('twelve sessions stay open together', async () => {
+    const many = await startHttpServer({ token: TOKEN, port: 0, workDir: path.join(work, 'many'), maxSessions: 12 });
+    const b = `http://127.0.0.1:${many.port}`;
+    const auth = { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' };
+    try {
+      const ids: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        const r = await fetch(`${b}/v1/tools/new_document`, { method: 'POST', headers: auth, body: JSON.stringify({ template: 'blank' }) });
+        const json = (await r.json()) as { sessionId: string };
+        expect(r.status, JSON.stringify(json)).toBe(200);
+        ids.push(json.sessionId);
+      }
+      for (const sessionId of ids) {
+        const r = await fetch(`${b}/v1/tools/inspect_document`, { method: 'POST', headers: auth, body: JSON.stringify({ sessionId }) });
+        expect(r.status, `${sessionId}: ${await r.clone().text()}`).toBe(200);
+        await r.arrayBuffer();
+      }
+    } finally {
+      await many.close();
+    }
+  });
+});

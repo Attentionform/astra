@@ -94,6 +94,9 @@ export interface WorkerOptions {
    * connection), so that a client that disconnects does not close the documents that others, or its own next command, use.
    */
   keepSessions?: boolean;
+  /** The most documents open at once (default 10), and their total size in bytes (default 200 MiB). Used when `store` is not given. */
+  maxDocuments?: number;
+  maxMemoryBytes?: number;
   /** Show host paths in error messages and remedies instead of redacting them: for a client that is the program on this machine, not a model. */
   showHostPaths?: boolean;
 }
@@ -119,7 +122,13 @@ function errorOf(result: Record<string, unknown>): ErrorBody {
  */
 export async function runWorker(options: WorkerOptions): Promise<number> {
   if (options.showHostPaths) showHostPathsInErrors(true);
-  const store = options.store ?? createMcpSessionStore();
+  const store =
+    options.store ??
+    createMcpSessionStore({
+      ...(options.maxDocuments !== undefined ? { maxDocs: options.maxDocuments } : {}),
+      ...(options.maxMemoryBytes !== undefined ? { maxBytes: options.maxMemoryBytes } : {}),
+      limitHint: 'start the worker with a higher --max-documents or --max-memory-mb (Python: Astra(max_documents=..., max_memory_mb=...))',
+    });
   const tools = toolTable();
   const maxLineBytes = options.maxLineBytes ?? WORKER_DEFAULT_LIMITS.maxLineBytes;
   const defaultTimeoutMs = options.defaultTimeoutMs ?? WORKER_DEFAULT_LIMITS.defaultTimeoutMs;

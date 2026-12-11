@@ -194,7 +194,9 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   const current = (process.env.ASTRA_EXTRA_DOC_ROOTS || '').split(path.delimiter).filter(Boolean);
   process.env.ASTRA_EXTRA_DOC_ROOTS = [...new Set([...current, realRoot])].join(path.delimiter);
 
-  const store = options.store ?? createMcpSessionStore();
+  // One document for each session, so the store holds as many as the sessions (its default is 10, which would close the documents of
+  // idle sessions once more than 10 are open), and room for each to reach the upload limit.
+  const store = options.store ?? createMcpSessionStore({ maxDocs: maxSessions, maxBytes: Math.max(200 * 1024 * 1024, maxSessions * maxUpload), idleMs: Math.max(idleMs, 30 * 60 * 1000), limitHint: 'start the server with a higher --max-sessions' });
   const tools = toolTable();
   const sessions = new Map<string, SessionInfo>();
   const failures = new Map<string, { count: number; since: number }>();
