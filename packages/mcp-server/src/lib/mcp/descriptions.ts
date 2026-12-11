@@ -32,188 +32,112 @@ function withSharedDocs(body: string, shared: { workflow?: boolean; ecma?: boole
 
 export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
   open_document: withSharedDocs(
-    'Open a .docx file into a session (Map sessionId->DocHandle, LRU 10 docs / 200MB / 30min idle evict). ' +
-      'Returns {ok:true,sessionId,revision,summary,evicted} where evicted:string[] lists sessions dropped ' +
-      'by the capacity cap to make room (re-open them if needed; later calls with an evicted id fail ' +
-      'with E_SESSION plus a close_document remedy). ' +
-      'The default summary is compact: palette, counts, header/footer text, chart ids and pending-revision flag. ' +
-      'Pass {"summaryOnly":false} for the full structural summary including styles XML. ' +
-      'Example input {"path":"documents/report.docx"} -> {"ok":true,"sessionId":"sess_abc","revision":1,"evicted":[]}. ' +
-      'Open first; keep the sessionId for every later call. ' +
-      'The response also carries validation: {status:"valid"}, {status:"invalid",preExistingErrors,messages,baselineComparable,note} when the file already has validator errors ' +
-      '(edits that add no new error can still be saved), {status:"timed-out"} or {status:"skipped"}. ' +
-      'The check waits validationTimeoutMs (default 5000 ms; 0 skips it; server flag --open-validation-timeout, env ASTRA_OPEN_VALIDATION_TIMEOUT_MS) and never refuses the open. ' +
-      'Macro/active content refuses by default (E_VALIDATION naming the parts): pass {"allowMacros":true} to preserve or {"stripMacros":true} to strip (never both). ' +
-      'Session ids are server-minted (sess_<uuid>, DEPRECATED to supply sessionId: client-supplied values are ' +
-      'rejected with E_VALIDATION; deterministic ids are test-only via --allow-client-session-ids). ' +
-      'IDs are session-scoped, not valid across sessions; duplicate client-supplied ids are rejected.',
+    'Open a .docx file and return a sessionId, which every later call needs. At most 10 documents are open at once (200 MB, 30 min idle): ' +
+      'opening one more closes the oldest clean one, listed in `evicted`. ' +
+      'Returns {ok:true,sessionId,revision,summary,evicted,validation}; the summary is compact (palette, counts, header/footer text, chart ids), and summaryOnly:false gives the full one. ' +
+      'validation is {status:"valid"}, or {status:"invalid",preExistingErrors,...} when the file already has validator errors (an edit that adds none can still be saved), ' +
+      '"timed-out" or "skipped"; the check waits validationTimeoutMs (default 5000, 0 skips it) and never refuses the open. ' +
+      'A file with macros is refused unless allowMacros:true (keep them) or stripMacros:true (remove them). ' +
+      'Example {"path":"report.docx"} -> {"ok":true,"sessionId":"sess_abc","revision":1,"evicted":[]}.',
     { workflow: true }
   ),
   inspect_document: withSharedDocs(
-    'Inspect a session: standard TOON outline (fidelity outline|compact|standard|full, default standard) plus style palette passthrough ' +
-      'fidelity outline lists headings only (ID, level L, Style, Text, Section = the headings above); there rowCount/totalNodes count heading rows, `outline` {headings,nodes,tables,images,words} counts the whole document, and aroundNode on a body node shows the heading above it (`aroundResolvedTo`). ' +
-      '{availableStyles,brandColors,primaryFont} parsed from word/styles.xml, plus document core properties ' +
-      '`metadata` {title,creator,subject,description,keywords,category,lastModifiedBy,revision,created,modified} ' +
-      'read from docProps/core.xml (absent when the docx has no core part). ' +
-      'Use include:["comments","revisions"] for review records paged by reviewOffset/reviewLimit (max 50; offset/limit page nodes only); commentId or revisionId reads full detail and needs its include. ' +
-      'Renders the in-memory session state (includes unsaved execute_batch edits); `dirty:true` means the ' +
-      'session differs from the last saved file, `revision` is the in-memory revision. ' +
-      'Node ids are verbatim: paragraphs carry 8-hex w14:paraId (e.g. 3F2A9C1B), tables t_001.., sections sec_root, sec_2, sec_3.. by position; use them as-is for targets/anchors. ' +
-      'A repeat paragraph sharing one native paraId reports a `<paraId>_dup` session id instead (e.g. 3F2A9C1B_dup): saving refuses until the repeat is deleted and its text reinserted for a fresh id. ' +
-      'Tables render one row per table with grid cells as rNcM coordinates (r1c1 value | r1c2 value, rows joined by ;); merged spans are marked (spanN); merge covers are tagged hidden-cover (not directly editable, address the restart cell). ' +
-      'Cell edits: the replace, style, namedStyle, clearFormat, hyperlink, bookmark and comment actions accept target "<tableId>:r<row>c<col>" (1-based, as the grid prints it; add ":p<n>" to pick one paragraph of a multi-paragraph cell). Other actions, including table, take the table id. Every row and column number counts from 1 (cell addresses, rowIndex, colIndex, columnIndex, row, col, index, afterIndex, fromRow/toRow/fromCol/toCol), so r3c2 and {rowIndex:3,colIndex:2} are the same cell. ' +
-      'Chart nodes render style chart|chart3d with title + categories + series in the text ([Chart column] Title | cats: Q1,Q2 | ARR: 10,25), read from the chart part. ' +
-      'Flag legend: [TBL] table [IMG] image/drawing [EQ] equation [CITE] citation [CMT] comment [TRK] tracked [LNK] link [BKMK] bookmark [L#] list level (1 is the top level; list ops count the same way) [+ADDED]/[~MODIFIED] diff; standard tier adds [B] bold [I] italic [C:hex] color [SZ:half-points] size [RS:name] run style [J:just] [N:num] numbering [HDR]/[ZEBRA] table look [CH:type]/[RID:id] chart. ' +
-      'Text and Header write tabs and breaks as JSON string escapes (\\t tab, \\n line break, \\f page break, \\u000b column break, \\\\ backslash); keep them in the text of an operation, or the edit removes them. ' +
-      'Palette lists every style id verbatim with no trim (large templates return the full list). ' +
-      '3-tier workflow for large docs: (1) macro-overview inspect (compact, first window) -> ' +
-      '(2) search_content to find a target node id -> (3) local zoom via {aroundNode:"<id>",window:5} or ' +
-      'page with {offset,limit}. Windowing opts: offset (min 0, default 0), limit (1-200, default 50), ' +
-      'aroundNode + window (1-20, default 5) returning [node-w,node+w], maxTokens (200-8000, cuts on a clean ' +
-      'row boundary, always reported via truncated/hasMore). aroundNode and offset/limit are mutually ' +
-      'exclusive (use one or the other). Windowed renders preserve the requested tier; the TOON ' +
-      'fidelity marker stays lossy by design (TOON is a lossy projection). Docs under ~2000 tokens return the full TOON ' +
-      '(unchanged); larger docs default to the first ~50-node window ' +
-      '{totalNodes,returnedNodes,offset,limit,hasMore,nextOffset,toonText} with a navigation remedy. ' +
-      'Full fidelity requires sectionId; sectionId is a section id or a node id (a node id prefix needs 4 characters or more), and an id that matches nothing is an error that names the available section ids. ' +
-      'Example {"sessionId":"sess_abc","fidelity":"standard"} -> TOON text + palette. ' +
-      'Use the palette style names verbatim (e.g. Corporate Callout); never invent styles. ' +
-      'When the session carries a style guide, the envelope also includes its compact styleGuide summary ' +
-      '{name,headerFill,headerText,chartPalette,calloutTheme}. ' +
-      'IDs are session-scoped; duplicate client-supplied ids are rejected.'
+    'Read a session as TOON text: one row per node with its id, style and text, and the style palette {availableStyles,brandColors,primaryFont} (use palette names exactly, never invent a style). ' +
+      'It shows the live state, including unsaved edits; `dirty:true` means unsaved edits, `revision` counts the edits. ' +
+      'fidelity: outline (headings only, plus counts {headings,nodes,tables,images,words}), compact, standard (default) or full (needs sectionId). ' +
+      'Large documents return a window {totalNodes,returnedNodes,offset,limit,hasMore,nextOffset,toonText}: page with offset and limit (1-200, default 50), or zoom with aroundNode and window (1-20); maxTokens (200-8000) cuts on a row boundary. ' +
+      'Work in three steps: inspect (compact) for the overview, search_content for the node id, then aroundNode for the neighbourhood. ' +
+      'include:["comments","revisions"] adds review records, paged with reviewOffset and reviewLimit (max 50); commentId or revisionId gives one in full. ' +
+      'The result also has document properties `metadata` {title,creator,subject,...}. ' +
+      'Node ids are used as they are shown: paragraphs 8-hex (3F2A9C1B), tables t_001, sections sec_root, sec_2. A paragraph id that ends in _dup shares an id with another: saving is refused until the repeat is deleted and its text inserted again. ' +
+      'A table prints one row per table, its cells as rNcM (r1c1 value | r1c2 value; merged spans marked (spanN)); all row and column numbers are 1-based (r3c2 and {rowIndex:3,colIndex:2} are the same cell). A chart prints as [Chart column] Title | cats: Q1,Q2 | ARR: 10,25. ' +
+      'A cell is addressed "<tableId>:r<row>c<col>" (add ":p<n>" for one paragraph of a cell) by replace, style, namedStyle, clearFormat, hyperlink, bookmark and comment; other table actions take the table id. A merged cover marked hidden-cover is not editable: address the cell that starts the merge. ' +
+      'Flags: [TBL] table [IMG] image [EQ] equation [CITE] citation [CMT] comment [TRK] tracked [LNK] link [BKMK] bookmark [L#] list level [+ADDED]/[~MODIFIED] diff; standard adds [B] [I] [C:hex] [SZ:half-points] [J:just] [N:num] [HDR]/[ZEBRA] [CH:type]. ' +
+      'Tabs and breaks print as \\t, \\n, \\f: keep them in the text of an operation, or the edit removes them. ' +
+      'Example {"sessionId":"sess_abc","fidelity":"compact"}.'
   ),
   search_content: withSharedDocs(
-    'Search the whole document: body, table cells, headers, footers, notes, charts, equations; scope:"comments"/"all" adds comments. ' +
-      'Returns {total,matches:[{id,cell?,part,kind,headingPath,preview,match:{start,end},revision?}],nextOffset?}: one hit per paragraph or cell, 50 per page (limit<=200; pass offset/nextOffset for more). ' +
-      '`id` is the target node; a table hit has `cell` (t_001:r3c1), a target for replace/style/namedStyle/clearFormat/hyperlink/bookmark/comment; header and footer hits have a stable paragraphId instead of id. ' +
-      'preview is centred on the match; headingPath lists the headings above; section:"Delivery" keeps hits below it. ' +
-      'Deleted (tracked) text is left out unless includeDeleted:true, then revision is "deleted" or "changed". ' +
-      'Literal, case-insensitive by default (caseSensitive:true); regex:true takes a JavaScript pattern (<=200 chars), stopped with E_QUOTA after ~500 ms. ' +
-      'Example {"query":"Hi"} -> {"total":1,"matches":[{"id":"3F2A9C1B"}]}.'
+    'Search the whole document: body, table cells, headers, footers, notes, charts, equations; scope:"comments" or "all" adds comments. ' +
+      'Returns {total,matches:[{id,cell?,part,kind,headingPath,preview,match:{start,end},revision?}],nextOffset?}: one hit per paragraph or cell, 50 per page (limit up to 200; offset or nextOffset for more). ' +
+      '`id` is the node to target; a table hit has `cell` (t_001:r3c1), which replace, style, namedStyle, clearFormat, hyperlink, bookmark and comment take as a target. Header and footer hits have a paragraphId instead of id. ' +
+      'section:"Delivery" keeps hits below that heading. Tracked deletions are left out unless includeDeleted:true. ' +
+      'Literal and case-insensitive by default (caseSensitive:true); regex:true takes a JavaScript pattern (up to 200 characters, stopped after about 500 ms with E_QUOTA). ' +
+      'Example {"sessionId":"sess_abc","query":"Hi"} -> {"total":1,"matches":[{"id":"3F2A9C1B"}]}.'
   ),
   execute_batch: withSharedDocs(
-    'Apply 1..500 strictly-typed operations atomically (strict discriminatedUnion per action; sequential:true default preserves document order; ' +
-      'dryRun:true checks the batch and returns {dryRun:true,preview} (the nodes it would change) without changing the document or its revision; ' +
-      'Tracked edits return revisionIds; ones Word cannot track (comment, bookmark, style, properties) return notTracked; trackedChange accept/reject selects by ids (any id of a change selects the whole change, as Word does), author or target (only the revisions inside that node, e.g. one cell of an inserted row) and reports revisionResolution {resolved,unresolved,removedBookmarks,removedComments,staleLinks}. Comment operations include resolve, unresolve and delete and take an id as 3 or comment:3. ' +
-      'single edit = 1-item batch). Caps 500 ops / 200MB throw E_QUOTA with remedy (maxSteps: optional positive integer). ' +
-      'Client-supplied ids: insert/equation/footnote/chart accept `id`; other operations reject it. ' +
-      'Style ops support word-level spans: `match` styles only the matched substring (run splitting; `matchAll` styles ' +
-      'every occurrence, `matchCase:false` matches case-insensitively); an absent match fails with E_NOT_FOUND. ' +
-      'replace with `find` (plus `occurrence` or `all`) changes only that text; target may be a cell, table id or "document". ' +
-      'Returns {ok:true,appliedCount,revision,skippedIds,createdNodeIds,results:[{index,action,createdNodeIds}],revisionsPending,revisionsUnresolved?,revisionsRemedy?} where createdNodeIds ' +
-      'lists new node ids in document order (use them as anchors in the next batch without re-inspecting). ' +
-      'A trackedChange that leaves revisions unresolved reports revisionsUnresolved and revisionsRemedy (kind, node, reason). ' +
-      'A batch that drops a non-empty redo stack signals it (redoCleared:true + redoClearedWarning naming the depth): ' +
-      'a fresh edit invalidates redo, so redo_document afterwards reports an empty stack. ' +
-      'Example {"sessionId":"s1","operations":[{"action":"replace","target":"p_001","text":"Hi"}]} -> {"ok":true,"appliedCount":1,"revision":2}. On failure returns {ok:false,code,remedy}. ' +
-      'Image inserts take exactly one source: {action:"image",operation:"insert",anchor,fileData} for inline base64 bytes, ' +
-      'or {action:"image",operation:"insert",anchor,filePath} for a file read from a directory jail. ' +
-      'The jail resolves explicit allowedDir first, else the session anchor (dirname of the open document); ' +
-      'outside-jail refs fail with E_SANDBOX, missing files with E_IO, oversize files with E_LIMIT. ' +
-      'Callout themes: indigo|emerald|amber|slate|rose (default indigo). ' +
-      'Optional styleGuide (bundled guide name or guide .md path, jailed like filePath; remote URLs fail closed) ' +
-      'overrides the session guide for this batch only; it does not persist (to re-skin the session use compose_document with styleGuide). ' +
-      'Omitted inherits the session guide. Guides cannot be detached: an empty styleGuide fails with E_VALIDATION; open a new session to work without a guide. ' +
-      'Unknown names fail with E_VALIDATION. Guide parse notes go to stderr and warnings. ' +
-      'Layout operations: {action:"section",operation:"setColumns",columns,spacing,separator} (columns 1-12, spacing in twips, separator draws the dividing rule), ' +
-      '{action:"section",operation:"split"|"merge",...}, and {action:"pageSetup",paperSize:"A4"|"Letter"|"Legal"|"A3"|"A5"|"B5"|"148x210mm"|{width,height},orientation,margins:"25mm"|{top,bottom,left,right,header,footer,gutter},gutterPosition,mirrorMargins,columns,sectionIndex|target} (lengths: twips or "25mm", "1in"; a side is 1 in to 22 in, text area at least 0.75 x 0.5 in; unnamed margins keep their value; sectionIndex from 1 or target = id of a paragraph in the section, omit both for all; setColumns and pageBorder likewise, but setColumns with several sections needs one; old marginTop etc. are refused, use margins). ' +
-      'Section breaks: {action:"insert",type:"sectionBreak",anchor,position,breakType:"nextPage"|"continuous"|"evenPage"|"oddPage"|"nextColumn"}; the section before the break keeps the page setup and headers of the section it splits. ' +
-      'Headers and footers: {action:"headerFooter",operation:"set",targetType:"header"|"footer",text,alignment,sectionIndex (from 1, default the first section)}; {PAGE} and {NUMPAGES} inside text become live page-number fields. ' +
-      'Images: width and height are integers in EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi); give one and the other follows the image aspect ratio, give neither and the image keeps its own size fitted to the page. ' +
-      'Tables created by insert type:"table" or by Markdown repeat their header row across pages by default. ' +
-      'Equations: {action:"equation",operation:"insert"|"replace",latex,mode:"auto"|"latex"|"plain"}; LaTeX that contains a backslash, ^ or _ becomes a real Word equation, and mode:"plain" keeps the text exactly as written. ' +
-      'IDs are session-scoped; duplicate client-supplied ids are rejected.',
+    'Apply 1 to 500 operations as one atomic batch: when one fails, none is applied. A single edit is a one-item batch. Targets are node ids from inspect_document or search_content. ' +
+      'Call describe_operation({action}) for the fields of an action. dryRun:true checks the batch and returns {dryRun:true,preview} (the nodes it would change) without changing the document or its revision. ' +
+      'Returns {ok:true,appliedCount,revision,skippedIds,createdNodeIds,results:[{index,action,createdNodeIds}],revisionsPending}; createdNodeIds are the new node ids in document order, usable as anchors in the next batch without inspecting again. ' +
+      'On failure {ok:false,code,message,remedy} with operationErrors (the index of the failing operation). ' +
+      'Tracked edits return revisionIds; what Word cannot track (comment, bookmark, style, properties) returns notTracked. trackedChange accept or reject selects by ids (any id of a change selects the whole change, as Word does), by author, or by target (only the revisions inside that node); it reports revisionResolution, and revisionsUnresolved with revisionsRemedy when some remain. ' +
+      'Comment operations include resolve, unresolve and delete, and take an id as 3 or comment:3. ' +
+      'insert, equation, footnote and chart accept a client `id`; other operations reject it. ' +
+      'style with `match` makes a word-level span: it styles only that text (run splitting; matchAll for every occurrence, matchCase:false to ignore case); an absent match fails with E_NOT_FOUND. replace with `find` (plus occurrence or all) changes only that text; the target may be a cell, a table id or "document". ' +
+      'An edit clears the redo stack (redoCleared:true with redoClearedWarning). maxSteps limits the steps. ' +
+      'Images: {action:"image",operation:"insert",anchor,fileData} (base64) or {...,filePath} (read from allowedDir, else the folder of the open document). width and height are integers in EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi); give one and the other follows the aspect ratio. ' +
+      'Callout themes: indigo|emerald|amber|slate|rose. styleGuide (bundled name or .md path) skins this batch only; compose_document with styleGuide changes the session guide, which cannot be removed. ' +
+      'Layout: {action:"section",operation:"setColumns",columns (1-12),spacing,separator}, {action:"section",operation:"split"|"merge"}, {action:"pageSetup",paperSize:"A4"|"Letter"|"Legal"|"A3"|"A5"|"B5"|"148x210mm"|{width,height},orientation,margins:"25mm"|{top,bottom,left,right,header,footer,gutter},gutterPosition,mirrorMargins,columns,sectionIndex|target} (lengths in twips or "25mm", "1in"; sectionIndex counts from 1, or target is a paragraph id in the section; omit both for all sections). ' +
+      'Section break: {action:"insert",type:"sectionBreak",anchor,position,breakType:"nextPage"|"continuous"|"evenPage"|"oddPage"|"nextColumn"}. ' +
+      'Header and footer: {action:"headerFooter",operation:"set",targetType:"header"|"footer",text,alignment,sectionIndex}; {PAGE} and {NUMPAGES} in text become live fields. ' +
+      'Equation: {action:"equation",operation:"insert"|"replace",latex,mode:"auto"|"latex"|"plain"}; mode:"plain" keeps the text as written. Tables from insert type:"table" repeat the header row across pages. ' +
+      'Example {"sessionId":"s1","operations":[{"action":"replace","target":"p_001","text":"Hi"}]} -> {"ok":true,"appliedCount":1,"revision":2}.',
     { workflow: true, ecma: true }
   ),
   save_document: withSharedDocs(
-    'Validate then persist the session docx; the default policy permits pre-existing validation errors when no new normalized error signatures are detected. ' +
-      'Save-blocked remedies are xpath-specific (drawing docPr/id, table tbl/tr/tc, relationships, header/footer parts, session tracking-attribute leaks each name their own fix). ' +
-      'Optional commit params: message (commit subject, single-line, max 500 chars; newlines become spaces; ' +
-      'blank/omitted falls back to `save_document: rev <n> (<k> ops since last save)`); author (max 100 chars; ' +
-      'blank/omitted falls back to ASTra Agent). Over-long message/author fail at the handler with E_VALIDATION ' +
-      'plus a shorten-and-retry remedy (never a bare MCP -32602: caps are enforced in the handler, not the wire schema). ' +
-      'A successful save clears the session dirty flag (revision is re-synced to the file on disk). ' +
-      'copy: true with an outPath writes a copy (Save a Copy): the session keeps its file, unsaved changes and history. ' +
-      'When dc:title is empty or still a template placeholder (for example "Report") the save writes it from the cover title, the first Title or the first Heading 1 and reports title and titleSetFrom; a title already set is never changed. ' +
-      'A file that already had validator errors when it was opened is saved when the edit adds none: the envelope then carries validation:{ok:false,valid:false,errorCount,tolerated:true,preExistingErrors,introducedErrors:0,messages}; a clean save carries validation:{ok:true,valid:true,errorCount:0}. ' +
-      'An edit that adds an error is refused with E_VALIDATION naming both numbers, with errorCount and the first 10 errors as errors[{description,xPath}] (validate_document lists them all). Pass {"strict":true} (or start the server with --strict-validation, or set ASTRA_STRICT_VALIDATION=1) to refuse every validator error as before. ' +
-      'Paragraphs that share a w14:paraId are renumbered by the save: the first keeps its id, each later copy gets a new one and is listed in normalized, and the state before is recorded in the history (revert_document returns it); strict refuses such a document instead. ' +
-      'The success envelope also carries revisionsPending (the tracked changes left in the saved package, counted as Word lists them) plus a revisionsRemedy when >0. ' +
-      'The success envelope also carries advisory changedValues [{nodeId,before,after}] (old saved text -> new live text, ' +
-      `bounded: at most ${CHANGED_VALUES_MAX} entries, each side at most ${CHANGED_VALUE_TEXT_MAX} chars, truncated flag honest; ` +
-      'empty + reason when no baseline is computable). ' +
-      'When the session carries a style guide (new_document/compose_document styleGuide), the envelope also carries ' +
-      'advisory styleWarnings [{nodeId,rule,message}] (table contrast, chart duplicate colors, split-table orphans), never blocking. ' +
-      'Example {"sessionId":"sess_abc"} -> {"ok":true,"path":"documents/report.docx"}. ' +
-      'Always save after execute_batch; close afterwards. ' +
-      'IDs are session-scoped; duplicate client-supplied ids are rejected.',
+    'Validate the document, then write it to its file (or to outPath: later saves go there too; copy:true with outPath writes a copy and leaves the session and its history as they are). ' +
+      'A document made in memory needs an outPath. A save never adds a validation error: when the edit introduces one, it is refused with E_VALIDATION (errorCount and the first 10 errors[{description,xPath}]; validate_document lists all) and the file stays as it was. ' +
+      'A file that already had errors is saved when the edit adds none; the answer then has validation:{ok:false,tolerated:true,preExistingErrors,introducedErrors:0}. strict:true (or --strict-validation) refuses every validator error. ' +
+      'Each save is a history commit: message (a single line, up to 500 characters) and author (up to 100 characters, default ASTra Agent) name it. ' +
+      'Paragraphs that share a paraId are given new ids (listed in `normalized`; revert_document returns the earlier state); strict refuses such a document. ' +
+      'An empty or template title (such as "Report") is set from the cover title or the first heading and reported as titleSetFrom; a title already set is kept. ' +
+      'Returns {ok:true,path,revision,dirty:false,validation,revisionsPending,changedValues:[{nodeId,before,after}] (at most ' +
+      `${CHANGED_VALUES_MAX} entries, each side up to ${CHANGED_VALUE_TEXT_MAX} characters),styleWarnings?}; styleWarnings are advice and never block. ` +
+      'Example {"sessionId":"sess_abc"} -> {"ok":true,"path":"report.docx"}. Save after execute_batch, then close.',
     { workflow: true }
   ),
   close_document: withSharedDocs(
-    'Evict a session and release its lock/memory. ' +
-      'Returns {ok:true,sessionId,dirty,discardedRevisions,warning?}: a dirty close warns ' +
-      '(dirty:true + warning naming the discarded unsaved revision count) instead of silently discarding; ' +
-      'save first when the warning matters. ' +
-      'Example {"sessionId":"sess_abc"} -> {"ok":true,"dirty":false,"discardedRevisions":0}. ' +
-      'Close when finished; expired sessions (30min idle) must be re-opened.'
+    'Close a session and free its memory. Returns {ok:true,sessionId,dirty,discardedRevisions,warning?}: closing with unsaved edits warns and drops them, so save first when they matter. ' +
+      'An idle session (30 min) closes by itself; open the file again to continue. ' +
+      'Example {"sessionId":"sess_abc"}.'
   ),
 };
 
 export const GIT_HISTORY_DESCRIPTIONS: Record<GitHistoryToolName, string> = {
-  export_original_document: 'Export the exact original DOCX captured when this history was created. Requires sessionId and outPath; overwrite defaults to false. Verifies the retained SHA-256 and never serializes the original. Does not change the live session. Refuses overwriting the active document: use restore_original_document instead. Old histories and memory-only sessions may have no original. The original can contain content removed by later sanitization; history retains it until the history store is deleted.',
-  restore_original_document: 'Replace the working file with the exact captured original, verified by SHA-256, and record a new history commit. Requires sessionId. Unsaved edits refuse unless discard:true explicitly discards them. Refuses an externally changed file or history that does not match the saved state. Close other programs editing this file before restoring; an external write racing the final replacement cannot be excluded. Reloads the session under its opening policy. Normal revert/redo restore document state, not necessarily the original ZIP bytes. The next normal save may normalize the file again. Use export_original_document for recovery to a different path.',
+  export_original_document:
+    'Write the exact original file, as it was when ASTra first opened it, to outPath (overwrite:true to replace a file). The checksum is verified and the live session is not changed. ' +
+    'The active document cannot be the target (use restore_original_document). A document made in memory, and an old history, may have no original. ' +
+    'The original can hold content that a later sanitize removed; history keeps it until the history store is deleted.',
+  restore_original_document:
+    'Replace the working file with the exact original and record it as a new history commit. Unsaved edits refuse unless discard:true. ' +
+    'It refuses when the file was changed outside ASTra or does not match the saved history; close other programs that edit the file first. ' +
+    'The session reloads under its opening policy. revert_document and redo_document restore document state, not necessarily the original bytes, and the next save may normalize the file again. Use export_original_document to recover to another path.',
 
   get_document_history: withSharedDocs(
-    'List the saved git history and original-file availability for a session (newest first, read-only: never mutates, never flips dirty). ' +
-      'Paginate with limit (1-100, default 20) and offset (default 0). ' +
-      'Returns {ok:true,sessionId,documentPath,currentCommit,totalCommits,history:[{oid,message,author,timestamp,timestampMs,opCount,affectedNodeIds,resultingHeadOid}]} ' +
-      '(timestampMs = ms-precision epoch millis; commit-time clock for tracked commits, git seconds for older ones; ' +
-      'opCount is always present (0 for pre-tracking commits and heals-only saves: it folds operations, not normalizer rewrites); ' +
-      'affectedNodeIds is always present ([] when untracked); resultingHeadOid always equals oid (append-only; refs never move). ' +
-      'Example {"sessionId":"sess_abc","limit":10} -> history slice. ' +
-      'Use the oids with revert_document (or preview_revert first) to restore an earlier saved state. '
+    'List the saved history of a session, newest first (read-only). Paginate with limit (1-100, default 20) and offset. ' +
+      'Returns {ok:true,sessionId,currentCommit,totalCommits,history:[{oid,message,author,timestampMs,opCount,affectedNodeIds}]}. ' +
+      'Use an oid with preview_revert or revert_document to go back to that saved state. ' +
+      'Example {"sessionId":"sess_abc","limit":10}.'
   ),
   preview_revert: withSharedDocs(
-    'Read-only WOULD-restore preview for revert_document (never mutates: no revision bump, no disk write, no redo-stack change). ' +
-      'Target one commit: {steps:N} walks back N saved commits from the head (1 = the previous saved commit, must be < totalCommits) ' +
-      'OR {commitOid:"<40-hex>"} jumps to that commit (mutually exclusive). ' +
-      'Returns {ok:true,sessionId,targetOid,targetMessage,targetAuthor,stepsBack,affectedFiles,changedValues,changedValuesTruncated,changedValuesPositional,dirty,dirtyHandling,currentHeadOid,totalCommits} ' +
-      'where affectedFiles lists package paths that differ from the target (word/document.xml plus tracked extras). ' +
-      'The preview also carries advisory changedValues [{nodeId,before,after}] (live current text -> target restore text, ' +
-      `bounded: at most ${CHANGED_VALUES_MAX} entries, each side at most ${CHANGED_VALUE_TEXT_MAX} chars, truncated flag honest; ` +
-      'changedValuesPositional:true means either side held orphan ids (no shared id across the boundary, common under duplicate native ids) ' +
-      'so before/after pairing is positional, not identity; ' +
-      'empty + changedValuesReason when the target range is not computable). ' +
-      'Example {"sessionId":"sess_abc","steps":1} -> preview summary. ' +
-      'Preview first when a revert would discard unsaved edits.'
+    'Show what revert_document would restore, without changing anything. ' +
+      'Target one commit with steps:N (N saved commits back from the head; 1 is the previous one) or commitOid (40 hex characters), not both. ' +
+      'Returns {ok:true,targetOid,targetMessage,stepsBack,affectedFiles,changedValues:[{nodeId,before,after}],dirty,dirtyHandling,totalCommits} ' +
+      '(changedValues are bounded and say when they pair by position, not identity). Preview first when unsaved edits would be discarded. ' +
+      'Example {"sessionId":"sess_abc","steps":1}.'
   ),
   revert_document: withSharedDocs(
-    'Restore an earlier SAVED state as a new head commit (history is append-only; refs never move). ' +
-      'Target one commit: {steps:N} walks back N saved commits from the head (1 = the previous saved commit, must be < totalCommits) ' +
-      'OR {commitOid:"<40-hex>"} jumps to that commit (mutually exclusive). Bare reverts fail closed: unsaved execute_batch edits refuse with E_CONFLICT ' +
-      'unless discardUnsaved:true, which discards them. ' +
-      'The conflict remedy names net-zero edits (pending revisions count as dirty even when content matches) and carries dirtyReason with the pending count. ' +
-      'Discarded unsaved edits are echoed back as {wasDirty,discardedNodeCount,discardedNodeIds} (counts + ids only, bounded), never silently dropped. ' +
-      'Optional author (<=100 chars, default ASTra Agent) + reason (<=500 chars): when either is given the ' +
-      'commit subject follows `Revert [N steps] to <oid> by <author>[: reason]`; otherwise the legacy ' +
-      '`Revert to <oid>[: message]` shape is kept (message still accepted), and a bare default revert quotes ' +
-      'the target commit message in the new subject (`Revert to <oid>: "<target message>"`). ' +
-      'Example {"sessionId":"sess_abc","steps":1} -> {ok:true,revertedToCommit,revision,dirty:false,discardedUnsaved,commitOid,commitMessage}. ' +
-      'The pre-revert state is kept for redo_document. ' +
-      'Selective middle-undo recipe (no cherry-pick: restore the older keeper, then re-apply the kept newer edits): ' +
-      '1) preview_revert the target, 2) revert_document to the older keeper commit, ' +
-      '3) inspect/search for fresh anchors (node ids die on every revert; never reuse pre-revert ids), ' +
-      '4) execute_batch to re-apply the kept newer edits, 5) save_document. ' +
-      'Export-check after every mutation: run export_document (or inspect_document) after each revert and each re-apply ' +
-      'and confirm the bytes before the next step.'
+    'Restore an earlier SAVED state as a new head commit (history only grows). ' +
+      'Target one commit with steps:N (N saved commits back; 1 is the previous one) or commitOid, not both. ' +
+      'Unsaved edits refuse with E_CONFLICT unless discardUnsaved:true; what was discarded is returned as {wasDirty,discardedNodeCount,discardedNodeIds}. ' +
+      'author and reason (or message) go into the commit subject. The state before is kept for redo_document. ' +
+      'Node ids die on a revert: inspect or search again before editing. ' +
+      'To undo one edit in the middle: preview_revert, revert to the older state, find the new ids, apply the later edits again with execute_batch, save_document. ' +
+      'Returns {ok:true,revertedToCommit,revision,dirty:false,discardedUnsaved,commitOid,commitMessage}. Example {"sessionId":"sess_abc","steps":1}.'
   ),
   redo_document: withSharedDocs(
-    'Re-apply the state undone by the last revert_document (pops the per-session redo stack, restores it, commits as new head). ' +
-      'Success carries advisory changedValues [{nodeId,before,after}] (pre-redo live text -> restored text, same bounds as save/preview). ' +
-      'Empty stack fails with E_NOT_FOUND plus atLatestState:true (a fresh execute_batch edit clears redo, and each redo consumes one entry). ' +
-      'Optional author (<=100 chars, default ASTra Agent) + reason (<=500 chars, preferred over message) with the same hygiene as save/revert. ' +
-      'Example {"sessionId":"sess_abc"} -> {ok:true,revision,dirty:false}. ' +
-      'A successful execute_batch clears the redo stack (fresh edits invalidate redo).'
+    'Re-apply the state that the last revert_document undid, as a new head commit. ' +
+      'An empty stack fails with E_NOT_FOUND and atLatestState:true; a new execute_batch edit clears the stack and each redo uses one entry. ' +
+      'author and reason are optional, as in revert_document. Returns {ok:true,revision,dirty:false,changedValues}. Example {"sessionId":"sess_abc"}.'
   ),
 };
 
@@ -233,74 +157,40 @@ export const PARITY_DESCRIPTIONS: Record<ParityToolName, string> = {
   // Not tied to a session, so it does not carry the shared session text.
   describe_operation:
     'Every field of one execute_batch action, with its type, limits, which fields are required, and examples. ' +
-      'Call it before the first use of an action that you do not know, then send the operation to execute_batch. ' +
-      'Reads no document and needs no session. Example {"action":"table"} -> {"ok":true,"action":"table","operations":["updateCell",...],"schema":{...},"examples":{"table_updateCell":{...}}}.',
+      'Call it before the first use of an action you do not know, then send the operation to execute_batch. ' +
+      'Reads no document and needs no session. Example {"action":"table"} -> {"ok":true,"action":"table","operations":["updateCell",...],"schema":{...},"examples":{...}}.',
   validate_document: withSharedDocs(
-    'Preflight read-only OOXML audit for a session: runs the same validator gate save_document enforces, ' +
-      'before anything is written. Detects schema violations while they are still cheap to fix. ' +
-      'Strictly read-only: zero session mutation (revision and dirty flag untouched), zero disk writes, ' +
-      'zero history commits. Returns {ok:true,sessionId,revision,dirty,validation:{valid,errorCount,errors}} ' +
-      'where errors carry description + xPath (first 10, same shape as the save-blocked envelope). ' +
-      'The verdict is on the document as a save would write it (children put in schema order first); when that save would repair something the result also carries pendingNormalizations (a list of repairs, absent when none), so a valid verdict is not mistaken for "valid exactly as it stands". ' +
-      'Use before save_document when the package may be non-conforming; save_document re-gates before writing. ' +
-      'Example {"sessionId":"sess_abc"} -> {"ok":true,"validation":{"valid":true,"errorCount":0,"errors":[]}}. '
+    'Check the document with the validator that save_document uses, before anything is written. Read-only: the revision, the dirty flag, the disk and the history are untouched. ' +
+      'Returns {ok:true,sessionId,revision,dirty,validation:{valid,errorCount,errors:[{description,xPath}]}} (the first 10 errors). ' +
+      'The verdict is for the document as a save would write it; when the save would also repair something, pendingNormalizations lists the repairs. ' +
+      'Example {"sessionId":"sess_abc"}.'
   ),
   get_stats: withSharedDocs(
-    'Token-cheap document census for a session: words, paragraphs, tables, callouts, images, and an estimated ' +
-      'editorial page budget (layout-weighted by words, tables, images, and explicit page breaks) in a single small envelope. ' +
-      'Counters are the exact engine counters behind CLI stats, so both surfaces always agree. Physical pagination is finalized ' +
-      'when exporting to PDF via LibreOffice. Read-only: never mutates, never bumps the revision. ' +
+    'Count words, paragraphs, tables, callouts and images, and estimate the pages. Read-only, and far cheaper than inspect_document when only counts are needed. ' +
       'Returns {ok:true,sessionId,revision,dirty,words,paragraphs,tables,callouts,images,pages,pageTerms}. ' +
-      'pages is a rough estimate, max(1, ceil(words/450 + 0.45 per table or callout + 0.5 per image + 1 per page break)); pageTerms ' +
-      'gives those four terms in pages, so a caller can see how much of it is counted from tables, callouts, images and page breaks (`pageTerms.tables` covers tables and callouts), which the ' +
-      'estimate cannot size. Use visual_inspect for the renderer\'s page count. ' +
-      'A callout (a "> [!NOTE]" alert or a callout op: a one-cell table with a fill) is counted in callouts and not in tables. ' +
-      'Use instead of inspect_document when only counts are needed (a full TOON dump costs thousands of tokens ' +
-      'for the same question). Example {"sessionId":"sess_abc"} -> {"ok":true,"words":42,"paragraphs":5}. '
+      'pages is an estimate: max(1, ceil(words/450 + 0.45 per table or callout + 0.5 per image + 1 per page break)); pageTerms gives those four terms in pages. ' +
+      'A callout (a "> [!NOTE]" alert, or a callout operation) counts in callouts, not in tables. visual_inspect gives the page count of a real render. ' +
+      'Example {"sessionId":"sess_abc"} -> {"ok":true,"words":42,"paragraphs":5}.'
   ),
   sanitize_document: withSharedDocs(
-    'Scrub an open session document. By default it removes revision ids, authorship, embedded EXIF and hidden text PII. ' +
-      'Tracked changes and comments are kept, with the text of every tracked deletion, unless you ask: ' +
-      'acceptAllRevisions:true accepts all tracked changes (deleted text is removed) and stripComments:true removes comments. ' +
-      'The CLI presets (bare sanitize, --client-safe, --metadata-only, --redact-pii) turn both on; this tool does not. ' +
-      'Macro/active parts are removed on request. It uses the same engine scrub path as CLI sanitize. Body text is kept. ' +
-      'Options mirror the engine scrub keys 1:1 ' +
-      '(zeroRetention, purgeRSIDs, purgeAuthors, purgeExif, purgePII, acceptAllRevisions, stripComments, ' +
-      'replacementAuthor, allowMacros, stripMacros); omitted options take engine defaults. ' +
-      'With acceptAllRevisions it returns E_VALIDATION and no file when revision markup remains that cannot be resolved. ' +
-      'allowMacros and stripMacros together fail with E_VALIDATION. ' +
+    'Scrub the open document. By default it removes revision ids, authorship, embedded EXIF and hidden personal data, and keeps tracked changes (with the text of tracked deletions) and comments. ' +
+      'acceptAllRevisions:true accepts all tracked changes (deleted text is removed; refused with E_VALIDATION when revision markup cannot be resolved) and stripComments:true removes comments. The CLI presets turn both on; this tool does not. ' +
+      'Options: zeroRetention, purgeRSIDs, purgeAuthors, purgeExif, purgePII, acceptAllRevisions, stripComments, replacementAuthor, allowMacros, stripMacros (not both). Omitted options take the defaults. Body text is kept. ' +
       `${piiCoverageSentence()} ` +
-      'Returns {ok:true,sessionId,revision,dirty,removedRSIDs,purgedAuthors,strippedExifBytes,purgedPII,bodyPII,piiCoverage,' +
-      'acceptedRevisions,strippedComments,strippedMacros,macroParts,filesTouched,droppedRogue,...} plus the ' +
-      'standard redoCleared signal when a redo chain is dropped. ' +
-      'Example {"sessionId":"sess_abc","stripMacros":true} -> scrubbed session at a new revision (save after). '
+      'Returns {ok:true,sessionId,revision,dirty,removedRSIDs,purgedAuthors,strippedExifBytes,purgedPII,bodyPII,piiCoverage,acceptedRevisions,strippedComments,strippedMacros,filesTouched,...} and redoCleared when a redo chain is dropped. Save after. ' +
+      'Example {"sessionId":"sess_abc","stripMacros":true}.'
   ),
   normalize_document: withSharedDocs(
-    'Canonical repair for an open session document: runs the same allowlist normalizer CLI normalize calls ' +
-      '(verified tag renames, whitelisted default infills, schema-sequence sorts) over the live package, ' +
-      'then refreshes the session view and proves the result with a read-only validation verdict. ' +
-      'Output bytes match CLI normalize on the same input. When the package is still invalid afterwards, ' +
-      'the session is restored untouched and the call fails with E_VALIDATION plus a fix-and-retry remedy ' +
-      '(same contract as CLI normalize writing nothing on failure). ' +
-      'After the normalizer it repairs known validator error kinds one rule at a time; a rule that adds a ' +
-      'validator error or changes the visible text is dropped and listed in rolledBack. ' +
-      'Returns {ok:true,sessionId,revision,dirty,normalized,remaining,rolledBack,validation:{valid:true,...}} where normalized ' +
-      'lists every rewrite once and remaining counts the validator errors left (-1 when the validator did not run), ' +
-      'plus the standard redoCleared signal when a redo chain is dropped. ' +
-      'Example {"sessionId":"sess_abc"} -> {"ok":true,"normalized":[...]}. Save after to persist. '
+    'Repair the open document as CLI normalize does: verified tag renames, allowed default values and schema-order sorts, then known validator error kinds one rule at a time (a rule that adds an error or changes the visible text is dropped and listed in rolledBack). ' +
+      'When the package is still invalid afterwards, the session is restored and the call fails with E_VALIDATION. ' +
+      'Returns {ok:true,sessionId,revision,dirty,normalized,remaining,rolledBack,validation} (remaining counts the validator errors left; -1 when the validator did not run) and redoCleared when a redo chain is dropped. Save after. ' +
+      'Example {"sessionId":"sess_abc"}.'
   ),
   import_document: withSharedDocs(
-    'Ingest an on-disk Markdown file into the OPEN session (the file-ingress half compose_document lacks: ' +
-      'compose takes an inline string only). Reads the file under the workspace jail, then runs the identical ' +
-      'compose pipeline (strict compile gate, quotas, template-seed check, inline-span splitting), so the ' +
-      'result is byte-equal to composing the same Markdown inline. sessionId is strictly required: the tool ' +
-      'never auto-creates sessions (fresh templated document: new_document first, then import; existing file: ' +
-      'open_document first, then import). Accepts .md/.markdown/.txt; .html/.htm refuse with E_VALIDATION ' +
-      '(convert to Markdown first, same verdict as CLI import); .docx refuses with E_VALIDATION naming ' +
-      'open_document (open .docx files directly). Outside-jail reads fail E_SANDBOX, missing files E_IO, ' +
-      'oversize files E_LIMIT. Optional allowedDir (image refs), template (checks that the document is that fresh built-in template), ' +
-      'and styleGuide (same attach semantics as compose_document). ' +
-      'Optional dollarMath (default false) treats $...$ as inline math; off by default because prices and shell text can look like math. ' +
-      'Example {"sessionId":"sess_abc","path":"documents/notes.md"} -> compose envelope. '
+    'Read a Markdown file (.md, .markdown or .txt) into the OPEN session, as compose_document does for an inline string, with the same checks and result. ' +
+      'It needs a sessionId: make a document first with new_document, or open one. .html refuses with E_VALIDATION (convert to Markdown first) and .docx too (use open_document). ' +
+      'The path must be inside an allowed folder (E_SANDBOX), exist (E_IO) and be within the size limit (E_LIMIT). ' +
+      'allowedDir (image references), template and styleGuide work as in compose_document; dollarMath:true treats $...$ as inline math. ' +
+      'Example {"sessionId":"sess_abc","path":"notes.md"}.'
   ),
 };

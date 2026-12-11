@@ -1,6 +1,6 @@
 {
   "name": "export_original_document",
-  "description": "Export the exact original DOCX captured when this history was created. Requires sessionId and outPath; overwrite defaults to false. Verifies the retained SHA-256 and never serializes the original. Does not change the live session. Refuses overwriting the active document: use restore_original_document instead. Old histories and memory-only sessions may have no original. The original can contain content removed by later sanitization; history retains it until the history store is deleted.",
+  "description": "Write the exact original file, as it was when ASTra first opened it, to outPath (overwrite:true to replace a file). The checksum is verified and the live session is not changed. The active document cannot be the target (use restore_original_document). A document made in memory, and an old history, may have no original. The original can hold content that a later sanitize removed; history keeps it until the history store is deleted.",
   "parameters": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",

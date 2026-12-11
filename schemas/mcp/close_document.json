@@ -1,6 +1,6 @@
 {
   "name": "close_document",
-  "description": "Evict a session and release its lock/memory. Returns {ok:true,sessionId,dirty,discardedRevisions,warning?}: a dirty close warns (dirty:true + warning naming the discarded unsaved revision count) instead of silently discarding; save first when the warning matters. Example {\"sessionId\":\"sess_abc\"} -> {\"ok\":true,\"dirty\":false,\"discardedRevisions\":0}. Close when finished; expired sessions (30min idle) must be re-opened.",
+  "description": "Close a session and free its memory. Returns {ok:true,sessionId,dirty,discardedRevisions,warning?}: closing with unsaved edits warns and drops them, so save first when they matter. An idle session (30 min) closes by itself; open the file again to continue. Example {\"sessionId\":\"sess_abc\"}.",
   "parameters": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",

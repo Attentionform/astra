@@ -188,13 +188,11 @@ export const VisualInspectSchema = z
 export type VisualInspectInput = z.infer<typeof VisualInspectSchema>;
 
 export const VISUAL_INSPECT_DESCRIPTION =
-  'Inspect document visually with 2D spatial layout telemetry (ASCII wireframe, page breakdown, margins, defects) ' +
-  'A renderer is not required but recommended: inspect the affected pages and check for unexpected overflow or a blank last page. ' +
-  'and optional headless rendered images (withVisual: true; add outputDir to write them to a folder inside the allowed directories, for example next to the document, instead of the server temp folder). Renders the in-memory session state ' +
-  '(includes unsaved execute_batch edits, not the last saved file); success returns ' +
-  '{ok:true,sessionId,revision,dirty,telemetry,...} (dirty:true = unsaved edits present). ' +
-  'withVisual renders also report renderer, rasterizer, references (what was used, any fallback, and network references that were not loaded) and toc (table of contents page numbers). ' +
-  'renderer (auto|word|libreoffice; word is Windows only) and pdfToImage (auto|windows|poppler) choose the programs; auto is the default and falls back visibly. ' + NETWORK_REFERENCES_PARAM_NOTE + ' ' + SHOW_MARKUP_PARAM_NOTE;
+  'See the layout of the document: a 2D telemetry (ASCII wireframe, page breakdown, margins, defects) and, with withVisual:true, rendered page images (outputDir writes them to a folder inside the allowed directories instead of the temporary folder). ' +
+  'A renderer is recommended: check the pages you changed for overflow or a blank last page. It shows the live state, including unsaved edits. ' +
+  'Returns {ok:true,sessionId,revision,dirty,telemetry,...}; renders also report renderer, rasterizer, references (what was used, any fallback, network references not loaded) and toc (table of contents page numbers). ' +
+  'renderer (auto|word|libreoffice; word is Windows only) and pdfToImage (auto|windows|poppler) choose the programs; auto falls back visibly. ' +
+  `${NETWORK_REFERENCES_PARAM_NOTE} ${SHOW_MARKUP_PARAM_NOTE}`;
 
 /**
  * Stale seed-table hint (advisory, additive, bounded).
