@@ -20,7 +20,7 @@ describe('the bundled style guides are part of the program', () => {
 
   it('every bundled guide resolves with no file on disk', () => {
     const names = Object.keys(BUNDLED_GUIDE_SOURCES);
-    expect(names).toEqual(expect.arrayContaining(['report', 'legal', 'technical']));
+    expect(names.sort()).toEqual(['corporate', 'legal', 'technical']);
     const read = vi.spyOn(fs, 'readFileSync').mockImplementation(() => { throw new Error('no files here'); });
     vi.spyOn(fs, 'existsSync').mockReturnValue(false);
     vi.spyOn(fs, 'readdirSync').mockImplementation(() => { throw new Error('no files here'); });
@@ -29,7 +29,8 @@ describe('the bundled style guides are part of the program', () => {
       expect(guide.config, name).toBeDefined();
       expect(guide.filePath).toContain('bundled');
     }
-    expect(listBundledGuides().sort()).toEqual(names.sort());
+    // The list also names `default`, the built-in guide, which is part of the program as well.
+    expect(listBundledGuides().sort()).toEqual([...names, 'default'].sort());
     expect(read).not.toHaveBeenCalled();
   });
 
@@ -45,6 +46,6 @@ describe('the bundled style guides are part of the program', () => {
   });
 
   it('an unknown name still lists what is available', () => {
-    expect(() => resolveStyleGuide('nonesuch')).toThrow(/available: .*legal.*report.*technical/);
+    expect(() => resolveStyleGuide('nonesuch')).toThrow(/available: corporate, default, legal, technical/);
   });
 });

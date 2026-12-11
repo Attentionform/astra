@@ -313,7 +313,7 @@ const engine = new OperationEngine(ast, parser, { styleGuide });
   Without a guide, the built-in Default Corporate guide applies. Pass `styleGuide: 'legacy'` for the older look with grey table headers.
 - **Checking:** `lintDocumentStyle(ast, guide)` returns warnings (`{ nodeId, rule, message }`) for header contrast, repeated chart colours and tables that can split across pages. A warning never fails a save.
   `DocumentManager` returns them as `styleWarnings`.
-- **Finding a guide:** `resolveStyleGuide(ref, { allowedDir })` reads a bundled guide by name (`report`, `legal` or `technical`) or a `.md` file. An unknown name or a missing file throws `E_VALIDATION`.
+- **Finding a guide:** `resolveStyleGuide(ref, { allowedDir })` reads a bundled guide by name (`corporate`, `default`, `legal` or `technical`) or a `.md` file. An unknown name or a missing file throws `E_VALIDATION`.
 
 See [Style guides](https://attentionform.com/docs/guides/style-guides) for the file format.
 

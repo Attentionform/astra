@@ -96,6 +96,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
 
   let styleGuide: StyleGuideConfig | 'legacy' | undefined;
   let styleWarnings: string[] = [];
+  let styleDefaultsUsed: string[] = [];
   const guideRaw = values['--style-guide'];
   if (guideRaw === 'legacy') styleGuide = 'legacy';
   else if (guideRaw !== undefined) {
@@ -103,6 +104,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
       const resolved = resolveStyleGuide(guideRaw, { allowedDir: values['--allowed-dir'] ?? process.cwd() });
       styleGuide = resolved.config;
       styleWarnings = [...resolved.warnings];
+      styleDefaultsUsed = [...resolved.defaultsUsed];
       for (const w of resolved.warnings) printStderr(`${CLI_NAME}: WARNING: ${w}`);
     } catch (err: unknown) {
       return failWithCode(out, err instanceof Error ? err.message : String(err), inferBatchCode(err, 'E_VALIDATION'), undefined, undefined, err);
@@ -209,6 +211,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     ...(placeholdersRemaining.length > 0 ? { placeholdersRemaining } : {}),
     ...(styleGuide === 'legacy' ? { styleGuide: 'legacy' } : styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(styleGuide) } : {}),
     ...(styleWarnings.length > 0 ? { styleWarnings } : {}),
+    ...(styleDefaultsUsed.length > 0 ? { styleDefaultsUsed } : {}),
     ...(history ? { history } : {}),
     ...toleratedFields(tolerated),
     ...(backupState.path !== undefined ? { backup: backupState.path } : {}),

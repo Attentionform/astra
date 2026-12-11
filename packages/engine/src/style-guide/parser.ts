@@ -132,7 +132,7 @@ export function parseStyleGuide(markdown: string): StyleGuideParseResult {
   try {
     if (typeof markdown !== 'string') {
       warnings.push('input is not text; full built-in defaults applied');
-      return { config, warnings };
+      return { config, warnings, defaultsUsed: [...KNOWN_SECTIONS] };
     }
     const seenSections = new Set<string>();
     const seenKeys = new Set<string>();
@@ -241,17 +241,18 @@ export function parseStyleGuide(markdown: string): StyleGuideParseResult {
     if (hasDescription) config.description = descriptionLines.join('\n');
     else delete config.description;
 
-    for (const s of KNOWN_SECTIONS) {
-      if (!seenSections.has(s)) {
-        warnings.push(`section '${s}' missing; built-in defaults applied`);
-      }
+    // A guide that leaves a section out is normal: the built-in defaults fill it, and `defaultsUsed` says which.
+    const defaultsUsed = KNOWN_SECTIONS.filter((s) => !seenSections.has(s));
+    // A guide with no section at all is most likely not a guide (a wrong file, an empty file), so that one is worth a word.
+    if (defaultsUsed.length === KNOWN_SECTIONS.length) {
+      warnings.push(`no guide section found (a guide has sections such as ${KNOWN_SECTIONS.slice(0, 3).map((s) => `'## ${s[0].toUpperCase()}${s.slice(1)}'`).join(', ')}); the built-in defaults apply to everything`);
     }
-    return { config, warnings };
+    return { config, warnings, defaultsUsed };
   } catch (err) {
     warnings.push(
       `parser recovered from internal error (${err instanceof Error ? err.message : String(err)}); defaults applied where unset`,
     );
-    return { config, warnings };
+    return { config, warnings, defaultsUsed: [] };
   }
 }
 

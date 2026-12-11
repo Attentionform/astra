@@ -64,18 +64,16 @@ describe('style guide parser', () => {
     expect(config.layout.margin).toBe('standard');
   });
 
-  it('defaults every missing section with one warning per section', () => {
-    const { config, warnings } = parseStyleGuide(
+  it('defaults every missing section and lists them in defaultsUsed, with no warning', () => {
+    const { config, warnings, defaultsUsed } = parseStyleGuide(
       '# Style Guide: Sparse\n\n## Palette\n- Primary: #112233\n',
     );
     expect(config.palette.primary).toBe('112233');
-    for (const s of ['tables', 'typography', 'callouts', 'codeBlocks', 'layout']) {
-      expect(warnings.some((w) => w.includes(`section '${s}' missing`))).toBe(true);
-    }
+    expect(defaultsUsed).toEqual(['tables', 'typography', 'callouts', 'codeBlocks', 'layout']);
+    expect(warnings).toEqual([]);
     expect(config.tables).toEqual(DEFAULT_STYLE_GUIDE.tables);
     expect(config.layout).toEqual(DEFAULT_STYLE_GUIDE.layout);
-    // palette section present -> no palette warning
-    expect(warnings.some((w) => w.includes(`section 'palette'`))).toBe(false);
+    expect(defaultsUsed).not.toContain('palette');
   });
 
   it('falls back per-key on malformed hex and names the line', () => {
@@ -293,13 +291,15 @@ describe('style guide parser', () => {
 
   it('never throws on empty or garbage input and returns full defaults', () => {
     for (const input of ['', '\n\n', '}}}{{[[', '- just\n- bullets\n- no sections']) {
-      const { config, warnings } = parseStyleGuide(input);
+      const { config, warnings, defaultsUsed } = parseStyleGuide(input);
       expect(config.version).toBe(1);
       expect(config.palette.chartPalette.length).toBeGreaterThanOrEqual(4);
       expect(warnings.length).toBeGreaterThan(0);
+      expect(defaultsUsed).toHaveLength(6);
     }
     const empty = parseStyleGuide('');
-    expect(empty.warnings.filter((w) => w.startsWith('section'))).toHaveLength(6);
+    expect(empty.warnings).toHaveLength(1);
+    expect(empty.warnings[0]).toMatch(/no guide section found/);
   });
 
   it('section headers match case-insensitively and code-blocks spacing variants', () => {

@@ -36,7 +36,7 @@ describe('resolveStyleGuide with the built-in names', () => {
     } catch (err) {
       const message = String((err as Error).message);
       expect(message).toMatch(/unknown style guide 'nope'/);
-      expect(message).toMatch(/available: .*report.*default/);
+      expect(message).toMatch(/available: corporate, default, legal, technical/);
       expect(message).toContain('"default" is the built-in Default Corporate guide');
     }
   });

@@ -110,6 +110,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
     // refs jail to --allowed-dir when one is in play, else cwd-anchored.
     let styleGuide: StyleGuideConfig | 'legacy' | undefined;
     let styleWarnings: string[] = [];
+    let styleDefaultsUsed: string[] = [];
     if (styleGuideRaw === 'legacy') {
       // The pre-default look: grey table header, no header text colour.
       styleGuide = 'legacy';
@@ -120,6 +121,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
         });
         styleGuide = resolved.config;
         styleWarnings = [...resolved.warnings];
+        styleDefaultsUsed = [...resolved.defaultsUsed];
         for (const w of resolved.warnings) printStderr(`${CLI_NAME}: WARNING: ${w}`);
       } catch (err: unknown) {
         const rawMsg = err instanceof Error ? err.message : String(err);
@@ -187,6 +189,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
       ...(allowedDirRaw !== undefined ? { allowedDir: allowedDirRaw } : {}),
       ...(styleGuide === 'legacy' ? { styleGuide: 'legacy' } : styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(styleGuide) } : {}),
       ...(styleWarnings.length > 0 ? { styleWarnings } : {}),
+      ...(styleDefaultsUsed.length > 0 ? { styleDefaultsUsed } : {}),
       ...(composeWarnings.length > 0 ? { composeWarnings } : {}),
       ...(placeholdersRemaining.length > 0 ? { placeholdersRemaining } : {}),
     });

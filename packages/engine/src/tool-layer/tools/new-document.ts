@@ -64,6 +64,8 @@ type NewDocumentOk = {
   styleGuide?: StyleGuideSummary;
   /** Parser diagnostics of the attached guide (present only when attached). */
   styleGuideWarnings?: string[];
+  /** The guide sections that took the built-in defaults because the guide leaves them out. Normal, so not a warning. */
+  styleGuideDefaultsUsed?: string[];
   /** A page that is valid but a poor fit for the template (present only then). */
   warnings?: string[];
 };
@@ -281,6 +283,7 @@ export async function handleNewDocument(
         ? {
             styleGuide: summarizeStyleGuide(resolvedGuide.config),
             styleGuideWarnings: [...resolvedGuide.warnings],
+            styleGuideDefaultsUsed: [...resolvedGuide.defaultsUsed],
           }
         : {}),
     };

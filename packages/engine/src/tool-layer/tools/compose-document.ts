@@ -190,6 +190,8 @@ type ComposeDocumentOk = {
   styleGuide?: StyleGuideSummary;
   /** Parser diagnostics of the attached guide (present only when this compose attached one). */
   styleGuideWarnings?: string[];
+  /** The guide sections that took the built-in defaults because the guide leaves them out (present only when this compose attached a guide). */
+  styleGuideDefaultsUsed?: string[];
 };
 
 type ComposeDocumentErr = {
@@ -410,6 +412,7 @@ export async function handleComposeDocument(
       // Empty (including whitespace-only) means "detach", which does not
       // exist — hint the new-session remedy instead of a bare schema error.
       let attachedWarnings: string[] | undefined;
+      let attachedDefaults: string[] = [];
       let attachedSummary: StyleGuideSummary | undefined;
       let legacyLook = false;
       if (parsed.data.styleGuide !== undefined) {
@@ -434,6 +437,7 @@ export async function handleComposeDocument(
           });
           attachSessionStyleGuide(handle, parsed.data.styleGuide, resolved);
           attachedWarnings = [...resolved.warnings];
+          attachedDefaults = [...resolved.defaultsUsed];
           attachedSummary = summarizeStyleGuide(resolved.config);
         }
       }
@@ -584,6 +588,7 @@ export async function handleComposeDocument(
           ? {
               styleGuide: attachedSummary,
               styleGuideWarnings: attachedWarnings,
+              styleGuideDefaultsUsed: attachedDefaults,
             }
           : {}),
         ...(redoClearedDepth > 0

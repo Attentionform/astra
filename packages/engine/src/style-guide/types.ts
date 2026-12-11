@@ -139,4 +139,6 @@ export type StyleGuideWarning = string;
 export interface StyleGuideParseResult {
   config: StyleGuideConfig;
   warnings: StyleGuideWarning[];
+  /** The sections the guide leaves out, which the built-in defaults fill. This is normal, so it is not a warning. */
+  defaultsUsed: string[];
 }

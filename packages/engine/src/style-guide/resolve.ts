@@ -2,7 +2,7 @@
  * Named + file style guide resolution.
  *
  * A guide ref is either a file path (`./brand.md`, `/workspace/g.md`) or a
- * bundled name (`report`) that resolves under `BUNDLED_GUIDE_DIR`
+ * bundled name (`corporate`) that resolves under `BUNDLED_GUIDE_DIR`
  * (`packages/engine/templates/guides/<name>.md`, pinned by the parser
  * module). Bundled markdown files themselves ship separately — until they
  * do, named resolution fails cleanly with a coded error, never silently.
@@ -24,6 +24,7 @@ import type { StyleGuideConfig } from './types';
 import { createDefaultStyleGuide } from './defaults';
 import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
 import { toError } from '../errors';
+import { closestNames } from '../operation-hints';
 import { BUNDLED_GUIDE_SOURCES } from './bundled-guides.generated';
 
 /**
@@ -39,8 +40,10 @@ export interface ResolveStyleGuideOptions {
  */
 export interface ResolvedStyleGuide {
   config: StyleGuideConfig;
-  /** Parser diagnostics for the resolved file (defaulted sections, hex fixes). */
+  /** Parser diagnostics for the resolved file: real problems only (a bad value, an unknown key, a hex fix). */
   warnings: string[];
+  /** The sections the guide leaves out, which the built-in defaults fill. Not a problem, so not in `warnings`. */
+  defaultsUsed: string[];
   /** Canonical absolute path of the file the guide was read from. */
   filePath: string;
 }
@@ -114,7 +117,7 @@ function installedEngineDir(): string | undefined {
   return undefined;
 }
 
-/** The names of the style guides that ship with the engine: `report`, `legal` and `technical`. A name goes to `resolveStyleGuide`. */
+/** The names of the style guides that ship with the engine: `corporate`, `default`, `legal` and `technical`. A name goes to `resolveStyleGuide`. */
 export function listBundledGuides(): string[] {
   const out = new Set<string>(Object.keys(BUNDLED_GUIDE_SOURCES));
   const dirs = [
@@ -137,6 +140,7 @@ export function listBundledGuides(): string[] {
       /* best-effort listing */
     }
   }
+  out.add('default');
   return [...out].sort();
 }
 
@@ -148,15 +152,15 @@ function resolveBundledGuide(name: string): ResolvedStyleGuide {
   // The bundled guides are part of the program, so a binary with no files beside it finds them too.
   const embedded = BUNDLED_GUIDE_SOURCES[trimmed.toLowerCase().replace(/\.md$/, '')];
   if (embedded !== undefined) {
-    const { config, warnings } = parseStyleGuide(embedded);
-    return { config, warnings, filePath: embeddedGuidePath(trimmed.toLowerCase().replace(/\.md$/, '')) };
+    const { config, warnings, defaultsUsed } = parseStyleGuide(embedded);
+    return { config, warnings, defaultsUsed, filePath: embeddedGuidePath(trimmed.toLowerCase().replace(/\.md$/, '')) };
   }
   for (const candidate of bundledGuideCandidates(trimmed)) {
     try {
       if (!fs.existsSync(candidate)) continue;
       const markdown = fs.readFileSync(candidate, 'utf8');
-      const { config, warnings } = parseStyleGuide(markdown);
-      return { config, warnings, filePath: canonicalizeForAsset(candidate) };
+      const { config, warnings, defaultsUsed } = parseStyleGuide(markdown);
+      return { config, warnings, defaultsUsed, filePath: canonicalizeForAsset(candidate) };
     } catch (err) {
       if (err instanceof Error && /E_VALIDATION|E_SANDBOX|E_IO/.test(err.message)) {
         throw err;
@@ -167,9 +171,12 @@ function resolveBundledGuide(name: string): ResolvedStyleGuide {
       );
     }
   }
-  const available = [...listBundledGuides(), 'default'];
+  const available = listBundledGuides();
+  const renamed = trimmed.toLowerCase() === 'report' ? ` ('report' is now 'corporate')` : '';
+  const near = closestNames(trimmed, available)[0];
+  const guess = near && !renamed ? `; did you mean '${near}'?` : '';
   failValidation(
-    `unknown style guide '${trimmed}': no bundled guide found (available: ${available.join(', ')})`,
+    `unknown style guide '${trimmed}': no bundled guide found${renamed} (available: ${available.join(', ')})${guess}`,
     `pass one of: ${available.join(', ')} ("default" is the built-in Default Corporate guide), or a file path to a style-guide.md`,
   );
 }
@@ -210,8 +217,8 @@ function resolveFileGuide(ref: string, opts?: ResolveStyleGuideOptions): Resolve
       'pass a readable .md file path, or a bundled guide name',
     );
   }
-  const { config, warnings } = parseStyleGuide(markdown);
-  return { config, warnings, filePath: canonicalizeForAsset(candidate) };
+  const { config, warnings, defaultsUsed } = parseStyleGuide(markdown);
+  return { config, warnings, defaultsUsed, filePath: canonicalizeForAsset(candidate) };
 }
 
 /**
@@ -234,7 +241,7 @@ export function resolveStyleGuide(
   }
   // The guide that a document gets when none is given can also be asked for by name.
   if (isBuiltInGuideName(trimmed)) {
-    return { config: createDefaultStyleGuide(), warnings: [], filePath: BUILT_IN_GUIDE_PATH };
+    return { config: createDefaultStyleGuide(), warnings: [], defaultsUsed: [], filePath: BUILT_IN_GUIDE_PATH };
   }
   return resolveBundledGuide(trimmed);
 }

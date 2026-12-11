@@ -203,7 +203,7 @@ astra validate contract.docx --json
 |---|---|---|
 | `--max-ratio <n>` | `number` | Zip-bomb compression ratio limit (default: `100`). |
 | `--max-uncompressed-bytes <n>` | `number` | Zip-bomb uncompressed size ceiling (default: `209715200`). |
-| `--style-guide <name\|path>` | `string` | House style for this run: bundled guide (`report\|technical\|legal`) or path to a style-guide.md file (never blocks the save). |
+| `--style-guide <name\|path>` | `string` | House style for this run: bundled guide (`corporate\|default\|legal\|technical`) or path to a style-guide.md file (never blocks the save). |
 
 **JSON Output Example:**
 ```json
@@ -286,7 +286,7 @@ The match runs across runs and keeps the formatting around it. Text that a track
 | `--reproducible` | `flag` | Pins timestamps, ids and RSIDs to `SOURCE_DATE_EPOCH` (else 1980-01-01Z) so the same input gives byte-identical output. Off by default. |
 | `--no-reproducible` | `flag` | Forces real dates and ids even when `ASTRA_REPRODUCIBLE` or `SOURCE_DATE_EPOCH` is set. This is the default. |
 | `--author <name>` | `string` | Default author for tracked changes and comments that do not name one (also `ASTRA_AUTHOR`). An operation's own `author` wins. |
-| `--style-guide <name\|path>` | `string` | House style for this invocation (bundled `report\|technical\|legal` or guide `.md` path; file refs jail to `--allowed-dir` else the input folder). Applies table/header-text/chart/callout/code defaults where ops omit params; explicit params still win. `--json` carries its summary plus guide-parse notes as `styleWarnings` (see §6). |
+| `--style-guide <name\|path>` | `string` | House style for this invocation (bundled `corporate\|default\|legal\|technical` or guide `.md` path; file refs jail to `--allowed-dir` else the input folder). Applies table/header-text/chart/callout/code defaults where ops omit params; explicit params still win. `--json` carries its summary plus guide-parse notes as `styleWarnings` (see §6). |
 
 **Style operations & validation:** A `style` operation must set at least one style property, and border configurations read only `style`, `sz`, and `color`. Submitting a style operation without properties or with unrecognized attributes is refused with `E_VALIDATION`.
 
@@ -397,7 +397,7 @@ astra create slides.docx --template blank --page-size Letter --landscape
 | `--page-size <paper\|WxH[unit]>` | `string` | Paper: Letter (default), Legal, Tabloid, Executive, Statement, Folio, A3, A4, A5, A6, B4, B5, B6, or a size such as `148x210mm` or `6x9in` (1 in to 22 in a side). The template is built for that page. |
 | `--landscape` / `--portrait` | `flag` | Turn the page. A named paper is portrait unless you say landscape. |
 | `--margins <length\|name=length,...>` | `string` | One length for all four margins (`20mm`, `0.75in`, `72pt`, or a number of twips), or pairs such as `top=20mm,left=25mm,header=10mm,gutter=8mm`. A page that cannot be laid out (text narrower than 0.75 in or lower than 0.5 in, a side outside 1 in to 22 in) is refused with the number that failed. |
-| `--style-guide <name\|path>` | `string` | House style: bundled guide (`report\|technical\|legal`) or path to a style-guide.md file. Skins `--from-md` tables (`headerFill`), `> [!TAG]` alerts (guide `defaultTheme`), charts, callouts, and code blocks where content omits styling. `--json` carries its summary plus guide-parse notes as `styleWarnings` (see §6). |
+| `--style-guide <name\|path>` | `string` | House style: bundled guide (`corporate\|default\|legal\|technical`) or path to a style-guide.md file. Skins `--from-md` tables (`headerFill`), `> [!TAG]` alerts (guide `defaultTheme`), charts, callouts, and code blocks where content omits styling. `--json` carries its summary plus guide-parse notes as `styleWarnings` (see §6). |
 | `--force` | `flag` | Overwrite destination file if it already exists. |
 | `--from-md <file>` | `string` | Populate newly created document from a Markdown file. |
 | `--dollar-math` | `flag` | With `--from-md`, also read `$...$` as inline math (off by default because prices and shell text can look like math). `$$` blocks and `\(...\)` are always math. |
@@ -424,7 +424,7 @@ astra import release_notes.md -o release_notes.docx --template blank
 | `--force` | `flag` | Overwrite destination file if it exists. |
 | `--allowed-dir <dir>` | `string` | Folder that block image/chart refs resolve against. |
 | `--dollar-math` | `flag` | Also read `$...$` as inline math (off by default because prices and shell text can look like math). `$$` blocks and `\(...\)` are always math. |
-| `--style-guide <name\|path>` | `string` | House style (bundled `report\|technical\|legal` or guide `.md` path; same resolve/jail semantics as `create --from-md`: file refs jail to `--allowed-dir` else cwd). Same skinning as `create --from-md`. |
+| `--style-guide <name\|path>` | `string` | House style (bundled `corporate\|default\|legal\|technical` or guide `.md` path; same resolve/jail semantics as `create --from-md`: file refs jail to `--allowed-dir` else cwd). Same skinning as `create --from-md`. |
 
 **Math & equation options:** `$...$` syntax is treated as inline math only when `--dollar-math` is specified. Display equations (`$$...$$`), standard LaTeX inline delimiters (`\(...\)`), and equation accents are always parsed and compiled into native Office Math (OMML).
 
@@ -843,7 +843,7 @@ done
 
 ## 6. Style Guides (house skin)
 
-A style guide (`style-guide.md`) skins tables, callouts, code blocks, and charts. Bundled refs: `report` (display title `Corporate`; ref and title differ by design), `technical`, `legal`.
+A style guide (`style-guide.md`) skins tables, callouts, code blocks, and charts. Bundled refs: `corporate`, `default` (the built-in guide, used when none is given), `legal`, `technical`.
 
 ### Guide-file spec
 
@@ -915,7 +915,9 @@ A `> [!TAG]` alert composes to a callout and keeps bold, italic, code and links 
 
 ### Diagnostics contract (`styleWarnings` vs stderr)
 
-Guide-parse notes (bad hex, unknown theme/version, duplicate keys, missing sections) ride BOTH channels: human `WARNING:`/`STYLE-NOTE` stderr (or stdout `STYLE` lines for validate) AND machine JSON: `styleWarnings` on `create`/`import`/`batch` (string notes, present only when non-empty), `guide-parse` entries on `validate`, and the client-visible `warnings` array on MCP `execute_batch` (plus `styleGuideWarnings` on `new_document`/`compose_document`). Lint findings (`table-header-contrast`, `chart-duplicate-colors`, `table-orphan`) ride the same JSON keys as objects. Programmatic consumers never need to scrape stderr.
+Guide-parse notes (bad hex, unknown theme/version, duplicate keys, unknown keys) ride BOTH channels: human `WARNING:`/`STYLE-NOTE` stderr (or stdout `STYLE` lines for validate) AND machine JSON: `styleWarnings` on `create`/`import`/`batch` (string notes, present only when non-empty), `guide-parse` entries on `validate`, and the client-visible `warnings` array on MCP `execute_batch` (plus `styleGuideWarnings` on `new_document`/`compose_document`). Lint findings (`table-header-contrast`, `chart-duplicate-colors`, `table-orphan`) ride the same JSON keys as objects. Programmatic consumers never need to scrape stderr.
+
+A guide that leaves a section out is normal, so it prints nothing. The sections that took the built-in defaults are listed in the JSON only: `styleDefaultsUsed` on `create`, `import` and `compose`, and `styleGuideDefaultsUsed` on MCP `new_document` and `compose_document`.
 
 ### Sandbox matrix (guide file refs)
 

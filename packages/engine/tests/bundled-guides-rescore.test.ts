@@ -7,7 +7,7 @@
  *
  * Render check (headless LibreOffice 25.2.7.2, 2026-10-15, PDF/PNG eyeballed
  * by the implementer — all four PASS):
- *   - status report (report guide): PASS — navy/white header, three distinct
+ *   - status report (corporate guide): PASS — navy/white header, three distinct
  *     chart series, both callouts shaded; no contrast or overflow defects.
  *   - NDA (legal guide): PASS — grayscale, white-on-midnight signature
  *     header, signature rows intact on one page.
@@ -45,7 +45,7 @@ import type { StyleGuideConfig } from '../src/style-guide/types';
 import type { Node } from '../src/ast';
 import { seededBlank } from '../../../tests/helpers/seeded-blank';
 
-const GUIDE_NAMES = ['report', 'technical', 'legal'] as const;
+const GUIDE_NAMES = ['corporate', 'technical', 'legal'] as const;
 
 function guideDir(): string {
   const fromCwd = path.resolve(process.cwd(), 'packages/engine/templates/guides');
@@ -144,8 +144,8 @@ describe('bundled guides parse zero-warning', () => {
     }
   });
 
-  it('report guide carries the executive palette and contrast-safe tables', () => {
-    const { config } = parseStyleGuide(readGuide('report'));
+  it('corporate guide carries the executive palette and contrast-safe tables', () => {
+    const { config } = parseStyleGuide(readGuide('corporate'));
     expect(config.name).toBe('Corporate');
     expect(config.palette.primary).toBe('1E3A8A');
     expect(config.palette.secondary).toBe('0284C7');
@@ -203,7 +203,7 @@ describe('named-guide resolution succeeds for bundled guides', () => {
       expect.unreachable();
     } catch (err) {
       expect((err as { code?: string }).code).toBe('E_VALIDATION');
-      expect(String((err as Error).message)).toContain('report');
+      expect(String((err as Error).message)).toContain('corporate');
     }
   });
 });
@@ -227,8 +227,8 @@ describe('re-score rebuilds carry zero style warnings', () => {
     }
   });
 
-  it('status report under the report guide saves warning-free', async () => {
-    const guide = resolveStyleGuide('report').config;
+  it('status report under the corporate guide saves warning-free', async () => {
+    const guide = resolveStyleGuide('corporate').config;
     const parser = new DocxParser(seededBlank());
     const composed = await composeDocument(
       parser,
@@ -455,7 +455,7 @@ describe('shipped dist copy stays loadable', () => {
     } catch (err) {
       expect((err as { code?: string }).code).toBe('E_VALIDATION');
       const msg = String((err as Error).message);
-      expect(msg).toContain('report');
+      expect(msg).toContain('corporate');
       expect(msg).not.toContain('no bundled guides installed');
     }
     try {
@@ -469,7 +469,7 @@ describe('shipped dist copy stays loadable', () => {
 
 describe('stored chart colors drive the duplicate rule', () => {
   async function twinDocXml(colors: [string, string]): Promise<{ ast: { sections: Array<{ nodes: Node[] }> } & Record<string, unknown>; getXml: (id: string) => string | undefined }> {
-    const guide = resolveStyleGuide('report').config;
+    const guide = resolveStyleGuide('corporate').config;
     const builder = new DocxParser(seededBlank());
     const live = await builder.getAST();
     const engine = new OperationEngine(live, builder, { styleGuide: guide });
@@ -498,7 +498,7 @@ describe('stored chart colors drive the duplicate rule', () => {
   }
 
   it('flags twin stored colors after reload', async () => {
-    const guide = resolveStyleGuide('report').config;
+    const guide = resolveStyleGuide('corporate').config;
     const { ast, getXml } = await twinDocXml(['FF0000', 'FF0000']);
     const findings = lintDocumentStyle(ast as never, guide, getXml);
     const dups = findings.filter((w) => w.rule === 'chart-duplicate-colors');
@@ -507,14 +507,14 @@ describe('stored chart colors drive the duplicate rule', () => {
   });
 
   it('stays quiet for distinct stored colors after reload', async () => {
-    const guide = resolveStyleGuide('report').config;
+    const guide = resolveStyleGuide('corporate').config;
     const { ast, getXml } = await twinDocXml(['FF0000', '00FF00']);
     const findings = lintDocumentStyle(ast as never, guide, getXml);
     expect(findings.filter((w) => w.rule === 'chart-duplicate-colors')).toEqual([]);
   });
 
   it('live twin detail still fires without the stored reader', async () => {
-    const guide = resolveStyleGuide('report').config;
+    const guide = resolveStyleGuide('corporate').config;
     const builder = new DocxParser(seededBlank());
     const ast = await builder.getAST();
     const engine = new OperationEngine(ast, builder, { styleGuide: guide });

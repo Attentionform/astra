@@ -12,6 +12,8 @@ function copyGuideAssets() {
       return;
     }
 
+    // A guide that was renamed or removed must not stay in a package built from an old dist folder.
+    fs.rmSync(targetGuides, { recursive: true, force: true });
     fs.mkdirSync(targetGuides, { recursive: true });
     for (const entry of fs.readdirSync(srcGuides)) {
       if (!entry.toLowerCase().endsWith('.md')) continue;

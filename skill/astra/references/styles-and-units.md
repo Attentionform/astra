@@ -25,7 +25,7 @@ A heading is only a heading to the outline and to a table of contents when its s
 
 ## Style guides
 
-A style guide gives tables, callouts, code blocks and charts a house look. Bundled guides: `report`, `technical`, `legal`. `default` is the built-in one. A guide can also be a `.md` file.
+A style guide gives tables, callouts, code blocks and charts a house look. Bundled guides: `corporate`, `legal`, `technical` and `default` (the built-in one, which a document gets when it is given none). A guide can also be a `.md` file.
 
 - CLI: `--style-guide <name|path>` on `create`, `import`, `compose`, `batch` and `validate`.
 - MCP: `styleGuide` on `new_document`, `compose_document` and `execute_batch`.

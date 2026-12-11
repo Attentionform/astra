@@ -614,7 +614,8 @@ describe('guide resolution', () => {
     );
     const resolved = resolveStyleGuide('./brand.md', { allowedDir: scratchDir });
     expect(resolved.config.palette.primary).toBe('123456');
-    expect(resolved.warnings.length).toBeGreaterThan(0);
+    expect(resolved.warnings).toHaveLength(0);
+    expect(resolved.defaultsUsed).toEqual(['tables', 'typography', 'callouts', 'codeBlocks', 'layout']);
     expect(resolved.filePath.endsWith('brand.md')).toBe(true);
   });
 
