@@ -7,9 +7,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { DocxParser, resetPdfBackendCache, resetRendererBreakersForTesting } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleVisualInspect, VisualInspectSchema, VISUAL_INSPECT_DESCRIPTION } from '../../packages/mcp-server/src/tools/visual';
-import { handleExportDocument, ExportDocumentSchema } from '../../packages/mcp-server/src/tools/export';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleVisualInspect, VisualInspectSchema, VISUAL_INSPECT_DESCRIPTION } from '../../packages/engine/src/tool-layer/tools/visual';
+import { handleExportDocument, ExportDocumentSchema } from '../../packages/engine/src/tool-layer/tools/export';
 import { buildDocx, readPart } from '../helpers/docx-refs';
 import { makeFakePdftoppm, makeFakeSoffice } from '../helpers/fake-bins';
 

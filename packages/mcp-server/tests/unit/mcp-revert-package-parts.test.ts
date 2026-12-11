@@ -5,9 +5,9 @@ import * as path from 'path';
 import AdmZip from 'adm-zip';
 import git from 'isomorphic-git';
 import { createBlankDocxBuffer, getRepoDir, isLegacyTrackedPackageFile } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { LEAN6_HANDLERS, GIT_HISTORY_HANDLERS } from '../../src/lib/mcp-tool-adapter';
-import { handleSanitizeDocument } from '../../src/lib/mcp/handlers/parity';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS, GIT_HISTORY_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleSanitizeDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/parity';
 import { useReproducibleOutput } from '../../../../tests/helpers/reproducible';
 
 useReproducibleOutput();

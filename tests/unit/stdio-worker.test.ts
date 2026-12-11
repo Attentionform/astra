@@ -311,7 +311,7 @@ describe('folders of a client that shares a process with others (blind evaluatio
     mkdirSync(folderB);
     writeFileSync(join(folderA, 'one.docx'), createBlankDocxBuffer('blank'));
     writeFileSync(join(folderB, 'two.docx'), createBlankDocxBuffer('blank'));
-    const { createMcpSessionStore } = await import('../../packages/mcp-server/src/lib/session-store');
+    const { createMcpSessionStore } = await import('../../packages/engine/src/tool-layer/lib/session-store');
     const store = createMcpSessionStore();
     const sessionRoots = new Map<string, readonly string[]>();
     const a = harness({ store, keepSessions: true, extraRoots: [folderA], sessionRoots });

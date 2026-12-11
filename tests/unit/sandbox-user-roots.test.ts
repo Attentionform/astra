@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { assertWriteTargetNoSymlink, writeFileNoFollow } from '@attentionform/astra-engine';
-import { getMcpAllowedRoots, validateSaveTarget } from '../../packages/mcp-server/src/lib/session-store';
+import { getMcpAllowedRoots, validateSaveTarget } from '../../packages/engine/src/tool-layer/lib/session-store';
 
 let work = '';
 const saved = process.env.ASTRA_EXTRA_DOC_ROOTS;

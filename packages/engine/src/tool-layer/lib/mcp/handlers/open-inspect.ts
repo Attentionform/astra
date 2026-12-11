@@ -1,7 +1,7 @@
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 1078-1118 + 1129-1474).
 // Zero logic edits.
-import { type PageDescription } from '@attentionform/astra-engine';
-import { describeStylePalette, ensureAstraGitRepo, getHistory, readDocument, readPendingNormalizations, summarizeStyleGuide, packageNotes, type OutlineCounts, type StyleGuideSummary, type StylePaletteSummary } from '@attentionform/astra-engine/internal';
+import { type PageDescription } from '../../../../internal';
+import { describeStylePalette, ensureAstraGitRepo, getHistory, readDocument, readPendingNormalizations, summarizeStyleGuide, packageNotes, type OutlineCounts, type StyleGuideSummary, type StylePaletteSummary } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
 import {
   mcpErrorFrom,
@@ -14,7 +14,7 @@ import { OpenDocumentSchema, InspectDocumentSchema } from '../schemas';
 export async function handleOpenDocument(
   store: McpSessionStore,
   input: unknown
-): Promise<{ ok: true; sessionId: string; revision: number; summary: unknown; evicted: string[]; pendingNormalizations: string[]; validation: OpenValidationField; original?: import('@attentionform/astra-engine').OriginalInfo; originalWarning?: string; packageNotes?: import('@attentionform/astra-engine').PackageReport & { warnings: string[] } } | McpErrorShape> {
+): Promise<{ ok: true; sessionId: string; revision: number; summary: unknown; evicted: string[]; pendingNormalizations: string[]; validation: OpenValidationField; original?: import('../../../../internal').OriginalInfo; originalWarning?: string; packageNotes?: import('../../../../internal').PackageReport & { warnings: string[] } } | McpErrorShape> {
   const parsed = OpenDocumentSchema.safeParse(input);
   if (!parsed.success) {
     const detail = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');

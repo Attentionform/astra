@@ -9,7 +9,7 @@ import {
   formatMismatchWarning,
   generateSchemasToDir,
   getToolDefinitions,
-} from '../../src/lib/mcp/schema-dump';
+} from '../../../engine/src/tool-layer/lib/mcp/schema-dump';
 
 function freshTmpDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));

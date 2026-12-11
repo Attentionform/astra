@@ -7,8 +7,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { DocxParser } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { LEAN6_HANDLERS } from '../../src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
 
 describe('MCP error remedies keep naming MCP tools', () => {
   it('a batch that targets a missing node says inspect_document', async () => {

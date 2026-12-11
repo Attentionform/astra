@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getToolDefinitions, publishedToolSchema } from '../../packages/mcp-server/src/lib/mcp/schema-dump';
-import { ExecuteBatchSchema } from '../../packages/mcp-server/src/lib/mcp/schemas';
+import { getToolDefinitions, publishedToolSchema } from '../../packages/engine/src/tool-layer/lib/mcp/schema-dump';
+import { ExecuteBatchSchema } from '../../packages/engine/src/tool-layer/lib/mcp/schemas';
 import { operationActions } from '../../packages/engine/src/internal';
 
 const published = () => getToolDefinitions().map((tool) => ({ name: tool.name, description: tool.description, parameters: publishedToolSchema(tool) }));

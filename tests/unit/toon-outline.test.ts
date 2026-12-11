@@ -3,8 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { AdmZip, DocxParser, ToonGenerator, createBlankDocxBuffer, unwrapToonText } from '@attentionform/astra-engine';
-import { handleExecuteBatch, handleInspectDocument } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
+import { handleExecuteBatch, handleInspectDocument } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 import { run } from '../../packages/cli/src/cli';
 
 /**

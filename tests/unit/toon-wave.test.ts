@@ -17,7 +17,7 @@ import {
   type DocumentAST,
   type Node as AstNode,
 } from '@attentionform/astra-engine';
-import { LEAN6_DESCRIPTIONS } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
+import { LEAN6_DESCRIPTIONS } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

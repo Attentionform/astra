@@ -5,8 +5,8 @@ import * as path from 'path';
 import AdmZip from 'adm-zip';
 import { DocxParser, createBlankDocxBuffer, validateDocxBuffer } from '@attentionform/astra-engine';
 import { run } from '../../packages/cli/src/cli';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleOpenDocument } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleOpenDocument } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
 
 /**
  * A package without [Content_Types].xml is not an Open Packaging Convention package: no part has a type.

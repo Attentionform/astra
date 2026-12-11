@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { COMPOSE_ID_PATTERN, createBlankDocxBuffer } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleExecuteBatch } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { handleComposeDocument } from '../../packages/mcp-server/src/tools/compose-document';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleExecuteBatch } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleComposeDocument } from '../../packages/engine/src/tool-layer/tools/compose-document';
 
 /**
  * A missing id that compose_document could have minted gets a hint that names the ways out and does not claim

@@ -3,8 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { run } from '../src/cli';
-import { createMcpSessionStore } from '../../mcp-server/src/lib/session-store';
-import { handleExportDocument } from '../../mcp-server/src/tools/export';
+import { createMcpSessionStore } from '../../engine/src/tool-layer/lib/session-store';
+import { handleExportDocument } from '../../engine/src/tool-layer/tools/export';
 
 // Cross-surface parity probe (standing suite): the same footnoted document
 // through CLI export and MCP export must agree. Compares HTML bodies modulo

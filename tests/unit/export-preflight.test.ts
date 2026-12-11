@@ -11,9 +11,9 @@ import {
 } from '../../packages/engine/src/internal';
 import { runPreflightChecks } from '../../packages/engine/src/export/preflight';
 import { run as runCli, EXIT_OK, EXIT_FAIL } from '../../packages/cli/src/cli';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleOpenDocument } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { handleExportDocument } from '../../packages/mcp-server/src/tools/export';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleOpenDocument } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleExportDocument } from '../../packages/engine/src/tool-layer/tools/export';
 import { withLoSlot } from '../helpers/lo-slot';
 
 // Slot + budget note: live LO renders below take the suite-wide LO slot (see

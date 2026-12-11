@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InspectDocumentSchema } from '../../packages/mcp-server/src/lib/mcp/schemas';
+import { InspectDocumentSchema } from '../../packages/engine/src/tool-layer/lib/mcp/schemas';
 
 describe('inspect_document paging limits tell the caller how to page', () => {
   it('limit above 200 says to use offset and nextOffset', () => {

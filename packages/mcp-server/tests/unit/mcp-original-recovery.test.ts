@@ -6,9 +6,9 @@ import { createHash } from 'crypto';
 import fs from 'node:fs';
 import git from 'isomorphic-git';
 import * as engine from '@attentionform/astra-engine';
-import { createMcpSessionStore, resolveSessionOriginal } from '../../src/lib/session-store';
-import { LEAN6_HANDLERS, GIT_HISTORY_HANDLERS } from '../../src/lib/mcp-tool-adapter';
-import { handleExportOriginalDocument, handleRestoreOriginalDocument } from '../../src/lib/mcp/handlers/original';
+import { createMcpSessionStore, resolveSessionOriginal } from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS, GIT_HISTORY_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleExportOriginalDocument, handleRestoreOriginalDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/original';
 
 const dirs: string[] = [];
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');

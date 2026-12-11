@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LEAN6_DESCRIPTIONS } from '../src/lib/mcp/descriptions';
+import { LEAN6_DESCRIPTIONS } from '../../engine/src/tool-layer/lib/mcp/descriptions';
 
 describe('mcp execute_batch description discoverability', () => {
   it('documents section, page-setup, headerFooter, and image EMU operations', () => {

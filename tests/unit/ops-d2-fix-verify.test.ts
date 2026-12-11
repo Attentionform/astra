@@ -22,8 +22,8 @@ import {
 import {
   handleExecuteBatch,
   handleSaveDocument,
-} from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
+} from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 
 function meta(text: string, extra: any = {}): any {
   return {

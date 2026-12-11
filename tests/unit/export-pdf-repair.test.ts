@@ -6,10 +6,10 @@ import * as path from 'path';
 import { AdmZip, createBlankDocxBuffer, validateDocxBuffer } from '../../packages/engine/src/internal';
 import { setPdfBackendBinaryForTesting, resetPdfBackendCache } from '../../packages/engine/src/export/pdf';
 import { run as runCli, EXIT_FAIL, EXIT_OK } from '../../packages/cli/src/cli';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleOpenDocument } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { handleSaveDocument } from '../../packages/mcp-server/src/lib/mcp/handlers/save-close';
-import { handleExportDocument } from '../../packages/mcp-server/src/tools/export';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleOpenDocument } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleSaveDocument } from '../../packages/engine/src/tool-layer/lib/mcp/handlers/save-close';
+import { handleExportDocument } from '../../packages/engine/src/tool-layer/tools/export';
 
 /**
  * What the PDF backend receives, through the CLI and through MCP. A fake backend copies its input docx aside and

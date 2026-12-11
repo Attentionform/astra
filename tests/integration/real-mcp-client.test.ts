@@ -23,9 +23,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
 import { DocxParser, validateDocxBuffer } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { LEAN6_HANDLERS, GIT_HISTORY_HANDLERS } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { handleVisualInspect } from '../../packages/mcp-server/src/tools/visual';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS, GIT_HISTORY_HANDLERS } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleVisualInspect } from '../../packages/engine/src/tool-layer/tools/visual';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 

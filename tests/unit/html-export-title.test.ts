@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DocxParser, convertAstToHtml, htmlDocumentTitle, type DocumentAST } from '@attentionform/astra-engine';
-import { handleExportDocument } from '../../packages/mcp-server/src/tools/export';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
+import { handleExportDocument } from '../../packages/engine/src/tool-layer/tools/export';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 
 /**
  * The `<title>` of an exported page is the document's own title when it has one, else the file name.

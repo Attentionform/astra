@@ -13,9 +13,9 @@ import {
   resetPdfBackendCache,
 } from '../../packages/engine/src/internal';
 import { run as runCli, EXIT_OK, EXIT_FAIL, EXIT_USAGE } from '../../packages/cli/src/cli';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleOpenDocument } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { handleExportDocument } from '../../packages/mcp-server/src/tools/export';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleOpenDocument } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleExportDocument } from '../../packages/engine/src/tool-layer/tools/export';
 import { withLoSlot } from '../helpers/lo-slot';
 
 // LO-backed `it`s below take the suite-wide LO slot and carry a 300s budget:

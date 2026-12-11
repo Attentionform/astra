@@ -108,8 +108,8 @@ describe('revisionsPending is the number of changes that Word lists', () => {
 
 describe('FX-07 over the MCP handler', () => {
   it('passes revisionsUnresolved and the unresolved-aware remedy through execute_batch', async () => {
-    const { createMcpSessionStore } = await import('../../packages/mcp-server/src/lib/session-store');
-    const { handleExecuteBatch } = await import('../../packages/mcp-server/src/lib/mcp-tool-adapter');
+    const { createMcpSessionStore } = await import('../../packages/engine/src/tool-layer/lib/session-store');
+    const { handleExecuteBatch } = await import('../../packages/engine/src/tool-layer/lib/mcp-tool-adapter');
     const zip = new AdmZip(createBlankDocxBuffer('blank'));
     zip.updateFile('word/document.xml', Buffer.from(zip.readAsText('word/document.xml').replace(/<w:body>[\s\S]*?(<w:sectPr)/, `<w:body>${UNRESOLVABLE}<w:p/>$1`)));
     const store = createMcpSessionStore();

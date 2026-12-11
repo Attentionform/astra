@@ -12,8 +12,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { AdmZip, DocxParser } from '@attentionform/astra-engine';
 import { nativeBackend } from '@attentionform/astra-engine/ooxml/validator-backend';
 import { createAstraMcpServer, main } from '../../src/index';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { configureOfficeVersion } from '../../src/lib/mcp/validation-target';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { configureOfficeVersion } from '../../../engine/src/tool-layer/lib/mcp/validation-target';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-office-version-'));
 let counter = 0;
@@ -225,7 +225,7 @@ describe('--office-version flag', () => {
     process.env.ASTRA_OFFICE_VERSION = 'Office2007';
     const { code } = await run(['--office-version=Microsoft365', '--dump-schemas', path.join(dir, 'schemas2')]);
     expect(code).toBe(0);
-    const { serverOfficeVersion } = await import('../../src/lib/mcp/validation-target');
+    const { serverOfficeVersion } = await import('../../../engine/src/tool-layer/lib/mcp/validation-target');
     expect(serverOfficeVersion()).toBe('Microsoft365');
   });
 });

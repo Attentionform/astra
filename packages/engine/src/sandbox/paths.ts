@@ -6,7 +6,7 @@
  * - packages/engine/src/compose/markdown.ts:isPathInsideDir + canonicalizeForAsset
  * - packages/engine/src/recovery.ts:isPathInsideDir
  * - packages/cli/src/export.ts:isPathInsideDir + canonicalizeForAsset
- * - packages/mcp-server/src/lib/session-store.ts:isMcpPathInsideDir + canonicalizeForMcp
+ * - packages/engine/src/tool-layer/lib/session-store.ts:isMcpPathInsideDir + canonicalizeForMcp
  *
  * Semantics are byte-identical to the majority (normalize + win32-aware
  * prefix) implementation. `isPathInsideDir` is lexical only (no I/O);

@@ -4,12 +4,12 @@ import * as os from 'os';
 import * as path from 'path';
 import * as engine from '@attentionform/astra-engine';
 import { AdmZip, DocxParser, NumberingManipulator } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { readParserNormalizations } from '../../src/lib/mcp/normalize-read';
-import { adoptForkNumbering } from '../../src/lib/fork-numbering';
-import { handleValidateDocument, handleNormalizeDocument } from '../../src/lib/mcp/handlers/parity';
-import { handleExportDocument } from '../../src/tools/export';
-import { handleVisualInspect } from '../../src/tools/visual';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { readParserNormalizations } from '../../../engine/src/tool-layer/lib/mcp/normalize-read';
+import { adoptForkNumbering } from '../../../engine/src/tool-layer/lib/fork-numbering';
+import { handleValidateDocument, handleNormalizeDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/parity';
+import { handleExportDocument } from '../../../engine/src/tool-layer/tools/export';
+import { handleVisualInspect } from '../../../engine/src/tool-layer/tools/visual';
 
 // Generated from an ASTra bullet list with Word's mc:Ignorable="w15" root
 // and w15:restartNumberingAfterBreak on its abstract numbering definition.

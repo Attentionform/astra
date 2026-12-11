@@ -3,16 +3,16 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { DocxParser } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
 import {
   InspectDocumentSchema,
   LEAN6_HANDLERS,
   collectTableNodeIdsInOrder,
   formatValidationLocation,
   remedyForValidationError,
-} from '../../src/lib/mcp-tool-adapter';
-import { handleExportDocument } from '../../src/tools/export';
-import { handleVisualInspect } from '../../src/tools/visual';
+} from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleExportDocument } from '../../../engine/src/tool-layer/tools/export';
+import { handleVisualInspect } from '../../../engine/src/tool-layer/tools/visual';
 
 function blankBuf(): Buffer {
   return DocxParser.createNewDocument('blank').rezip();

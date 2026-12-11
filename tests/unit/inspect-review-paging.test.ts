@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
 import { createBlankDocxBuffer } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleInspectDocument } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleInspectDocument } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
 
 // Each insertion is followed by unchanged text, so that each is a change of its own, as Word lists them.
 async function open(paragraphs: number, revisions: number) {

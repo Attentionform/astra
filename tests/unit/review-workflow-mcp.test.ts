@@ -6,8 +6,8 @@ import AdmZip from 'adm-zip';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createBlankDocxBuffer } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleExecuteBatch, handleInspectDocument, handleOpenDocument, handleSearchContent } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleExecuteBatch, handleInspectDocument, handleOpenDocument, handleSearchContent } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
 
 describe('MCP review workflow', () => {
   it('pages revisions even when the document has fewer body nodes than the review offset', async () => {

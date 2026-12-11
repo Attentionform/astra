@@ -5,12 +5,12 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import { createBlankDocxBuffer } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { handleOpenDocument } from '../../src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { handleOpenDocument } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
 import {
   handleExportDocument,
   validateAssetTarget,
-} from '../../src/tools/export';
+} from '../../../engine/src/tool-layer/tools/export';
 
 const IMAGE_DOC = path.resolve(__dirname, '../../../../test-gallery/T5_image_doc.docx');
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DocxParser, OperationEngine, ToonGenerator, tableGridPlainText } from '@attentionform/astra-engine';
 import { composeDocument } from '../../packages/engine/src/compose/markdown';
-import { collectAstIdTexts } from '../../packages/mcp-server/src/lib/mcp/diff';
+import { collectAstIdTexts } from '../../packages/engine/src/tool-layer/lib/mcp/diff';
 
 const MARKDOWN = [
   '| Vendor | Cost | SLA |',

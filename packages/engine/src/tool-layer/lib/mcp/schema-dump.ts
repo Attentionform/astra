@@ -28,14 +28,9 @@ import { VISUAL_INSPECT_DESCRIPTION, VisualInspectSchema } from '../../tools/vis
 import { COMPOSE_DOCUMENT_DESCRIPTION, ComposeDocumentSchema } from '../../tools/compose-document';
 import { NEW_DOCUMENT_DESCRIPTION, NewDocumentSchema } from '../../tools/new-document';
 import { DESCRIBE_OPERATION_DESCRIPTION, DescribeOperationSchema } from '../../tools/describe-operation';
-import { operationActions, operationCheatSheet } from '@attentionform/astra-engine/internal';
-import packageJson from '../../../package.json';
+import { operationActions, operationCheatSheet } from '../../../internal';
 
 export const SCHEMA_STAMP_KEY = 'x-generated-from';
-
-export function getServerVersion(): string {
-  return (packageJson as { version?: string }).version ?? '0.1.0';
-}
 
 export interface ToolDefinition {
   name: string;
@@ -132,7 +127,7 @@ export function publishedToolSchema(tool: { name: string; schema: unknown }): Re
 
 export function generateSchemasToDir(
   targetDir: string,
-  version: string = getServerVersion()
+  version: string
 ): { written: string[]; count: number } {
   if (!fs.existsSync(targetDir)) {
     fs.mkdirSync(targetDir, { recursive: true });
@@ -162,7 +157,7 @@ export interface SchemaMismatch {
 
 export function checkSchemasInDir(
   dir: string,
-  expectedVersion: string = getServerVersion()
+  expectedVersion: string
 ): { ok: boolean; mismatches: SchemaMismatch[]; checked: number } {
   const expected = buildStamp(expectedVersion);
   const mismatches: SchemaMismatch[] = [];

@@ -3,10 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { AdmZip, computeDocStats, DocxParser, estimateTokenCount, roundedPageTerms } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { handleInspectDocument } from '../../src/lib/mcp/handlers/open-inspect';
-import { handleComposeDocument } from '../../src/tools/compose-document';
-import { handleGetStats } from '../../src/lib/mcp/handlers/parity';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { handleInspectDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/open-inspect';
+import { handleComposeDocument } from '../../../engine/src/tool-layer/tools/compose-document';
+import { handleGetStats } from '../../../engine/src/tool-layer/lib/mcp/handlers/parity';
 
 const TINY_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

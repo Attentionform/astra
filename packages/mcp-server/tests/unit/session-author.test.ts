@@ -4,10 +4,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createBlankDocxBuffer } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { LEAN6_HANDLERS } from '../../src/lib/mcp-tool-adapter';
-import { handleNewDocument } from '../../src/tools/new-document';
-import { OpenDocumentSchema } from '../../src/lib/mcp/schemas';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleNewDocument } from '../../../engine/src/tool-layer/tools/new-document';
+import { OpenDocumentSchema } from '../../../engine/src/tool-layer/lib/mcp/schemas';
 
 let dir: string;
 beforeEach(() => {

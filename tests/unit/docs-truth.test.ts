@@ -21,12 +21,12 @@ import {
   SanitizeDocumentSchema,
   NormalizeDocumentSchema,
   ImportDocumentSchema,
-} from '../../packages/mcp-server/src/lib/mcp/schemas';
-import { NewDocumentSchema } from '../../packages/mcp-server/src/tools/new-document';
-import { DescribeOperationSchema } from '../../packages/mcp-server/src/tools/describe-operation';
-import { ComposeDocumentSchema } from '../../packages/mcp-server/src/tools/compose-document';
-import { ExportDocumentSchema } from '../../packages/mcp-server/src/tools/export';
-import { VisualInspectSchema } from '../../packages/mcp-server/src/tools/visual';
+} from '../../packages/engine/src/tool-layer/lib/mcp/schemas';
+import { NewDocumentSchema } from '../../packages/engine/src/tool-layer/tools/new-document';
+import { DescribeOperationSchema } from '../../packages/engine/src/tool-layer/tools/describe-operation';
+import { ComposeDocumentSchema } from '../../packages/engine/src/tool-layer/tools/compose-document';
+import { ExportDocumentSchema } from '../../packages/engine/src/tool-layer/tools/export';
+import { VisualInspectSchema } from '../../packages/engine/src/tool-layer/tools/visual';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const CLI_README = path.join(REPO_ROOT, 'packages', 'cli', 'README.md');

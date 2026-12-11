@@ -3,9 +3,9 @@ import { existsSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createBlankDocxBuffer } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleSaveDocument } from '../../packages/mcp-server/src/lib/mcp/handlers/save-close';
-import { handleExportDocument } from '../../packages/mcp-server/src/tools/export';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleSaveDocument } from '../../packages/engine/src/tool-layer/lib/mcp/handlers/save-close';
+import { handleExportDocument } from '../../packages/engine/src/tool-layer/tools/export';
 
 describe('default MCP write roots', () => {
   let dir: string;

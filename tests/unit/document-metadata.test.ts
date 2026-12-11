@@ -21,8 +21,8 @@ import {
 import {
   handleExecuteBatch,
   handleInspectDocument,
-} from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
+} from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 
 const KNOWN_CORE_XML =
   `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +

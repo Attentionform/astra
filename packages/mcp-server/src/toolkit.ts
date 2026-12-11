@@ -10,9 +10,9 @@ import { existsSync } from 'fs';
 import * as path from 'path';
 import { PassThrough } from 'stream';
 import { redactHostPaths } from '@attentionform/astra-engine/internal';
-import { getToolDefinitions, publishedToolSchema } from './lib/mcp/schema-dump';
+import { getToolDefinitions, publishedToolSchema } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/schema-dump';
 import { runWorker } from './worker';
-import { createMcpSessionStore, type McpSessionStore } from './lib/session-store';
+import { createMcpSessionStore, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 
 export type McpToolProfile = 'read' | 'edit' | 'full';
 

@@ -11,7 +11,7 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { z } from 'zod';
 import { BatchOperationsSchema } from '../../packages/engine/src/internal';
-import { getToolDefinitions } from '../../packages/mcp-server/src/lib/mcp/schema-dump';
+import { getToolDefinitions } from '../../packages/engine/src/tool-layer/lib/mcp/schema-dump';
 import { skillFiles, renderBundle, SKILL_DIR, BUNDLE_FILE, generatedReferenceFiles } from '../../scripts/gen-skill';
 
 const CLI_JS = path.resolve(__dirname, '../../packages/cli/dist/cli.js');

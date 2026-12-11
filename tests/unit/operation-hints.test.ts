@@ -7,8 +7,8 @@ import {
   operationIssueRemedy,
 } from '@attentionform/astra-engine';
 import { executeStyle } from '../../packages/engine/src/operations/style';
-import { handleExecuteBatch } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
+import { handleExecuteBatch } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 
 /**
  * The schema gate says `Invalid discriminator value` for an unknown action and `Unrecognized key` for an

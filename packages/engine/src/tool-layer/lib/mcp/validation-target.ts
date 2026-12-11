@@ -5,8 +5,8 @@
  * later check, so a save compares like with like. Tools take no such parameter, and an agent cannot
  * change it. Every call site passes `serverOfficeVersion()` to the validator explicitly.
  */
-import { type OfficeVersion } from '@attentionform/astra-engine';
-import { resolveOfficeVersion } from '@attentionform/astra-engine/internal';
+import { type OfficeVersion } from '../../../internal';
+import { resolveOfficeVersion } from '../../../internal';
 
 let configured: OfficeVersion | undefined;
 

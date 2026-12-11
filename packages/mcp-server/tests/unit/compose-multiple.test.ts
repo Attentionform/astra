@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { DocxParser, OperationEngine } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { handleComposeDocument } from '../../src/tools/compose-document';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { handleComposeDocument } from '../../../engine/src/tool-layer/tools/compose-document';
 import { composeDocument } from '../../../engine/src/compose/markdown';
 
 async function openBlank(): Promise<{ store: ReturnType<typeof createMcpSessionStore>; sessionId: string }> {

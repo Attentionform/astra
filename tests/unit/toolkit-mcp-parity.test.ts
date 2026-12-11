@@ -12,7 +12,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createAgentToolkit } from '@attentionform/astra-engine/agent';
 import { createAstraMcpServer } from '../../packages/mcp-server/src/server';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 
 let dir: string;
 let client: Client;

@@ -4,9 +4,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { handleNewDocument } from '../../src/tools/new-document';
-import { handleSaveDocument } from '../../src/lib/mcp/handlers/save-close';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { handleNewDocument } from '../../../engine/src/tool-layer/tools/new-document';
+import { handleSaveDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/save-close';
 
 let dir: string;
 beforeEach(() => {

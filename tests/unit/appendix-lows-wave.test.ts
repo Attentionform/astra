@@ -21,8 +21,8 @@ import {
 } from '../../packages/engine/src/internal';
 import { renderTable } from '../../packages/engine/src/export/html';
 import { renderTableMarkdown } from '../../packages/engine/src/export/markdown';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { LEAN6_HANDLERS } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
 import { stripAnsi, shouldStripColor, formatCliOutput } from '../../packages/cli/src/cli';
 
 function blankDocxBuf(): Buffer {

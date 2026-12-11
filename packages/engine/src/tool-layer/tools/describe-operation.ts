@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { describeOperation, operationActions } from '@attentionform/astra-engine/internal';
+import { describeOperation, operationActions } from '../../internal';
 import { invalidInput } from '../lib/mcp/errors';
 import { PARITY_DESCRIPTIONS } from '../lib/mcp/descriptions';
 

@@ -4,8 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { AdmZip } from '@attentionform/astra-engine';
 import { run as runCli } from '../../packages/cli/src/cli';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleValidateDocument } from '../../packages/mcp-server/src/lib/mcp/handlers/parity';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleValidateDocument } from '../../packages/engine/src/tool-layer/lib/mcp/handlers/parity';
 
 afterEach(() => vi.restoreAllMocks());
 

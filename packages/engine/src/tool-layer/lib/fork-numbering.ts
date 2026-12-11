@@ -1,4 +1,4 @@
-import { type DocumentAST, type DocxParser } from '@attentionform/astra-engine';
+import { type DocumentAST, type DocxParser } from '../../internal';
 
 /**
  * Give a serialization fork the live numbering, including its original part

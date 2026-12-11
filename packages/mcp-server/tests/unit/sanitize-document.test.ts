@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { AdmZip, DocxParser, PII_COVERAGE, listMacroPartsInBuffer, piiCoverageSentence } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { LEAN6_HANDLERS } from '../../src/lib/mcp-tool-adapter';
-import { handleSanitizeDocument } from '../../src/lib/mcp/handlers/parity';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleSanitizeDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/parity';
 import { seededBlank } from '../../../../tests/helpers/seeded-blank';
 
 async function openBlankSession(): Promise<{ store: ReturnType<typeof createMcpSessionStore>; sessionId: string }> {

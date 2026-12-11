@@ -5,8 +5,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
 import { DocxParser, SIGNED_WARNING, createBlankDocxBuffer, packageNotes, packageWarnings } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleOpenDocument } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleOpenDocument } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
 
 const renameW = (xml: string): string =>
   xml.replace(/(<\/?)w:/g, '$1x:').replace(/(\s)w:([A-Za-z])/g, '$1x:$2').replace(/xmlns:w=/g, 'xmlns:x=');

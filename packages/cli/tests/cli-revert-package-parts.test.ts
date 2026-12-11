@@ -16,8 +16,8 @@ import {
   getRepoDir,
   isLegacyTrackedPackageFile,
 } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../mcp-server/src/lib/session-store';
-import { LEAN6_HANDLERS } from '../../mcp-server/src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS } from '../../engine/src/tool-layer/lib/mcp-tool-adapter';
 import { useReproducibleOutput } from '../../../tests/helpers/reproducible';
 
 useReproducibleOutput();

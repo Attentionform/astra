@@ -33,14 +33,14 @@ import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 // ── Engine wiring: local lib imports ─────────
 import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine';
 import { officeVersionChoices, setDuplicateParaIdPolicy } from '@attentionform/astra-engine/internal';
-import { configureOfficeVersion, serverOfficeVersion } from './lib/mcp/validation-target';
-import { setOpenValidationTimeoutMs, setStrictValidationDefault, strictValidationDefault } from './lib/mcp/baseline-gate';
+import { configureOfficeVersion, serverOfficeVersion } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/validation-target';
+import { setOpenValidationTimeoutMs, setStrictValidationDefault, strictValidationDefault } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/baseline-gate';
 import {
   createMcpSessionStore,
   getMcpAllowedRoots,
   hasClientSessionIdHatch,
   type McpSessionStore,
-} from './lib/session-store';
+} from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import {
   CloseDocumentSchema,
   ExecuteBatchSchema,
@@ -70,26 +70,26 @@ import {
   type GitHistoryToolName,
   type Lean6ToolName,
   type ParityToolName,
-} from './lib/mcp-tool-adapter';
-import { ExportDocumentSchema, EXPORT_DOCUMENT_DESCRIPTION, handleExportDocument } from './tools/export';
-import { VisualInspectSchema, VISUAL_INSPECT_DESCRIPTION, handleVisualInspect } from './tools/visual';
-import { NewDocumentSchema, NEW_DOCUMENT_DESCRIPTION, handleNewDocument } from './tools/new-document';
-import { DescribeOperationSchema, DESCRIBE_OPERATION_DESCRIPTION, handleDescribeOperation } from './tools/describe-operation';
-import { ComposeDocumentSchema, COMPOSE_DOCUMENT_DESCRIPTION, handleComposeDocument } from './tools/compose-document';
+} from '@attentionform/astra-engine/internal/tool-layer/lib/mcp-tool-adapter';
+import { ExportDocumentSchema, EXPORT_DOCUMENT_DESCRIPTION, handleExportDocument } from '@attentionform/astra-engine/internal/tool-layer/tools/export';
+import { VisualInspectSchema, VISUAL_INSPECT_DESCRIPTION, handleVisualInspect } from '@attentionform/astra-engine/internal/tool-layer/tools/visual';
+import { NewDocumentSchema, NEW_DOCUMENT_DESCRIPTION, handleNewDocument } from '@attentionform/astra-engine/internal/tool-layer/tools/new-document';
+import { DescribeOperationSchema, DESCRIBE_OPERATION_DESCRIPTION, handleDescribeOperation } from '@attentionform/astra-engine/internal/tool-layer/tools/describe-operation';
+import { ComposeDocumentSchema, COMPOSE_DOCUMENT_DESCRIPTION, handleComposeDocument } from '@attentionform/astra-engine/internal/tool-layer/tools/compose-document';
 import {
   handleGetStats,
   handleImportDocument,
   handleNormalizeDocument,
   handleSanitizeDocument,
   handleValidateDocument,
-} from './lib/mcp/handlers/parity';
+} from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/handlers/parity';
 import {
   checkSchemasInDir,
   formatMismatchWarning,
   generateSchemasToDir,
   getToolDefinitions,
   publishedToolSchema,
-} from './lib/mcp/schema-dump';
+} from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/schema-dump';
 import packageJson from '../package.json';
 
 export const SERVER_NAME = 'astra-mcp-server';

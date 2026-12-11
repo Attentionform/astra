@@ -46,8 +46,8 @@ import {
 
 import { type DocumentAST, DocxParser } from '@attentionform/astra-engine';
 
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleVisualInspect, MCP_VISUAL_FLAG, isVisualEnabled } from '../../packages/mcp-server/src/tools/visual';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleVisualInspect, MCP_VISUAL_FLAG, isVisualEnabled } from '../../packages/engine/src/tool-layer/tools/visual';
 import { withLoSlot } from '../helpers/lo-slot';
 
 // Slot + budget note: live renders below (opt-in via ASTRA_RUN_SLOW=1) hold

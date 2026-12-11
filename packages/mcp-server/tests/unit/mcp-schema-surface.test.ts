@@ -16,11 +16,11 @@ import {
   SanitizeDocumentSchema,
   NormalizeDocumentSchema,
   ImportDocumentSchema,
-} from '../../src/lib/mcp/schemas';
-import { ExportDocumentSchema } from '../../src/tools/export';
-import { VisualInspectSchema } from '../../src/tools/visual';
-import { NewDocumentSchema } from '../../src/tools/new-document';
-import { ComposeDocumentSchema } from '../../src/tools/compose-document';
+} from '../../../engine/src/tool-layer/lib/mcp/schemas';
+import { ExportDocumentSchema } from '../../../engine/src/tool-layer/tools/export';
+import { VisualInspectSchema } from '../../../engine/src/tool-layer/tools/visual';
+import { NewDocumentSchema } from '../../../engine/src/tool-layer/tools/new-document';
+import { ComposeDocumentSchema } from '../../../engine/src/tool-layer/tools/compose-document';
 
 /**
  * L5: renderer/PDF binary + timeout overrides are CLI-operator-only and must

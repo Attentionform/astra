@@ -6,8 +6,8 @@ import { run } from '../src/cli';
 import { printCliVisualTelemetry } from '../src/cli/visual-cmd';
 import { AdmZip, DocxParser, buildVisualTelemetry, type DocumentAST } from '@attentionform/astra-engine';
 import { withLoSlot } from '../../../tests/helpers/lo-slot';
-import { createMcpSessionStore } from '../../mcp-server/src/lib/session-store';
-import { handleVisualInspect } from '../../mcp-server/src/tools/visual';
+import { createMcpSessionStore } from '../../engine/src/tool-layer/lib/session-store';
+import { handleVisualInspect } from '../../engine/src/tool-layer/tools/visual';
 import { useReproducibleOutput } from '../../../tests/helpers/reproducible';
 
 useReproducibleOutput();

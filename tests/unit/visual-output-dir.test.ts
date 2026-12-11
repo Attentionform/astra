@@ -8,8 +8,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { DocxParser, hasVisualPdfBackend } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleVisualInspect, placeImages } from '../../packages/mcp-server/src/tools/visual';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleVisualInspect, placeImages } from '../../packages/engine/src/tool-layer/tools/visual';
 import { withLoSlot } from '../helpers/lo-slot';
 
 const RUN_LIVE = process.env.ASTRA_RUN_SLOW === '1' && hasVisualPdfBackend().available;

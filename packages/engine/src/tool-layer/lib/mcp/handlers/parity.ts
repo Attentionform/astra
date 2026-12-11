@@ -22,8 +22,8 @@ import { serverOfficeVersion } from '../validation-target';
 import { adoptForkNumbering } from '../../fork-numbering';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DocxParser, type DocumentAST, computeDocStats, sanitizeDocxBuffer, type ValidationResult } from '@attentionform/astra-engine';
-import { AdmZip, PII_COVERAGE, roundedPageTerms, piiCoverageSentence, refreshAstInPlace, revisionsRemedy, toError, validateSanitizeOptionsStrict, BASELINE_MAX_ERRORS, judgeAgainstBaseline, repairDocxBuffer, commitStateIfDiffersFromHead, type BaselineVerdict } from '@attentionform/astra-engine/internal';
+import { DocxParser, type DocumentAST, computeDocStats, sanitizeDocxBuffer, type ValidationResult } from '../../../../internal';
+import { AdmZip, PII_COVERAGE, roundedPageTerms, piiCoverageSentence, refreshAstInPlace, revisionsRemedy, toError, validateSanitizeOptionsStrict, BASELINE_MAX_ERRORS, judgeAgainstBaseline, repairDocxBuffer, commitStateIfDiffersFromHead, type BaselineVerdict } from '../../../../internal';
 import { introducedError, resolveBaseline, strictValidationDefault, toAuditValidation, type AuditValidation } from '../baseline-gate';
 import {
   canonicalizeForMcp,
@@ -35,7 +35,7 @@ import {
 } from '../../session-store';
 import { handleComposeDocument, COMPOSE_MARKDOWN_MAX } from '../../../tools/compose-document';
 import { readParserNormalizations } from '../normalize-read';
-import { readPendingNormalizations } from '@attentionform/astra-engine/internal';
+import { readPendingNormalizations } from '../../../../internal';
 import { countPendingRevisionsInParser } from '../diff';
 import { mcpErrorFrom, invalidInput } from '../errors';
 import type { McpErrorShape } from '../errors';

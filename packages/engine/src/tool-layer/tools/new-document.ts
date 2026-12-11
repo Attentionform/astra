@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { DocxParser, TEMPLATE_NAMES, getEngineErrorCode, type EngineErrorCode, type NewPageOptions, type ResolvedStyleGuide } from '@attentionform/astra-engine';
-import { newPageField, assertWriteTargetNoSymlink, summarizeStyleGuide, writeFileNoFollow, type StyleGuideSummary } from '@attentionform/astra-engine/internal';
+import { DocxParser, TEMPLATE_NAMES, getEngineErrorCode, type EngineErrorCode, type NewPageOptions, type ResolvedStyleGuide } from '../../internal';
+import { newPageField, assertWriteTargetNoSymlink, summarizeStyleGuide, writeFileNoFollow, type StyleGuideSummary } from '../../internal';
 import {
   buildClientSessionIdRejection,
   validateSaveTarget,

@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleInspectDocument } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleInspectDocument } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -226,7 +226,7 @@ describe('TOON-blind style selection (discriminating, real inspect path, no visu
   it('inspect path is code-blind: no visual-review import in the MCP core', () => {
     // Static blindness: the real inspect path must not depend on screenshots.
     // If a future change wires visual_review into inspect, this fails.
-    for (const rel of ['packages/mcp-server/src/lib/mcp-tool-adapter.ts', 'packages/mcp-server/src/lib/session-store.ts']) {
+    for (const rel of ['packages/engine/src/tool-layer/lib/mcp-tool-adapter.ts', 'packages/engine/src/tool-layer/lib/session-store.ts']) {
       const abs = path.resolve(__dirname, '..', '..', rel);
       const src = fs.readFileSync(abs, 'utf8');
       expect(src).not.toMatch(/from\s+['"]\.\.?\/.*visual-review['"]/);

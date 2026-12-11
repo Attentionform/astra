@@ -3,8 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createBlankDocxBuffer } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { LEAN6_HANDLERS, GIT_HISTORY_HANDLERS } from '../../src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS, GIT_HISTORY_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
 import { useReproducibleOutput } from '../../../../tests/helpers/reproducible';
 
 useReproducibleOutput();

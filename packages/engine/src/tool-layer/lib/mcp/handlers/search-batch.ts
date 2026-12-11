@@ -1,9 +1,9 @@
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 1476-1776).
 // Zero logic edits.
 import * as path from 'path';
-import { type BaseOperation, type OperationInput, getEngineErrorCode } from '@attentionform/astra-engine';
-import { searchDocument, searchMatches, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '@attentionform/astra-engine/search';
-import { assertEngineQuotas, BatchOperationsSchema, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, operationIssueRemedy, revisionsRemedy, validateOperationsStrict } from '@attentionform/astra-engine/internal';
+import { type BaseOperation, type OperationInput, getEngineErrorCode } from '../../../../internal';
+import { searchDocument, searchMatches, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '../../../../search';
+import { assertEngineQuotas, BatchOperationsSchema, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, operationIssueRemedy, revisionsRemedy, validateOperationsStrict } from '../../../../internal';
 import { canonicalizeForMcp, getMcpAllowedRoots, type McpSessionStore } from '../../session-store';
 import { assertPathAllowed, resolveMcpStyleGuide } from '../../../tools/compose-document';
 import { readEngineNormalized, readParserNormalizations, mergeNormalized } from '../normalize-read';

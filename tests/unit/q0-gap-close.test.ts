@@ -25,9 +25,9 @@ import {
 } from '@attentionform/astra-engine';
 import { DocxParser } from '@attentionform/astra-engine';
 import { getVisualArtifactsDir, resolveJailedVisualOutDir } from '@attentionform/astra-engine';
-import { composeErrorFrom, handleComposeDocument } from '../../packages/mcp-server/src/tools/compose-document';
-import { handleNewDocument, resolveNewDocumentCode } from '../../packages/mcp-server/src/tools/new-document';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
+import { composeErrorFrom, handleComposeDocument } from '../../packages/engine/src/tool-layer/tools/compose-document';
+import { handleNewDocument, resolveNewDocumentCode } from '../../packages/engine/src/tool-layer/tools/new-document';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 
 const ALL: readonly EngineErrorCode[] = ENGINE_ERROR_CODES;
 

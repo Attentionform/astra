@@ -22,8 +22,8 @@ import {
   contrastRatio,
   TABLE_CONTRAST_MIN_RATIO,
 } from '@attentionform/astra-engine';
-import { handleExecuteBatch } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
+import { handleExecuteBatch } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 import { validateDocxBuffer } from '../../packages/engine/src/ooxml/validator-gate';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';

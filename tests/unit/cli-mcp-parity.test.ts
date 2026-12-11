@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
-import { getToolDefinitions } from '../../packages/mcp-server/src/lib/mcp/schema-dump';
+import { getToolDefinitions } from '../../packages/engine/src/tool-layer/lib/mcp/schema-dump';
 import { commandHelpText } from '../../packages/cli/src/cli/usage';
 
 type Equivalent = { cli: string } | { mcpOnly: string };

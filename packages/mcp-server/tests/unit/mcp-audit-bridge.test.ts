@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createBlankDocxBuffer, checkoutCommit } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
 import {
   AUDIT_RETENTION_NOTE,
   EXPORT_AUDIT_TRAIL_DESCRIPTION,
@@ -12,7 +12,7 @@ import {
   GIT_HISTORY_HANDLERS,
   LEAN6_HANDLERS,
   handleExportAuditTrail,
-} from '../../src/lib/mcp-tool-adapter';
+} from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
 import { useReproducibleOutput } from '../../../../tests/helpers/reproducible';
 
 useReproducibleOutput();

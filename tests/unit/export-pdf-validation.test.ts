@@ -5,9 +5,9 @@ import * as path from 'path';
 import { AdmZip } from '../../packages/engine/src/internal';
 import { setPdfBackendBinaryForTesting, resetPdfBackendCache } from '../../packages/engine/src/export/pdf';
 import { run as runCli, EXIT_FAIL } from '../../packages/cli/src/cli';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleOpenDocument } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { handleExportDocument } from '../../packages/mcp-server/src/tools/export';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleOpenDocument } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleExportDocument } from '../../packages/engine/src/tool-layer/tools/export';
 
 const GALLERY = path.resolve(__dirname, '../../test-gallery');
 

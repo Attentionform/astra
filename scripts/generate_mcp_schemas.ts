@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { getServedToolNames, SERVER_VERSION } from '../packages/mcp-server/src/index';
-import { generateSchemasToDir, getToolDefinitions } from '../packages/mcp-server/src/lib/mcp/schema-dump';
+import { generateSchemasToDir, getToolDefinitions } from '../packages/engine/src/tool-layer/lib/mcp/schema-dump';
 
 function assertFullCoverage(): void {
   const served = [...getServedToolNames()].sort();

@@ -1,5 +1,5 @@
-import { type MarkupReport, type RasterizerReport, type ReferenceReport, type RendererReport, type TocReport } from '@attentionform/astra-engine';
-import { describeReferenceReport, markupNotes, tocNotes } from '@attentionform/astra-engine/internal';
+import { type MarkupReport, type RasterizerReport, type ReferenceReport, type RendererReport, type TocReport } from '../../../internal';
+import { describeReferenceReport, markupNotes, tocNotes } from '../../../internal';
 
 /** Shared by visual_inspect and export_document: the one sentence that tells a model when it may set allowNetworkReferences. */
 export const NETWORK_REFERENCES_PARAM_NOTE =

@@ -8,9 +8,9 @@ import {
   createMcpSessionStore,
   hasClientSessionIdHatch,
   isClientSessionIdHatchEnabledByEnv,
-} from '../../src/lib/session-store';
-import { LEAN6_HANDLERS } from '../../src/lib/mcp-tool-adapter';
-import { handleNewDocument } from '../../src/tools/new-document';
+} from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleNewDocument } from '../../../engine/src/tool-layer/tools/new-document';
 
 function blankBuf(): Buffer {
   return DocxParser.createNewDocument('blank').rezip();

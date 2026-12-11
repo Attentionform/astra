@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createAstraMcpServer } from '../../packages/mcp-server/src/server';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 import { operationActions } from '../../packages/engine/src/internal';
 
 describe('describe_operation over MCP', () => {

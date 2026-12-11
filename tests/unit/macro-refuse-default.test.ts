@@ -12,7 +12,7 @@ import {
   sanitizePackageEntries,
 } from '@attentionform/astra-engine';
 import { run } from '../../packages/cli/src/cli';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 
 const tmpFiles: string[] = [];
 
@@ -313,7 +313,7 @@ describe('session store gate', () => {
   it('save_document refuses to write macro parts to .docx', async () => {
     const store = createMcpSessionStore();
     const handle = await store.openBuffer(macroDocx(), 'macro.docm', undefined, { allowMacros: true });
-    const { handleSaveDocument } = await import('../../packages/mcp-server/src/lib/mcp/handlers/save-close');
+    const { handleSaveDocument } = await import('../../packages/engine/src/tool-layer/lib/mcp/handlers/save-close');
     const res = await handleSaveDocument(store, { sessionId: handle.sessionId, outPath: tmpPath('mcp-macro', '.docx') });
     expect(res.ok).toBe(false);
     if (res.ok) throw new Error('Expected macro output to be refused');
@@ -324,7 +324,7 @@ describe('session store gate', () => {
   it('save_document refuses to write stripped macros to .docm', async () => {
     const store = createMcpSessionStore();
     const handle = await store.openBuffer(macroDocx(), 'macro.docx', undefined, { stripMacros: true });
-    const { handleSaveDocument } = await import('../../packages/mcp-server/src/lib/mcp/handlers/save-close');
+    const { handleSaveDocument } = await import('../../packages/engine/src/tool-layer/lib/mcp/handlers/save-close');
     const res = await handleSaveDocument(store, { sessionId: handle.sessionId, outPath: tmpPath('mcp-stripped', '.docm') });
     expect(res.ok).toBe(false);
     if (res.ok) throw new Error('Expected macro output to be refused');

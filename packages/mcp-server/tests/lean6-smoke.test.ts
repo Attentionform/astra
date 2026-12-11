@@ -3,14 +3,14 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createAstraMcpServer, SERVER_NAME } from '../src/index';
-import { createMcpSessionStore } from '../src/lib/session-store';
+import { createMcpSessionStore } from '../../engine/src/tool-layer/lib/session-store';
 import {
   LEAN6_DESCRIPTIONS,
   LEAN6_HANDLERS,
   MCP_ENVELOPE_NOTE,
   getLean6ToolNames,
   sanitizeMcpClientMessage,
-} from '../src/lib/mcp-tool-adapter';
+} from '../../engine/src/tool-layer/lib/mcp-tool-adapter';
 import { DocxParser } from '@attentionform/astra-engine';
 
 const tmpFiles: string[] = [];

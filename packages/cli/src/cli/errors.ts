@@ -358,7 +358,7 @@ export function classifyFileReadError(err: unknown, file: string): FileReadClass
 /**
  * Location-aware remedy for a post-batch OOXML gate failure. Mirrors the
  * wording and branch logic of the MCP save path
- * (packages/mcp-server/src/lib/mcp/diff.ts remedyForValidationError) with
+ * (packages/engine/src/tool-layer/lib/mcp/diff.ts remedyForValidationError) with
  * CLI verbs (`astra inspect` / `astra batch` / retry instead of TOON /
  * execute_batch / save_document). The fallback keeps the long-standing
  * generic values hint byte-identical for shapes no branch names.

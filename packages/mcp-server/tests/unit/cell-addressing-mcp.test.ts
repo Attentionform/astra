@@ -8,11 +8,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { AdmZip } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { LEAN6_HANDLERS } from '../../src/lib/mcp-tool-adapter';
-import { handleNewDocument } from '../../src/tools/new-document';
-import { handleComposeDocument } from '../../src/tools/compose-document';
-import { LEAN6_DESCRIPTIONS } from '../../src/lib/mcp/descriptions';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleNewDocument } from '../../../engine/src/tool-layer/tools/new-document';
+import { handleComposeDocument } from '../../../engine/src/tool-layer/tools/compose-document';
+import { LEAN6_DESCRIPTIONS } from '../../../engine/src/tool-layer/lib/mcp/descriptions';
 
 const SOURCE = [
   '# Quarterly figures',

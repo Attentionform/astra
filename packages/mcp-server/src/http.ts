@@ -23,7 +23,7 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { createMcpSessionStore, type McpSessionStore } from './lib/session-store';
+import { createMcpSessionStore, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { toolTable, type Tool } from './worker';
 
 export interface HttpServerOptions {

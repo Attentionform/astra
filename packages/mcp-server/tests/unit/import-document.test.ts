@@ -3,10 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { AdmZip, DocxParser } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { LEAN6_HANDLERS } from '../../src/lib/mcp-tool-adapter';
-import { handleComposeDocument } from '../../src/tools/compose-document';
-import { handleImportDocument } from '../../src/lib/mcp/handlers/parity';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleComposeDocument } from '../../../engine/src/tool-layer/tools/compose-document';
+import { handleImportDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/parity';
 
 const TINY_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

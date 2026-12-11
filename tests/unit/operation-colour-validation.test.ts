@@ -7,10 +7,10 @@ import { validateOperationStrict } from '../../packages/engine/src/operation-sch
 import { operationJsonSchema } from '../../packages/engine/src/operation-fields';
 import { COLOUR_NAMES, HIGHLIGHT_COLOURS, colourPattern, normalizeColour } from '../../packages/engine/src/operations/colour';
 import { run as runCli, EXIT_FAIL, EXIT_OK } from '../../packages/cli/src/cli';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleExecuteBatch } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { handleSaveDocument } from '../../packages/mcp-server/src/lib/mcp/handlers/save-close';
-import { handleComposeDocument } from '../../packages/mcp-server/src/tools/compose-document';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleExecuteBatch } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleSaveDocument } from '../../packages/engine/src/tool-layer/lib/mcp/handlers/save-close';
+import { handleComposeDocument } from '../../packages/engine/src/tool-layer/tools/compose-document';
 
 /**
  * Colour, highlight and size values are checked at the call, with the same rule the writers use. A colour

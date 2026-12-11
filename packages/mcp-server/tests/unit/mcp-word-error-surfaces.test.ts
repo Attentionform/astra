@@ -7,8 +7,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { DocxParser } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { LEAN6_DESCRIPTIONS, LEAN6_HANDLERS } from '../../src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_DESCRIPTIONS, LEAN6_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
 
 function blankBuf(): Buffer {
   return DocxParser.createNewDocument('blank').rezip();

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AdmZip, createBlankDocxBuffer } from '@attentionform/astra-engine';
-import { handleSanitizeDocument } from '../../src/lib/mcp/handlers/parity';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { handleExecuteBatch, handleSearchContent } from '../../src/lib/mcp/handlers/search-batch';
+import { handleSanitizeDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/parity';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { handleExecuteBatch, handleSearchContent } from '../../../engine/src/tool-layer/lib/mcp/handlers/search-batch';
 
 describe('revision resolution MCP workflow', () => {
   it('reports the restored text after rejecting a tracked replacement', async () => {

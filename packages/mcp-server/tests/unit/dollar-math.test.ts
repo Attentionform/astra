@@ -3,10 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { AdmZip, DocxParser } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { ComposeDocumentSchema, handleComposeDocument } from '../../src/tools/compose-document';
-import { ImportDocumentSchema } from '../../src/lib/mcp/schemas';
-import { handleImportDocument } from '../../src/lib/mcp/handlers/parity';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { ComposeDocumentSchema, handleComposeDocument } from '../../../engine/src/tool-layer/tools/compose-document';
+import { ImportDocumentSchema } from '../../../engine/src/tool-layer/lib/mcp/schemas';
+import { handleImportDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/parity';
 import { seededBlank } from '../../../../tests/helpers/seeded-blank';
 
 const createdDirs: string[] = [];

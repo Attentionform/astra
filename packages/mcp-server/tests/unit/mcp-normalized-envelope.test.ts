@@ -3,10 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { AdmZip, DocxParser } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { LEAN6_HANDLERS } from '../../src/lib/mcp-tool-adapter';
-import { handleExportDocument } from '../../src/tools/export';
-import { handleVisualInspect } from '../../src/tools/visual';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleExportDocument } from '../../../engine/src/tool-layer/tools/export';
+import { handleVisualInspect } from '../../../engine/src/tool-layer/tools/visual';
 
 const tmpFiles: string[] = [];
 

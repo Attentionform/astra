@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
 import { createBlankDocxBuffer } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { handleExecuteBatch, handleSearchContent } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { handleExecuteBatch, handleSearchContent } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 

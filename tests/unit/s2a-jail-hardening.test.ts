@@ -17,7 +17,7 @@ import * as path from 'path';
 import {
   getMcpAllowedRoots,
   validateDocPath,
-} from '../../packages/mcp-server/src/lib/session-store';
+} from '../../packages/engine/src/tool-layer/lib/session-store';
 import {
   getSandboxAllowedRoots,
   validateSandboxDocumentPath,

@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describeAllowedFolders, validateSaveTarget } from '../../packages/mcp-server/src/lib/session-store';
-import { NEW_DOCUMENT_DESCRIPTION } from '../../packages/mcp-server/src/tools/new-document';
-import { mcpError, mcpErrorFrom } from '../../packages/mcp-server/src/lib/mcp/errors';
+import { describeAllowedFolders, validateSaveTarget } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { NEW_DOCUMENT_DESCRIPTION } from '../../packages/engine/src/tool-layer/tools/new-document';
+import { mcpError, mcpErrorFrom } from '../../packages/engine/src/tool-layer/lib/mcp/errors';
 
 let work = '';
 const saved = process.env.ASTRA_EXTRA_DOC_ROOTS;

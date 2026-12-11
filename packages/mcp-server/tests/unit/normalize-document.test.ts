@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { AdmZip, DocxParser } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
-import { readParserNormalizations } from '../../src/lib/mcp/normalize-read';
-import { handleNormalizeDocument } from '../../src/lib/mcp/handlers/parity';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
+import { readParserNormalizations } from '../../../engine/src/tool-layer/lib/mcp/normalize-read';
+import { handleNormalizeDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/parity';
 import { useReproducibleOutput } from '../../../../tests/helpers/reproducible';
 import { seededBlank } from '../../../../tests/helpers/seeded-blank';
 

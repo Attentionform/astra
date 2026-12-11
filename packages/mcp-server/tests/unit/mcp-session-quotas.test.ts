@@ -10,7 +10,7 @@ import {
   SESSION_REDO_MAX_BYTES,
   resolveRedoMaxDepth,
   resolveRedoMaxBytes,
-} from '../../src/lib/session-store';
+} from '../../../engine/src/tool-layer/lib/session-store';
 import {
   commitChange,
   getRepoDir,

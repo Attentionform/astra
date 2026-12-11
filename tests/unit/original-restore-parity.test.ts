@@ -10,9 +10,9 @@ import os from 'node:os';
 import path from 'node:path';
 import git from 'isomorphic-git';
 import * as engine from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../packages/mcp-server/src/lib/session-store';
-import { LEAN6_HANDLERS } from '../../packages/mcp-server/src/lib/mcp-tool-adapter';
-import { handleRestoreOriginalDocument } from '../../packages/mcp-server/src/lib/mcp/handlers/original';
+import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
+import { LEAN6_HANDLERS } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+import { handleRestoreOriginalDocument } from '../../packages/engine/src/tool-layer/lib/mcp/handlers/original';
 import { run } from '../../packages/cli/src/cli';
 
 const fault = vi.hoisted(() => ({ commit: false, stageThenFail: false, backupCreate: false, failRollback: false, uncertainAfterWrite: false, outsideEdit: undefined as { path: string; bytes: Buffer } | undefined, replaceCalls: 0 }));

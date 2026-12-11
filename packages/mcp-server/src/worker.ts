@@ -11,19 +11,19 @@ import * as path from 'path';
 import type { Readable, Writable } from 'stream';
 import { z } from 'zod';
 import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots } from '@attentionform/astra-engine/internal';
-import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from './lib/session-store';
-import { showHostPathsInErrors } from './lib/mcp/errors';
+import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
+import { showHostPathsInErrors } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
 import {
   CloseDocumentSchema, ExecuteBatchSchema, ExportOriginalDocumentSchema, GetDocumentHistorySchema, GetStatsSchema, ImportDocumentSchema, InspectDocumentSchema,
   NormalizeDocumentSchema, OpenDocumentSchema, PreviewRevertSchema, RedoDocumentSchema, RestoreOriginalDocumentSchema, RevertDocumentSchema, SanitizeDocumentSchema,
   SaveDocumentSchema, SearchContentSchema, ValidateDocumentSchema, GIT_HISTORY_HANDLERS, LEAN6_HANDLERS,
-} from './lib/mcp-tool-adapter';
-import { ExportDocumentSchema, handleExportDocument } from './tools/export';
-import { VisualInspectSchema, handleVisualInspect } from './tools/visual';
-import { NewDocumentSchema, handleNewDocument } from './tools/new-document';
-import { DescribeOperationSchema, handleDescribeOperation } from './tools/describe-operation';
-import { ComposeDocumentSchema, handleComposeDocument } from './tools/compose-document';
-import { handleGetStats, handleImportDocument, handleNormalizeDocument, handleSanitizeDocument, handleValidateDocument } from './lib/mcp/handlers/parity';
+} from '@attentionform/astra-engine/internal/tool-layer/lib/mcp-tool-adapter';
+import { ExportDocumentSchema, handleExportDocument } from '@attentionform/astra-engine/internal/tool-layer/tools/export';
+import { VisualInspectSchema, handleVisualInspect } from '@attentionform/astra-engine/internal/tool-layer/tools/visual';
+import { NewDocumentSchema, handleNewDocument } from '@attentionform/astra-engine/internal/tool-layer/tools/new-document';
+import { DescribeOperationSchema, handleDescribeOperation } from '@attentionform/astra-engine/internal/tool-layer/tools/describe-operation';
+import { ComposeDocumentSchema, handleComposeDocument } from '@attentionform/astra-engine/internal/tool-layer/tools/compose-document';
+import { handleGetStats, handleImportDocument, handleNormalizeDocument, handleSanitizeDocument, handleValidateDocument } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/handlers/parity';
 import packageJson from '../package.json';
 
 /** The version of the line protocol. It rises only when a message changes in a way that an older client cannot read. */

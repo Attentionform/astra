@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { AdmZip, DocxParser } from '@attentionform/astra-engine';
-import { createMcpSessionStore } from '../../src/lib/session-store';
+import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
 import * as engine from '@attentionform/astra-engine';
-import { handleValidateDocument } from '../../src/lib/mcp/handlers/parity';
+import { handleValidateDocument } from '../../../engine/src/tool-layer/lib/mcp/handlers/parity';
 import { seededBlank } from '../../../../tests/helpers/seeded-blank';
 
 async function openBlankSession(): Promise<{ store: ReturnType<typeof createMcpSessionStore>; sessionId: string }> {
