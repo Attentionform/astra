@@ -137,6 +137,9 @@ class AsyncDocument:
     async def sanitize(self, **options: Any) -> Dict[str, Any]:
         return await self._run(self._document.sanitize, **options)
 
+    async def normalize(self) -> Dict[str, Any]:
+        return await self._run(self._document.normalize)
+
     async def stats(self) -> Dict[str, Any]:
         return await self._run(self._document.stats)
 
@@ -145,6 +148,36 @@ class AsyncDocument:
 
     async def to_html(self, **options: Any) -> str:
         return await self._run(self._document.to_html, **options)
+
+    async def export(self, format: str, *, out_path: Optional[str] = None, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.export, format, out_path=out_path, **options)
+
+    async def history(self, *, limit: Optional[int] = None, offset: Optional[int] = None) -> Dict[str, Any]:
+        return await self._run(self._document.history, limit=limit, offset=offset)
+
+    async def preview_revert(self, *, steps: Optional[int] = None, commit_oid: Optional[str] = None) -> Dict[str, Any]:
+        return await self._run(self._document.preview_revert, steps=steps, commit_oid=commit_oid)
+
+    async def revert(self, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.revert, **options)
+
+    async def redo(self, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.redo, **options)
+
+    async def export_original(self, path: str, *, overwrite: Optional[bool] = None) -> Dict[str, Any]:
+        return await self._run(self._document.export_original, path, overwrite=overwrite)
+
+    async def restore_original(self, *, discard: Optional[bool] = None) -> Dict[str, Any]:
+        return await self._run(self._document.restore_original, discard=discard)
+
+    async def visual_inspect(self, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.visual_inspect, **options)
+
+    async def import_file(self, path: str, **options: Any) -> Dict[str, Any]:
+        return await self._run(self._document.import_file, path, **options)
+
+    async def describe_operation(self, action: str) -> Dict[str, Any]:
+        return await self._run(self._document.describe_operation, action)
 
     async def close(self) -> None:
         await self._run(self._document.close)
@@ -181,6 +214,9 @@ class AsyncAstra:
         loop = asyncio.get_running_loop()
         document = await loop.run_in_executor(None, functools.partial(self._astra.create, **options))
         return AsyncDocument(document)
+
+    async def describe_operation(self, action: str) -> Dict[str, Any]:
+        return await asyncio.get_running_loop().run_in_executor(None, self._astra.describe_operation, action)
 
     async def close(self) -> None:
         await asyncio.get_running_loop().run_in_executor(None, self._astra.close)

@@ -14,6 +14,11 @@ if TYPE_CHECKING:  # pragma: no cover
 Operation = Dict[str, Any]
 
 
+def _given(**values: Any) -> Dict[str, Any]:
+    """The parameters that were given: those that are not ``None``."""
+    return {key: value for key, value in values.items() if value is not None}
+
+
 class Transaction:
     """Collects edits and applies them as one atomic batch when the ``with`` block ends without an error. After an error nothing is applied."""
 
@@ -275,6 +280,10 @@ class Document:
         ``acceptAllRevisions``, ``stripComments``, ``replacementAuthor``."""
         return self._call("sanitize_document", dict(options))
 
+    def normalize(self) -> Dict[str, Any]:
+        """Repairs the structure of the document to the form that Word writes (the tool ``normalize_document``): returns the repairs made and what remains."""
+        return self._call("normalize_document")
+
     def stats(self) -> Dict[str, Any]:
         """The words, paragraphs, tables, callouts and images, and an estimate of the pages."""
         return self._call("get_stats")
@@ -312,6 +321,104 @@ class Document:
     def to_html(self, **options: Any) -> str:
         result = self._call("export_document", {"format": "html", **options})
         return str(result.get("content", ""))
+
+    def export(self, format: str, *, out_path: Optional[str] = None, **options: Any) -> Dict[str, Any]:
+        """Exports the document with every option of the ``export_document`` tool: ``format`` is ``html``, ``markdown`` (or ``md``) or ``pdf``. Without
+        ``out_path`` the result holds the text in ``content`` (Markdown and HTML); with it the file is written and the result names it, with the image
+        files of a Markdown export (``imageMode="file"``, ``assetPrefix``). Other options go as the tool names them (``view``, ``tagged_pdf``,
+        ``renderer``, ``showMarkup``, ...). ``to_markdown``, ``to_html`` and ``to_pdf`` are the short forms."""
+        params: Dict[str, Any] = {"format": format, **options}
+        if out_path is not None:
+            params["outPath"] = self._astra._resolve(out_path)
+        return self._call("export_document", params, timeout=600.0 if format == "pdf" else None)
+
+    # -- history, the original, layout, files ---------------------------------------------------------
+
+    def history(self, *, limit: Optional[int] = None, offset: Optional[int] = None) -> Dict[str, Any]:
+        """The saved versions of the file, newest first: each with its id (``oid``), message, author, time, and the nodes it touched. The history is kept
+        next to the file, so the document needs a path and a first save."""
+        return self._call("get_document_history", _given(limit=limit, offset=offset))
+
+    def preview_revert(self, *, steps: Optional[int] = None, commit_oid: Optional[str] = None) -> Dict[str, Any]:
+        """What :meth:`revert` would change, with nothing changed: ``steps`` back from now, or to the version ``commit_oid``."""
+        return self._call("preview_revert", _given(steps=steps, commitOid=commit_oid))
+
+    def revert(
+        self,
+        *,
+        steps: Optional[int] = None,
+        commit_oid: Optional[str] = None,
+        discard_unsaved: Optional[bool] = None,
+        message: Optional[str] = None,
+        author: Optional[str] = None,
+        reason: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Returns the document to an earlier saved version (``steps`` back, or ``commit_oid``) and records the return as a new version, so :meth:`redo`
+        can undo it. A document with unsaved edits is refused unless ``discard_unsaved`` is true."""
+        return self._call("revert_document", _given(steps=steps, commitOid=commit_oid, discardUnsaved=discard_unsaved, message=message, author=author, reason=reason))
+
+    def redo(self, *, message: Optional[str] = None, author: Optional[str] = None, reason: Optional[str] = None) -> Dict[str, Any]:
+        """Undoes the last :meth:`revert`: the document returns to the state it had before it."""
+        return self._call("redo_document", _given(message=message, author=author, reason=reason))
+
+    def export_original(self, path: str, *, overwrite: Optional[bool] = None) -> Dict[str, Any]:
+        """Writes the file exactly as it was when ASTra first opened it to ``path`` (``overwrite=True`` replaces a file that is there)."""
+        return self._call("export_original_document", {"outPath": self._astra._resolve(path), **_given(overwrite=overwrite)})
+
+    def restore_original(self, *, discard: Optional[bool] = None) -> Dict[str, Any]:
+        """Replaces the working file with the exact original and records that as a new version. Unsaved edits are refused unless ``discard`` is true."""
+        return self._call("restore_original_document", _given(discard=discard))
+
+    def visual_inspect(
+        self,
+        *,
+        pages: Optional[Sequence[Any]] = None,
+        with_visual: Optional[bool] = None,
+        format: Optional[str] = None,
+        jpeg_quality: Optional[int] = None,
+        dpi: Optional[int] = None,
+        output_dir: Optional[str] = None,
+        renderer: Optional[str] = None,
+        pdf_to_image: Optional[str] = None,
+        allow_network_references: Optional[bool] = None,
+        show_markup: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """The layout of the document: a telemetry of the pages (a wireframe, margins, defects) and, with ``with_visual=True``, an image for each page,
+        rendered by Word or LibreOffice into ``output_dir`` or a folder of the system. It shows the live state, including unsaved edits."""
+        params = _given(
+            pages=list(pages) if pages is not None else None,
+            withVisual=with_visual,
+            format=format,
+            jpegQuality=jpeg_quality,
+            dpi=dpi,
+            renderer=renderer,
+            pdfToImage=pdf_to_image,
+            allowNetworkReferences=allow_network_references,
+            showMarkup=show_markup,
+        )
+        if output_dir is not None:
+            params["outputDir"] = self._astra._resolve(output_dir)
+        return self._call("visual_inspect", params, timeout=600.0)
+
+    def import_file(
+        self,
+        path: str,
+        *,
+        allowed_dir: Optional[str] = None,
+        template: Optional[str] = None,
+        style_guide: Optional[str] = None,
+        dollar_math: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """Reads the Markdown file ``path`` into the document, as :meth:`compose` does for a string (the tool ``import_document``). ``allowed_dir`` is the
+        folder of the images that the file names."""
+        params: Dict[str, Any] = {"path": self._astra._resolve(path), **_given(template=template, styleGuide=style_guide, dollarMath=dollar_math)}
+        if allowed_dir is not None:
+            params["allowedDir"] = self._astra._resolve(allowed_dir)
+        return self._call("import_document", params)
+
+    def describe_operation(self, action: str) -> Dict[str, Any]:
+        """The fields, operations and examples of one action of :meth:`batch` (the tool ``describe_operation``)."""
+        return self._astra.describe_operation(action)
 
     # -- end -------------------------------------------------------------------------------------
 

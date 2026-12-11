@@ -9,7 +9,7 @@ import threading
 from typing import Any, Dict, List, Optional, Sequence
 
 from .document import Document
-from .errors import AstraError
+from .errors import AstraError, error_from_body
 from .worker import DEFAULT_TIMEOUT, WorkerClient
 
 
@@ -163,6 +163,13 @@ document closes the oldest one that has no unsaved edits (its session id then gi
                         pass
                 raise
         return document
+
+    def describe_operation(self, action: str) -> Dict[str, Any]:
+        """The fields, operations and examples of one action of :meth:`Document.batch` (the tool ``describe_operation``). It needs no document."""
+        result = self._next_worker().call("describe_operation", {"action": action}, timeout=self.timeout)
+        if isinstance(result, dict) and result.get("ok") is False:
+            raise error_from_body(result)
+        return result
 
     def agent_tools(self, profile: str = "edit") -> "AgentTools":
         """The tools for an AI agent: JSON schemas for Anthropic and OpenAI, and a dispatcher that runs a call. See :class:`AgentTools`."""

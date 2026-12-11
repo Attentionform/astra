@@ -607,3 +607,62 @@ def test_tracked_changes_and_comments_have_their_own_calls(astra):
     with pytest.raises(TypeError):
         doc.inspect(include=["revisions"])
     doc.close()
+
+
+def test_every_tool_of_the_mcp_server_has_a_method_of_document():
+    # Python is as complete as the tools (and as the TypeScript Document): a new tool fails this test until it has a method.
+    import json as _json
+    from importlib import resources
+
+    from attentionform_astra import Astra, Document
+
+    tools = {t["name"] for t in _json.loads(resources.files("attentionform_astra").joinpath("_tools.json").read_text(encoding="utf-8"))}
+    methods = {
+        "open_document": Astra.open,
+        "new_document": Astra.create,
+        "inspect_document": Document.inspect,
+        "search_content": Document.search,
+        "execute_batch": Document.batch,
+        "save_document": Document.save,
+        "close_document": Document.close,
+        "compose_document": Document.compose,
+        "export_document": Document.export,
+        "visual_inspect": Document.visual_inspect,
+        "get_document_history": Document.history,
+        "preview_revert": Document.preview_revert,
+        "revert_document": Document.revert,
+        "redo_document": Document.redo,
+        "export_original_document": Document.export_original,
+        "restore_original_document": Document.restore_original,
+        "validate_document": Document.validate,
+        "get_stats": Document.stats,
+        "sanitize_document": Document.sanitize,
+        "normalize_document": Document.normalize,
+        "import_document": Document.import_file,
+        "describe_operation": Astra.describe_operation,
+    }
+    assert set(methods) == tools, f"tools without a method: {sorted(tools - set(methods))}; methods without a tool: {sorted(set(methods) - tools)}"
+    assert all(callable(m) for m in methods.values()), [n for n, m in methods.items() if not callable(m)]
+
+
+def test_history_revert_redo_the_original_and_import_work_on_a_document(astra):
+    work = astra.work
+    (work / "notes.md").write_text("## From a file\n\nImported text.\n", encoding="utf-8")
+    doc = astra.create(path=str(work / "plan.docx"), markdown="# Plan\n\nFirst version.\n")
+    doc.save()
+    target = doc.search("First version")["matches"][0]["id"]
+    doc.replace(target, "Second version.")
+    doc.save()
+    assert doc.history()["totalCommits"] >= 2
+    assert doc.preview_revert(steps=1)
+    doc.revert(steps=1)
+    assert "First version" in doc.to_markdown()
+    doc.redo()
+    assert "Second version" in doc.to_markdown()
+    doc.import_file(str(work / "notes.md"), allowed_dir=str(work))
+    assert "Imported text" in doc.to_markdown()
+    exported = doc.export("markdown", out_path=str(work / "out.md"))
+    assert (work / "out.md").exists() and exported["format"] in ("markdown", "md")
+    assert doc.describe_operation("replace")["action"] == "replace"
+    assert "telemetry" in doc.visual_inspect(with_visual=False)
+    doc.close()
