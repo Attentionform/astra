@@ -51,6 +51,9 @@ jobs:
     - name: Lint (errors fail the build)
       run: npx eslint . --quiet
 
+    - name: Lint the documentation (internal terms)
+      run: npm run lint:docs
+
     - name: Install LibreOffice & Poppler (headless export dependencies)
       run: |
         sudo apt-get update

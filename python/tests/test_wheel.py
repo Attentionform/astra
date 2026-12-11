@@ -63,7 +63,9 @@ def test_installed_in_an_empty_environment_it_uses_the_program_inside_the_wheel(
     subprocess.run([sys.executable, "-m", "venv", str(env_dir)], check=True)
     python = env_dir / "bin" / "python"
     subprocess.run([str(python), "-m", "pip", "install", "--no-index", "--no-deps", "-q", str(wheel)], check=True)
-    installed = subprocess.run([str(python), "-c", "from attentionform_astra import _binary; p=_binary.bundled_binary(); print(p, p.stat().st_mode & 0o111)"], capture_output=True, text=True, cwd=tmp_path)
+    # The venv must import the installed wheel, not the source tree that the caller may have on PYTHONPATH.
+    clean_env = {k: v for k, v in os.environ.items() if k not in ("ASTRA_BIN", "PYTHONPATH")}
+    installed = subprocess.run([str(python), "-c", "from attentionform_astra import _binary; p=_binary.bundled_binary(); print(p, p.stat().st_mode & 0o111)"], capture_output=True, text=True, cwd=tmp_path, env=clean_env)
     assert installed.returncode == 0, installed.stderr
     path, mode = installed.stdout.split()
     assert "site-packages/attentionform_astra/_bin/astra" in path and int(mode) != 0
@@ -73,6 +75,6 @@ def test_installed_in_an_empty_environment_it_uses_the_program_inside_the_wheel(
         f"with Astra(roots=[{str(tmp_path)!r}]) as a, a.create(markdown='From the wheel\\n') as d:\n"
         "    print('OK' if 'From the wheel' in d.inspect() else 'NO')\n"
     )
-    env = {k: v for k, v in os.environ.items() if k != "ASTRA_BIN"}
+    env = clean_env
     ran = subprocess.run([str(python), "-c", script], capture_output=True, text=True, env=env, cwd=tmp_path)
     assert ran.stdout.strip() == "OK", ran.stderr

@@ -64,3 +64,6 @@ packages/engine/scripts/.build/
 __pycache__/
 *.egg-info/
 .pytest_cache/
+
+# TypeScript incremental build state
+*.tsbuildinfo

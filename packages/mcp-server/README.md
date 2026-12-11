@@ -33,7 +33,7 @@ astra-mcp-server --allowed-dir /path/to/your/documents
 
 ## As a library: the 22 tools for a model, in your process
 
-The tools run in the engine, and this package serves them over MCP, HTTP and the stdio worker. A TypeScript program that wants the same 22 tools for its own model loop, with no server, uses `createAgentToolkit` from `@attentionform/astra-engine/agent`:
+The tools run in the engine, and this package serves them over MCP, HTTP and the stdio worker. A TypeScript program that wants the same 22 tools for its own AI agent, with no server, uses `createAgentToolkit` from `@attentionform/astra-engine/agent`:
 
 ```typescript
 import { createAgentToolkit } from '@attentionform/astra-engine/agent';
