@@ -38,7 +38,11 @@ export class PathSandbox {
 
   /** The absolute path for `raw`, or an `E_SANDBOX` error (`E_VALIDATION` for a wrong extension) with a remedy. */
   resolve(raw: unknown): string {
-    const where = 'Use a .docx path relative to the allowed folders, such as report.docx.';
+    return this.resolveFile(raw, ['.docx'], 'Use a .docx path relative to the allowed folders, such as report.docx.');
+  }
+
+  /** Like `resolve`, for a file with one of `extensions` (for example a Markdown file to import, or a PDF to write). */
+  resolveFile(raw: unknown, extensions: readonly string[], where: string): string {
     if (typeof raw !== 'string' || raw.trim() === '') throw toError('E_SANDBOX', 'The path must be a non-empty string.', where);
     const trimmed = raw.trim();
     if (trimmed.includes('\0') || /%00/i.test(trimmed)) throw toError('E_SANDBOX', 'The path contains a null byte.', 'Remove it and retry.');
@@ -53,7 +57,9 @@ export class PathSandbox {
       throw toError('E_SANDBOX', 'The path has a hidden folder or file.', 'Use a path without a name that starts with a dot.');
     }
     const ext = path.extname(resolved).toLowerCase();
-    if (ext !== '.docx') throw toError('E_VALIDATION', `The path must end in .docx (got "${ext || 'none'}").`, 'Pass a .docx file path.');
+    if (!extensions.includes(ext)) {
+      throw toError('E_VALIDATION', `The path must end in ${extensions.join(' or ')} (got "${ext || 'none'}").`, `Pass a ${extensions.join(' or ')} file path.`);
+    }
     return resolved;
   }
 

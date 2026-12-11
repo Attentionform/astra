@@ -537,3 +537,13 @@ def test_document_limits_are_set_by_the_caller_and_a_refused_create_writes_no_fi
         assert not target.exists()
     with pytest.raises(ValueError):
         Astra(max_documents=0)
+
+
+def test_a_dry_run_batch_reports_and_changes_nothing(astra):
+    # Blind evaluation ISS-29: dryRun worked in the TypeScript toolkit and was refused by MCP and Python.
+    doc = astra.create(markdown="Alpha\n")
+    target = doc.search("Alpha")["matches"][0]["id"]
+    result = doc.batch([{"action": "replace", "target": target, "text": "Beta"}], dryRun=True)
+    assert result["dryRun"] is True and result["preview"]
+    assert doc.search("Beta")["total"] == 0 and doc.search("Alpha")["total"] == 1
+    doc.close()

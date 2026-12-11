@@ -25,6 +25,8 @@ import { ToonGenerator } from '../toon';
 import { readDocument } from '../read-document';
 import type { ReadDocumentOptions } from '../read-document';
 import { convertAstToHtml } from '../export/html';
+import { exportView } from '../export/view';
+import type { ExportView } from '../export/view';
 import { convertAstToMarkdown } from '../export/markdown';
 import type { ToonRequest } from '../toon';
 import { searchDocument } from '../search';
@@ -32,6 +34,10 @@ import type { SearchOptions, SearchResult } from '../search';
 import { lintDocumentStyle } from '../style-guide/lint';
 import type { StyleWarning } from '../style-guide/lint';
 import { sanitizeDocxBuffer } from '../sanitizer';
+import AdmZip from '../adm-zip-safe';
+import { computeDocStats, roundedPageTerms } from '../stats';
+import type { DocStats } from '../stats';
+import { repairDocxBuffer } from '../ooxml/repair';
 import type { SanitizeOptions, SanitizeReport } from '../sanitizer';
 import { convertDocxToPdfDetailed } from '../export/pdf';
 import type { PdfConversionResult, PdfExportOptions } from '../export/pdf';
@@ -511,14 +517,107 @@ export class Document extends Editor {
     return read.comments;
   }
 
-  /** The document as Markdown. */
-  toMarkdown(): Promise<string> {
-    return this.enqueue(async () => convertAstToMarkdown(this._ast));
+  /**
+   * Adds content written in Markdown, as the MCP tool `compose_document` does: at the end, or against `anchor` (a node id, `start` or `end`) with
+   * `position` before or after it. A blank new document has its two placeholder paragraphs removed once the content is in. Nothing is applied when
+   * the Markdown has a mistake: it throws `AstraError` E_VALIDATION with the line and a remedy.
+   */
+  compose(markdown: string, options: Omit<ComposeOptions, 'chunkSize' | 'idPrefix' | 'styleGuide'> = {}): Promise<ExecutionResult> {
+    return this.enqueue(async () => {
+      const snapshot = this._parser.createAtomicSnapshot('compose');
+      const identity = cloneAST(this._ast);
+      const revision = this.revision;
+      let result: ExecutionResult;
+      try {
+        result = await composeDocument(this._parser, markdown, options);
+      } catch (err) {
+        this._parser.restoreAtomicSnapshot(snapshot);
+        await refreshAstInPlace(this._ast, this._parser, { carryIdentityFrom: identity });
+        this.revision = revision;
+        throw asAstraError(err, 'E_VALIDATION');
+      }
+      if (!result.success) {
+        this._parser.restoreAtomicSnapshot(snapshot);
+        await refreshAstInPlace(this._ast, this._parser, { carryIdentityFrom: identity });
+        this.revision = revision;
+        throw new BatchError(result);
+      }
+      await refreshAstInPlace(this._ast, this._parser);
+      this.revision += 1;
+      return result;
+    });
   }
 
-  /** The document as HTML. */
-  toHtml(): Promise<string> {
-    return this.enqueue(async () => convertAstToHtml(this._ast));
+  /** The counts that `astra stats` and the MCP tool `get_stats` give: words, paragraphs, tables, callouts, images and an estimate of the pages. */
+  stats(): Promise<DocStats & { pageTerms: ReturnType<typeof roundedPageTerms> }> {
+    return this.enqueue(async () => {
+      const stats = computeDocStats(this._ast);
+      return { ...stats, pageTerms: roundedPageTerms(stats.pageTerms) };
+    });
+  }
+
+  /**
+   * Removes what a document carries without showing: edit-session ids, author names, picture metadata, personal data, and (on request) tracked
+   * changes and comments. It changes this document, as the MCP tool `sanitize_document` does, and returns the report. `sanitize` gives a cleaned copy
+   * and leaves the document alone.
+   */
+  scrub(options?: SanitizeOptions): Promise<SanitizeReport> {
+    return this.enqueue(async () => {
+      const { buffer, report } = sanitizeDocxBuffer(this._parser.rezip(), options);
+      const parts = new Map<string, Buffer>();
+      for (const entry of new AdmZip(buffer).getEntries()) if (!entry.isDirectory) parts.set(entry.entryName, Buffer.from(entry.getData()));
+      this._parser.restorePackageSnapshot(parts);
+      await refreshAstInPlace(this._ast, this._parser);
+      this.revision += 1;
+      return report;
+    });
+  }
+
+  /**
+   * Repairs what the engine can repair in the document (the supported rules of `astra normalize`). When the result still fails the Office schema, the
+   * document is put back as it was and `AstraError` E_VALIDATION says so. Returns the rules that changed something.
+   */
+  normalize(): Promise<{ normalized: string[]; remaining: number; rolledBack: { rule: string; reason: string }[] }> {
+    return this.enqueue(async () => {
+      const before = this._parser.capturePackageSnapshot();
+      const rezipped = this._parser.rezip();
+      const repair = await repairDocxBuffer(rezipped, { officeVersion: this.officeVersion });
+      if (repair.normalized.length > 0) {
+        const parts = new Map<string, Buffer>();
+        for (const entry of new AdmZip(repair.buffer).getEntries()) if (!entry.isDirectory) parts.set(entry.entryName, Buffer.from(entry.getData()));
+        this._parser.restorePackageSnapshot(parts);
+        await refreshAstInPlace(this._ast, this._parser);
+        const check = await validateDocxBuffer(this._parser.rezip(), { maxErrors: BASELINE_MAX_ERRORS, officeVersion: this.officeVersion });
+        if (!check.ok && judgeAgainstBaseline(check, await this.baselineOfOpenFile()).kind !== 'tolerated') {
+          this._parser.restorePackageSnapshot(before);
+          await refreshAstInPlace(this._ast, this._parser);
+          throw new AstraError('E_VALIDATION', 'The repairs left the document invalid, so it was put back as it was.', 'Fix the errors that validate() lists by hand.');
+        }
+        this.revision += 1;
+      }
+      return { normalized: repair.normalized, remaining: repair.remaining, rolledBack: repair.rolledBack };
+    });
+  }
+
+  /**
+   * The document as Markdown. `view` is `final` (the default: the tracked changes are accepted) or `original` (they are rejected). The document is not
+   * changed.
+   */
+  toMarkdown(options: { view?: ExportView } = {}): Promise<string> {
+    return this.enqueue(async () => {
+      this._parser.rezip(); // writes the edits into the package, which exportView reads to find the tracked changes
+      const shown = await exportView(this._parser, this._ast, options.view);
+      return convertAstToMarkdown(shown.ast, shown.parser);
+    });
+  }
+
+  /** The document as HTML. `view` is `final` (the default: the tracked changes are accepted) or `original` (they are rejected). */
+  toHtml(options: { view?: ExportView } = {}): Promise<string> {
+    return this.enqueue(async () => {
+      this._parser.rezip();
+      const shown = await exportView(this._parser, this._ast, options.view);
+      return convertAstToHtml(shown.ast, 'Document', shown.parser);
+    });
   }
 
   /**

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAgentToolkit, PathSandbox } from '@attentionform/astra-engine/agent';
 import type { AgentToolkit } from '@attentionform/astra-engine/agent';
+import { Document } from '../../packages/engine/src/index';
 import parity from '../parity/agent-tools.json';
 
 let dir: string;
@@ -27,6 +28,9 @@ const bad = async (kit: AgentToolkit, name: string, args: unknown): Promise<any>
   expect(r.ok, JSON.stringify(r)).toBe(false);
   return (r as { error: any }).error;
 };
+
+/** A new document with `markdown`, made by the host and given to the agent (the edit profile has no compose_document). */
+const adoptMd = async (kit: AgentToolkit, markdown: string): Promise<{ sessionId: string }> => ({ sessionId: kit.adopt(await Document.create({ markdown })) });
 
 describe('tool lists by profile (row 40)', () => {
   it('the profiles grow, and the read profile is small', () => {
@@ -52,10 +56,10 @@ describe('tool lists by profile (row 40)', () => {
 describe('a whole job through the tools', () => {
   it('creates, reads, searches, edits, tracks, validates, saves, closes and reopens', async () => {
     const kit = createAgentToolkit({ roots: [dir], profile: 'edit', author: 'Agent' });
-    const made = await ok(kit, 'new_document', { markdown: '# Contract\n\nAcme pays Acme.\n\nSecond paragraph.\n' });
+    const made = await adoptMd(kit, '# Contract\n\nAcme pays Acme.\n\nSecond paragraph.\n');
     const sessionId = made.sessionId as string;
     expect(sessionId).toMatch(/^sess_/);
-    const text = (await ok(kit, 'inspect_document', { sessionId, fidelity: 'standard' })).text as string;
+    const text = (await ok(kit, 'inspect_document', { sessionId, fidelity: 'standard' })).toonText as string;
     expect(text).toContain('Acme pays Acme');
     const found = await ok(kit, 'search_content', { sessionId, query: 'Second' });
     expect(found.total).toBe(1);
@@ -63,15 +67,16 @@ describe('a whole job through the tools', () => {
     const dry = await ok(kit, 'execute_batch', { sessionId, dryRun: true, operations: [{ action: 'replace', target: nodeId, text: 'Changed.' }] });
     expect(dry.dryRun).toBe(true);
     expect((await ok(kit, 'search_content', { sessionId, query: 'Changed' })).total).toBe(0);
-    const applied = await ok(kit, 'execute_batch', { sessionId, operations: [{ action: 'replace', target: nodeId, text: 'Changed.' }], trackChanges: true });
+    const applied = await ok(kit, 'execute_batch', { sessionId, operations: [{ action: 'replace', target: nodeId, text: 'Changed.', trackChanges: true }] });
     expect(applied.success).toBe(true);
     expect(applied.revisionsPending).toBeGreaterThan(0);
-    expect(await ok(kit, 'validate_document', { sessionId })).toEqual({ valid: true });
-    const saved = await ok(kit, 'save_document', { sessionId, path: 'contract.docx' });
+    const checked = await ok(kit, 'validate_document', { sessionId });
+    expect(checked).toMatchObject({ validation: { valid: true, errorCount: 0 }, savable: true, preExistingErrors: 0, introducedErrors: [] });
+    const saved = await ok(kit, 'save_document', { sessionId, outPath: 'contract.docx' });
     expect(existsSync(join(dir, 'contract.docx'))).toBe(true);
     expect(saved.bytes).toBeGreaterThan(1000);
     await ok(kit, 'close_document', { sessionId });
-    expect((await bad(kit, 'inspect_document', { sessionId })).code).toBe('E_STATE');
+    expect((await bad(kit, 'inspect_document', { sessionId })).code).toBe('E_SESSION');
     const reopened = await ok(kit, 'open_document', { path: join(dir, 'contract.docx') });
     expect(reopened.outline).toContain('Contract');
     await kit.closeAll();
@@ -79,7 +84,7 @@ describe('a whole job through the tools', () => {
 
   it('a failed batch is an outcome with the errors, and the document is unchanged', async () => {
     const kit = createAgentToolkit({ roots: [dir] });
-    const { sessionId } = await ok(kit, 'new_document', { markdown: 'Alpha\n' });
+    const { sessionId } = await adoptMd(kit, 'Alpha\n');
     const error = await bad(kit, 'execute_batch', { sessionId, operations: [{ action: 'replace', target: 'no-such-id', text: 'x' }] });
     expect(error.code).toBe('E_VALIDATION');
     expect(JSON.stringify(error.details)).toContain('operationIndex');
@@ -88,13 +93,12 @@ describe('a whole job through the tools', () => {
   });
 
   it('adopt gives the agent a document that the host opened, and the host reads it back', async () => {
-    const { Document } = await import('../../packages/engine/src/index');
     const kit = createAgentToolkit({ profile: 'full' });
     const doc = await Document.create({ markdown: 'Host text\n' });
     const sessionId = kit.adopt(doc);
     await ok(kit, 'execute_batch', { sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'Agent text' }] });
     expect(kit.document(sessionId)).toBe(doc);
-    expect((await ok(kit, 'export_document', { sessionId, format: 'markdown' })).text).toContain('Agent text');
+    expect((await ok(kit, 'export_document', { sessionId, format: 'markdown' })).content).toContain('Agent text');
     await kit.closeAll();
   });
 });
@@ -110,11 +114,11 @@ describe('profiles and arguments are enforced', () => {
     await edit.closeAll();
   });
 
-  it('wrong arguments are E_VALIDATION with a remedy, an unknown session is E_STATE, and the session limit is E_QUOTA', async () => {
+  it('wrong arguments are E_VALIDATION with a remedy, an unknown session is E_SESSION, and the session limit is E_QUOTA', async () => {
     const kit = createAgentToolkit({ roots: [dir], maxSessions: 1 });
     expect((await bad(kit, 'inspect_document', { sessionId: 'sess_nope', fidelity: 'huge' })).code).toBe('E_VALIDATION');
     const state = await bad(kit, 'inspect_document', { sessionId: 'sess_nope' });
-    expect(state.code).toBe('E_STATE');
+    expect(state.code).toBe('E_SESSION');
     expect(state.remedy).toMatch(/open_document|new_document/);
     expect((await bad(kit, 'inspect_document', { sessionId: 'x', extra: 1 })).code).toBe('E_VALIDATION');
     await ok(kit, 'new_document', {});
@@ -140,7 +144,7 @@ describe('the path sandbox', () => {
       expect((await bad(kit, 'open_document', { path: p })).code, p).toBe(code);
     }
     const { sessionId } = await ok(kit, 'new_document', {});
-    expect((await bad(kit, 'save_document', { sessionId, path: join(outside, 'out.docx') })).code).toBe('E_SANDBOX');
+    expect((await bad(kit, 'save_document', { sessionId, outPath: join(outside, 'out.docx') })).code).toBe('E_SANDBOX');
     expect(existsSync(join(outside, 'out.docx'))).toBe(false);
     await kit.closeAll();
   });
@@ -155,10 +159,9 @@ describe('no roots and several roots (round 2 review)', () => {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
   it('save_document is refused without roots (it is not offered), and the host saves an adopted document itself', async () => {
-    const { Document } = await import('../../packages/engine/src/index');
     const kit = createAgentToolkit({ profile: 'edit' });
     const sessionId = kit.adopt(await Document.create({ markdown: 'Host text\n' }));
-    const refused = await bad(kit, 'save_document', { sessionId, path: 'escape.docx' });
+    const refused = await bad(kit, 'save_document', { sessionId, outPath: 'escape.docx' });
     expect(refused.code).toBe('E_VALIDATION');
     expect(refused.message).toContain('not available');
     const pathless = await bad(kit, 'save_document', { sessionId });
@@ -173,7 +176,7 @@ describe('no roots and several roots (round 2 review)', () => {
       writeFileSync(join(a, 'a.png'), PNG);
       writeFileSync(join(b, 'b.png'), PNG);
       const kit = createAgentToolkit({ roots: [a, b], profile: 'full' });
-      const created = await ok(kit, 'new_document', { markdown: 'Text\n' });
+      const created = await adoptMd(kit, 'Text\n');
       const sessionId = created.sessionId;
       const image = (filePath: string) => ({ action: 'image', operation: 'insert', anchor: 'end', filePath, width: 914400, height: 914400 });
       await ok(kit, 'execute_batch', { sessionId, operations: [image(join(b, 'b.png'))] });
@@ -212,13 +215,13 @@ describe('no host path reaches the model', () => {
       for (const p of ['../outside/secret.docx', join(outside, 'secret.docx'), 'missing.docx', '%2e%2e%2fx.docx', 'file:///etc/passwd.docx']) {
         expect((await call('open_document', { path: p })).ok, p).toBe(false);
       }
-      const { sessionId } = (await call('new_document', { markdown: 'Text\n' })).result;
+      const { sessionId } = (await adoptMd(kit, 'Text\n'));
       const image = (filePath: string) => ({ action: 'image', operation: 'insert', anchor: 'end', filePath, width: 914400, height: 914400 });
       expect((await call('execute_batch', { sessionId, operations: [image(join(a, 'a.png')), image(join(b, 'b.png'))] })).ok).toBe(false);
       expect((await call('execute_batch', { sessionId, operations: [image(join(outside, 'x.png'))] })).ok).toBe(false);
       // A relative image path is found in the root that holds it.
       expect((await call('execute_batch', { sessionId, operations: [image('b.png')] })).ok).toBe(true);
-      const saved = await call('save_document', { sessionId, path: 'sub/out.docx' });
+      const saved = await call('save_document', { sessionId, outPath: 'sub/out.docx' });
       expect(saved.result.path).toBe(join('sub', 'out.docx'));
       await call('close_document', { sessionId });
       // The path a result showed opens the same file.
@@ -246,8 +249,8 @@ describe('no host path reaches the model', () => {
 
   it('document text that names a path is not changed in a result', async () => {
     const kit = createAgentToolkit({ roots: [dir], profile: 'edit' });
-    const { sessionId } = await ok(kit, 'new_document', { markdown: 'Install to /usr/local/bin and C:\\Tools.\n' });
-    const text = (await ok(kit, 'inspect_document', { sessionId, fidelity: 'standard' })).text as string;
+    const { sessionId } = await adoptMd(kit, 'Install to /usr/local/bin and C:\\Tools.\n');
+    const text = (await ok(kit, 'inspect_document', { sessionId, fidelity: 'standard' })).toonText as string;
     expect(text).toContain('/usr/local/bin');
     await kit.closeAll();
   });
@@ -264,7 +267,7 @@ describe('the same contract as Python astra.agent_tools() (tests/parity/agent-to
 
   it('the edit profile refuses an action outside the shared list, with the shared code and wording', async () => {
     const kit = createAgentToolkit({ roots: [dir], profile: 'edit' });
-    const created = await ok(kit, 'new_document', { markdown: 'Text\n' });
+    const created = await adoptMd(kit, 'Text\n');
     const error = await bad(kit, 'execute_batch', { sessionId: created.sessionId, operations: parity.refusedInEditAndRead.operations });
     expect(error.code).toBe(parity.refusedInEditAndRead.code);
     for (const action of parity.refusedInEditAndRead.textMentions) expect(`${error.message} ${error.remedy ?? ''}`).toContain(action);

@@ -2,7 +2,8 @@
 // Zero logic edits (only `export` added to two previously-private shared helpers
 // so handlers can import them; behavior identical). Single source of truth is
 // the shared @attentionform/astra-engine table — no local code lists.
-import { getEngineErrorCode, redactHostPaths, type EngineErrorCode } from '@attentionform/astra-engine';
+import { getEngineErrorCode, type EngineErrorCode } from '@attentionform/astra-engine';
+import { redactHostPaths } from '@attentionform/astra-engine/internal';
 import { isInsideMcpAllowedRoots } from '../session-store';
 
 /**

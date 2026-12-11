@@ -38,8 +38,9 @@ export function operationChoices(action: string, field: 'operation' | 'type'): s
  * One line that names every action and, for an action that has them, its operations (or, for `insert`, its types). It is the short form of
  * the operation schema that a tool list can carry; `describe_operation` and `astra batch --schema <action>` give the full fields.
  */
-export function operationCheatSheet(): string {
+export function operationCheatSheet(only?: readonly string[]): string {
   return operationActions()
+    .filter((action) => only === undefined || only.includes(action))
     .map((action) => {
       const choices = operationChoices(action, 'operation');
       if (choices) return `${action}(${choices.join('|')})`;

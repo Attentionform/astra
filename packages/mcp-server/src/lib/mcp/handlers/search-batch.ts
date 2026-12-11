@@ -163,6 +163,10 @@ export async function handleExecuteBatch(
       redoCleared?: boolean;
       /** Names the dropped redo depth (present only when redoCleared). */
       redoClearedWarning?: string;
+      /** A `dryRun` batch: true, with the nodes it would change in `preview`. Nothing was kept and the revision did not move. */
+      dryRun?: true;
+      preview?: unknown[];
+      dirty?: boolean;
     }
   | McpErrorShape
 > {
@@ -309,6 +313,7 @@ export async function handleExecuteBatch(
           sequential,
           rollbackOnError: parsed.data.rollbackOnError,
           maxSteps: parsed.data.maxSteps,
+          ...(parsed.data.dryRun === true ? { dryRun: true } : {}),
           ...(batchAllowedDir !== undefined ? { allowedDir: batchAllowedDir } : {}),
         });
       } finally {
@@ -350,6 +355,25 @@ export async function handleExecuteBatch(
           })),
           remedy: hint !== '' ? hint : engineRemedy !== '' ? engineRemedy : 'Re-read ids via inspect_document and retry the batch sequentially.',
         });
+      }
+      if (parsed.data.dryRun === true) {
+        // Nothing was kept: no revision, no history, no redo change.
+        return {
+          ok: true as const,
+          dryRun: true as const,
+          sessionId: handle.sessionId,
+          revision: handle.revision,
+          dirty: store.isDirty(handle),
+          appliedCount: res.appliedCount,
+          skippedIds: [...(res.skippedIds ?? [])],
+          warnings: res.warnings ?? [],
+          createdNodeIds: [],
+          results: [],
+          revisionsPending: res.revisionsPending ?? 0,
+          possiblyStaleBodyRefs: [],
+          normalized: [],
+          preview: res.preview ?? [],
+        };
       }
       const revision = store.bumpRevision(handle);
       store.refreshByteSize(handle);

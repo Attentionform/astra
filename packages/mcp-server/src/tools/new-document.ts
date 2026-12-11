@@ -17,7 +17,8 @@ export type NewDocumentTemplate = (typeof NEW_DOCUMENT_TEMPLATES)[number];
 
 export const NewDocumentSchema = z
   .object({
-    outPath: z.string().min(1).max(1024),
+    // Without outPath the document is made in memory: no file is written, and save_document needs an outPath.
+    outPath: z.string().min(1).max(1024).optional(),
     template: z.enum(NEW_DOCUMENT_TEMPLATES).optional(),
     // Paper, orientation and margins of the new document (default Letter portrait).
     page: newPageField.optional(),
@@ -44,12 +45,12 @@ export const NewDocumentSchema = z
 export type NewDocumentInput = z.infer<typeof NewDocumentSchema>;
 
 export const NEW_DOCUMENT_DESCRIPTION =
-  `Create a new .docx from a template (${NEW_DOCUMENT_TEMPLATES.join('|')}; default blank, an empty page) at outPath inside an allowed folder ` +
+  `Create a new .docx from a template (${NEW_DOCUMENT_TEMPLATES.join('|')}; default blank, an empty page) at outPath inside an allowed folder, or in memory when outPath is left out (nothing is written until save_document with an outPath) ` +
   '(a template is a starting document with styles, page setup, header and footer and bracketed placeholders such as [Client name]; every part can be edited afterwards). ' +
   'Optional page {size,orientation,margins} as in pageSetup (size: name or "148x210mm", 1 in to 22 in a side); the template is built for it. pageSize was replaced by page.size. ' +
   '(the folders named with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS; only when none are named, ./documents and the system temp folder). Validates the fresh package before writing ' +
   '(E_VALIDATION when invalid, never writes corruption); refuses to overwrite without {force:true} (E_CONFLICT). ' +
-  'Success returns {ok:true,path,sessionId,revision,template,bytes} with the file opened into a session ' +
+  'Success returns {ok:true,path,sessionId,revision,template,bytes} (no path for an in-memory document) with the file opened into a session ' +
   '(use sessionId for inspect/execute_batch/save). Example {"outPath":"documents/new-report.docx","template":"report"}. ' +
   'Session ids are server-minted (sess_<uuid>, DEPRECATED to supply sessionId: client-supplied values are ' +
   'rejected with E_VALIDATION; deterministic ids are test-only via --allow-client-session-ids). ' +
@@ -62,7 +63,8 @@ export const NEW_DOCUMENT_DESCRIPTION =
 
 type NewDocumentOk = {
   ok: true;
-  path: string;
+  /** Absent for a document made in memory (no outPath). */
+  path?: string;
   sessionId: string;
   revision: number;
   template: NewDocumentTemplate;
@@ -119,7 +121,7 @@ export async function handleNewDocument(
     return newDocError(
       'E_VALIDATION',
       `new_document: invalid input. ${detail}`,
-      `Retry with {"outPath":"<allowed-dir>/file.docx","template":"report"} (template optional, default blank; one of ${NEW_DOCUMENT_TEMPLATES.join('|')}).`
+      `Retry with {"template":"report"} or {"outPath":"<allowed-dir>/file.docx","template":"report"} (both optional, default blank; one of ${NEW_DOCUMENT_TEMPLATES.join('|')}).`
     );
   }
   const template: NewDocumentTemplate = parsed.data.template ?? 'blank';
@@ -136,9 +138,9 @@ export async function handleNewDocument(
     return newDocError(rej.code, rej.message, rej.remedy);
   }
 
-  let target: string;
+  let target: string | undefined;
   try {
-    target = validateSaveTarget(parsed.data.outPath);
+    target = parsed.data.outPath === undefined ? undefined : validateSaveTarget(parsed.data.outPath);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return newDocError(
@@ -163,7 +165,7 @@ export async function handleNewDocument(
       );
     }
     try {
-      resolvedGuide = resolveMcpStyleGuide(guideRef, { sessionFilePath: target });
+      resolvedGuide = resolveMcpStyleGuide(guideRef, target !== undefined ? { sessionFilePath: target } : undefined);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       return newDocError(
@@ -174,7 +176,7 @@ export async function handleNewDocument(
     }
   }
 
-  if (!force) {
+  if (!force && target !== undefined) {
     try {
       await fsp.access(target);
       return newDocError(
@@ -244,12 +246,14 @@ export async function handleNewDocument(
   }
 
   try {
-    // M1: dangling-symlink leaf refused before mkdir/write (same guard as
-    // save_document: lstat the full component chain + O_NOFOLLOW write).
-    assertWriteTargetNoSymlink(target);
-    await fsp.mkdir(path.dirname(target), { recursive: true });
-    assertWriteTargetNoSymlink(target);
-    await writeFileNoFollow(target, buf);
+    if (target !== undefined) {
+      // M1: dangling-symlink leaf refused before mkdir/write (same guard as
+      // save_document: lstat the full component chain + O_NOFOLLOW write).
+      assertWriteTargetNoSymlink(target);
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      assertWriteTargetNoSymlink(target);
+      await writeFileNoFollow(target, buf);
+    }
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return newDocError(
@@ -260,11 +264,11 @@ export async function handleNewDocument(
   }
 
   try {
-    const handle = await store.openDocument(target, parsed.data.sessionId, undefined, false);
+    const handle = target !== undefined ? await store.openDocument(target, parsed.data.sessionId, undefined, false) : await store.openBuffer(buf, 'new-document.docx', parsed.data.sessionId);
     if (parsed.data.author !== undefined) handle.ast.settings.defaultAuthor = parsed.data.author;
     let bytes = buf.length;
     try {
-      bytes = (await fsp.stat(target)).size;
+      if (target !== undefined) bytes = (await fsp.stat(target)).size;
     } catch {
       /* keep in-memory size */
     }
@@ -273,7 +277,7 @@ export async function handleNewDocument(
     }
     return {
       ok: true,
-      path: target,
+      ...(target !== undefined ? { path: target } : {}),
       sessionId: handle.sessionId,
       revision: handle.revision,
       template,
@@ -291,8 +295,8 @@ export async function handleNewDocument(
     const code = resolveNewDocumentCode(err, 'E_SESSION');
     return newDocError(
       code,
-      `new_document: file written but session open failed (${code}): ${msg.slice(0, 500)}`,
-      (err as { remedy?: string })?.remedy || 'Call open_document with the returned path to establish a session.'
+      `new_document: ${target !== undefined ? 'file written but ' : ''}session open failed (${code}): ${msg.slice(0, 500)}`,
+      (err as { remedy?: string })?.remedy || (target !== undefined ? 'Call open_document with the returned path to establish a session.' : 'Retry new_document.')
     );
   }
 }

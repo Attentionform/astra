@@ -99,6 +99,8 @@ export const ExecuteBatchSchema = z
     sequential: z.boolean().optional(),
     rollbackOnError: z.boolean().optional(),
     maxSteps: z.number().int().min(1).optional(),
+    // Check the batch and report what it would change, then undo it: the document, its revision and its history stay as they were.
+    dryRun: z.boolean().optional().describe('Check the batch and report what it would do (preview of the nodes it changes), without changing the document.'),
     // Jail for image `filePath` reads. Explicit value wins; otherwise the
     // session anchor (dirname of the open document) applies. Consulted only
     // when an operation carries `filePath` — other batches read nothing.

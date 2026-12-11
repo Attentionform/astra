@@ -205,7 +205,7 @@ The engine does not export its zip helper. To look inside a `.docx` yourself, us
 import Anthropic from '@anthropic-ai/sdk';
 import { createAgentToolkit } from '@attentionform/astra-engine/agent';
 
-// roots: the only folders the agent may read or write. profile: read (about 3 KB of tool text), edit (about 19 KB) or full (about 48 KB).
+// roots: the only folders the agent may read or write. profile: read (about 5 KB of tool text), edit (about 11 KB) or full (about 17 KB).
 const kit = createAgentToolkit({ roots: ['/srv/contracts'], profile: 'edit', author: 'Review bot' });
 const client = new Anthropic();
 const messages: Anthropic.MessageParam[] = [{ role: 'user', content: 'In nda.docx, change the governing law to Delaware and track the change.' }];
@@ -223,7 +223,7 @@ for (;;) {
 await kit.closeAll();
 ```
 
-`asOpenAITools()` gives the same list in the OpenAI format; `definitions` has the plain name, description and JSON Schema for any other framework. A failed call comes back as `{ ok: false, error: { code, message, remedy } }`, so the model can read the remedy and try again. `adopt(document)` hands the agent a `Document` that your code opened.
+`asOpenAITools()` gives the same list in the OpenAI format; `definitions` has the plain name, description and JSON Schema for any other framework. The tools and their parameters are those of the MCP server (`schemas/mcp`; a test compares the names). `full` has `compose_document`, `import_document` (a Markdown file), `get_stats`, `normalize_document`, `sanitize_document` and `export_document` (Markdown, HTML or PDF) on top of `edit`; `new_document` makes the document in memory, or at `outPath`, and `save_document` takes `outPath`. `execute_batch` lists its operations in the short form and `describe_operation` gives the fields of an action, so the tool list stays small. A failed call comes back as `{ ok: false, error: { code, message, remedy } }`, so the model can read the remedy and try again. `adopt(document)` hands the agent a `Document` that your code opened.
 
 The model never sees where the folders are on the host. A path in a result is relative to the allowed folders (`report.docx`, `sub/out.docx`), and that path works when the model sends it back: a relative path is taken from the first folder that holds it, or the first folder for a new file. Every absolute path in an error becomes `[redacted-path]`. Document text in a result is not changed. Your code reads real paths from `kit.document(sessionId).path`.
 

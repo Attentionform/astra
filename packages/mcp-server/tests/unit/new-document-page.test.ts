@@ -6,6 +6,7 @@ import * as path from 'path';
 import AdmZip from 'adm-zip';
 import { createMcpSessionStore } from '../../src/lib/session-store';
 import { handleNewDocument } from '../../src/tools/new-document';
+import { handleSaveDocument } from '../../src/lib/mcp/handlers/save-close';
 
 let dir: string;
 beforeEach(() => {
@@ -73,5 +74,27 @@ describe('new_document page', () => {
     const r: any = await handleNewDocument(createMcpSessionStore(), { outPath: path.join(dir, 'u.docx'), page: { paper: 'A4' } });
     expect(r.ok).toBe(false);
     expect(r.message).toMatch(/paper/);
+  });
+});
+
+// Blind evaluation ISS-29 and ISS-31: new_document without an outPath makes the document in memory, so a program with no folders can create one.
+describe('new_document without outPath', () => {
+  it('opens an in-memory session and writes no file', async () => {
+    const store = createMcpSessionStore();
+    const before = fs.readdirSync(process.cwd()).length;
+    const r: any = await handleNewDocument(store, { template: 'memo', page: { size: 'A5' } });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.path).toBeUndefined();
+    expect(r.bytes).toBeGreaterThan(1000);
+    expect(store.has(r.sessionId)).toBe(true);
+    expect(fs.readdirSync(process.cwd()).length).toBe(before);
+    // It saves once it is given a path, and says what to do when it is not.
+    const noPath: any = await handleSaveDocument(store, { sessionId: r.sessionId });
+    expect(noPath.ok).toBe(false);
+    expect(String(noPath.remedy)).toMatch(/outPath/);
+    const out = path.join(dir, 'made-in-memory.docx');
+    const saved: any = await handleSaveDocument(store, { sessionId: r.sessionId, outPath: out });
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+    expect(fs.existsSync(out)).toBe(true);
   });
 });

@@ -93,6 +93,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
   ),
   execute_batch: withSharedDocs(
     'Apply 1..500 strictly-typed operations atomically (strict discriminatedUnion per action; sequential:true default preserves document order; ' +
+      'dryRun:true checks the batch and returns {dryRun:true,preview} (the nodes it would change) without changing the document or its revision; ' +
       'Tracked edits return revisionIds; ones Word cannot track (comment, bookmark, style, properties) return notTracked; trackedChange accept/reject selects by ids (any id of a change selects the whole change, as Word does), author or target (only the revisions inside that node, e.g. one cell of an inserted row) and reports revisionResolution {resolved,unresolved,removedBookmarks,removedComments,staleLinks}. Comment operations include resolve, unresolve and delete and take an id as 3 or comment:3. ' +
       'single edit = 1-item batch). Caps 500 ops / 200MB throw E_QUOTA with remedy (maxSteps: optional positive integer). ' +
       'Client-supplied ids: insert/equation/footnote/chart accept `id`; other operations reject it. ' +

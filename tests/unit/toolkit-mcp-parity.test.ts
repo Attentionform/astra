@@ -46,9 +46,10 @@ afterAll(async () => {
 describe('AgentToolkit and the MCP server agree on the tools they share', () => {
   it('open, search, edit (tracked), refuse, save and read back give the same results', async () => {
     const k = kit();
-    const made = await tool(k, 'new_document', { markdown: '# Contract\n\nAcme pays Acme within 30 days.\n\nSecond paragraph.\n' });
+    const made = await tool(k, 'new_document', { outPath: 'a.docx' });
     expect(made.isError).toBe(false);
-    await tool(k, 'save_document', { sessionId: made.body.sessionId, path: 'a.docx' });
+    expect((await tool(k, 'compose_document', { sessionId: made.body.sessionId, markdown: '# Contract\n\nAcme pays Acme within 30 days.\n\nSecond paragraph.\n' })).isError).toBe(false);
+    expect((await tool(k, 'save_document', { sessionId: made.body.sessionId })).isError).toBe(false);
     await tool(k, 'close_document', { sessionId: made.body.sessionId });
     copyFileSync(join(dir, 'a.docx'), join(dir, 'b.docx'));
 
@@ -63,7 +64,7 @@ describe('AgentToolkit and the MCP server agree on the tools they share', () => 
     expect(kHits.matches[0].id).toBeTruthy();
 
     // Inspect: the same node rows.
-    const kRows = String((await tool(k, 'inspect_document', { sessionId: kSession, fidelity: 'standard' })).body.text).split('\n').filter((l) => / \| \d+ \| /.test(l));
+    const kRows = String((await tool(k, 'inspect_document', { sessionId: kSession, fidelity: 'standard' })).body.toonText).split('\n').filter((l) => / \| \d+ \| /.test(l));
     const mRows = String((await mcp('inspect_document', { sessionId: mSession, fidelity: 'standard' })).body.toonText).split('\n').filter((l) => / \| \d+ \| /.test(l));
     expect(kRows.length).toBeGreaterThan(0);
     expect(kRows).toEqual(mRows);
@@ -91,7 +92,7 @@ describe('AgentToolkit and the MCP server agree on the tools they share', () => 
     const k2 = kit();
     const readBack = async (file: string) => {
       const s = (await tool(k2, 'open_document', { path: join(dir, file) })).body.sessionId as string;
-      const rows = String((await tool(k2, 'inspect_document', { sessionId: s, fidelity: 'standard' })).body.text).split('\n').filter((l) => / \| \d+ \| /.test(l));
+      const rows = String((await tool(k2, 'inspect_document', { sessionId: s, fidelity: 'standard' })).body.toonText).split('\n').filter((l) => / \| \d+ \| /.test(l));
       const revs = (await tool(k2, 'execute_batch', { sessionId: s, dryRun: true, operations: [{ action: 'trackedChange', operation: 'acceptAll' }] })).body;
       return { rows, pending: revs.revisionsPending ?? revs.revisionResolution };
     };

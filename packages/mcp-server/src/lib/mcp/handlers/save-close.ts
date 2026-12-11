@@ -142,6 +142,12 @@ export async function executeSaveDocument(
     // M3: jail the save target BEFORE validation/write (covers both the
     // default session path and an explicit outPath, including symlink-parent
     // escapes via nearest-ancestor canonicalization). Throws E_SANDBOX.
+    if (parsed.data.outPath === undefined && !path.isAbsolute(handle.filePath)) {
+      throw Object.assign(new Error('save_document: this document is in memory and has no file yet'), {
+        code: 'E_VALIDATION',
+        remedy: 'Pass outPath: a .docx path inside an allowed folder.',
+      });
+    }
     const rawTarget = parsed.data.outPath ?? handle.filePath;
     const target = validateSaveTarget(rawTarget);
     const copy = parsed.data.copy === true;

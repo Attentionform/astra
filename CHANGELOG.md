@@ -58,6 +58,12 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **The TypeScript agent toolkit used its own names and was missing tools.** Its tools take the parameters of the MCP server (`save_document` takes `outPath`; an unknown session is `E_SESSION`; `inspect_document` takes the window, zoom and `include` options and reads through the same function; `validate_document` says which errors the file already had and which the edits added). `execute_batch` lists its operations in the short form (the `edit` list is 11 KB instead of 19 KB, `full` 17 KB instead of 48 KB), and `describe_operation` and the batch only offer the actions of the profile. The `full` profile gains `compose_document`, `import_document`, `get_stats`, `normalize_document`, `sanitize_document` and `export_document` (`content` for the text, PDF to `outPath`). `new_document` makes the document in memory, or at `outPath`. A test checks the parameter names against the MCP schemas.
+- **MCP `new_document` can make a document in memory.** Leave out `outPath` and no file is written; `save_document` then needs an `outPath`.
+- **MCP `execute_batch` takes `dryRun`.** It returns what the batch would change and leaves the document, its revision and its history alone.
+- **`Document` gains `compose`, `stats`, `scrub` (sanitize in place) and `normalize`**, and `toMarkdown` and `toHtml` take `view` (`final` accepts the tracked changes, `original` rejects them).
+- **The search results in `docs/mcp-specification.md` showed `cells`.** Runtime returns one hit for each cell paragraph, with `cell`.
+
 - **The worker's document limits were fixed, and full-store errors named an internal type.** `--stdio-worker` takes `--max-documents` and `--max-memory-mb` (Python: `Astra(max_documents=..., max_memory_mb=...)`); a full store says how to raise the limit in the caller's terms; `new_document` refuses before it writes the file.
 - **The HTTP server closed idle sessions' documents once more than 10 were open.** Its document store now holds as many documents as `--max-sessions` allows, and keeps them at least as long as a session stays open.
 

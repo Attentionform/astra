@@ -319,14 +319,18 @@ Fast text search across paragraphs, table cells, and runs.
     },
     {
       "id": "t_001",
-      "preview": "RegionRevenueNorth120South98",
-      "cells": ["t_001:r3c1"]
+      "cell": "t_001:r3c1",
+      "part": "word/document.xml",
+      "kind": "cell",
+      "headingPath": ["1. Executive Summary"],
+      "preview": "North",
+      "match": { "start": 0, "end": 5 }
     }
   ]
 }
 ```
 
-A table hit also lists `cells`: up to five addresses of the cells that hold the match, in reading order. Pass one as the `target` of an edit (see **Table cells** under `execute_batch`).
+A table hit is one hit for each cell paragraph that holds the match. It has `id` (the table) and `cell` (the address of the paragraph, such as `t_001:r3c1`, or `t_001:r3c1:p2` when the cell has several paragraphs). Pass `cell` as the `target` of an edit (see **Table cells** under `execute_batch`).
 
 A result holds at most 50 matches. When more exist the response carries `"truncated": true`; narrow the query or search a smaller scope to see the rest.
 
