@@ -25,6 +25,14 @@ export interface Theme {
     wash: string;
     /** Placeholder text colour (must keep 4.5:1 against white). */
     placeholder: string;
+    /** The colour of the title, where it is not the ink colour. */
+    title?: string;
+    /** The colour of Heading 2, where it is not the ink colour. */
+    heading2?: string;
+    /** The edge of a callout, where it is not the accent. */
+    callout?: string;
+    /** The fill of a callout, where it is not the soft accent. */
+    calloutSoft?: string;
   };
   /** False turns widow and orphan control off in every paragraph (on by default, as Word has it). */
   widowControl?: boolean;
@@ -118,7 +126,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
         : `<w:keepNext/><w:spacing w:before="0" w:after="120" w:line="216" w:lineRule="auto"/><w:contextualSpacing/>`,
       rPr: ms
         ? `${fonts(t, 'heading')}<w:b/><w:caps/><w:color w:val="${c.ink}"/><w:sz w:val="28"/><w:szCs w:val="28"/>`
-        : `${fonts(t, 'heading')}<w:b/><w:color w:val="${c.ink}"/><w:spacing w:val="-6"/><w:kern w:val="28"/><w:sz w:val="${s.title}"/><w:szCs w:val="${s.title}"/>`,
+        : `${fonts(t, 'heading')}<w:b/><w:color w:val="${c.title ?? c.ink}"/><w:spacing w:val="-6"/><w:kern w:val="28"/><w:sz w:val="${s.title}"/><w:szCs w:val="${s.title}"/>`,
     }),
     paraStyle({
       id: 'Subtitle',
@@ -152,7 +160,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       uiPriority: 9,
       qFormat: true,
       pPr: `${keep}<w:spacing w:before="${pt(16)}" w:after="${pt(6)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="1"/>`,
-      rPr: `${fonts(t, 'heading')}<w:b/><w:color w:val="${c.ink}"/><w:sz w:val="${s.h2}"/><w:szCs w:val="${s.h2}"/>`,
+      rPr: `${fonts(t, 'heading')}<w:b/><w:color w:val="${c.heading2 ?? c.ink}"/><w:sz w:val="${s.h2}"/><w:szCs w:val="${s.h2}"/>`,
     }),
     paraStyle({
       id: 'Heading3',
@@ -224,11 +232,11 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       uiPriority: 30,
       qFormat: true,
       pPr:
-        `<w:keepLines/><w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="${c.accentSoft}"/>` +
-        `<w:left w:val="single" w:sz="24" w:space="8" w:color="${c.accent}"/>` +
-        `<w:bottom w:val="single" w:sz="4" w:space="6" w:color="${c.accentSoft}"/>` +
-        `<w:right w:val="single" w:sz="4" w:space="8" w:color="${c.accentSoft}"/></w:pBdr>` +
-        `<w:shd w:val="clear" w:color="auto" w:fill="${c.accentSoft}"/><w:spacing w:before="200" w:after="200" w:line="276" w:lineRule="auto"/><w:ind w:left="240" w:right="240"/>`,
+        `<w:keepLines/><w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="${c.calloutSoft ?? c.accentSoft}"/>` +
+        `<w:left w:val="single" w:sz="24" w:space="8" w:color="${c.callout ?? c.accent}"/>` +
+        `<w:bottom w:val="single" w:sz="4" w:space="6" w:color="${c.calloutSoft ?? c.accentSoft}"/>` +
+        `<w:right w:val="single" w:sz="4" w:space="8" w:color="${c.calloutSoft ?? c.accentSoft}"/></w:pBdr>` +
+        `<w:shd w:val="clear" w:color="auto" w:fill="${c.calloutSoft ?? c.accentSoft}"/><w:spacing w:before="200" w:after="200" w:line="276" w:lineRule="auto"/><w:ind w:left="240" w:right="240"/>`,
     }),
     paraStyle({
       id: 'Caption',

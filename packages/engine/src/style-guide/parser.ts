@@ -12,6 +12,7 @@
  */
 import { createDefaultStyleGuide } from './defaults';
 import { closestNames } from '../operation-hints';
+import { tableHeaderPairNote } from './guide-contrast';
 import { parseLength, splitLength } from '../page/length';
 import {
   STYLE_GUIDE_CALLOUT_THEMES,
@@ -126,7 +127,7 @@ const GUIDE_KEYS: Record<string, string[]> = {
   tables: ['Header Fill', 'Header Text', 'Header Bold', 'Alternating Fill', 'Border Color', 'Keep Together', 'Space After'],
   charts: ['Width', 'Height', '3D Width', '3D Height', 'Gridline Color', 'Font Family', 'Font Size', 'Title Size'],
   typography: ['Font Family', 'Heading Font', 'Code Font', 'Heading 1', 'Heading 2'],
-  callouts: ['Default Theme', 'Preferred Themes', 'Space After', 'Note Theme', 'Tip Theme', 'Important Theme', 'Warning Theme', 'Caution Theme'],
+  callouts: ['Default Theme', 'Space After', 'Note Theme', 'Tip Theme', 'Important Theme', 'Warning Theme', 'Caution Theme'],
   codeBlocks: ['Background', 'Border Color'],
   layout: ['Margin', 'Prevent Orphan Headings', 'Widow Control'],
 };
@@ -268,6 +269,11 @@ export function parseStyleGuide(markdown: string): StyleGuideParseResult {
 
     // A guide that leaves a section out is normal: the built-in defaults fill it, and `defaultsUsed` says which.
     config.explicit = [...explicit].sort();
+    // The accent of the guide is also the table header, and the light neutral the banded rows, unless the guide names them.
+    if (explicit.has('palette.primary') && !explicit.has('tables.headerfill')) config.tables.headerFill = config.palette.primary;
+    if (explicit.has('palette.neutrallight') && !explicit.has('tables.alternatingfill') && config.palette.neutralLight) config.tables.alternatingFill = config.palette.neutralLight;
+    const pair = tableHeaderPairNote(config);
+    if (pair) warnings.push(pair);
     const defaultsUsed = KNOWN_SECTIONS.filter((s) => !seenSections.has(s));
     // A guide with no section at all is most likely not a guide (a wrong file, an empty file), so that one is worth a word.
     if (defaultsUsed.length === KNOWN_SECTIONS.length) {
@@ -651,19 +657,11 @@ function applyKey(
           }
           return;
         }
-        case 'preferredthemes': {
-          const parts = value.split(',').map((p) => p.trim().toLowerCase()).filter((p) => p !== '');
-          const good = parts.filter(isCalloutTheme);
-          const bad = parts.filter((p) => !isCalloutTheme(p));
-          for (const b of bad) {
-            warnings.push(`line ${lineNo}: unknown callout theme '${b}' dropped from preferredThemes`);
-          }
-          config.callouts.preferredThemes = good.length > 0 ? good : [...(d.preferredThemes as StyleGuideCalloutTheme[])];
-          if (good.length === 0) {
-            warnings.push(`line ${lineNo}: preferredThemes has no known themes; defaults applied`);
-          }
+        case 'preferredthemes':
+          // Removed: nothing ever read it. The Default Theme and the per-tag themes decide the callout colours.
+          explicit.delete(mark);
+          warnings.push(`line ${lineNo}: 'Preferred Themes' was removed from the guide format and is ignored; 'Default Theme' and the per-tag themes ('Note Theme', 'Tip Theme' and so on) decide the callout colours`);
           return;
-        }
         case 'spaceafter':
           lengthField(warnings, (v) => (config.callouts.spaceAfterPt = v), 'callouts.spaceAfter', value, lineNo, 'space');
           return;

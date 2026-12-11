@@ -168,6 +168,7 @@
  * insert text.
  */
 
+import { linkColourOf } from '../operations/link-colour';
 import { appendRunText } from '../ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -374,6 +375,7 @@ function applyInlineSpans(
       }
       para.removeChild(el);
     }
+    const linkColour = linkColourOf(parser);
     const buildRun = (seg: SpanSegment): Element => {
       const run = createWordElement(doc, 'w:r');
       const needsRPr = seg.bold || seg.italic || seg.strike || seg.code || seg.linkUrl !== undefined || baseRPr !== undefined;
@@ -397,7 +399,7 @@ function applyInlineSpans(
         }
         if (seg.linkUrl !== undefined) {
           const color = createWordElement(doc, 'w:color');
-          color.setAttribute('w:val', '0066CC');
+          color.setAttribute('w:val', linkColour);
           rPr.appendChild(color);
           const underline = createWordElement(doc, 'w:u');
           underline.setAttribute('w:val', 'single');

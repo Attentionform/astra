@@ -11,6 +11,7 @@
 import type { DocumentAST, Node } from '../ast';
 import type { StyleGuideConfig } from './types';
 import { rowCells, tableRows } from '../ooxml/table-grid';
+import { guideContrastFindings } from './guide-contrast';
 import {
   contrastRatio,
   TABLE_CONTRAST_MIN_RATIO,
@@ -29,6 +30,7 @@ export const STYLE_WARNING_RULES = [
   'table-header-contrast',
   'chart-duplicate-colors',
   'table-orphan',
+  'guide-contrast',
 ] as const;
 
 export type StyleWarningRule = (typeof STYLE_WARNING_RULES)[number];
@@ -269,6 +271,8 @@ export function lintDocumentStyle(
   const out: StyleWarning[] = [];
   try {
     if (!guide) return out;
+    // The colours of the guide itself: a pair that does not read is a problem of the guide, not of one node.
+    for (const message of guideContrastFindings(guide)) out.push({ nodeId: '', rule: 'guide-contrast', message });
     const sections = (ast as DocumentAST | undefined)?.sections;
     if (!Array.isArray(sections)) return out;
     for (const section of sections) {

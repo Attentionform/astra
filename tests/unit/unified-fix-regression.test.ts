@@ -2,6 +2,7 @@
  * Phase B regression suite — one test per UNIFIED_FIX_PLAN §4 item (B-1..B-7).
  * Each test asserts on produced MARKUP / reload TYPES, never just appliedCount.
  */
+import { linkColourOf } from '../../packages/engine/src/operations/link-colour';
 import { describe, it, expect } from 'vitest';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import {
@@ -237,8 +238,9 @@ describe('Phase B fixes (B-1..B-7)', () => {
       expect(link.getAttribute('r:id')).toBeFalsy();
       const extAfter = Object.values(ast.relationships).filter((r: any) => r.targetMode === 'External').length;
       expect(extAfter).toBe(extBefore);
-      // Styled run preserved.
-      expect(serializer.serializeToString(link)).toContain('w:val="0066CC"');
+      // Styled run preserved: the colour is the one of the Hyperlink style of the document.
+      expect(serializer.serializeToString(link)).toContain(`w:val="${linkColourOf(parser)}"`);
+      expect(serializer.serializeToString(link)).toContain('<w:u w:val="single"/>');
     });
   });
 

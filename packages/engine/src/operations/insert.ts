@@ -2,6 +2,7 @@ import { appendRunText } from '../ooxml/paragraph-text';
 import { blockPlacementAnchor } from '../ooxml/toc-wrapper';
 import { marked } from 'marked';
 import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
+import { linkColourOf } from './link-colour';
 import { BaseOperation, InsertChainHost, createTextElement, validateVersion } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -657,7 +658,7 @@ function populateTableCell(
           rPr.appendChild(rFonts);
         }
         const color = createWordElement(doc, 'w:color');
-        color.setAttribute('w:val', '0066CC');
+        color.setAttribute('w:val', linkColourOf(parser));
         rPr.appendChild(color);
         const underline = createWordElement(doc, 'w:u');
         underline.setAttribute('w:val', 'single');

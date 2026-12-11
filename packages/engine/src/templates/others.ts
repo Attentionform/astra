@@ -4,7 +4,7 @@ import { LETTER, buildPackage, coverRuleIndent, fixedWidth, textHeight, textWidt
 
 const D = DESIGN;
 const slot = (id: number, name: string, inner: string): string => `<w:bookmarkStart w:id="${id}" w:name="astra_slot_${name}"/>${inner}<w:bookmarkEnd w:id="${id}"/>`;
-const rule = (): string => p('', { style: 'NoSpacing', raw: `<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="${D.colors.ink}"/></w:pBdr><w:spacing w:after="240"/>` });
+const rule = (color: string): string => p('', { style: 'NoSpacing', raw: `<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="${color}"/></w:pBdr><w:spacing w:after="240"/>` });
 const labelRow = (label: string, value: string): ReturnType<typeof cell>[] => [cell(run(label, { style: 'Strong' })), cell(value)];
 
 /** A blank document: the design system's styles and page setup, one empty paragraph, nothing visible. */
@@ -29,7 +29,7 @@ export function memo(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
         labelRow('Cc', ph('Names, or delete this row')),
       ],
     }),
-    rule(),
+    rule(themed(D, look).colors.ink),
     marker(2, 'astra_body_start'),
     para('Purpose', 'Heading2'),
     phPara('State in one or two sentences why you are writing and what you need.', 'BodyText'),
@@ -152,7 +152,7 @@ export function proposal(page: PageSetup = LETTER, look?: TemplateLook): Buffer 
   const w = textWidth(page);
   const s = fixedWidth(w);
   const body = [
-    ...coverBlock(page, D.colors.accent),
+    ...coverBlock(page, themed(D, look).colors.accent),
     ...contents(),
     marker(2, 'astra_body_start'),
     para('Summary', 'Heading1'),
@@ -302,7 +302,7 @@ export function manuscript(page: PageSetup = LETTER, look?: TemplateLook): Buffe
 
 export function newsletter(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   const body = [
-    p('', { style: 'NoSpacing', raw: `<w:pBdr><w:top w:val="single" w:sz="36" w:space="0" w:color="${D.colors.accent}"/></w:pBdr><w:spacing w:before="0" w:after="160"/>` }),
+    p('', { style: 'NoSpacing', raw: `<w:pBdr><w:top w:val="single" w:sz="36" w:space="0" w:color="${themed(D, look).colors.accent}"/></w:pBdr><w:spacing w:before="0" w:after="160"/>` }),
     p(slot(1, 'title', ph('Publication name')), { style: 'Title', raw: '<w:jc w:val="center"/>' }),
     p([ph('Issue'), run('  ·  '), ph('Date')], { style: 'Subtitle', raw: '<w:jc w:val="center"/>' }),
     sectionBreak(page),

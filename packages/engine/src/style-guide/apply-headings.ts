@@ -6,6 +6,7 @@
  * edits the document in Word sees the same styles. A style the document does not define is left alone.
  */
 import type { StyleGuideConfig } from './types';
+import { readableOnWhite } from './template-look';
 import { createWordElement } from '../ooxml/ns';
 import { RPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
 
@@ -42,7 +43,7 @@ export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, 
       : explicit?.includes('typography.fontfamily')
         ? guide.typography?.fontFamily
         : undefined;
-    if (!look && !font) continue;
+    if (!look && !font && !(explicit?.includes(level === 1 ? 'palette.primary' : 'palette.secondary'))) continue;
     const style = styles.find((s) => s.getAttribute('w:styleId') === `Heading${level}` && s.getAttribute('w:type') === 'paragraph');
     if (!style) continue;
     const rPr = child(style as Element, 'w:rPr');
@@ -50,7 +51,11 @@ export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, 
       const el = child(rPr, tag);
       for (const [k, v] of Object.entries(attrs)) if (el.getAttribute(k) !== v) { el.setAttribute(k, v); changed = true; }
     };
-    if (look?.color) set('w:color', { 'w:val': look.color });
+    // The colour the guide names for the heading, else Primary (Heading 1) or Secondary (Heading 2) when the guide sets one, made readable on white.
+    const accent = level === 1 ? 'palette.primary' : 'palette.secondary';
+    const fromPalette = explicit?.includes(accent) ? (level === 1 ? guide.palette.primary : guide.palette.secondary) : undefined;
+    const color = look?.color ?? (fromPalette ? readableOnWhite(fromPalette) : undefined);
+    if (color) set('w:color', { 'w:val': color });
     if (look && look.bold !== undefined) {
       const b = child(rPr, 'w:b');
       if (look.bold) {

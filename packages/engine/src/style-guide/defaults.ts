@@ -42,7 +42,6 @@ export const DEFAULT_STYLE_GUIDE: StyleGuideConfig = {
   },
   callouts: {
     defaultTheme: 'slate',
-    preferredThemes: ['slate', 'emerald', 'amber'],
   },
   codeBlocks: {
     background: 'F1F5F9',

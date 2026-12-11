@@ -204,7 +204,7 @@ function resolveFileGuide(ref: string, opts?: ResolveStyleGuideOptions): Resolve
       throw toError(
         'E_SANDBOX',
         `style guide '${trimmed}' resolves outside the allowed directory`,
-        `keep guide files inside the allowed directory (${canonicalAllowed}) and use a relative path`,
+        `keep guide files inside the allowed directory (${canonicalAllowed}) and use a relative path. The command line takes another folder with --allowed-dir <dir>; an MCP client grants a folder as a root`,
       );
     }
   }

@@ -5,20 +5,87 @@
  */
 import type { StyleGuideConfig } from './types';
 import type { TemplateLook } from '../templates/themes';
+import { contrast } from '../templates/design';
 import { marginLengthTwips } from './parser';
 
 const sets = (guide: StyleGuideConfig | undefined, key: string): boolean => guide?.explicit?.includes(key) === true;
 
-/** The fonts and the widow control that the guide sets, or undefined when it sets none of them. */
-export function templateLookOf(guide: StyleGuideConfig | undefined): TemplateLook | undefined {
-  if (!guide) return undefined;
+/** Text on white must reach WCAG AA. */
+const TEXT_ON_WHITE = 4.5;
+
+const channels = (hex: string): [number, number, number] => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+const toHex = (c: number[]): string => c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+
+/** A colour mixed with white: `amount` 0 is the colour, 1 is white. */
+export function tint(hex: string, amount: number): string {
+  return toHex(channels(hex).map((v) => v + (255 - v) * amount));
+}
+
+/** One text colour on a background, made darker in small steps until it reaches `min`, and the note that says so when it had to be. */
+function readable(name: string, hex: string, background: string, min: number, where: string): { color: string; note?: string } {
+  const before = contrast(hex, background);
+  if (before >= min) return { color: hex };
+  let color = hex;
+  for (let i = 0; i < 40 && contrast(color, background) < min; i++) color = toHex(channels(color).map((v) => v * 0.92));
+  const white = background === 'FFFFFF' ? 'white' : `#${background}`;
+  return {
+    color,
+    note: `${name} #${hex} has a contrast of ${before.toFixed(1)}:1 on ${white}, below ${min}:1 for text; ${where} use #${color} (${contrast(color, background).toFixed(1)}:1)`,
+  };
+}
+
+/** A colour for text on white: the colour itself, or the darker colour that reaches 4.5:1. */
+export function readableOnWhite(hex: string): string {
+  return readable('', hex, 'FFFFFF', TEXT_ON_WHITE, '').color;
+}
+
+/** What a guide asks of a new template, and the notes about the colours that had to change to stay readable. */
+export interface GuideLook {
+  look: TemplateLook | undefined;
+  notes: string[];
+}
+
+/**
+ * The fonts, the widow control and the colours that the guide sets, or no look when it sets none of them.
+ * `Primary` is the accent of the template (cover rule, title, Heading 1, links), `Secondary` the colour of Heading 2, `Neutral Dark` the
+ * body text, `Neutral Light` the fill of code and banded rows, and `Accent` the callout. A colour that cannot be read on white is darkened
+ * to 4.5:1 and the note names both colours and the ratio.
+ */
+export function templateLookOf(guide: StyleGuideConfig | undefined): GuideLook {
+  if (!guide) return { look: undefined, notes: [] };
   const look: TemplateLook = {};
+  const notes: string[] = [];
   const t = guide.typography;
   if (sets(guide, 'typography.fontfamily') && t.fontFamily) look.bodyFont = t.fontFamily;
   if (sets(guide, 'typography.headingfont') && t.headingFont) look.headingFont = t.headingFont;
   if (sets(guide, 'typography.codefont') && t.codeFont) look.codeFont = t.codeFont;
   if (sets(guide, 'layout.widowcontrol') && guide.layout.widowControl !== undefined) look.widowControl = guide.layout.widowControl;
-  return Object.keys(look).length > 0 ? look : undefined;
+
+  const colors: NonNullable<TemplateLook['colors']> = {};
+  const p = guide.palette;
+  const take = (name: string, hex: string | undefined, key: string, where: string): string | undefined => {
+    if (!sets(guide, key) || !hex) return undefined;
+    const r = readable(name, hex, 'FFFFFF', TEXT_ON_WHITE, where);
+    if (r.note) notes.push(r.note);
+    return r.color;
+  };
+  const primary = take('Primary', p.primary, 'palette.primary', 'the title, headings and links');
+  if (primary) Object.assign(colors, { accent: primary, accentSoft: tint(primary, 0.9), title: primary });
+  const secondary = take('Secondary', p.secondary, 'palette.secondary', 'Heading 2');
+  if (secondary) colors.heading2 = secondary;
+  const ink = take('Neutral Dark', p.neutralDark, 'palette.neutraldark', 'the body text');
+  if (ink) colors.ink = ink;
+  if (sets(guide, 'palette.accent') && p.accent) {
+    colors.callout = p.accent;
+    colors.calloutSoft = tint(p.accent, 0.9);
+  }
+  if (sets(guide, 'palette.neutrallight') && p.neutralLight) {
+    const text = colors.ink ?? '1B2430';
+    if (contrast(text, p.neutralLight) >= TEXT_ON_WHITE) colors.wash = p.neutralLight;
+    else notes.push(`Neutral Light #${p.neutralLight} is too dark for the text #${text} (${contrast(text, p.neutralLight).toFixed(1)}:1, below ${TEXT_ON_WHITE}:1); the fill of code and banded rows keeps the colour of the template`);
+  }
+  if (Object.keys(colors).length > 0) look.colors = colors;
+  return { look: Object.keys(look).length > 0 ? look : undefined, notes };
 }
 
 /** Margins in twips for the `page.margins` option of a new document. */

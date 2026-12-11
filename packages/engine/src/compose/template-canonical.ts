@@ -9,6 +9,9 @@ const VOLATILE_ATTRIBUTE = /^(xmlns(:|$)|w:rsid|w14:paraId$|w14:textId$|data-ast
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
+/** The sides of a paragraph or cell border, whose colour follows the look of the guide. */
+const BORDER_SIDES: ReadonlySet<string> = new Set(['w:top', 'w:bottom', 'w:left', 'w:right', 'w:between', 'w:bar']);
+
 const escapeText = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = (text: string): string => escapeText(text).replace(/"/g, '&quot;');
 
@@ -60,6 +63,8 @@ export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = 
     if (VOLATILE_ATTRIBUTE.test(a.name)) continue;
     // Word recomputes the legacy hexadecimal w:val of w:tblLook from the flag attributes next to it.
     if (el.tagName === 'w:tblLook' && a.name === 'w:val') continue;
+    // The colour of a rule or border is the look of the guide that made the document, not content: a template made with a guide has the same body.
+    if (a.name === 'w:color' && BORDER_SIDES.has(el.tagName)) continue;
     attrs.push([a.name, a.value]);
   }
   attrs.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));

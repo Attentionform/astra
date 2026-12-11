@@ -158,7 +158,10 @@ export async function handleNewDocument(
       );
     }
     try {
-      resolvedGuide = resolveMcpStyleGuide(guideRef, target !== undefined ? { sessionFilePath: target } : undefined);
+      resolvedGuide = resolveMcpStyleGuide(guideRef, {
+        ...(target !== undefined ? { sessionFilePath: target } : {}),
+        inMemoryRemedy: 'pass outPath inside the folder that holds the guide file (the guide is read from the folder of the new document), or use a bundled guide name: corporate, legal, technical or default.',
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       return newDocError(

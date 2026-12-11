@@ -148,7 +148,7 @@ describe('bundled guides parse zero-warning', () => {
     const { config } = parseStyleGuide(readGuide('corporate'));
     expect(config.name).toBe('Corporate');
     expect(config.palette.primary).toBe('1E3A8A');
-    expect(config.palette.secondary).toBe('0284C7');
+    expect(config.palette.secondary).toBe('0369A1');
     expect(config.palette.accent).toBe('D97706');
     expect(config.palette.chartPalette.length).toBeGreaterThanOrEqual(4);
     expect(config.tables.headerFill).toBe('1E3A8A');

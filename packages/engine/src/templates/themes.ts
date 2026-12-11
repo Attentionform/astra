@@ -53,6 +53,8 @@ export interface TemplateLook {
   codeFont?: string;
   /** False turns widow and orphan control off. */
   widowControl?: boolean;
+  /** Colours that replace those of the template, already checked for contrast. A colour that is missing keeps the colour of the template. */
+  colors?: Partial<Theme['colors']>;
 }
 
 /** A theme with the look of a guide applied. Without a look the theme is returned as it is. */
@@ -65,5 +67,6 @@ export function themed(base: Theme, look?: TemplateLook): Theme {
     ...base,
     fonts: { body, heading, mono: look.codeFont ?? base.fonts.mono },
     ...(look.widowControl !== undefined ? { widowControl: look.widowControl } : {}),
+    ...(look.colors ? { colors: { ...base.colors, ...look.colors } } : {}),
   };
 }

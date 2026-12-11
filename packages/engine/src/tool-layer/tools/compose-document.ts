@@ -48,6 +48,8 @@ export interface McpGuideJail {
    * refs resolve under its directory (same trust as batch image reads).
    */
   sessionFilePath?: string;
+  /** What to tell the caller when a guide file is named but there is no folder to read it from. Each tool names its own parameter. */
+  inMemoryRemedy?: string;
 }
 
 /**
@@ -69,7 +71,7 @@ export function resolveMcpStyleGuide(ref: string, jail?: McpGuideJail): Resolved
   if (anchor === undefined && !hasGuideScheme(trimmed) && isFileGuideRef(trimmed)) {
     throw guideSandboxError(
       `style guide '${trimmed}' is a file path but the session has no filesystem anchor (in-memory document).`,
-      'pass allowedDir pointing at the folder holding the guide file and retry.'
+      jail?.inMemoryRemedy ?? 'pass allowedDir pointing at the folder holding the guide file and retry.'
     );
   }
   // Remote URLs route through the engine resolver (fail-closed E_VALIDATION

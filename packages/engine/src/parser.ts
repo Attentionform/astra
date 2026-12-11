@@ -4172,7 +4172,9 @@ export class DocxParser {
     const callerPage = given?.page as NewPageOptions | undefined;
     const guideMargins = callerPage?.margins === undefined ? pageMarginsOf(guide) : undefined;
     const { page, warnings } = resolveNewPage(name, guideMargins === undefined ? callerPage : { ...callerPage, margins: guideMargins });
-    const buf = buildTemplate(name, page, templateLookOf(guide));
+    const guideLook = templateLookOf(guide);
+    warnings.push(...guideLook.notes);
+    const buf = buildTemplate(name, page, guideLook.look);
     // The template carries the build date and no author. A new document is stamped with the time it is made (or the pinned
     // reproducible time) and, only when ASTRA_AUTHOR is set, that author.
     const zip = new AdmZip(buf);

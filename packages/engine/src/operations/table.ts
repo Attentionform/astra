@@ -220,6 +220,19 @@ function autoTextForFill(fill: string, current: string | null | undefined): stri
   return contrastRatio('FFFFFF', fill.toUpperCase()) > contrastRatio('000000', fill.toUpperCase()) ? 'FFFFFF' : '000000';
 }
 
+/**
+ * The text colour for a table header on a fill: none when the dark body text reads on it, else the text colour of the guide when that reads,
+ * else white or black, whichever contrasts more. `changed` is true when the guide's own text colour is not the one used.
+ */
+export function headerTextChoice(fill: string, guideText: string | undefined): { text: string | undefined; changed: boolean } {
+  const f = fill.toUpperCase();
+  const g = guideText?.replace(/^#/, '').toUpperCase();
+  const guide = g && /^[0-9A-F]{6}$/.test(g) ? g : undefined;
+  if (contrastRatio('000000', f) >= TABLE_CONTRAST_MIN_RATIO) return { text: undefined, changed: guide !== undefined && contrastRatio(guide, f) < TABLE_CONTRAST_MIN_RATIO };
+  if (guide && contrastRatio(guide, f) >= TABLE_CONTRAST_MIN_RATIO) return { text: guide, changed: false };
+  return { text: contrastRatio('FFFFFF', f) > contrastRatio('000000', f) ? 'FFFFFF' : '000000', changed: guide !== undefined };
+}
+
 /** Says which text colour was chosen for a fill, so the change is never hidden. One note per fill/text pair. */
 function noteAutoText(warnings: string[], seen: Set<string>, fill: string, text: string, where: string): void {
   const key = `auto:${fill}:${text}`;
@@ -656,9 +669,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
     const headerText = guide?.tables?.headerText?.replace(/^#/, '').toUpperCase();
     if (!headerText || !/^[0-9A-F]{6}$/.test(headerText)) return undefined;
     if (!/^[0-9A-Fa-f]{6}$/.test(normFill)) return undefined;
-    return contrastRatio('000000', normFill.toUpperCase()) < TABLE_CONTRAST_MIN_RATIO
-      ? headerText
-      : undefined;
+    return headerTextChoice(normFill, headerText).text;
   };
 
   // Row edits follow the document's Track Changes setting; an explicit trackChanges on the operation wins.

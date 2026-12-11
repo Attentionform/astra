@@ -33,7 +33,6 @@ Executive reporting theme emphasizing authority, clarity, and high contrast.
 
 ## Callouts
 - Default Theme: slate
-- Preferred Themes: slate, emerald, amber
 
 ## Code Blocks
 - Background: #F1F5F9
@@ -71,7 +70,8 @@ describe('style guide parser', () => {
     expect(config.palette.primary).toBe('112233');
     expect(defaultsUsed).toEqual(['tables', 'typography', 'callouts', 'codeBlocks', 'layout']);
     expect(warnings).toEqual([]);
-    expect(config.tables).toEqual(DEFAULT_STYLE_GUIDE.tables);
+    // The accent of the guide is also its table header, since the guide does not name one.
+    expect(config.tables).toEqual({ ...DEFAULT_STYLE_GUIDE.tables, headerFill: '112233' });
     expect(config.layout).toEqual(DEFAULT_STYLE_GUIDE.layout);
     expect(defaultsUsed).not.toContain('palette');
   });
@@ -247,11 +247,11 @@ describe('style guide parser', () => {
     ].join('\n');
     const { config, warnings } = parseStyleGuide(md);
     expect(config.callouts.defaultTheme).toBe(DEFAULT_STYLE_GUIDE.callouts.defaultTheme);
-    expect(config.callouts.preferredThemes).toEqual(['slate']);
+    expect('preferredThemes' in config.callouts).toBe(false);
     expect(config.tables.keepTogether).toBe(DEFAULT_STYLE_GUIDE.tables.keepTogether);
     expect(config.layout.margin).toBe('standard');
     expect(warnings.some((w) => /line 13.*ultraviolet/.test(w))).toBe(true);
-    expect(warnings.some((w) => /line 14.*ultraviolet/.test(w))).toBe(true);
+    expect(warnings.some((w) => /line 14.*'Preferred Themes' was removed/.test(w))).toBe(true);
     expect(warnings.some((w) => /line 7.*maybe/.test(w))).toBe(true);
     expect(warnings.some((w) => /line 20.*enormous/.test(w))).toBe(true);
   });
