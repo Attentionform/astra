@@ -181,6 +181,20 @@ describe('a document that the host and the agent work on together', () => {
     await kit.closeAll();
   });
 
+  it('a key that is a known key and its value written together says what to send', async () => {
+    const kit = createAgentToolkit({ roots: [dir], profile: 'edit' });
+    const { sessionId } = await ok(kit, 'new_document', {});
+    const out = await callLoose(kit, 'execute_batch', { sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', 'textApril 14': '' }] });
+    expect(out.ok).toBe(false);
+    const remedy = out.error?.remedy ?? '';
+    expect(remedy).toContain('did you mean "text"');
+    expect(remedy).toContain('{"text":"April 14"}');
+    // A key that only looks like a known one (no value joined to it) gets no such sentence.
+    const plain = await callLoose(kit, 'execute_batch', { sessionId, operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', txet: 'Hello' }] });
+    expect(plain.error?.remedy ?? '').not.toContain('is the value');
+    await kit.closeAll();
+  });
+
   it('a toolkit with no folders names no path, and still has the tools that need none', async () => {
     const kit = createAgentToolkit({ profile: 'full' });
     const names = kit.definitions.map((d) => d.name);

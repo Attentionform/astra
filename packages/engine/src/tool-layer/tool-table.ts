@@ -105,7 +105,11 @@ export function describeValidationFailure(tool: string, issues: readonly z.core.
     const candidates = [...new Set([...missing, ...knownKeys(input, issue.path)])].filter((k) => !(issue.keys as string[]).includes(k));
     for (const key of issue.keys) {
       const likely = likelyKey(key, missing) ?? likelyKey(key, candidates);
-      if (likely) hints.push(`"${key}" is not a parameter of ${here || 'the call'}; did you mean "${likely}"?`);
+      if (!likely) continue;
+      hints.push(`"${key}" is not a parameter of ${here || 'the call'}; did you mean "${likely}"?`);
+      // A key that begins with a known one and goes on ("textApril 14") is the key and its value written together: say what to send.
+      const joined = key.length > likely.length && key.toLowerCase().startsWith(likely.toLowerCase()) ? key.slice(likely.length).trim() : '';
+      if (joined) hints.push(`If ${JSON.stringify(joined)} is the value, send ${JSON.stringify({ [likely]: joined })} as a key and its value.`);
     }
   }
   const check = `Check the parameters of ${tool} against the tool schema.`;
