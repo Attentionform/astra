@@ -46,6 +46,22 @@ describe('paragraphs of a cell inside a content control', () => {
     expect(xml.match(/Grace Hopper/g)).toHaveLength(1);
   });
 
+  it.each([
+    ['locked against editing', '<w:lock w:val="contentLocked"/>'],
+    ['bound to custom XML', '<w:dataBinding w:xpath="/root/name" w:storeItemID="{11111111-2222-3333-4444-555555555555}"/>'],
+  ])('a control %s is not edited, and the refusal says why', async (_label, property) => {
+    const { parser, ast } = await withCell(`<w:sdt><w:sdtPr>${property}</w:sdtPr><w:sdtContent><w:p><w:r><w:t>Ada Park</w:t></w:r></w:p></w:sdtContent></w:sdt>`);
+    const cell = (await searchDocument(parser, ast, 'Ada Park')).hits[0]!.cell!;
+    const engine = new OperationEngine(ast, parser);
+    const edit = await engine.executeBatch({ operations: [{ action: 'replace', target: cell, find: 'Ada', text: 'Grace' }] });
+    expect(edit.success).toBe(false);
+    expect(JSON.stringify(edit.errors)).toMatch(/content control/);
+    expect(parser.readDocumentXml()).toContain('Ada Park');
+    const update = await engine.executeBatch({ operations: [{ action: 'table', operation: 'updateCell', target: cell.split(':')[0], rowIndex: 1, colIndex: 1, text: 'Grace' }] as never });
+    expect(update.success).toBe(false);
+    expect(parser.readDocumentXml()).toContain('Ada Park');
+  });
+
   it('numbers the paragraphs of the cell in reading order, direct, in a control and in custom XML', async () => {
     const { parser, ast } = await withCell(
       `<w:p><w:r><w:t>First</w:t></w:r></w:p>${control('Second')}<w:customXml w:element="note"><w:p><w:r><w:t>Third</w:t></w:r></w:p></w:customXml>`,

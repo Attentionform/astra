@@ -125,7 +125,8 @@ describe('deliberate refusals with a precise reason (rulings R-1 and R-2)', () =
 });
 
 describe('a refusal names a remedy that works (limits 1 and 2)', () => {
-  const SDT = `<w:sdt><w:sdtPr><w:alias w:val="c"/></w:sdtPr><w:sdtContent>${run('INSIDE-SDT')}</w:sdtContent></w:sdt>`;
+  // A control locked against editing stays whole. A plain or rich text control that is not locked can be edited (placeholder-fill.test.ts).
+  const SDT = `<w:sdt><w:sdtPr><w:alias w:val="c"/><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>${run('INSIDE-SDT')}</w:sdtContent></w:sdt>`;
   const MATH = '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x+y=z</m:t></m:r></m:oMath>';
   const FLD = '<w:fldSimple w:instr=" DATE "><w:r><w:t>2026</w:t></w:r></w:fldSimple>';
   const GENERIC = /replace the paragraph explicitly/;

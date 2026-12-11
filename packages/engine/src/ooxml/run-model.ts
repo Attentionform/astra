@@ -1,4 +1,5 @@
 import { ommlToLatex } from './omml';
+import { closedBlockControl, dropPlaceholderStyle, isEditableTextControl, placeholderControlsOf, settleFilledControls } from './placeholder-text';
 import { settleNestedRevisions } from './revision-nesting';
 import { cellParagraphs } from './cell-paragraphs';
 import { WORD_NS, createWordElement, stampRevision } from './ns';
@@ -65,6 +66,8 @@ function propertiesForNewText(properties: Element): Element {
   for (const change of Array.from(copy.childNodes)) {
     if (change.nodeType === 1 && name(change as Element) === 'rPrChange') copy.removeChild(change);
   }
+  // Text that takes the place of a placeholder is ordinary text, not placeholder text.
+  dropPlaceholderStyle(copy);
   return copy;
 }
 
@@ -89,6 +92,12 @@ const SIMPLE_FIELD_REMEDY = 'Remedy: edit the text outside the field, or make th
 const FIELD_CUT_REMEDY = 'Remedy: delete all of the text of the field or none of it.';
 const FIELD_EDIT_REMEDY = 'Remedy: keep the text of the field as it reads, or pass removeFields: true to replace the field with plain text.';
 const RUBY_REMEDY = 'Remedy: edit the text outside the ruby text, delete the whole paragraph with trackChanges false, or make the change in Word.';
+
+/** Refuses an edit of a paragraph inside a locked or data-bound content control. */
+function refuseClosedControl(paragraph: Element): void {
+  const reason = closedBlockControl(paragraph);
+  if (reason) unsupported(reason, 'Remedy: change the value in Word, or remove the lock or the binding of the control first.');
+}
 
 /** Refuses an edit before anything changes. `remedy` is the full sentence; `null` means the reason already says what to do. */
 function unsupported(reason: string, remedy: string | null = GENERIC_REMEDY): never {
@@ -162,6 +171,9 @@ export function buildRunModel(paragraph: Element, expectedText?: string): RunMod
         if (content) segments.push({run:child, start:text.length, end:text.length + content.length});
         else if (parts.some(isObjectPart)) anchors.push({element:child, at:text.length, opens:false, object:true, picture:parts.some(el => PICTURES.has(name(el)))});
         text += content;
+      } else if (tag === 'sdt' && isEditableTextControl(child)) {
+        // A plain text control holds runs of text, like a link: its text can be edited, and a run that an edit splits stays inside it.
+        visit(kids(child).find(el => name(el) === 'sdtContent')!);
       } else if (tag === 'fldSimple' || tag === 'sdt') {
         const value = visibleText(child);
         opaque.push({kind:tag === 'sdt' ? 'sdt' : 'field', start:text.length, end:text.length + value.length, elements:[child]});
@@ -501,7 +513,10 @@ function checkChunks(model: RunModel, requested: DiffChunk[], options: RunEditOp
 
 /** Apply a prepared edit after verifying its old-text coordinates. */
 export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEditOptions): number[] {
+  const controls = placeholderControlsOf(model.paragraph);
   const ids = applyChunksRaw(model, chunks, options);
+  // A control whose placeholder was replaced has a value now, as when a person types into it in Word.
+  settleFilledControls(controls);
   return options.tracked && ids.length ? settleNestedRevisions(model.paragraph, options.author, ids, options.nextId, options.date) : ids;
 }
 
@@ -518,6 +533,8 @@ function applyChunksRaw(model: RunModel, chunks: DiffChunk[], options: RunEditOp
     const value = chunks.filter(chunk => chunk.type !== 'delete').map(chunk => chunk.text).join('');
     if (contents.length === 1 && name(contents[0]) === 't' && isPlainText(value)) {
       contents[0].textContent = value;
+      const properties = propertiesOf(run);
+      if (properties) dropPlaceholderStyle(properties);
       if (/^\s|\s$/.test(value)) contents[0].setAttribute('xml:space', 'preserve');
       else contents[0].removeAttribute('xml:space');
       return [];
@@ -683,6 +700,7 @@ export function writeParagraphText(paragraph: Element, text: string, options: Ru
 }
 
 function planParagraphText(paragraph: Element, text: string, options: RunEditOptions, expectedText?: string) {
+  refuseClosedControl(paragraph);
   const model = buildRunModel(paragraph, expectedText);
   const wanted = normalizeLineEnds(text);
   const chunks: DiffChunk[] = options.plain
@@ -691,25 +709,70 @@ function planParagraphText(paragraph: Element, text: string, options: RunEditOpt
   return { model, chunks };
 }
 
+/**
+ * Makes the changes of a replaced phrase read as one replacement: text the old and the new phrase share counts only when it holds a
+ * character other than a space. "John Smith" to "Jane Doe" is one change, not two words changed around a kept space; "Net 30 days" to
+ * "Net 45 days" still changes only "30". The deletions of a change come before its insertions.
+ */
+function joinWordChanges(chunks: readonly DiffChunk[]): DiffChunk[] {
+  const out: DiffChunk[] = [];
+  let removed = '';
+  let added = '';
+  const flush = (): void => {
+    if (removed) out.push({ type: 'delete', text: removed });
+    if (added) out.push({ type: 'insert', text: added });
+    removed = added = '';
+  };
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    if (!chunk.text) continue;
+    // A space between two changes belongs to the change.
+    const next = chunks.slice(i + 1).find(c => c.text);
+    if (chunk.type === 'equal' && !/\S/.test(chunk.text) && (removed || added) && next && next.type !== 'equal') { removed += chunk.text; added += chunk.text; continue; }
+    if (chunk.type === 'delete') removed += chunk.text;
+    else if (chunk.type === 'insert') added += chunk.text;
+    else { flush(); out.push({ ...chunk }); }
+  }
+  flush();
+  return out;
+}
+
 /** One piece of a paragraph's visible text and what replaces it. `start` and `end` count characters of the visible text. */
 export interface TextSpan { start: number; end: number; text: string }
 
 /**
- * Replaces the given pieces of a paragraph's visible text and leaves the rest as it is: the runs around a piece keep their formatting,
- * and a tracked edit marks only the characters of the pieces. The pieces must be in order and must not overlap.
+ * Replaces the given pieces of a paragraph's visible text and leaves the rest as it is. Inside a piece, the old text is compared with the
+ * new text as a whole-paragraph edit does, so only the characters that change are rewritten: text that stays keeps its runs (a bold word
+ * stays bold, a field or a link the piece spans stays whole), a changed character takes the formatting of the one it replaces, and a
+ * tracked edit marks only the changed characters. The pieces must be in order and must not overlap.
  */
 export function replaceTextSpans(paragraph: Element, spans: readonly TextSpan[], options: RunEditOptions, expectedText?: string): number[] {
+  refuseClosedControl(paragraph);
   const model = buildRunModel(paragraph, expectedText);
+  const boundaries = runBoundaries(model);
   const chunks: DiffChunk[] = [];
+  const push = (chunk: DiffChunk): void => {
+    const last = chunks[chunks.length - 1];
+    if (last && last.type === chunk.type) last.text += chunk.text;
+    else chunks.push({ ...chunk });
+  };
   let at = 0;
   for (const span of spans) {
     if (span.start < at || span.end < span.start || span.end > model.text.length) unsupported('the replaced pieces overlap or lie outside the paragraph');
-    if (span.start > at) chunks.push({ type: 'equal', text: model.text.slice(at, span.start) });
-    if (span.end > span.start) chunks.push({ type: 'delete', text: model.text.slice(span.start, span.end) });
-    if (span.text) chunks.push({ type: 'insert', text: normalizeLineEnds(span.text) });
+    if (span.start > at) push({ type: 'equal', text: model.text.slice(at, span.start) });
+    const before = model.text.slice(span.start, span.end);
+    const after = normalizeLineEnds(span.text);
+    if (options.plain) {
+      if (before) push({ type: 'delete', text: before });
+      if (after) push({ type: 'insert', text: after });
+    } else {
+      // Run boundaries inside the piece, counted from its start, so the comparison cuts where the formatting changes.
+      const local = new Set([...boundaries].filter(b => b > span.start && b < span.end).map(b => b - span.start));
+      for (const chunk of joinWordChanges(diffForEdit(before, after, local))) push(chunk);
+    }
     at = span.end;
   }
-  if (at < model.text.length) chunks.push({ type: 'equal', text: model.text.slice(at) });
+  if (at < model.text.length) push({ type: 'equal', text: model.text.slice(at) });
   return applyChunks(model, chunks, options);
 }
 

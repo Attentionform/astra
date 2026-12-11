@@ -275,7 +275,8 @@ describe('what stays as it was', () => {
   });
 
   it('a later refusal in the same edit leaves the simple field unconverted (the conversion comes after every check)', async () => {
-    const sdt = `<w:sdt><w:sdtPr><w:alias w:val="c"/></w:sdtPr><w:sdtContent>${r('INSIDE-SDT')}</w:sdtContent></w:sdt>`;
+    // A locked control: the edit that removes its text is refused after the field check.
+    const sdt = `<w:sdt><w:sdtPr><w:alias w:val="c"/><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>${r('INSIDE-SDT')}</w:sdtContent></w:sdt>`;
     const doc = await open(`<w:p>${r('before ')}${FIELD}${sdt}${r(' after')}</w:p>${SECOND}`);
     expect(doc.text).toBe('before 2026INSIDE-SDT after');
     const before = xmlOf(doc.parser);

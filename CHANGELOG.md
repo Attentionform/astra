@@ -30,6 +30,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **Plain and rich text content controls can be edited.** An edit that reached the text of an inline content control was refused. A control that holds free text (plain or rich text, not locked, not bound to custom XML, text only) is now edited like a link: its text changes and the control stays around it. Drop-down lists, dates, checkboxes, pictures, gallery parts and groups stay whole. An edit inside a control (inline or around the paragraph) that is locked against editing or bound to custom XML is refused with a remedy, because Word would put a bound value back when it opens the file.
+
 - **Breaking: `rollbackOnError` is removed** from `executeBatch`, `parseBatch`, MCP `execute_batch`, CLI ops files and the Python tools. A batch with a failure is always rolled back, so the option had nothing left to choose. A batch or ops file that names it is refused.
 
 - **The tool descriptions of the MCP server are about 28% shorter** (56.5 K to 40.8 K characters with the parameter schemas, all 22 tools; the verbose set is kept for comparison in the scratch repository). Implementation details, repeated notes and facts that an error remedy already gives were removed. The policy sentences for network references and markup, the node-id and cell-address rules and the operation lists stay.
@@ -74,6 +76,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - A new table of contents is written the way Word writes one: the field is marked dirty, so Word builds it on opening and prints its own page numbers; the whole table sits in the "Table of Contents" gallery content control, so Word offers Update Table; the paragraph properties of every entry are in schema order (tab stops before the indent); and the `TOCHeading` and `TOC1` to `TOC9` styles are added when the document lacks them (a style the document has keeps its own definition). Rejecting a tracked table of contents removes the content control with it.
 
 ### Fixed
+
+- **Replace with `find` keeps the formatting around the change.** When the found text spans runs with different formatting, the whole match was deleted and written again with the formatting of its first character. Replacing "State of New York" (with "New York" in bold and underlined) by "State of Delaware" gave a plain "Delaware", "ACME Corp" (bold, then italic) became "ACME Inc" all in bold, and a tracked replace showed "State of" deleted and inserted again. The old and new text of a match are now compared, as a whole-paragraph `replace` does: text that stays keeps its runs, a changed character takes the formatting of the one it replaces, and a tracked edit marks only what changed. A field or link inside the match stays when only the text around it changes. A phrase that shares only a space with the new one is still one replacement.
+
+- **A filled placeholder reads as normal text.** Text that replaces a placeholder took its `Placeholder` (template) or `PlaceholderText` (Word) character style, so it looked unfinished in Word and was listed as a placeholder again. New text never takes either style, and a content control whose placeholder is replaced no longer says it shows a placeholder (`w:showingPlcHdr` is removed), as when a person types into it in Word.
 
 - **Text in a content control inside a table cell is part of the cell.** Word forms often put a cell's paragraph inside a block content control (`w:sdt`) or custom XML. That text was invisible to search, had no cell address, and `updateCell` added a second paragraph next to it instead of replacing it. Search now finds it with the cell's address, an edit through the address changes it inside the control, and `updateCell` writes into it.
 
