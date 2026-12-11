@@ -4,7 +4,7 @@
 name: study-dom-sync
 on:
   push:
-    branches: ['study/dom-sync']
+    branches: ['study/dom-sync', 'study/dom-sync-head']
   workflow_dispatch:
 permissions:
   contents: read
