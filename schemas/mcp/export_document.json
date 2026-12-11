@@ -112,6 +112,7 @@
       "sessionId",
       "format"
     ],
+    "additionalProperties": false,
     "definitions": {
       "__schema0": {
         "type": "string"

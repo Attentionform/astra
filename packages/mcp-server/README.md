@@ -206,6 +206,7 @@ Executes an atomic array of typed operations with schema validation and rollback
 | `sequential` | `boolean` | No | Apply operations sequentially in order (default: `true`). |
 | `rollbackOnError` | `boolean` | No | Roll back entire batch if any operation fails (default: `true`). |
 | `maxSteps` | `number` | No | Maximum execution steps before aborting. |
+| `dryRun` | `boolean` | No | Check the batch and return `{dryRun:true,preview}` (the nodes it would change) without changing the document or its revision. |
 | `allowedDir` | `string` | No | Jail directory for image `filePath` reads. |
 | `styleGuide` | `string` | No | Per-batch style guide override (name or `.md` path). |
 
@@ -250,7 +251,7 @@ Creates a fresh `.docx` file from a template and opens it into a session. `blank
 **Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `outPath` | `string` | Yes | Destination file path inside an allowed directory. |
+| `outPath` | `string` | No | Destination file path inside an allowed directory. Leave it out to make the document in memory (no file is written until `save_document` with an `outPath`). |
 | `template` | `string` | No | One of `blank` (default), `report`, `memo`, `letter`, `proposal`, `invoice`, `technical-spec`, `research-paper`, `novel`, `newsletter`. |
 | `page` | `object` | No | `{ size, orientation, margins }`. `size` is a paper name (Letter default; Legal, Tabloid, Executive, Statement, Folio, A3, A4, A5, A6, B4, B5, B6), a size such as `"148x210mm"`, or `{ width, height }` (1 in to 22 in a side); `orientation` is `portrait` or `landscape`; `margins` is one length (`"20mm"`) or `{ top, bottom, left, right, header, footer, gutter }`. The template is built for that page. A page that cannot be laid out is refused with `E_VALIDATION`. The old `pageSize` was replaced by `page.size`. |
 | `force` | `boolean` | No | Overwrite existing file if it exists (default: `false`). |

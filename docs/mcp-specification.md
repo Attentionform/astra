@@ -180,7 +180,7 @@ Creates a fresh `.docx` file from a verified ECMA-376 template and opens it into
 **Input Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `outPath` | `string` | Yes | Target destination file path inside an allowed directory. |
+| `outPath` | `string` | No | Target destination file path inside an allowed directory. Without it the document is made in memory, and `save_document` needs an `outPath`. |
 | `template` | `string` | No | Template type: `"blank"` (default), `"report"`, `"memo"`, `"letter"`, `"proposal"`, `"invoice"`, `"technical-spec"`, `"research-paper"`, `"novel"` or `"newsletter"`. |
 | `page` | `object` | No | The page of the new document: `{ size, orientation, margins }`. `size` is a paper name (Letter by default; Legal, Tabloid, Executive, Statement, Folio, A3, A4, A5, A6, B4, B5, B6), a size string such as `"148x210mm"` or `"6x9in"`, or `{ width, height }`; each side is 1 in to 22 in. `orientation` is `portrait` or `landscape`. `margins` is one length (`"20mm"`) or `{ top, bottom, left, right, header, footer, gutter }`. Lengths are twips or strings with a unit (`mm`, `cm`, `in`, `pt`). The template is built for that page. A page that cannot be laid out (text narrower than 0.75 in or lower than 0.5 in; too narrow for the invoice or proposal tables) is refused with `E_VALIDATION`; a page that suits another template better returns `warnings`. The old `pageSize` option was replaced by `page.size` and is refused. |
 | `force` | `boolean` | No | Overwrite file if it already exists (default: `false`). |
@@ -339,6 +339,8 @@ A result holds at most 50 matches. When more exist the response carries `"trunca
 ### 4.3 Mutation & Composition
 
 #### `execute_batch`
+
+> **Schema note.** The published JSON Schema lists each operation in a short form: an object with an `action` and the common fields, and `additionalProperties: true`, because the other fields depend on the action (`describe_operation` gives them). A call is checked against the full schema, so an unknown field is still refused with `E_VALIDATION`. A provider's strict-schema mode (OpenAI `strict: true`) needs `additionalProperties: false` everywhere, so use the tool without strict mode.
 Executes an atomic array of typed operations (1–500 ops) with schema validation and rollback on error.
 
 **Width of an inserted table.** A table made by `insert` (or from a Markdown table) is as wide as the text area of its section, or of one text column when the section has columns. Its width is written in twips, the sum of its grid, and every cell carries its own width, as Word writes its own tables. With a percentage width or without cell widths, Word lays the table out with a grid of its own, and rows marked as inserted or deleted are drawn out of line with the others.

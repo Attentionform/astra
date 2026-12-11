@@ -23,7 +23,7 @@ export const ExportDocumentSchema = z.object({
   allowNetworkReferences: z.boolean().optional().describe(`PDF only. ${NETWORK_REFERENCES_PARAM_NOTE.replace(/^allowNetworkReferences: /, '')}`),
   showMarkup: z.boolean().optional().describe(`PDF only. ${SHOW_MARKUP_PARAM_NOTE.replace(/^showMarkup: /, '')}`),
   requireVerifiedToc: z.boolean().optional().describe('PDF only: write nothing unless toc.status is verified or none'),
-});
+}).strict();
 
 export type ExportDocumentArgs = z.infer<typeof ExportDocumentSchema>;
 
