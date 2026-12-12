@@ -103,6 +103,16 @@ export function toCliError(
       verboseDetail,
     };
   }
+  // The validator program is a package for one platform; an install that skipped optional packages does not have it.
+  const validator = /Missing optional dependency (\S+)/.exec(rawMsg)?.[1];
+  if (validator !== undefined) {
+    return {
+      code: 'E_DEPENDENCY',
+      message: `the validator for this computer is not installed (${validator})`,
+      remedy: `install it with "npm install ${validator}" (optional packages must not be skipped), or set OOXML_VALIDATOR_CLI to a validator program`,
+      verboseDetail,
+    };
+  }
   // Byte-corrupt containers can fail inside buffer allocation with a raw
   // engine message. Map that to a clean container message naming the file.
   if (/Cannot create a Buffer|Buffer larger than|allocation failed|out of memory|heap out of memory|ERR_BUFFER_TOO_LARGE|maxOutputLength/i.test(rawMsg)) {
