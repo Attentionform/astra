@@ -64,11 +64,11 @@ describe('page border and style border configs', () => {
     }
   });
 
-  it('a style border config with a width outside 1 to 96 is refused; the schema lets it through', async () => {
+  it('a style border config with a width outside 1 to 96 is refused by the schema and where it is written', async () => {
     for (const sz of [1000, 0, 2.5, 'wide']) {
       const { ast, anchor } = await fresh();
       const op = { action: 'style', target: anchor, properties: { borderBox: { style: 'single', sz } } };
-      expect(() => validateOperationStrict(op as any)).not.toThrow();
+      expect(() => validateOperationStrict(op as any)).toThrow(/borderBox\.sz/);
       const message = await rejected(() => executeStyle(op as any, ast));
       expect(message, String(sz)).toContain('border width');
     }

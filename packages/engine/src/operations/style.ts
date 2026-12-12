@@ -8,7 +8,10 @@ import { RPR_CHILD_ORDER, PPR_CHILD_ORDER, appendInSchemaOrder, sortChildrenBySc
 import { parseFontSize, requireTwips } from '../operation-schema';
 import { toError } from '../errors';
 import { closestNames, KEY_WORDS } from '../operation-hints';
-import { requireBorderSize, requireColour } from './colour';
+import { requireBorderLine, requireBorderSize, requireBorderSpace, requireColour } from './colour';
+
+/** One border of a paragraph: line style, width in eighths of a point, colour, and distance to the text in points. */
+export type ParagraphBorder = { style?: string; sz?: number; color?: string; space?: number };
 
 /**
  * The formatting that a style operation can set. A `null` for a paragraph flag removes the setting, so that the paragraph style applies again.
@@ -35,11 +38,11 @@ export interface StyleProperties {
   indentRight?: number | string;   // in DXA
   indentFirstLine?: number | string; // in DXA
   indentHanging?: number | string;   // in DXA
-  borderBottom?: { style?: string; sz?: number; color?: string };
-  borderTop?: { style?: string; sz?: number; color?: string };
-  borderLeft?: { style?: string; sz?: number; color?: string };
-  borderRight?: { style?: string; sz?: number; color?: string };
-  borderBox?: { style?: string; sz?: number; color?: string };
+  borderBottom?: ParagraphBorder;
+  borderTop?: ParagraphBorder;
+  borderLeft?: ParagraphBorder;
+  borderRight?: ParagraphBorder;
+  borderBox?: ParagraphBorder;
   /** Paragraph flags: true = on, false = explicitly off (overrides the paragraph style), null = remove the direct setting so the style applies again. */
   keepWithNext?: boolean | null;
   keepLines?: boolean | null;
@@ -239,7 +242,7 @@ const FLAG_ELEMENT: Record<(typeof FLAG_KEYS)[number], string> = {
 const SELECTOR_ONLY_KEYS = new Set<string>(['match', 'matchAll', 'matchCase']);
 
 const BORDER_KEYS = ['borderBottom', 'borderTop', 'borderLeft', 'borderRight', 'borderBox'] as const;
-const BORDER_CONFIG_KEYS = new Set<string>(['style', 'sz', 'color']);
+const BORDER_CONFIG_KEYS = new Set<string>(['style', 'sz', 'color', 'space']);
 
 /** First style key the op scan finds where the style reader never applies it. */
 interface UnreadStyleHit {
@@ -830,16 +833,16 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
           appendInSchemaOrder(pPr, pBdr, PPR_CHILD_ORDER);
         }
 
-        const applyBdr = (side: string, config?: { style?: string; sz?: number; color?: string }) => {
+        const applyBdr = (side: string, config?: ParagraphBorder) => {
           if (!config) return;
           let el = pBdr.getElementsByTagName(`w:${side}`)[0];
           if (!el) {
             el = createWordElement(doc, `w:${side}`);
             pBdr.appendChild(el);
           }
-          el.setAttribute('w:val', config.style || 'single');
+          el.setAttribute('w:val', requireBorderLine(`${side} border style`, config.style));
           el.setAttribute('w:sz', String(requireBorderSize(`${side} border sz`, config.sz, 12)));
-          el.setAttribute('w:space', '1');
+          el.setAttribute('w:space', String(requireBorderSpace(`${side} border space`, config.space, 1)));
           el.setAttribute('w:color', config.color ? requireColour('color', config.color, { allowAuto: true }) : 'CBD5E1');
         };
 

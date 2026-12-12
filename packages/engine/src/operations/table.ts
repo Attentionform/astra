@@ -19,7 +19,7 @@ import { rowLike } from './table-row';
 import { deleteTableRow, mergeCellRange, setCellLayout, splitTableCell } from './table-merge';
 import { addGridColumn, deleteGridColumn, setGridColumnWidth, setGridColumnWidths } from './table-columns';
 import { cellCovering, readTableGrid, rowCells, tableRows } from '../ooxml/table-grid';
-import { colourForms, requireBorderSize, requireColour, resolveColourInput } from './colour';
+import { BORDER_LINES, colourForms, requireBorderSize, requireColour, resolveColourInput } from './colour';
 
 function isTableReproducible(): boolean {
   try {
@@ -69,7 +69,6 @@ function getHMergeVal(tc: Element): string | null {
 }
 
 /** Line styles of a Word table border that setBorder writes. */
-const BORDER_LINES: readonly string[] = ['single', 'thick', 'double', 'dotted', 'dashed', 'dotDash', 'dotDotDash', 'triple', 'wave', 'dashSmallGap', 'nil'];
 
 export function findLogicalTableCell(tr: Element, colIndex: number): { tc?: Element; isCover?: boolean; logicalWidth: number } {
   const cells = rowCells(tr);
@@ -1179,7 +1178,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       // `none` as the border or as the line style removes: Word's word for no line is `nil`.
       const style = String(pick<string>('val', undefined) || 'single');
       const val = asked === 'none' || style === 'none' ? 'nil' : style;
-      if (!BORDER_LINES.includes(val)) {
+      if (!(BORDER_LINES as readonly string[]).includes(val)) {
         throw toError('E_VALIDATION', `setBorder val is '${style.slice(0, 30)}', which is not a Word line style`, `pass val as one of ${BORDER_LINES.join(', ')}.`);
       }
       const rowSrc = rowIndexAlias(raw, op);

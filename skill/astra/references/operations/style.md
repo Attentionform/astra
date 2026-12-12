@@ -9,8 +9,13 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
 | `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
-| `properties` | object { bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase } | no |  |
-| `params` | object { bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase } | no |  |
+| `properties` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase } | no |  |
+| `params` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase } | no |  |
+| `borderTop` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
+| `borderBottom` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
+| `borderLeft` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
+| `borderRight` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
+| `borderBox` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
 | `bold` | boolean | no |  |
 | `italic` | boolean | no |  |
 | `underline` | boolean | no |  |

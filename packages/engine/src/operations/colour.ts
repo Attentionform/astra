@@ -98,6 +98,28 @@ export function requireBorderSize(field: string, input: unknown, fallback: numbe
   return n;
 }
 
+/** Line styles of a border, for paragraphs and tables. `none` is written as Word's `nil`. */
+export const BORDER_LINES = ['single', 'thick', 'double', 'dotted', 'dashed', 'dotDash', 'dotDotDash', 'triple', 'wave', 'dashSmallGap', 'nil', 'none'] as const;
+
+/** Word holds the distance between a paragraph border and its text as whole points from 0 to 31. */
+export const BORDER_SPACE_MAX = 31;
+
+export function requireBorderLine(field: string, input: unknown, fallback = 'single'): string {
+  if (input === undefined) return fallback;
+  if (typeof input !== 'string' || !(BORDER_LINES as readonly string[]).includes(input)) {
+    throw new Error(`E_VALIDATION: ${field}: unknown line style ${JSON.stringify(input)}. Remedy: use one of ${BORDER_LINES.join(', ')}.`);
+  }
+  return input === 'none' ? 'nil' : input;
+}
+
+export function requireBorderSpace(field: string, input: unknown, fallback: number): number {
+  if (input === undefined) return fallback;
+  if (typeof input !== 'number' || !Number.isInteger(input) || input < 0 || input > BORDER_SPACE_MAX) {
+    throw new Error(`E_VALIDATION: ${field}: the distance to the text is a whole number of points from 0 to ${BORDER_SPACE_MAX} (got ${JSON.stringify(input)}).`);
+  }
+  return input;
+}
+
 /** JSON-schema `pattern` that accepts exactly what `normalizeColour` accepts (case-insensitive forms expanded). */
 export function colourPattern(options: ColourOptions = {}): string {
   const ci = (word: string): string => [...word].map((c) => `[${c.toLowerCase()}${c.toUpperCase()}]`).join('');

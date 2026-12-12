@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BORDER_WIDTH_MAX, BORDER_WIDTH_MIN, colourDescription, colourForms, colourPattern, HIGHLIGHT_COLOURS, type ColourOptions } from './operations/colour';
+import { BORDER_LINES, BORDER_SPACE_MAX, BORDER_WIDTH_MAX, BORDER_WIDTH_MIN, colourDescription, colourForms, colourPattern, HIGHLIGHT_COLOURS, type ColourOptions } from './operations/colour';
 import { toError } from './errors';
 import { anchorAliasOf } from './anchor-alias';
 import { describeTableSubOpKeys, unknownParamsError } from './operation-params';
@@ -162,7 +162,17 @@ function colourField(options: ColourOptions = {}, max = 32) {
 /** Paragraph flag: true on, false explicitly off, null back to the paragraph style's setting. */
 const paragraphFlag = z.boolean().nullable().describe('true on, false off, null back to the style.');
 
+/** One instance, so that the published catalog holds the border once. */
+const paragraphBorder = z.object({
+  style: z.enum(BORDER_LINES).optional(),
+  sz: z.number().int().min(BORDER_WIDTH_MIN).max(BORDER_WIDTH_MAX).optional(),
+  color: colourField({ allowAuto: true }).optional(),
+  space: z.number().int().min(0).max(BORDER_SPACE_MAX).optional(),
+}).strict().describe('Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1).').optional();
+const paragraphBorders = { borderTop: paragraphBorder, borderBottom: paragraphBorder, borderLeft: paragraphBorder, borderRight: paragraphBorder, borderBox: paragraphBorder };
+
 const styleProperties = z.object({
+  ...paragraphBorders,
   bold: z.boolean().optional(),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
@@ -360,6 +370,7 @@ const styleOp = z.object({
   target: nodeIdOrList,
   properties: styleProperties.optional(),
   params: styleProperties.optional(),
+  ...paragraphBorders,
   bold: z.boolean().optional(),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
