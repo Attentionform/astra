@@ -967,6 +967,20 @@ A key that the guide leaves out keeps the look of the template, and the built-in
 
 **Lists, headings and tags.** Lists nest up to the nine levels of Word, and a numbered list starts at the number it is written with, so two lists do not count on from one another. A task item (`- [ ]`, `- [x]`) becomes a paragraph with a Word check box. A further paragraph or code block of a list item sits under it. Headings go to `######` (Heading 6). The tags `<br>`, `<sub>`, `<sup>` and `<u>` are read; any other HTML is refused with its line number. A table, quote or other block inside a list item is refused too.
 
+**Front matter fills the cover.** `name: value` lines between two `---` lines at the top of the Markdown go into the placeholders of the document:
+
+```markdown
+---
+title: Q3 Review
+subtitle: Operations and finance
+client: Board of directors
+author: Finance team
+date: 11 December 2026
+---
+```
+
+The names are `title`, `subtitle`, `client`, `author`, `date`, or any placeholder name that `astra fill <file>` lists. A value goes into every place of that name, except `date`, which fills only the first (the signature date of a letter or proposal stays). `title` and `author` also set the file's properties. A name that no placeholder answers to is reported as a warning, and a placeholder with no value stays and is listed. With a `title` in the front matter, a leading `#` stays a heading and heading levels stay as written. Front matter with no Markdown after it fills the fields and leaves the sample body for a later compose.
+
 **Title and notes in composed Markdown.** On a template with a title (report, proposal, technical-spec, research-paper and others), a leading plain `#` heading fills the title, and the other headings move up one level: `##` gives Heading 1, `###` Heading 2 and `####` Heading 3, so the body keeps a Heading 1 for the table of contents. On the blank document, and without a leading `#`, the levels stay as written. An italic-only line directly under the opening `#` title becomes the *Subtitle* style. The style is already italic, so the emphasis is dropped. Only the line directly under the opening `#` title is read this way; for italic body text there, put another paragraph first or add plain text to the line. Italic lines anywhere else stay italic body text. A paragraph that starts with `[!NOTE]` (or TIP, IMPORTANT, WARNING, CAUTION) outside a blockquote stays plain text and compose reports a warning (CLI `composeWarnings`, MCP `warnings`); write each line with a `> ` prefix to get a callout.
 
 ### Precedence (explicit > guide > built-in)

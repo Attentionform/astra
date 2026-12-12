@@ -2,7 +2,7 @@
  * `astra replace`, `astra append` and `astra fill`: the common edits without an ops file. Each one reads the document, turns what was asked into the
  * operations of `batch`, and runs them there, so the checks, the rollback, `--dry-run` and the history are the same.
  */
-import { collectUnits, headingOfNode, inNestedTable, listPlaceholders, visibleText } from '@attentionform/astra-engine/internal';
+import { collectUnits, headingOfNode, inNestedTable, listPlaceholders, placeholderNames, placeholdersCalled, visibleText } from '@attentionform/astra-engine/internal';
 import type { DocumentAST, DocxParser, PlaceholderHit } from '@attentionform/astra-engine';
 import { cmdBatch, type BatchVerb, type OpsFile } from './batch-cmd';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
@@ -155,32 +155,11 @@ export async function cmdAppend(out: GlobalOpts, args: string[]): Promise<number
   });
 }
 
-/** The label of a placeholder without its brackets, and its first words: `[Client or audience]` is named `client or audience` and `client`. */
-function namesOf(hit: PlaceholderHit): { exact: string[]; short: string } {
-  const label = hit.text.replace(/^\[|\]$/g, '').trim().toLowerCase();
-  return { exact: [label, ...(hit.slot ? [hit.slot.toLowerCase()] : [])], short: label.split(/[:,·]| or /)[0].trim() };
-}
-
-/**
- * The placeholders that a name stands for: those whose slot or whole label it is, or else those whose first words it is. `name@target` is the one of
- * them at that paragraph or table cell.
- */
-function called(hits: PlaceholderHit[], name: string): PlaceholderHit[] {
-  const at = /^(.+)@([0-9A-Za-z_:]+)$/.exec(name);
-  if (at) {
-    const named = called(hits, at[1]).filter((h) => h.target === at[2]);
-    if (named.length > 0) return named;
-  }
-  const wanted = name.toLowerCase().replace(/^\[|\]$/g, '');
-  const exact = hits.filter((h) => namesOf(h).exact.includes(wanted));
-  return exact.length > 0 ? exact : hits.filter((h) => namesOf(h).short === wanted);
-}
-
 /** The shortest way to name this placeholder that names no other text. */
 function nameFor(hits: PlaceholderHit[], hit: PlaceholderHit): string {
-  const { exact, short } = namesOf(hit);
+  const { exact, short } = placeholderNames(hit);
   const names = [hit.slot, short, exact[0]].filter((n): n is string => !!n);
-  return names.find((n) => called(hits, n).every((h) => h.text === hit.text)) ?? exact[0];
+  return names.find((n) => placeholdersCalled(hits, n).every((h) => h.text === hit.text)) ?? exact[0];
 }
 
 function describePlaceholders(hits: PlaceholderHit[]): string[] {
@@ -220,7 +199,7 @@ export async function cmdFill(out: GlobalOpts, args: string[]): Promise<number> 
     const taken = new Map<PlaceholderHit, string>();
     const operations = new Map<string, Record<string, unknown>>();
     for (const { name, value } of sets) {
-      const found = called(hits, name);
+      const found = placeholdersCalled(hits, name);
       if (found.length === 0) {
         list();
         return refuse(out, `no placeholder is called "${name}".`, there);

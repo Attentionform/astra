@@ -8,6 +8,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **Front matter fills the cover.** `title`, `subtitle`, `client`, `author`, `date` or any placeholder name, at the top of the Markdown, between `---` lines.
 - **Markdown with nested lists, `####` to `######` headings, task lists and the tags `<br>`, `<sub>`, `<sup>`, `<u>` composes.** It failed before. Task items are Word check boxes.
 - **`list create` takes `start`** for a numbered list: the number of the first item, with numbers of its own.
 - **`insert` of a table takes `widths` and `tableStyle`.** The widths are in twips, one for each column. The style is a table style of the document, and it draws the lines of the table.

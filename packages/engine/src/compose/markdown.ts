@@ -183,6 +183,8 @@ import { resolveTableSelector } from '../table-selector';
 import type { DocxParser } from '../parser';
 import type { DocumentAST } from '../ast';
 import { createWordElement } from '../ooxml/ns';
+import { readFrontMatter } from './front-matter';
+import { frontMatterFill } from './front-matter-fill';
 import { latexToOmml } from '../ooxml/omml';
 import { assertSafeLatex, assertValidConvertedParagraph } from '../operations/equation';
 import { insertRunAtOffset } from '../operations/footnote';
@@ -584,6 +586,11 @@ export async function composeDocument(
       );
     }
   }
+  // Front matter names what goes into the placeholders; the rest is the body. Its lines stay as empty ones, so that errors keep their line numbers.
+  const front = readFrontMatter(markdown);
+  if (front) markdown = front.body;
+  // Front matter and nothing else fills the fields and leaves the sample body for a later compose.
+  const onlyFields = front !== null && front.body.trim() === '';
   const replaceBody = options?.body !== undefined;
   if (replaceBody && options?.body !== 'replace') {
     throw new Error('E_VALIDATION: line 1: body must be "replace". Remedy: pass body: "replace" to remove the sample body of a template, or leave body out.');
@@ -598,7 +605,7 @@ export async function composeDocument(
   // What may be replaced is decided now, before anything is compiled or written. A designed template is replaced only when
   // its shipped manifest says the placeholder body is untouched; a blank document only when it is one empty paragraph.
   // Nothing is replaced when the caller chose an anchor.
-  const seedPlan: TemplateSeedPlan = options?.anchor === undefined ? planTemplateSeed(parser, { replaceEdited: replaceBody }) : { kind: 'ordinary' };
+  const seedPlan: TemplateSeedPlan = options?.anchor === undefined && !onlyFields ? planTemplateSeed(parser, { replaceEdited: replaceBody }) : { kind: 'ordinary' };
   // A person asked for the sample body to be replaced: when there is none to replace, say so before anything is written rather than append.
   if (replaceBody && seedPlan.kind !== 'replace' && !(seedPlan.kind === 'ordinary' && loneEmptyParagraphIds(parser) !== null)) {
     const why =
@@ -612,7 +619,8 @@ export async function composeDocument(
   const templatePlan = seedPlan.kind === 'replace' ? seedPlan : null;
   let composeMarkdown = markdown;
   let slotTitle: string | null = null;
-  if (templatePlan?.slot) {
+  // With a title in the front matter, a leading # stays a heading of the body.
+  if (templatePlan?.slot && !front?.values.get('title')) {
     const split = splitLeadingTitle(markdown);
     if (split) {
       slotTitle = split.title;
@@ -636,7 +644,7 @@ export async function composeDocument(
   const landing = (landsAfter !== undefined && anchorAliasOf(landsAfter) === null ? locateNode(liveAst.sections, landsAfter)?.section : undefined)
     ?? (landsAfter !== undefined && anchorAliasOf(landsAfter) === 'start' ? liveAst.sections[0] : lastSection(liveAst.sections));
   const contentBox = landing?.pageSetup ? contentBoxOf(landing.pageSetup) : undefined;
-  const { operations, warnings: compileWarnings } = titleOnly
+  const { operations, warnings: compileWarnings } = titleOnly || onlyFields
     ? { operations: [] as Operation[], warnings: [] as string[] }
     : compileMarkdownDetailed(composeMarkdown, {
         idPrefix,
@@ -652,7 +660,7 @@ export async function composeDocument(
         ...(slotTitle !== null ? { headingShift: 1 } : {}),
         ...(profile.bodyStyle ? { bodyStyle: profile.bodyStyle } : {}),
       });
-  if (!titleOnly) validateComposedOperations(operations);
+  if (!titleOnly && !onlyFields) validateComposedOperations(operations);
   // A quote is written in the Quote paragraph style; an opened document that lacks the style gets it first.
   if (operations.some((op) => op.action === 'namedStyle' && (op as { styleName?: string }).styleName === QUOTE_STYLE_ID)) {
     ensureQuoteStyle(parser.getStylesDom());
@@ -676,7 +684,7 @@ export async function composeDocument(
   // Seed-skip capture runs after compile+validate (so input errors still
   // throw with zero writes) but before any batch mutates the document.
   // A caller who names an anchor asked for an append: the blank paragraph stays, and so does its id.
-  const blankSeedIds = templatePlan ? templatePlan.regionIds.filter((id) => id !== keptHeadingId) : seedPlan.kind === 'ordinary' && options?.anchor === undefined ? loneEmptyParagraphIds(parser) : null;
+  const blankSeedIds = templatePlan ? templatePlan.regionIds.filter((id) => id !== keptHeadingId) : seedPlan.kind === 'ordinary' && options?.anchor === undefined && !onlyFields ? loneEmptyParagraphIds(parser) : null;
   // Whole-package snapshot (every zip entry including relationships), so a
   // later rewind leaves no orphan rels or media behind. The narrower
   // document-only snapshot cannot cover hyperlink rels minted during span
@@ -862,6 +870,17 @@ export async function composeDocument(
     const detail = err instanceof Error ? err.message : String(err);
     if (/^E_VALIDATION/.test(detail)) throw err;
     throw new Error(`E_VALIDATION: line 1: inline formatting failed (${detail}). Remedy: simplify bold, italic, code, or link spans and retry.`);
+  }
+  if (front) {
+    const fill = frontMatterFill(parser, ast as unknown as DocumentAST, front.values);
+    const filled = fill.operations.length > 0 ? await engine.executeBatch({ operations: fill.operations, sequential: true }) : null;
+    if (filled && !filled.success) {
+      if (preBatchSnapshot !== null) parser.restorePackageSnapshot(preBatchSnapshot);
+      return { ...aggregate, success: false, appliedCount: 0, rollbackTriggered: true, errors: filled.errors.map((entry) => ({ ...entry, operationIndex: -1 })) };
+    }
+    if (fill.unused.length > 0) {
+      aggregate.warnings.push(`front matter: no placeholder of this document is called ${fill.unused.map((name) => `"${name}"`).join(', ')}, so ${fill.unused.length === 1 ? 'that value is' : 'those values are'} not used.`);
+    }
   }
   // A composed document has real content now, so a title that is still a template placeholder
   // (empty, or the name of a template) is replaced with the first Title or Heading 1. Never touches a real title.

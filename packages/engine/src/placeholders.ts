@@ -158,3 +158,24 @@ export function listPlaceholders(parser: DocxParser, ast: DocumentAST): Placehol
   }
   return out;
 }
+
+/** The names a placeholder answers to: its slot and its whole label, or else its first words. */
+export function placeholderNames(hit: PlaceholderHit): { exact: string[]; short: string } {
+  const label = hit.text.replace(/^\[|\]$/g, '').trim().toLowerCase();
+  return { exact: [label, ...(hit.slot ? [hit.slot.toLowerCase()] : [])], short: label.split(/[:,·]| or /)[0].trim() };
+}
+
+/**
+ * The placeholders that a name stands for: those whose slot or whole label it is, or else those whose first words it is. `name@target` is the one of
+ * them at that paragraph or table cell.
+ */
+export function placeholdersCalled(hits: PlaceholderHit[], name: string): PlaceholderHit[] {
+  const at = /^(.+)@([0-9A-Za-z_:]+)$/.exec(name);
+  if (at) {
+    const named = placeholdersCalled(hits, at[1]).filter((h) => h.target === at[2]);
+    if (named.length > 0) return named;
+  }
+  const wanted = name.toLowerCase().replace(/^\[|\]$/g, '');
+  const exact = hits.filter((h) => placeholderNames(h).exact.includes(wanted));
+  return exact.length > 0 ? exact : hits.filter((h) => placeholderNames(h).short === wanted);
+}

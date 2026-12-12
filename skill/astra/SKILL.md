@@ -29,6 +29,7 @@ Both give the same results: the same operations, the same node ids, the same che
 - When a reply has a `remedy`, do what it says. It names the next call.
 - A reply that says `nextOffset` has more rows. A reply that says `truncated` cut rows at your limit.
 - To add several paragraphs, headings, lists or tables, write them as Markdown and use `compose_document` or `astra compose <file> part.md --anchor <id>`. It is shorter than one operation for each block.
+- To fill a cover (title, subtitle, client, author, date) or any placeholder while composing, start the Markdown with `name: value` lines between two `---` lines.
 - Use `trackChanges: true` when a person will review the edit (see `references/review.md`).
 
 ## Where to read next

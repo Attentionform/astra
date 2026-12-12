@@ -439,6 +439,8 @@ Compiles a Markdown document into valid OOXML structures and applies them to the
 
 A document can be built in several compose calls. The first compose of a session mints ids `md_0001…`; a later compose mints `md2_0001…`, then `md3_0001…`, so ids never collide, and `persistentIds` covers only the nodes of that call. A later compose appends at the end, or goes at `anchor` with `position`, so an agent can add a section in the middle without another tool. The blocks keep their order: only the first is placed against the anchor. A compose is atomic as a whole: if any part fails, the document stays as it was. Citation numbers and the References list restart in each compose call. A chart cannot be the first block of a compose that goes `before` a node.
 
+**Front matter** (`name: value` lines between two `---` lines at the top) fills placeholders: `title`, `subtitle`, `client`, `author`, `date`, or any placeholder name. `date` fills only the first date; `title` and `author` also set the document properties; a name with no placeholder is returned in `warnings`; with a `title`, a leading `#` stays a heading.
+
 An italic-only line directly under the opening `#` title becomes the `Subtitle` style. A `[!NOTE]`-style line outside a blockquote stays plain text and is reported in `warnings`. A `> [!NOTE]` alert becomes a callout and keeps bold, italic, code and links. Any other `> quote` becomes paragraphs in the `Quote` style (blank `>` lines start a new paragraph, `> >` nests up to three levels, flat lists and fenced code stay inside); a table, heading or image inside a quote fails with a line number.
 
 **Supported Markdown Matrix:**
