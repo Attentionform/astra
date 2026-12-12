@@ -6,7 +6,7 @@ import { assertNoXxe } from '../ooxml/xxe-guard';
 import { ommlToMathmlDisplay } from '../ooxml/omml';
 import { isMonospaceRun, hasListNumbering, isOrderedListItem, codeBlockLanguage } from './markdown';
 import { ownElements, readTableMerges, type TableMerges } from './table-merges';
-import { effectiveRunItalic, useStylesForExport } from './style-italic';
+import { effectiveRunBold, effectiveRunItalic, useStylesForExport } from './style-italic';
 import { newDocumentTitle } from '../ooxml/new-document-parts';
 
 /**
@@ -160,14 +160,8 @@ function isDivider(node: ExportNodeLike, text?: string): boolean {
 function renderRun(r: Element, ast?: DocumentAST): string {
   const rPr = r.getElementsByTagName('w:rPr')[0];
   const styles: string[] = [];
+  if (effectiveRunBold(r, ast)) styles.push('font-weight: bold;');
   if (rPr) {
-    const b = rPr.getElementsByTagName('w:b')[0];
-    if (b) {
-      const bVal = b.getAttribute('w:val');
-      if (bVal !== '0' && bVal !== 'false' && bVal !== 'off') {
-        styles.push('font-weight: bold;');
-      }
-    }
 
   }
 

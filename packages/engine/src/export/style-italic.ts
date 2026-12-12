@@ -1,5 +1,10 @@
 /**
- * Italic of a run for the HTML and Markdown exports, from the run, its character style, its paragraph
+ * Italic and bold of a run for the HTML and Markdown exports.
+ *
+ * Bold comes from the run or else from its character style (`Strong`). The paragraph style is left out on purpose: a heading or a table header
+ * is bold by its own form in both exports.
+ *
+ * Italic comes from the run, its character style, its paragraph
  * style, its enclosing table style and docDefaults. A Subtitle or Quote paragraph, a styled table, or
  * a document default sets italic without `w:i` on individual runs.
  *
@@ -147,4 +152,29 @@ export function effectiveRunItalic(run: Element, ast?: DocumentAST): boolean {
   const fromCharacter = italicOfStyle(lookup, rPr ? directChild(rPr, 'w:rStyle')?.getAttribute('w:val') : undefined);
   const count = (fromDocDefaults ? 1 : 0) + (fromTable ? 1 : 0) + (fromParagraph ? 1 : 0) + (fromCharacter ? 1 : 0);
   return count % 2 === 1;
+}
+
+/** `true` / `false` when the run properties say so, `undefined` when they do not mention bold. */
+function directBold(rPr: Element | undefined | null): boolean | undefined {
+  const b = directChild(rPr, 'w:b');
+  if (!b) return undefined;
+  return !isOff(b.getAttribute('w:val'));
+}
+
+/** Whether a run shows bold: its own formatting, else the closest `w:b` in the `w:basedOn` chain of its character style. */
+export function effectiveRunBold(run: Element, ast?: DocumentAST): boolean {
+  const rPr = directChild(run, 'w:rPr');
+  const direct = directBold(rPr);
+  if (direct !== undefined) return direct;
+  const lookup = ast ? lookups.get(ast) : undefined;
+  let id = directChild(rPr, 'w:rStyle')?.getAttribute('w:val');
+  const seen = new Set<string>();
+  while (lookup && id && seen.size < BASED_ON_LIMIT && !seen.has(id)) {
+    seen.add(id);
+    const def = lookup.elements.get(id);
+    const own = directBold(directChild(def, 'w:rPr'));
+    if (own !== undefined) return own;
+    id = directChild(def, 'w:basedOn')?.getAttribute('w:val');
+  }
+  return false;
 }

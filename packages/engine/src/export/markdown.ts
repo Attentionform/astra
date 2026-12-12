@@ -6,7 +6,8 @@ import { DOMParser } from '../ooxml/dom-parser';
 import { assertNoXxe } from '../ooxml/xxe-guard';
 import { ommlToLatex } from '../ooxml/omml';
 import { ownElements, readTableMerges } from './table-merges';
-import { effectiveRunItalic, useStylesForExport } from './style-italic';
+import { createWordElement } from '../ooxml/ns';
+import { effectiveRunBold, effectiveRunItalic, useStylesForExport } from './style-italic';
 
 /** Loose node view for exporters (mirrors html.ts ExportNodeLike; tolerates
  * partial/test-built nodes such as `{ xml }` passed for callout bodies). */
@@ -219,7 +220,7 @@ function mdChildrenText(
     if (!raw && ch.tagName === 'w:r') {
       const text = simpleRunText(ch);
       if (text !== null) {
-        const flags: RunFlags = { mono: isMonospaceRun(ch), bold: isBoldRun(ch), italic: effectiveRunItalic(ch, ast), tags: runTags(ch) };
+        const flags: RunFlags = { mono: isMonospaceRun(ch), bold: effectiveRunBold(ch, ast), italic: effectiveRunItalic(ch, ast), tags: runTags(ch) };
         const open: { flags: RunFlags; text: string } | null = pending;
         if (open && open.flags.mono === flags.mono && open.flags.bold === flags.bold && open.flags.italic === flags.italic && open.flags.tags === flags.tags) {
           open.text += text;
@@ -275,16 +276,6 @@ export function isMonospaceRun(el: Element): boolean {
   return false;
 }
 
-function isBoldRun(el: Element): boolean {
-  if (!el || typeof el.getElementsByTagName !== 'function') return false;
-  const rPr = el.getElementsByTagName('w:rPr')[0];
-  if (!rPr) return false;
-  const b = rPr.getElementsByTagName('w:b')[0];
-  if (!b) return false;
-  const val = (b.getAttribute('w:val') || '').toLowerCase();
-  return !(val === '0' || val === 'false' || val === 'off' || val === 'none');
-}
-
 function mdEscapeRunText(s: string): string {
   const escaped = s
     .replace(/\\/g, '\\\\')
@@ -332,7 +323,7 @@ function mdChildText(
     // Runs can also host inline specials — surface those (never dropped).
     const parts: string[] = [];
     const isMono = isMonospaceRun(el);
-    const isBold = isBoldRun(el);
+    const isBold = effectiveRunBold(el, ast);
     const isItalic = effectiveRunItalic(el, ast);
     let runText = '';
 
@@ -925,6 +916,19 @@ function extractFootnoteBodies(parser?: DocxParser, ast?: DocumentAST): Map<stri
   return bodies;
 }
 
+function turnBoldOff(run: Element): void {
+  const doc = run.ownerDocument as Document;
+  let rPr = run.getElementsByTagName('w:rPr')[0];
+  if (!rPr) {
+    rPr = createWordElement(doc, 'w:rPr');
+    run.insertBefore(rPr, run.firstChild);
+  }
+  for (const old of Array.from(rPr.getElementsByTagName('w:b'))) rPr.removeChild(old);
+  const off = createWordElement(doc, 'w:b');
+  off.setAttribute('w:val', '0');
+  rPr.appendChild(off);
+}
+
 /**
  * The text of one table cell as Markdown, with the marks that a paragraph keeps: its paragraphs and line breaks are `<br>`. The header row
  * of a Markdown table is bold by itself, so bold that covers a whole header cell is not written.
@@ -935,9 +939,10 @@ function mdCellText(tc: Element, header: boolean, footnoteIds: string[], ast: Do
   let cell = tc;
   if (header) {
     const runs = Array.from(tc.getElementsByTagName('w:r')).filter((run) => run.getElementsByTagName('w:t').length > 0);
-    if (runs.every((run) => isBoldRun(run))) {
+    if (runs.every((run) => effectiveRunBold(run, ast))) {
+      // Bold off on every run, which also beats a character style that is bold.
       cell = tc.cloneNode(true) as Element;
-      for (const name of ['w:b', 'w:bCs']) for (const bold of Array.from(cell.getElementsByTagName(name))) bold.parentNode?.removeChild(bold);
+      for (const run of Array.from(cell.getElementsByTagName('w:r'))) turnBoldOff(run);
     }
   }
   const ctx = { footnoteIds, commentIds: [] as string[] };
