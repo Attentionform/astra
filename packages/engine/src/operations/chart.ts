@@ -4,7 +4,7 @@ import { parseChartSize, resolveNewChartSize, chartLayoutWarning, contentBoxOf, 
 import { isChartDrawingFloating, readChartDrawingSize, setChartAltText, setChartDrawingSize } from '../manipulators/chart-drawing';
 import * as crypto from 'crypto';
 import { createWordElement } from '../ooxml/ns';
-import { DocumentAST, Node, Section } from '../ast';
+import { DocumentAST, Node } from '../ast';
 import { DocxParser, detectChartKindFromXml } from '../parser';
 import { insertIntoSection, lastSection, locateNode, ownerDocumentOf } from '../parser/sections';
 import {
