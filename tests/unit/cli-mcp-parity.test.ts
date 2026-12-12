@@ -88,6 +88,7 @@ const TABLE: Record<string, Record<string, Equivalent>> = {
     allowedDir: { cli: 'compose --allowed-dir' },
     styleGuide: { cli: 'compose --style-guide' },
     dollarMath: { cli: 'compose --dollar-math' },
+    body: { cli: 'compose --replace-body' },
     anchor: { cli: 'compose --anchor' },
     position: { cli: 'compose --position' },
   },
@@ -178,6 +179,7 @@ const TABLE: Record<string, Record<string, Equivalent>> = {
     allowedDir: { cli: 'import --allowed-dir' },
     styleGuide: { cli: 'import --style-guide' },
     dollarMath: { cli: 'import --dollar-math' },
+    body: { cli: 'compose --replace-body' },
   },
 };
 

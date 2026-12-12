@@ -111,6 +111,8 @@ export const ComposeDocumentSchema = z
     anchor: z.string().min(1).max(256).optional(),
     // Side of anchor the first block goes on (default after). Needs anchor.
     position: z.enum(['before', 'after']).optional(),
+    // "replace" removes the sample body of a built-in template even when a person edited it.
+    body: z.enum(['replace']).optional(),
   })
   .strict();
 
@@ -125,7 +127,7 @@ export const COMPOSE_DOCUMENT_DESCRIPTION =
   'Anything else fails with E_VALIDATION, a 1-based line number and nothing written: raw HTML, custom styles, deeper headings, nested lists or tables, task items. ' +
   'Math: $$...$$ or \\[...\\] blocks become display equations (top level only), \\(...\\) inline math (one line, up to 500 characters; not in links or table cells); dollarMath:true also reads $...$ (off by default: prices and shell text look like math). ' +
   'There is no template option: the template is chosen when the document is created, with new_document template. ' +
-  'On a built-in template the Markdown replaces the untouched placeholder body (a leading plain # heading fills the title, and the other headings move up a level: ## gives Heading 1); otherwise it is appended with a TEMPLATE_* warning. Placeholders left (cover fields such as [Date]) come back as placeholdersRemaining [{text,target}]: fill each with replace {target, find:text}. ' +
+  'On a built-in template the Markdown replaces the untouched placeholder body (a leading plain # heading fills the title, and the other headings move up a level: ## gives Heading 1); otherwise it is appended with a TEMPLATE_* warning; body:"replace" removes a sample body that a person edited. sampleBody says which happened. Placeholders left (cover fields such as [Date]) come back as placeholdersRemaining [{text,target}]: fill each with replace {target, find:text}. ' +
   'An italic-only line right under the opening # title becomes the Subtitle. An empty or template dc:title is set from the first Title or Heading 1 (titleSetFrom). Citation numbers restart in each compose. ' +
   'styleGuide (bundled name or .md path) replaces the session guide for later batches and cannot be removed (open a new session to work without one). Without a guide the built-in `default` look applies; "legacy" gives the grey table header for this call only. ' +
   'Returns {ok:true,opCount,appliedCount,revision,createdNodeIds,results,validation:{valid,errorCount,errors},persistentIds}: createdNodeIds are new ids in document order, usable as anchors; persistentIds maps each created paragraph id (md_0003) to the id the saved file carries after reopening. It clears the redo stack (redoCleared). ' +
@@ -162,6 +164,8 @@ type ComposeDocumentOk = {
    * renumbered by position on reopen.
    */
   persistentIds?: Record<string, string>;
+  /** Set on a document made from a built-in template: whether its sample body was replaced or the content was appended after it. */
+  sampleBody?: 'replaced' | 'appended';
   /** Set when dc:title was a template placeholder and is now written from the content: where it came from. */
   titleSetFrom?: string;
   /**
@@ -477,6 +481,7 @@ export async function handleComposeDocument(
         idPrefix,
         ...(parsed.data.anchor !== undefined ? { anchor: parsed.data.anchor } : {}),
         ...(parsed.data.position !== undefined ? { position: parsed.data.position } : {}),
+        ...(parsed.data.body !== undefined ? { body: parsed.data.body } : {}),
       });
 
       if (!aggregate.success) {
@@ -576,6 +581,7 @@ export async function handleComposeDocument(
         dirty: store.isDirty(handle),
         createdNodeIds,
         ...(Object.keys(persistentIds).length > 0 ? { persistentIds } : {}),
+        ...(aggregate.sampleBody ? { sampleBody: aggregate.sampleBody } : {}),
         ...(aggregate.titleSetFrom ? { titleSetFrom: aggregate.titleSetFrom } : {}),
         ...(aggregate.placeholdersRemaining ? { placeholdersRemaining: aggregate.placeholdersRemaining } : {}),
         results,

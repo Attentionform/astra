@@ -289,6 +289,7 @@ Compiles a Markdown string into OOXML structures and applies them cleanly to the
 | `allowedDir` | `string` | No | Jail directory for resolving relative images and charts. |
 | `styleGuide` | `string` | No | Bundled guide name or guide `.md` path to skin composition. |
 | `dollarMath` | `boolean` | No | Treat `$...$` syntax as inline math (default: `false`). |
+| `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it. Without it an edited sample body is kept and the content goes after it. The result has `sampleBody`: `"replaced"` or `"appended"`. |
 | `anchor` | `string` | No | Where the blocks go: a node id, `"start"` or `"end"` (default: after the last node). |
 | `position` | `string` | No | `"before"` or `"after"` (default) the `anchor`. |
 
@@ -309,6 +310,7 @@ Ingests an on-disk Markdown file into an open session under directory sandboxing
 | `allowedDir` | `string` | No | Jail directory for resolving relative images and charts. |
 | `styleGuide` | `string` | No | Style guide attach (bundled name or guide `.md` path). |
 | `dollarMath` | `boolean` | No | Treat `$...$` syntax as inline math (default: `false`). |
+| `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it. Without it an edited sample body is kept and the content goes after it. The result has `sampleBody`: `"replaced"` or `"appended"`. |
 
 **Returns:** `{ ok: true, sessionId, appliedCount, revision }`
 

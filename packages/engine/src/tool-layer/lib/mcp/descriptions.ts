@@ -180,7 +180,7 @@ export const PARITY_DESCRIPTIONS: Record<ParityToolName, string> = {
     'Read a Markdown file (.md, .markdown or .txt) into the OPEN session, as compose_document does for an inline string, with the same checks and result. ' +
       'It needs a sessionId: make a document first with new_document, or open one. .html refuses with E_VALIDATION (convert to Markdown first) and .docx too (use open_document). ' +
       'The path must be inside an allowed folder (E_SANDBOX), exist (E_IO) and be within the size limit (E_LIMIT). ' +
-      'allowedDir (image references) and styleGuide work as in compose_document; dollarMath:true treats $...$ as inline math. ' +
+      'allowedDir (image references), styleGuide and body work as in compose_document; dollarMath:true treats $...$ as inline math. ' +
       'Example {"sessionId":"sess_abc","path":"notes.md"}.'
   ),
 };

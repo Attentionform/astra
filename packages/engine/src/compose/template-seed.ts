@@ -112,7 +112,8 @@ function pageAt(parser: DocxParser, first: Element | undefined): PageSetup {
   };
 }
 
-export function planTemplateSeed(parser: DocxParser): TemplateSeedPlan {
+/** `replaceEdited` is the caller's `body: "replace"`: the sample body goes even though a person changed it. */
+export function planTemplateSeed(parser: DocxParser, options?: { replaceEdited?: boolean }): TemplateSeedPlan {
   const marker = readTemplateMarker(parser);
   if (marker === null) return { kind: 'ordinary' };
   if (marker === 'invalid') {
@@ -134,8 +135,9 @@ export function planTemplateSeed(parser: DocxParser): TemplateSeedPlan {
     return { kind: 'append', template, reason: 'TEMPLATE_BOOKMARKS_MISSING', message: `The ${REGION_START} and ${REGION_END} bookmarks are missing, duplicated or out of order, so nothing is replaced and the new content is appended.` };
   }
   const pristine = pristineHashes(template, pageAt(parser, region.nodes[0]));
-  if (!pristine || pristine.region !== hashNodes(region.nodes, otherPartsText(parser))) {
-    return { kind: 'append', template, reason: 'TEMPLATE_REGION_EDITED', message: `The placeholder body of the ${template} template was edited, so nothing is deleted and the new content is appended.` };
+  const untouched = pristine !== null && pristine !== undefined && pristine.region === hashNodes(region.nodes, otherPartsText(parser));
+  if (!untouched && options?.replaceEdited !== true) {
+    return { kind: 'append', template, reason: 'TEMPLATE_REGION_EDITED', message: `You edited the sample body of the ${template} template, so your Markdown was added after it. Pass --replace-body (body: "replace") to replace it.` };
   }
   const ids: string[] = [];
   const idOf = new Map<Element, string>();
@@ -151,7 +153,7 @@ export function planTemplateSeed(parser: DocxParser): TemplateSeedPlan {
     return { kind: 'append', template, reason: 'TEMPLATE_REGION_EDITED', message: `The placeholder body of the ${template} template is empty, so the new content is appended.` };
   }
   let slot: ReturnType<typeof findSlot> = null;
-  const slotHash = pristine.slots.title;
+  const slotHash = pristine?.slots.title;
   if (slotHash !== undefined) {
     const found = findSlot(body, 'title');
     if (found && hashNodes(found.nodes, otherPartsText(parser)) === slotHash) slot = found;

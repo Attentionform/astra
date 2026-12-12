@@ -29,6 +29,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   const positional: string[] = [];
   const values: Partial<Record<(typeof VALUE_FLAGS)[number], string>> = {};
   let dollarMath = false;
+  let replaceBody = false;
   let noHistory = false;
   let strict = false;
   let allowMacros = false;
@@ -47,6 +48,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
       if (eq < 0) i++;
       values[name as (typeof VALUE_FLAGS)[number]] = value;
     } else if (a === '--dollar-math') dollarMath = true;
+    else if (a === '--replace-body') replaceBody = true;
     else if (a === '--no-history') noHistory = true;
     else if (a === '--strict') strict = true;
     else if (a === '--allow-macros') allowMacros = true;
@@ -132,6 +134,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
         ...(dollarMath ? { dollarMath: true } : {}),
         ...(anchor !== undefined ? { anchor } : {}),
         ...(position !== undefined ? { position } : {}),
+        ...(replaceBody ? { body: 'replace' as const } : {}),
       }),
     );
   } catch (err: unknown) {
@@ -196,7 +199,9 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   if (tolerated) printStderr(`${CLI_NAME}: NOTE: ${toleratedNote(tolerated)}`);
   const placeholdersRemaining = await placeholdersOfWritten(buffer, macroOpts);
   notePlaceholders(placeholdersRemaining);
-  print(out, `COMPOSED ${mdPath === '-' ? 'stdin' : mdPath} -> ${target} (applied=${composed.appliedCount}, new nodes=${createdNodeIds.length}${anchor !== undefined ? `, ${position ?? 'after'} ${anchor}` : ', at the end'})`);
+  const place =
+    composed.sampleBody === 'replaced' ? ', replaced the sample body' : composed.sampleBody === 'appended' ? ', appended after the sample body' : anchor !== undefined ? `, ${position ?? 'after'} ${anchor}` : ', at the end';
+  print(out, `COMPOSED ${mdPath === '-' ? 'stdin' : mdPath} -> ${target} (applied=${composed.appliedCount}, new nodes=${createdNodeIds.length}${place})`);
   if (createdNodeIds.length > 0) print(out, `new node ids: ${createdNodeIds.slice(0, 40).join(', ')}${createdNodeIds.length > 40 ? `, ... (${createdNodeIds.length - 40} more)` : ''}`);
   printJson(out, {
     ok: true,
@@ -207,6 +212,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     createdNodeIds,
     ...(anchor !== undefined ? { anchor, position: position ?? 'after' } : {}),
     valid: true,
+    ...(composed.sampleBody !== undefined ? { sampleBody: composed.sampleBody } : {}),
     ...(composed.warnings.length > 0 ? { composeWarnings: composed.warnings } : {}),
     ...(placeholdersRemaining.length > 0 ? { placeholdersRemaining } : {}),
     ...(styleGuide === 'legacy' ? { styleGuide: 'legacy' } : styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(styleGuide) } : {}),

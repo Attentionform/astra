@@ -225,7 +225,8 @@ class Document:
     def compose(self, markdown: str, *, anchor: Optional[str] = None, position: Optional[str] = None, **options: Any) -> Dict[str, Any]:
         """Adds Markdown to the document: at the end, or at an anchor (a node id, ``start`` or ``end``) with ``position`` before or after.
 
-        Without an anchor a new document from a built-in template has its placeholder body replaced, as ``Astra.create(markdown=...)`` does.
+        Without an anchor a new document from a built-in template has its placeholder body replaced, as ``Astra.create(markdown=...)`` does. An
+        edited body is kept and the Markdown goes after it; ``body="replace"`` removes it. ``sampleBody`` in the result says which happened.
         """
         params: Dict[str, Any] = {"markdown": markdown, **options}
         if anchor is not None:
@@ -411,10 +412,11 @@ class Document:
         allowed_dir: Optional[str] = None,
         style_guide: Optional[str] = None,
         dollar_math: Optional[bool] = None,
+        body: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Reads the Markdown file ``path`` into the document, as :meth:`compose` does for a string (the tool ``import_document``). ``allowed_dir`` is the
         folder of the images that the file names."""
-        params: Dict[str, Any] = {"path": self._astra._resolve(path), **_given(styleGuide=style_guide, dollarMath=dollar_math)}
+        params: Dict[str, Any] = {"path": self._astra._resolve(path), **_given(styleGuide=style_guide, dollarMath=dollar_math, body=body)}
         if allowed_dir is not None:
             params["allowedDir"] = self._astra._resolve(allowed_dir)
         return self._call("import_document", params)

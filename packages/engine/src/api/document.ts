@@ -934,7 +934,7 @@ export class Document extends Editor {
   }
 
   /** Reads the Markdown file `path` into the document, as `compose` does for a string (the tool `import_document`): `allowedDir` is the folder of the images it names. */
-  importFile(path: string, options: { allowedDir?: string; styleGuide?: string; dollarMath?: boolean } = {}): Promise<Record<string, unknown>> {
+  importFile(path: string, options: { allowedDir?: string; styleGuide?: string; dollarMath?: boolean; body?: 'replace' } = {}): Promise<Record<string, unknown>> {
     return this.tool('import_document', { ...options, path });
   }
 

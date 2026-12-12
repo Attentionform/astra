@@ -918,3 +918,5 @@ All ASTra errors return a standardized JSON envelope with actionable guidance:
 | `E_DEPENDENCY` | External system tool missing (e.g. LibreOffice). | Install `libreoffice` and ensure it is available in system `PATH`. |
 | `E_QUOTA` | Operation batch exceeds maximum allowed steps. | Split operations into batches under 500 items. |
 | `E_IO` | File system read or write failure, or history folder whose `.git` entry is a redirect file. | Check file permissions, disk space, or history repository configuration. |
+| `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it; without it an edited sample body is kept and the content goes after it. The result has `sampleBody`: `"replaced"` or `"appended"`. |
+| `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it; without it an edited sample body is kept and the content goes after it. The result has `sampleBody`: `"replaced"` or `"appended"`. |

@@ -215,6 +215,8 @@ export interface DryRunPreview {
  * What `executeBatch` returns. `success` says whether every operation applied, and when it is false `errors` say which failed and why, and `rollbackTriggered` is true. The other fields report tracked changes, skipped ids, advice, package clean-up and chart updates.
  */
 export interface ExecutionResult {
+  /** Set by compose on a document made from a built-in template: whether its sample body was replaced or the content was appended after it. */
+  sampleBody?: 'replaced' | 'appended';
   success: boolean;
   appliedCount: number;
   errors: { operationIndex: number; error: string; hint?: string; remedy?: string; libraryRemedy?: string }[];

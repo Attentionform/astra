@@ -69,7 +69,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   search   <docx> <query> [--regex] [--case-sensitive] [--section <heading>] [--scope body|comments|all] [--include-deleted] [--offset <n>] [--limit <n>]
   create   <out.docx> [--template <name|file>] [--allow-macros|--strip-macros] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--from-md <file.md>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   import   <file.md> [-o <out.docx>] [--template <name|file>] [--allow-macros|--strip-macros] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
-  compose  <docx> <file.md|-> [--anchor <nodeId|start|end>] [--position before|after] [--out <docx>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>] [--strict] [--no-history] [--backup[=<path>]]
+  compose  <docx> <file.md|-> [--anchor <nodeId|start|end>] [--position before|after] [--replace-body] [--out <docx>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>] [--strict] [--no-history] [--backup[=<path>]]
   skill    install --agent <claude|codex|gemini|opencode|antigravity|all> [--scope user|project] [--dir <folder>] [--force] | list | print [<file>]
   session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]
   stats    <docx>
@@ -448,6 +448,7 @@ cat notes.md | astra compose report.docx - --anchor start --position before --ou
 | `<file.md\|->` | `string` | The Markdown to add, or `-` for stdin. |
 | `--anchor <nodeId\|start\|end>` | `string` | Where the blocks go: a node id from `astra inspect`, `start` or `end`. Without it the blocks go after the last node. |
 | `--position before\|after` | `string` | The side of the anchor the first block goes on (default `after`). Needs `--anchor`. |
+| `--replace-body` | `flag` | Remove the sample body of a built-in template even when you edited it. Without it an untouched sample body is replaced, and an edited one is kept with the Markdown after it. The command line says `replaced the sample body` or `appended after the sample body`, and `--json` has `sampleBody`. Refused, with nothing written, when the document has no sample body and together with `--anchor`. In the tools and libraries it is `body: "replace"` (`body="replace"` in Python). |
 | `--out <docx>` | `string` | Write the result to another file and leave the input as it is. Without it the file is edited in place. |
 | `--allowed-dir`, `--dollar-math`, `--style-guide` | | As for `import`. |
 | `--strict`, `--no-history`, `--backup[=<path>]` | | As for `batch`. |

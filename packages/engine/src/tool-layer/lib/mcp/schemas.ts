@@ -232,6 +232,8 @@ export const ImportDocumentSchema = z
     styleGuide: z.string().max(1024).optional(),
     // Read $...$ as inline math (off by default: prices and shell text can look like math).
     dollarMath: z.boolean().optional(),
+    // "replace" removes the sample body of a built-in template even when a person edited it.
+    body: z.enum(['replace']).optional(),
   })
   .strict();
 

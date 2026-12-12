@@ -652,6 +652,7 @@ export async function handleImportDocument(
     markdown,
     ...(parsed.data.allowedDir !== undefined ? { allowedDir: parsed.data.allowedDir } : {}),
     ...(parsed.data.styleGuide !== undefined ? { styleGuide: parsed.data.styleGuide } : {}),
+    ...(parsed.data.body !== undefined ? { body: parsed.data.body } : {}),
     ...(parsed.data.dollarMath ? { dollarMath: true } : {}),
   });
 }

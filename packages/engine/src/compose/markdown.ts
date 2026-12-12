@@ -234,6 +234,11 @@ export interface ComposeOptions {
   position?: 'before' | 'after';
   /** The prefix of the ids that are made for the new nodes. Without it, the next free prefix for this document is used. */
   idPrefix?: string;
+  /**
+   * `"replace"` removes the sample body of a built-in template even when a person edited it. Without it, only an untouched sample body is replaced, and new
+   * content is appended after an edited one. It needs a document that still has a sample body, and it cannot be used with `anchor`.
+   */
+  body?: 'replace';
 }
 
 /**
@@ -523,11 +528,31 @@ export async function composeDocument(
       );
     }
   }
+  const replaceBody = options?.body !== undefined;
+  if (replaceBody && options?.body !== 'replace') {
+    throw new Error('E_VALIDATION: line 1: body must be "replace". Remedy: pass body: "replace" to remove the sample body of a template, or leave body out.');
+  }
+  if (replaceBody && options?.anchor !== undefined) {
+    throw new Error(
+      'E_VALIDATION: line 1: anchor and body "replace" cannot be used together: one adds at a place, the other replaces the sample body. ' +
+        'Remedy: leave anchor out to replace the sample body, or leave body out to add at the anchor.'
+    );
+  }
   const styleGuide = resolveComposeStyleGuide(options?.styleGuide);
   // What may be replaced is decided now, before anything is compiled or written. A designed template is replaced only when
   // its shipped manifest says the placeholder body is untouched; a blank document only when it is one empty paragraph.
   // Nothing is replaced when the caller chose an anchor.
-  const seedPlan: TemplateSeedPlan = options?.anchor === undefined ? planTemplateSeed(parser) : { kind: 'ordinary' };
+  const seedPlan: TemplateSeedPlan = options?.anchor === undefined ? planTemplateSeed(parser, { replaceEdited: replaceBody }) : { kind: 'ordinary' };
+  // A person asked for the sample body to be replaced: when there is none to replace, say so before anything is written rather than append.
+  if (replaceBody && seedPlan.kind !== 'replace' && !(seedPlan.kind === 'ordinary' && loneEmptyParagraphIds(parser) !== null)) {
+    const why =
+      seedPlan.kind === 'ordinary'
+        ? 'this document has no sample body of a built-in template.'
+        : seedPlan.reason === 'TEMPLATE_ALREADY_COMPOSED'
+          ? `the ${seedPlan.template} template already received content, so its sample body is gone.`
+          : seedPlan.message;
+    throw new Error(`E_VALIDATION: line 1: nothing to replace: ${why} Remedy: leave body "replace" (--replace-body) out to add the content to the document.`);
+  }
   const templatePlan = seedPlan.kind === 'replace' ? seedPlan : null;
   let composeMarkdown = markdown;
   let slotTitle: string | null = null;
@@ -615,6 +640,7 @@ export async function composeDocument(
     warnings: [...compileWarnings, ...columnNotes, ...(seedPlan.kind === 'append' ? [`${seedPlan.reason}: ${seedPlan.message}`] : [])],
     revisionsPending: 0,
     possiblyStaleBodyRefs: [],
+    ...(seedPlan.kind === 'ordinary' ? {} : { sampleBody: seedPlan.kind === 'replace' ? ('replaced' as const) : ('appended' as const) }),
   };
 
   let base = 0;
