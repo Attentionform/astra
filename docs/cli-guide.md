@@ -77,6 +77,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   guide    list | show <name|path> | init <file.md> [--force]
   template list | preview <name> [--style-guide <name|path>] --out <page.png> [--force]
   config   show
+  doctor
   session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]
   stats    <docx>
   visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
@@ -892,6 +893,14 @@ done
 ```
 
 ---
+
+## Check the machine (`astra doctor`)
+
+```bash
+astra doctor
+```
+
+Reading and editing need nothing but ASTra. Page images and PDF need LibreOffice with Poppler, or Microsoft Word on Windows. `doctor` checks the validator, those programs, the history folder and `astra.json`, and prints the command that installs what is missing. It exits 1 only when something that ASTra needs is broken.
 
 ## Project defaults (`astra.json`)
 

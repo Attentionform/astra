@@ -24,6 +24,7 @@ export function printUsage(out: GlobalOpts): number {
     '  guide    list | show <name|path> | init <file.md> [--force]',
     '  template list | preview <name> [--style-guide <name|path>] --out <page.png> [--force]',
     '  config   show',
+    '  doctor',
     '  session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]',
     '  stats    <docx>',
     '  visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]',
@@ -89,6 +90,7 @@ export function usage(out: GlobalOpts, message?: string): number {
       '  guide    list | show <name|path> | init <file.md> [--force]',
       '  template list | preview <name> [--style-guide <name|path>] --out <page.png> [--force]',
       '  config   show',
+      '  doctor',
       '  session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]',
       '  stats    <docx>',
       '  visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]',
@@ -474,7 +476,7 @@ export function commandHelpText(cmd: string): string | undefined {
       'The built-in templates, to look at before using one with create --template.',
       '  list             each template, one sentence, the fields that `fill` takes and how many passages there are to write.',
       '  preview <name>   a PNG of the first page (the cover, where there is one); blank shows a page of sample content.',
-      '                   --style-guide shows the look that a guide gives. It needs LibreOffice or Word.',
+      '                   --style-guide shows the look that a guide gives. It needs LibreOffice or Word; see doctor.',
       'Exit 0 ok · 1 render, read or write failure · 2 bad args.',
     ].join('\n'),
     config: [
@@ -485,6 +487,13 @@ export function commandHelpText(cmd: string): string | undefined {
       'For example { "styleGuide": "./brand.md", "template": "report", "author": "Jane" }. Files that it names are read from its own folder.',
       'It cannot allow more folders. Only the command line reads it: not the MCP server, the HTTP server or the libraries. A command says what it took.',
       'Exit 0 ok · 1 the file cannot be used · 2 bad args.',
+    ].join('\n'),
+    doctor: [
+      `Usage: ${CLI_NAME} doctor`,
+      '',
+      'Says what works on this machine: the Word file validator, the programs that draw pages for previews and PDF, the history folder and astra.json.',
+      'For each missing piece it says how to get it.',
+      'Exit 0 when reading and editing work (page images may still be missing) · 1 when something that ASTra needs is broken.',
     ].join('\n'),
     guide: [
       `Usage: ${CLI_NAME} guide list | show <name|path> | init <file.md> [--force]`,

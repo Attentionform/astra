@@ -8,6 +8,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **`astra doctor`.** What works on this machine (validator, page images and PDF, history folder, `astra.json`) and the command that gets each missing piece.
 - **`astra.json`, the defaults of a project.** Style guide, template, author, page size, orientation and margins for the command line; a flag wins, and a command says what it took. `astra config show` prints what applies.
 - **`astra template list|preview`.** See what each built-in template is for, what there is to fill, and a picture of its first page, with any style guide. `listTemplates()` and `previewTemplate()` in the library, `list_templates()` in Python.
 - **`astra guide list|show|init`.** See the bundled style guides, every key that one sets with what it changes, and start your own from a commented guide. `listStyleGuides()` and `describeStyleGuide()` in the library, `list_style_guides()` and `describe_style_guide()` in Python.
