@@ -40,6 +40,7 @@ discussion.md.bak
 scratch/
 screenshots/
 *.png
+!tests/render-baselines/*.png
 *.jpg
 !test-gallery/*.png
 !packages/**/*.png
