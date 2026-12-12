@@ -71,3 +71,14 @@ describe('a guide on a Word file used as a template', () => {
     }
   });
 });
+
+describe('a guide font on a style that takes its fonts from the theme', () => {
+  it("keeps the theme's East Asian font, which a Latin font cannot replace", () => {
+    const file = fs.readFileSync(path.resolve(__dirname, '../fixtures/sections/python-docx-three-sections.docx'));
+    const { styles } = partsOf(DocxParser.createFromTemplateFile(file, { guide: GUIDE }));
+    const fonts = /<w:rFonts[^>]*>/.exec(style(styles, 'Heading1'))![0];
+    expect(fonts).toContain('w:ascii="Verdana"');
+    expect(fonts).toContain('w:eastAsiaTheme="majorEastAsia"');
+    expect(fonts).not.toContain('w:asciiTheme');
+  });
+});

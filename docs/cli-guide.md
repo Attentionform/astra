@@ -935,7 +935,7 @@ Rendered today: `tables.headerFill/headerText/headerBold/keepTogether/borderColo
 | Guide key | What it changes |
 | --- | --- |
 | `Font Family` | The body font (the document default). Also the font of the title and of every heading, unless `Heading Font` is set, so a document uses one font. |
-| `Heading Font` | The font of the title, the subtitle and every heading. |
+| `Heading Font` | The font of the title, the subtitle and every heading. A style that takes its fonts from the theme keeps the theme's East Asian font: a Latin font has no Japanese, Chinese or Korean letters. |
 | `Body Size` | The size of body text in points (`11pt`). The heading and title sizes scale with it. |
 | `Line Spacing` | The spacing of running text, as a multiple of single spacing (`1.15`). |
 | `Title`, `Heading 1` to `Heading 3` | Colour, `bold` or `not bold`, and size (`#1E3A8A, bold, 16pt`); `Title` also a font name. Only what you name changes, and it wins over `Primary`, `Secondary`, `Heading Font` and the scale. |
