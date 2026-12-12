@@ -161,10 +161,6 @@ function renderRun(r: Element, ast?: DocumentAST): string {
   const rPr = r.getElementsByTagName('w:rPr')[0];
   const styles: string[] = [];
   if (effectiveRunBold(r, ast)) styles.push('font-weight: bold;');
-  if (rPr) {
-
-  }
-
   // Italic: the run's own formatting, else its paragraph style and character style.
   if (effectiveRunItalic(r, ast)) styles.push('font-style: italic;');
 
