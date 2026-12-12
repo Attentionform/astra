@@ -142,6 +142,14 @@ npm run validate:docs
 ```
 This script tests all templates in `test-gallery/*.docx` through the validator gate (`validateDocxFile`). All 9 gallery templates must pass schema validation without errors.
 
+### Template Render Check
+
+```bash
+node scripts/render-check.mjs
+```
+
+It renders each built-in template, without a style guide and with the `corporate` guide, and compares the page images with `tests/render-baselines/`. CI runs it on Linux. A change that alters how a template looks needs new images in the same commit: download the `render-pages` artifact of the failed run and put its files there. Images made on another machine do not match, because LibreOffice and the fonts differ.
+
 ### Docs truth rule
 Docs ship with the code that proves them. When you change a CLI command, a tool, a flag, or a count, update the matching README, usage text, and registry entry in the same pull request. Run `npm run lint:docs` plus the docs-truth golden (`npx vitest run tests/unit/docs-truth.test.ts`) before you ask for a second look. Copy-paste every new example into a clean terminal and confirm it works verbatim. Numbers always come from a live run or a cited source line, never from memory. If a new reader cannot reach first success with only the docs, that confusion is a defect; fix the docs, not the reader.
 

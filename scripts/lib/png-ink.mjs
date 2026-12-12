@@ -1,6 +1,7 @@
 /**
- * Counts dark pixels in a PNG (8-bit gray, gray+alpha, RGB or RGBA, not interlaced), with no
- * dependencies. A render of a page with text has ink; a blank page has none.
+ * Reads PNG page images (8-bit gray, gray+alpha, RGB or RGBA, not interlaced) with no dependencies:
+ * `countInk` counts dark pixels (a render of a page with text has ink; a blank page has none) and
+ * `comparePages` says whether two renders show the same page.
  */
 import { inflateSync } from 'node:zlib';
 
@@ -21,7 +22,8 @@ export function pngInfo(bytes) {
   };
 }
 
-export function countInk(bytes, darkBelow = 128) {
+/** The pixel rows of an 8-bit PNG that is not interlaced, with the filters undone. */
+function decode(bytes) {
   const info = pngInfo(bytes);
   const channels = { 0: 1, 2: 3, 4: 2, 6: 4 }[info.colorType];
   if (!channels || info.bitDepth !== 8 || info.interlace !== 0) {
@@ -61,6 +63,11 @@ export function countInk(bytes, darkBelow = 128) {
     rows.push(line);
     previous = line;
   }
+  return { info, channels, rows };
+}
+
+export function countInk(bytes, darkBelow = 128) {
+  const { info, channels, rows } = decode(bytes);
   let ink = 0;
   for (const line of rows) {
     for (let x = 0; x < info.width; x++) {
@@ -73,4 +80,42 @@ export function countInk(bytes, darkBelow = 128) {
     }
   }
   return { ...info, ink };
+}
+
+const CELL = 4;
+
+/** The red, green and blue of each 4 by 4 block, averaged, so that a one-pixel difference of anti-aliasing does not count. */
+function blocks({ info, channels, rows }) {
+  const gray = info.colorType === 0 || info.colorType === 4;
+  const across = Math.ceil(info.width / CELL);
+  const out = [];
+  for (let top = 0; top < info.height; top += CELL) {
+    const sums = Array.from({ length: across }, () => [0, 0, 0, 0]);
+    for (let y = top; y < Math.min(top + CELL, info.height); y++) {
+      for (let x = 0; x < info.width; x++) {
+        const sum = sums[Math.floor(x / CELL)];
+        for (let c = 0; c < 3; c++) sum[c] += rows[y][x * channels + (gray ? 0 : c)];
+        sum[3]++;
+      }
+    }
+    for (const [r, g, b, n] of sums) out.push([r / n, g / n, b / n]);
+  }
+  return out;
+}
+
+/**
+ * Whether two page images show the same page. `changed` is the share of blocks whose colour differs by more than `step` (of 255); the pages
+ * are the same when that share is at most `tolerance`.
+ */
+export function comparePages(expected, actual, { step = 24, tolerance = 0.001 } = {}) {
+  const a = decode(expected);
+  const b = decode(actual);
+  if (a.info.width !== b.info.width || a.info.height !== b.info.height) {
+    return { same: false, changed: 1, reason: `size ${a.info.width}x${a.info.height} became ${b.info.width}x${b.info.height}` };
+  }
+  const before = blocks(a);
+  const after = blocks(b);
+  const differ = before.filter((cell, i) => cell.some((value, c) => Math.abs(value - after[i][c]) > step)).length;
+  const changed = differ / before.length;
+  return changed <= tolerance ? { same: true, changed } : { same: false, changed, reason: `${(changed * 100).toFixed(2)}% of the page differs` };
 }

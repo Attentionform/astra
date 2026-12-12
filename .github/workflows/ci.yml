@@ -135,7 +135,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libreoffice-writer poppler-utils
+          sudo apt-get install -y --no-install-recommends libreoffice-writer poppler-utils fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea
       - name: Install LibreOffice and Poppler (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -173,6 +173,16 @@ jobs:
         run: |
           $env:PATH = "$(Split-Path (Get-Command node).Source);$env:SystemRoot\System32;$env:SystemRoot"
           node scripts/visual-render-smoke.mjs --expect-source fallback
+      # Linux only: the stored page images are made with this LibreOffice and these fonts.
+      - name: Templates look as stored
+        if: runner.os == 'Linux'
+        run: node scripts/render-check.mjs --out render-pages
+      - name: Keep the rendered pages when they differ
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-pages
+          path: render-pages
       - name: Command line and MCP server render (astra visual, inspect --visual, export pdf, visual_inspect)
         run: node scripts/visual-e2e-smoke.mjs
       # Windows only: the built-in PDF renderer against Poppler (page count, pixel size within 1 px, rotation,
