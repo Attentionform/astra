@@ -43,6 +43,7 @@ export async function parserFromTemplateFile(
   dest: string,
   flags: TemplateFlags,
   page: { size?: unknown; orientation?: 'portrait' | 'landscape'; margins?: unknown } | undefined,
+  guide?: NonNullable<Parameters<typeof DocxParser.createFromTemplateFile>[1]>['guide'],
 ): Promise<{ parser: DocxParser } | { exit: number }> {
   let bytes: Buffer;
   try {
@@ -55,6 +56,7 @@ export async function parserFromTemplateFile(
     parser = DocxParser.createFromTemplateFile(bytes, {
       ...(flags.allowMacros ? { allowMacros: true } : {}),
       ...(flags.stripMacros ? { stripMacros: true } : {}),
+      ...(guide === undefined ? {} : { guide }),
       ...(page === undefined ? {} : { page: page as NonNullable<Parameters<typeof DocxParser.createFromTemplateFile>[1]>['page'] }),
     });
   } catch (err: unknown) {

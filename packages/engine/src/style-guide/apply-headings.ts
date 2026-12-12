@@ -40,7 +40,11 @@ const TARGETS = [
  * Writes the colours, sizes, weights and font of the guide into Title and Heading 1 to 3. Returns what changed, one entry per style such as
  * `Heading 1 (colour, font)`; an empty list means that the styles already had the guide's look.
  */
-export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, guide: StyleGuideConfig | undefined): string[] {
+export function applyGuideHeadingStyles(
+  stylesDom: Document | null | undefined,
+  guide: StyleGuideConfig | undefined,
+  options: { atCreation?: boolean } = {}
+): string[] {
   if (!stylesDom || !guide) return [];
   const report: string[] = [];
   const styles = Array.from(stylesDom.getElementsByTagName('w:style'));
@@ -53,8 +57,8 @@ export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, 
       : undefined;
   for (const target of TARGETS) {
     const look = guide.typography?.[target.key];
-    // The title of a document is only restyled by the key that names it: a heading that is inserted must not change the title.
-    if (target.key === 'title' && !look) continue;
+    // When an operation adds a heading, the title of a document is only restyled by the key that names it: a heading must not change the title.
+    if (target.key === 'title' && !look && !options.atCreation) continue;
     const font = (target.key === 'title' ? guide.typography?.title?.font : undefined) ?? headingFont;
     const fromPalette = target.palette !== undefined && explicit?.includes(`palette.${target.palette}`) ? guide.palette[target.palette] : undefined;
     if (!look && !font && !fromPalette) continue;

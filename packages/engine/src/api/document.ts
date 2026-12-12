@@ -343,6 +343,8 @@ export class Document extends Editor {
    */
   get composeResult(): ExecutionResult | undefined { return this.createdFrom; }
   private createdFrom: ExecutionResult | undefined;
+  /** What `Document.create` has to say about the new document, such as the parts of a template file that a style guide changed. Empty otherwise. */
+  get createWarnings(): readonly string[] { return this._parser.newDocumentWarnings; }
   /** The file of the document lives in the shared state, so a session that saves it elsewhere (`save_document` with an outPath) moves it for the host too. */
   private get filePath(): string | null { return this.state.filePath ?? null; }
   private set filePath(value: string | null) { this.state.filePath = value; }
@@ -403,6 +405,7 @@ export class Document extends Editor {
             ...(options.stripMacros === true ? { stripMacros: true } : {}),
             ...(options.page ? { page: options.page } : {}),
             ...(options.author !== undefined ? { author: options.author } : {}),
+            ...(options.compose?.styleGuide !== undefined && options.compose.styleGuide !== 'legacy' ? { guide: options.compose.styleGuide } : {}),
           })
         : DocxParser.createNewDocument(template, {
             ...(options.page ? { page: options.page } : {}),

@@ -116,6 +116,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A style guide with a Word file as template is applied at creation.** Fonts, sizes, colours, line spacing, paper, margins, header and footer of the guide now reach the new document, on the command line, in `new_document` and in `Document.create`, and the result names what changed. Before, only `--from-md` changed the heading styles. `Document.createWarnings` is new.
 - **A character style goes on the text.** `namedStyle apply` with `Strong` or `Placeholder` wrote it as a paragraph style.
 - **`setBorder` with `rowIndex` or `colIndex` borders those cells only.** It drew on the whole table.
 - **`setBorder` removes borders** with `border: "none"`, `val: "none"` or `val: "nil"`, wherever `val` is given. The command line, MCP, toolkit and `Document` also take `val`, `rowIndex` and `colIndex` for it. A line style that Word does not have is refused.

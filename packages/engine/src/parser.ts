@@ -53,6 +53,7 @@ import { closestNames } from './closest-names';
 import { applyPageToAllSections, resolveNewPage, type NewPageOptions } from './templates/page';
 import { pageMarginsOf, templateLookOf } from './style-guide/template-look';
 import { applyGuideHeaderFooter } from './style-guide/apply-header-footer';
+import { applyGuideToTemplateStyles } from './style-guide/apply-template-file';
 import type { StyleGuideConfig } from './style-guide/types';
 import { assertWordPrefix } from './ooxml/word-prefix-guard';
 import type { PackageReport } from './package-report';
@@ -4212,7 +4213,7 @@ export class DocxParser {
 
   /**
    * Makes a new document from a Word file used as a template (`.docx`, `.dotx`, `.docm`, `.dotm`). The file is only read: the document keeps its styles,
-   * margins, headers, footers and colours, is retyped as a document (a template is a template by its content type), and is stamped with the time it is
+   * margins, headers, footers and colours except where `guide` sets them, is retyped as a document (a template is a template by its content type), and is stamped with the time it is
    * made and with `author` (else `ASTRA_AUTHOR`, else the author of the file is kept). A file that holds macros is refused unless `allowMacros` (kept, and the
    * result has to be saved as `.docm`) or `stripMacros` (removed, and the result is a plain document) is set.
    *
@@ -4220,7 +4221,7 @@ export class DocxParser {
    */
   public static createFromTemplateFile(
     template: Buffer,
-    options?: { allowMacros?: boolean; stripMacros?: boolean; author?: string; page?: NewPageOptions }
+    options?: { allowMacros?: boolean; stripMacros?: boolean; author?: string; page?: NewPageOptions; guide?: StyleGuideConfig }
   ): DocxParser {
     const macro: DocxParserMacroOptions = {
       ...(options?.allowMacros === true ? { allowMacros: true as const } : {}),
@@ -4240,14 +4241,37 @@ export class DocxParser {
     if (custom) zip.updateFile('docProps/custom.xml', Buffer.from(withoutBuiltInTemplateMarker(zip.readAsText('docProps/custom.xml')), 'utf8'));
     if (core === null) zip.addFile('docProps/core.xml', Buffer.from(stamped, 'utf8'));
     else zip.updateFile('docProps/core.xml', Buffer.from(stamped, 'utf8'));
+    // The guide wins for every key that it sets: header and footer here, the page and the styles below.
+    const guide = options?.guide;
+    const at = pinned ? resolveDeterministicZipDate() : new Date();
+    const guideNotes = guide ? applyGuideHeaderFooter(zip, guide, { title: /<dc:title>([^<]*)<\/dc:title>/.exec(stamped)?.[1] ?? '', date: at }) : [];
     if (pinned) clampZipEntryTimes(zip, resolveDeterministicZipDate());
     const reopen = kept ? { allowMacros: true as const } : undefined;
     let parser = new DocxParser(zip.toBuffer(), reopen);
-    // The page options that the caller gave are applied to every section, and the result says so.
-    const pageNote = applyPageToAllSections(parser.getDocumentDom(), options?.page);
+    // The page options that the caller gave are applied to every section, and the result says so. The caller's page wins over the guide's.
+    const guidePage = {
+      ...(options?.page?.size === undefined && guide?.layout.pageSize !== undefined ? { size: guide.layout.pageSize } : {}),
+      ...(options?.page?.margins === undefined && pageMarginsOf(guide) !== undefined ? { margins: pageMarginsOf(guide) } : {}),
+    };
+    const askedPage = options?.page === undefined && Object.keys(guidePage).length === 0 ? undefined : { ...options?.page, ...guidePage };
+    const pageNote = applyPageToAllSections(parser.getDocumentDom(), askedPage);
     if (pageNote) parser = new DocxParser(parser.rezip(), reopen);
+    const styled = guide ? applyGuideToTemplateStyles(parser.getStylesDom(), guide) : { changed: [], notes: [] };
+    const changed = [
+      ...styled.changed,
+      ...(Object.keys(guidePage).length > 0 ? ['page'] : []),
+      ...(guide?.header !== undefined ? ['header'] : []),
+      ...(guide?.footer !== undefined ? ['footer'] : []),
+    ];
     parser.getStructuralSummary();
-    parser.newDocumentWarnings = [TEMPLATE_CUSTOM_NOTE, ...(pageNote ? [pageNote.note] : [])];
+    parser.newDocumentWarnings = [
+      TEMPLATE_CUSTOM_NOTE,
+      // The note speaks of the page the caller gave; a page that only the guide gave is named with the parts the guide changed.
+      ...(pageNote && options?.page !== undefined ? [pageNote.note] : []),
+      ...(guide ? [changed.length > 0 ? `The style guide changed these parts of the template: ${changed.join(', ')}. Everything else stays as the file has it.` : 'The style guide sets nothing that changes the look of the template.'] : []),
+      ...styled.notes,
+      ...guideNotes,
+    ];
     return parser;
   }
 

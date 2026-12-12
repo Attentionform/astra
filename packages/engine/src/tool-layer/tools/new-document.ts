@@ -228,6 +228,7 @@ export async function handleNewDocument(
         ...(parsed.data.stripMacros === true ? { stripMacros: true } : {}),
         ...(parsed.data.page !== undefined ? { page: parsed.data.page as NewPageOptions } : {}),
         ...(parsed.data.author !== undefined ? { author: parsed.data.author } : {}),
+        ...(resolvedGuide !== undefined ? { guide: resolvedGuide.config } : {}),
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

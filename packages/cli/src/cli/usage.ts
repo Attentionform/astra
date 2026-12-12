@@ -376,7 +376,7 @@ export function commandHelpText(cmd: string): string | undefined {
       '--template may also be a Word file (.docx, .dotx, .docm, .dotm, or any value with a / or \\): the new document keeps its styles, margins, headers, footers and colours, with',
       '  new dates and, when ASTRA_AUTHOR is set, that author (else the author of the file stays). The file is only read, and the destination cannot be the file. --from-md Markdown is appended after',
       '  the content of the file, nothing replaced (TEMPLATE_CUSTOM). --page-size, --landscape and --margins apply to every section and the result says so.',
-      '  A guide acts on such a file only when --style-guide is given. A file with macros is refused naming the parts; --strip-macros removes them (the result is a plain .docx),',
+      '  A guide acts on such a file only when --style-guide is given; it then wins for every key it sets. A file with macros is refused naming the parts; --strip-macros removes them (the result is a plain .docx),',
       '  --allow-macros keeps them (the destination must end in .docm, else exit 2). A value that is not a file must be a built-in name; a typo gets the closest name.',
       'Output is validation-gated before writing (fail-closed).',
       'Refuses to overwrite an existing destination without --force (exit 2 naming the file); --force clobbers.',

@@ -150,7 +150,7 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
     }
     let parser: DocxParser;
     if (templateIsFile) {
-      const made = await parserFromTemplateFile(out, 'import', template, dest, { allowMacros, stripMacros }, pageOptions);
+      const made = await parserFromTemplateFile(out, 'import', template, dest, { allowMacros, stripMacros }, pageOptions, styleGuide === 'legacy' ? undefined : styleGuide);
       if ('exit' in made) return made.exit;
       parser = made.parser;
     } else {

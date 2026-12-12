@@ -136,8 +136,8 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
     // are engine-owned, the CLI only gates + writes.
     let parser: DocxParser;
     if (templateIsFile) {
-      // A Word file as a template: it is only read. Its own styles, margins and colours stay; a guide acts only when one is named.
-      const made = await parserFromTemplateFile(out, 'create', template, dest, { allowMacros, stripMacros }, pageOptions);
+      // A Word file as a template: it is only read. Its own styles, margins and colours stay, except where a named guide sets them.
+      const made = await parserFromTemplateFile(out, 'create', template, dest, { allowMacros, stripMacros }, pageOptions, styleGuide === 'legacy' ? undefined : styleGuide);
       if ('exit' in made) return made.exit;
       parser = made.parser;
     } else {
