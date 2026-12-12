@@ -841,6 +841,7 @@ Token-Optimized Outline Notation (TOON) compresses OOXML markup into dense, tabu
 | Token Flag | Meaning | Example / Output |
 |---|---|---|
 | `[TBL]` | Table node indicator | `r1c1 Metric \| r1c2 Value ; r2c1 ARR \| r2c2 $12M` |
+| `[table:n]` | The nth table of the body, shown by `astra inspect` only; `table:n` names it where an id is asked for (for people; programs keep using the id) | `[TBL] [table:2]` |
 | `[IMG]` | Image or visual drawing present | `[IMG] logo.png` |
 | `[EQ]` | Mathematical equation | `[EQ] a^2 + b^2 = c^2` |
 | `[FN]` / `[EN]` | Footnote / Endnote citation | `[FN:1] See Appendix A` |

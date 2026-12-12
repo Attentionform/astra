@@ -186,7 +186,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
       return { parser: p, ast: await p.getAST() };
     });
     const toon = new ToonGenerator();
-    const table = toon.toon(ast, { fidelity, sectionId, maxTextLength });
+    const table = toon.toon(ast, { fidelity, sectionId, maxTextLength, tableNumbers: true });
     // Wrap is human presentation only: human stdout uses the wrapped form,
     // the machine `toon` field below always uses the canonical unwrapped
     // single-line-per-node form. Wrap breaks only at whitespace runs and
@@ -204,6 +204,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
             offset: numbers['--offset'],
             limit: numbers['--limit'],
             aroundNode,
+            tableNumbers: true,
             window: numbers['--window'],
             maxTokens: numbers['--max-tokens'],
             windowingRequested,

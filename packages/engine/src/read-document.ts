@@ -3,6 +3,7 @@
  * core properties and, when asked, the comments and tracked changes. The MCP tool `inspect_document` and the command `astra inspect` both
  * read through this, so the same options give the same result.
  */
+import { resolveTableSelector } from './table-selector';
 import type { DocumentAST } from './ast';
 import type { DocxParser } from './parser';
 import type { ToonGenerator } from './toon';
@@ -107,6 +108,8 @@ export interface ReadDocumentOptions {
   limit?: number;
   /** Zoom to the nodes around this id, `window` (default 5) on each side. */
   aroundNode?: string;
+  /** Mark the nth table of the body with `[table:n]` (the command line does, for people). */
+  tableNumbers?: boolean;
   window?: number;
   /** Cut the window on a whole row when its text is larger than this many tokens. */
   maxTokens?: number;
@@ -140,7 +143,8 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
   const label = options.label ?? 'inspect_document';
   const toon = options.toon;
   const fidelity = options.fidelity ?? 'standard';
-  const { sectionId, maxTextLength, aroundNode, maxTokens } = options;
+  const { sectionId, maxTextLength, maxTokens, tableNumbers } = options;
+  const aroundNode = options.aroundNode === undefined ? undefined : resolveTableSelector(ast, options.aroundNode);
   const offset = options.offset ?? 0;
   const limit = options.limit ?? 50;
   const window = options.window ?? 5;
@@ -174,7 +178,7 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
 
   let table;
   try {
-    table = toon.toon(ast, { fidelity, sectionId, maxTextLength });
+    table = toon.toon(ast, { fidelity, sectionId, maxTextLength, tableNumbers });
   } catch (err: unknown) {
     throw fail(
       err instanceof Error ? err.message : String(err),

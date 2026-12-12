@@ -35,6 +35,7 @@ import { applyGuideHeadingStyles, mentionsGuidedHeading } from './style-guide/ap
 import { redirectRemovedAnchor } from './operations/removed-anchors';
 import { runOnHeaderFooterParagraph } from './operations/part-paragraphs';
 import { anchorAliasOf } from './anchor-alias';
+import { resolveTableSelectors } from './table-selector';
 import { HyperlinkOperation, executeHyperlink } from './operations/hyperlink';
 import { MetadataOperation, executeMetadata } from './operations/metadata';
 import type { StyleGuideConfig } from './style-guide/types';
@@ -595,6 +596,19 @@ export class OperationEngine {
 
     // Track-B quotas first (fail-closed before any mutation or snapshot work).
     assertEngineQuotas(batch.operations, batch.maxSteps);
+    // `table:N` is resolved against the document as it is now, so an earlier operation of this batch does not renumber what a later one names.
+    const resolved: BatchPayload['operations'] = [];
+    for (let i = 0; i < batch.operations.length; i++) {
+      try {
+        resolved.push(resolveTableSelectors(this.ast, batch.operations[i]));
+      } catch (err) {
+        result.success = false;
+        result.errors.push({ operationIndex: i, error: (err as Error).message, hint: (err as { remedy?: string }).remedy });
+        applyRevisionReport(result, this.countPendingRevisions(), undefined);
+        return result;
+      }
+    }
+    batch = { ...batch, operations: resolved };
     // Track-B: sequential defaults to TRUE — document order is preserved
     // unless the caller explicitly opts out with sequential:false.
     const sequential = batch.sequential !== false;

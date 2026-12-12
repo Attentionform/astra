@@ -179,6 +179,7 @@ import {
 import { type Operation, validateOperationsStrict } from '../operation-schema';
 import { ensureQuoteStyle, QUOTE_STYLE_ID } from '../ooxml/quote-style';
 import { anchorAliasOf } from '../anchor-alias';
+import { resolveTableSelector } from '../table-selector';
 import type { DocxParser } from '../parser';
 import { createWordElement } from '../ooxml/ns';
 import { latexToOmml } from '../ooxml/omml';
@@ -517,6 +518,7 @@ export async function composeDocument(
         'Remedy: leave template out; to start from a template, create the document with it (create --template, new_document template, Document.create({ template })) and compose into that.'
     );
   }
+  if (options?.anchor !== undefined) options = { ...options, anchor: resolveTableSelector(liveAst, options.anchor) };
   if (options?.position !== undefined && options.anchor === undefined) {
     throw new Error(
       'E_VALIDATION: line 1: position needs an anchor. Remedy: pass anchor (a node id, start or end) together with position, or omit position to append at the end.'

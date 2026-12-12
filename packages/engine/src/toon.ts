@@ -1,4 +1,5 @@
 import { textWithRevisions, visibleText } from './ooxml/paragraph-text';
+import { numberedTables } from './table-selector';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { toError } from './errors';
 import { DocumentAST, Section, Node, HeadingNode } from './ast';
@@ -38,6 +39,8 @@ export interface ToonRequest {
   sectionId?: string;
   maxTextLength?: number;
   useCache?: boolean;
+  /** Mark the nth table of the body with `[table:n]`, for a person who will name it that way. */
+  tableNumbers?: boolean;
 }
 
 /**
@@ -120,6 +123,7 @@ export const TOON_FIDELITY_ALLOWLIST: Readonly<{
  */
 export const TOON_FLAG_LEGEND: Readonly<Record<string, string>> = {
   TBL: 'table node (grid cells follow as rNcM coordinates, 1-based; edit one with target "<tableId>:r<row>c<col>")',
+  'table:': 'the nth table of the body (e.g. [table:2]), shown by the command line; table:2 or table:2:r1c1 names it where an id is asked for. For people: keep using the id in a program',
   IMG: 'image/drawing present (chart drawings included)',
   EQ: 'equation present',
   CITE: 'citation field present',
@@ -163,6 +167,7 @@ export function toonFlagLegendKey(token: string): string {
   const t = token.trim();
   if (t === 'span' || /^span\d+$/.test(t)) return 'span';
   if (t === 'hidden-cover') return 'hidden-cover';
+  if (/^table:\d+$/.test(t)) return 'table:';
   // Text-column placeholders (bracketed codes agents also see, not flags).
   if (t === 'Image' || t === 'Equation' || t === 'Field' || t === 'Page Break') return t;
   if (t.startsWith('3D Chart')) return '3D Chart';
@@ -224,6 +229,7 @@ export interface ToonGenerateOptions {
   maxTextLength?: number;
   useCache?: boolean;
   fidelity?: ToonFidelity;
+  tableNumbers?: boolean;
 }
 
 /**
@@ -1009,6 +1015,7 @@ export class ToonGenerator {
       sectionId: req.sectionId,
       maxTextLength: req.maxTextLength,
       useCache: req.useCache,
+      tableNumbers: req.tableNumbers,
       fidelity,
     });
   }
@@ -1035,9 +1042,9 @@ export class ToonGenerator {
     const cacheKey = resolvedSectionId ? `sec_${resolvedSectionId}` : 'full_doc';
     // Render-affecting options participate in the key: a prior call with a
     // different maxTextLength or fidelity must not serve its rows here.
-    const keySuffix = options?.maxTextLength ? `:len${options.maxTextLength}` : '';
+    const keySuffix = `${options?.maxTextLength ? `:len${options.maxTextLength}` : ''}${options?.tableNumbers ? ':numbered' : ''}`;
     const effectiveKey = `${cacheKey}${keySuffix}|tier:${fidelity}`;
-    const currentChecksum = this.calculateAstChecksum(ast, resolvedSectionId, fidelity);
+    const currentChecksum = this.calculateAstChecksum(ast, resolvedSectionId, fidelity, options?.tableNumbers === true);
 
     if (options?.useCache !== false && this.checksumCache.get(effectiveKey) === currentChecksum && this.cache.has(effectiveKey)) {
       const hit = this.cache.get(effectiveKey);
@@ -1067,6 +1074,7 @@ export class ToonGenerator {
 
     // The path of a row is the chain of headings above it, not the section breaks of the page layout.
     const nodePaths = this.buildNodePaths(ast);
+    const tableNumbers = new Map(options?.tableNumbers ? numberedTables(ast).map((table, i) => [table.id, i + 1]) : []);
 
     const maxLen = options?.maxTextLength;
 
@@ -1109,7 +1117,7 @@ export class ToonGenerator {
           rawText = rawText.substring(0, maxLen) + '...';
         }
 
-        const baseFlags = this.generateFlags(node);
+        const baseFlags = this.generateFlags(node, tableNumbers.get(node.id));
         const suffix = fidelity === 'compact' ? '' : buildStandardSuffix(node);
         const flags = `${baseFlags}${suffix}`.trim();
         const detail = fidelity === 'full' ? buildFullDetail(node.xml) : undefined;
@@ -1146,7 +1154,7 @@ export class ToonGenerator {
     return table;
   }
 
-  private calculateAstChecksum(ast: DocumentAST, sectionId?: string, fidelity: ToonFidelity = TOON_DEFAULT_FIDELITY): string {
+  private calculateAstChecksum(ast: DocumentAST, sectionId?: string, fidelity: ToonFidelity = TOON_DEFAULT_FIDELITY, tableNumbers = false): string {
     // BX-08: the fingerprint must see in-place DOM/metadata edits even when
     // the caller forgot the version bump. Besides id:version:checksum it folds
     // in cached text length + head, live DOM text length + head (when the node
@@ -1167,6 +1175,8 @@ export class ToonGenerator {
     // — checksum must cover the same rows generateToon renders.
     let combined = `tier:${fidelity};`;
     const sections = this.resolveSectionsForChecksum(ast, sectionId);
+    // A numbered row changes when a table is added or removed before this section.
+    if (tableNumbers) combined += `tables:${numberedTables(ast).map((table) => table.id).join(',')};`;
     for (const sec of sections) {
       combined += `${sec.id}:${sec.version}:${sec.checksum};`;
       // Heading signal: rendered as Header column + breadcrumb path + style
@@ -1471,9 +1481,10 @@ export class ToonGenerator {
     return '';
   }
 
-  private generateFlags(node: Node): string {
+  private generateFlags(node: Node, tableNumber?: number): string {
     const flags: string[] = [];
     if (node.type === 'table') flags.push('[TBL]');
+    if (tableNumber !== undefined) flags.push(`[table:${tableNumber}]`);
     if (node.metadata.hasImage) flags.push('[IMG]');
     if (node.metadata.hasEquation) flags.push('[EQ]');
     if (node.metadata.hasCitation) flags.push('[CITE]');

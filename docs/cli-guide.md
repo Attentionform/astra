@@ -223,6 +223,8 @@ With `--style-guide`, the JSON envelope adds `styleGuide` (compact summary) and 
 
 ---
 
+**Tables by number.** `astra inspect` marks the nth table of the body with `[table:n]`. Wherever an id is asked for (an ops file, `--anchor`, `--around`), `table:2` or `table:2:r1c3` names it. The number is read when the command runs, so in a script keep using the id. Tables inside tables and in headers or footers have no number.
+
 ### 4.2.1 Editing without an ops file (`astra replace`, `astra append`, `astra fill`)
 
 The three common edits need no JSON and no ids. They run as a batch: the same checks, all or nothing, and the same history.
