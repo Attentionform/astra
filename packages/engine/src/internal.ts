@@ -219,3 +219,4 @@ export * from './restore-original';
 export * from './page';
 export type { NewPageOptions } from './templates/page';
 export * from './compose/markdown-template-file';
+export * from './style-guide/describe';

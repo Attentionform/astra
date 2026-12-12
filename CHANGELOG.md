@@ -8,6 +8,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **`astra guide list|show|init`.** See the bundled style guides, every key that one sets with what it changes, and start your own from a commented guide. `listStyleGuides()` and `describeStyleGuide()` in the library, `list_style_guides()` and `describe_style_guide()` in Python.
 - **Markdown templates.** A `.md` file with front matter (`template:`, `style-guide:`, variables with defaults) and `{{name}}` in the text: `create --template ./quarterly.md --var quarter=Q4`, `new_document` with `variables`, `Document.create`, Python `create`.
 - **Front matter fills the cover.** `title`, `subtitle`, `client`, `author`, `date` or any placeholder name, at the top of the Markdown, between `---` lines.
 - **Markdown with nested lists, `####` to `######` headings, task lists and the tags `<br>`, `<sub>`, `<sup>`, `<u>` composes.** It failed before. Task items are Word check boxes.

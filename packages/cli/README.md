@@ -63,6 +63,7 @@ astra sanitize proposal.docx proposal_clean.docx
 | `import` | Compiles Markdown files directly into `.docx` | `astra import spec.md -o spec.docx` |
 | `compose` | Adds Markdown to an existing `.docx`, at an anchor | `astra compose doc.docx part.md --anchor <id>` |
 | `skill` | Installs the ASTra skill for a coding agent | `astra skill install --agent claude` |
+| `guide` | Lists style guides, shows what one sets, and writes a starter guide | `astra guide show corporate` |
 | `session` | Edits one document in many steps without a new process each time | `astra session open report.docx` |
 | `export` | Headless export to PDF, HTML, or Markdown | `astra export doc.docx --format pdf` |
 | `sanitize` | Scrubs metadata, comments, revision history, and PII | `astra sanitize doc.docx clean.docx` |
@@ -121,13 +122,16 @@ Adds Markdown to a `.docx` that exists, at a node id, `start` or `end`, before o
 ### 14. Agent Skill (`astra skill`)
 Installs the ASTra skill, a short guide that teaches a coding agent the read, edit, review, layout, check and undo workflow, for Claude Code, Codex, Gemini CLI, opencode or Antigravity. The skill is part of the program and carries its version.
 
-### 15. Edit Session (`astra session`)
+### 15. Style Guides (`astra guide`)
+`guide list` names the guides that come with ASTra, `guide show <name|path>` gives every key that a guide sets with what the key changes, and `guide init <file.md>` writes a guide to start from. A name or a path goes to `--style-guide`.
+
+### 16. Edit Session (`astra session`)
 Edits one document in many steps without starting a new process for each: `session open`, then `session batch`, `session call`, `session save` and `session close`. A background process holds the open documents, as an MCP session does. The file does not change until `save`. If the background process stops or crashes, the unsaved edits are lost and the next command says so.
 
-### 16. Document Statistics (`astra stats`)
+### 17. Document Statistics (`astra stats`)
 Word, paragraph, and page counts (deterministic estimate).
 
-### 17. Visual Page Rendering (`astra visual`)
+### 18. Visual Page Rendering (`astra visual`)
 Renders one saved-file page to PNG/JPEG via a headless renderer (same renderer as `inspect --visual`).
 
 - `--renderer auto|word|libreoffice` picks the DOCX-to-PDF program. `auto` is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; on Linux and macOS it is LibreOffice. `word` is Windows only and never falls back. Env `ASTRA_RENDERER`.
@@ -138,13 +142,13 @@ Renders one saved-file page to PNG/JPEG via a headless renderer (same renderer a
 
 `export --format pdf` takes `--renderer`, the network flag and `--show-markup` too.
 
-### 18. Document History (`astra history`)
+### 19. Document History (`astra history`)
 Lists recorded sidecar commits newest first; read-only; `--init` (alias `--track`) records the current file as the baseline when no sidecar exists yet.
 
-### 19. Revert to Recorded State (`astra revert`)
+### 20. Revert to Recorded State (`astra revert`)
 Restores the package state `--steps <n>` commits back (every package part, comment metadata and document properties included) and records the restore as a new commit (append-only). Commits recorded before 0.4.2 hold fewer parts, so restoring from one prints a warning; `preview-revert` previews the same change read-only.
 
-### 20. Redo Reverted State (`astra redo`)
+### 21. Redo Reverted State (`astra redo`)
 Re-applies the state replaced by the most recent revert (one redo per revert head).
 
 ---
@@ -164,7 +168,7 @@ These flags work across all subcommands:
 
 ## Practical CLI Recipes
 
-### 1. Editing Without an Ops File
+### 2. Editing Without an Ops File
 Quickly replace targeted text without needing to write JSON operations:
 
 ```bash
@@ -174,14 +178,14 @@ astra replace doc.docx "Draft Status" "Final Approved"
 astra batch doc.docx --target-text "Draft Status" --append "Final Approved"
 ```
 
-### 2. High-Throughput Batch Automation
+### 3. High-Throughput Batch Automation
 Pipe JSON operations directly via `stdin`:
 
 ```bash
 cat operations.json | astra batch doc.docx - --out modified.docx
 ```
 
-### 3. CI/CD Schema Verification
+### 4. CI/CD Schema Verification
 Integrate ASTra into automated build pipelines:
 
 ```bash
@@ -189,7 +193,7 @@ Integrate ASTra into automated build pipelines:
 astra validate generated_report.docx --json | jq .ok
 ```
 
-### 4. Privacy Sanitization for Public Distribution
+### 5. Privacy Sanitization for Public Distribution
 Scrub author names, editing history, and metadata:
 
 ```bash
@@ -200,7 +204,7 @@ astra sanitize draft.docx public.docx
 astra sanitize draft.docx client_final.docx --client-safe
 ```
 
-### 5. Multi-Page Visual Telemetry
+### 6. Multi-Page Visual Telemetry
 Inspect layout and generate high-resolution PNG previews:
 
 ```bash

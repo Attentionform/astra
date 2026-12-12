@@ -67,6 +67,10 @@ The `operations` of `execute_batch` are published in the short form with `additi
 
 `tools.openai()` gives the schemas for the OpenAI API and `tools.call_json(name, arguments_text)` runs a call whose arguments are text. The schemas are those of the MCP server (`schemas/mcp`), kept in the package as `_tools.json` and checked against them by `python/scripts/sync_schemas.py --check`. A relative path from the model is taken from the first root that holds it (the first root for a new file); a path outside the roots, or in the private scratch folder of `Astra`, is refused. The model never sees where the roots are: a path in a result is relative to them and works when sent back, and every absolute path in an error becomes `[redacted-path]`.
 
+## Style guides
+
+`list_style_guides()` gives the bundled guides, each with one sentence. `describe_style_guide("corporate")` (or a `.md` path) gives every key that a guide can set, what it changes and the value that this guide sets. A name or a path goes to `create(style_guide=...)`.
+
 ## No folders
 
 A backend that serves many users should not give a document a place on disk that another user could name. `Astra(roots=[])` uses no host folder: `astra.create(...)` makes a document in memory, `astra.open_bytes(data)` opens the bytes of a `.docx` (an upload, a database row), and `doc.to_bytes()` gives the result back. `astra.open(path)` and `doc.save(path)` raise `E_SANDBOX`. The bytes pass through a private temporary folder that is deleted when the `Astra` closes. `astra.agent_tools(...)` then offers no tool that names a file (`open_document`, `save_document` and `import_document` are left out, `new_document` and `export_document` lose `outPath`, and there is no PDF); the program hands the model a document with `tools.adopt(doc)` and reads the result with `tools.document(session_id).to_bytes()`.

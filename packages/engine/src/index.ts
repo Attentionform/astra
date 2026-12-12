@@ -83,6 +83,8 @@ export type { StyleWarning } from './style-guide/lint';
 export { parseStyleGuide } from './style-guide/parser';
 export { listBundledGuides, resolveStyleGuide } from './style-guide/resolve';
 export type { ResolveStyleGuideOptions, ResolvedStyleGuide } from './style-guide/resolve';
+export { describeStyleGuide, listStyleGuides } from './style-guide/describe';
+export type { BundledStyleGuide, StyleGuideDescription, StyleGuideSetting } from './style-guide/describe';
 export type { StyleGuideCalloutTag, StyleGuideCalloutTheme, StyleGuideCallouts, StyleGuideCharts, StyleGuideCodeBlocks, StyleGuideConfig, StyleGuideHeading, StyleGuideHeaderFooter, StyleGuideLayout, StyleGuideMargin, StyleGuidePalette, StyleGuideParseResult, StyleGuideTables, StyleGuideTypography, StyleGuideWarning } from './style-guide/types';
 export { ToonGenerator } from './toon';
 export type { ToonDiffOptions, ToonFidelity, ToonGenerateOptions, ToonRenderOptions, ToonRequest, ToonRow, ToonTable } from './toon';

@@ -74,6 +74,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   import   <file.md> [-o <out.docx>] [--template <name|file>] [--allow-macros|--strip-macros] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   compose  <docx> <file.md|-> [--anchor <nodeId|start|end>] [--position before|after] [--replace-body] [--out <docx>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>] [--strict] [--no-history] [--backup[=<path>]]
   skill    install --agent <claude|codex|gemini|opencode|antigravity|all> [--scope user|project] [--dir <folder>] [--force] | list | print [<file>]
+  guide    list | show <name|path> | init <file.md> [--force]
   session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]
   stats    <docx>
   visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
@@ -891,6 +892,15 @@ done
 ---
 
 ## 6. Style Guides (house skin)
+
+```bash
+astra guide list                 # the guides that come with ASTra
+astra guide show corporate       # every key, what the guide sets, and what the key changes
+astra guide init brand.md        # a guide to start from, with every key in it
+astra create report.docx --template report --style-guide ./brand.md
+```
+
+In `guide init`, a key in a comment is off and the document keeps the look of its template; take the comment marks away to turn it on. `guide show` also takes the path of your own guide and lists what could not be read in it. The same facts come from `listStyleGuides()` and `describeStyleGuide()` in the library, and `list_style_guides()` and `describe_style_guide()` in Python.
 
 A style guide (`style-guide.md`) skins tables, callouts, code blocks, and charts. Bundled refs: `corporate`, `default` (the built-in guide, used when none is given), `legal`, `technical`.
 

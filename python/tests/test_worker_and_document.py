@@ -9,6 +9,7 @@ import time
 import pytest
 
 from attentionform_astra import (
+    describe_style_guide, list_style_guides,
     Astra, AsyncAstra, AstraError, BatchError, SandboxError, SessionError, ValidationError, WorkerClient, WorkerCrashed, WorkerStartError, WorkerTimeout,
 )
 
@@ -870,4 +871,12 @@ def test_create_from_a_markdown_template_fills_its_variables(astra):
     assert any(p["text"] == "[Client or audience]" for p in doc.compose_result["placeholdersRemaining"])
     with pytest.raises(ValueError):
         astra.create(template=str(source), markdown="x")
+
+
+def test_style_guides_can_be_listed_and_read(command):
+    assert [g["name"] for g in list_style_guides(command=command)] == ["corporate", "default", "legal", "technical"]
+    guide = describe_style_guide("corporate", command=command)
+    assert any(s["key"] == "Primary" and s["value"] == "#1E3A8A" for s in guide["settings"])
+    with pytest.raises(ValidationError):
+        describe_style_guide("no-such-guide", command=command)
 
