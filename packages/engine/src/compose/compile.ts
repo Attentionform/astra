@@ -457,6 +457,7 @@ export function compileMarkdownDetailed(
   };
 
   const failOnSpanTokensInCell = (cellTokens: readonly InlineToken[] | undefined, line: number, inLink = false): void => {
+    const open = new Set<string>();
     const walkCell = (list: readonly InlineToken[], insideLink: boolean): void => {
       for (const tok of list) {
         const t = tok as InlineToken;
@@ -476,8 +477,13 @@ export function compileMarkdownDetailed(
         if (t.type === 'image') {
           fail(line, 'images are out of scope in a table', 'put images on their own block line instead');
         }
-        if (t.type === 'html' && !inlineTag((t as { raw?: string }).raw ?? '')) {
-          fail(line, 'raw HTML is out of scope in a table', 'use plain Markdown blocks instead of HTML tags');
+        if (t.type === 'html') {
+          const tag = inlineTag((t as { raw?: string }).raw ?? '');
+          if (!tag) fail(line, 'raw HTML is out of scope in a table', 'use Markdown; the only tags read are <br>, <sub>, <sup> and <u>');
+          else if (tag.name !== 'br') {
+            if (!tag.closing) open.add(tag.name);
+            else if (!open.delete(tag.name)) fail(line, `</${tag.name}> closes nothing in a table cell`, `write <${tag.name}> before the text in the same cell`);
+          }
         }
         if (t.type === 'parenMath' || t.type === 'dollarMath') {
           fail(line, 'inline math inside tables is out of scope', 'move the math into a body paragraph');
@@ -487,6 +493,7 @@ export function compileMarkdownDetailed(
       }
     };
     if (cellTokens) walkCell(cellTokens, inLink);
+    for (const name of open) fail(line, `<${name}> is not closed in a table cell`, `write </${name}> after the text in the same cell`);
   };
 
   const handleBlockImage = (
@@ -847,7 +854,7 @@ export function compileMarkdownDetailed(
     const runs: ListRun[] = [];
     const numbered: string[] = [];
     const boxes: Array<{ id: string; depth: number }> = [];
-    const under: Array<{ id: string; depth: number; code: boolean }> = [];
+    const under: Array<{ id: string; depth: number; code: boolean; kind: 'bullet' | 'numbered' }> = [];
     const first: string[] = [];
 
     const walk = (list: BlockToken, listLine: number, depth: number, parent?: ListRun): void => {
@@ -885,10 +892,10 @@ export function compileMarkdownDetailed(
           if (child.type === 'list') {
             walk(child, childLine, depth + 1, run);
           } else if (child.type === 'text' || child.type === 'paragraph') {
-            under.push({ id: listText(child, childLine).id, depth, code: false });
+            under.push({ id: listText(child, childLine).id, depth, code: false, kind: listType });
           } else if (child.type === 'code') {
             compileCode(child, childLine, quoteLevel);
-            under.push({ id: lastInsertId as string, depth, code: true });
+            under.push({ id: lastInsertId as string, depth, code: true, kind: listType });
           } else {
             fail(childLine, `list items carry ${child.type} blocks, out of scope`, 'keep list items to text, code blocks and lists');
           }
@@ -912,12 +919,20 @@ export function compileMarkdownDetailed(
     }
 
     const indentOf = (depth: number): number => quoteLevel * QUOTE_INDENT + depth * QUOTE_LIST_INDENT * 2;
+    // Outside a quote, a check box and the blocks under an item line up with the list levels that the document itself defines. Those are
+    // known only once the document is open, so the insert carries the level and compose sets the indent after the batch.
+    const followLevel = (id: string, depth: number, kind: 'bullet' | 'numbered', box: boolean): void => {
+      const op = ops.find((o) => (o as { id?: string }).id === id) as { params?: Record<string, unknown> };
+      op.params = { ...op.params, mdListIndent: { depth, kind, box } };
+    };
     for (const box of boxes) {
       // A check box takes the place of the bullet: the mark hangs where the bullet of this level would be, and the text lines up with it.
-      ops.push({ action: 'style', target: box.id, indentLeft: indentOf(box.depth), indentHanging: QUOTE_LIST_INDENT, contextualSpacing: true } as Operation);
+      if (quoteLevel === 0) followLevel(box.id, box.depth, 'bullet', true);
+      ops.push({ action: 'style', target: box.id, ...(quoteLevel > 0 ? { indentLeft: indentOf(box.depth), indentHanging: QUOTE_LIST_INDENT } : {}), contextualSpacing: true } as Operation);
     }
     for (const block of under) {
-      ops.push({ action: 'style', target: block.id, indentLeft: indentOf(block.depth) + (block.code ? CODE_BLOCK_BASE_INDENT : 0) } as Operation);
+      if (quoteLevel === 0) followLevel(block.id, block.depth, block.kind, false);
+      else ops.push({ action: 'style', target: block.id, indentLeft: indentOf(block.depth) + (block.code ? CODE_BLOCK_BASE_INDENT : 0) } as Operation);
     }
 
     const gapAfterPrevious = spaceAfterPreviousBlock();

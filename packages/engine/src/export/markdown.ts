@@ -1,4 +1,5 @@
 import { blockText, exportBlockText, exportCharacter } from '../ooxml/paragraph-text';
+import { MarkdownLists } from './markdown-lists';
 import { DocumentAST, Node, NodeMetadata } from '../ast';
 import { DocxParser } from '../parser';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -121,6 +122,24 @@ interface RunFlags {
   mono: boolean;
   bold: boolean;
   italic: boolean;
+  /** The inline tags around the run, outermost first. */
+  tags: string;
+}
+
+/** The tags for what Markdown has no mark for: underline (outside links), subscript and superscript. */
+function runTags(run: Element): string {
+  const properties = Array.from(run.childNodes).find((n) => (n as Element).tagName === 'w:rPr') as Element | undefined;
+  if (!properties) return '';
+  const value = (tag: string): string => properties.getElementsByTagName(tag)[0]?.getAttribute('w:val') ?? '';
+  const underline = value('w:u');
+  const linked = (run.parentNode as Element | null)?.tagName === 'w:hyperlink';
+  const align = value('w:vertAlign');
+  return [underline && underline !== 'none' && !linked ? 'u' : '', align === 'subscript' ? 'sub' : align === 'superscript' ? 'sup' : ''].filter(Boolean).join(' ');
+}
+
+function inTags(tags: string, text: string): string {
+  if (!tags || !text.trim()) return text;
+  return tags.split(' ').reduceRight((inner, tag) => `<${tag}>${inner}</${tag}>`, text);
 }
 
 /** Text of a run that holds nothing but text, tabs and hyphens; null when it holds anything else (a break, a note reference, math). */
@@ -141,10 +160,10 @@ function simpleRunText(run: Element): string | null {
 /** One run of text with its emphasis, as Markdown. */
 function styledRunText(runText: string, flags: RunFlags): string {
   if (flags.mono || flags.bold || flags.italic) {
-    if (runText.trim().length > 0) return mdStyledSpan(runText, flags.bold, flags.italic, flags.mono);
+    if (runText.trim().length > 0) return inTags(flags.tags, mdStyledSpan(runText, flags.bold, flags.italic, flags.mono));
     return runText.replace(/\r\n|\r|\n/g, ' ');
   }
-  return mdEscapeRunText(runText.replace(/\r\n|\r|\n/g, ' '));
+  return inTags(flags.tags, mdEscapeRunText(runText.replace(/\r\n|\r|\n/g, ' ')));
 }
 
 /** Elements whose runs belong to the text around them. */
@@ -179,9 +198,9 @@ function mdChildrenText(
     if (!raw && ch.tagName === 'w:r') {
       const text = simpleRunText(ch);
       if (text !== null) {
-        const flags: RunFlags = { mono: isMonospaceRun(ch), bold: isBoldRun(ch), italic: effectiveRunItalic(ch, ast) };
+        const flags: RunFlags = { mono: isMonospaceRun(ch), bold: isBoldRun(ch), italic: effectiveRunItalic(ch, ast), tags: runTags(ch) };
         const open: { flags: RunFlags; text: string } | null = pending;
-        if (open && open.flags.mono === flags.mono && open.flags.bold === flags.bold && open.flags.italic === flags.italic) {
+        if (open && open.flags.mono === flags.mono && open.flags.bold === flags.bold && open.flags.italic === flags.italic && open.flags.tags === flags.tags) {
           open.text += text;
         } else {
           flushPending();
@@ -308,6 +327,8 @@ function mdChildText(
         const normalized = runText.replace(/\r\n|\r|\n/g, ' ');
         parts.push(mdEscapeRunText(normalized));
       }
+      // Only the text takes the tags: a note reference is raised by its own style and is written as [^1].
+      if (!raw) parts[parts.length - 1] = inTags(runTags(el), parts[parts.length - 1]);
       runText = '';
     };
 
@@ -317,7 +338,9 @@ function mdChildText(
       const character = exportCharacter(c);
       if (character === '\n') {
         flushText();
-        parts.push('\n');
+        // A line break is written as a tag, which compose reads back; a page or column break stays a new line.
+        const breakType = c.getAttribute('w:type');
+        parts.push(!raw && (!breakType || breakType === 'textWrapping') ? '<br>' : '\n');
       } else if (character !== null) {
         runText += character;
       } else {
@@ -389,7 +412,7 @@ function mdChildText(
     if (!href) return inner;
     return /[\s()]/.test(href) ? `[${inner}](<${href}>)` : `[${inner}](${href})`;
   }
-  if (tag === 'w:br') return '\n';
+  if (tag === 'w:br') return raw || el.getAttribute('w:type') ? '\n' : '<br>';
   if (tag === 'w:t') {
     const content = el.textContent || '';
     if (raw) return content;
@@ -429,7 +452,11 @@ function mdParagraph(node: MarkdownNodeLike, ast?: DocumentAST): MdParagraph {
   const nodeXml = node.xml as Element | undefined;
   if (nodeXml && typeof (nodeXml as unknown as Element).getElementsByTagName === 'function') {
     // Accepted view: XML-derived display text skips deletions + field codes.
-    text = mdChildrenText(nodeXml as Element, ctx, ast).replace(/[ \t]+\n/g, '\n').trim();
+    text = mdChildrenText(nodeXml as Element, ctx, ast)
+      // Neighbouring runs with the same tag are one span.
+      .replace(/<\/(u|sub|sup)><\1>/g, '')
+      .replace(/[ \t]+\n/g, '\n')
+      .trim();
   }
   if (!text) text = (metaTextOf(node) || '').trim();
   return { text, footnoteIds: ctx.footnoteIds, commentIds: ctx.commentIds };
@@ -1038,6 +1065,7 @@ export function convertAstToMarkdown(
   const footnoteOrder: string[] = [];
   const footnoteBodies = extractFootnoteBodies(parser, ast);
 
+  const lists = new MarkdownLists(ast);
   for (const section of ast.sections) {
     if (section.heading) {
       const level = Math.min(section.heading.level || 1, 6);
@@ -1045,8 +1073,40 @@ export function convertAstToMarkdown(
       lines.push(`${prefix} ${section.heading.text}\n`);
     }
 
+    const listsAfter = (next: (typeof section.nodes)[number] | undefined): boolean =>
+      !!next && ((next.type as string) === 'list' || (next.type === 'paragraph' && (hasListNumbering(next) || lists.isTask(next.xml as Element))));
     for (let ni = 0; ni < section.nodes.length; ni++) {
       const node = section.nodes[ni];
+      const xml = node.xml as Element | undefined;
+      const numberedItem = (node.type as string) === 'list' || (node.type === 'paragraph' && hasListNumbering(node));
+      const task = node.type === 'paragraph' && !numberedItem ? lists.task(xml) : null;
+      if (numberedItem || task) {
+        const para = mdParagraph(node, ast);
+        const written = para.text || (node.metadata?.text || '').trim();
+        const line = task ?? lists.item(xml, isOrderedListItem(node, ast));
+        lines.push(`${line.prefix}${line.dropMark ? written.slice(1).trimStart() : written}`);
+        // A list run needs a blank line before the next non-list block:
+        // without it a following table (or any block) lexes as list-item
+        // content and the exported Markdown is not re-importable.
+        if (!listsAfter(section.nodes[ni + 1])) lines.push('');
+        for (const id of para.footnoteIds) {
+          if (!footnoteOrder.includes(id)) footnoteOrder.push(id);
+        }
+        if (para.commentIds.length > 0) {
+          lines.push(`> [Comment ${para.commentIds.join(', ')} on ${node.id}]\n`);
+        }
+        continue;
+      }
+      const under = node.type === 'paragraph' ? lists.under(xml) : null;
+      if (under !== null) {
+        const para = mdParagraph(node, ast);
+        for (const id of para.footnoteIds) {
+          if (!footnoteOrder.includes(id)) footnoteOrder.push(id);
+        }
+        lines.push(`${under}${para.text}\n`);
+        continue;
+      }
+      lists.end();
       // Runtime nodes may carry extended types beyond the AST union
       // (divider/callout/quote/hr); compare through a string view.
       const nodeType = node.type as string;
@@ -1089,7 +1149,7 @@ export function convertAstToMarkdown(
             }
           } else {
             const isCodeNamedStyle = style === 'code' || style === 'monospace' || style === 'inlinecode';
-            if (text && text.includes('\n') && (isCodeNamedStyle || isCodeBlockParagraph(node))) {
+            if (text && /\n|<br>/.test(text) && (isCodeNamedStyle || isCodeBlockParagraph(node))) {
               // Multi-line code: fenced block with literal content (raw mode
               // skips the inline code-span wrapping; footnote/comment markers
               // reuse the shared para ctx merged above).
@@ -1111,7 +1171,7 @@ export function convertAstToMarkdown(
               const singleLang = codeBlockLanguage(node);
               const singleIsCode = isCodeNamedStyle || isCodeBlockParagraph(node);
               const singleIsBlock = singleLang !== '' || hasCodeBlockBox(node);
-              if (text && !text.includes('\n') && singleIsCode && singleIsBlock) {
+              if (text && !/\n|<br>/.test(text) && singleIsCode && singleIsBlock) {
                 let rawFence = '';
                 if (node.xml && typeof node.xml?.getElementsByTagName === 'function') {
                   rawFence = mdChildrenText(node.xml as Element, { footnoteIds: [], commentIds: [] }, ast, true).replace(/[ \t]+\n/g, '\n').trim();
@@ -1121,7 +1181,7 @@ export function convertAstToMarkdown(
                   lines.push(`${mdFencedBlock(rawFence, singleLang)}\n`);
                 }
               } else {
-                if (isCodeNamedStyle && text && !text.includes('\n')) {
+                if (isCodeNamedStyle && text && !/\n|<br>/.test(text)) {
                   // Single-line code style renders literal content once. The
                   // styled text above may already carry code spans from
                   // monospace runs, so rebuild from raw text to avoid nesting
@@ -1342,24 +1402,6 @@ export function convertAstToMarkdown(
           lines.push(`| ${rowVals.map(mdEscapePipes).join(' | ')} |`);
         });
         lines.push('\n');
-      } else if (node.type === 'list' || (node.type === 'paragraph' && hasListNumbering(node))) {
-        const para = mdParagraph(node, ast);
-        const text = para.text || (node.metadata?.text || '').trim();
-        const isNumbered = isOrderedListItem(node, ast);
-        lines.push(`${isNumbered ? '1.' : '-'} ${text}`);
-        // A list run needs a blank line before the next non-list block:
-        // without it a following table (or any block) lexes as list-item
-        // content and the exported Markdown is not re-importable.
-        const next = section.nodes[ni + 1] as typeof node | undefined;
-        const nextIsList =
-          !!next && (next.type === 'list' || (next.type === 'paragraph' && hasListNumbering(next)));
-        if (!nextIsList) lines.push('');
-        for (const id of para.footnoteIds) {
-          if (!footnoteOrder.includes(id)) footnoteOrder.push(id);
-        }
-        if (para.commentIds.length > 0) {
-          lines.push(`> [Comment ${para.commentIds.join(', ')} on ${node.id}]\n`);
-        }
       } else if (nodeType === 'equation') {
         // E4: standalone equation node — display `$$` block (verbatim latex source).
         const latex = (node.metadata?.text || mdEquationLatex(node.xml as Element) || '').trim();

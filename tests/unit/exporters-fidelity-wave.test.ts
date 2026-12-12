@@ -1206,7 +1206,7 @@ describe('Multiline code blocks in Markdown and HTML export', () => {
       ),
     ]);
     const md = convertAstToMarkdown(ast);
-    expect(md).toContain('line one\nline two');
+    expect(md).toContain('line one<br>line two');
     expect(md).not.toContain('```');
   });
 
@@ -1413,7 +1413,7 @@ describe('numbered paragraphs export as list items', () => {
 
   it('renders numbered paragraphs with markers in Markdown and leaves plain text bare', () => {
     const md = convertAstToMarkdown(listDocAst());
-    expect(md).toBe('- First bullet\n- Second bullet\n1. First step\n1. Second step\n\nPlain paragraph\n');
+    expect(md).toBe('- First bullet\n- Second bullet\n1. First step\n2. Second step\n\nPlain paragraph\n');
     expect(md.split('\n').filter((l) => l.startsWith('- '))).toEqual(['- First bullet', '- Second bullet']);
     expect(md).not.toContain('- Plain paragraph');
     expect(md).not.toMatch(/^1\. Plain paragraph/m);

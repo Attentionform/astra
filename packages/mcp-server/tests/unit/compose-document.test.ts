@@ -210,10 +210,10 @@ describe('compose_document handler', () => {
     expect(after.revision).toBe(before.revision);
   });
 
-  it('rejects deeper headings, tables in a quote and undefined footnotes with line numbers', async () => {
+  it('rejects other HTML, tables in a quote and undefined footnotes with line numbers', async () => {
     const { store, sessionId } = await openBlankSession();
     for (const [markdown, line] of [
-      ['# Ok\n\n#### Too deep\n', 'line 3'],
+      ['# Ok\n\n<div>x</div>\n', 'line 3'],
       ['> | a | b |\n> | - | - |\n> | 1 | 2 |\n', 'line 1'],
       ['Text with a dangling note[^missing].\n', 'line 1'],
     ] as Array<[string, string]>) {

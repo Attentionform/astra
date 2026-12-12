@@ -181,6 +181,7 @@ import { ensureQuoteStyle, QUOTE_STYLE_ID } from '../ooxml/quote-style';
 import { anchorAliasOf } from '../anchor-alias';
 import { resolveTableSelector } from '../table-selector';
 import type { DocxParser } from '../parser';
+import type { DocumentAST } from '../ast';
 import { createWordElement } from '../ooxml/ns';
 import { latexToOmml } from '../ooxml/omml';
 import { assertSafeLatex, assertValidConvertedParagraph } from '../operations/equation';
@@ -192,7 +193,8 @@ import { auditExternalRelTarget } from '../ooxml/xxe-guard';
 import { compileMarkdownDetailed, resolveComposeStyleGuide } from './compile';
 import { contentBoxOf, columnLayoutNote } from '../operations/chart-size';
 import { lastSection, locateNode } from '../parser/sections';
-import { sortChildrenBySchema, RPR_CHILD_ORDER } from '../ooxml/schema-order';
+import { sortChildrenBySchema, PPR_CHILD_ORDER, RPR_CHILD_ORDER } from '../ooxml/schema-order';
+import { NumberingManipulator } from '../manipulators/numbering';
 import { inlineCodeFont } from './constants';
 import { loneEmptyParagraphIds } from './pristine-seed';
 import { joinHeadingList, opensWithChapterHeading, paragraphStyleOf, profileOf } from './template-profile';
@@ -495,6 +497,34 @@ function applyInlineSpans(
   }
 }
 
+/** Sets the indent of check box items and of the blocks under a list item to the level that the document's list definition gives. */
+function applyListIndents(ast: DocumentAST, operations: Operation[]): void {
+  const numbering = new NumberingManipulator(ast);
+  const nodes = new Map(ast.sections.flatMap((section) => section.nodes.map((node) => [node.id, node] as const)));
+  for (const op of operations) {
+    const rec = op as unknown as { id?: string; params?: { mdListIndent?: { depth: number; kind: 'bullet' | 'numbered'; box: boolean }; codeBlock?: boolean } };
+    const at = rec.params?.mdListIndent;
+    const node = at && rec.id ? nodes.get(rec.id) : undefined;
+    const paragraph = node?.xml as Element | undefined;
+    const pPr = paragraph ? Array.from(paragraph.childNodes).find((k) => (k as Element).tagName === 'w:pPr') as Element | undefined : undefined;
+    if (!at || !node || !paragraph) continue;
+    const doc = paragraph.ownerDocument as Document;
+    const properties = pPr ?? (paragraph.insertBefore(createWordElement(doc, 'w:pPr'), paragraph.firstChild) as Element);
+    let ind = Array.from(properties.childNodes).find((k) => (k as Element).tagName === 'w:ind') as Element | undefined;
+    if (!ind) {
+      ind = createWordElement(doc, 'w:ind');
+      properties.appendChild(ind);
+      sortChildrenBySchema(properties, PPR_CHILD_ORDER);
+    }
+    const level = numbering.levelIndent(at.kind, at.depth);
+    // A code block keeps its own step in from the text of the item.
+    const extra = rec.params?.codeBlock ? Number(ind.getAttribute('w:left') ?? 0) : 0;
+    ind.setAttribute('w:left', String(level.left + extra));
+    if (at.box) ind.setAttribute('w:hanging', String(level.hanging));
+    node.version += 1;
+  }
+}
+
 /**
  * Strict schema check for compiled Markdown operations. The span segments a
  * callout carries in params (`mdTitleSpans`, `mdBodySpans`) are compose
@@ -506,10 +536,11 @@ export function validateComposedOperations(operations: Operation[]): void {
     operations.map((op) => {
       const rec = op as unknown as Record<string, unknown>;
       const params = rec['params'] as Record<string, unknown> | undefined;
-      if (rec['action'] !== 'callout' || !params) return op;
-      const { mdTitleSpans: _t, mdBodySpans: _b, ...publicParams } = params;
+      if (!params || (rec['action'] !== 'callout' && !('mdListIndent' in params))) return op;
+      const { mdTitleSpans: _t, mdBodySpans: _b, mdListIndent: _i, ...publicParams } = params;
       void _t;
       void _b;
+      void _i;
       const { params: _p, ...rest } = rec;
       void _p;
       return (Object.keys(publicParams).length > 0 ? { ...rest, params: publicParams } : rest) as unknown as Operation;
@@ -821,6 +852,7 @@ export async function composeDocument(
   }
   try {
     applyInlineSpans(parser, ast as never, operations, inlineCodeFont(styleGuide));
+    applyListIndents(ast as unknown as DocumentAST, operations);
   } catch (err: unknown) {
     try {
       if (preBatchSnapshot !== null) {

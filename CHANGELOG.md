@@ -118,6 +118,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Markdown: a hard line break (two spaces or a backslash at the end of a line) breaks the line.** It was written as a space.
+- **Markdown export keeps list levels, item numbers, task boxes, underline, subscript, superscript and line breaks**, so the file composes back. A line break is written as `<br>`; numbered items carry the number Word shows instead of `1.` on each.
 - **Markdown: a second numbered list starts again, and a list keeps its first number.** The second list of a document counted on from the first.
 - **Markdown: a further paragraph in a list item is no longer dropped.**
 - **A missing validator program is reported as such.** An install without the platform package of the validator said to re-inspect ids; it now names the package to install and `OOXML_VALIDATOR_CLI`.

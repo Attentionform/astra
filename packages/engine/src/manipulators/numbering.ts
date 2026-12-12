@@ -259,6 +259,25 @@ export class NumberingManipulator {
   }
 
   /**
+   * Where the text of a list item at `level` (from 1) starts, and how far its marker hangs before it, in twips, as the document's first list of
+   * that kind defines them. Nothing is added to the document. Without such a list, the indents of the lists that this class creates.
+   */
+  public levelIndent(type: 'bullet' | 'numbered', level: number): { left: number; hanging: number } {
+    const concrete = (this.ast.numbering?.concreteNum ?? {}) as Record<string, Element>;
+    const abstract = (this.ast.numbering?.abstractNum ?? {}) as Record<string, Element>;
+    for (const num of Object.values(concrete)) {
+      const absId = directChildren(num, 'w:abstractNumId')[0]?.getAttribute('w:val');
+      const definition = absId == null ? undefined : abstract[absId];
+      if (!definition || this.topLevelKind(definition) !== type) continue;
+      const lvl = directChildren(definition, 'w:lvl').find((l) => l.getAttribute('w:ilvl') === String(level - 1));
+      const ind = lvl?.getElementsByTagName('w:ind')[0];
+      const left = Number(ind?.getAttribute('w:left') || ind?.getAttribute('w:start') || NaN);
+      if (Number.isFinite(left)) return { left, hanging: Number(ind?.getAttribute('w:hanging') ?? 0) || 0 };
+    }
+    return { left: 720 * level, hanging: 360 };
+  }
+
+  /**
    * A numbered list whose numbers are its own: a new `w:num` on the numbered definition that starts `level` at `start` and every other level
    * at 1. Returns its numId.
    */

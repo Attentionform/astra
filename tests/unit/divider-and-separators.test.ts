@@ -169,7 +169,7 @@ describe('Multi-line paragraph inserts split newlines into break runs', () => {
   it('preserves line breaks through Markdown and HTML export', async () => {
     const { ast } = await insertParagraph('multi-3', 'alpha\nbeta');
     const md = convertAstToMarkdown(ast);
-    expect(md).toContain('alpha\nbeta');
+    expect(md).toContain('alpha<br>beta');
     const html = convertAstToHtml(ast, 'multiline');
     expect(html).toContain('alpha<br/>beta');
   });

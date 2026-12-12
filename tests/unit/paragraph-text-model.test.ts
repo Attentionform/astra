@@ -311,7 +311,7 @@ describe('exports read the same text', () => {
 
   it('puts a space for a tab and a new line for a break', async () => {
     const doc = await load(`<w:p>${run(t('Name:') + '<w:tab/>' + t('Priya') + '<w:br/>' + t('Bristol'))}</w:p>`);
-    expect(convertAstToMarkdown(doc.ast, doc.parser)).toContain('Name: Priya\nBristol');
+    expect(convertAstToMarkdown(doc.ast, doc.parser)).toContain('Name: Priya<br>Bristol');
     expect(convertAstToHtml(doc.ast, 'T', doc.parser)).toContain('Name: Priya<br/>Bristol');
   });
 });

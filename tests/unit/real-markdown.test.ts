@@ -57,7 +57,7 @@ describe('nested lists', () => {
     const { paragraphs } = await compose('- a\n\n  second para\n- b\n');
     const second = paragraphs.find((p) => p.text === 'second para')!;
     expect(second.num).toBeUndefined();
-    expect(second.left).toBe('720');
+    expect(second.left).toBe('480');
   });
 
   it('keeps a code block in an item', async () => {
@@ -74,7 +74,7 @@ describe('task lists', () => {
     expect(xml.match(/<w14:checkbox>/g)).toHaveLength(3);
     expect(paragraphs.map((p) => p.text).filter(Boolean)).toEqual(['☐open', '☒closed', '☐under', 'plain']);
     expect(xml).toContain('<w14:checked w14:val="1"/>');
-    expect(paragraphs.find((p) => p.text.endsWith('under'))!.left).toBe('1440');
+    expect(paragraphs.find((p) => p.text.endsWith('under'))!.left).toBe('840');
     expect(paragraphs.filter((p) => p.num).map((p) => p.text)).toEqual(['plain']);
     await valid(parser);
   });
@@ -126,10 +126,34 @@ describe('the four inline tags', () => {
     expect(xml).not.toContain('&lt;');
   });
 
+  it('a tag left open or closed twice in a table cell is refused, and so is one that runs into the next cell', async () => {
+    expect(await errorOf('| a |\n|---|\n| <sub>x |\n')).toMatch(/<sub> is not closed in a table cell/);
+    expect(await errorOf('| a |\n|---|\n| x</u> |\n')).toMatch(/<\/u> closes nothing/);
+    expect(await errorOf('| a | b |\n|---|---|\n| <u>x | y</u> |\n')).toMatch(/<u> is not closed/);
+  });
+
+  it('a hard break of Markdown breaks the line too', async () => {
+    const { xml } = await compose('one\\\ntwo\n\nthree  \nfour\nfive\n');
+    expect(xml.match(/<w:br\/>/g)).toHaveLength(2);
+    expect(xml).toContain('four five');
+  });
+
   it('other HTML, and a tag that is not closed, are refused with the line', async () => {
     expect(await errorOf('a\n\n<span>b</span>\n')).toMatch(/line 3.*HTML/i);
     expect(await errorOf('a <u>b\n')).toMatch(/line 1.*<u>/);
     expect(await errorOf('a </sub> b\n')).toMatch(/line 1.*<\/sub>/);
     expect(await errorOf('- x <em>y</em>\n')).toMatch(/line 1.*HTML/i);
+  });
+});
+
+describe('task items and blocks under an item follow the list indents of the document', () => {
+  it('lines a check box up with the bullets and numbers of its level', async () => {
+    const { paragraphs, numbering } = await compose('- a\n  - b\n- [ ] c\n  - [ ] d\n\n1. one\n\n   more\n');
+    const levels = [...numbering.matchAll(/<w:abstractNum [^>]*>.*?<\/w:abstractNum>/gs)][0][0];
+    const lefts = [...levels.matchAll(/<w:ind [^>]*w:left="(\d+)"/g)].map((m) => m[1]);
+    const at = (text: string) => paragraphs.find((p) => p.text.endsWith(text))!;
+    expect(at('c').left).toBe(lefts[0]);
+    expect(at('d').left).toBe(lefts[1]);
+    expect(at('more').left).toBeDefined();
   });
 });

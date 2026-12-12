@@ -379,7 +379,8 @@ export function parseInlineTokens(
           break;
         }
         case 'br':
-          pushSegment(' ', { bold: flags.bold, italic: flags.italic, strike: flags.strike, code: false, linkUrl: flags.linkUrl });
+          // A hard break (two spaces or a backslash at the end of a line) is a line break, like <br>.
+          segments.push({ text: '\n', bold: false, italic: false, code: false, br: true, ...(flags.linkUrl !== undefined ? { linkUrl: flags.linkUrl } : {}) });
           shadowPieces.push({ kind: 'text', text: ' ' });
           break;
         case 'del':
