@@ -55,6 +55,9 @@ astra sanitize proposal.docx proposal_clean.docx
 | `inspect` | Displays TOON outline, table grids, and node IDs | `astra inspect doc.docx --fidelity compact` |
 | `validate` | Checks ECMA-376 schema conformance and package integrity | `astra validate doc.docx` |
 | `batch` | Applies atomic operations or JSON streams with rollback | `astra batch doc.docx ops.json` |
+| `replace` | Replaces text and keeps its formatting | `astra replace doc.docx "New York" "Delaware"` |
+| `append` | Adds a paragraph at the end, or at the end of a section | `astra append doc.docx "A second risk." --after "Risks"` |
+| `fill` | Lists and fills the placeholders of a template | `astra fill doc.docx --set client="Acme"` |
 | `search` | Searches text across nodes with literal or regex matching | `astra search doc.docx "Revenue" --limit 5` |
 | `create` | Generates a fresh `.docx` from `report`, `memo`, or `blank` | `astra create new.docx --template memo` |
 | `import` | Compiles Markdown files directly into `.docx` | `astra import spec.md -o spec.docx` |
@@ -88,34 +91,43 @@ Scrubs metadata, comments, revision history, and RSIDs; `--redact-pii` also reda
 ### 4. Atomic Batch Operations (`astra batch`)
 Applies an ops file with rollback; supports `--stream`, `--matrix`, and shortcut flags.
 
-### 5. Repair Legacy Files (`astra normalize`)
+### 5. Replace Text (`astra replace`)
+Changes text in the body, tables, headers and footers; several matches are listed and refused without `--all`.
+
+### 6. Append a Paragraph (`astra append`)
+Adds a paragraph at the end, or with `--after "heading"` at the end of that section.
+
+### 7. Fill Placeholders (`astra fill`)
+Lists what a template left to fill in; `--set name=value` fills it.
+
+### 8. Repair Legacy Files (`astra normalize`)
 Canonicalizes XML namespaces and fixes element ordering.
 
-### 6. Multi-Format Export (`astra export`)
+### 9. Multi-Format Export (`astra export`)
 Exports to PDF, HTML, or Markdown.
 
-### 7. Full-Text Search (`astra search`)
+### 10. Full-Text Search (`astra search`)
 Finds node IDs by literal or regex text match.
 
-### 8. Create Document (`astra create`)
+### 11. Create Document (`astra create`)
 Generates a fresh `.docx` from a bundled template.
 
-### 9. Import Markdown (`astra import`)
+### 12. Import Markdown (`astra import`)
 Compiles a Markdown file into a `.docx`.
 
-### 10. Add Markdown to a Document (`astra compose`)
+### 13. Add Markdown to a Document (`astra compose`)
 Adds Markdown to a `.docx` that exists, at a node id, `start` or `end`, before or after it. Same compose function as the MCP tool `compose_document`.
 
-### 11. Agent Skill (`astra skill`)
+### 14. Agent Skill (`astra skill`)
 Installs the ASTra skill, a short guide that teaches a coding agent the read, edit, review, layout, check and undo workflow, for Claude Code, Codex, Gemini CLI, opencode or Antigravity. The skill is part of the program and carries its version.
 
-### 12. Edit Session (`astra session`)
+### 15. Edit Session (`astra session`)
 Edits one document in many steps without starting a new process for each: `session open`, then `session batch`, `session call`, `session save` and `session close`. A background process holds the open documents, as an MCP session does. The file does not change until `save`. If the background process stops or crashes, the unsaved edits are lost and the next command says so.
 
-### 13. Document Statistics (`astra stats`)
+### 16. Document Statistics (`astra stats`)
 Word, paragraph, and page counts (deterministic estimate).
 
-### 14. Visual Page Rendering (`astra visual`)
+### 17. Visual Page Rendering (`astra visual`)
 Renders one saved-file page to PNG/JPEG via a headless renderer (same renderer as `inspect --visual`).
 
 - `--renderer auto|word|libreoffice` picks the DOCX-to-PDF program. `auto` is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; on Linux and macOS it is LibreOffice. `word` is Windows only and never falls back. Env `ASTRA_RENDERER`.
@@ -126,13 +138,13 @@ Renders one saved-file page to PNG/JPEG via a headless renderer (same renderer a
 
 `export --format pdf` takes `--renderer`, the network flag and `--show-markup` too.
 
-### 15. Document History (`astra history`)
+### 18. Document History (`astra history`)
 Lists recorded sidecar commits newest first; read-only; `--init` (alias `--track`) records the current file as the baseline when no sidecar exists yet.
 
-### 16. Revert to Recorded State (`astra revert`)
+### 19. Revert to Recorded State (`astra revert`)
 Restores the package state `--steps <n>` commits back (every package part, comment metadata and document properties included) and records the restore as a new commit (append-only). Commits recorded before 0.4.2 hold fewer parts, so restoring from one prints a warning; `preview-revert` previews the same change read-only.
 
-### 17. Redo Reverted State (`astra redo`)
+### 20. Redo Reverted State (`astra redo`)
 Re-applies the state replaced by the most recent revert (one redo per revert head).
 
 ---
@@ -152,11 +164,13 @@ These flags work across all subcommands:
 
 ## Practical CLI Recipes
 
-### 1. Atomic Node Replacement (Without an Ops File)
+### 1. Editing Without an Ops File
 Quickly replace targeted text without needing to write JSON operations:
 
 ```bash
-# Finds the paragraph containing "Draft Status" and updates it
+# Replaces the words, not the whole paragraph
+astra replace doc.docx "Draft Status" "Final Approved"
+# Replaces the whole paragraph that contains the text
 astra batch doc.docx --target-text "Draft Status" --append "Final Approved"
 ```
 

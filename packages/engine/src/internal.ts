@@ -14,6 +14,7 @@ export * from './git';
 export * from './original';
 export * from './recovery';
 export * from './search';
+export { visibleText } from './ooxml/paragraph-text';
 export * from './placeholders';
 export * from './export/view';
 export * from './validator';

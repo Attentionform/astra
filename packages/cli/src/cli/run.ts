@@ -2,6 +2,7 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failHuman } from './errors';
 import { printCommandHelp, printUsage, usage } from './usage';
 import { cmdBatch } from './batch-cmd';
+import { cmdAppend, cmdFill, cmdReplace } from './edit-verbs';
 import { cmdInspect } from './inspect-cmd';
 import { cmdValidate } from './validate-cmd';
 import { cmdSanitize } from './sanitize-cmd';
@@ -76,6 +77,12 @@ export async function run(argv: string[]): Promise<number> {
         return await cmdSanitize(out, cmdArgs);
       case 'batch':
         return await cmdBatch(out, cmdArgs);
+      case 'replace':
+        return await cmdReplace(out, cmdArgs);
+      case 'append':
+        return await cmdAppend(out, cmdArgs);
+      case 'fill':
+        return await cmdFill(out, cmdArgs);
       case 'normalize':
         return await cmdNormalize(out, cmdArgs);
       case 'export':
@@ -114,7 +121,7 @@ export async function run(argv: string[]): Promise<number> {
       case '-h':
       case 'help':
         if (cmdArgs.length === 0) return printUsage(out);
-        if (['inspect', 'validate', 'sanitize', 'batch', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'session', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
+        if (['inspect', 'validate', 'sanitize', 'batch', 'replace', 'append', 'fill', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'session', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
           return printCommandHelp(out, cmdArgs[0]);
         }
         return usage(out, `unknown help topic "${cmdArgs[0]}"`);

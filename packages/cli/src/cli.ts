@@ -41,6 +41,7 @@ export * from './cli/inspect-cmd';
 export * from './cli/validate-cmd';
 export * from './cli/sanitize-cmd';
 export * from './cli/batch-cmd';
+export * from './cli/edit-verbs';
 export * from './cli/normalize-cmd';
 export * from './cli/export-cmd';
 export * from './cli/search-cmd';

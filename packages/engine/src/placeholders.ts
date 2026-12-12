@@ -18,7 +18,7 @@ export interface PlaceholderHit {
   text: string;
   /**
    * What an edit targets to reach it: a paragraph id, a table cell address (`t_001:r2c3`) or a header or footer paragraph id. Absent for a
-   * footnote or endnote, which `replace` does not reach.
+   * footnote or endnote and for a table inside a table, which `replace` does not reach.
    */
   target?: string;
   /** The package part that holds it. */
@@ -120,6 +120,13 @@ export function placeholdersOfParagraph(p: Element, around: Element | null = con
   return out;
 }
 
+/** True for a paragraph of a table that is inside another table: no edit reaches it by a cell address. */
+export function inNestedTable(p: Element): boolean {
+  let tables = 0;
+  for (let node = p.parentNode; node && node.nodeType === 1; node = node.parentNode) if ((node as Element).tagName === 'w:tbl') tables += 1;
+  return tables > 1;
+}
+
 /** A cheap look for any mark of a placeholder, so that a document without one is not read unit by unit. */
 function mayHavePlaceholders(parser: DocxParser, ast: DocumentAST): boolean {
   const first = ast.sections.find((s) => s.nodes.length > 0)?.nodes[0]?.xml as Element | undefined;
@@ -144,7 +151,7 @@ export function listPlaceholders(parser: DocxParser, ast: DocumentAST): Placehol
   const out: PlaceholderHit[] = [];
   for (const unit of collectUnits(parser, ast, { scope: 'body', includeDeleted: false })) {
     if (!unit.source) continue;
-    const target = unit.kind === 'footnote' || unit.kind === 'endnote' ? undefined : unit.cell ?? unit.paragraphId ?? unit.nodeId;
+    const target = unit.kind === 'footnote' || unit.kind === 'endnote' || inNestedTable(unit.source) ? undefined : unit.cell ?? unit.paragraphId ?? unit.nodeId;
     for (const found of placeholdersOfParagraph(unit.source)) {
       out.push({ text: found.text, ...(target !== undefined ? { target } : {}), part: unit.part, kind: unit.kind, ...(found.slot !== undefined ? { slot: found.slot } : {}) });
     }

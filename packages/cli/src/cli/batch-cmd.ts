@@ -2,7 +2,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { assertBatchHistoryWritable, extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, type ToleratedVerdict } from './baseline-gate';
-import { DocxParser, OperationEngine, getEngineRemedy, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine';
+import { type DocumentAST, DocxParser, OperationEngine, getEngineRemedy, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine';
 import { BASELINE_MAX_ERRORS, operationActions, operationJsonSchema, BatchOperationsSchema, operationExamples, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, formatNormalizedInline, mergeNormalized, previewNormalizedForDisplay, print, printJson, printStderr, readEngineNormalized, readParserNormalizations, stringifyJsonPayload } from './output';
 import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode } from './errors';
@@ -173,6 +173,8 @@ export interface BatchJob {
 }
 
 export interface RunBatchJobCtx {
+  /** The verb that the run is for, as the result line says it. */
+  label?: string;
   file: string;
   docx: Buffer;
   opsFile: OpsFile;
@@ -462,7 +464,13 @@ function reportDryRun(
   });
 }
 
-export async function cmdBatch(out: GlobalOpts, args: string[]): Promise<number> {
+/** `replace`, `append` and `fill`: the operations are built from the document that was read; a number is the exit code of a command that ends there. */
+export interface BatchVerb {
+  name: string;
+  build: (parser: DocxParser, ast: DocumentAST) => OpsFile | number;
+}
+
+export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb): Promise<number> {
   if (args.includes('--schema')) {
     const next = args[args.indexOf('--schema') + 1];
     return printBatchSchema(out, next !== undefined && !next.startsWith('-') ? next : undefined);
@@ -594,7 +602,7 @@ export async function cmdBatch(out: GlobalOpts, args: string[]): Promise<number>
   // Both shortcuts synthesize canonical ops that flow through the identical
   // downstream path below (CLI extensions, schema gate, engine rollback,
   // post-batch validation, exit 0/1/2) — only ops acquisition differs.
-  const shortcut = targetTextRaw !== undefined || appendRaw !== undefined;
+  const shortcut = targetTextRaw !== undefined || appendRaw !== undefined || verb !== undefined;
   if (targetTextRaw !== undefined && targetTextRaw.trim() === '') {
     return usage(out, 'batch --target-text requires a non-empty value (text identifying exactly one node)');
   }
@@ -733,7 +741,17 @@ export async function cmdBatch(out: GlobalOpts, args: string[]): Promise<number>
       );
     }
     const appendText = appendRaw as string;
-    if (targetTextRaw !== undefined) {
+    if (verb !== undefined) {
+      try {
+        const reader = await withZipCeilingEnv(flagCeilings, () => new DocxParser(docx, macroOpts));
+        const readerAst = await withGatedEngineOutput(out, () => reader.getAST());
+        const built = verb.build(reader, readerAst);
+        if (typeof built === 'number') return built;
+        opsFile = built;
+      } catch (err: unknown) {
+        return failWithCode(out, err instanceof Error ? err.message : String(err), inferBatchCode(err, 'E_VALIDATION'), undefined, undefined, err);
+      }
+    } else if (targetTextRaw !== undefined) {
       const needle = targetTextRaw;
       let hits: Array<{ id: string }>;
       try {
@@ -941,6 +959,7 @@ export async function cmdBatch(out: GlobalOpts, args: string[]): Promise<number>
       file,
       docx,
       opsFile: job.opsFile,
+      ...(verb !== undefined ? { label: verb.name.toUpperCase() } : {}),
       target: job.target,
       sequential,
       skipValidate,
@@ -1128,7 +1147,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       }
       await writeDocx(target, clearBytes);
       const clearHistory = await recordBatchRevision({ file, target, parser: cleared, message: 'batch: clear document', noHistory: ctx.noHistory === true });
-      print(out, `BATCH OK ${file} -> ${target} (applied=${clearCount} cleared=${clearCount} ${formatNormalizedInline(clearNormalized)})${rowSuffix}`);
+      print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=${clearCount} cleared=${clearCount} ${formatNormalizedInline(clearNormalized)})${rowSuffix}`);
       if (tolerated) printStderr(`${CLI_NAME}: NOTE: ${toleratedNote(tolerated)}`);
       printJson(out, {
         ok: true,
@@ -1358,7 +1377,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     }
     await writeDocx(target, finalBytes);
     const history = await recordBatchRevision({ file, target, parser, message: batchRevisionMessage(res.appliedCount, engineOps), noHistory: ctx.noHistory === true });
-    print(out, `BATCH OK ${file} -> ${target} (applied=${res.appliedCount}${cleared}${skipped} ${formatNormalizedInline(batchNormalized)})${rowSuffix}`);
+    print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=${res.appliedCount}${cleared}${skipped} ${formatNormalizedInline(batchNormalized)})${rowSuffix}`);
     const resolution = revisionResolutionOf(res);
     if (resolution) print(out, `revisions: resolved=${resolution.resolved} unresolved=${resolution.stuck}`);
     for (const w of batchWarnings) {

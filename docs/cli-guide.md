@@ -64,6 +64,9 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   validate <docx> [--max-errors <n>] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--style-guide <name|path>]
   sanitize <in.docx> <out.docx> [--client-safe] [--redact-pii] [--zero-retention] [--replacement-author <name>] [--accept-all-revisions] [--strip-comments] [--metadata-only] [--keep-revisions] [--keep-comments] [--force]
   batch    <docx> [<ops.json|->] [--target-text <needle> --append <text>] [--append <text>] [--out <docx>] [--force] [--sequential|--no-sequential] [--no-validate] [--strict] [--no-history] [--schema [<action>]] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--dry-run] [--backup[=<path>]] [--matrix <vars.csv>] [--reproducible|--no-reproducible] [--author <name>] [--stream [--on-error abort|continue] [--max-errors <n>]] [--style-guide <name|path>]
+  replace  <docx> "old text" "new text" [--all] [--track-changes] [--dry-run] [--out <docx>]
+  append   <docx> "text" [--after "heading text"] [--track-changes] [--dry-run] [--out <docx>]
+  fill     <docx> [--set name=value ...] [--all] [--track-changes] [--dry-run] [--out <docx>]
   normalize <docx> [--out <docx>] [--dry-run] [--strict] [--no-history] [--backup[=<path>]]
   export   <docx> [--format html|markdown|md|pdf] [-o <outPath>] [--force] [--renderer auto|word|libreoffice] [--allow-network-references] [--show-markup] [--require-verified-toc]
   search   <docx> <query> [--regex] [--case-sensitive] [--section <heading>] [--scope body|comments|all] [--include-deleted] [--offset <n>] [--limit <n>]
@@ -219,6 +222,27 @@ astra validate contract.docx --json
 With `--style-guide`, the JSON envelope adds `styleGuide` (compact summary) and extends `styleWarnings` with one `guide-parse` entry per guide-parse note (human `STYLE`/`STYLE-NOTE` lines stay too; see §6 for the diagnostics contract).
 
 ---
+
+### 4.2.1 Editing without an ops file (`astra replace`, `astra append`, `astra fill`)
+
+The three common edits need no JSON and no ids. They run as a batch: the same checks, all or nothing, and the same history.
+
+```bash
+# Replace text in the body, tables, headers and footers; the formatting stays
+astra replace contract.docx "New York" "Delaware"
+# More than one match is refused and listed, unless you ask for all
+astra replace contract.docx "Acme" "Globex" --all
+
+# Add a paragraph at the end, or at the end of the section under a heading
+astra append report.docx "Approved by the board."
+astra append report.docx "A second risk." --after "Risks"
+
+# See what a template left to fill in, then fill it
+astra fill proposal.docx
+astra fill proposal.docx --set title="Q3 Proposal" --set client="Acme"
+```
+
+`append` writes in Body Text where the section does, as the built-in templates do. All three take `--dry-run`, `--track-changes`, `--author`, `--out`, `--force` and `--backup`. `replace` matches capitals exactly and does not reach footnotes or endnotes. `fill` takes the slot, the whole label or the first words of a label as the name; a name that stands for several places needs `--all`, or names one of them as `name@place` (`--set date@t_001:r2c3="1 May"`).
 
 ### 4.3 Atomic Batch Editing (`astra batch`)
 
