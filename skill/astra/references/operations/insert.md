@@ -15,6 +15,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `rows` | array of array of string (up to 10000 characters) (up to 100 items) (up to 1000 items) | no | Table body rows; every row has as many cells as headers and as every other row. |
 | `cellPadding` | integer or object { top, left, bottom, right } | no |  |
 | `tableStyle` | string (up to 128 characters) | no | Table: a table style of the document (default TableGrid). |
+| `characterStyle` | string (1 to 128 characters) | no | Paragraph: a character style for the new text, such as Strong. |
 | `widths` | array of integer (at least 1) (up to 100 items) | no | Table: column widths in twips, one for each column. |
 | `columnWidths` | array of integer (at least 1) (up to 100 items) | no |  |
 | `color` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), "auto", or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |

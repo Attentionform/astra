@@ -272,6 +272,7 @@ const insertOp = z.object({
   rows: z.array(z.array(z.string().max(10_000)).max(100)).max(1_000).optional().describe('Table body rows; every row has as many cells as headers and as every other row.'),
   cellPadding: z.union([z.number().int().nonnegative(), tableCellPadding]).optional(),
   tableStyle: z.string().max(128).describe('Table: a table style of the document (default TableGrid).').optional(),
+  characterStyle: z.string().min(1).max(128).describe('Paragraph: a character style for the new text, such as Strong.').optional(),
   widths: z.array(z.number().int().positive()).max(100).describe('Table: column widths in twips, one for each column.').optional(),
   columnWidths: z.array(z.number().int().positive()).max(100).optional(),
   color: colourField({ allowAuto: true }).optional(),

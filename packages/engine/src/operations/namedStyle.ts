@@ -21,6 +21,16 @@ export interface NamedStyleOperation extends BaseOperation {
 }
 
 /** The style sheet's id for a style named by id or by display name, and its type. A name that the sheet does not have is taken without its spaces. */
+/** The character style of the document that `name` means, by id or by the name with or without spaces; it throws when there is none. */
+export function requireCharacterStyle(parser: StyleSheet | undefined, name: string): string {
+  const { id } = findStyle(parser, name);
+  const all = Array.from(parser?.getStylesDom()?.getElementsByTagName('w:style') ?? []).filter((el) => el.getAttribute('w:type') === 'character');
+  const ids = all.map((el) => el.getAttribute('w:styleId') ?? '');
+  const found = ids.find((d) => d.toLowerCase() === id.toLowerCase());
+  if (found) return found;
+  throw toError('E_VALIDATION', `'${name}' is not a character style of this document.`, `Name one of its character styles: ${ids.filter(Boolean).join(', ')}.`);
+}
+
 function findStyle(parser: StyleSheet | undefined, name: string): { id: string; type: string } {
   const compact = name.replace(/\s+/g, '');
   const declared = parser ? parser.getStyleIds() : [];
@@ -56,7 +66,7 @@ function ensureHeadingStyle(styles: Document | null, name: string): void {
   styles.documentElement.appendChild(style);
 }
 
-interface StyleSheet {
+export interface StyleSheet {
   getStyleIds(): string[];
   getStylesDom(): Document | null;
 }

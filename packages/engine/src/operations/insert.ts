@@ -6,6 +6,8 @@ import { marked } from 'marked';
 import { DocumentAST, Node, Section, calculateNodeChecksumSync } from '../ast';
 import { linkColourOf } from './link-colour';
 import { BaseOperation, createTextElement, validateVersion } from './base';
+import { requireCharacterStyle } from './namedStyle';
+import { applyCharacterStyle } from './style';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import * as crypto from 'crypto';
@@ -60,6 +62,8 @@ export interface InsertOperation extends BaseOperation {
    * and then the built-in behaviour, which keeps rows whole and repeats the header. The value may be given at the top level or in `params`; `params` wins.
    */
   keepTogether?: boolean;
+  /** Paragraph inserts only: a character style of the document for all of the new text. */
+  characterStyle?: string;
   /** Table inserts only. Make the text of the header row bold. An explicit value wins (`params` over the top level), then the guide's `tables.headerBold`, and then bold. */
   headerBold?: boolean;
   trackChanges?: boolean;
@@ -901,6 +905,15 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
   /** The paragraph style that `params.style` gave the new paragraph; the live node reports it as a loaded document would. */
   let insertedStyleId: string | undefined;
 
+  const characterStyle = (op.characterStyle ?? (op.params as Record<string, unknown> | undefined)?.characterStyle) as unknown;
+  if (characterStyle !== undefined && insertType !== 'paragraph') {
+    throw new InsertValidationError(`characterStyle goes on the text of a paragraph, not on an insert of type '${insertType}'`, "Use type 'paragraph', or namedStyle apply on the block afterwards.");
+  }
+  let characterStyleId: string | undefined;
+  if (characterStyle !== undefined) {
+    characterStyleId = requireCharacterStyle(parser, String(characterStyle));
+  }
+
   if (insertType === 'paragraph') {
     const newNodeXml = createWordElement(doc, 'w:p');
     newNodeXml.setAttribute('data-astra-id', newId);
@@ -1030,6 +1043,8 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
       if (typeof checkbox !== 'boolean') throw toError('E_VALIDATION', `insert params.checkbox must be true or false (got ${String(checkbox)})`, 'pass true for a ticked box, false for an empty one.');
       prependCheckbox(newNodeXml, checkbox);
     }
+    // Put on before a tracked insert wraps the runs, so it is part of the insertion and not a formatting change of its own.
+    if (characterStyleId !== undefined) applyCharacterStyle(newNodeXml, newId, characterStyleId, {}, () => takeRevisionId(ast));
     createdElements.push({ xml: newNodeXml, id: newId, type: 'paragraph' });
   } else if (insertType === 'pageBreak') {
     const newNodeXml = createWordElement(doc, 'w:p');

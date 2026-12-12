@@ -9,6 +9,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 ### Added
 
 - **Markdown export keeps the marks of table cells** (bold, italic, code, links, sub and sup, line breaks, footnote references), strikethrough in cells and paragraphs, and the marks and links of footnotes and endnotes. A tilde in text is written so that it comes back as a tilde.
+- **`insert` takes `characterStyle`** for the text of a new paragraph, such as `Strong`. Words of a paragraph take one with `namedStyle apply` and `match`.
 - **Paragraph borders are documented keys of `style`**, with `space`, the distance to the text: `borderTop`, `borderBottom`, `borderLeft`, `borderRight`, `borderBox`. They are accepted beside the other keys, not only inside `properties`. A line style that Word does not have is now refused; before, it was written and the document failed validation.
 - **`OperationEngine.execute` says when a delete found nothing**, as `executeBatch` does with `skippedIds`.
 - **Narrow tables keep their words whole.** When the longest words of a new table do not fit side by side, its text is made only as much smaller as needed, down to 8 pt, and the result says so. Widths that you give are kept, with the size of the text.
