@@ -43,7 +43,7 @@ describe('image target guards and version validation', () => {
       const para = nodes.find((n) => n.type === 'paragraph')!;
       expect(para).toBeDefined();
 
-      const before = parser.rezip();
+      const before = parser.rezip({ reproducible: true });
       const op: ImageOperation = {
         action: 'image',
         target: para.id,
@@ -53,7 +53,7 @@ describe('image target guards and version validation', () => {
       const res = thrown(() => executeImage(op, ast, parser));
       expect(res.code).toBe('E_VALIDATION');
       expect(res.message).toContain('requires an image node');
-      expect(Buffer.compare(parser.rezip(), before)).toBe(0);
+      expect(Buffer.compare(parser.rezip({ reproducible: true }), before)).toBe(0);
     }
   });
 
@@ -63,7 +63,7 @@ describe('image target guards and version validation', () => {
       const tbl = nodes.find((n) => n.type === 'table')!;
       expect(tbl).toBeDefined();
 
-      const before = parser.rezip();
+      const before = parser.rezip({ reproducible: true });
       const op: ImageOperation = {
         action: 'image',
         target: tbl.id,
@@ -73,14 +73,14 @@ describe('image target guards and version validation', () => {
       const res = thrown(() => executeImage(op, ast, parser));
       expect(res.code).toBe('E_VALIDATION');
       expect(res.message).toContain('requires an image node');
-      expect(Buffer.compare(parser.rezip(), before)).toBe(0);
+      expect(Buffer.compare(parser.rezip({ reproducible: true }), before)).toBe(0);
     }
   });
 
   it('refuses non-existent target ids with E_NOT_FOUND and leaves document unchanged', async () => {
     for (const t of opTemplates) {
       const { parser, ast } = await load('T2_edit_target.docx');
-      const before = parser.rezip();
+      const before = parser.rezip({ reproducible: true });
       const op: ImageOperation = {
         action: 'image',
         target: 'NO_SUCH_ID',
@@ -90,7 +90,7 @@ describe('image target guards and version validation', () => {
       const res = thrown(() => executeImage(op, ast, parser));
       expect(res.code).toBe('E_NOT_FOUND');
       expect(res.message).toContain("Target image node 'NO_SUCH_ID' not found");
-      expect(Buffer.compare(parser.rezip(), before)).toBe(0);
+      expect(Buffer.compare(parser.rezip({ reproducible: true }), before)).toBe(0);
     }
   });
 
@@ -138,7 +138,7 @@ describe('image target guards and version validation', () => {
       const imgNode = nodes.find((n) => n.type === 'image')!;
       expect(imgNode).toBeDefined();
 
-      const before = parser.rezip();
+      const before = parser.rezip({ reproducible: true });
       const op: ImageOperation = {
         action: 'image',
         target: imgNode.id,
@@ -149,7 +149,7 @@ describe('image target guards and version validation', () => {
       const res = thrown(() => executeImage(op, ast, parser));
       expect(res.code).toBe('E_VALIDATION');
       expect(res.message).toContain('Version mismatch');
-      expect(Buffer.compare(parser.rezip(), before)).toBe(0);
+      expect(Buffer.compare(parser.rezip({ reproducible: true }), before)).toBe(0);
     }
   });
 
@@ -276,11 +276,11 @@ describe('width-only and height-only resize', () => {
   it('refuses resize with neither width nor height and leaves document unchanged', async () => {
     const { parser, ast, nodes } = await load('T5_image_doc.docx');
     const imgNode = nodes.find((n) => n.type === 'image')!;
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     const res = thrown(() => executeImage({ action: 'image', operation: 'resize', target: imgNode.id } as ImageOperation, ast, parser));
     expect(res.code).toBe('E_VALIDATION');
     expect(res.message).toContain('requires width and/or height');
-    expect(Buffer.compare(parser.rezip(), before)).toBe(0);
+    expect(Buffer.compare(parser.rezip({ reproducible: true }), before)).toBe(0);
   });
 
   it('refuses dimension inference when existing image extent is unreadable or zero', async () => {
@@ -529,7 +529,7 @@ describe('typed errors and error codes', () => {
       const { parser, ast, nodes } = await load('T5_image_doc.docx');
       const para = nodes.find((n) => n.type === 'paragraph')!;
       const png = createPng200x100();
-      const beforeBytes = parser.rezip();
+      const beforeBytes = parser.rezip({ reproducible: true });
       const beforeMediaCount = Object.keys(ast.mediaFiles ?? {}).length;
       const res = thrown(() => executeImage({
         action: 'image',
@@ -540,7 +540,7 @@ describe('typed errors and error codes', () => {
       }, ast, parser));
       expect(res.code).toBe('E_VALIDATION');
       expect(res.message).toContain('smaller than one pixel (9525 EMU)');
-      const afterBytes = parser.rezip();
+      const afterBytes = parser.rezip({ reproducible: true });
       expect(Buffer.compare(beforeBytes, afterBytes)).toBe(0);
       expect(Object.keys(ast.mediaFiles ?? {}).length).toBe(beforeMediaCount);
     });
@@ -549,7 +549,7 @@ describe('typed errors and error codes', () => {
       const { parser, ast, nodes } = await load('T5_image_doc.docx');
       const para = nodes.find((n) => n.type === 'paragraph')!;
       const png = createPng200x100();
-      const beforeBytes = parser.rezip();
+      const beforeBytes = parser.rezip({ reproducible: true });
       const beforeMediaCount = Object.keys(ast.mediaFiles ?? {}).length;
       const res = thrown(() => executeImage({
         action: 'image',
@@ -560,7 +560,7 @@ describe('typed errors and error codes', () => {
       }, ast, parser));
       expect(res.code).toBe('E_VALIDATION');
       expect(res.message).toContain('smaller than one pixel (9525 EMU)');
-      const afterBytes = parser.rezip();
+      const afterBytes = parser.rezip({ reproducible: true });
       expect(Buffer.compare(beforeBytes, afterBytes)).toBe(0);
       expect(Object.keys(ast.mediaFiles ?? {}).length).toBe(beforeMediaCount);
     });

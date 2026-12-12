@@ -306,13 +306,13 @@ describe('deleting a section break in the engine', () => {
 
   it('a failed batch puts the removed header back, bytes and all', async () => {
     const s = await open(threeSections());
-    const before = s.parser.rezip();
+    const before = s.parser.rezip({ reproducible: true });
     const out = await s.engine.executeBatch({
       operations: [{ action: 'delete', target: breakOf(s, 0) }, { action: 'replace', target: 'no_such_node', text: 'x' }] as never,
       sequential: true,
     });
     expect(out.success).toBe(false);
-    const after = s.parser.rezip();
+    const after = s.parser.rezip({ reproducible: true });
     expect(everyText(after)).toContain('SECRET ONE');
     expect(partNames(after).sort()).toEqual(partNames(before).sort());
     expect(Object.keys(s.ast.relationships).sort()).toEqual(['rId5', 'rId6', 'rId7']);

@@ -36,14 +36,14 @@ describe('replace and style on a paragraph with inline math', () => {
 
   it('replace is refused with E_VALIDATION and nothing changes', async () => {
     const { parser, ast, node } = await reloadWith(sentence);
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     const res: any = await new OperationEngine(ast, parser).executeBatch({
       operations: [{ action: 'replace', target: node.id, text: 'New text' }] as never,
     });
     expect(res.success).toBe(false);
     expect(String(res.errors[0].error)).toContain('E_VALIDATION');
     expect(String(res.errors[0].error)).toContain('contains math');
-    expect(Buffer.compare(parser.rezip(), before)).toBe(0);
+    expect(Buffer.compare(parser.rezip({ reproducible: true }), before)).toBe(0);
   });
 
   it('replace on a plain paragraph still works', async () => {

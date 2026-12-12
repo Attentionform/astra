@@ -61,12 +61,12 @@ describe('list levels count from 1', () => {
   it('refuses level 0 and levels past 9 on create, before creating any list', async () => {
     for (const bad of [0, 10, -1, 1.5]) {
       const f = await paragraphs();
-      const before = f.parser.rezip().toString('base64');
+      const before = f.parser.rezip({ reproducible: true }).toString('base64');
       const out = await run(f, { action: 'list', operation: 'create', target: ['li_1'], listType: 'bullet', params: { level: bad } });
       expect(out.success).toBe(false);
       expect(JSON.stringify(out.errors)).toMatch(new RegExp(`list\\.create level ${String(bad).replace('.', '\\.')} is out of range`));
       expect(JSON.stringify(out.errors)).toMatch(/pass level in \[1, 9\], counting from 1 \(1 is the top level\)/);
-      expect(f.parser.rezip().toString('base64')).toBe(before);
+      expect(f.parser.rezip({ reproducible: true }).toString('base64')).toBe(before);
     }
   });
 

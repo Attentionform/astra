@@ -1214,7 +1214,7 @@ function nodeChartData(ast: DocumentAST, id: string): { chartType?: string; cate
     });
     const node = chartNode(base.ast, 'dup_request');
     const before = chartXml(base.parser);
-    const zipBefore = base.parser.rezip();
+    const zipBefore = base.parser.rezip({ reproducible: true });
     const version = node.version;
     const metadataBefore = JSON.stringify(node.metadata);
     const sheetBefore = workbookSheet(base.parser);
@@ -1235,7 +1235,7 @@ function nodeChartData(ast: DocumentAST, id: string): { chartType?: string; cate
     expect(err?.message).toContain('repeats series name "B"');
     expect(err?.remedy).toContain('xValues');
     expect(chartXml(base.parser)).toBe(before);
-    expect(base.parser.rezip().equals(zipBefore)).toBe(true);
+    expect(base.parser.rezip({ reproducible: true }).equals(zipBefore)).toBe(true);
     expect(node.version).toBe(version);
     expect(JSON.stringify(node.metadata)).toBe(metadataBefore);
     expect(workbookSheet(base.parser)).toBe(sheetBefore);
@@ -1263,7 +1263,7 @@ function nodeChartData(ast: DocumentAST, id: string): { chartType?: string; cate
     const ast = await reopened.getAST();
     const node = ast.sections[0].nodes.find((n) => n.type === 'chart')!;
     const before = chartXml(reopened);
-    const zipBefore = reopened.rezip();
+    const zipBefore = reopened.rezip({ reproducible: true });
     const version = node.version;
     const metadataBefore = JSON.stringify(node.metadata);
     const sheetBefore = workbookSheet(reopened);
@@ -1280,7 +1280,7 @@ function nodeChartData(ast: DocumentAST, id: string): { chartType?: string; cate
     expect(err?.message).toContain('has 2 series named "P50"');
     expect(err?.remedy).toContain('xValues');
     expect(chartXml(reopened)).toBe(before);
-    expect(reopened.rezip().equals(zipBefore)).toBe(true);
+    expect(reopened.rezip({ reproducible: true }).equals(zipBefore)).toBe(true);
     expect(node.version).toBe(version);
     expect(JSON.stringify(node.metadata)).toBe(metadataBefore);
     expect(workbookSheet(reopened)).toBe(sheetBefore);

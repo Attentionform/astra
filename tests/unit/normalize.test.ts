@@ -434,9 +434,9 @@ describe('allowlist normalizer', () => {
   it('save-path hook is a no-op on clean documents: empty log, identical bytes', async () => {
     const { buf } = await freshTableDoc();
     const parser = new DocxParser(buf);
-    const first = parser.rezip();
+    const first = parser.rezip({ reproducible: true });
     expect(parser.lastNormalizations).toEqual([]);
-    const second = parser.rezip();
+    const second = parser.rezip({ reproducible: true });
     expect(parser.lastNormalizations).toEqual([]);
     expect(Buffer.compare(second, first)).toBe(0);
   });

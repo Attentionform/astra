@@ -162,7 +162,7 @@ describe('inline math errors name the line and change nothing', () => {
 
   it('reports converter failures with the Markdown line and leaves the document unchanged', async () => {
     const parser = new DocxParser(seededBlank());
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     let msg = '';
     try {
       await composeDocument(parser, 'ok line\n\nbad \\(\\frac{a\\) here\n');
@@ -172,7 +172,7 @@ describe('inline math errors name the line and change nothing', () => {
     expect(msg).toContain('E_VALIDATION');
     expect(msg).toContain('line 3');
     expect(msg).toContain('Remedy:');
-    expect(Buffer.compare(parser.rezip(), before)).toBe(0);
+    expect(Buffer.compare(parser.rezip({ reproducible: true }), before)).toBe(0);
   });
 
   it('refuses script and entity payloads in math', async () => {

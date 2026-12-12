@@ -105,18 +105,18 @@ describe('operation x node kind matrix', () => {
         const ast = await parser.getAST();
         const { byType, otherParagraph } = pickIds(ast);
         if (!byType[type]) { untyped.push('NOTFOUND ' + type); continue; }
-        const before = parser.rezip();
+        const before = parser.rezip({ reproducible: true });
         const engine = new OperationEngine(ast, parser);
         const res: any = await engine.executeBatch({ operations: [c.build(byType[type], otherParagraph)] as never });
         const key = c.name + ' on ' + type;
         if (res.success === false) {
           const first = String(res.errors?.[0]?.error ?? '');
           if (!/E_(VALIDATION|NOT_FOUND)/.test(first)) untyped.push(key + ' :: ' + first.slice(0, 120));
-          if (Buffer.compare(parser.rezip(), before) !== 0) changedOnRefuse.push(key);
+          if (Buffer.compare(parser.rezip({ reproducible: true }), before) !== 0) changedOnRefuse.push(key);
           if (EXPECTED_ACCEPT[c.name].includes(type)) unexpectedRefusals.push(key + ' :: ' + first.slice(0, 140));
         } else {
           if (!EXPECTED_ACCEPT[c.name].includes(type)) unexpectedAccepts.push(key);
-          const after = parser.rezip();
+          const after = parser.rezip({ reproducible: true });
           if (c.name !== 'delete' && c.name !== 'image.delete') {
             for (const [label, re] of [['drawing', /<w:drawing[ >]/g], ['oMath', /<m:oMath[ >]/g], ['commentRef', /<w:commentReference /g]] as const) {
               if (count(after, re) < count(before, re)) objectLoss.push(key + ' (' + label + ')');

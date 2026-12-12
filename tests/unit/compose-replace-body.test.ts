@@ -17,9 +17,9 @@ async function editedReport(): Promise<DocxParser> {
 }
 
 async function refusedWithoutWriting(parser: DocxParser, pattern: RegExp, options: object): Promise<void> {
-  const before = parser.rezip();
+  const before = parser.rezip({ reproducible: true });
   await expect(composeDocument(parser, 'Body.\n', options)).rejects.toThrow(pattern);
-  expect(parser.rezip().equals(before)).toBe(true);
+  expect(parser.rezip({ reproducible: true }).equals(before)).toBe(true);
 }
 
 describe('compose and the sample body of a template', () => {

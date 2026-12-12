@@ -70,11 +70,11 @@ describe('replace keeps pictures and comment anchors, and refuses object nodes',
     const parser = new DocxParser(fs.readFileSync(path.join(GALLERY, 'T5_image_doc.docx')));
     const ast = await parser.getAST();
     const img = ast.sections.flatMap((s) => s.nodes).find((n) => n.type === 'image')!;
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     const err = thrown(() => executeReplace({ action: 'replace', target: img.id, text: 'hello' }, ast));
     expect(err.code).toBe('E_VALIDATION');
     expect(err.message).toContain('is a image node');
-    expect(Buffer.compare(parser.rezip(), before)).toBe(0);
+    expect(Buffer.compare(parser.rezip({ reproducible: true }), before)).toBe(0);
   });
 
   it('replace on an equation node and on a chart node is refused', async () => {

@@ -265,9 +265,9 @@ describe('compose rejects out-of-scope input', () => {
 
   it('writes nothing when compilation fails', async () => {
     const parser = DocxParser.createNewDocument('blank');
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     await expect(composeDocument(parser, '# Fine\n\n![alt](pic.png)\n')).rejects.toThrow(/E_VALIDATION/);
-    expect(parser.rezip().equals(before)).toBe(true);
+    expect(parser.rezip({ reproducible: true }).equals(before)).toBe(true);
   });
 
   it('compiled output passes the strict operation gate', () => {
@@ -453,7 +453,7 @@ describe('compose placement', () => {
 
   it('restores the pre-batch package and zeroes the count when seed removal fails', async () => {
     const parser = DocxParser.createNewDocument('blank');
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     const original = OperationEngine.prototype.executeBatch;
     let restoreCalls = 0;
     const innerRestore = parser.restorePackageSnapshot.bind(parser);
@@ -492,7 +492,7 @@ describe('compose placement', () => {
       expect(result.warnings).toContain('delete-warn');
       expect(result.possiblyStaleBodyRefs.some((ref) => ref.nodeId === 'seed-node')).toBe(true);
       expect(restoreCalls).toBeGreaterThan(0);
-      expect(parser.rezip().equals(before)).toBe(true);
+      expect(parser.rezip({ reproducible: true }).equals(before)).toBe(true);
     } finally {
       OperationEngine.prototype.executeBatch = original;
     }
@@ -637,9 +637,9 @@ describe('compose endnotes', () => {
 
   it('writes nothing when endnote compilation fails', async () => {
     const parser = DocxParser.createNewDocument('blank');
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     await expect(composeDocument(parser, 'Claim[^en-missing] here.\n')).rejects.toThrow(/E_VALIDATION/);
-    expect(parser.rezip().equals(before)).toBe(true);
+    expect(parser.rezip({ reproducible: true }).equals(before)).toBe(true);
   });
 });
 
@@ -671,9 +671,9 @@ describe('compose citations', () => {
 
   it('writes nothing when citation compilation fails', async () => {
     const parser = DocxParser.createNewDocument('blank');
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     await expect(composeDocument(parser, 'See [@missing] now.\n')).rejects.toThrow(/E_VALIDATION/);
-    expect(parser.rezip().equals(before)).toBe(true);
+    expect(parser.rezip({ reproducible: true }).equals(before)).toBe(true);
   });
 });
 
@@ -787,9 +787,9 @@ describe('compose image and chart references', () => {
   it('writes nothing when asset compilation fails', async () => {
     const dir = assetDir();
     const parser = DocxParser.createNewDocument('blank');
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     await expect(composeDocument(parser, '![Evil](../../etc/passwd)\n', { allowedDir: dir })).rejects.toThrow(/E_VALIDATION/);
-    expect(parser.rezip().equals(before)).toBe(true);
+    expect(parser.rezip({ reproducible: true }).equals(before)).toBe(true);
   });
 });
 
@@ -842,9 +842,9 @@ describe('compose template seeds', () => {
 
   it('has no template option: a document made from a template is composed into without naming it, and the old option is refused before any write', async () => {
     const parser = DocxParser.createNewDocument('blank');
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     await expect(composeDocument(parser, 'Body\n', { template: 'report' } as never)).rejects.toThrow(/compose has no template option.*create --template/s);
-    expect(parser.rezip().equals(before)).toBe(true);
+    expect(parser.rezip({ reproducible: true }).equals(before)).toBe(true);
   });
 });
 
@@ -897,9 +897,9 @@ describe('compose inline spans', () => {
 
   it('writes nothing when span compilation fails', async () => {
     const parser = DocxParser.createNewDocument('blank');
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     await expect(composeDocument(parser, 'See [x](javascript:alert(1)) here\n')).rejects.toThrow(/E_VALIDATION/);
-    expect(parser.rezip().equals(before)).toBe(true);
+    expect(parser.rezip({ reproducible: true }).equals(before)).toBe(true);
   });
 });
 
@@ -1050,7 +1050,7 @@ describe('compose alert blockquotes', () => {
 describe('compose rollback keeps relationships clean', () => {
   it('leaves zero orphan rels when seed removal fails after links commit', async () => {
     const parser = DocxParser.createNewDocument('blank');
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     const relsBefore =
       new AdmZip(before).getEntry('word/_rels/document.xml.rels')?.getData().toString('utf8') ?? '';
     const original = OperationEngine.prototype.executeBatch;
@@ -1085,7 +1085,7 @@ describe('compose rollback keeps relationships clean', () => {
       expect(result.rollbackTriggered).toBe(true);
       expect(result.appliedCount).toBe(0);
       expect(restoreCalls).toBeGreaterThan(0);
-      expect(parser.rezip().equals(before)).toBe(true);
+      expect(parser.rezip({ reproducible: true }).equals(before)).toBe(true);
       const relsAfter =
         new AdmZip(parser.rezip()).getEntry('word/_rels/document.xml.rels')?.getData().toString('utf8') ?? '';
       expect(relsAfter).toBe(relsBefore);
@@ -1153,9 +1153,9 @@ describe('compose raw input ceiling', () => {
   it('writes nothing when the ceiling trips', async () => {
     const big = 'b\n\n'.repeat(Math.ceil((COMPOSE_MARKDOWN_MAX_BYTES + 100) / 3));
     const parser = DocxParser.createNewDocument('blank');
-    const before = parser.rezip();
+    const before = parser.rezip({ reproducible: true });
     await expect(composeDocument(parser, big)).rejects.toMatchObject({ code: 'E_LIMIT' });
-    expect(parser.rezip().equals(before)).toBe(true);
+    expect(parser.rezip({ reproducible: true }).equals(before)).toBe(true);
   });
 
   it('counts multibyte characters as bytes', () => {
