@@ -295,6 +295,21 @@ def test_agent_tools_tell_a_model_that_a_crash_took_its_session(astra):
     assert again["ok"], again
 
 
+def test_a_call_right_after_a_crash_starts_a_new_process(astra):
+    tools = astra.agent_tools("edit")
+    assert tools.call("new_document", {"outPath": "made.docx"})["ok"]
+    worker = astra._workers[0]
+    dead = worker._proc
+    dead.kill()
+    deadline = time.monotonic() + 10
+    while worker._proc is not None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    # The moment a slow machine shows: the process is gone and the client has not put it away yet.
+    worker._proc = dead
+    again = tools.call("new_document", {"outPath": "again.docx"})
+    assert again["ok"], again
+
+
 def test_agent_tools_refuse_arguments_that_are_not_an_object(astra):
     tools = astra.agent_tools("edit")
     for bad in (["a"], "text", 3):

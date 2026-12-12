@@ -140,8 +140,10 @@ class WorkerClient:
             with self._lock:
                 if self._proc is proc:
                     self._proc = None
-                orphans = list(self._pending.items())
-                self._pending.clear()
+                # Only the requests that went to this process: a call that came after it died has started the next one.
+                orphans = [(key, future) for key, future in self._pending.items() if future._astra_generation == generation]  # type: ignore[attr-defined]
+                for key, _future in orphans:
+                    del self._pending[key]
             for _id, future in orphans:
                 if not future.done():
                     future.set_exception(
@@ -182,12 +184,14 @@ class WorkerClient:
         with self._lock:
             if self._closed:
                 raise AstraError("E_STATE", "The client is closed.", "Create a new Astra.")
-            if self._proc is None:
+            # A process can be gone before the reader has seen it go; a request must not be written to it.
+            if self._proc is None or self._proc.poll() is not None:
                 if self._generation > 0 and not self._restart:
                     raise WorkerCrashed("E_CRASHED", "The astra process ended and restart is off.", "Create a new Astra.")
                 self._start_locked()
             proc = self._proc
             request_id = str(next(self._ids))
+            future._astra_generation = self._generation  # type: ignore[attr-defined]
             self._pending[request_id] = future
         line: Dict[str, Any] = {"id": request_id, "method": method, "params": params or {}}
         if timeout is not None:
