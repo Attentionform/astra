@@ -4,7 +4,7 @@ import { takeRevisionId } from '../ooxml/revision-ids';
 import { renumberSplitRuns } from '../ooxml/run-model';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, createTextElement, validateVersion, findNode } from './base';
-import { RPR_CHILD_ORDER, PPR_CHILD_ORDER, appendInSchemaOrder, sortChildrenBySchema } from '../ooxml/schema-order';
+import { RPR_CHILD_ORDER, PPR_CHILD_ORDER, PBDR_CHILD_ORDER, appendInSchemaOrder, sortChildrenBySchema } from '../ooxml/schema-order';
 import { parseFontSize, requireTwips } from '../operation-schema';
 import { toError } from '../errors';
 import { closestNames, KEY_WORDS } from '../operation-hints';
@@ -838,7 +838,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
           let el = pBdr.getElementsByTagName(`w:${side}`)[0];
           if (!el) {
             el = createWordElement(doc, `w:${side}`);
-            pBdr.appendChild(el);
+            appendInSchemaOrder(pBdr, el, PBDR_CHILD_ORDER);
           }
           el.setAttribute('w:val', requireBorderLine(`${side} border style`, config.style));
           el.setAttribute('w:sz', String(requireBorderSize(`${side} border sz`, config.sz, 12)));

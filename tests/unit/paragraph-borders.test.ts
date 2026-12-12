@@ -31,6 +31,12 @@ describe('paragraph border keys', () => {
     expect(box).toContain('<w:left w:val="single" w:sz="48" w:space="1" w:color="FF0000"/>');
   });
 
+  it('a box is written in that order, so nothing has to be repaired on saving', async () => {
+    const doc = await Document.create();
+    const result = await doc.batch([paragraph, { action: 'style', target: 't', borderBox: {} }] as never);
+    expect(JSON.stringify(result)).not.toContain('pBdr');
+  });
+
   it('none removes the line', async () => {
     expect(await borders({ borderBottom: { style: 'none' } })).toContain('<w:bottom w:val="nil"');
   });

@@ -263,6 +263,9 @@ export const SETTINGS_CHILD_ORDER: readonly string[] = [
   'w14:docId', 'w14:discardImageEditingData', 'w14:defaultImageDpi', 'w15:chartTrackingRefBased', 'w15:docId',
 ];
 
+/** The children of `w:pBdr`. */
+export const PBDR_CHILD_ORDER: readonly string[] = ['w:top', 'w:left', 'w:bottom', 'w:right', 'w:between', 'w:bar'];
+
 /**
  * Inserts a child element into parent at the correct schema index.
  */
