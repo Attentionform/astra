@@ -38,7 +38,7 @@ describe.each(PAGES)('templates on $label', ({ page, w, h }) => {
   for (const name of DESIGNED) {
     it(`${name}: valid, sized as asked, nothing wider than the text`, async () => {
       const parser = DocxParser.createNewDocument(name, { page });
-      const res = await composeDocument(parser, MD, { template: name } as never);
+      const res = await composeDocument(parser, MD);
       expect(res.success, JSON.stringify(res.errors)).toBe(true);
       const ast = await parser.getAST();
       const last = ast.sections[ast.sections.length - 1].nodes;

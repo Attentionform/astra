@@ -69,5 +69,11 @@ function isDirectEntry(): boolean {
 }
 
 if (isDirectEntry()) {
+  // `astra ... | head` closes the pipe early. That is not a failure of the command, which goes on and finishes its work.
+  for (const stream of [process.stdout, process.stderr]) {
+    stream.on('error', (err: NodeJS.ErrnoException) => {
+      if (err.code !== 'EPIPE') throw err;
+    });
+  }
   void runMain(process.argv.slice(2));
 }

@@ -389,6 +389,22 @@ export function collectUnits(parser: DocxParser, ast: DocumentAST, options: Requ
 const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
+ * One `exec` of a user's pattern. Node runs a runaway pattern until the time budget stops the thread. Bun, which the standalone program runs on, gives up
+ * on its own after about half a second on a fast machine and answers "no match", which is not a result. So a slow "no match" there is run once more, and
+ * when it is slow again the pattern counts as stopped. A string, because it is part of the code of the worker thread.
+ */
+export const GUARDED_EXEC_SOURCE = `function (re, text, silentLimit, now) {
+  const at = re.lastIndex;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    re.lastIndex = at;
+    const started = now();
+    const match = re.exec(text);
+    if (match !== null || !silentLimit || now() - started < 100) return match;
+  }
+  return 'gave-up';
+}`;
+
+/**
  * The code of the worker thread. It takes `worker_threads` from the process rather than with `require`, so that it runs the same when the host
  * process was started as an ES module (`node --input-type=module`, which a worker made from a string would otherwise inherit) and in a
  * single-file program.
@@ -396,6 +412,8 @@ const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 const WORKER_SOURCE = `
 const wt = (globalThis.process && process.getBuiltinModule) ? process.getBuiltinModule('node:worker_threads') : require('node:worker_threads');
 const { parentPort } = wt;
+const exec = ${GUARDED_EXEC_SOURCE};
+const silentLimit = !!(globalThis.process && process.versions && process.versions.bun);
 parentPort.on('message', ({ id, texts, source, flags }) => {
   try {
     const re = new RegExp(source, flags + 'g');
@@ -404,7 +422,8 @@ parentPort.on('message', ({ id, texts, source, flags }) => {
       const text = texts[i];
       re.lastIndex = 0;
       let m;
-      while ((m = re.exec(text)) !== null) {
+      while ((m = exec(re, text, silentLimit, Date.now)) !== null) {
+        if (m === 'gave-up') { parentPort.postMessage({ id, gaveUp: true }); return; }
         if (m[0].length > 0) { out.push([i, m.index, m.index + m[0].length]); break; }
         re.lastIndex = m.index + 1;
         if (re.lastIndex > text.length) break;
@@ -418,7 +437,7 @@ parentPort.on('message', ({ id, texts, source, flags }) => {
 `;
 
 type Found = [index: number, start: number, end: number];
-type WorkerReply = { id: number; found?: Found[]; error?: string };
+type WorkerReply = { id: number; found?: Found[]; error?: string; gaveUp?: boolean };
 
 /** One worker thread serves every regular-expression search of the process; it is started on the first one and stopped when a search runs too long. */
 let shared: { worker: Worker; online: Promise<void> } | null = null;
@@ -444,6 +463,9 @@ function sharedWorker(): { worker: Worker; online: Promise<void> } {
   shared = entry;
   return entry;
 }
+
+const stoppedPattern = (): Error =>
+  toError('E_QUOTA', 'search: the regular expression took too long and was stopped.', 'Use a simpler pattern, or omit regex to search for the words themselves.');
 
 /**
  * Runs the pattern in a worker thread. A search that takes longer than `timeoutMs` stops the thread (the next search starts a new one), so a pattern
@@ -488,6 +510,7 @@ async function findInWorker(texts: string[], source: string, flags: string, time
     };
     const onMessage = (reply: WorkerReply): void => {
       if (reply.id !== id) return;
+      if (reply.gaveUp) return finish(() => reject(stoppedPattern()));
       finish(() => (reply.error !== undefined ? reject(toError('E_VALIDATION', `search: invalid regular expression (${reply.error}).`, 'Fix the regular-expression syntax and retry, or omit regex to search for the words themselves.')) : resolve(reply.found ?? [])));
     };
     const onError = (err: Error): void => finish(() => reject(toError('E_STATE', `search: the regular-expression worker failed (${err.message}).`, 'Retry, or omit regex to search for the words themselves.')));
@@ -496,7 +519,7 @@ async function findInWorker(texts: string[], source: string, flags: string, time
       finish(() => {
         if (shared === entry) shared = null;
         void worker.terminate();
-        reject(toError('E_QUOTA', 'search: the regular expression took too long and was stopped.', 'Use a simpler pattern, or omit regex to search for the words themselves.'));
+        reject(stoppedPattern());
       });
     }, timeoutMs);
     worker.on('message', onMessage);
