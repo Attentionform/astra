@@ -1,6 +1,6 @@
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { composeDocument, DocxParser, resolveStyleGuide, type StyleGuideConfig } from '@attentionform/astra-engine';
+import { composeDocument, DocxParser, type StyleGuideConfig } from '@attentionform/astra-engine';
 import { describePage, isTemplateFileRef, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
@@ -10,6 +10,7 @@ import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { writeDocx } from './io';
 import { CREATE_TEMPLATES, type CreateTemplate } from './create-cmd';
 import { parserFromTemplateFile, templateRefusal } from './template-source';
+import { markdownFolders, resolveNamedGuide } from './named-files';
 
 export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number> {
   if (hasHelpFlag(args)) return printCommandHelp(out, 'import');
@@ -137,9 +138,7 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
       styleGuide = 'legacy';
     } else if (styleGuideRaw !== undefined) {
       try {
-        const resolved = resolveStyleGuide(styleGuideRaw, {
-          allowedDir: allowedDirRaw ?? process.cwd(),
-        });
+        const resolved = resolveNamedGuide(styleGuideRaw, allowedDirRaw);
         styleGuide = resolved.config;
         styleWarnings = [...resolved.warnings];
         styleDefaultsUsed = [...resolved.defaultsUsed];
@@ -162,7 +161,7 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
     }
     const composed = await withGatedEngineOutput(out, () =>
       composeDocument(parser, mdSource, {
-        ...(allowedDirRaw !== undefined ? { allowedDir: allowedDirRaw } : {}),
+        ...markdownFolders(src, allowedDirRaw),
         ...(styleGuide !== undefined ? { styleGuide } : {}),
         ...(dollarMath ? { dollarMath: true } : {}),
       })

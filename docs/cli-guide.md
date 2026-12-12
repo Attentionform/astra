@@ -286,7 +286,7 @@ The match runs across runs and keeps the formatting around it. Text that a track
 | `--reproducible` | `flag` | Pins timestamps, ids and RSIDs to `SOURCE_DATE_EPOCH` (else 1980-01-01Z) so the same input gives byte-identical output. Off by default. |
 | `--no-reproducible` | `flag` | Forces real dates and ids even when `ASTRA_REPRODUCIBLE` or `SOURCE_DATE_EPOCH` is set. This is the default. |
 | `--author <name>` | `string` | Default author for tracked changes and comments that do not name one (also `ASTRA_AUTHOR`). An operation's own `author` wins. |
-| `--style-guide <name\|path>` | `string` | House style for this invocation (bundled `corporate\|default\|legal\|technical` or guide `.md` path; file refs jail to `--allowed-dir` else the input folder). Applies table/header-text/chart/callout/code defaults where ops omit params; explicit params still win. `--json` carries its summary plus guide-parse notes as `styleWarnings` (see §6). |
+| `--style-guide <name\|path>` | `string` | House style for this invocation (bundled `corporate\|default\|legal\|technical` or guide `.md` path; a file that you name is read wherever it is). Applies table/header-text/chart/callout/code defaults where ops omit params; explicit params still win. `--json` carries its summary plus guide-parse notes as `styleWarnings` (see §6). |
 
 **Style operations & validation:** A `style` operation must set at least one style property, and border configurations read only `style`, `sz`, and `color`. Submitting a style operation without properties or with unrecognized attributes is refused with `E_VALIDATION`.
 
@@ -425,9 +425,9 @@ astra import release_notes.md -o release_notes.docx --template blank
 | `--template` | `report\|memo\|blank` | Base template styling (default: `blank`). |
 | `--page-size`, `--landscape`, `--portrait`, `--margins` | | The page of the document, as for `create`. |
 | `--force` | `flag` | Overwrite destination file if it exists. |
-| `--allowed-dir <dir>` | `string` | Folder that block image/chart refs resolve against. |
+| `--allowed-dir <dir>` | `string` | One more folder for block images and charts, besides the folder of the Markdown file. |
 | `--dollar-math` | `flag` | Also read `$...$` as inline math (off by default because prices and shell text can look like math). `$$` blocks and `\(...\)` are always math. |
-| `--style-guide <name\|path>` | `string` | House style (bundled `corporate\|default\|legal\|technical` or guide `.md` path; same resolve/jail semantics as `create --from-md`: file refs jail to `--allowed-dir` else cwd). Same skinning as `create --from-md`. |
+| `--style-guide <name\|path>` | `string` | House style (bundled `corporate\|default\|legal\|technical` or guide `.md` path; a file that you name is read wherever it is). Same skinning as `create --from-md`. |
 
 **Math & equation options:** `$...$` syntax is treated as inline math only when `--dollar-math` is specified. Display equations (`$$...$$`), standard LaTeX inline delimiters (`\(...\)`), and equation accents are always parsed and compiled into native Office Math (OMML).
 
@@ -943,17 +943,13 @@ Guide-parse notes (bad hex, unknown theme/version, duplicate keys, unknown keys)
 
 A guide that leaves a section out is normal, so it prints nothing. The sections that took the built-in defaults are listed in the JSON only: `styleDefaultsUsed` on `create`, `import` and `compose`, and `styleGuideDefaultsUsed` on MCP `new_document` and `compose_document`.
 
-### Sandbox matrix (guide file refs)
+### Files and folders
 
-| Command | File refs jail to | No flag fallback |
-|---|---|---|
-| `create --style-guide` | `--allowed-dir` | process cwd |
-| `import --style-guide` | `--allowed-dir` | process cwd |
-| `batch --style-guide` | `--allowed-dir` | input document folder |
-| `validate --style-guide` | (no `--allowed-dir`) | process cwd |
-| MCP `new/compose/execute_batch` | explicit `allowedDir` | session document folder |
+On the command line, a file that you name in a flag is read wherever it is: `--style-guide`, `--template` and `--from-md`, and the Markdown file of `import` and `compose`. Naming it is your consent. The images and charts that a Markdown file references are read from the folder of that file and from `--allowed-dir`; a reference outside both is refused and nothing is written. Markdown from standard input (`compose <docx> -`) has no folder of its own, so it needs `--allowed-dir`. A relative guide name that is not in the working folder is looked for in `--allowed-dir`. Images that a `batch` operation names (`filePath`) are read from `--allowed-dir`, else from the folder of the input document.
 
-Remote URLs and outside-jail refs always fail closed (`E_VALIDATION`/`E_SANDBOX`); unknown names fail naming the available set.
+The MCP server, the HTTP server and the agent toolkits are for a program, not a person at a keyboard, so they keep their folders: everything they read or write is inside the folders they were started with, and a guide file for a session is read from the folder of its document unless a folder is given.
+
+Remote URLs are always refused, and an unknown guide name fails naming the available ones.
 
 ### Session semantics (MCP)
 

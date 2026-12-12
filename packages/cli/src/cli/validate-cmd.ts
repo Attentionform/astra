@@ -1,9 +1,10 @@
-import { DocxParser, lintDocumentStyle, resolveStyleGuide, type StyleGuideConfig } from '@attentionform/astra-engine';
+import { DocxParser, lintDocumentStyle, type StyleGuideConfig } from '@attentionform/astra-engine';
 import { chartXmlGetterForAst, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { failHuman, failWithCode, inferBatchCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { macroFlagsUsageError, macroOptsFromFlags, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, withZipCeilingEnv, type ZipCeilingOverrides } from './io';
+import { resolveNamedGuide } from './named-files';
 
 /** `--json` lists up to this many errors unless `--max-errors` says otherwise. */
 const DEFAULT_MAX_ERRORS = 500;
@@ -83,7 +84,7 @@ export async function cmdValidate(out: GlobalOpts, args: string[]): Promise<numb
     let guideParseNotes: string[] = [];
     if (styleGuideRaw !== undefined) {
       try {
-        const resolved = resolveStyleGuide(styleGuideRaw, { allowedDir: process.cwd() });
+        const resolved = resolveNamedGuide(styleGuideRaw);
         styleGuide = resolved.config;
         guideParseNotes = [...resolved.warnings];
         for (const w of resolved.warnings) print(out, `STYLE-NOTE ${w.slice(0, 500)}`);

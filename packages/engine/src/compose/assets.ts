@@ -37,6 +37,19 @@ export function resolveAllowedDir(allowedDir: string | undefined, line: number):
   return resolved;
 }
 
+/**
+ * The folder of `dirs` that a reference is read from: the first that holds the file. When none does, the first one, so that the reader reports the
+ * reference against it.
+ */
+export function folderOfReference(dirs: readonly string[], refPath: string): string {
+  const trimmed = refPath.trim();
+  const holds = (dir: string): boolean => {
+    const candidate = path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(dir, trimmed);
+    return isPathInsideDir(canonicalizeForAsset(candidate), canonicalizeForAsset(dir)) && fs.existsSync(candidate);
+  };
+  return dirs.find(holds) ?? dirs[0];
+}
+
 export function resolveAssetPath(allowedDir: string, refPath: string, line: number, what: string): string {
   if (typeof refPath !== 'string' || refPath.trim().length === 0) {
     fail(line, `${what} reference has an empty path`, 'point the reference at a file inside the allowed directory');

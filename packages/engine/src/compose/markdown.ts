@@ -217,6 +217,8 @@ export interface ComposeOptions {
   chunkSize?: number;
   /** The folder that image and chart paths are resolved in. A Markdown image or chart reference throws an error, with a remedy, when this is missing. */
   allowedDir?: string;
+  /** More folders that an image or chart may be in, looked at after `allowedDir`. The command line gives the folder of the Markdown file and `--allowed-dir`. */
+  moreAllowedDirs?: string[];
   /**
    * The style guide in use. Composed tables, charts, callouts and code blocks take their look from it, and an explicit parameter still wins. Markdown has no syntax for a table or alert theme,
    * so the guide's `tables.headerFill` and `callouts.defaultTheme` apply to composed tables and `> [!TAG]` alerts. Without a guide, the built-in default guide applies. `'legacy'` gives the older
@@ -588,6 +590,7 @@ export async function composeDocument(
         ...(templatePlan === null && options?.anchor !== undefined ? { anchor: options.anchor } : {}),
         ...(templatePlan === null && options?.position !== undefined ? { position: options.position } : {}),
         allowedDir: options?.allowedDir,
+        ...(options?.moreAllowedDirs ? { moreAllowedDirs: options.moreAllowedDirs } : {}),
         ...(options?.styleGuide !== undefined ? { styleGuide: options.styleGuide } : {}),
         ...(options?.dollarMath ? { dollarMath: true } : {}),
         ...(contentBox ? { contentBox } : {}),

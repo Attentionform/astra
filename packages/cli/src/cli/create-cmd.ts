@@ -1,6 +1,6 @@
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { composeDocument, DocxParser, TEMPLATE_NAMES, resolveStyleGuide, type StyleGuideConfig } from '@attentionform/astra-engine';
+import { composeDocument, DocxParser, TEMPLATE_NAMES, type StyleGuideConfig } from '@attentionform/astra-engine';
 import { describePage, isTemplateFileRef, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
@@ -9,6 +9,7 @@ import { pageOptionsFrom, readPageFlag, type PageFlags } from './page-flags';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { writeDocx } from './io';
 import { parserFromTemplateFile, templateRefusal } from './template-source';
+import { markdownFolders, resolveNamedGuide } from './named-files';
 
 export const CREATE_TEMPLATES = TEMPLATE_NAMES;
 export type CreateTemplate = (typeof CREATE_TEMPLATES)[number];
@@ -121,9 +122,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
       styleGuide = 'legacy';
     } else if (styleGuideRaw !== undefined) {
       try {
-        const resolved = resolveStyleGuide(styleGuideRaw, {
-          allowedDir: allowedDirRaw ?? process.cwd(),
-        });
+        const resolved = resolveNamedGuide(styleGuideRaw, allowedDirRaw);
         styleGuide = resolved.config;
         styleWarnings = [...resolved.warnings];
         styleDefaultsUsed = [...resolved.defaultsUsed];
@@ -157,7 +156,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
       // chunk. Block image/chart refs resolve against --allowed-dir.
       const composed = await withGatedEngineOutput(out, () =>
         composeDocument(parser, mdSource as string, {
-          ...(allowedDirRaw !== undefined ? { allowedDir: allowedDirRaw } : {}),
+          ...markdownFolders(fromMdRaw, allowedDirRaw),
           ...(styleGuide !== undefined ? { styleGuide } : {}),
           ...(dollarMath ? { dollarMath: true } : {}),
         })

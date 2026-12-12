@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { composeDocument, DocxParser, resolveStyleGuide, type StyleGuideConfig } from '@attentionform/astra-engine';
+import { composeDocument, DocxParser, type StyleGuideConfig } from '@attentionform/astra-engine';
 import { BASELINE_MAX_ERRORS, commitStateIfDiffersFromHead, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
@@ -10,6 +10,7 @@ import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, typ
 import { extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { type BackupState, ensureBackupCopy, resolveBackupPath } from './batch-cmd';
 import * as fsp from 'fs/promises';
+import { markdownFolders, resolveNamedGuide } from './named-files';
 
 const VALUE_FLAGS = ['--anchor', '--position', '--out', '--allowed-dir', '--style-guide'] as const;
 
@@ -103,7 +104,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   if (guideRaw === 'legacy') styleGuide = 'legacy';
   else if (guideRaw !== undefined) {
     try {
-      const resolved = resolveStyleGuide(guideRaw, { allowedDir: values['--allowed-dir'] ?? process.cwd() });
+      const resolved = resolveNamedGuide(guideRaw, values['--allowed-dir']);
       styleGuide = resolved.config;
       styleWarnings = [...resolved.warnings];
       styleDefaultsUsed = [...resolved.defaultsUsed];
@@ -129,7 +130,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   try {
     composed = await withGatedEngineOutput(out, () =>
       composeDocument(parser, markdown, {
-        ...(values['--allowed-dir'] !== undefined ? { allowedDir: values['--allowed-dir'] } : {}),
+        ...markdownFolders(mdPath, values['--allowed-dir']),
         ...(styleGuide !== undefined ? { styleGuide } : {}),
         ...(dollarMath ? { dollarMath: true } : {}),
         ...(anchor !== undefined ? { anchor } : {}),

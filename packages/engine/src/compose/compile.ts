@@ -13,8 +13,7 @@ import {
   readChartAsset,
   readImageAsset,
   resolveAllowedDir,
-  resolveAssetPath,
-} from './assets';
+  resolveAssetPath, folderOfReference } from './assets';
 import {
   ALERT_MARKER_PATTERN,
   ALERT_TITLE_PATTERN,
@@ -53,6 +52,8 @@ interface FootnoteDef {
 export interface CompileOptions {
   /** Directory that image and chart path references resolve against. Absent = path references fail closed. */
   allowedDir?: string;
+  /** More folders that a reference may be in, looked at after `allowedDir`. */
+  moreAllowedDirs?: string[];
   /**
    * Active style guide. Skins the two compose paths that carry no Markdown
    * styling of their own: table header fills (guide `tables.headerFill`)
@@ -220,10 +221,7 @@ export function compileMarkdownDetailed(
     fail(1, 'no content blocks found', 'pass at least one heading, paragraph, list, table, divider, or code block');
   }
 
-  let allowedDir: string | undefined;
-  if (options?.allowedDir !== undefined) {
-    allowedDir = resolveAllowedDir(options.allowedDir, 1);
-  }
+  const assetDirs = [options?.allowedDir, ...(options?.moreAllowedDirs ?? [])].filter((dir): dir is string => dir !== undefined).map((dir) => resolveAllowedDir(dir, 1));
   const styleGuide = resolveComposeStyleGuide(options?.styleGuide);
 
   const srcLines = src.split('\n');
@@ -557,18 +555,19 @@ export function compileMarkdownDetailed(
     if (hasUriScheme(target)) {
       fail(line, 'image reference points outside the allowed directory', 'keep referenced files inside the allowed directory and use a relative path');
     }
-    if (allowedDir === undefined) {
+    if (assetDirs.length === 0) {
       fail(line, 'image needs the folder holding the picture file', 'pass allowedDir pointing at the folder with the picture (CLI --allowed-dir), or move the picture into that folder');
     }
     const isChart = target.toLowerCase().endsWith(CHART_JSON_SUFFIX);
-    const absPath = resolveAssetPath(allowedDir as string, target, line, isChart ? 'chart' : 'image');
+    const allowedDir = folderOfReference(assetDirs, target);
+    const absPath = resolveAssetPath(allowedDir, target, line, isChart ? 'chart' : 'image');
     const id = nextId();
     const chartAnchor = insertAnchor();
     if (isChart) {
       if (chartAnchor.position === 'before') {
         fail(line, 'a chart cannot be the first block when the compose goes before a node', 'start the Markdown with a paragraph, or place the compose after the node');
       }
-      const asset = readChartAsset(absPath, line, allowedDir as string);
+      const asset = readChartAsset(absPath, line, allowedDir);
       const title = asset.title ?? (alt.trim().length > 0 ? alt.trim() : 'Chart');
       ops.push({
         action: 'chart',
@@ -590,7 +589,7 @@ export function compileMarkdownDetailed(
       lastInsertId = id;
       return { id, kind: 'chart' };
     }
-    const asset = readImageAsset(absPath, line, allowedDir as string, options?.contentBox);
+    const asset = readImageAsset(absPath, line, allowedDir, options?.contentBox);
     const anchor = insertAnchor();
     ops.push({
       action: 'insert',

@@ -2,12 +2,13 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { assertBatchHistoryWritable, extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, type ToleratedVerdict } from './baseline-gate';
-import { DocxParser, OperationEngine, getEngineRemedy, resolveStyleGuide, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine';
+import { DocxParser, OperationEngine, getEngineRemedy, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine';
 import { BASELINE_MAX_ERRORS, operationActions, operationJsonSchema, BatchOperationsSchema, operationExamples, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, formatNormalizedInline, mergeNormalized, previewNormalizedForDisplay, print, printJson, printStderr, readEngineNormalized, readParserNormalizations, stringifyJsonPayload } from './output';
 import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { type ZipCeilingOverrides, clearDocumentBody, macroFlagsUsageError, macroOptsFromFlags, macroOutputRefusal, macroStripNameRefusal, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, readStdinText, withReproducibleEnv, withAuthorEnv, withZipCeilingEnv, writeDocx } from './io';
+import { resolveNamedGuide } from './named-files';
 
 /** Where to see an example of every action; added to the hints for an operation that the schema gate refused. */
 const BATCH_SCHEMA_POINTER = `Run \`${CLI_NAME} batch --schema\` for an example of each action.`;
@@ -653,9 +654,7 @@ export async function cmdBatch(out: GlobalOpts, args: string[]): Promise<number>
   let styleGuideWarnings: string[] = [];
   if (styleGuideRaw !== undefined) {
     try {
-      const resolved = resolveStyleGuide(styleGuideRaw, {
-        allowedDir: allowedDirRaw ?? path.dirname(path.resolve(file as string)),
-      });
+      const resolved = resolveNamedGuide(styleGuideRaw, allowedDirRaw);
       styleGuide = resolved.config;
       styleGuideWarnings = [...resolved.warnings];
       for (const w of resolved.warnings) printStderr(`${CLI_NAME}: WARNING: ${w}`);
