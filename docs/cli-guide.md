@@ -223,6 +223,8 @@ With `--style-guide`, the JSON envelope adds `styleGuide` (compact summary) and 
 
 ---
 
+**Office 2007.** With `--office-version Office2007`, a document with tables reports errors such as `The '…:firstRow' attribute is not declared` on `w:tblLook`. Office 2010 added those attributes; Word 2010 and later write them too, and they carry the look of the table, so ASTra keeps them. Validate with the default (`Office2019`) unless you have to target Word 2007.
+
 **Tables by number.** `astra inspect` marks the nth table of the body with `[table:n]`. Wherever an id is asked for (an ops file, `--anchor`, `--around`), `table:2` or `table:2:r1c3` names it. The number is read when the command runs, so in a script keep using the id. Tables inside tables and in headers or footers have no number.
 
 ### 4.2.1 Editing without an ops file (`astra replace`, `astra append`, `astra fill`)

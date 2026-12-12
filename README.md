@@ -14,7 +14,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-BUSL_1.1-blue.svg" alt="License: BUSL-1.1" /></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node-%3E%3D_22.19-339933?logo=node.js&logoColor=white" alt="Node.js 22.19 or newer" /></a>
-  <a href="test-gallery/"><img src="https://img.shields.io/badge/ECMA--376_Gallery-9%2F9_Valid-brightgreen" alt="ECMA-376 Gallery: 9/9 Valid" /></a>
+  <a href="test-gallery/"><img src="https://img.shields.io/badge/Sample_documents-9%2F9_schema_valid-brightgreen" alt="Sample documents: 9/9 schema valid" /></a>
 </p>
 
 <p align="center">
@@ -402,7 +402,7 @@ ASTra sits between your tool and the file. It reads the document as a compact ou
 
 ## Status
 
-- **Tested.** The engine, command-line tool and MCP server are covered by more than 4,000 automated tests (`npx vitest list` lists them), and are checked against nine ECMA-376 sample documents in [`test-gallery/`](test-gallery/). All 9 templates can be verified on your machine with `npm run validate:docs`.
+- **Tested.** The engine, command-line tool and MCP server are covered by more than 4,000 automated tests (`npx vitest list` lists them), and are checked against nine ECMA-376 sample documents in [`test-gallery/`](test-gallery/). All 9 sample documents can be verified on your machine with `npm run validate:docs`.
 - **Version 0.x.** 0.1.0 is the first public release; [CHANGELOG.md](CHANGELOG.md) lists what changes in each release.
 - **Validation.** ASTra checks saved files with the Open XML SDK validator. The default policy can tolerate existing errors; strict validation refuses saves with reported errors. Schema validation does not guarantee Word rendering or semantic correctness.
 - **Optional tools.** PDF export needs [LibreOffice](https://www.libreoffice.org/) on your `PATH`, and page images need LibreOffice and [Poppler](https://poppler.freedesktop.org/) (see [Quickstart](#quickstart)). Everything else works without them, including the text wireframe of each page.

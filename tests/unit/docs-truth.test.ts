@@ -276,12 +276,12 @@ describe('docs truth: counts match live', () => {
     expect(opsNums.length).toBeGreaterThan(0);
     for (const n of opsNums) expect(n).toBe(liveOps);
 
-    const badge = /ECMA-376 Gallery:\s*(\d+)\/(\d+)/.exec(root);
+    const badge = /Sample documents:\s*(\d+)\/(\d+)/.exec(root);
     expect(badge).not.toBeNull();
     expect(Number((badge as RegExpExecArray)[1])).toBe(liveGallery);
     expect(Number((badge as RegExpExecArray)[2])).toBe(liveGallery);
 
-    const allTpl = /All (\d+) templates/.exec(root);
+    const allTpl = /All (\d+) sample documents/.exec(root);
     expect(allTpl).not.toBeNull();
     expect(Number((allTpl as RegExpExecArray)[1])).toBe(liveGallery);
 

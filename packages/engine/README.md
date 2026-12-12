@@ -315,7 +315,23 @@ const engine = new OperationEngine(ast, parser, { styleGuide });
   `DocumentManager` returns them as `styleWarnings`.
 - **Finding a guide:** `resolveStyleGuide(ref, { allowedDir })` reads a bundled guide by name (`corporate`, `default`, `legal` or `technical`) or a `.md` file. An unknown name or a missing file throws `E_VALIDATION`.
 
-See [Style guides](https://attentionform.com/docs/guides/style-guides) for the file format.
+A guide is plain Markdown: `##` sections that hold `- Key: value` lines. A guide sets only the keys it needs.
+
+```markdown
+# Style Guide: Acme
+
+## Palette
+- Primary: #1E3A8A
+
+## Typography
+- Font Family: Calibri
+
+## Tables
+- Header Fill: #1E3A8A
+- Header Text: #FFFFFF
+```
+
+The bundled guides in this package (`dist/templates/guides/*.md`) are complete examples; [Style guides](https://attentionform.com/docs/guides/style-guides) explains every key.
 
 ---
 

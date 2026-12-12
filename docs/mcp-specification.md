@@ -814,21 +814,27 @@ Repairs XML namespace declarations, sorts element sequences into schema order, e
 ---
 
 #### `import_document`
-Imports a foreign or legacy document and converts its layout and typography into the target ASTra style guide.
+Adds the content of a Markdown file to an open session. It reads Markdown only, not Word or other office files: open a Word file with `open_document`.
 
 **Input Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
-| `path` | `string` | Yes | Source document path to import. |
-| `styleGuide` | `string` | No | Target style guide name or path. |
+| `path` | `string` | Yes | The Markdown file, inside an allowed folder. |
+| `allowedDir` | `string` | No | Folder that relative images and charts of the Markdown are read from. |
+| `styleGuide` | `string` | No | Style guide name or path. |
+| `dollarMath` | `boolean` | No | Read `$...$` as inline math (default `false`). |
+| `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it. |
 
-**Success Response:**
+**Success Response** (the same as `compose_document`; shortened):
 ```json
 {
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
-  "imported": true
+  "appliedCount": 3,
+  "revision": 2,
+  "createdNodeIds": ["md_0001", "md_0002"],
+  "warnings": []
 }
 ```
 
