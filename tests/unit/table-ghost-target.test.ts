@@ -144,7 +144,7 @@ describe.each([
       }
     };
 
-    await expect(executeTable(op, ast)).rejects.toThrowError(
+    expect(() => executeTable(op, ast)).toThrowError(
       /Table target 'table_nonexistent' not found/
     );
 
@@ -182,7 +182,7 @@ describe.each([
       text: 'row'
     } as any;
 
-    await expect(executeTable(op, ast)).rejects.toThrowError(
+    expect(() => executeTable(op, ast)).toThrowError(
       /Table target 'table_nonexistent' not found/
     );
 
@@ -215,7 +215,7 @@ describe.each([
       }
     };
 
-    await expect(executeTable(op, ast)).rejects.toThrowError(
+    expect(() => executeTable(op, ast)).toThrowError(
       /Table target 'table_nonexistent' not found/
     );
 
@@ -236,7 +236,7 @@ describe.each([
       }
     };
 
-    await expect(executeTable(op, ast)).rejects.toThrowError(
+    expect(() => executeTable(op, ast)).toThrowError(
       /Table target 'table_nonexistent' not found\. Available table nodes: none\./
     );
   });

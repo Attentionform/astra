@@ -32,6 +32,16 @@ import {
   containsForbiddenMarkup,
 } from '../../packages/engine/src/ooxml/xxe-guard';
 
+/** What the call throws. */
+function thrownBy(call: () => unknown): unknown {
+  try {
+    call();
+  } catch (err) {
+    return err;
+  }
+  throw new Error('nothing was thrown');
+}
+
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 // Every declaration spelling the central guard must catch.
@@ -201,14 +211,14 @@ describe('operation ingress points', () => {
     const ast = await parser.getAST();
     const anchor = (ast.sections[0].nodes[0] as { id: string }).id;
     for (const decl of ['<!DOCTYPE x>', '<!entity x "y">', '<!\nDOCTYPE x>', '<! ENTITY x "y">']) {
-      await expect(
-        executeInsert(
+      expect(
+        thrownBy(() => executeInsert(
           { action: 'insert', type: 'xml', anchor, position: 'after', xml: decl + '<w:p/>' } as never,
           ast as never
-        )
-      ).rejects.toMatchObject({ code: 'E_VALIDATION' });
+        ))
+      ).toMatchObject({ code: 'E_VALIDATION' });
     }
-    await expect(
+    expect(
       executeInsert(
         {
           action: 'insert',
@@ -220,7 +230,7 @@ describe('operation ingress points', () => {
         } as never,
         ast as never
       )
-    ).resolves.toBeUndefined();
+    ).toBeUndefined();
   });
 
   it('equation latex rejects declaration smuggling, keeps plain math working', async () => {
@@ -228,9 +238,9 @@ describe('operation ingress points', () => {
     const ast = await parser.getAST();
     const anchor = (ast.sections[0].nodes[0] as { id: string }).id;
     for (const latex of ['x <!DOCTYPE foo>', 'y <!entity x "p">', 'z <!\nENTITY x "p">']) {
-      await expect(
-        executeEquation({ action: 'equation', operation: 'insert', anchor, latex } as never, ast as never)
-      ).rejects.toThrow(/E_VALIDATION/);
+      expect(
+        () => executeEquation({ action: 'equation', operation: 'insert', anchor, latex } as never, ast as never)
+      ).toThrow(/E_VALIDATION/);
     }
     const legit = await executeEquation(
       { action: 'equation', operation: 'insert', anchor, latex: 'profit & loss, a < b' } as never,

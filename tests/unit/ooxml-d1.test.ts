@@ -779,9 +779,9 @@ describe('D1 follow-up BX-10: remainders verified + owned loud errors pinned', (
     const parser = new DocxParser(seededBlank());
     const ast = await parser.getAST();
     const anchor = ast.sections[0].nodes[0].id;
-    await expect(
-      executeInsert({ action: 'insert', type: 'bogus-type' as any, anchor, position: 'after' } as any, ast, parser)
-    ).rejects.toThrow(/Unsupported insert type 'bogus-type'.*Supported:.*inspect_document/);
+    expect(
+      () => executeInsert({ action: 'insert', type: 'bogus-type' as any, anchor, position: 'after' } as any, ast, parser)
+    ).toThrow(/Unsupported insert type 'bogus-type'.*Supported:.*inspect_document/);
     const { executeTrackedChange } = await import('@attentionform/astra-engine');
     expect(() => executeTrackedChange({ action: 'trackedChange', operation: 'bogus' as any } as any, ast, parser)).toThrow(/Unsupported trackedChange operation: bogus.*Supported:.*inspect_document/);
   });
@@ -1118,10 +1118,10 @@ describe('D1R2-3: rollback identity split proven; adopt hook restores visibility
     const src = fs.readFileSync('packages/engine/src/operation-engine.ts', 'utf8');
     const refresh = fs.readFileSync('packages/engine/src/ast-refresh.ts', 'utf8');
     // The rollback goes through the shared refresh (one copy of the recipe)...
-    expect(src).toContain('await refreshAstInPlace(this.ast, this.parser');
+    expect(src).toContain('refreshAstInPlace(this.ast, this.parser');
     // D2 (OX-06/D1R2-3): ...and the shared refresh re-points the numbering
     // cache at the live object, so bare rezip() follows it after a rollback.
-    expect(refresh).toContain('const fresh = await parser.getAST();');
+    expect(refresh).toContain('const fresh = parser.readAST();');
     expect(refresh).toContain('parser.adoptAstForNumbering(target);');
   });
 });

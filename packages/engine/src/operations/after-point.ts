@@ -9,7 +9,7 @@
  * moves to a paragraph of its own behind it. An empty paragraph with a break is the break: what goes after it starts the next section.
  */
 import { XMLSerializer } from '@xmldom/xmldom';
-import { calculateNodeChecksum, type DocumentAST, type Node, type Section } from '../ast';
+import { calculateNodeChecksumSync, type DocumentAST, type Node, type Section } from '../ast';
 import { createWordElement } from '../ooxml/ns';
 import { endsSection, insertIntoSection } from '../parser/sections';
 
@@ -73,7 +73,7 @@ function addsAfterAnchor(op: Record<string, unknown>): boolean {
  * Before an operation adds blocks after a paragraph that has text and carries a section break, moves the break to a paragraph of its own behind
  * it, so that the new blocks are in the section of their anchor. The new paragraph takes no visible room. `makeId` gives it its id.
  */
-export async function keepInAnchorSection(ast: DocumentAST, op: object, makeId: (holder: Element) => string): Promise<void> {
+export function keepInAnchorSection(ast: DocumentAST, op: object, makeId: (holder: Element) => string): void {
   const fields = op as Record<string, unknown>;
   const params = (typeof fields.params === 'object' && fields.params !== null ? fields.params : {}) as Record<string, unknown>;
   const anchor = fields.anchor ?? params.anchor;
@@ -94,6 +94,6 @@ export async function keepInAnchorSection(ast: DocumentAST, op: object, makeId: 
   holder.appendChild(pPr);
   const id = makeId(holder);
   xml.parentNode?.insertBefore(holder, xml.nextSibling);
-  const carrier = { id, type: 'paragraph', xml: holder, metadata: { text: '', headers: [], rows: [] }, version: 1, checksum: await calculateNodeChecksum(new XMLSerializer().serializeToString(holder)) } as unknown as Node;
+  const carrier = { id, type: 'paragraph', xml: holder, metadata: { text: '', headers: [], rows: [] }, version: 1, checksum: calculateNodeChecksumSync(new XMLSerializer().serializeToString(holder)) } as unknown as Node;
   insertIntoSection(ast.sections, section, section.nodes.indexOf(node) + 1, [carrier]);
 }

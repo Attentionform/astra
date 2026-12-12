@@ -143,9 +143,9 @@ describe('flat keys reach the sub-operations that used to read only params', () 
 
   it('setBorder refuses a size that is not a whole number of eighths of a point', async () => {
     const { ast, tableId } = await freshTable();
-    await expect(
-      executeTable({ action: 'table', target: tableId, params: { op: 'setBorder', sz: '1pt' } } as any, ast),
-    ).rejects.toThrow(/eighths of a point/);
+    expect(
+      () => executeTable({ action: 'table', target: tableId, params: { op: 'setBorder', sz: '1pt' } } as any, ast),
+    ).toThrow(/eighths of a point/);
   });
 
   it('setVerticalAlign honours a flat vAlign', async () => {

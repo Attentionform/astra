@@ -184,9 +184,9 @@ describe('insert + trackedChange loud errors', () => {
     const parser = new DocxParser(createBlankDocxBuffer('blank'));
     const ast = await parser.getAST();
     const anchor = ast.sections[0].nodes[0].id;
-    await expect(
-      executeInsert({ action: 'insert', type: 'frobnicate' as any, anchor, position: 'after' } as any, ast, parser)
-    ).rejects.toThrow(/Unsupported insert type 'frobnicate'/);
+    expect(
+      () => executeInsert({ action: 'insert', type: 'frobnicate' as any, anchor, position: 'after' } as any, ast, parser)
+    ).toThrow(/Unsupported insert type 'frobnicate'/);
     try {
       await executeInsert({ action: 'insert', type: 'frobnicate' as any, anchor, position: 'after' } as any, ast, parser);
       expect.unreachable();

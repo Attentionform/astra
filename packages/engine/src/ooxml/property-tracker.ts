@@ -168,9 +168,9 @@ function ensureContainer(owner: Element, kind: Kind): Element {
  * Run `mutate` and record every property change it made inside `scope`. Returns what `mutate` returns, with the
  * revision ids it recorded.
  */
-export async function trackPropertyChanges<T>(scope: Element[], ctx: RevisionContext, mutate: () => Promise<T> | T): Promise<{ result: T; ids: number[] }> {
+export function trackPropertyChanges<T>(scope: Element[], ctx: RevisionContext, mutate: () => T): { result: T; ids: number[] } {
   const before = snapshot(scope);
-  const result = await mutate();
+  const result = mutate();
   const ids: number[] = [];
 
   // Owners may have been created or removed by the edit; look at what is there now.

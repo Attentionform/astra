@@ -1,7 +1,7 @@
 import { visibleText } from '../ooxml/paragraph-text';
 import { cellParagraphs } from '../ooxml/cell-paragraphs';
 import { writeCellText, writeParagraphText } from '../ooxml/run-model';
-import { DocumentAST, Node, calculateNodeChecksum } from '../ast';
+import { DocumentAST, Node, calculateNodeChecksumSync } from '../ast';
 import { BaseOperation, validateVersion } from './base';
 import type { StyleGuideConfig } from '../style-guide/types';
 import { XMLSerializer } from '@xmldom/xmldom';
@@ -279,7 +279,7 @@ function paintCellTextColor(tc: Element, doc: Document, normColor: string): void
   }
 }
 
-async function refreshTableNode(node: Node, tblEl: Element): Promise<void> {
+function refreshTableNode(node: Node, tblEl: Element): void {
   // Ensure ECMA-376 compliant tblGrid exists
   if (tblEl.ownerDocument) {
     ensureTableGrid(tblEl);
@@ -288,7 +288,7 @@ async function refreshTableNode(node: Node, tblEl: Element): Promise<void> {
   const grid = readTableGrid(tblEl);
   node.metadata.tableDimensions = { rows: grid.rows.length, cols: grid.columns };
   node.version += 1;
-  node.checksum = await calculateNodeChecksum(new XMLSerializer().serializeToString(tblEl));
+  node.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(tblEl));
 }
 export type TableParams =
   | { op: "updateCell", rowIndex: number, colIndex: number, text: string, removeFields?: boolean }
@@ -542,7 +542,7 @@ function shiftTableGridNumbers(op: TableOperation): TableOperation {
   return { ...flat, params } as unknown as TableOperation;
 }
 
-export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: StyleGuideConfig): Promise<TableOperationResult> {
+export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: StyleGuideConfig): TableOperationResult {
   const op = shiftTableGridNumbers(opIn);
   const targetId = op.target || op.tableId || ((typeof op.params === 'object' && op.params !== null) ? ((op.params as Record<string, unknown>).target as string | undefined || (op.params as Record<string, unknown>).tableId as string | undefined) : undefined) || '';
   const raw = (op.params || {}) as Record<string, unknown>;
@@ -712,7 +712,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       const fields = pick('removeFields', op.removeFields) === true ? 'replace' as const : undefined;
       const revisionIdsOfCell = writeCellText(tc, text, { tracked: trackOn, fields, ...stamp, nextId: takeId });
       if (trackOn && revisionIdsOfCell.length) tableNode.metadata.hasTrackedChanges = true;
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setCaption': {
@@ -850,7 +850,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       capNode.metadata.text = captionText;
       capNode.metadata.namedStyle = 'Caption';
       capNode.version += 1;
-      capNode.checksum = await calculateNodeChecksum(new XMLSerializer().serializeToString(capEl));
+      capNode.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(capEl));
       (tableNode.metadata as unknown as Record<string, unknown>).captionPosition = captionPosition;
       tableNode.version += 1;
       break;
@@ -904,7 +904,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         revisionIds.push(...trackInsertedRow(newRow, rowContext()));
         tableNode.metadata.hasTrackedChanges = true;
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'deleteRow': {
@@ -986,7 +986,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         deleteTableRow(tblEl, index);
         if (zebra) restripe(tblEl, zebra);
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setShading': {
@@ -1037,7 +1037,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           warnIfLowContrast(warnings, warnedContrastPairs, rowFill, effectiveText ?? firstExplicitCellTextColor(tc) ?? '000000', `cell (${rIdx + 1},${cIdx + 1}) of table '${tableNode.id}'`);
         });
       });
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setColumnWidths': {
@@ -1058,7 +1058,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       });
       // One width per grid column; a merged cell takes the sum of the columns it covers.
       setGridColumnWidths(tblEl, widths as number[]);
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setColumnWidth': {
@@ -1071,7 +1071,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         assertColumnInRange('setColumnWidth', 'colIndex', colIdx, columnCount, `table has ${columnCount} columns`);
       }
       setGridColumnWidth(tblEl, colIdx, width);
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'addColumn': {
@@ -1087,7 +1087,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         const spanning = new Set(readTableGrid(tblEl).rows.filter((row) => row.cells.some((cell) => cell.span > 1 && cell.col <= afterIdx && cell.col + cell.span > afterIdx + 1)).map((row) => row.tr));
         const known = new Set(Array.from(tblEl.getElementsByTagName('w:tc')));
         const ctx = rowContext();
-        const tracked = await trackRowReplacements(tblEl, ctx, () => addGridColumn(tblEl, afterIdx, width === undefined ? undefined : Number(width), owner?.pageSetup), spanning);
+        const tracked = trackRowReplacements(tblEl, ctx, () => addGridColumn(tblEl, afterIdx, width === undefined ? undefined : Number(width), owner?.pageSetup), spanning);
         warnings.push(...tracked.result);
         revisionIds.push(...tracked.ids);
         for (const cell of Array.from(tblEl.getElementsByTagName('w:tc'))) {
@@ -1098,7 +1098,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       } else {
         warnings.push(...addGridColumn(tblEl, afterIdx, width === undefined ? undefined : Number(width), owner?.pageSetup));
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'deleteColumn': {
@@ -1134,10 +1134,10 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         };
         if (hit.some((cell) => !cell || cell.span > 1)) {
           // The column runs through a merged cell or a gap: Word replaces every row (old rows deleted, new rows inserted).
-          const out = await trackRowReplacements(tblEl, ctx, () => deleteGridColumn(tblEl, targetCol));
+          const out = trackRowReplacements(tblEl, ctx, () => deleteGridColumn(tblEl, targetCol));
           revisionIds.push(...out.ids);
           tableNode.metadata.hasTrackedChanges = true;
-          await refreshTableNode(tableNode, tblEl);
+          refreshTableNode(tableNode, tblEl);
           break;
         }
         // A row another change has already deleted needs no cell mark: its deletion covers the cell.
@@ -1165,7 +1165,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       } else {
         deleteGridColumn(tblEl, targetCol);
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setBorder': {
@@ -1236,7 +1236,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           sortChildrenBySchema(tcPr, TCPR_CHILD_ORDER);
         }
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'mergeCells': {
@@ -1268,7 +1268,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       const doMerge = () => mergeCellRange(tblEl, { top: fromRow, left: fromCol, bottom: toRow, right: toCol });
       let merged: ReturnType<typeof mergeCellRange>;
       if (rowTracking()) {
-        const out = await trackRowReplacements(tblEl, rowContext(), doMerge);
+        const out = trackRowReplacements(tblEl, rowContext(), doMerge);
         merged = out.result;
         revisionIds.push(...out.ids);
         tableNode.metadata.hasTrackedChanges = true;
@@ -1280,7 +1280,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           `mergeCells grew the range to include the merged cells it cut through: rows ${merged.top + 1} to ${merged.bottom + 1}, columns ${merged.left + 1} to ${merged.right + 1} were merged.`
         );
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'splitCell': {
@@ -1309,13 +1309,13 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         rows: pick<number>('rows', undefined),
       });
       if (rowTracking()) {
-        const out = await trackRowReplacements(tblEl, rowContext(), doSplit);
+        const out = trackRowReplacements(tblEl, rowContext(), doSplit);
         revisionIds.push(...out.ids);
         tableNode.metadata.hasTrackedChanges = true;
       } else {
         doSplit();
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setHeaderRepeat': {
@@ -1335,7 +1335,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           sortChildrenBySchema(trPr, TRPR_CHILD_ORDER);
         }
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setCantSplit': {
@@ -1354,7 +1354,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           }
         }
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setVerticalAlign': {
@@ -1432,7 +1432,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           }
         }
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setCellShading': {
@@ -1512,7 +1512,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       }
       // Contrast guardrail: advisory only, never fails the op.
       warnIfLowContrast(warnings, warnedContrastPairs, normFill, effectiveText ?? firstExplicitCellTextColor(tc) ?? '000000', `cell (${shown(rowIndex)},${shown(colIndex)}) of table '${tableNode.id}'`);
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setRowHeight': {
@@ -1568,7 +1568,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       trHeight.setAttribute('w:val', String(height));
       trHeight.setAttribute('w:hRule', rule);
       sortChildrenBySchema(trPr, TRPR_CHILD_ORDER);
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setTableWidth': {
@@ -1577,7 +1577,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       const owner = ast.sections.find((section) => section.nodes.includes(tableNode as Node));
       const outcome = applyTableWidth(tblEl, rows, request, owner?.pageSetup);
       warnings.push(...outcome.warnings);
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setRowHeights': {
@@ -1585,7 +1585,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       const request = parseRowHeights((key) => pick(key, undefined));
       const outcome = applyRowHeights(tblEl, rows, request);
       warnings.push(...outcome.warnings);
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setCellAlignment': {
@@ -1684,7 +1684,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           for (const tc of rowCells(tr)) applyAlign(tc);
         }
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setTableAlignment': {
@@ -1728,7 +1728,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       }
       jc.setAttribute('w:val', align);
       sortChildrenBySchema(tblPr, TBLPR_CHILD_ORDER);
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setCellPadding': {
@@ -1849,7 +1849,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           for (const tc of rowCells(tr)) applyPad(tc);
         }
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setCellTextColor': {
@@ -1964,7 +1964,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           rowCells(tr).forEach((tc, cIdx) => applyTextColor(tc, rIdx, cIdx));
         });
       }
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     case 'setKeepTogether': {
@@ -2008,7 +2008,7 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
           }
         }
       });
-      await refreshTableNode(tableNode, tblEl);
+      refreshTableNode(tableNode, tblEl);
       break;
     }
     default:

@@ -1,6 +1,6 @@
 import { visibleText } from '../ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
-import { DocumentAST, Node, NodeMetadata, calculateNodeChecksum } from '../ast';
+import { DocumentAST, Node, NodeMetadata, calculateNodeChecksumSync } from '../ast';
 import { createWordElement } from '../ooxml/ns';
 import { rowCells, tableRows } from '../ooxml/table-grid';
 import { cellParagraphs } from '../ooxml/cell-paragraphs';
@@ -358,7 +358,7 @@ export function cellAddressesMatching(table: Node, test: (text: string) => boole
 }
 
 /** Folds edits made through cell stand-ins into their table nodes (text, checksum). */
-export async function syncCellStandIns(ast: DocumentAST): Promise<void> {
+export function syncCellStandIns(ast: DocumentAST): void {
   const pending = pendingTables.get(ast);
   if (!pending || pending.size === 0) return;
   pendingTables.delete(ast);
@@ -371,7 +371,7 @@ export async function syncCellStandIns(ast: DocumentAST): Promise<void> {
     table.metadata.hasBookmark = xml.includes('w:bookmarkStart');
     table.metadata.hasHyperlink = xml.includes('w:hyperlink');
     table.metadata.hasTrackedChanges = tbl.getElementsByTagName('w:ins').length > 0 || tbl.getElementsByTagName('w:del').length > 0;
-    table.checksum = await calculateNodeChecksum(xml);
+    table.checksum = calculateNodeChecksumSync(xml);
   }
 }
 

@@ -72,12 +72,12 @@ function carryIdentity(parser: DocxParser, before: DocumentAST, fresh: DocumentA
  * Re-reads the document from the parser and updates `target` to match, in
  * place. Returns sentences to show the caller when something could not be kept.
  */
-export async function refreshAstInPlace(
+export function refreshAstInPlace(
   target: DocumentAST,
   parser: DocxParser,
   options: RefreshOptions = {},
-): Promise<string[]> {
-  const fresh = await parser.getAST();
+): string[] {
+  const fresh = parser.readAST();
   const notes: string[] = [];
   if (options.carryIdentityFrom) {
     const note = carryIdentity(parser, options.carryIdentityFrom, fresh);

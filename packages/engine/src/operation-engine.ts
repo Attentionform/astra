@@ -533,6 +533,15 @@ export class OperationEngine {
    * @public
    */
   public async execute(op: BaseOperation): Promise<{ warnings: string[] }> {
+    return this.executeSync(op);
+  }
+
+  /**
+   * `execute` without the promise. Nothing in an operation waits for input or output, so a new document can be built in one synchronous call.
+   *
+   * @internal
+   */
+  public executeSync(op: BaseOperation): { warnings: string[] } {
     this.insertParaIds = null;
     this.validateOperation(op);
     // Anchor 'start'/'end' resolves against the live AST at execution time.
@@ -554,9 +563,12 @@ export class OperationEngine {
     // path can truncate even if a future edit pushes before routing.
     const historyBase = this.history.length;
     try {
-      const routeOut: unknown = await this.routeOperation(op, this.engineAllowedDir);
-      await this.settleRevisionRefresh();
+      const routeOut: unknown = this.routeOperation(op, this.engineAllowedDir);
+      this.settleRevisionRefresh();
       const warnings = collectRouteWarnings(routeOut);
+      // A delete of an id that is not there succeeds, as in a batch (which lists it in `skippedIds`); it is said here.
+      const skipped = (routeOut as { skipped?: unknown } | null | undefined)?.skipped;
+      if (Array.isArray(skipped) && skipped.length > 0) warnings.push(`nothing to delete: there is no ${skipped.join(', ')} in the document`);
       const sectionNote = this.reconcileSections();
       if (sectionNote) warnings.push(sectionNote);
       this.pruneOrphanedHeaderFooters(headerFooterBefore);
@@ -568,7 +580,7 @@ export class OperationEngine {
     } catch (err: unknown) {
       this.owedRevisionRefresh = null;
       this.history.splice(historyBase);
-      await this.restoreAfterFailedBatch(snapshot, pkgSnap);
+      this.restoreAfterFailedBatch(snapshot, pkgSnap);
       throw err;
     }
   }
@@ -582,6 +594,15 @@ export class OperationEngine {
    * @public
    */
   public async executeBatch(batch: BatchPayload): Promise<ExecutionResult> {
+    return this.executeBatchSync(batch);
+  }
+
+  /**
+   * `executeBatch` without the promise, for building a new document synchronously.
+   *
+   * @internal
+   */
+  public executeBatchSync(batch: BatchPayload): ExecutionResult {
     this.insertParaIds = null;
     const result: ExecutionResult = {
       success: true,
@@ -725,7 +746,7 @@ export class OperationEngine {
           // Anchor 'start'/'end' resolves here — execution time, after prior
           // ops in this batch applied (order-sensitive by design).
           this.resolveAnchorAlias(op);
-          await keepInAnchorSection(this.ast, op, (holder) => {
+          keepInAnchorSection(this.ast, op, (holder) => {
             stampMissingParaIds(holder, holder.ownerDocument as Document, `${op.anchor as string}:break`);
             const id = holder.getAttribute('w14:paraId') as string;
             this.parser?.nodeMap.set(id, holder);
@@ -733,7 +754,7 @@ export class OperationEngine {
           });
 
           // Route operation
-          const routeOut: unknown = await this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
+          const routeOut: unknown = this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
           for (const w of collectRouteWarnings(routeOut)) {
             if (!result.warnings.includes(w)) result.warnings.push(w);
           }
@@ -857,7 +878,7 @@ export class OperationEngine {
       // sequential: false ran every operation; one or more failed, so nothing of the batch is kept.
       if (firstFailure) throw toError(firstFailure.code, firstFailure.message, firstFailure.remedy);
 
-      await this.settleRevisionRefresh();
+      this.settleRevisionRefresh();
       // Post-Batch structural validation
       // B-1 validate-on-batch gate: when a batch touches table/chart/drawing
       // content, run a cheap O(N) structural check BEFORE commit so
@@ -900,7 +921,7 @@ export class OperationEngine {
           }
         }
         result.preview = buildDryRunPreview(dryRunBefore as Map<string, string>, dryRunTouched as string[], this.ast);
-        await this.restoreAfterFailedBatch(snapshot, pkgSnap);
+        this.restoreAfterFailedBatch(snapshot, pkgSnap);
         this.history.splice(historyBase);
         applyRevisionReport(result, this.countPendingRevisions(), result.revisionResolution);
       }
@@ -914,7 +935,7 @@ export class OperationEngine {
       // text as the removed console.error/warns, behavior otherwise identical.
       const criticalStack = errorText(criticalErr, criticalMsg);
       // 4.4 Atomic Rollback
-      const legacyDetail = await this.restoreAfterFailedBatch(snapshot, pkgSnap);
+      const legacyDetail = this.restoreAfterFailedBatch(snapshot, pkgSnap);
       // OX-06: truncate ops pushed before the failure so history[] describes
       // the rewound DOM, not the discarded attempt.
       this.history.splice(historyBase);
@@ -985,14 +1006,14 @@ export class OperationEngine {
    * parser path, what could not be kept (null when nothing was lost); on the
    * legacy path, the same text as the removed console.warn.
    */
-  private async restoreAfterFailedBatch(snapshot: DocumentAST, pkgSnap?: Map<string, Buffer>): Promise<string | null> {
+  private restoreAfterFailedBatch(snapshot: DocumentAST, pkgSnap?: Map<string, Buffer>): string | null {
     this.insertParaIds = null;
     if (this.parser && pkgSnap) {
       this.parser.restorePackageSnapshot(pkgSnap);
       // Also re-points the parser's bare-rezip numbering cache at this.ast
       // (D1R2-3): without it, numbering defs minted after a rollback would be
       // invisible to bare rezip().
-      const notes = await refreshAstInPlace(this.ast, this.parser, { carryIdentityFrom: snapshot });
+      const notes = refreshAstInPlace(this.ast, this.parser, { carryIdentityFrom: snapshot });
       return notes.length > 0 ? notes.join(' ') : null;
     } else {
       // No parser attached: legacy AST-only rollback (best-effort — the live
@@ -1420,14 +1441,14 @@ export class OperationEngine {
     }
   }
 
-  private async routeOperation(op: BaseOperation, allowedDir?: string): Promise<unknown> {
+  private routeOperation(op: BaseOperation, allowedDir?: string): unknown {
     try {
       // Only another accept or reject can run on a model that is out of date.
-      if (!OperationEngine.isRevisionResolution(op)) await this.settleRevisionRefresh();
-      return await this.routeOperationCore(op, allowedDir);
+      if (!OperationEngine.isRevisionResolution(op)) this.settleRevisionRefresh();
+      return this.routeOperationCore(op, allowedDir);
     } finally {
       // Edits made through a table-cell address belong to the table node: fold them in.
-      await syncCellStandIns(this.ast);
+      syncCellStandIns(this.ast);
     }
   }
 
@@ -1437,11 +1458,11 @@ export class OperationEngine {
   }
 
   /** Brings the model in line with the document after a run of accept or reject operations, and bumps the version of each block that changed. */
-  private async settleRevisionRefresh(): Promise<void> {
+  private settleRevisionRefresh(): void {
     const before = this.owedRevisionRefresh;
     this.owedRevisionRefresh = null;
     if (!before || !this.parser) return;
-    await refreshAstInPlace(this.ast, this.parser);
+    refreshAstInPlace(this.ast, this.parser);
     for (const node of this.ast.sections.flatMap(section => section.nodes)) {
       const old = before.get(node.id);
       if (old) node.version = old.version + (old.xml === (node.xml as Element).toString() ? 0 : 1);
@@ -1459,7 +1480,7 @@ export class OperationEngine {
    * callout, an empty paragraph goes between it and a table that sits right before or after it. The
    * paragraph is an ordinary one: a caller can restyle or delete it.
    */
-  private async separateTouchingTables(known: Set<unknown>): Promise<void> {
+  private separateTouchingTables(known: Set<unknown>): void {
     const elementAfter = (el: Element): Element | null => {
       let next = el.nextSibling;
       while (next && next.nodeType !== 1) next = next.nextSibling;
@@ -1481,7 +1502,7 @@ export class OperationEngine {
     }
     for (const gap of gaps) {
       const id = this.freeBlockId(`${gap.before}_gap`);
-      await executeInsert(
+      executeInsert(
         { action: 'insert', type: 'paragraph', anchor: gap.before, position: 'before', text: '', id } as InsertOperation,
         this.ast, this.parser, this.activeGuide, { set: null },
       );
@@ -1526,7 +1547,7 @@ export class OperationEngine {
    * unless the operation names its own `headerFill` or `zebraFill`. Without a guide and without those fields the table stays
    * plain.
    */
-  private async shadeNewTable(op: Record<string, unknown>, known: Set<unknown>): Promise<void> {
+  private shadeNewTable(op: Record<string, unknown>, known: Set<unknown>): void {
     const hex = (v: unknown): string | undefined => (typeof v === 'string' && /^#?[0-9A-Fa-f]{6}$/.test(v) ? v.replace(/^#/, '').toUpperCase() : undefined);
     const params = (op['params'] as Record<string, unknown> | undefined) ?? {};
     const headerFill = hex(params['headerFill'] ?? op['headerFill']) ?? hex(this.activeGuide?.tables?.headerFill);
@@ -1538,11 +1559,11 @@ export class OperationEngine {
     const cols = (table.xml as Element).getElementsByTagName('w:tr')[0]?.getElementsByTagName('w:tc').length ?? 0;
     if (headerFill) {
       for (let c = 1; c <= cols; c++) {
-        await executeTable({ action: 'table', target: table.id, operation: 'setCellShading', rowIndex: 1, colIndex: c, fill: headerFill } as unknown as TableOperation, this.ast, this.activeGuide);
+        executeTable({ action: 'table', target: table.id, operation: 'setCellShading', rowIndex: 1, colIndex: c, fill: headerFill } as unknown as TableOperation, this.ast, this.activeGuide);
       }
     }
     if (zebraFill && rows > 2) {
-      await executeTable({ action: 'table', target: table.id, operation: 'setShading', fill: zebraFill, zebra: true } as unknown as TableOperation, this.ast, this.activeGuide);
+      executeTable({ action: 'table', target: table.id, operation: 'setShading', fill: zebraFill, zebra: true } as unknown as TableOperation, this.ast, this.activeGuide);
     }
   }
 
@@ -1557,13 +1578,13 @@ export class OperationEngine {
    * Routes one operation. A property edit (formatting, alignment, a list, a table look, a page setup) made while tracking
    * is on records what it changed; see ooxml/property-tracker.ts. Every other edit is tracked by its own executor.
    */
-  private async routeOperationCore(op: BaseOperation, allowedDir?: string): Promise<unknown> {
+  private routeOperationCore(op: BaseOperation, allowedDir?: string): unknown {
     const entry = trackingEntryOf(op);
     if (entry?.cls === 'property' && trackingRequested(op, this.ast.settings.trackChanges)) {
       const scope = this.propertyScope(op);
       if (scope) {
         const stamp = revisionStampOf(op, this.ast.settings.defaultAuthor);
-        const { result, ids } = await trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, () => this.routeOperationBody(op, allowedDir));
+        const { result, ids } = trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, () => this.routeOperationBody(op, allowedDir));
         if (!ids.length) return result;
         const base = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
         return { ...base, revisionIds: [...(Array.isArray(base.revisionIds) ? (base.revisionIds as number[]) : []), ...ids] };
@@ -1581,14 +1602,14 @@ export class OperationEngine {
         const plain = () => this.routeOperationBody(op, allowedDir);
         // A cover page also switches the first page to its own header and footer (a section property): that change is recorded too.
         const sectionIds: number[] = [];
-        const run = trackingKeyOf(op) !== 'coverPage' ? plain : async () => {
+        const run = trackingKeyOf(op) !== 'coverPage' ? plain : () => {
           const scope = this.propertyScope({ action: 'pageSetup' } as unknown as BaseOperation) ?? [];
-          const tracked = await trackPropertyChanges(scope, ctx, plain);
+          const tracked = trackPropertyChanges(scope, ctx, plain);
           sectionIds.push(...tracked.ids);
           return tracked.result;
         };
         const { result, ids: added } = trackingKeyOf(op) === 'section.split'
-          ? await trackSectionBreak(body as unknown as Element, ctx, run, (breakParagraph, after) => {
+          ? trackSectionBreak(body as unknown as Element, ctx, run, (breakParagraph, after) => {
               // The break now ends its section in a paragraph of its own; list it after the paragraph that held it.
               for (const section of this.ast.sections) {
                 const at = section.nodes.findIndex((node) => node.xml === after);
@@ -1597,7 +1618,7 @@ export class OperationEngine {
                 return;
               }
             })
-          : await trackAddedContent([body as unknown as Element], ctx, run);
+          : trackAddedContent([body as unknown as Element], ctx, run);
         const ids = [...added, ...sectionIds];
         if (!ids.length) return result;
         const base = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
@@ -1620,10 +1641,10 @@ export class OperationEngine {
    * A tracked page number or word count that goes into a header or footer: the field is added to the part, and the part is compared with what it was, so
    * that what was added is marked as an insertion (the body's content tracker does not see header and footer parts).
    */
-  private async trackFieldInPart(op: BaseOperation, targetType: 'header' | 'footer', allowedDir?: string): Promise<unknown> {
+  private trackFieldInPart(op: BaseOperation, targetType: 'header' | 'footer', allowedDir?: string): unknown {
     const parser = this.parser as DocxParser;
     const before = snapshotParts(parser);
-    const result = await this.routeOperationBody(op, allowedDir);
+    const result = this.routeOperationBody(op, allowedDir);
     const stamp = revisionStampOf(op, this.ast.settings.defaultAuthor);
     const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) };
     const ids: number[] = [];
@@ -1669,7 +1690,7 @@ export class OperationEngine {
    * `style` on the paragraphs of a header or footer part. With tracking on, the old formatting of each named paragraph is recorded
    * (`w:rPrChange`, `w:pPrChange`), as it is for a body paragraph; a key that the operation does not read is reported.
    */
-  private async styleHeaderFooter(op: StyleOperation, view: DocumentAST): Promise<{ warnings?: string[]; revisionIds?: number[] } | undefined> {
+  private styleHeaderFooter(op: StyleOperation, view: DocumentAST): { warnings?: string[]; revisionIds?: number[] } | undefined {
     const raw = (op as unknown as { target?: unknown; params?: { target?: unknown } }).target ?? (op as unknown as { params?: { target?: unknown } }).params?.target;
     const ids = Array.isArray(raw) ? raw : raw !== undefined ? [raw] : [];
     const scope = ids.map((id) => findNode(view, id as string)?.xml).filter((x): x is NonNullable<typeof x> => x !== undefined) as unknown as Element[];
@@ -1677,7 +1698,7 @@ export class OperationEngine {
     let revisionIds: number[] = [];
     if (scope.length > 0 && trackingRequested(op, this.ast.settings.trackChanges)) {
       const stamp = revisionStampOf(op, this.ast.settings.defaultAuthor);
-      const tracked = await trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, async () => executeStyle(op, view));
+      const tracked = trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, () => executeStyle(op, view));
       revisionIds = tracked.ids;
     } else {
       executeStyle(op, view);
@@ -1686,7 +1707,7 @@ export class OperationEngine {
     return { ...(ignored.length > 0 ? { warnings: ignored } : {}), ...(revisionIds.length > 0 ? { revisionIds } : {}) };
   }
 
-  private async routeOperationBody(op: BaseOperation, allowedDir?: string): Promise<unknown> {
+  private routeOperationBody(op: BaseOperation, allowedDir?: string): unknown {
     // R-4: promote the params.id alias before any executor reads op.id.
     OperationEngine.normalizeClientIdAlias(op);
     const action = this.resolveAction(op);
@@ -1694,7 +1715,7 @@ export class OperationEngine {
     assertNoCellAddress(action, fields, this.ast);
     if (action !== 'insert') this.insertParaIds = null;
     // A paragraph of a header or footer is named by its id like any other, and the same operation edits it.
-    const onPart = await runOnHeaderFooterParagraph(op, action, this.ast, this.parser, (view) => {
+    const onPart = runOnHeaderFooterParagraph(op, action, this.ast, this.parser, (view) => {
       switch (action) {
         case 'replace': return executeReplace(op as ReplaceOperation, view);
         case 'style': return this.styleHeaderFooter(op as StyleOperation, view);
@@ -1739,7 +1760,7 @@ export class OperationEngine {
           }
           this.insertParaIds = null;
           const knownImages = this.blockNodes();
-          const insertedImage = await executeImage(op as unknown as ImageOperation, this.ast, this.parser, allowedDir);
+          const insertedImage = executeImage(op as unknown as ImageOperation, this.ast, this.parser, allowedDir);
           this.spaceBlocksAfterTable(knownImages);
           return insertedImage;
         }
@@ -1747,18 +1768,18 @@ export class OperationEngine {
           fields['action'] = 'chart';
           fields['operation'] = 'insert';
           this.insertParaIds = null;
-          return await executeChart(op as unknown as ChartOperation, this.ast, this.parser, this.activeGuide);
+          return executeChart(op as unknown as ChartOperation, this.ast, this.parser, this.activeGuide);
         }
         this.insertParaIds ??= { set: null };
         if (insertType === 'table') {
           const known = this.blockNodes();
-          const inserted = await executeInsert(op as InsertOperation, this.ast, this.parser, this.activeGuide, this.insertParaIds);
-          await this.shadeNewTable(op as unknown as Record<string, unknown>, known);
-          await this.separateTouchingTables(known);
+          const inserted = executeInsert(op as InsertOperation, this.ast, this.parser, this.activeGuide, this.insertParaIds);
+          this.shadeNewTable(op as unknown as Record<string, unknown>, known);
+          this.separateTouchingTables(known);
           return inserted;
         }
         const knownBlocks = this.blockNodes();
-        const insertedBlock = await executeInsert(op as InsertOperation, this.ast, this.parser, this.activeGuide, this.insertParaIds);
+        const insertedBlock = executeInsert(op as InsertOperation, this.ast, this.parser, this.activeGuide, this.insertParaIds);
         this.spaceBlocksAfterTable(knownBlocks);
         return insertedBlock;
       }
@@ -1771,7 +1792,7 @@ export class OperationEngine {
       case 'field': return executeField(op as FieldOperation, this.ast, this.parser);
       case 'equation': {
         const known = this.blockNodes();
-        const inserted = await executeEquation(op as EquationOperation, this.ast, this.parser);
+        const inserted = executeEquation(op as EquationOperation, this.ast, this.parser);
         this.spaceBlocksAfterTable(known);
         return inserted;
       }
@@ -1780,14 +1801,14 @@ export class OperationEngine {
       case 'chart': return executeChart(op as ChartOperation, this.ast, this.parser, this.activeGuide);
       case 'image': {
         const known = this.blockNodes();
-        const inserted = await executeImage(op as ImageOperation, this.ast, this.parser, allowedDir);
+        const inserted = executeImage(op as ImageOperation, this.ast, this.parser, allowedDir);
         this.spaceBlocksAfterTable(known);
         return inserted;
       }
       case 'callout': {
         const known = this.blockNodes();
-        const inserted = await executeCallout(op as CalloutOperation, this.ast, this.parser, this.activeGuide);
-        await this.separateTouchingTables(known);
+        const inserted = executeCallout(op as CalloutOperation, this.ast, this.parser, this.activeGuide);
+        this.separateTouchingTables(known);
         return inserted;
       }
       case 'footnote': return executeFootnote(op as FootnoteOperation, this.ast, this.parser);

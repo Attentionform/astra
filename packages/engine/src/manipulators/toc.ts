@@ -3,7 +3,7 @@ import { z } from 'zod';
 import * as crypto from 'crypto';
 import { createWordElement } from '../ooxml/ns';
 import { SETTINGS_CHILD_ORDER, appendInSchemaOrder } from '../ooxml/schema-order';
-import { DocumentAST, Node, StylesMap, calculateNodeChecksum } from '../ast';
+import { DocumentAST, Node, StylesMap, calculateNodeChecksumSync } from '../ast';
 import { DocxParser } from '../parser';
 import { buildPageMap } from '../page-map';
 import { paragraphOutlineLevel } from '../ooxml/heading-level';
@@ -301,14 +301,14 @@ export class TOCManipulator {
    * exact numbers on open via updateFields. Callers should pass the renderer
    * map into scanHeadings when cheap so entries carry pageSource 'renderer'.
    */
-  public static async generateTOCNode(
+  public static generateTOCNode(
     doc: Document,
     title = 'Table of Contents',
     entries: TOCEntry[],
     fieldId?: string,
     levels = 3,
     textWidthTwips = 9360
-  ): Promise<Node[]> {
+  ): Node[] {
     // Sprint-3 strict gate: malformed entries fail closed here with a remedy
     // instead of emitting corrupt TOC XML downstream.
     if (entries.length === 0) {
@@ -371,7 +371,7 @@ export class TOCManipulator {
     }
 
     const xmlString = serializer.serializeToString(tocContainer);
-    const checksum = await calculateNodeChecksum(xmlString);
+    const checksum = calculateNodeChecksumSync(xmlString);
 
     // Generator note: provenance of the baked numbers (renderer vs estimate).
     const tocPageSource: 'renderer' | 'estimate' = entries.length > 0 && entries.every((e) => (e as TOCEntry).pageSource === 'renderer')
@@ -497,7 +497,7 @@ export class TOCManipulator {
       if (isLastEntry) itemP.appendChild(fieldChar('end'));
 
       const entryXmlString = serializer.serializeToString(itemP);
-      const entryChecksum = await calculateNodeChecksum(entryXmlString);
+      const entryChecksum = calculateNodeChecksumSync(entryXmlString);
 
       tocNodes.push({
         id: entryId,

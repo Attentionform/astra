@@ -1,6 +1,6 @@
 import { appendRunText } from '../ooxml/paragraph-text';
 import { createWordElement } from '../ooxml/ns';
-import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
+import { DocumentAST, Node, Section, calculateNodeChecksumSync } from '../ast';
 import { appendPoint, rememberAfter } from './after-point';
 import { BaseOperation } from './base';
 import { DocxParser } from '../parser';
@@ -66,7 +66,7 @@ export interface CalloutOperationResult {
   warnings: string[];
 }
 
-export async function executeCallout(op: CalloutOperation, ast: DocumentAST, parser?: DocxParser, guide?: StyleGuideConfig): Promise<CalloutOperationResult> {
+export function executeCallout(op: CalloutOperation, ast: DocumentAST, parser?: DocxParser, guide?: StyleGuideConfig): CalloutOperationResult {
   // OP-16: accept args nested under params:{} or flat (mirrors table.ts pick).
   const raw = (op.params || {}) as Record<string, unknown>;
   const pick = <T>(key: string, flat: T | undefined): T | undefined =>
@@ -290,7 +290,7 @@ export async function executeCallout(op: CalloutOperation, ast: DocumentAST, par
       hasHyperlink: false,
     },
     version: 1,
-    checksum: await calculateNodeChecksum(new XMLSerializer().serializeToString(tbl))
+    checksum: calculateNodeChecksumSync(new XMLSerializer().serializeToString(tbl))
   };
 
   // Insert into AST and DOM. Same-anchor 'after' inserts preserve FIFO

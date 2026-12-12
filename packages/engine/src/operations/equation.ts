@@ -4,7 +4,7 @@ import { trackDeletedContent, trackInsertedRuns } from '../ooxml/tracked-marks';
 import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { toError } from '../errors';
 import { latexToOmml } from '../ooxml/omml';
-import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
+import { DocumentAST, Node, Section, calculateNodeChecksumSync } from '../ast';
 import { appendPoint, rememberAfter } from './after-point';
 import { BaseOperation } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
@@ -186,11 +186,11 @@ function findNode(ast: DocumentAST, id: string): { section: Section; index: numb
   return null;
 }
 
-export async function executeEquation(
+export function executeEquation(
   op: EquationOperation,
   ast: DocumentAST,
   parser?: DocxParser
-): Promise<EquationResult> {
+): EquationResult {
   // OP-16: accept args nested under params:{} or flat (mirrors table.ts pick).
   const raw = (op.params || {}) as Record<string, unknown>;
   const pick = <T>(key: string, flat: T | undefined): T | undefined =>
@@ -302,7 +302,7 @@ export async function executeEquation(
         hasHyperlink: false,
       },
       version: 1,
-      checksum: await calculateNodeChecksum(xmlStr),
+      checksum: calculateNodeChecksumSync(xmlStr),
     };
     const insertIndex = astInsertIndex;
     insertIntoSection(ast.sections, astSection, insertIndex, [newNode]);

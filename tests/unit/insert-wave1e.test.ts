@@ -65,9 +65,9 @@ describe('insert wave 1e: order, strict xml, no silent drops', () => {
     for (const xml of truncated) {
       const { ast, anchor } = await freshDoc();
       const before = orderedIds(ast).length;
-      await expect(executeInsert({
+      expect(() => executeInsert({
         action: 'insert', type: 'xml', anchor, position: 'after', xml, id: 'w1e-trunc',
-      } as any, ast, undefined as any)).rejects.toThrow(/E_VALIDATION/);
+      } as any, ast, undefined as any)).toThrow(/E_VALIDATION/);
       expect(orderedIds(ast).length).toBe(before);
     }
   });

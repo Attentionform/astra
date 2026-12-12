@@ -250,32 +250,32 @@ describe('cell alignment (saved bytes)', () => {
     for (const v of cellJcVal(row0Cells[0])) expect(v).toBe('left');
     for (const v of cellJcVal(row0Cells[1])) expect(v).toBe('right');
 
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellAlignment', rowIndex: 2, colIndex: 2, align: 'center' },
-    } as any, ast)).rejects.toThrow(
+    } as any, ast)).toThrow(
       'E_VALIDATION: setCellAlignment column index 2 targets a merged cover cell (hMerge continue) and is not directly editable; target the merge restart instead.'
     );
   });
 
   it('bad / missing align and non-integer coords are loud E_VALIDATION', async () => {
     const { ast, tableId } = await freshTable();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellAlignment', rowIndex: 1, colIndex: 1, align: 'justify' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*align/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*align/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellAlignment', rowIndex: 1, colIndex: 1 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*align/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*align/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellAlignment', rowIndex: 1.5, colIndex: 1, align: 'left' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*integer/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*integer/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellAlignment', rowIndex: 100, colIndex: 1, align: 'left' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*out of bounds/);
+    } as any, ast)).toThrow(/E_VALIDATION.*out of bounds/);
   });
 });
 
@@ -338,19 +338,19 @@ describe('column widths pinning (saved bytes)', () => {
 
   it('empty / non-array / non-positive-integer widths are loud E_VALIDATION', async () => {
     const { ast, tableId } = await freshTable3col();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setColumnWidths', widths: [] },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*widths/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*widths/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setColumnWidths', widths: 'wide' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*widths/);
+    } as any, ast)).toThrow(/E_VALIDATION.*widths/);
     for (const bad of [[2000, -5, 3000], [2000, 0, 3000], [2000, 12.5, 3000], [2000, 'x' as any, 3000]]) {
-      await expect(executeTable({
+      expect(() => executeTable({
         action: 'table', target: tableId,
         params: { op: 'setColumnWidths', widths: bad },
-      } as any, ast)).rejects.toThrow(/E_VALIDATION.*widths\[1\]/);
+      } as any, ast)).toThrow(/E_VALIDATION.*widths\[1\]/);
     }
   });
 });
@@ -406,24 +406,24 @@ describe('cell padding (saved bytes)', () => {
     expect(cellPadVals(row0Cells[0])).toEqual({ top: '80', left: '80', bottom: '80', right: '80' });
     expect(row0Cells[1].getElementsByTagName('w:tcMar').length).toBe(0);
 
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellPadding', rowIndex: 2, colIndex: 2, padding: 80 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*merged cover cell/);
+    } as any, ast)).toThrow(/E_VALIDATION.*merged cover cell/);
     for (const bad of [-10, 12.5]) {
-      await expect(executeTable({
+      expect(() => executeTable({
         action: 'table', target: tableId,
         params: { op: 'setCellPadding', rowIndex: 1, colIndex: 1, padding: bad },
-      } as any, ast)).rejects.toThrow(/E_VALIDATION.*padding/);
+      } as any, ast)).toThrow(/E_VALIDATION.*padding/);
     }
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellPadding', rowIndex: 1, colIndex: 1 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*padding/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*padding/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellPadding', rowIndex: 1, colIndex: 1, padding: { top: -5 } },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*padding\.top/);
+    } as any, ast)).toThrow(/E_VALIDATION.*padding\.top/);
   });
 });
 
@@ -742,21 +742,21 @@ describe('warnings reach engine batch and MCP handler', () => {
 describe('column-wide unknown columns fail loudly', () => {
   it('setCellAlignment/setCellPadding/setVerticalAlign reject out-of-range colIndex with valid range', async () => {
     const { ast, tableId } = await freshTable();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellAlignment', colIndex: 10, align: 'center' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*column index 10.*\[1, 2\]/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*column index 10.*\[1, 2\]/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellPadding', colIndex: 10, padding: 100 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*column index 10.*\[1, 2\]/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*column index 10.*\[1, 2\]/);
+    expect(() => executeTable({
       action: 'table', target: tableId, operation: 'setVerticalAlign', colIndex: 10,
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*column index 10.*\[1, 2\]/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*column index 10.*\[1, 2\]/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellAlignment', colIndex: -1, align: 'center' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*column index -1/);
+    } as any, ast)).toThrow(/E_VALIDATION.*column index -1/);
   });
 
   it('in-range covers still skip quietly for bulk column application', async () => {

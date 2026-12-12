@@ -378,10 +378,10 @@ describe('tracked paragraph insert', () => {
     const xml = savedDocumentXml(parser, ast);
     expect(xml.match(/<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*<w:ins /g)).toHaveLength(2);
     const before = savedDocumentXml(parser, ast);
-    await expect(executeInsert({
+    expect(() => executeInsert({
       action: 'insert', type: 'paragraph', anchor, position: 'after',
       text: 'x', trackChanges: 'yes',
-    } as any, ast, parser)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast, parser)).toThrow(/E_VALIDATION/);
     expect(savedDocumentXml(parser, ast)).toBe(before);
   });
 

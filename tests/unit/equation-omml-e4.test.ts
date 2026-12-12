@@ -193,9 +193,9 @@ describe('E4 symbols + det + depth bound', () => {
     ];
     for (const [, latex, namesConstruct] of bad) {
       const { parser, ast, anchor } = await fresh();
-      await expect(
-        executeEquation({ action: 'equation', operation: 'insert', anchor, latex } as never, ast, parser)
-      ).rejects.toThrow(namesConstruct);
+      expect(
+        () => executeEquation({ action: 'equation', operation: 'insert', anchor, latex } as never, ast, parser)
+      ).toThrow(namesConstruct);
     }
   });
 });

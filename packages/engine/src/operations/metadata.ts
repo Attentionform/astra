@@ -33,11 +33,11 @@ const SETTABLE_FIELDS = ['title', 'creator', 'subject', 'description', 'keywords
  * revision stays Word-managed). `operation` must be 'setProperties'
  * (schema-aligned; no `op` alias fallback).
  */
-export async function executeMetadata(
+export function executeMetadata(
   op: MetadataOperation,
   ast: DocumentAST,
   parser?: DocxParser
-): Promise<{ updated: string[] }> {
+): { updated: string[] } {
   const fields = op as unknown as Record<string, unknown>;
   const resolvedOp: unknown = (op as MetadataOperation).operation;
   if (resolvedOp !== 'setProperties') {

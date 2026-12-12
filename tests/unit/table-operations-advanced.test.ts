@@ -287,29 +287,29 @@ describe('updateCell columnIndex alias', () => {
 
   it('rejects negative columnIndex', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'updateCell', rowIndex: 1, columnIndex: -1, text: 'BAD' }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 
   it('rejects non-integer columnIndex', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'updateCell', rowIndex: 1, columnIndex: 1.5, text: 'BAD' }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 
   it('rejects out-of-bounds columnIndex', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'updateCell', rowIndex: 1, columnIndex: 10, text: 'BAD' }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 });
 
@@ -417,58 +417,58 @@ describe('columnIndex alias across cell/column paths', () => {
 describe('splitCell columnIndex validation', () => {
   it('rejects negative columnIndex with colIndex vocabulary', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'splitCell', rowIndex: 1, columnIndex: -1 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*colIndex/);
+    } as any, ast)).toThrow(/E_VALIDATION.*colIndex/);
   });
 
   it('rejects non-integer columnIndex with colIndex vocabulary', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'splitCell', rowIndex: 1, columnIndex: 1.5 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*colIndex/);
+    } as any, ast)).toThrow(/E_VALIDATION.*colIndex/);
   });
 
   it('rejects out-of-bounds columnIndex with colIndex vocabulary', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'splitCell', rowIndex: 1, columnIndex: 10 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*colIndex/);
+    } as any, ast)).toThrow(/E_VALIDATION.*colIndex/);
   });
 });
 
 describe('deleteColumn columnIndex bounds', () => {
   it('rejects negative columnIndex', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'deleteColumn', columnIndex: -1 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 
   it('rejects out-of-bounds columnIndex', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'deleteColumn', columnIndex: 10 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 
   it('rejects non-integer columnIndex', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'deleteColumn', columnIndex: 1.5 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 });
 
@@ -559,11 +559,11 @@ describe('row/col short aliases', () => {
     [{ row: 1, col: 'oops' }],
   ])('updateCell rejects bad row/col %o with E_VALIDATION', async (coords) => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'updateCell', ...(coords as object), text: 'BAD' }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 });
 
@@ -595,16 +595,16 @@ describe('row/col aliases across cell paths', () => {
 
   it('splitCell rejects bad row/col', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'splitCell', row: -1, col: 1 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION/);
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'splitCell', row: 1, col: 1.5 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 
   it('deleteColumn accepts col', async () => {
@@ -622,16 +622,16 @@ describe('row/col aliases across cell paths', () => {
 
   it('deleteColumn rejects bad col', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'deleteColumn', col: -1 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION/);
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'deleteColumn', col: 1.5 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 
   it('setCellShading accepts row/col', async () => {
@@ -650,11 +650,11 @@ describe('row/col aliases across cell paths', () => {
 
   it('setCellShading rejects bad row/col', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'setCellShading', row: 1, col: -1, fill: 'FF0000' }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 
   it('setCellAlignment accepts row/col', async () => {
@@ -673,11 +673,11 @@ describe('row/col aliases across cell paths', () => {
 
   it('setCellAlignment rejects bad row/col', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'setCellAlignment', row: 1, col: 1.5, align: 'center' }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 
   it('setCellPadding accepts row/col', async () => {
@@ -696,11 +696,11 @@ describe('row/col aliases across cell paths', () => {
 
   it('setCellPadding rejects bad row/col', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'setCellPadding', row: 'oops', col: 1, padding: 120 }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
   });
 
   it('setVerticalAlign accepts row/col', async () => {
@@ -719,17 +719,17 @@ describe('row/col aliases across cell paths', () => {
 
   it('setVerticalAlign rejects bad row/col', async () => {
     const ast = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'setVerticalAlign', row: 1.5, col: 1, vAlign: 'center' }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast)).toThrow(/E_VALIDATION/);
     const ast2 = createMock3ColTableAST();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table',
       target: 't_001',
       params: { op: 'setVerticalAlign', row: 1, col: -1, vAlign: 'center' }
-    } as any, ast2)).rejects.toThrow(/E_VALIDATION/);
+    } as any, ast2)).toThrow(/E_VALIDATION/);
   });
 });
 
@@ -815,10 +815,10 @@ describe('setCaption captionPosition', () => {
 
   it('bad captionPosition fails closed with E_VALIDATION at engine and schema gate', async () => {
     const { ast, tableId } = await freshCaptionTable();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCaption', captionText: 'Table 1: Bad', captionPosition: 'sideways' }
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*captionPosition/);
+    } as any, ast)).toThrow(/E_VALIDATION.*captionPosition/);
     expect(() => validateOperationStrict({
       action: 'table', target: tableId,
       operation: 'setCaption', captionText: 'Table 1: Bad', captionPosition: 'sideways',
@@ -935,11 +935,11 @@ describe('insert table honors captionText/captionPosition', () => {
     const parser = new DocxParser(createBlankDocxBuffer('blank'));
     const ast: any = await parser.getAST();
     const anchor = ast.sections[0].nodes[0].id;
-    await expect(executeInsert({
+    expect(() => executeInsert({
       action: 'insert', type: 'table', anchor, position: 'after',
       headers: ['A'], rows: [['1']],
       captionText: 'Table 1: Bad Insert', captionPosition: 'sideways',
-    } as any, ast, parser)).rejects.toThrow(/E_VALIDATION.*captionPosition/);
+    } as any, ast, parser)).toThrow(/E_VALIDATION.*captionPosition/);
     expect(() => validateOperationStrict({
       action: 'insert', type: 'table', anchor, position: 'after',
       headers: ['A'], rows: [['1']],

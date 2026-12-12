@@ -76,13 +76,13 @@ function standIn(id: string, paragraph: Element): Node {
  * Runs a paragraph operation on a header or footer paragraph, when its id names one. Returns null when it does not: a body paragraph, or an id
  * that nothing has, goes the usual way.
  */
-export async function runOnHeaderFooterParagraph(
+export function runOnHeaderFooterParagraph(
   op: BaseOperation,
   action: string,
   ast: DocumentAST,
   parser: DocxParser | undefined,
-  execute: (view: DocumentAST) => Promise<unknown> | unknown,
-): Promise<PartRoute | null> {
+  execute: (view: DocumentAST) => unknown,
+): PartRoute | null {
   if (!parser || (action !== 'replace' && action !== 'style' && action !== 'insert' && action !== 'delete')) return null;
   const fields = op as BaseOperation & Record<string, unknown>;
   if (action === 'insert' && fields['type'] !== undefined && fields['type'] !== 'paragraph') return null;
@@ -118,7 +118,7 @@ export async function runOnHeaderFooterParagraph(
   }
 
   const before = new Set(located.ids);
-  const outcome = (await execute(view)) as { warnings?: string[]; revisionIds?: number[] } | void;
+  const outcome = (execute(view)) as { warnings?: string[]; revisionIds?: number[] } | void;
   // A part is written as it is: the ids that the executors put on new paragraphs for the session are not part of the file.
   for (const el of Array.from(dom.getElementsByTagName('w:p'))) el.removeAttribute('data-astra-id');
   if (!dom.documentElement.hasAttribute('xmlns:w14') && Array.from(dom.documentElement.getElementsByTagName('w:p')).some((p) => p.hasAttribute('w14:paraId'))) {

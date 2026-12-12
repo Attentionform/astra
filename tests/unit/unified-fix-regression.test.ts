@@ -123,7 +123,7 @@ describe('Phase B fixes (B-1..B-7)', () => {
       const parser = new DocxParser(createBlankDocxBuffer('blank'));
       const ast: any = await parser.getAST();
       badOp.anchor = ast.sections[0].nodes[0].id;
-      await expect(executeInsert(badOp, ast, parser)).rejects.toThrow(/E_VALIDATION.*breakType/);
+      expect(() => executeInsert(badOp, ast, parser)).toThrow(/E_VALIDATION.*breakType/);
     }
 
     // All 5 ST_SectionMark values pass the schema gate and land in w:val.

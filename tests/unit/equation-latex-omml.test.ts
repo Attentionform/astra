@@ -268,13 +268,13 @@ describe('E1 loud failures (E_VALIDATION + remedy, nothing emitted)', () => {
     const { parser, ast } = await fresh();
     const target = ast.sections[0].nodes[0].id;
     const before = xmlOf(parser, target);
-    await expect(
-      executeEquation(
+    expect(
+      () => executeEquation(
         { action: 'equation', operation: 'replace', target, latex: '\\begin{align} x \\end{align}' } as never,
         ast,
         parser
       )
-    ).rejects.toThrow(/E_VALIDATION/);
+    ).toThrow(/E_VALIDATION/);
     expect(xmlOf(parser, target)).toBe(before);
   });
 });
@@ -299,18 +299,18 @@ describe('E1 plain-text math unchanged (verbatim)', () => {
 describe('E1 safety gates intact', () => {
   it('XXE / script input still rejected before conversion', async () => {
     const { ast, anchor } = await fresh();
-    await expect(
-      executeEquation(
+    expect(
+      () => executeEquation(
         { action: 'equation', operation: 'insert', anchor, latex: '<!ENTITY x>' } as never,
         ast
       )
-    ).rejects.toThrow(/XXE/);
-    await expect(
-      executeEquation(
+    ).toThrow(/XXE/);
+    expect(
+      () => executeEquation(
         { action: 'equation', operation: 'insert', anchor, latex: '\\frac{<script>}{x}' } as never,
         ast
       )
-    ).rejects.toThrow(/script/i);
+    ).toThrow(/script/i);
   });
 });
 

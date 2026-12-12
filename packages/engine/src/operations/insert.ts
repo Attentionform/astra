@@ -3,7 +3,7 @@ import { prependCheckbox } from './checkbox';
 import { readInsertTableLook } from './insert-table-look';
 import { blockPlacementAnchor } from '../ooxml/toc-wrapper';
 import { marked } from 'marked';
-import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
+import { DocumentAST, Node, Section, calculateNodeChecksumSync } from '../ast';
 import { linkColourOf } from './link-colour';
 import { BaseOperation, createTextElement, validateVersion } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
@@ -770,7 +770,7 @@ function tableTextSize(parser: DocxParser | undefined, tableStyleId: string): nu
   return inherited('Normal') ?? inherited(tableStyleId) ?? sizeOf(styles.get('docDefaults')) ?? 20;
 }
 
-export async function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: DocxParser, guide?: StyleGuideConfig, paraIdCache?: ParaIdScanCache): Promise<{ revisionIds?: number[]; warnings?: string[] } | void> {
+export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: DocxParser, guide?: StyleGuideConfig, paraIdCache?: ParaIdScanCache): { revisionIds?: number[]; warnings?: string[] } | void {
   let anchorSection: Section | null = null;
   let anchorIndex = -1;
   let anchorNode: Node | undefined;
@@ -1586,7 +1586,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
         ...(insertedStyleId !== undefined && item.type === 'paragraph' ? { namedStyle: insertedStyleId } : {})
       },
       version: 1,
-      checksum: await calculateNodeChecksum(xmlStr)
+      checksum: calculateNodeChecksumSync(xmlStr)
     };
     createdNodes.push(newNode);
   }
@@ -1693,7 +1693,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
   // the table in final order and writes the sibling paragraph once.
   if (insertType === 'table' && op.captionText !== undefined && String(op.captionText).trim() !== '') {
     const tableNodeId = createdNodes.length > 0 ? createdNodes[0].id : newId;
-    await executeTable({
+    executeTable({
       action: 'table',
       target: tableNodeId,
       params: {

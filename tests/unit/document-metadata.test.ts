@@ -178,12 +178,12 @@ describe('E2 F-2/F-3 setProperties round-trip save -> reload -> read', () => {
   it('empty setProperties and unknown metadata operations fail loudly', async () => {
     const parser = new DocxParser(createBlankDocxBuffer('blank'));
     const ast = await parser.getAST();
-    await expect(
-      executeMetadata({ action: 'metadata', operation: 'setProperties' } as never, ast, parser)
-    ).rejects.toThrow(/E_VALIDATION/);
-    await expect(
-      executeMetadata({ action: 'metadata', operation: 'nope' } as never, ast, parser)
-    ).rejects.toThrow(/E_VALIDATION/);
+    expect(
+      () => executeMetadata({ action: 'metadata', operation: 'setProperties' } as never, ast, parser)
+    ).toThrow(/E_VALIDATION/);
+    expect(
+      () => executeMetadata({ action: 'metadata', operation: 'nope' } as never, ast, parser)
+    ).toThrow(/E_VALIDATION/);
     // Strict schema rejects unknown flat keys and unknown operations.
     expect(() =>
       validateOperationsStrict([{ action: 'metadata', operation: 'setProperties', bogus: 1 }])
@@ -369,13 +369,13 @@ describe('E2 loop-back: reviewer items 1-9', () => {
     ).toThrow(/E_VALIDATION/);
     const parser = new DocxParser(createBlankDocxBuffer('blank'));
     const ast = await parser.getAST();
-    await expect(
-      executeMetadata(
+    expect(
+      () => executeMetadata(
         { action: 'metadata', operation: 'setProperties', revision: 7 } as never,
         ast,
         parser
       )
-    ).rejects.toThrow(/E_VALIDATION/);
+    ).toThrow(/E_VALIDATION/);
   });
 
   it('T8b missing operation rejects (schema-aligned, no op fallback)', async () => {
@@ -384,9 +384,9 @@ describe('E2 loop-back: reviewer items 1-9', () => {
     );
     const parser = new DocxParser(createBlankDocxBuffer('blank'));
     const ast = await parser.getAST();
-    await expect(
-      executeMetadata({ action: 'metadata', title: 'NoOp' } as never, ast, parser)
-    ).rejects.toThrow(/E_VALIDATION/);
+    expect(
+      () => executeMetadata({ action: 'metadata', title: 'NoOp' } as never, ast, parser)
+    ).toThrow(/E_VALIDATION/);
   });
 
   it('T9 windowed inspect (offset/limit + aroundNode) still surfaces metadata.title', async () => {

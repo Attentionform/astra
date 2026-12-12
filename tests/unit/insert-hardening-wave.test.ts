@@ -9,6 +9,16 @@ import {
 } from '@attentionform/astra-engine';
 import { seededBlank } from '../helpers/seeded-blank';
 
+/** What the call throws. */
+function thrownBy(call: () => unknown): unknown {
+  try {
+    call();
+  } catch (err) {
+    return err;
+  }
+  throw new Error('nothing was thrown');
+}
+
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
 
 async function freshDoc(): Promise<{ parser: DocxParser; ast: any; anchor: string; trailingNodeId: string }> {
@@ -281,15 +291,15 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects <iframe> tag with E_VALIDATION', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<iframe src="https://evil.com"></iframe>'
-        }, ast)
-      ).rejects.toMatchObject({
+        }, ast))
+      ).toMatchObject({
         code: 'E_VALIDATION',
         retryable: false
       });
@@ -297,15 +307,15 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects nested dangerous tags inside valid OOXML wrapper', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p><w:r><script>alert(1)</script></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({
+        }, ast))
+      ).toMatchObject({
         code: 'E_VALIDATION',
         retryable: false
       });
@@ -313,15 +323,15 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects generic HTML markup (div, span, p)', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<div><span>HTML block</span></div>'
-        }, ast)
-      ).rejects.toMatchObject({
+        }, ast))
+      ).toMatchObject({
         code: 'E_VALIDATION',
         retryable: false
       });
@@ -329,15 +339,15 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects unknown external XML namespaces', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<custom:data xmlns:custom="http://evil.com/ns">payload</custom:data>'
-        }, ast)
-      ).rejects.toMatchObject({
+        }, ast))
+      ).toMatchObject({
         code: 'E_VALIDATION',
         retryable: false
       });
@@ -345,15 +355,15 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects fake tags with OOXML prefix like w:script', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:script>alert(1)</w:script>'
-        }, ast)
-      ).rejects.toMatchObject({
+        }, ast))
+      ).toMatchObject({
         code: 'E_VALIDATION',
         retryable: false
       });
@@ -405,15 +415,15 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects mismatched closing tags', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p><w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({
+        }, ast))
+      ).toMatchObject({
         code: 'E_VALIDATION',
         retryable: false
       });
@@ -421,15 +431,15 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects invalid XML syntax', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p <<<'
-        }, ast)
-      ).rejects.toMatchObject({
+        }, ast))
+      ).toMatchObject({
         code: 'E_VALIDATION',
         retryable: false
       });
@@ -437,15 +447,15 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects empty or whitespace-only XML string', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '   \n  \t  '
-        }, ast)
-      ).rejects.toMatchObject({
+        }, ast))
+      ).toMatchObject({
         code: 'E_VALIDATION',
         retryable: false
       });
@@ -453,15 +463,15 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects dangling text outside OOXML root elements', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p><w:r><w:t>Valid</w:t></w:r></w:p> dangling text outside'
-        }, ast)
-      ).rejects.toMatchObject({
+        }, ast))
+      ).toMatchObject({
         code: 'E_VALIDATION',
         retryable: false
       });
@@ -469,15 +479,15 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects XXE and DTD declarations with E_VALIDATION', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<!DOCTYPE test [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><w:p><w:r><w:t>&xxe;</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({
+        }, ast))
+      ).toMatchObject({
         code: 'E_VALIDATION',
         retryable: false
       });
@@ -574,42 +584,42 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
     it('rejects lowercase doctype declarations with E_VALIDATION', async () => {
       const { ast, anchor } = await freshDoc();
       const before = ast.sections[0].nodes.length;
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<!doctype evil><w:p><w:r><w:t>hi</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
       expect(ast.sections[0].nodes.length).toBe(before);
     });
 
     it('rejects a lowercase doctype smuggled after the payload', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p><w:r><w:t>hi</w:t></w:r></w:p><!doctype evil>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
     });
 
     it('rejects lowercase entity declarations with E_VALIDATION', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<!entity xxe "evil"><w:p><w:r><w:t>hi</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
     });
   });
 
@@ -637,41 +647,41 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
 
     it('rejects style attributes on the root', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p style="color:red"><w:r><w:t>hi</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
     });
 
     it('rejects nested event-handler attributes', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p><w:r><w:t onmouseover="x()">hi</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
     });
 
     it('rejects unknown non-allowlisted attributes', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p foo="bar"><w:r><w:t>hi</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
     });
 
     it('accepts engine-emitted formatting attributes without false positives', async () => {
@@ -706,70 +716,70 @@ describe('Wave 1E: Insert Hardening (P0-9, P0-12, P0-13, T-1)', () => {
     it('rejects prefixed w:onclick on the root', async () => {
       const { ast, anchor } = await freshDoc();
       const before = ast.sections[0].nodes.length;
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p w:onclick="alert(1)"><w:r><w:t>hi</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
       expect(ast.sections[0].nodes.length).toBe(before);
     });
 
     it('rejects prefixed xml:onclick on the root', async () => {
       const { ast, anchor } = await freshDoc();
       const before = ast.sections[0].nodes.length;
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p xml:onclick="alert(1)"><w:r><w:t>hi</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
       expect(ast.sections[0].nodes.length).toBe(before);
     });
 
     it('rejects prefixed w:style on the root', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p w:style="color:red"><w:r><w:t>hi</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
     });
 
     it('rejects nested prefixed w:onmouseover on w:t', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p><w:r><w:t w:onmouseover="x()">hi</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
     });
 
     it('rejects case-variant prefixed handler W:ONCLICK', async () => {
       const { ast, anchor } = await freshDoc();
-      await expect(
-        executeInsert({
+      expect(
+        thrownBy(() => executeInsert({
           action: 'insert',
           type: 'xml',
           anchor,
           position: 'after',
           xml: '<w:p W:ONCLICK="alert(1)"><w:r><w:t>hi</w:t></w:r></w:p>'
-        }, ast)
-      ).rejects.toMatchObject({ code: 'E_VALIDATION', retryable: false });
+        }, ast))
+      ).toMatchObject({ code: 'E_VALIDATION', retryable: false });
     });
 
     it('accepts legit w:val attribute', async () => {

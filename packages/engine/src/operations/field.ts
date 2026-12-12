@@ -2,7 +2,7 @@ import { printedPageEstimator } from '../manipulators/toc-printed-pages';
 import { appendRunText } from '../ooxml/paragraph-text';
 import { textWidthTwipsOf } from './chart-size';
 import { createWordElement } from '../ooxml/ns';
-import { DocumentAST, Node, calculateNodeChecksum } from '../ast';
+import { DocumentAST, Node, calculateNodeChecksumSync } from '../ast';
 import { BaseOperation } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
 import * as crypto from 'crypto';
@@ -64,7 +64,7 @@ export interface FieldOperation extends BaseOperation {
   params?: Record<string, unknown>;
 }
 
-export async function executeField(op: FieldOperation, ast: DocumentAST, parser?: DocxParser): Promise<void> {
+export function executeField(op: FieldOperation, ast: DocumentAST, parser?: DocxParser): void {
   // OP-16: accept args nested under params:{} or flat (mirrors table.ts pick).
   const raw = (op.params || {}) as Record<string, unknown>;
   const pick = <T>(key: string, flat: T | undefined): T | undefined =>
@@ -135,7 +135,7 @@ export async function executeField(op: FieldOperation, ast: DocumentAST, parser?
       const levels = resolvedLevels || 3;
       const printedPage = printedPageEstimator(doc.getElementsByTagName('w:body')[0], estimatedMap);
       const entries = TOCManipulator.scanHeadings(ast, levels, rendererMap, stylesFromDom(parser?.getStylesDom()), estimatedMap, printedPage);
-      const tocNodes = await TOCManipulator.generateTOCNode(doc, resolvedTitle || 'Table of Contents', entries, fieldId, levels, textWidthTwipsOf(targetSection.pageSetup));
+      const tocNodes = TOCManipulator.generateTOCNode(doc, resolvedTitle || 'Table of Contents', entries, fieldId, levels, textWidthTwipsOf(targetSection.pageSetup));
 
       for (const n of tocNodes) stampMissingParaIds(n.xml, doc, `toc:${n.id}`);
 
@@ -241,7 +241,7 @@ export async function executeField(op: FieldOperation, ast: DocumentAST, parser?
           hasHyperlink: false
         },
         version: 1,
-        checksum: await calculateNodeChecksum(new XMLSerializer().serializeToString(p))
+        checksum: calculateNodeChecksumSync(new XMLSerializer().serializeToString(p))
       };
 
       insertIntoSection(ast.sections, targetSection, insertIndex, [newNode]).version += 1;

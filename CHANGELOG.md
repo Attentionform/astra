@@ -9,6 +9,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 ### Added
 
 - **Markdown export keeps the marks of table cells** (bold, italic, code, links, sub and sup, line breaks, footnote references), strikethrough in cells and paragraphs, and the marks and links of footnotes and endnotes. A tilde in text is written so that it comes back as a tilde.
+- **`OperationEngine.execute` says when a delete found nothing**, as `executeBatch` does with `skippedIds`.
 - **Narrow tables keep their words whole.** When the longest words of a new table do not fit side by side, its text is made only as much smaller as needed, down to 8 pt, and the result says so. Widths that you give are kept, with the size of the text.
 - **`astra doctor`.** What works on this machine (validator, page images and PDF, history folder, `astra.json`) and the command that gets each missing piece.
 - **`astra.json`, the defaults of a project.** Style guide, template, author, page size, orientation and margins for the command line; a flag wins, and a command says what it took. `astra config show` prints what applies.

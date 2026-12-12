@@ -38,10 +38,10 @@ const inBlockContext = (el: Element): boolean => {
  * Run `mutate`, then mark everything new under `roots` as inserted. Returns what `mutate` returns and the revision ids
  * it recorded.
  */
-export async function trackAddedContent<T>(roots: Element[], ctx: RevisionContext, mutate: () => Promise<T> | T): Promise<{ result: T; ids: number[] }> {
+export function trackAddedContent<T>(roots: Element[], ctx: RevisionContext, mutate: () => T): { result: T; ids: number[] } {
   const known = new WeakSet<Element>();
   for (const root of roots) for (const el of allElements(root)) known.add(el);
-  const result = await mutate();
+  const result = mutate();
   const ids: number[] = [];
   const fresh: Element[] = [];
   const visit = (el: Element): void => {
@@ -83,15 +83,15 @@ export async function trackAddedContent<T>(roots: Element[], ctx: RevisionContex
  * that one and marks the new paragraph mark. Rejecting removes the paragraph and with it the break. `placed` is told of
  * each new paragraph, so the caller can list it among the document's blocks.
  */
-export async function trackSectionBreak<T>(
+export function trackSectionBreak<T>(
   body: Element,
   ctx: RevisionContext,
-  mutate: () => Promise<T> | T,
+  mutate: () => T,
   placed: (breakParagraph: Element, after: Element) => void,
-): Promise<{ result: T; ids: number[] }> {
+): { result: T; ids: number[] } {
   const known = new WeakSet<Element>();
   for (const el of Array.from(body.getElementsByTagNameNS(W, 'sectPr'))) known.add(el);
-  const result = await mutate();
+  const result = mutate();
   const ids: number[] = [];
   for (const sect of Array.from(body.getElementsByTagNameNS(W, 'sectPr'))) {
     if (known.has(sect)) continue;

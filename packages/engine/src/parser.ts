@@ -9,7 +9,7 @@ import path from 'path';
 import AdmZip from './adm-zip-safe';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from './ooxml/dom-parser';
-import { DocumentAST, Node as AstNode, calculateNodeChecksum, calculateNodeChecksumSync } from './ast';
+import { DocumentAST, Node as AstNode, calculateNodeChecksumSync } from './ast';
 import { canonicalizeDocumentDom, canonicalizePartXml, generateValidParaId } from './ooxml/schema-order';
 import { normalizeDocumentDom, normalizePartXml, previewDocumentDom } from './ooxml/normalize';
 import { appendRunText, characterInTree, hasWords, visibleText } from './ooxml/paragraph-text';
@@ -1771,6 +1771,15 @@ export class DocxParser {
    * @public
    */
   public async getAST(): Promise<DocumentAST> {
+    return this.readAST();
+  }
+
+  /**
+   * `getAST` without the promise: reading the document waits for nothing.
+   *
+   * @internal
+   */
+  public readAST(): DocumentAST {
     const ast: DocumentAST = {
       metadata: {},
       sections: [],
@@ -2417,6 +2426,11 @@ export class DocxParser {
   }
 
   public async updateNodeInAST(ast: DocumentAST, nodeId: string, newXml: string) {
+    this.writeNodeInAST(ast, nodeId, newXml);
+  }
+
+  /** `updateNodeInAST` without the promise. @internal */
+  public writeNodeInAST(ast: DocumentAST, nodeId: string, newXml: string): void {
     // Fallback to legacy updateNode to safely parse and inject XML
     this.updateNode(nodeId, newXml);
     
@@ -2443,13 +2457,13 @@ export class DocxParser {
           hasHyperlink: false
         },
         version: 2,
-        checksum: await calculateNodeChecksum(newXml)
+        checksum: calculateNodeChecksumSync(newXml)
       };
       addNodeInDocumentOrder(ast.sections, node);
     } else if (node && updatedElement) {
       node.xml = updatedElement;
       node.version += 1;
-      node.checksum = await calculateNodeChecksum(newXml);
+      node.checksum = calculateNodeChecksumSync(newXml);
       
       // Re-extract text
       node.metadata.text = visibleText(updatedElement);

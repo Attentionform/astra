@@ -31,7 +31,7 @@ export interface HeaderFooterOperation extends BaseOperation {
   numberFormat?: string;
 }
 
-export async function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST, parser?: DocxParser): Promise<{ revisionIds: number[]; notTracked?: string } | void> {
+export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST, parser?: DocxParser): { revisionIds: number[]; notTracked?: string } | void {
   const manipulator = new HeaderFooterManipulator(ast, parser);
   const pageType = op.pageType || 'default';
   const sectionCount = Math.max(parser?.getSectPrElements().length ?? 0, ast.sections.length, 1);
@@ -63,7 +63,7 @@ export async function executeHeaderFooter(op: HeaderFooterOperation, ast: Docume
       const part = manipulator.findPart({ targetType: op.targetType, pageType, sectionIndex });
       if (part) {
         const dom = new DOMParser().parseFromString(parser!.getZipAdapter().readText(part.partPath), 'text/xml');
-        const { ids } = await trackAlignment(dom, ctx, op.alignment);
+        const { ids } = trackAlignment(dom, ctx, op.alignment);
         writePart(parser!, ast, op.targetType, part.rId, part.partPath, dom);
         return { revisionIds: ids };
       }
@@ -83,8 +83,8 @@ export async function executeHeaderFooter(op: HeaderFooterOperation, ast: Docume
 }
 
 /** Sets the alignment of every paragraph of a part, recording the old properties. */
-async function trackAlignment(dom: Document, ctx: RevisionContext, alignment: string): Promise<{ ids: number[] }> {
-  const { ids } = await trackPropertyChanges([dom.documentElement], ctx, () => {
+function trackAlignment(dom: Document, ctx: RevisionContext, alignment: string): { ids: number[] } {
+  const { ids } = trackPropertyChanges([dom.documentElement], ctx, () => {
     for (const p of Array.from(dom.getElementsByTagName('w:p'))) {
       let pPr = p.getElementsByTagName('w:pPr')[0];
       if (!pPr) { pPr = createWordElement(dom, 'w:pPr'); p.insertBefore(pPr, p.firstChild); }

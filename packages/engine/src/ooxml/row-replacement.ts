@@ -48,19 +48,19 @@ function link(row: Element, value: string): void {
 }
 
 /** `rows` holds every row that belongs to a replacement: the new rows and the old ones kept as deleted. */
-export async function trackRowReplacements<T>(
+export function trackRowReplacements<T>(
   tbl: Element,
   ctx: RevisionContext,
-  mutate: () => Promise<T> | T,
+  mutate: () => T,
   /** Rows that are replaced as a whole; other changed rows keep their own property changes. Default: every changed row. */
   replaced?: ReadonlySet<Element>
-): Promise<{ result: T; ids: number[]; rows: Set<Element> }> {
+): { result: T; ids: number[]; rows: Set<Element> } {
   const before = new Map<Element, { copy: Element; xml: string }>();
   const serializer = new XMLSerializer();
   const text = (el: Element): string => serializer.serializeToString(el);
   for (const row of rowsOf(tbl)) before.set(row, { copy: row.cloneNode(true) as Element, xml: text(row) });
 
-  const tracked = await trackPropertyChanges([tbl], ctx, mutate);
+  const tracked = trackPropertyChanges([tbl], ctx, mutate);
   const ids = [...tracked.ids];
   const written = new Set(tracked.ids);
   const newRows = new Set<Element>();

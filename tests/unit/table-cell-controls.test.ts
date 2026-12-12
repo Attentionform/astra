@@ -193,16 +193,16 @@ describe('E3 setCellShading (saved bytes)', () => {
     const { ast, tableId } = await freshTable();
     // 'red' is not here: a shortlisted colour name is accepted and mapped (colour.ts).
     for (const fill of ['FFF', 'FFFFF', 'FF0000FF', 'GGGGGG', 'banana', '', 'FF00ZZ', '#FFF', '#GGGGGG']) {
-      await expect(executeTable({
+      expect(() => executeTable({
         action: 'table', target: tableId,
         params: { op: 'setCellShading', rowIndex: 1, colIndex: 1, fill },
-      } as any, ast)).rejects.toThrow(/E_VALIDATION.*fill/);
+      } as any, ast)).toThrow(/E_VALIDATION.*fill/);
     }
     // Missing fill is loud too (no silent default).
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellShading', rowIndex: 1, colIndex: 1 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*fill/);
+    } as any, ast)).toThrow(/E_VALIDATION.*fill/);
   });
 
   it('leading-# hex is accepted and normalized (setShading precedent)', async () => {
@@ -283,21 +283,21 @@ describe('E3 setRowHeight (saved bytes + schema position)', () => {
 
   it('bad rule / bad height are loud E_VALIDATION', async () => {
     const { ast, tableId } = await freshTable();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setRowHeight', rowIndex: 1, height: 400, rule: 'huge' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*rule/);
+    } as any, ast)).toThrow(/E_VALIDATION.*rule/);
     for (const height of [0, -5, 12.5, 'tall', undefined, NaN]) {
-      await expect(executeTable({
+      expect(() => executeTable({
         action: 'table', target: tableId,
         params: { op: 'setRowHeight', rowIndex: 1, height, rule: 'exact' },
-      } as any, ast)).rejects.toThrow(/E_VALIDATION.*height/);
+      } as any, ast)).toThrow(/E_VALIDATION.*height/);
     }
     // Missing height is loud (no silent default).
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setRowHeight', rowIndex: 1 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*height/);
+    } as any, ast)).toThrow(/E_VALIDATION.*height/);
   });
 
   it('combined shading + exact height doc passes the real OOXML validator', async () => {
@@ -322,38 +322,38 @@ describe('E3 setRowHeight (saved bytes + schema position)', () => {
 describe('E3 bounds + integer guards (loud E_VALIDATION)', () => {
   it('out-of-bounds row/col are loud for both ops', async () => {
     const { ast, tableId } = await freshTable();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellShading', rowIndex: 100, colIndex: 1, fill: 'FF0000' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*out of bounds/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*out of bounds/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellShading', rowIndex: 1, colIndex: 100, fill: 'FF0000' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*out of bounds/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*out of bounds/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setRowHeight', rowIndex: 100, height: 400 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*out of bounds/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*out of bounds/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setRowHeight', rowIndex: -1, height: 400 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*out of bounds/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*out of bounds/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellShading', rowIndex: -1, colIndex: 1, fill: 'FF0000' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*out of bounds/);
+    } as any, ast)).toThrow(/E_VALIDATION.*out of bounds/);
   });
 
   it('non-integer indexes are loud (mergeCells integer-guard precedent)', async () => {
     const { ast, tableId } = await freshTable();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellShading', rowIndex: 1.5, colIndex: 1, fill: 'FF0000' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*integer/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*integer/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setRowHeight', rowIndex: 0.5, height: 400 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*integer/);
+    } as any, ast)).toThrow(/E_VALIDATION.*integer/);
   });
 });
 
@@ -398,44 +398,44 @@ describe('E3 row/col aliases + required coordinates (no silent 0,0)', () => {
   it('missing coordinates are loud E_VALIDATION (never silent 0,0)', async () => {
     const { ast, tableId } = await freshTable();
     // setCellShading: no coords anywhere.
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellShading', fill: 'FF0000' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*(rowIndex|row)/);
+    } as any, ast)).toThrow(/E_VALIDATION.*(rowIndex|row)/);
     // Missing col only.
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellShading', rowIndex: 1, fill: 'FF0000' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*(colIndex|col)/);
+    } as any, ast)).toThrow(/E_VALIDATION.*(colIndex|col)/);
     // Missing row only.
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellShading', colIndex: 1, fill: 'FF0000' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*(rowIndex|row)/);
+    } as any, ast)).toThrow(/E_VALIDATION.*(rowIndex|row)/);
     // setRowHeight: no row anywhere.
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setRowHeight', height: 400 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*rowIndex/);
+    } as any, ast)).toThrow(/E_VALIDATION.*rowIndex/);
     // Flat shapes without coords are loud too.
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId, operation: 'setCellShading', fill: 'FF0000',
-    } as any, ast)).rejects.toThrow(/E_VALIDATION/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION/);
+    expect(() => executeTable({
       action: 'table', target: tableId, operation: 'setRowHeight', height: 400,
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*rowIndex/);
+    } as any, ast)).toThrow(/E_VALIDATION.*rowIndex/);
   });
 
   it('alias integer guards are loud (non-integer row/col)', async () => {
     const { ast, tableId } = await freshTable();
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellShading', row: 1.5, col: 1, fill: 'FF0000' },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*integer/);
-    await expect(executeTable({
+    } as any, ast)).toThrow(/E_VALIDATION.*integer/);
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setRowHeight', row: 0.5, height: 400 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*integer/);
+    } as any, ast)).toThrow(/E_VALIDATION.*integer/);
   });
 });
 
@@ -581,8 +581,8 @@ describe('Phase 2 logical cell resolution (setCellShading with gridSpan and hMer
 
   it('setCellShading on hMerge continue cover cell throws E_VALIDATION with restart remedy', async () => {
     const { ast, tableId } = await freshTableWithMerges();
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         row: 2,
@@ -590,15 +590,15 @@ describe('Phase 2 logical cell resolution (setCellShading with gridSpan and hMer
         fill: 'FF0000',
         operation: 'setCellShading',
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: setCellShading column index 2 targets a merged cover cell (hMerge continue) and is not directly editable; target the merge restart instead.'
     );
   });
 
   it('setCellShading out-of-bounds error message reports logical column count', async () => {
     const { ast, tableId } = await freshTableWithMerges();
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         row: 1,
@@ -606,11 +606,11 @@ describe('Phase 2 logical cell resolution (setCellShading with gridSpan and hMer
         fill: 'FF0000',
         operation: 'setCellShading',
       } as any, ast)
-    ).rejects.toThrow(/out of bounds \(row has 3 logical columns\)/);
+    ).toThrow(/out of bounds \(row has 3 logical columns\)/);
 
     // Also assert exact remedy message shape
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         row: 1,
@@ -618,7 +618,7 @@ describe('Phase 2 logical cell resolution (setCellShading with gridSpan and hMer
         fill: 'FF0000',
         operation: 'setCellShading',
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: setCellShading column index 4 out of bounds (row has 3 logical columns). Remedy: pass colIndex in [1, 3], counting from 1.'
     );
   });
@@ -643,8 +643,8 @@ describe('Phase 2 logical cell resolution (setCellShading with gridSpan and hMer
     expect(row0Cells1[0].getElementsByTagName('w:vAlign').length).toBe(0);
 
     // 2. targetRow: 1, colIndex: 2 (cover cell) throws Cover Policy A error
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: id1,
         rowIndex: 2,
@@ -652,7 +652,7 @@ describe('Phase 2 logical cell resolution (setCellShading with gridSpan and hMer
         operation: 'setVerticalAlign',
         params: { vAlign: 'top' },
       } as any, ast1)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: setVerticalAlign column index 2 targets a merged cover cell (hMerge continue) and is not directly editable; target the merge restart instead.'
     );
 
@@ -902,51 +902,51 @@ describe('table operation error harmonization (deleteRow and deleteColumn E_VALI
   it('deleteRow emits E_VALIDATION with accurate row count and remedy on out-of-bounds index', async () => {
     const { ast, tableId } = await freshTable();
     // Index >= rows.length (table has 3 rows: indices 0, 1, 2)
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         params: { op: 'deleteRow', index: 4 },
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: deleteRow row index 4 out of bounds (table has 3 rows). Remedy: pass index in [1, 3], counting from 1.'
     );
 
     // Flat form with index 99
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         operation: 'deleteRow',
         index: 100,
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: deleteRow row index 100 out of bounds (table has 3 rows). Remedy: pass index in [1, 3], counting from 1.'
     );
   });
 
   it('deleteRow emits E_VALIDATION on negative index', async () => {
     const { ast, tableId } = await freshTable();
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         params: { op: 'deleteRow', index: -1 },
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: deleteRow row index -1 out of bounds (table has 3 rows). Remedy: pass index in [1, 3], counting from 1.'
     );
   });
 
   it('deleteRow emits E_VALIDATION on non-integer index', async () => {
     const { ast, tableId } = await freshTable();
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         params: { op: 'deleteRow', index: 1.5 },
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: deleteRow row index 1.5 out of bounds (table has 3 rows). Remedy: pass index in [1, 3], counting from 1.'
     );
   });
@@ -954,73 +954,73 @@ describe('table operation error harmonization (deleteRow and deleteColumn E_VALI
   it('deleteColumn emits E_VALIDATION with accurate logical column count and remedy on simple table', async () => {
     const { ast, tableId } = await freshTable(); // 2 logical columns (0, 1)
     // Index >= logical columns
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         params: { op: 'deleteColumn', index: 3 },
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: deleteColumn column index 3 out of bounds (the table has 2 grid columns). Remedy: pass index in [1, 2], counting from 1.'
     );
 
     // Flat form with colIndex alias
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         operation: 'deleteColumn',
         colIndex: 6,
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: deleteColumn column index 6 out of bounds (the table has 2 grid columns). Remedy: pass index in [1, 2], counting from 1.'
     );
 
     // Negative index
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         params: { op: 'deleteColumn', index: -1 },
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: deleteColumn column index -1 out of bounds (the table has 2 grid columns). Remedy: pass index in [1, 2], counting from 1.'
     );
   });
 
   it('deleteColumn emits E_VALIDATION with accurate logical column count and remedy on merged table', async () => {
     const { ast, tableId } = await freshTableWithMerges(); // 3 logical columns (0, 1, 2)
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         params: { op: 'deleteColumn', index: 4 },
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: deleteColumn column index 4 out of bounds (the table has 3 grid columns). Remedy: pass index in [1, 3], counting from 1.'
     );
 
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         operation: 'deleteColumn',
         index: 11,
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: deleteColumn column index 11 out of bounds (the table has 3 grid columns). Remedy: pass index in [1, 3], counting from 1.'
     );
   });
 
   it('deleteColumn emits E_VALIDATION on non-integer index', async () => {
     const { ast, tableId } = await freshTable();
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         params: { op: 'deleteColumn', index: 1.5 },
       } as any, ast)
-    ).rejects.toThrow(
+    ).toThrow(
       'E_VALIDATION: deleteColumn column index 1.5 out of bounds. Remedy: pass integer index.'
     );
   });
@@ -1071,15 +1071,15 @@ describe('Header text color + keep-together (saved bytes)', () => {
 
     // 'red' is not here: a shortlisted colour name is accepted and mapped (colour.ts).
     for (const color of ['FFF', 'GGGGGG', 'banana', '', '#FFF']) {
-      await expect(executeTable({
+      expect(() => executeTable({
         action: 'table', target: tableId,
         params: { op: 'setCellTextColor', rowIndex: 1, colIndex: 1, color },
-      } as any, ast)).rejects.toThrow(/E_VALIDATION.*color/);
+      } as any, ast)).toThrow(/E_VALIDATION.*color/);
     }
-    await expect(executeTable({
+    expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellTextColor', rowIndex: 1, colIndex: 1 },
-    } as any, ast)).rejects.toThrow(/E_VALIDATION.*color/);
+    } as any, ast)).toThrow(/E_VALIDATION.*color/);
   });
 
   it('setKeepTogether chains non-last rows with keepNext; last row untouched', async () => {
@@ -1194,13 +1194,13 @@ describe('deleteRow and deleteColumn index handling', () => {
     const { parser, ast, tableId } = await freshTable();
     const xmlBefore = savedDocumentXml(parser, ast);
     const bytesBefore = parser.rezip(ast);
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         operation: 'deleteRow',
       } as any, ast)
-    ).rejects.toThrow(/E_VALIDATION: deleteRow requires a row index/);
+    ).toThrow(/E_VALIDATION: deleteRow requires a row index/);
     const xmlAfter = savedDocumentXml(parser, ast);
     expect(xmlAfter).toBe(xmlBefore);
     const bytesAfter = parser.rezip(ast);
@@ -1232,13 +1232,13 @@ describe('deleteRow and deleteColumn index handling', () => {
     const { parser, ast, tableId } = await freshTable();
     const xmlBefore = savedDocumentXml(parser, ast);
     const bytesBefore = parser.rezip(ast);
-    await expect(
-      executeTable({
+    expect(
+      () => executeTable({
         action: 'table',
         target: tableId,
         operation: 'deleteColumn',
       } as any, ast)
-    ).rejects.toThrow(/E_VALIDATION: deleteColumn requires a column index/);
+    ).toThrow(/E_VALIDATION: deleteColumn requires a column index/);
     const xmlAfter = savedDocumentXml(parser, ast);
     expect(xmlAfter).toBe(xmlBefore);
     const bytesAfter = parser.rezip(ast);
@@ -1260,9 +1260,9 @@ describe('deleteRow and deleteColumn index handling', () => {
   ] as Array<[string, Record<string, unknown>]>)('%s with %j gives E_VALIDATION and leaves the document unchanged', async (operation, extra) => {
     const { parser, ast, tableId } = await freshTable();
     const bytesBefore = parser.rezip(ast);
-    await expect(
-      executeTable({ action: 'table', target: tableId, operation, ...extra } as any, ast)
-    ).rejects.toThrow(/E_VALIDATION/);
+    expect(
+      () => executeTable({ action: 'table', target: tableId, operation, ...extra } as any, ast)
+    ).toThrow(/E_VALIDATION/);
     expect(parser.rezip(ast).equals(bytesBefore)).toBe(true);
   });
 
