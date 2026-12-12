@@ -6,6 +6,7 @@
  * The listing reads the same units as search (body paragraphs, table cells, headers, footers, footnotes and endnotes), so each entry names the
  * target that an edit takes: the paragraph id, the cell address, or the header or footer paragraph id.
  */
+import type { Operation } from './operation-schema';
 import type { DocumentAST } from './ast';
 import type { DocxParser } from './parser';
 import { collectUnits } from './search';
@@ -178,4 +179,17 @@ export function placeholdersCalled(hits: PlaceholderHit[], name: string): Placeh
   const wanted = name.toLowerCase().replace(/^\[|\]$/g, '');
   const exact = hits.filter((h) => placeholderNames(h).exact.includes(wanted));
   return exact.length > 0 ? exact : hits.filter((h) => placeholderNames(h).short === wanted);
+}
+
+/** The operations that give every `[name]` in the body the Placeholder style, so that it is listed and `fill` fills it. */
+export function placeholderMarkOperations(parser: DocxParser, ast: DocumentAST, names: readonly string[]): Operation[] {
+  const operations: Operation[] = [];
+  for (const unit of collectUnits(parser, ast, { scope: 'body', includeDeleted: false })) {
+    const target = unit.cell ?? unit.paragraphId ?? unit.nodeId;
+    if (!target) continue;
+    for (const name of names) {
+      if (unit.text.includes(`[${name}]`)) operations.push({ action: 'namedStyle', operation: 'apply', styleName: 'Placeholder', target, match: `[${name}]`, matchAll: true, matchCase: true } as Operation);
+    }
+  }
+  return operations;
 }

@@ -41,7 +41,7 @@ import {
 } from './constants';
 import type { CitationDef, InlineToken, SpanSegment } from './text-spans';
 import { QUOTE_INDENT_TWIPS } from '../ooxml/quote-style';
-import { failOnImageOrHtml, inlineTag, parseInlineTokens, plainJoin, segmentsNeedSplit, validateLinkUrl } from './text-spans';
+import { failOnImageOrHtml, inlineTag, parseInlineTokens, plainJoin, segmentsNeedSplit, unescapeMarkedText, validateLinkUrl } from './text-spans';
 import { columnAlignments } from './table-alignment';
 
 interface FootnoteDef {
@@ -1270,6 +1270,7 @@ export function compileMarkdownDetailed(
           position: anchor.position,
           headers: cleanHeaders,
           rows: cleanRows,
+          params: { mdCells: true },
           id,
           // A narrow section (a newsletter column) gets smaller side margins in the cells, so words fit.
           cellPadding: { top: 120, bottom: 120, ...(options?.contentBox && options.contentBox.widthEmu < NARROW_SECTION_EMU ? { left: 60, right: 60 } : { left: 160, right: 160 }) },
@@ -1420,6 +1421,7 @@ export function compileMarkdownDetailed(
       action: note.endnote ? 'endnote' : 'footnote',
       anchor: note.anchor,
       text: (def as FootnoteDef).body,
+      params: { mdText: true },
     };
     if (note.offset !== undefined) {
       op.offset = note.offset;
@@ -1453,7 +1455,8 @@ export function compileMarkdownDetailed(
         type: 'paragraph',
         anchor: entryAnchor.anchor,
         position: entryAnchor.position,
-        text: `[${num}] ${(def as CitationDef).body}`,
+        // A citation entry is plain text; an escape or an entity in it still stands for its character.
+      text: `[${num}] ${unescapeMarkedText((def as CitationDef).body.replace(/\\([!-/:-@[-`{-~])/g, '$1'))}`,
         id: entryId,
       } as Operation);
       lastInsertId = entryId;

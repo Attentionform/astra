@@ -2,6 +2,7 @@ import { characterOf, runText } from '../ooxml/paragraph-text';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { renumberSplitRuns } from '../ooxml/run-model';
 import { createWordElement } from '../ooxml/ns';
+import { appendMarkdownRuns } from './insert';
 import { DocumentAST, Node } from '../ast';
 import { DocxParser, DocxZipAdapter } from '../parser';
 import { BaseOperation } from './base';
@@ -12,6 +13,43 @@ import { assertNoXxe } from '../ooxml/xxe-guard';
 import { SETTINGS_CHILD_ORDER } from '../ooxml/schema-order';
 import { relationshipsRoot, relationshipElements, createRelationshipElement } from '../ooxml/relationships-dom';
 
+/** The text of a note after its mark: one plain run, or the runs of inline Markdown with links that belong to the notes part. */
+function appendNoteText(doc: Document, p: Element, op: FootnoteOperation | EndnoteOperation, part: 'footnotes' | 'endnotes', ast: DocumentAST, parser: DocxParser | undefined): void {
+  const run = createWordElement(doc, 'w:r');
+  const t = createWordElement(doc, 'w:t');
+  t.setAttribute('xml:space', 'preserve');
+  t.textContent = op.params?.mdText ? ' ' : ` ${op.text}`;
+  run.appendChild(t);
+  p.appendChild(run);
+  if (!op.params?.mdText) return;
+  appendMarkdownRuns(doc, p, op.text, {
+    markdown: true,
+    ast,
+    parser,
+    addLink: (url) => {
+      if (!parser) return '';
+      const zip = parser.getZipAdapter();
+      const relsPath = `word/_rels/${part}.xml.rels`;
+      const raw = zip.hasFile(relsPath) ? zip.readText(relsPath) : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>';
+      assertNoXxe(raw, relsPath);
+      const rels = new DOMParser().parseFromString(raw, 'text/xml');
+      const root = relationshipsRoot(rels);
+      if (!root) return '';
+      const id = allocateSafeHyperlinkRId(ast);
+      const rel = createRelationshipElement(rels);
+      rel.setAttribute('Id', id);
+      rel.setAttribute('Type', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink');
+      rel.setAttribute('Target', url);
+      rel.setAttribute('TargetMode', 'External');
+      root.appendChild(rel);
+      zip.writeText(relsPath, new XMLSerializer().serializeToString(rels));
+      const notes = doc.documentElement;
+      if (notes && !notes.getAttribute('xmlns:r')) notes.setAttribute('xmlns:r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+      return id;
+    },
+  });
+}
+
 /**
  * Add a footnote (`action: 'footnote'`). `anchor` is the paragraph that gets the mark, `text` is the note, and `offset` is the character position in the paragraph where the mark goes. Without `offset` it goes at the end.
  */
@@ -20,6 +58,8 @@ export interface FootnoteOperation extends BaseOperation {
   operation?: 'insert';
   anchor: string;
   text: string;
+  /** Set by compose: the text is inline Markdown. */
+  params?: { mdText?: boolean };
   id?: string;
   offset?: number;
 }
@@ -32,6 +72,8 @@ export interface EndnoteOperation extends BaseOperation {
   operation?: 'insert';
   anchor: string;
   text: string;
+  /** Set by compose: the text is inline Markdown. */
+  params?: { mdText?: boolean };
   id?: string;
   offset?: number;
 }
@@ -769,12 +811,7 @@ export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?
   refRun.appendChild(fnRefElem);
   p.appendChild(refRun);
 
-  const textRun = createWordElement(footnotesDoc, 'w:r');
-  const spaceRun = createWordElement(footnotesDoc, 'w:t');
-  spaceRun.setAttribute('xml:space', 'preserve');
-  spaceRun.textContent = ` ${op.text}`;
-  textRun.appendChild(spaceRun);
-  p.appendChild(textRun);
+  appendNoteText(footnotesDoc, p, op, 'footnotes', ast, parser);
 
   newFn.appendChild(p);
   footnotesRoot.appendChild(newFn);
@@ -1022,12 +1059,7 @@ export function executeEndnote(op: EndnoteOperation, ast: DocumentAST, parser?: 
   refRun.appendChild(enRefElem);
   p.appendChild(refRun);
 
-  const textRun = createWordElement(endnotesDoc, 'w:r');
-  const spaceRun = createWordElement(endnotesDoc, 'w:t');
-  spaceRun.setAttribute('xml:space', 'preserve');
-  spaceRun.textContent = ` ${op.text}`;
-  textRun.appendChild(spaceRun);
-  p.appendChild(textRun);
+  appendNoteText(endnotesDoc, p, op, 'endnotes', ast, parser);
 
   newEn.appendChild(p);
   endnotesRoot.appendChild(newEn);

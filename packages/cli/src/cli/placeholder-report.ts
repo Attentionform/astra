@@ -16,8 +16,12 @@ const SHOWN = 5;
 /** One line on stderr that says how many placeholders are left and which, so that a person sees them without reading the JSON. */
 export function notePlaceholders(list: readonly PlaceholderHit[]): void {
   if (list.length === 0) return;
-  const shown = list.slice(0, SHOWN).map((p) => (p.text.length > 40 ? `${p.text.slice(0, 39)}…` : p.text));
-  const more = list.length > SHOWN ? `, and ${list.length - SHOWN} more` : '';
+  // A label that is in several places is named once, with the number of places.
+  const places = new Map<string, number>();
+  for (const p of list) places.set(p.text, (places.get(p.text) ?? 0) + 1);
+  const names = [...places].map(([text, times]) => `${text.length > 40 ? `${text.slice(0, 39)}…` : text}${times > 1 ? ` (${times} places)` : ''}`);
+  const more = names.length > SHOWN ? `, and ${names.length - SHOWN} more` : '';
+  const shown = names.slice(0, SHOWN);
   printStderr(
     `${CLI_NAME}: NOTE: ${list.length} placeholder${list.length === 1 ? ' is' : 's are'} left to fill: ${shown.join(', ')}${more}. ` +
       `Fill them with ${CLI_NAME} fill <file> --set "name=value"; ${CLI_NAME} fill <file> lists the names.`,

@@ -14,8 +14,8 @@ from .worker import DEFAULT_TIMEOUT, WorkerClient
 
 
 def _is_template_file(value: str) -> bool:
-    """Whether ``template`` names a Word file: it ends in .docx, .dotx, .docm or .dotm, or holds a path separator."""
-    return value.lower().endswith((".docx", ".dotx", ".docm", ".dotm")) or "/" in value or "\\" in value
+    """Whether ``template`` names a file: a Word file or a Markdown template by its ending, or anything that holds a path separator."""
+    return value.lower().endswith((".docx", ".dotx", ".docm", ".dotm", ".md", ".markdown")) or "/" in value or "\\" in value
 
 
 class Astra:
@@ -139,6 +139,7 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         page: Optional[Dict[str, Any]] = None,
         style_guide: Optional[str] = None,
         strip_macros: bool = False,
+        variables: Optional[Dict[str, str]] = None,
     ) -> Document:
         """Makes a new document from a template (``blank`` by default), optionally filled from Markdown, and opens it.
 
@@ -146,12 +147,21 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         document keeps the styles, margins and headers of the file, Markdown is appended after its content, and the file is only read. A file with
         macros is refused unless ``strip_macros=True`` removes them (a document that keeps macros is a ``.docm``, which this library does not write).
 
+        ``template`` may also be a Markdown template (``.md``): its front matter names what it is built on and the defaults of its variables, its body
+        uses them as ``{{name}}``, and ``variables`` gives their values. A variable without a value is left as a placeholder; ``compose_result`` lists
+        what is left in ``placeholdersRemaining``. Such a template brings its own Markdown, so ``markdown`` is not given with it.
+
         ``page`` is ``{"size": "A4", "orientation": "landscape", "margins": "20mm"}``. ``style_guide`` is a bundled guide name
         (``corporate``, ``legal``, ``technical`` or ``default``) or the path of a guide ``.md`` file: the document takes the fonts, widow
         control and margin that the guide sets, and later edits and ``compose`` calls follow the guide. A ``page`` margin you give wins over
         the margin of the guide. Without ``path`` the document is in memory until :meth:`Document.save` is given a place (or
         :meth:`Document.to_bytes` reads it).
         """
+        if markdown and template and template.lower().endswith((".md", ".markdown")):
+            raise ValueError("a Markdown template brings its own Markdown: leave markdown out, and compose more into the document afterwards")
+        outline = template is not None and template.lower().endswith((".md", ".markdown"))
+        if outline and markdown:
+            raise ValueError("a Markdown template brings its own Markdown: leave markdown out, and compose more into the document afterwards")
         worker = self._next_worker()
         existed = path is not None and os.path.exists(self._resolve(os.fspath(path)))
         target = self._resolve(os.fspath(path)) if path is not None else None
@@ -162,12 +172,16 @@ document closes the oldest one that has no unsaved edits (its session id then gi
             params["template"] = self._resolve(template) if _is_template_file(template) else template
         if strip_macros:
             params["stripMacros"] = True
+        if variables:
+            params["variables"] = variables
         if style_guide:
             params["styleGuide"] = style_guide
         if self.author:
             params["author"] = self.author
         result = worker.call("new_document", params, timeout=self.timeout)
         document = Document(self, worker, str(result["sessionId"]), target, worker.generation)
+        if outline:
+            document.compose_result = {key: result[key] for key in ("placeholdersRemaining", "warnings") if key in result}
         if markdown:
             try:
                 document.compose_result = document.compose(markdown)

@@ -184,7 +184,8 @@ import type { DocxParser } from '../parser';
 import type { DocumentAST } from '../ast';
 import { createWordElement } from '../ooxml/ns';
 import { readFrontMatter } from './front-matter';
-import { frontMatterFill } from './front-matter-fill';
+import { frontMatterFill, placeholdersForField } from './front-matter-fill';
+import { ensurePlaceholderStyle } from '../ooxml/placeholder-text';
 import { latexToOmml } from '../ooxml/omml';
 import { assertSafeLatex, assertValidConvertedParagraph } from '../operations/equation';
 import { insertRunAtOffset } from '../operations/footnote';
@@ -202,7 +203,7 @@ import { loneEmptyParagraphIds } from './pristine-seed';
 import { joinHeadingList, opensWithChapterHeading, paragraphStyleOf, profileOf } from './template-profile';
 import { fillSlot, markTemplateComposed, planTemplateSeed, readTemplateMarker, removeBoundaries, splitLeadingTitle, type TemplateSeedPlan } from './template-seed';
 import { applyDocumentIdentity } from '../document-title';
-import { listPlaceholders } from '../placeholders';
+import { listPlaceholders, placeholderMarkOperations } from '../placeholders';
 import type { StyleGuideConfig } from '../style-guide/types';
 import { nlToSpace, segmentsNeedSplit } from './text-spans';
 import type { SpanSegment } from './text-spans';
@@ -218,6 +219,11 @@ export * from './compile';
  * Options for `composeDocument`: where the new content goes, which style guide to use, and the folder that images and charts are read from.
  */
 export interface ComposeOptions {
+  /**
+   * From a Markdown template: the variables that its text used (so that they are not reported as unused) and those that have no value, whose
+   * `[name]` is marked as a placeholder.
+   */
+  templateVariables?: { used: readonly string[]; unfilled: readonly string[] };
   /** The number of operations in each chunk, when you want fewer than the engine's limit. */
   chunkSize?: number;
   /** The folder that image and chart paths are resolved in. A Markdown image or chart reference throws an error, with a remedy, when this is missing. */
@@ -538,11 +544,13 @@ export function validateComposedOperations(operations: Operation[]): void {
     operations.map((op) => {
       const rec = op as unknown as Record<string, unknown>;
       const params = rec['params'] as Record<string, unknown> | undefined;
-      if (!params || (rec['action'] !== 'callout' && !('mdListIndent' in params))) return op;
-      const { mdTitleSpans: _t, mdBodySpans: _b, mdListIndent: _i, ...publicParams } = params;
+      if (!params || (rec['action'] !== 'callout' && !('mdListIndent' in params) && !('mdCells' in params) && !('mdText' in params))) return op;
+      const { mdTitleSpans: _t, mdBodySpans: _b, mdListIndent: _i, mdCells: _c, mdText: _m, ...publicParams } = params;
       void _t;
       void _b;
       void _i;
+      void _c;
+      void _m;
       const { params: _p, ...rest } = rec;
       void _p;
       return (Object.keys(publicParams).length > 0 ? { ...rest, params: publicParams } : rest) as unknown as Operation;
@@ -878,8 +886,32 @@ export async function composeDocument(
       if (preBatchSnapshot !== null) parser.restorePackageSnapshot(preBatchSnapshot);
       return { ...aggregate, success: false, appliedCount: 0, rollbackTriggered: true, errors: filled.errors.map((entry) => ({ ...entry, operationIndex: -1 })) };
     }
-    if (fill.unused.length > 0) {
-      aggregate.warnings.push(`front matter: no placeholder of this document is called ${fill.unused.map((name) => `"${name}"`).join(', ')}, so ${fill.unused.length === 1 ? 'that value is' : 'those values are'} not used.`);
+    const unused = fill.unused.filter((name) => !options?.templateVariables?.used.includes(name));
+    if (unused.length > 0) {
+      const where = options?.templateVariables ? 'the template has no {{name}} and the document no placeholder called' : 'front matter: no placeholder of this document is called';
+      aggregate.warnings.push(`${where} ${unused.map((name) => `"${name}"`).join(', ')}, so ${unused.length === 1 ? 'that value is' : 'those values are'} not used.`);
+    }
+  }
+  const variables = options?.templateVariables;
+  if (variables && variables.unfilled.length > 0) {
+    ensurePlaceholderStyle(parser.getStylesDom());
+    // A variable that has the name of a placeholder of the document, such as the client of a cover, is that placeholder: it takes the same
+    // label, so that one `fill` reaches every place.
+    const hits = listPlaceholders(parser, ast as unknown as DocumentAST);
+    const renames: Operation[] = [];
+    const names = variables.unfilled.map((name) => {
+      const own = `[${name}]`.toLowerCase();
+      const label = placeholdersForField(hits.filter((hit) => hit.text.toLowerCase() !== own), name)[0]?.text;
+      if (label === undefined) return name;
+      renames.push({ action: 'replace', target: 'document', find: `[${name}]`, text: label, all: true, matchCase: false } as unknown as Operation);
+      return label.slice(1, -1);
+    });
+    const renamed = renames.length > 0 ? await engine.executeBatch({ operations: renames, sequential: true }) : null;
+    const marks = renamed && !renamed.success ? [] : placeholderMarkOperations(parser, ast as unknown as DocumentAST, names);
+    const marked = renamed && !renamed.success ? renamed : marks.length > 0 ? await engine.executeBatch({ operations: marks, sequential: true }) : null;
+    if (marked && !marked.success) {
+      if (preBatchSnapshot !== null) parser.restorePackageSnapshot(preBatchSnapshot);
+      return { ...aggregate, success: false, appliedCount: 0, rollbackTriggered: true, errors: marked.errors.map((entry) => ({ ...entry, operationIndex: -1 })) };
     }
   }
   // A composed document has real content now, so a title that is still a template placeholder

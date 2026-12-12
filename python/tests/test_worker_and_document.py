@@ -1,6 +1,8 @@
 import asyncio
 import json
+import io
 import os
+import zipfile
 import threading
 import time
 
@@ -856,3 +858,16 @@ def test_a_word_file_template_needs_a_folder_and_stays_inside_the_roots(command,
         with pytest.raises(AstraError) as err:
             astra.create(template=str(stranger))
         assert err.value.code == "E_SANDBOX"
+
+
+def test_create_from_a_markdown_template_fills_its_variables(astra):
+    source = astra.work / "quarterly.md"
+    source.write_text("---\ntemplate: report\nquarter: Q1\nclient:\n---\n\n## Summary\n\nFor {{client}} in {{quarter}}.\n", encoding="utf-8")
+    doc = astra.create(template=str(source), variables={"quarter": "Q4"})
+    with zipfile.ZipFile(io.BytesIO(doc.to_bytes())) as package:
+        body = package.read("word/document.xml").decode("utf-8")
+    assert "[Client or audience]" in body and "in Q4." in body
+    assert any(p["text"] == "[Client or audience]" for p in doc.compose_result["placeholdersRemaining"])
+    with pytest.raises(ValueError):
+        astra.create(template=str(source), markdown="x")
+

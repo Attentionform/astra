@@ -4,6 +4,7 @@
  * edit puts in place of a placeholder is ordinary text: it does not take either style, and the control no longer says that it shows a
  * placeholder, as when a person types into it in Word.
  */
+import { createWordElement } from './ns';
 import { visibleText } from './paragraph-text';
 
 /** Character styles that mark placeholder text. */
@@ -122,4 +123,21 @@ export function closedBlockControl(paragraph: Element): string | null {
     }
   }
   return null;
+}
+
+/** Adds the `Placeholder` character style to a styles part that lacks it, so that text marked with it reads as one. */
+export function ensurePlaceholderStyle(stylesDom: Document | null): void {
+  const root = stylesDom?.getElementsByTagName('w:styles')[0];
+  if (!stylesDom || !root) return;
+  for (const style of Array.from(stylesDom.getElementsByTagName('w:style'))) if (style.getAttribute('w:styleId') === 'Placeholder') return;
+  const make = (tag: string, val?: string, children: Element[] = []): Element => {
+    const element = createWordElement(stylesDom, tag);
+    if (val !== undefined) element.setAttribute('w:val', val);
+    for (const child of children) element.appendChild(child);
+    return element;
+  };
+  const style = make('w:style', undefined, [make('w:name', 'Placeholder'), make('w:qFormat'), make('w:rPr', undefined, [make('w:i'), make('w:color', '6B7280')])]);
+  style.setAttribute('w:type', 'character');
+  style.setAttribute('w:styleId', 'Placeholder');
+  root.appendChild(style);
 }

@@ -563,11 +563,16 @@ function appendTagLook(doc: Document, rPr: Element, seg: { underline?: boolean; 
   if (seg.vertAlign) add('w:vertAlign', seg.vertAlign);
 }
 
-function populateTableCell(
+/**
+ * Writes inline Markdown (bold, italic, strike, code, links and the four tags) as runs of a paragraph, as table cells and composed notes read it.
+ * `markdown` says that the text is Markdown, so that a backslash escape or an entity is read even when there is no other mark. `addLink` gives the
+ * relationship of a link in a part other than the document.
+ */
+export function appendMarkdownRuns(
   doc: Document,
   p: Element,
   cellText: string,
-  options: { defaultBold?: boolean; ast?: DocumentAST; parser?: DocxParser; guide?: StyleGuideConfig }
+  options: { defaultBold?: boolean; ast?: DocumentAST; parser?: DocxParser; guide?: StyleGuideConfig; markdown?: boolean; addLink?: (url: string) => string }
 ): void {
   const { defaultBold = false, ast, parser, guide } = options;
   if (cellText.length === 0) {
@@ -583,7 +588,7 @@ function populateTableCell(
   }
 
   // Fast path for cells with zero markdown syntax markers
-  if (!/[*_`~[]|<(?:br|\/?(?:sub|sup|u))[\s/>]/i.test(cellText)) {
+  if (!options.markdown && !/[*_`~[]|<(?:br|\/?(?:sub|sup|u))[\s/>]/i.test(cellText)) {
     const r = createWordElement(doc, 'w:r');
     if (defaultBold) {
       const rPr = createWordElement(doc, 'w:rPr');
@@ -645,7 +650,9 @@ function populateTableCell(
       }
 
       let relId = '';
-      if (ast) {
+      if (options.addLink) {
+        relId = options.addLink(targetUrl);
+      } else if (ast) {
         relId = allocateSafeHyperlinkRId(ast);
         ast.relationships[relId] = {
           type: HYPERLINK_REL_TYPE,
@@ -1207,6 +1214,9 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       return tc;
     };
 
+    // Cells that compose wrote are Markdown all through, so that an escape or an entity is read in a cell that has no other mark.
+    const mdCells = (op.params as Record<string, unknown> | undefined)?.mdCells === true;
+
     // Header Row (B-6: repeat on every page + never split across pages)
     if (defaultHeaders) {
       const headerTr = createWordElement(doc, 'w:tr');
@@ -1226,7 +1236,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       defaultHeaders.forEach((h, column) => {
         const tc = newCell(column);
         const p = createWordElement(doc, 'w:p');
-        populateTableCell(doc, p, String(h), { defaultBold: headerBold, ast, parser, guide });
+        appendMarkdownRuns(doc, p, String(h), { defaultBold: headerBold, ast, parser, guide, markdown: mdCells });
         tc.appendChild(p);
         headerTr.appendChild(tc);
       });
@@ -1242,7 +1252,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       rowCells.forEach((cellText, column) => {
         const tc = newCell(column);
         const p = createWordElement(doc, 'w:p');
-        populateTableCell(doc, p, String(cellText), { defaultBold: false, ast, parser, guide });
+        appendMarkdownRuns(doc, p, String(cellText), { defaultBold: false, ast, parser, guide, markdown: mdCells });
         tc.appendChild(p);
         tr.appendChild(tc);
       });

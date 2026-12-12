@@ -1,7 +1,7 @@
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { composeDocument, DocxParser, TEMPLATE_NAMES, type StyleGuideConfig } from '@attentionform/astra-engine';
-import { describePage, isTemplateFileRef, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
+import { describePage, isMarkdownTemplateRef, isTemplateFileRef, loadMarkdownTemplate, summarizeStyleGuide, type LoadedMarkdownTemplate } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
 import { failHuman, failWithCode, inferBatchCode, withGatedEngineOutput } from './errors';
@@ -26,6 +26,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
   let force = false;
   let allowMacros = false;
   let stripMacros = false;
+  const variables: Record<string, string> = {};
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     const page = readPageFlag('create', args, i, pageFlags);
@@ -66,6 +67,12 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
       styleGuideRaw = args[++i];
     }
     else if (a.startsWith('--style-guide=')) styleGuideRaw = a.slice('--style-guide='.length);
+    else if (a === '--var' || a.startsWith('--var=')) {
+      const raw = a === '--var' ? args[++i] : a.slice('--var='.length);
+      const eq = raw?.indexOf('=') ?? -1;
+      if (raw === undefined || eq < 1) return usage(out, `create --var takes name=value${raw === undefined ? '' : `, not "${raw}"`}`);
+      variables[raw.slice(0, eq).trim()] = raw.slice(eq + 1);
+    }
     else if (a === '--dollar-math') dollarMath = true;
     else if (a === '--force') force = true;
     else if (a === '--allow-macros') allowMacros = true;
@@ -84,7 +91,21 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
   if (styleGuideRaw !== undefined && styleGuideRaw.length === 0) {
     return usage(out, 'create --style-guide requires a value (bundled guide name or path to a style-guide.md file)');
   }
-  const template: string = templateRaw ?? 'blank';
+  // A Markdown template says itself what it is built on, and brings the Markdown.
+  let fromTemplate: LoadedMarkdownTemplate | undefined;
+  if (templateRaw !== undefined && isMarkdownTemplateRef(templateRaw)) {
+    if (fromMdRaw !== undefined) return usage(out, 'create: a Markdown template brings its own Markdown, so leave --from-md out (or compose more into the document afterwards)');
+    try {
+      fromTemplate = loadMarkdownTemplate(templateRaw, variables, allowedDirRaw === undefined ? [] : [allowedDirRaw], { dollarMath });
+    } catch (err: unknown) {
+      return failHuman(out, err, { file: templateRaw, fallbackCode: 'E_IO', fallbackRemedy: 'check the Markdown template exists and is readable, then retry' });
+    }
+    fromMdRaw = templateRaw;
+    styleGuideRaw ??= fromTemplate.styleGuide;
+  } else if (Object.keys(variables).length > 0) {
+    return usage(out, 'create --var fills the variables of a Markdown template: pass --template <file.md>. To fill placeholders of a document, use fill');
+  }
+  const template: string = fromTemplate?.template ?? templateRaw ?? 'blank';
   const templateIsFile = isTemplateFileRef(template);
   const templateProblem = templateRefusal('create', template, dest, { allowMacros, stripMacros });
   if (templateProblem !== null) return usage(out, templateProblem);
@@ -99,7 +120,8 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
     }
   }
   let mdSource: string | undefined;
-  if (fromMdRaw !== undefined) {
+  if (fromTemplate !== undefined) mdSource = fromTemplate.markdown;
+  else if (fromMdRaw !== undefined) {
     try {
       mdSource = await fsp.readFile(fromMdRaw, 'utf8');
     } catch (err: unknown) {
@@ -159,6 +181,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
           ...markdownFolders(fromMdRaw, allowedDirRaw),
           ...(styleGuide !== undefined ? { styleGuide } : {}),
           ...(dollarMath ? { dollarMath: true } : {}),
+          ...(fromTemplate ? { templateVariables: fromTemplate } : {}),
         })
       );
       if (!composed.success) {
@@ -197,6 +220,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
       ok: true,
       file: dest,
       template,
+      ...(fromTemplate ? { markdownTemplate: templateRaw } : {}),
       page: pageSummary,
       ...(parser.newDocumentWarnings.length > 0 ? { pageWarnings: parser.newDocumentWarnings } : {}),
       ...(mdSource !== undefined ? { fromMd: fromMdRaw, appliedCount, valid: true } : {}),

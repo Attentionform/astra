@@ -129,6 +129,9 @@ const NO_MATH_OPS = [
       ]
     ],
     "id": "md_0005",
+    "params": {
+      "mdCells": true
+    },
     "cellPadding": {
       "top": 120,
       "bottom": 120,

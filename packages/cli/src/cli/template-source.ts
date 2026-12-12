@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { DocxParser } from '@attentionform/astra-engine';
-import { closestNames, isTemplateFileRef, TEMPLATE_NAMES } from '@attentionform/astra-engine/internal';
+import { closestNames, isMarkdownTemplateRef, isTemplateFileRef, TEMPLATE_NAMES } from '@attentionform/astra-engine/internal';
 import { failHuman } from './errors';
 import { macroFlagsUsageError, macroOutputRefusal, macroStripNameRefusal, readDocx } from './io';
 import type { GlobalOpts } from './output';
@@ -17,6 +17,9 @@ export interface TemplateFlags {
  * A value that is neither gets the templates to use and, for a typo, the closest name.
  */
 export function templateRefusal(command: 'create' | 'import', template: string, dest: string, flags: TemplateFlags): string | null {
+  if (command === 'import' && isMarkdownTemplateRef(template)) {
+    return 'import --template takes no Markdown template; use create --template <file.md>, which brings its own Markdown';
+  }
   const isFile = isTemplateFileRef(template);
   if (flags.allowMacros && flags.stripMacros) return macroFlagsUsageError();
   if ((flags.allowMacros || flags.stripMacros) && !isFile) {
@@ -24,7 +27,7 @@ export function templateRefusal(command: 'create' | 'import', template: string, 
   }
   if (!isFile && !(TEMPLATE_NAMES as readonly string[]).includes(template)) {
     const near = closestNames(template, TEMPLATE_NAMES);
-    return `${command} --template must be one of ${TEMPLATE_NAMES.join('|')}, or a Word file (.docx, .dotx, .docm, .dotm) (got "${template}"${near.length > 0 ? `; did you mean "${near[0]}"?` : ''})`;
+    return `${command} --template must be one of ${TEMPLATE_NAMES.join('|')}, or a Word file (.docx, .dotx, .docm, .dotm)${command === 'create' ? ', or a Markdown template (.md)' : ''} (got "${template}"${near.length > 0 ? `; did you mean "${near[0]}"?` : ''})`;
   }
   if (isFile && path.resolve(template) === path.resolve(dest)) {
     return `${command}: the destination "${path.basename(dest)}" is the template file itself, and a template is only read. Remedy: give another name for the new document`;

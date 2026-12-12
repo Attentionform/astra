@@ -23,6 +23,7 @@ import { resolveOfficeVersion } from '../ooxml/office-version';
 import type { OfficeVersion } from '../ooxml/office-version';
 import type { TemplateName } from '../ooxml/new-document-parts';
 import { isTemplateFileRef } from '../templates/custom-template';
+import { guideOfTemplate, isMarkdownTemplateRef, loadMarkdownTemplate } from '../compose/markdown-template-file';
 import type { NewPageOptions } from '../templates/page';
 import { ToonGenerator } from '../toon';
 import { readDocument } from '../read-document';
@@ -124,6 +125,11 @@ export interface DocumentCreateOptions extends DocumentOpenOptions {
   page?: NewPageOptions;
   /** Markdown to turn into headings, paragraphs, tables and lists. */
   markdown?: string;
+  /**
+   * The values of a Markdown template's variables. `template` is then a `.md` file: its front matter names what it is built on and the defaults, its
+   * body uses them as `{{name}}`, and a variable without a value is left as a placeholder.
+   */
+  variables?: Record<string, string>;
   /** Options for the Markdown conversion (a style guide, `$` math, and others). */
   compose?: ComposeOptions;
 }
@@ -398,22 +404,43 @@ export class Document extends Editor {
   /** Creates a document from a template (default `blank`), and from Markdown when `markdown` is given. */
   static async create(options: DocumentCreateOptions = {}): Promise<Document> {
     try {
-      const template = options.template ?? 'blank';
+      let template = options.template ?? 'blank';
+      let markdown = options.markdown;
+      let compose = options.compose;
+      if (isMarkdownTemplateRef(template)) {
+        if (markdown !== undefined) {
+          throw new AstraError('E_VALIDATION', 'A Markdown template brings its own Markdown.', 'Leave markdown out, and compose more into the document afterwards.');
+        }
+        const roots = [compose?.allowedDir, ...(compose?.moreAllowedDirs ?? [])].filter((folder): folder is string => folder !== undefined);
+        const loaded = loadMarkdownTemplate(template, options.variables, roots, { dollarMath: compose?.dollarMath });
+        const guide = compose?.styleGuide ?? guideOfTemplate(loaded);
+        template = loaded.template;
+        markdown = loaded.markdown;
+        compose = {
+          ...compose,
+          allowedDir: loaded.folder,
+          ...(roots.length > 0 ? { moreAllowedDirs: roots } : {}),
+          ...(guide !== undefined ? { styleGuide: guide } : {}),
+          templateVariables: loaded,
+        };
+      } else if (options.variables !== undefined && Object.keys(options.variables).length > 0) {
+        throw new AstraError('E_VALIDATION', 'variables are the values of a Markdown template.', 'Pass template as the path of a .md file, or fill placeholders after creating.');
+      }
       const parser = isTemplateFileRef(template)
         ? DocxParser.createFromTemplateFile(readDocxFileBuffer(path.resolve(template)), {
             ...(options.allowMacros === true ? { allowMacros: true } : {}),
             ...(options.stripMacros === true ? { stripMacros: true } : {}),
             ...(options.page ? { page: options.page } : {}),
             ...(options.author !== undefined ? { author: options.author } : {}),
-            ...(options.compose?.styleGuide !== undefined && options.compose.styleGuide !== 'legacy' ? { guide: options.compose.styleGuide } : {}),
+            ...(compose?.styleGuide !== undefined && compose.styleGuide !== 'legacy' ? { guide: compose.styleGuide } : {}),
           })
         : DocxParser.createNewDocument(template, {
             ...(options.page ? { page: options.page } : {}),
-            ...(options.compose?.styleGuide !== undefined && options.compose.styleGuide !== 'legacy' ? { guide: options.compose.styleGuide } : {}),
+            ...(compose?.styleGuide !== undefined && compose.styleGuide !== 'legacy' ? { guide: compose.styleGuide } : {}),
           });
       let composed: ExecutionResult | undefined;
-      if (options.markdown !== undefined) {
-        composed = await composeDocument(parser, options.markdown, options.compose);
+      if (markdown !== undefined) {
+        composed = await composeDocument(parser, markdown, compose);
         if (!composed.success) {
           const first = composed.errors?.[0];
           throw new AstraError('E_VALIDATION', `The Markdown could not be converted: ${first ? JSON.stringify(first) : 'unknown error'}`, 'Fix the Markdown or use batch operations.');

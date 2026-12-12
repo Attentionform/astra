@@ -8,6 +8,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **Markdown templates.** A `.md` file with front matter (`template:`, `style-guide:`, variables with defaults) and `{{name}}` in the text: `create --template ./quarterly.md --var quarter=Q4`, `new_document` with `variables`, `Document.create`, Python `create`.
 - **Front matter fills the cover.** `title`, `subtitle`, `client`, `author`, `date` or any placeholder name, at the top of the Markdown, between `---` lines.
 - **Markdown with nested lists, `####` to `######` headings, task lists and the tags `<br>`, `<sub>`, `<sup>`, `<u>` composes.** It failed before. Task items are Word check boxes.
 - **`list create` takes `start`** for a numbered list: the number of the first item, with numbers of its own.
@@ -119,6 +120,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A value of a Markdown template keeps every character in headings, table cells, footnotes and citations.
+- A table cell that compose writes reads backslash escapes and entities even when it has no other mark (`\$38,500` kept its backslash).
+- Footnotes and endnotes written from Markdown keep bold, italic, strikethrough, code, links and the four tags; they showed the Markdown marks before.
+- Front matter `client` and `author` reach the recipient and sender of the letter, memo and invoice templates.
 - **Markdown: a hard line break (two spaces or a backslash at the end of a line) breaks the line.** It was written as a space.
 - **Markdown export keeps list levels, item numbers, task boxes, underline, subscript, superscript and line breaks**, so the file composes back. A line break is written as `<br>`; numbered items carry the number Word shows instead of `1.` on each.
 - **Markdown: a second numbered list starts again, and a list keeps its first number.** The second list of a document counted on from the first.

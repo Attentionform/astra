@@ -70,7 +70,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   normalize <docx> [--out <docx>] [--dry-run] [--strict] [--no-history] [--backup[=<path>]]
   export   <docx> [--format html|markdown|md|pdf] [-o <outPath>] [--force] [--renderer auto|word|libreoffice] [--allow-network-references] [--show-markup] [--require-verified-toc]
   search   <docx> <query> [--regex] [--case-sensitive] [--section <heading>] [--scope body|comments|all] [--include-deleted] [--offset <n>] [--limit <n>]
-  create   <out.docx> [--template <name|file>] [--allow-macros|--strip-macros] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--from-md <file.md>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
+  create   <out.docx> [--template <name|file>] [--allow-macros|--strip-macros] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--from-md <file.md>] [--var name=value]... [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   import   <file.md> [-o <out.docx>] [--template <name|file>] [--allow-macros|--strip-macros] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   compose  <docx> <file.md|-> [--anchor <nodeId|start|end>] [--position before|after] [--replace-body] [--out <docx>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>] [--strict] [--no-history] [--backup[=<path>]]
   skill    install --agent <claude|codex|gemini|opencode|antigravity|all> [--scope user|project] [--dir <folder>] [--force] | list | print [<file>]
@@ -430,6 +430,28 @@ astra create slides.docx --template blank --page-size Letter --landscape
 | `--force` | `flag` | Overwrite destination file if it already exists. |
 | `--from-md <file>` | `string` | Populate newly created document from a Markdown file. |
 | `--dollar-math` | `flag` | With `--from-md`, also read `$...$` as inline math (off by default because prices and shell text can look like math). `$$` blocks and `\(...\)` are always math. |
+
+**A Markdown template.** `--template ./quarterly.md` takes a `.md` file that names what it is built on and holds the text, with variables:
+
+```markdown
+---
+template: report
+style-guide: corporate
+title: Quarterly review {{quarter}}
+quarter: Q1
+client:
+---
+
+## Summary
+
+Sales for {{client}} in {{quarter}}.
+```
+
+```bash
+astra create q4.docx --template ./quarterly.md --var quarter=Q4 --var client="Acme"
+```
+
+`template:` is a built-in name or a Word file (default blank), `style-guide:` a guide name or `.md` file (`--style-guide` wins over it); every other name is a variable with its default, and also fills the cover field or placeholder of that name. `{{name}}` in the text takes the value of `--var name=value`, else the default; code blocks, code spans and formulas are left as written, and a value is written as text, not read as Markdown. A variable with no value becomes a placeholder `[name]`, which is listed and which `fill` fills later. When the base already has a placeholder of that name, such as the client of a report cover, the variable takes its label (`[Client or audience]`), so one `fill` reaches both. A name given with `--var` that nothing uses is reported. Files that the template names, and its images, are read from its own folder or from `--allowed-dir`. It brings its own Markdown, so `--from-md` is not given with it. `new_document` takes the same file with `variables`, and so do `Document.create` and Python `create(template=..., variables=...)`.
 
 **A Word file as a template.** `--template company.dotx` (a value that ends in `.docx`, `.dotx`, `.docm` or `.dotm`, or holds a `/` or `\`) makes the new document from a Word file, for `create` and `import` alike. The file is only read: the document keeps its own styles, margins, headers, footers and colours (except where a `--style-guide` sets them), is retyped as a document (a `.dotx` is a template by its content type, and the result is not), and gets new dates and, when `ASTRA_AUTHOR` is set, that author (otherwise the author of the file stays). The destination cannot be the template file. Markdown from `--from-md` or `import` is appended after the content of the file and nothing is replaced (the result says `TEMPLATE_CUSTOM`); fill the placeholders of the file with `batch: replace` (`placeholdersRemaining` lists the ones that ASTra finds). `--page-size`, `--landscape` and `--margins` apply to every section of the file, and the result says so; without them the pages stay as the file has them. A guide acts on such a file only when `--style-guide` names one: without it the look of the file stays untouched. With one, the guide wins for every key it sets (fonts, sizes, colours, line spacing, paper, margins, header and footer), at creation, and the result names what changed (`The style guide changed these parts of the template: body text (font), Heading 1 (colour, font), page.`). A style of the file that has a font of its own, other than the body font, keeps it. Styles that use the main colour of the file (the colour of its Heading 1) take `Primary`; formatting written directly on the content stays. A value that is neither a file nor a built-in name is refused with the closest name (`reprot` gives `did you mean "report"`). Macros follow the rule for opening a document: a file with macros is refused naming the parts; `--strip-macros` removes them and writes a plain `.docx`; `--allow-macros` keeps them and the destination must end in `.docm` (exit 2 otherwise). A guide also works there: `styleGuide` of `new_document`, and `compose.styleGuide` of `Document.create`, whose `createWarnings` says what changed. In the MCP tool `new_document` and in the Python `create`, `template` takes the path of a Word file inside an allowed folder, with the same jail as `open_document`; these write `.docx` only, so they offer `stripMacros` (`strip_macros=True`) and no way to keep macros. The TypeScript `Document.create({ template: './company.dotx' })` takes `allowMacros` and `stripMacros` from its options.
 
@@ -979,7 +1001,7 @@ date: 11 December 2026
 ---
 ```
 
-The names are `title`, `subtitle`, `client`, `author`, `date`, or any placeholder name that `astra fill <file>` lists. A value goes into every place of that name, except `date`, which fills only the first (the signature date of a letter or proposal stays). `title` and `author` also set the file's properties. A name that no placeholder answers to is reported as a warning, and a placeholder with no value stays and is listed. With a `title` in the front matter, a leading `#` stays a heading and heading levels stay as written. Front matter with no Markdown after it fills the fields and leaves the sample body for a later compose.
+The names are `title`, `subtitle`, `client`, `author`, `date`, or any placeholder name that `astra fill <file>` lists. `client` is also the recipient of a letter or memo (`recipient` works too), and `author` is the sender, your name or your business name, whichever the template has. A value goes into every place of that name, except `date`, which fills only the first (the signature date of a letter or proposal stays). `title` and `author` also set the file's properties. A name that no placeholder answers to is reported as a warning, and a placeholder with no value stays and is listed. With a `title` in the front matter, a leading `#` stays a heading and heading levels stay as written. Front matter with no Markdown after it fills the fields and leaves the sample body for a later compose.
 
 **Title and notes in composed Markdown.** On a template with a title (report, proposal, technical-spec, research-paper and others), a leading plain `#` heading fills the title, and the other headings move up one level: `##` gives Heading 1, `###` Heading 2 and `####` Heading 3, so the body keeps a Heading 1 for the table of contents. On the blank document, and without a leading `#`, the levels stay as written. An italic-only line directly under the opening `#` title becomes the *Subtitle* style. The style is already italic, so the emphasis is dropped. Only the line directly under the opening `#` title is read this way; for italic body text there, put another paragraph first or add plain text to the line. Italic lines anywhere else stay italic body text. A paragraph that starts with `[!NOTE]` (or TIP, IMPORTANT, WARNING, CAUTION) outside a blockquote stays plain text and compose reports a warning (CLI `composeWarnings`, MCP `warnings`); write each line with a `> ` prefix to get a callout.
 

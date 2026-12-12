@@ -74,3 +74,18 @@ describe('front matter', () => {
     expect(result.warnings.join(' ')).toMatch(/client/);
   });
 });
+
+describe('the cover names mean the same in every template (customer test)', () => {
+  it.each([
+    ['letter', 'client: Ms. Rao\nauthor name: Dev Shah', ['Ms. Rao', 'Dev Shah']],
+    ['memo', 'client: Ms. Rao\nauthor: Dev Shah', ['Ms. Rao', 'Dev Shah']],
+    ['invoice', 'recipient: Ms. Rao\nowner: Dev Shah', ['Ms. Rao', 'Dev Shah']],
+  ])('%s takes %j', async (template, front, expected) => {
+    const parser = DocxParser.createNewDocument(template as never);
+    const result = await composeDocument(parser, `---\n${front}\n---\nBody.\n`);
+    expect(result.errors).toEqual([]);
+    expect(result.warnings.join(' ')).not.toContain('front matter');
+    const xml = new AdmZip(parser.rezip()).readAsText('word/document.xml');
+    for (const value of expected) expect(xml).toContain(value);
+  });
+});

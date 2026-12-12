@@ -674,7 +674,7 @@ export function validateDocPath(rawPath: unknown, extensions: readonly string[] 
       new Error(`Document path is outside the allowed directories (${getMcpAllowedRoots().join(', ')})`),
       {
         code: 'E_SANDBOX',
-        remedy: 'Place the .docx inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.',
+        remedy: 'Place the file inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.',
       }
     );
   }

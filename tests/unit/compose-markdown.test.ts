@@ -11,12 +11,12 @@ import {
   convertDocxToPdf,
   hasExportPdfBackend,
   validateDocxBuffer,
-  validateOperationsStrict,
 } from '@attentionform/astra-engine';
 import {
   COMPOSE_MARKDOWN_MAX_BYTES,
   compileMarkdown,
   composeDocument,
+  validateComposedOperations,
 } from '../../packages/engine/src/compose/markdown';
 import { withLoSlot } from '../helpers/lo-slot';
 import { useReproducibleOutput } from '../helpers/reproducible';
@@ -274,7 +274,8 @@ describe('compose rejects out-of-scope input', () => {
     const ops = compileMarkdown(
       '# Title\n\nBody text\n\n- a\n- b\n\n| h1 | h2 |\n|---|---|\n| a | b |\n\n---\n\n```js\ncode()\n```\n\nNote[^1].\n\n[^1]: Body\n'
     );
-    expect(validateOperationsStrict(ops).ok).toBe(true);
+    // The check that compose runs: the public operations, without the marks that compose leaves for itself.
+    expect(() => validateComposedOperations(ops)).not.toThrow();
   });
 });
 

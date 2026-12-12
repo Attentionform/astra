@@ -8,9 +8,12 @@ import {
   buildClientSessionIdRejection,
   validateDocPath,
   validateSaveTarget,
-  type McpSessionStore,
-} from '../lib/session-store';
+  type McpSessionStore, getMcpAllowedRoots } from '../lib/session-store';
 import { attachSessionStyleGuide, resolveMcpStyleGuide } from './compose-document';
+import { composeDocument } from '../../compose/markdown';
+import { isMarkdownTemplateRef, loadMarkdownTemplate, type LoadedMarkdownTemplate } from '../../compose/markdown-template-file';
+import type { ExecutionResult } from '../../operation-engine';
+import type { PlaceholderHit } from '../../placeholders';
 
 /** Templates mirrored from the CLI `create` command: the engine's built-in set. */
 export const NEW_DOCUMENT_TEMPLATES = TEMPLATE_NAMES;
@@ -23,6 +26,8 @@ export const NewDocumentSchema = z
     outPath: z.string().min(1).max(1024).optional(),
     // A built-in template name, or the path of a Word file (.docx, .dotx, .docm, .dotm) inside an allowed folder, used as the template.
     template: z.string().trim().min(1).max(1024).optional(),
+    // The values of a Markdown template's variables; template is then a .md file.
+    variables: z.record(z.string().min(1).max(100), z.string().max(10_000)).optional(),
     // A template file that holds macros is refused unless stripMacros removes them. The tools write .docx only, so a document that keeps macros (.docm) cannot be made here:
     // the command line does it (astra create --allow-macros).
     stripMacros: z.boolean().optional(),
@@ -53,6 +58,7 @@ export type NewDocumentInput = z.infer<typeof NewDocumentSchema>;
 export const NEW_DOCUMENT_DESCRIPTION =
   `Create a new .docx from a template (${NEW_DOCUMENT_TEMPLATES.join('|')}; default blank) and open it in a session. ` +
   'template may also be the path of a Word file (.docx, .dotx, .docm, .dotm) in an allowed folder: the new document keeps its styles, margins and headers, Markdown composed onto it is appended, and a file with macros is refused unless stripMacros removes them (these tools write .docx only; astra create --allow-macros keeps macros in a .docm). ' +
+  'template may also be a Markdown template (.md) in an allowed folder: front matter names the base (template:), the guide (style-guide:) and variables with defaults, the body uses them as {{name}}, and variables gives their values; one without a value is left as a placeholder [name] and listed in placeholdersRemaining. ' +
   'A template brings styles, page setup, header, footer and placeholders such as [Client name], all editable. ' +
   'outPath names a file inside an allowed folder (the folders named with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS; only when none are named, ./documents and the system temp folder) and writes the file at once; leave it out to work in memory (save_document then needs an outPath). An existing file is not overwritten without force:true (E_CONFLICT). ' +
   'page {size,orientation,margins} sets the paper as in pageSetup (size a name or "148x210mm", 1 to 22 inches a side). ' +
@@ -73,8 +79,10 @@ type NewDocumentOk = {
   styleGuideWarnings?: string[];
   /** The guide sections that took the built-in defaults because the guide leaves them out. Normal, so not a warning. */
   styleGuideDefaultsUsed?: string[];
-  /** A page that is valid but a poor fit for the template (present only then). */
+  /** A page that is valid but a poor fit for the template, or what a Markdown template did not use (present only then). */
   warnings?: string[];
+  /** For a Markdown template: what is left to fill. */
+  placeholdersRemaining?: PlaceholderHit[];
 };
 
 type NewDocumentErr = {
@@ -124,7 +132,25 @@ export async function handleNewDocument(
       `Retry with {"template":"report"} or {"outPath":"<allowed-dir>/file.docx","template":"report"} (both optional, default blank; one of ${NEW_DOCUMENT_TEMPLATES.join('|')}).`
     );
   }
-  const template: string = parsed.data.template ?? 'blank';
+  // A Markdown template says what it is built on, and brings the Markdown.
+  let fromTemplate: (LoadedMarkdownTemplate & { path: string }) | undefined;
+  const requested = parsed.data.template;
+  if (requested !== undefined && isMarkdownTemplateRef(requested)) {
+    try {
+      const templatePath = validateDocPath(requested, ['.md', '.markdown']);
+      fromTemplate = { ...loadMarkdownTemplate(templatePath, parsed.data.variables, getMcpAllowedRoots()), path: templatePath };
+    } catch (err: unknown) {
+      const missing = (err as NodeJS.ErrnoException | null)?.code === 'ENOENT';
+      return newDocError(
+        missing ? 'E_NOT_FOUND' : resolveNewDocumentCode(err, 'E_IO'),
+        missing ? `new_document: no template file at "${requested}"` : `new_document: ${err instanceof Error ? err.message : String(err)}`,
+        (err as { remedy?: string })?.remedy || 'Check the Markdown template path (inside an allowed folder).'
+      );
+    }
+  } else if (parsed.data.variables !== undefined && Object.keys(parsed.data.variables).length > 0) {
+    return newDocError('E_VALIDATION', 'new_document: variables are the values of a Markdown template.', 'Pass template as the path of a .md file, or fill placeholders with replace after creating.');
+  }
+  const template: string = fromTemplate?.template ?? requested ?? 'blank';
   const templateIsFile = isTemplateFileRef(template);
   if (!templateIsFile && !(NEW_DOCUMENT_TEMPLATES as readonly string[]).includes(template)) {
     const near = closestNames(template, NEW_DOCUMENT_TEMPLATES);
@@ -167,8 +193,8 @@ export async function handleNewDocument(
   // write nothing. File refs jail to the new document's own folder.
   let guideRef: string | undefined;
   let resolvedGuide: ResolvedStyleGuide | undefined;
-  if (parsed.data.styleGuide !== undefined) {
-    guideRef = parsed.data.styleGuide;
+  if (parsed.data.styleGuide !== undefined || fromTemplate?.styleGuide !== undefined) {
+    guideRef = parsed.data.styleGuide ?? (fromTemplate?.styleGuide as string);
     if (guideRef.trim() === '') {
       return newDocError(
         'E_VALIDATION',
@@ -178,7 +204,8 @@ export async function handleNewDocument(
     }
     try {
       resolvedGuide = resolveMcpStyleGuide(guideRef, {
-        ...(target !== undefined ? { sessionFilePath: target } : {}),
+        // A guide that a Markdown template names is read from the folder of the template.
+        ...(parsed.data.styleGuide === undefined && fromTemplate ? { sessionFilePath: fromTemplate.path } : target !== undefined ? { sessionFilePath: target } : {}),
         inMemoryRemedy: 'pass outPath inside the folder that holds the guide file (the guide is read from the folder of the new document), or use a bundled guide name: corporate, legal, technical or default.',
       });
     } catch (err: unknown) {
@@ -247,6 +274,24 @@ export async function handleNewDocument(
       `new_document: template build failed: ${msg}`,
       (err as { remedy?: string })?.remedy || 'Retry with template blank and report the template name.'
     );
+  }
+
+  let composed: ExecutionResult | undefined;
+  if (fromTemplate) {
+    try {
+      composed = await composeDocument(parser, fromTemplate.markdown, {
+        allowedDir: fromTemplate.folder,
+        moreAllowedDirs: getMcpAllowedRoots(),
+        ...(resolvedGuide !== undefined ? { styleGuide: resolvedGuide.config } : {}),
+        templateVariables: fromTemplate,
+      });
+    } catch (err: unknown) {
+      return newDocError(resolveNewDocumentCode(err, 'E_VALIDATION'), `new_document: ${err instanceof Error ? err.message : String(err)}`, (err as { remedy?: string })?.remedy || 'Fix the Markdown of the template.');
+    }
+    if (!composed.success) {
+      const first = composed.errors[0];
+      return newDocError('E_VALIDATION', `new_document: the Markdown of the template could not be composed: ${String(first?.error ?? 'unknown error')}`, first?.hint || 'Fix the Markdown of the template.');
+    }
   }
 
   try {
@@ -327,13 +372,14 @@ export async function handleNewDocument(
     const evicted = store.drainLastOpenEvicted();
     return {
       ok: true,
+      ...(composed?.placeholdersRemaining ? { placeholdersRemaining: composed.placeholdersRemaining } : {}),
       ...(target !== undefined ? { path: target } : {}),
       sessionId: handle.sessionId,
       revision: handle.revision,
       template,
       bytes,
       ...(evicted.length > 0 ? { evicted } : {}),
-      ...(parser.newDocumentWarnings.length > 0 ? { warnings: [...parser.newDocumentWarnings] } : {}),
+      ...(parser.newDocumentWarnings.length + (composed?.warnings.length ?? 0) > 0 ? { warnings: [...parser.newDocumentWarnings, ...(composed?.warnings ?? [])] } : {}),
       ...(resolvedGuide !== undefined
         ? {
             styleGuide: summarizeStyleGuide(resolvedGuide.config),
