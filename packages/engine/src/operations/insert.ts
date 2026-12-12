@@ -26,7 +26,7 @@ import { appendElementsToHeaderFooter, resolveHeaderFooterTarget } from './heade
 import { toError } from '../errors';
 import { HYPERLINK_REL_TYPE } from './hyperlink';
 import { blockCodeFont, inlineCodeFont } from '../compose/constants';
-import { fitColumnWidths } from './table-fit';
+import { fitTable } from './table-fit';
 import { inlineTag, unescapeMarkedText } from '../compose/text-spans';
 import { REVISION_TAGS, takeRevisionId } from '../ooxml/revision-ids';
 import { trackInsertedBlock } from '../ooxml/tracked-marks';
@@ -729,8 +729,49 @@ export function resolveTableBorderColor(guide?: StyleGuideConfig): string {
   }
   return DEFAULT_TABLE_BORDER_COLOR;
 }
+/** Gives every run below `el` that has no size of its own the size `size` (half points). */
+function setTextSize(doc: Document, el: Element, size: number): void {
+  for (const run of Array.from(el.getElementsByTagName('w:r'))) {
+    let rPr = Array.from(run.childNodes).find((child) => (child as Element).tagName === 'w:rPr') as Element | undefined;
+    if (!rPr) {
+      rPr = createWordElement(doc, 'w:rPr');
+      run.insertBefore(rPr, run.firstChild);
+    }
+    if (rPr.getElementsByTagName('w:sz').length > 0) continue;
+    for (const name of ['w:sz', 'w:szCs']) {
+      const at = createWordElement(doc, name);
+      at.setAttribute('w:val', String(size));
+      rPr.appendChild(at);
+    }
+    sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
+  }
+}
 
-export async function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: DocxParser, guide?: StyleGuideConfig, paraIdCache?: ParaIdScanCache): Promise<{ revisionIds: number[] } | void> {  let anchorSection: Section | null = null;
+/** The size of the text of a table cell, in half points: of the default paragraph style, of the table style, or of the document. */
+function tableTextSize(parser: DocxParser | undefined, tableStyleId: string): number {
+  const styles = parser?.getStyleElements();
+  if (!styles) return 21;
+  const sizeOf = (el: Element | undefined): number | undefined => {
+    // The run properties of the style itself, not those of its parts for banded rows and the like.
+    const holder = el?.tagName === 'w:docDefaults' ? el.getElementsByTagName('w:rPrDefault')[0] : el;
+    const rPr = holder && Array.from(holder.childNodes).find((child) => (child as Element).tagName === 'w:rPr') as Element | undefined;
+    const value = Number(rPr?.getElementsByTagName('w:sz')[0]?.getAttribute('w:val'));
+    return value > 0 ? value : undefined;
+  };
+  const inherited = (id: string): number | undefined => {
+    const seen = new Set<string>();
+    for (let at: string | null | undefined = id; at && !seen.has(at); at = styles.get(at)?.getElementsByTagName('w:basedOn')[0]?.getAttribute('w:val')) {
+      seen.add(at);
+      const size = sizeOf(styles.get(at));
+      if (size !== undefined) return size;
+    }
+    return undefined;
+  };
+  return inherited('Normal') ?? inherited(tableStyleId) ?? sizeOf(styles.get('docDefaults')) ?? 20;
+}
+
+export async function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: DocxParser, guide?: StyleGuideConfig, paraIdCache?: ParaIdScanCache): Promise<{ revisionIds?: number[]; warnings?: string[] } | void> {
+  let anchorSection: Section | null = null;
   let anchorIndex = -1;
   let anchorNode: Node | undefined;
 
@@ -847,6 +888,7 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
     type: 'paragraph' | 'table';
   }
   const createdElements: CreatedElementInfo[] = [];
+  const warnings: string[] = [];
 
   // True when the paragraph path wrapped its runs in w:ins (drives the
   // metadata flag below so it never claims markup that is not in the XML).
@@ -1194,8 +1236,10 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
     const colWidth = Math.round(textWidthTwipsOf(bodyAnchorSection.pageSetup) / colCount);
     // Columns follow the content when equal columns would cut a word, as in a narrow section (the header words first).
     const sideMargins = cellPaddingRaw === undefined ? 216 : (() => { const pad = validateTableCellPadding(cellPaddingRaw); return (pad.left ?? 108) + (pad.right ?? 108); })();
-    const fitted = fitColumnWidths(defaultHeaders, defaultRows.map((row) => row.map(String)), colWidth * colCount, sideMargins);
-    const gridWidths = look.widths ?? fitted ?? Array.from({ length: colCount }, () => colWidth);
+    // Widths that the caller gave are kept, and so is the size of the text then.
+    const textSize = tableTextSize(parser, look.styleId ?? 'TableGrid');
+    const fitted = look.widths ? undefined : fitTable(defaultHeaders, defaultRows.map((row) => row.map(String)), colWidth * colCount, sideMargins, textSize);
+    const gridWidths = look.widths ?? fitted?.widths ?? Array.from({ length: colCount }, () => colWidth);
     for (const width of gridWidths) {
       const gridCol = createWordElement(doc, 'w:gridCol');
       gridCol.setAttribute('w:w', String(width));
@@ -1309,6 +1353,11 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
         });
       }
     }
+    if (fitted?.size !== undefined) {
+      setTextSize(doc, newNodeXml, fitted.size);
+      warnings.push(`table text set to ${fitted.size / 2} pt, smaller than the ${textSize / 2} pt around it, so that no word breaks in its narrow columns`);
+    }
+    if (fitted?.broken) warnings.push(`the longest words of the table do not fit side by side even at ${(fitted.size ?? textSize) / 2} pt, so a word breaks: use fewer columns or a wider section`);
     createdElements.push({ xml: newNodeXml, id: newId, type: 'table' });
   } else if (insertType === 'xml') {
     if (!op.xml || !op.xml.trim()) {
@@ -1654,5 +1703,5 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       },
     }, ast);
   }
-  if (trackedIds.length) return { revisionIds: trackedIds };
+  if (trackedIds.length || warnings.length) return { ...(trackedIds.length ? { revisionIds: trackedIds } : {}), ...(warnings.length ? { warnings } : {}) };
 }

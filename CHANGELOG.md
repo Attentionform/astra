@@ -8,6 +8,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **Narrow tables keep their words whole.** When the longest words of a new table do not fit side by side, its text is made only as much smaller as needed, down to 8 pt, and the result says so. Widths that you give are kept, with the size of the text.
 - **`astra doctor`.** What works on this machine (validator, page images and PDF, history folder, `astra.json`) and the command that gets each missing piece.
 - **`astra.json`, the defaults of a project.** Style guide, template, author, page size, orientation and margins for the command line; a flag wins, and a command says what it took. `astra config show` prints what applies.
 - **`astra template list|preview`.** See what each built-in template is for, what there is to fill, and a picture of its first page, with any style guide. `listTemplates()` and `previewTemplate()` in the library, `list_templates()` in Python.

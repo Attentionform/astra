@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { DocxParser, composeDocument } from '../../packages/engine/src/internal';
-import { estimateTextWidth, fitColumnWidths } from '../../packages/engine/src/operations/table-fit';
+import { estimateTextWidth, fitColumnWidths, fitTable } from '../../packages/engine/src/operations/table-fit';
 
 const HEADER = ['Department', 'Headcount', 'Quarterly revenue', 'Notes'];
 const ROWS = [
@@ -46,6 +46,31 @@ describe('fitColumnWidths', () => {
   });
 });
 
+describe('fitTable', () => {
+  const word = (text: string, size: number): number => estimateTextWidth(text, false, size) + 120 + 20;
+
+  it('keeps the size when the longest words fit side by side', () => {
+    expect(fitTable(HEADER, ROWS, 9360, 120, 22)).toEqual({ widths: null, broken: false });
+  });
+
+  it('makes the text only as small as it takes, so that every word fits its column', () => {
+    const fit = fitTable(HEADER, ROWS, 4440, 120, 22);
+    expect(fit.broken).toBe(false);
+    expect(fit.size).toBeGreaterThanOrEqual(16);
+    expect(fit.size).toBeLessThan(22);
+    ['Infrastructure', 'Headcount', '$1,240,000', 'Migration'].forEach((text, c) => expect(fit.widths![c], text).toBeGreaterThanOrEqual(word(text, fit.size!)));
+  });
+
+  it('stops at 8 pt and says that a word breaks', () => {
+    const fit = fitTable(['a', 'b'], [['Pneumonoultramicroscopicsilicovolcanoconiosis', 'x']], 1500, 120, 22);
+    expect(fit).toMatchObject({ size: 16, broken: true });
+  });
+
+  it('breaks Chinese text between its characters, so long sentences do not make it small', () => {
+    expect(fitTable(['项目', '说明'], [['甲', '这是一段很长的中文说明文字没有任何空格但是可以在任意字符之间换行']], 4440, 120, 22).size).toBeUndefined();
+  });
+});
+
 describe('a table composed into a narrow section', () => {
   const MD = '# News\n\n## Results\n\n| Department | Headcount | Quarterly revenue | Notes |\n| --- | --- | --- | --- |\n'
     + ROWS.map((r) => `| ${r.join(' | ')} |`).join('\n') + '\n';
@@ -57,8 +82,9 @@ describe('a table composed into a narrow section', () => {
     const grid = [...xml.match(/<w:tblGrid>([^]*?)<\/w:tblGrid>/)![1].matchAll(/w:w="(\d+)"/g)].map((m) => Number(m[1]));
     expect(grid).toHaveLength(4);
     expect(new Set(grid).size).toBeGreaterThan(1);
-    // The header words are whole: each column holds its longest header word plus the cell margins.
-    ['Department', 'Headcount', 'Quarterly', 'Notes'].forEach((word, c) => expect(grid[c], word).toBeGreaterThanOrEqual(estimateTextWidth(word, true) + 120));
+    // The words are whole at the size that the table has: each column holds its longest header word plus the cell margins.
+    const size = Number(/<w:sz w:val="(\d+)"/.exec(xml.slice(xml.indexOf('<w:tbl>')))?.[1] ?? 22);
+    ['Department', 'Headcount', 'Quarterly', 'Notes'].forEach((word, c) => expect(grid[c], word).toBeGreaterThanOrEqual(estimateTextWidth(word, true, size) + 120));
     // Narrow section: smaller side margins in the cells, so the words fit.
     expect(xml).toMatch(/<w:tblCellMar>[^]*?<w:left w:w="60"/);
   });
@@ -78,5 +104,28 @@ describe('a table composed into a narrow section', () => {
     const grid = [...xml.match(/<w:tblGrid>([^]*?)<\/w:tblGrid>/)![1].matchAll(/w:w="(\d+)"/g)].map((m) => Number(m[1]));
     expect(new Set(grid).size).toBe(1);
     expect(xml).toMatch(/<w:tblCellMar>[^]*?<w:left w:w="160"/);
+  });
+});
+
+describe('the text of a table that is made smaller', () => {
+  const MD = '| Department | Headcount | Quarterly revenue | Notes |\n| --- | --- | --- | --- |\n'
+    + ROWS.map((r) => `| ${r.join(' | ')} |`).join('\n') + '\n';
+  const sizes = (xml: string): string[] => [...xml.match(/<w:tbl>[^]*<\/w:tbl>/)![0].matchAll(/<w:sz w:val="(\d+)"/g)].map((m) => m[1]);
+
+  it('newsletter: every run of the table has the smaller size, and the result says so', async () => {
+    const parser = DocxParser.createNewDocument('newsletter');
+    const result = await composeDocument(parser, MD);
+    expect(result.success).toBe(true);
+    const found = sizes(parser.readDocumentXml());
+    expect(new Set(found).size).toBe(1);
+    expect(Number(found[0])).toBeLessThan(22);
+    expect(result.warnings.join(' ')).toMatch(/table text set to .* pt/);
+  });
+
+  it('a page of one column keeps the size of the text', async () => {
+    const parser = DocxParser.createNewDocument('report');
+    const result = await composeDocument(parser, MD);
+    expect(result.warnings.join(' ')).not.toMatch(/table text/);
+    expect(sizes(parser.readDocumentXml())).toEqual([]);
   });
 });
