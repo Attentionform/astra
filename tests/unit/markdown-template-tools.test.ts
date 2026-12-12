@@ -28,7 +28,7 @@ afterAll(() => {
 describe('Document.create with a Markdown template', () => {
   it('fills the variables and leaves the rest as placeholders', async () => {
     const doc = await Document.create({ template: file, variables: { quarter: 'Q4' } });
-    const text = JSON.stringify(await doc.read({ format: 'text' }));
+    const text = JSON.stringify(await doc.read());
     expect(text).toContain('Review Q4');
     expect(text).toContain('For [Client or audience] in Q4.');
   });
