@@ -228,49 +228,55 @@ export async function cmdVisual(out: GlobalOpts, args: string[]): Promise<number
     } catch (err: unknown) {
       return failHuman(out, err, { file, fallbackCode: 'E_DEPENDENCY' });
     }
-    const picked = rendered.images.find((img) => img.page === page) ?? rendered.images[0];
-    if (!picked) {
-      return failHuman(out, 'visual: renderer produced no page images', { file, fallbackCode: 'E_VALIDATION' });
-    }
-    const telemetry = printCliVisualTelemetry(out, ast, summary, picked.page, rendered.totalPages, rendererLabel(rendered.renderer));
-    printRenderNotes(rendered);
-    printTocLine(out, rendered.toc);
+    // Only the file named by --out stays: the folder that the pages were drawn in goes when the command ends.
+    const renderFolder = rendered.outDir;
     try {
-      await fsp.mkdir(path.dirname(path.resolve(outPath)), { recursive: true });
-      if (!force && fs.existsSync(outPath)) {
-        return usage(out, `visual: --out target "${path.basename(outPath)}" already exists (refusing to overwrite without --force)`);
+      const picked = rendered.images.find((img) => img.page === page) ?? rendered.images[0];
+      if (!picked) {
+        return failHuman(out, 'visual: renderer produced no page images', { file, fallbackCode: 'E_VALIDATION' });
       }
-      await fsp.copyFile(picked.path, outPath);
-    } catch (err: unknown) {
-      return failHuman(out, err, { file: outPath, fallbackCode: 'E_IO' });
+      const telemetry = printCliVisualTelemetry(out, ast, summary, picked.page, rendered.totalPages, rendererLabel(rendered.renderer));
+      printRenderNotes(rendered);
+      printTocLine(out, rendered.toc);
+      try {
+        await fsp.mkdir(path.dirname(path.resolve(outPath)), { recursive: true });
+        if (!force && fs.existsSync(outPath)) {
+          return usage(out, `visual: --out target "${path.basename(outPath)}" already exists (refusing to overwrite without --force)`);
+        }
+        await fsp.copyFile(picked.path, outPath);
+      } catch (err: unknown) {
+        return failHuman(out, err, { file: outPath, fallbackCode: 'E_IO' });
+      }
+      let bytes = picked.bytes;
+      try {
+        bytes = (await fsp.stat(outPath)).size;
+      } catch {
+        /* keep the renderer-reported size */
+      }
+      print(out, `VISUAL OK ${file} page ${picked.page} -> ${outPath} (${format.toUpperCase()}, ${bytes} bytes)`);
+      printJson(out, {
+        ok: true,
+        command: 'visual',
+        file,
+        page: picked.page,
+        format,
+        path: outPath,
+        bytes,
+        // Guard: never emit `totalPages: 0` — the renderer contract is >=1 page
+        // (it throws otherwise); fall back to the telemetry total if violated.
+        totalPages: rendered.totalPages >= 1 ? Math.floor(rendered.totalPages) : telemetry.totalPages,
+        telemetry,
+        promptLaw: VISUAL_PROMPT_LAW,
+        ...(rendered.renderer ? { renderer: rendered.renderer } : {}),
+        ...(rendered.rasterizer ? { rasterizer: rendered.rasterizer } : {}),
+        ...(rendered.references ? { references: rendered.references } : {}),
+        ...(rendered.markup ? { markup: rendered.markup } : {}),
+        ...(rendered.toc ? { toc: rendered.toc } : {}),
+      });
+      return EXIT_OK;
+    } finally {
+      await fsp.rm(renderFolder, { recursive: true, force: true }).catch(() => undefined);
     }
-    let bytes = picked.bytes;
-    try {
-      bytes = (await fsp.stat(outPath)).size;
-    } catch {
-      /* keep the renderer-reported size */
-    }
-    print(out, `VISUAL OK ${file} page ${picked.page} -> ${outPath} (${format.toUpperCase()}, ${bytes} bytes)`);
-    printJson(out, {
-      ok: true,
-      command: 'visual',
-      file,
-      page: picked.page,
-      format,
-      path: outPath,
-      bytes,
-      // Guard: never emit `totalPages: 0` — the renderer contract is >=1 page
-      // (it throws otherwise); fall back to the telemetry total if violated.
-      totalPages: rendered.totalPages >= 1 ? Math.floor(rendered.totalPages) : telemetry.totalPages,
-      telemetry,
-      promptLaw: VISUAL_PROMPT_LAW,
-      ...(rendered.renderer ? { renderer: rendered.renderer } : {}),
-      ...(rendered.rasterizer ? { rasterizer: rendered.rasterizer } : {}),
-      ...(rendered.references ? { references: rendered.references } : {}),
-      ...(rendered.markup ? { markup: rendered.markup } : {}),
-      ...(rendered.toc ? { toc: rendered.toc } : {}),
-    });
-    return EXIT_OK;
   } catch (err: unknown) {
     return failHuman(out, err, { file, fallbackCode: 'E_VALIDATION' });
   }

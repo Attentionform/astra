@@ -40,7 +40,7 @@ describe('ASTRA_HISTORY_DIR', () => {
     expect(getRepoDir(doc)).toBe(path.join(docsDir, '.astra', 'a.docx'));
     await initAstraRepo(doc, '<w:p>one</w:p>');
     expect(fs.existsSync(path.join(docsDir, '.astra', 'a.docx', '.git'))).toBe(true);
-    expect(fs.existsSync(path.join(docsDir, '.astra-tombstones.json'))).toBe(true);
+    expect(fs.existsSync(path.join(docsDir, '.astra', '.astra-tombstones.json'))).toBe(true);
   });
 
   it('moves the sidecar and the tombstone registry under the history dir, leaving the document folder clean', async () => {

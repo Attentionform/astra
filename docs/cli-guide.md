@@ -74,7 +74,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]
   stats    <docx>
   visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
-  history  <docx> [--init|--track|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]
+  history  <docx> [--init|--track|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]
   preview-revert <docx> [--steps <n>]
   revert   <docx> [--steps <n>]
   redo     <docx>
@@ -678,16 +678,11 @@ The `--json` result has `markup`: `requested`, `renderer` (`word` or `libreoffic
 
 Inspects recorded sidecar version control commits for a document, listing revisions from newest to oldest.
 
-**Where history lives.** By default ASTra keeps each document's history in a hidden folder next to it, `<docDir>/.astra/<file>/`, and records which documents have had history in `<docDir>/.astra-tombstones.json` (so a deleted `.astra/` folder is noticed instead of silently starting a new chain). Both are plain local files; ASTra never uploads them. Add them to your repository's `.gitignore` if you keep documents under version control:
-
-```gitignore
-.astra/
-.astra-tombstones.json
-```
+**Where history lives.** By default ASTra keeps each document's history in a hidden folder next to it, `<docDir>/.astra/<file>/`; `astra history <docx> --where` prints the folder. Everything ASTra keeps beside your documents is inside `.astra/`: the histories, the list of the documents that have had one (`.astra/.astra-tombstones.json`, so that a deleted history is noticed instead of silently starting a new one), and a `.gitignore` that holds `*`, so a git repository around your documents ignores all of it. ASTra never uploads any of it. Removing the whole `.astra/` folder removes the list too, so it is not noticed.
 
 To keep history somewhere else, set `ASTRA_HISTORY_DIR` to a directory (for the CLI and for the MCP server's environment). Each document's history then lives in `$ASTRA_HISTORY_DIR/<key>/<file>/`, where `<key>` is a short hash of the document's folder, so two folders holding a file of the same name keep separate histories, and the tombstone registry sits in `$ASTRA_HISTORY_DIR/<key>/`. Nothing is written beside the document. History made under one setting is not visible under the other: set it before the first save, and keep it set.
 
-To permanently discard a document's history and captured original, first close all ASTra sessions using it. Delete that document's history folder shown above, then edit `.astra-tombstones.json` in the corresponding registry directory and remove only the JSON property whose key is that document's file name. Preserve entries for other documents. This cannot be undone without a backup. The next MCP open, or CLI `history --init`, creates a fresh history from the file as it exists then. If the tombstone is left behind, ASTra warns that the old history disappeared.
+To permanently discard a document's history and captured original, first close all ASTra sessions using it. Delete that document's history folder shown above, then edit `.astra-tombstones.json` in `.astra/` (or in `$ASTRA_HISTORY_DIR/<key>/`) and remove only the JSON property whose key is that document's file name. Preserve entries for other documents. This cannot be undone without a backup. The next MCP open, or CLI `history --init`, creates a fresh history from the file as it exists then. If the tombstone is left behind, ASTra warns that the old history disappeared.
 
 ```bash
 # View commit history (read-only)

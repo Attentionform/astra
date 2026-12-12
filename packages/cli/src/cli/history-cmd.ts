@@ -429,6 +429,7 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
   let exportPath: string | undefined;
   let wantRestoreOriginal = false;
   let force = false;
+  let where = false;
   let limitRaw: string | undefined;
   let offsetRaw: string | undefined;
   for (let i = 0; i < args.length; i++) {
@@ -448,6 +449,7 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
     }
     else if (a === '--restore-original') wantRestoreOriginal = true;
     else if (a === '--force') force = true;
+    else if (a === '--where') where = true;
     else if (a === '--allow-macros') allowMacros = true;
     else if (a === '--strip-macros') stripMacros = true;
     else if (a.startsWith('--')) return usage(out, `history: unknown flag "${a}"`);
@@ -465,6 +467,14 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
   if (exportPath && allowMacros) return usage(out, 'history: --export-original copies bytes without opening them, so --allow-macros does not apply');
   if (!file) return usage(out, 'history requires <docx>');
   if (allowMacros && stripMacros) return usage(out, macroFlagsUsageError());
+  if (where) {
+    if (actions > 0 || force || limit !== undefined || offset !== 0) return usage(out, 'history: --where only prints the folder of the history; use it alone');
+    const historyDir = getRepoDir(path.resolve(file));
+    const exists = sidecarGitState(file) === 'repo';
+    print(out, `HISTORY ${historyDir}${exists ? '' : ' (no history yet; `history <docx> --init` starts one)'}`);
+    printJson(out, { ok: true, command: 'history', file, historyDir, exists });
+    return EXIT_OK;
+  }
   const macroOpts = macroOptsFromFlags({ allowMacros, stripMacros });
   try {
     if (init) {

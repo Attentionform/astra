@@ -652,11 +652,11 @@ async function withGitInitializationLock<T>(repoDir: string, run: () => Promise<
  * layer only warns, never blocks opening.
  *
  * SIGNAL (documented): a small registry file
- * `<docDir>/.astra-tombstones.json` records every basename that has ever
+ * `<docDir>/.astra/.astra-tombstones.json` records every basename that has ever
  * reached a valid git chain (written after a successful init, refreshed on
- * every intact ensure). The registry lives OUTSIDE `.astra/` so it survives
- * both per-document sidecar removal (`.astra/<name>/`) and whole-directory
- * removal (`.astra/`). When ensureAstraGitRepo finds no valid `.git/` chain
+ * every intact ensure). It lives in `.astra/` so that nothing of ASTra lies loose
+ * in a person's folder; it survives the removal of one document's history
+ * (`.astra/<name>/`), not the removal of the whole `.astra/` folder. When ensureAstraGitRepo finds no valid `.git/` chain
  * for a basename the registry knows, the old chain was almost certainly
  * removed and a warning is recorded on the typed channel
  * (getSidecarHistoryWarning and the `warning` field on getHistory results;
@@ -681,6 +681,20 @@ async function withGitInitializationLock<T>(repoDir: string, run: () => Promise<
  */
 export const SIDECAR_TOMBSTONE_FILENAME = '.astra-tombstones.json';
 
+/**
+ * Makes the `.astra` folder beside documents invisible to a person's own git repository: a `.gitignore` that holds `*`. One that is already there, whatever it
+ * holds, is left alone. Best effort, and only for a folder named `.astra`.
+ */
+export function ignoreSidecarFolder(folder: string): void {
+  if (path.basename(folder) !== '.astra') return;
+  try {
+    // `wx` fails on any entry of that name, a symlink included, so nothing is followed or replaced.
+    fs.writeFileSync(path.join(folder, '.gitignore'), '*\n', { flag: 'wx', mode: 0o600 });
+  } catch {
+    /* already there, or the folder cannot be written */
+  }
+}
+
 /** Pending regeneration warnings, keyed by resolved repo dir. */
 const sidecarRegenWarnings = new Map<string, string>();
 
@@ -689,7 +703,7 @@ function resolveDocIdentity(target: string): { registryDir: string; base: string
     const root = historyRoot();
     if (!isRepoDirTarget(target)) {
       const docDir = path.dirname(target);
-      return { registryDir: root !== null ? path.join(root, historyKey(docDir)) : docDir, base: path.basename(target) };
+      return { registryDir: root !== null ? path.join(root, historyKey(docDir)) : path.join(docDir, '.astra'), base: path.basename(target) };
     }
     // Repo-dir form: only the exact `<docDir>/.astra/<base>` shape (or
     // `<history root>/<key>/<base>`) maps back to a document; deeper in-repo
@@ -699,7 +713,7 @@ function resolveDocIdentity(target: string): { registryDir: string; base: string
       return { registryDir: parent, base: path.basename(target) };
     }
     if (path.basename(parent) !== '.astra') return null;
-    return { registryDir: path.dirname(parent), base: path.basename(target) };
+    return { registryDir: parent, base: path.basename(target) };
   } catch {
     return null;
   }
@@ -717,6 +731,7 @@ function tombstoneRegistryPath(registryDir: string): string {
 /** Sync write (see recordSidecarSeen); the folder may not exist yet under a history root. */
 function writeTombstoneRegistry(registryDir: string, reg: TombstoneRegistry): void {
   fs.mkdirSync(registryDir, { recursive: true, mode: 0o700 });
+  ignoreSidecarFolder(registryDir);
   fs.writeFileSync(tombstoneRegistryPath(registryDir), JSON.stringify(reg), 'utf8');
   if (process.platform !== 'win32') {
     try {
@@ -1053,6 +1068,7 @@ export async function ensureAstraGitRepo(target: string): Promise<string> {
   // symlink to a file, broken symlink): never follow it into another target.
   await assertUsableSidecarGit(repoDir);
   await fsp.mkdir(repoDir, { recursive: true, mode: 0o700 });
+  ignoreSidecarFolder(path.dirname(repoDir));
   if (process.platform !== 'win32') {
     await chmod0700BestEffort(repoDir);
     const parent = path.dirname(repoDir);

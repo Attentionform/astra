@@ -18,24 +18,24 @@ describe('history help and the tombstone file', () => {
   });
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  it('the help names the file next to the .astra/ folder, and says what to do with both', () => {
+  it('the help names the file inside the .astra/ folder, and says that git ignores the folder', () => {
     const help = run(['history', '--help']).stdout.replace(/\s+/g, ' ');
     expect(help).toContain('.astra-tombstones.json');
-    expect(help).toContain('sits beside the .astra/ folder');
+    expect(help).toContain('holds a .gitignore');
     expect(help).toContain('lists the documents that have had a history');
-    expect(help).toContain('add both to .gitignore');
+    expect(help).not.toContain('add both to .gitignore');
   });
 
-  it('history --init writes the file beside .astra/, and deleting .astra/ gives the warning the help describes', () => {
+  it('history --init writes the file inside .astra/, and deleting a history gives the warning the help describes', () => {
     const doc = path.join(dir, 'h.docx');
     expect(run(['create', doc]).status).toBe(0);
     expect(run(['history', doc, '--init']).status).toBe(0);
     expect(fs.existsSync(path.join(dir, '.astra'))).toBe(true);
-    expect(fs.existsSync(path.join(dir, '.astra-tombstones.json'))).toBe(true);
-    const registry = JSON.parse(fs.readFileSync(path.join(dir, '.astra-tombstones.json'), 'utf8'));
+    expect(fs.existsSync(path.join(dir, '.astra-tombstones.json'))).toBe(false);
+    const registry = JSON.parse(fs.readFileSync(path.join(dir, '.astra', '.astra-tombstones.json'), 'utf8'));
     expect(JSON.stringify(registry)).toContain('h.docx');
 
-    fs.rmSync(path.join(dir, '.astra'), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, '.astra', 'h.docx'), { recursive: true, force: true });
     const again = run(['history', doc, '--init']);
     expect(again.status).toBe(0);
     expect(again.stderr).toContain('possible history removal');

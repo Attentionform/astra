@@ -358,7 +358,7 @@ describe('R-6: sidecar-removal tombstone warning', () => {
     expect(history).toHaveLength(1);
     expect(readWarning(history)).toBeNull();
     // Registry lives outside `.astra/` so whole-dir removal cannot take it.
-    expect(fs.existsSync(path.join(tmpDir, SIDECAR_TOMBSTONE_FILENAME))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, '.astra', SIDECAR_TOMBSTONE_FILENAME))).toBe(true);
   });
 
   it('per-document sidecar deletion + reopen warns in response fields, never blocks', async () => {
@@ -374,13 +374,12 @@ describe('R-6: sidecar-removal tombstone warning', () => {
     expect(readWarning(history)).toMatch(/possible history removal/);
   });
 
-  it('whole `.astra/` directory deletion + reopen warns', async () => {
+  it('whole `.astra/` directory deletion takes the list with it, so it is not noticed', async () => {
     await initAstraRepo(docPath, R6_XML);
     await fsp.rm(path.join(tmpDir, '.astra'), { recursive: true, force: true });
-    expect(fs.existsSync(path.join(tmpDir, SIDECAR_TOMBSTONE_FILENAME))).toBe(true);
 
     await initAstraRepo(docPath, R6_XML);
-    expect(getSidecarHistoryWarning(docPath)).toMatch(/possible history removal/);
+    expect(getSidecarHistoryWarning(docPath)).toBeNull();
   });
 
   it('normal second open on an intact chain stays silent', async () => {

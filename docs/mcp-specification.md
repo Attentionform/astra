@@ -557,7 +557,7 @@ The wireframe shows tables as `[TABLE: n cols]` followed by the header row and t
 
 ### 4.5 History & Time-Travel
 
-ASTra tracks document version history in a local, append-only sidecar repository located at `<docDir>/.astra/<file>/` (with `<docDir>/.astra-tombstones.json` recording which documents have history). Set `ASTRA_HISTORY_DIR` in the server's environment to keep both under that directory instead; see the CLI guide, section 4.12, for the layout and a `.gitignore` snippet.
+ASTra tracks document version history in a local, append-only sidecar repository located at `<docDir>/.astra/<file>/` (with `<docDir>/.astra/.astra-tombstones.json` recording which documents have history). Set `ASTRA_HISTORY_DIR` in the server's environment to keep both under that directory instead; see the CLI guide, section 4.12, for the layout and a `.gitignore` snippet.
 
 #### `export_original_document`
 

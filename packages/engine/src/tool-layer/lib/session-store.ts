@@ -184,6 +184,8 @@ export class SessionMutex {
 
 export interface DocHandle {
   sessionId: string;
+  /** Page previews that this session wrote into a `.astra/pages` folder. They are removed when the session ends. */
+  previewFiles?: Set<string>;
   filePath: string;
   parser: DocxParser;
   ast: DocumentAST;
@@ -1062,7 +1064,7 @@ export class McpSessionStore {
       if (now - h.lastAccess > this.idleMs) {
         if (h.mutex.isLocked()) continue;
         if (this.isDirty(h)) continue;
-        this.sessions.delete(id);
+        this.drop(id);
         evicted.push(id);
       }
     }
@@ -1219,11 +1221,23 @@ export class McpSessionStore {
       // document itself exceeds the cap — leave it (open fails closed below
       // for that case instead of evicting the just-opened doc).
       if (this.sessions.size === 1 && oldest === protectId) break;
-      this.sessions.delete(oldest);
+      this.drop(oldest);
       evicted.push(oldest);
     }
     this.recordEvicted(evicted);
     return evicted;
+  }
+
+  /** Ends a session: its page previews go with it. */
+  private drop(sessionId: string): void {
+    for (const file of this.sessions.get(sessionId)?.previewFiles ?? []) {
+      try {
+        fs.rmSync(file, { force: true });
+      } catch {
+        /* a preview that cannot be removed is pruned after a week */
+      }
+    }
+    this.sessions.delete(sessionId);
   }
 
   private touch(handle: DocHandle): void {
@@ -1527,7 +1541,7 @@ export class McpSessionStore {
         this.touch(h);
         return h;
       }
-      this.sessions.delete(sessionId);
+      this.drop(sessionId);
       this.recordEvicted([sessionId]);
       throw Object.assign(new Error(`Session "${String(sessionId)}" expired after 30min idle and was evicted`), {
         code: 'E_SESSION',
@@ -1614,13 +1628,13 @@ export class McpSessionStore {
       if (live !== handle) return { closed: false, wasDirty: false, discardedRevisions: 0 };
       const wasDirty = this.isDirty(handle);
       const discardedRevisions = wasDirty ? Math.max(0, handle.revision - handle.savedRevision) : 0;
-      this.sessions.delete(sessionId);
+      this.drop(sessionId);
       return { closed: true, wasDirty, discardedRevisions };
     });
   }
 
   public clear(): void {
-    this.sessions.clear();
+    for (const sessionId of [...this.sessions.keys()]) this.drop(sessionId);
   }
 }
 

@@ -608,16 +608,16 @@ describe('revert covers every package part (docProps included)', () => {
 });
 
 describe('tombstone warning after external sidecar removal', () => {
-  it('rm -rf .astra then history --init re-records a baseline and surfaces the warning', async () => {
+  it('rm -rf .astra/<file> then history --init re-records a baseline and surfaces the warning', async () => {
     const { dir, file } = writeBlank('astra-hist-tombstone');
     const first = await runCli(['--json', 'history', file, '--init']);
     expect(first.status).toBe(0);
     const firstPayload = JSON.parse(first.stdout);
     expect(firstPayload.initialized).toBe(true);
     expect(firstPayload.warning).toBeNull();
-    expect(fs.existsSync(path.join(dir, '.astra-tombstones.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, '.astra', '.astra-tombstones.json'))).toBe(true);
 
-    fs.rmSync(path.join(dir, '.astra'), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, '.astra', 'doc.docx'), { recursive: true, force: true });
 
     const again = await runCli(['--json', 'history', file, '--init']);
     expect(again.status).toBe(0);

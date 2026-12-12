@@ -21,6 +21,7 @@
 import { adoptForkNumbering } from '../lib/fork-numbering';
 import * as fs from 'fs';
 import * as path from 'path';
+import { ignoreSidecarFolder } from '../../git';
 import { z } from 'zod';
 import { getMcpAllowedRoots, type McpSessionStore } from '../lib/session-store';
 import { assertPathAllowed } from './compose-document';
@@ -375,12 +376,14 @@ function serializeSessionCopy(parser: DocxParser, ast: DocumentAST): Buffer {
 /** How long a preview that the toolkit keeps in `.astra/pages` stays: older ones are removed at the next render. */
 export const PAGE_PREVIEW_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
+const isKeptPreviewFolder = (dir: string): boolean => path.basename(dir) === 'pages' && path.basename(path.dirname(dir)) === '.astra';
+
 /** Removes the previews that no longer belong: those of this document from an earlier render (a document that got shorter), and, in the folder that the toolkit keeps
  * (`.astra/pages`), any preview older than a week. Only files named `<name>-page-<n>.png|jpg|jpeg` are touched, in the folder that the previews are written to. */
 function pruneOldPreviews(dir: string, base: string, keep: ReadonlySet<string>, now: number): void {
   const own = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-page-\\d+\\.(png|jpe?g)$`);
   const anyPreview = /-page-\d+\.(png|jpe?g)$/;
-  const kept = path.basename(dir) === 'pages' && path.basename(path.dirname(dir)) === '.astra';
+  const kept = isKeptPreviewFolder(dir);
   let names: string[];
   try {
     names = fs.readdirSync(dir);
@@ -546,6 +549,11 @@ export async function handleVisualInspect(
         let outDir = rendered.outDir;
         if (canonicalOutputDir !== undefined) {
           images = placeImages(images, canonicalOutputDir, handle.filePath);
+          if (isKeptPreviewFolder(canonicalOutputDir)) {
+            // The toolkit's own folder: git ignores it, and these pictures go when the document is closed.
+            ignoreSidecarFolder(path.dirname(canonicalOutputDir));
+            handle.previewFiles = new Set([...(handle.previewFiles ?? []), ...images.map((img) => img.path)]);
+          }
           outDir = canonicalOutputDir;
         }
         const notes = renderNotes(rendered);
