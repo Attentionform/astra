@@ -199,6 +199,18 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       pPr: `${keep}<w:spacing w:before="${pt(10)}" w:after="${pt(3)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="3"/>`,
       rPr: `${fonts(t, 'heading')}<w:b/><w:i/><w:color w:val="${c.muted}"/><w:sz w:val="${s.h4}"/><w:szCs w:val="${s.h4}"/>`,
     }),
+    ...[5, 6].map((level) =>
+      paraStyle({
+        id: `Heading${level}`,
+        name: `heading ${level}`,
+        basedOn: 'Normal',
+        next: 'BodyText',
+        uiPriority: 9,
+        qFormat: true,
+        pPr: `${keep}<w:spacing w:before="${pt(8)}" w:after="${pt(2)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="${level - 1}"/>`,
+        rPr: `${fonts(t, 'heading')}${level === 5 ? '<w:b/>' : '<w:i/>'}<w:color w:val="${c.muted}"/><w:sz w:val="${s.body}"/><w:szCs w:val="${s.body}"/>`,
+      }),
+    ),
     paraStyle({
       id: 'ListBullet',
       name: 'List Bullet',

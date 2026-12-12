@@ -259,6 +259,33 @@ export class NumberingManipulator {
   }
 
   /**
+   * A numbered list whose numbers are its own: a new `w:num` on the numbered definition that starts `level` at `start` and every other level
+   * at 1. Returns its numId.
+   */
+  public newNumberedList(start: number, level: number): string {
+    const base = this.getOrCreateList('numbered');
+    const concrete = (this.ast.numbering?.concreteNum ?? {}) as Record<string, Element>;
+    const source = concrete[base];
+    const reference = source ? directChildren(source, 'w:abstractNumId')[0] : undefined;
+    if (!source || !reference) return base;
+    const doc = source.ownerDocument as Document;
+    const numId = String(Math.max(0, ...Object.keys(concrete).map((k) => parseInt(k, 10)).filter((n) => !Number.isNaN(n))) + 1);
+    const num = createWordElement(doc, 'w:num');
+    num.setAttribute('w:numId', numId);
+    num.appendChild(reference.cloneNode(true));
+    for (let ilvl = 0; ilvl < LIST_LEVEL_COUNT; ilvl++) {
+      const override = createWordElement(doc, 'w:lvlOverride');
+      override.setAttribute('w:ilvl', String(ilvl));
+      const from = createWordElement(doc, 'w:startOverride');
+      from.setAttribute('w:val', String(ilvl === level ? start : 1));
+      override.appendChild(from);
+      num.appendChild(override);
+    }
+    concrete[numId] = num;
+    return numId;
+  }
+
+  /**
    * What level 1 of a definition is, or null when the definition is not a plain
    * list: it has no level 1, its level 1 shows no marker, or it belongs to a
    * paragraph style (heading numbering) or to another list's style, so handing

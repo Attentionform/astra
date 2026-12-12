@@ -8,6 +8,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **Markdown with nested lists, `####` to `######` headings, task lists and the tags `<br>`, `<sub>`, `<sup>`, `<u>` composes.** It failed before. Task items are Word check boxes.
+- **`list create` takes `start`** for a numbered list: the number of the first item, with numbers of its own.
 - **`insert` of a table takes `widths` and `tableStyle`.** The widths are in twips, one for each column. The style is a table style of the document, and it draws the lines of the table.
 - **`namedStyle apply` takes `match` for a character style**, with `matchAll` and `matchCase` as `style` does.
 - **Style guides set more of the look.** New keys: `Body Size` (the headings scale with it), `Line Spacing`, `Heading 3`, `Title` (colour, font, size) and `Link`. `Heading 1` to `Heading 3` and `Title` also take a size, and they reach a new document, not only headings that are inserted later.
@@ -116,6 +118,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Markdown: a second numbered list starts again, and a list keeps its first number.** The second list of a document counted on from the first.
+- **Markdown: a further paragraph in a list item is no longer dropped.**
 - **A missing validator program is reported as such.** An install without the platform package of the validator said to re-inspect ids; it now names the package to install and `OOXML_VALIDATOR_CLI`.
 - **Page counts survive editing in documents that count to the end.** The footers of `report`, `proposal` and a guide with `{pages}` count to a bookmark at the end of the body. A save now makes it again when its paragraph was deleted (Word showed `Error! Bookmark not defined.`), and puts it after a table that ends the document (LibreOffice showed `Page 3 of 2`).
 - **A style guide with a Word file as template is applied at creation.** Fonts, sizes, colours, line spacing, paper, margins, header and footer of the guide now reach the new document, on the command line, in `new_document` and in `Document.create`, and the result names what changed. Before, only `--from-md` changed the heading styles. `Document.createWarnings` is new.

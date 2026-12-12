@@ -22,6 +22,11 @@ export interface SpanSegment {
   code: boolean;
   strike?: boolean;
   linkUrl?: string;
+  underline?: boolean;
+  /** `<sub>` or `<sup>`. */
+  vertAlign?: 'subscript' | 'superscript';
+  /** `<br>`: a line break inside the paragraph; `text` is a line feed. */
+  br?: true;
   /** Inline math: `text` is LaTeX source, built into an `m:oMath` by compose. */
   math?: true;
   /** Markdown line of a math segment, for error messages. */
@@ -41,11 +46,27 @@ export interface ParsedInline {
   citationKeys: string[];
 }
 
+/** The inline tags that Markdown text may hold: a line break, and what Markdown has no mark for. Every other tag is refused. */
+export interface InlineTag {
+  name: 'br' | 'sub' | 'sup' | 'u';
+  closing: boolean;
+}
+
+const INLINE_TAG = /^<(?:(br)\s*\/?|(\/?)(sub|sup|u))>$/i;
+const INLINE_TAGS = /<(?:br\s*\/?|\/?(?:sub|sup|u))>/gi;
+
+export function inlineTag(raw: string): InlineTag | null {
+  const found = INLINE_TAG.exec(raw.trim());
+  if (!found) return null;
+  return found[1] ? { name: 'br', closing: false } : { name: found[3].toLowerCase() as InlineTag['name'], closing: found[2] === '/' };
+}
+
 export function failOnImageOrHtml(text: string, line: number, what: string): void {
   if (IMAGE_PATTERN.test(text)) {
     fail(line, `images are out of scope in ${what}`, 'attach images with the image insert op instead');
   }
-  if (HTML_PATTERN.test(text) || AUTOLINK_PATTERN.test(text)) {
+  const rest = text.replace(INLINE_TAGS, '');
+  if (HTML_PATTERN.test(rest) || AUTOLINK_PATTERN.test(rest)) {
     fail(line, `raw HTML is out of scope in ${what}`, 'use plain Markdown blocks instead of HTML tags');
   }
 }
@@ -158,6 +179,9 @@ export function parseInlineTokens(
   const citationKeys: string[] = [];
   const shadowPieces: Array<{ kind: 'text' | 'fn'; text?: string; label?: string }> = [];
 
+  // The tags that are open where the walk is: they reach across the tokens between the opening and the closing tag.
+  const open = new Set<'sub' | 'sup' | 'u'>();
+
   const pushSegment = (
     segText: string,
     flags: { bold: boolean; italic: boolean; strike?: boolean; code: boolean; linkUrl?: string }
@@ -170,6 +194,9 @@ export function parseInlineTokens(
     };
     if (flags.strike) s.strike = true;
     if (flags.linkUrl !== undefined) s.linkUrl = flags.linkUrl;
+    if (open.has('u')) s.underline = true;
+    if (open.has('sub')) s.vertAlign = 'subscript';
+    if (open.has('sup')) s.vertAlign = 'superscript';
     segments.push(s);
   };
 
@@ -340,9 +367,17 @@ export function parseInlineTokens(
         case 'image':
           fail(line, `images are out of scope in ${what}`, 'put images on their own block line instead of inside text');
           break;
-        case 'html':
-          fail(line, `raw HTML is out of scope in ${what}`, 'use plain Markdown blocks instead of HTML tags');
+        case 'html': {
+          const tag = inlineTag(t.raw ?? '');
+          if (!tag) fail(line, `raw HTML is out of scope in ${what}`, 'use Markdown; the only tags read are <br>, <sub>, <sup> and <u>');
+          else if (tag.name === 'br') {
+            segments.push({ text: '\n', bold: false, italic: false, code: false, br: true, ...(flags.linkUrl !== undefined ? { linkUrl: flags.linkUrl } : {}) });
+            shadowPieces.push({ kind: 'text', text: ' ' });
+          } else if (tag.closing) {
+            if (!open.delete(tag.name)) fail(line, `</${tag.name}> closes nothing`, `write <${tag.name}> before the text and </${tag.name}> after it`);
+          } else open.add(tag.name);
           break;
+        }
         case 'br':
           pushSegment(' ', { bold: flags.bold, italic: flags.italic, strike: flags.strike, code: false, linkUrl: flags.linkUrl });
           shadowPieces.push({ kind: 'text', text: ' ' });
@@ -371,6 +406,7 @@ export function parseInlineTokens(
   };
 
   walk((inlineTokens ?? []) as InlineToken[], { bold: false, italic: false });
+  for (const name of open) fail(line, `<${name}> is not closed`, `write </${name}> after the text`);
 
   const SENTINEL = '\uE000';
   let shadowStr = '';
@@ -403,7 +439,7 @@ export function parseInlineTokens(
 
 export function segmentsNeedSplit(segments: SpanSegment[]): boolean {
   if (segments.length === 0) return false;
-  if (segments.some((s) => s.math)) return true;
+  if (segments.some((s) => s.math || s.br || s.underline || s.vertAlign)) return true;
   if (segments.length > 1) {
     return segments.some((s) => s.bold || s.italic || s.strike || s.code || s.linkUrl !== undefined);
   }

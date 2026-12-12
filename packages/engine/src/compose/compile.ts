@@ -40,7 +40,7 @@ import {
 } from './constants';
 import type { CitationDef, InlineToken, SpanSegment } from './text-spans';
 import { QUOTE_INDENT_TWIPS } from '../ooxml/quote-style';
-import { failOnImageOrHtml, parseInlineTokens, plainJoin, segmentsNeedSplit, validateLinkUrl } from './text-spans';
+import { failOnImageOrHtml, inlineTag, parseInlineTokens, plainJoin, segmentsNeedSplit, validateLinkUrl } from './text-spans';
 import { columnAlignments } from './table-alignment';
 
 interface FootnoteDef {
@@ -179,6 +179,7 @@ type BlockToken = Token & {
     raw: string;
     text: string;
     task: boolean;
+  checked?: boolean;
     tokens?: Token[];
   }>;
   header?: Array<{ text: string; tokens?: InlineToken[] }>;
@@ -475,7 +476,7 @@ export function compileMarkdownDetailed(
         if (t.type === 'image') {
           fail(line, 'images are out of scope in a table', 'put images on their own block line instead');
         }
-        if (t.type === 'html') {
+        if (t.type === 'html' && !inlineTag((t as { raw?: string }).raw ?? '')) {
           fail(line, 'raw HTML is out of scope in a table', 'use plain Markdown blocks instead of HTML tags');
         }
         if (t.type === 'parenMath' || t.type === 'dollarMath') {
@@ -618,7 +619,7 @@ export function compileMarkdownDetailed(
         if (t.type === 'image') {
           fail(line, 'images are out of scope in an alert', 'put images on their own block line instead');
         }
-        if (t.type === 'html') {
+        if (t.type === 'html' && !inlineTag((t as { raw?: string }).raw ?? '')) {
           fail(line, 'raw HTML is out of scope in an alert', 'use plain Markdown blocks instead of HTML tags');
         }
         if (t.type === 'parenMath' || t.type === 'dollarMath') {
@@ -805,81 +806,140 @@ export function compileMarkdownDetailed(
     return undefined;
   };
 
-  /** Compiles one Markdown list. Inside a quote (quoteLevel 1-3) each item also takes the Quote style and that level's indent. */
+  /** One numbering of a list: its items are one sequence of numbers, or the bullets. */
+  interface ListRun {
+    listType: 'bullet' | 'numbered';
+    start: number;
+    /** The items of each level, in the order they were written. */
+    levels: Map<number, string[]>;
+  }
+  const LIST_LEVELS = 9;
+
+  /** The text of one list item or of a paragraph under it, checked and written as an insert. */
+  const listText = (child: BlockToken, line: number): { id: string } => {
+    const raw = child.text ?? '';
+    if (raw.split('\n').some((entry) => FOOTNOTE_DEF_PATTERN.test(entry))) {
+      fail(line, 'footnote definition must stand alone as its own block', 'move the definition out of the list');
+    }
+    if (raw.split('\n').some((entry) => CITATION_DEF_PATTERN.test(entry))) {
+      fail(line, 'citation definition must stand alone as its own block', 'move the definition out of the list');
+    }
+    failOnImageOrHtml(raw, line, 'a list item');
+    const inlineTokens = ((child.tokens ?? []) as InlineToken[]).filter((t) => (t as { type: string }).type !== 'checkbox');
+    if (inlineTokens.some((t) => t.type === 'image')) {
+      fail(line, 'images are out of scope in a list item', 'put images on their own block line instead of inside a list');
+    }
+    const inline = parseInlineTokens(inlineTokens, line, 'a list item', citationDefs, citationOrder, citationNum, usedCitations);
+    for (const key of inline.citationKeys) usedCitations.add(key);
+    for (const label of inline.footnoteRefs) {
+      if (!defs.has(label)) fail(line, `undefined footnote reference [^${label}]`, 'add a matching [^label]: body definition');
+    }
+    const id = pushInsertParagraph(inline.plainText, inline.segments);
+    trackRefs(id, inline.footnoteEntries ?? inline.footnoteRefs, line);
+    return { id };
+  };
+
+  /**
+   * Compiles one Markdown list, with the lists inside it. Inside a quote (quoteLevel 1-3) each item also takes the Quote style and that
+   * level's indent. A task item is a paragraph with a check box; a further paragraph or code block of an item sits under it, indented.
+   */
   const compileList = (token: BlockToken, line: number, quoteLevel = 0): void => {
-    const listType = token.ordered === true ? 'numbered' : 'bullet';
-    const items = token.items ?? [];
-    if (items.length === 0) {
-      fail(line, 'empty list block', 'add at least one list item');
+    const runs: ListRun[] = [];
+    const numbered: string[] = [];
+    const boxes: Array<{ id: string; depth: number }> = [];
+    const under: Array<{ id: string; depth: number; code: boolean }> = [];
+    const first: string[] = [];
+
+    const walk = (list: BlockToken, listLine: number, depth: number, parent?: ListRun): void => {
+      const items = list.items ?? [];
+      if (items.length === 0) fail(listLine, 'empty list block', 'add at least one list item');
+      if (depth > LIST_LEVELS) fail(listLine, `a list nests deeper than the ${LIST_LEVELS} levels that Word has`, 'flatten the deepest items');
+      const listType = list.ordered === true ? ('numbered' as const) : ('bullet' as const);
+      const written = Number((list as { start?: unknown }).start);
+      const start = listType === 'numbered' && Number.isInteger(written) ? written : 1;
+      // A list inside a list of the same kind is a level of it; Word starts the numbers of a deeper level again by itself.
+      let run = parent && parent.listType === listType && start === 1 ? parent : undefined;
+      for (const item of items) {
+        const itemLine = subLine(list.raw, listLine, item.raw);
+        const children = ((item.tokens ?? []) as BlockToken[]).filter((c) => c.type !== 'space' && (c as { type: string }).type !== 'checkbox');
+        const head = children[0];
+        const headIsText = head !== undefined && (head.type === 'text' || head.type === 'paragraph');
+        const { id } = listText(headIsText ? head : ({ type: 'text', text: '', raw: '', tokens: [] } as unknown as BlockToken), itemLine);
+        if (first.length === 0) first.push(id);
+        if (item.task === true) {
+          const last = ops[ops.length - 1] as { id?: string; params?: Record<string, unknown> };
+          const op = (last.id === id ? last : ops.find((o) => (o as { id?: string }).id === id)) as { params?: Record<string, unknown> };
+          op.params = { ...op.params, checkbox: item.checked === true };
+          boxes.push({ id, depth });
+        } else {
+          if (!run) {
+            run = { listType, start, levels: new Map() };
+            runs.push(run);
+          }
+          run.levels.set(depth, [...(run.levels.get(depth) ?? []), id]);
+          numbered.push(id);
+        }
+        for (const child of children.slice(headIsText ? 1 : 0)) {
+          const childRaw = (child as { raw?: string }).raw ?? '';
+          const childLine = subLine(item.raw, itemLine, childRaw.split('\n')[0] ?? '');
+          if (child.type === 'list') {
+            walk(child, childLine, depth + 1, run);
+          } else if (child.type === 'text' || child.type === 'paragraph') {
+            under.push({ id: listText(child, childLine).id, depth, code: false });
+          } else if (child.type === 'code') {
+            compileCode(child, childLine, quoteLevel);
+            under.push({ id: lastInsertId as string, depth, code: true });
+          } else {
+            fail(childLine, `list items carry ${child.type} blocks, out of scope`, 'keep list items to text, code blocks and lists');
+          }
+        }
+      }
+    };
+    walk(token, line, 1);
+
+    for (const run of runs) {
+      let head: string | undefined;
+      for (const [depth, ids] of run.levels) {
+        ops.push({
+          action: 'list',
+          ...(head === undefined ? { operation: 'create', ...(run.listType === 'numbered' ? { start: run.start } : {}) } : { operation: 'continue', previousNodeId: head }),
+          target: ids,
+          listType: run.listType,
+          ...(depth > 1 ? { level: depth } : {}),
+        } as Operation);
+        head ??= ids[0];
+      }
     }
-    const itemIds: string[] = [];
-    const itemBaseLine = line;
-    for (const item of items) {
-      const itemLine = subLine(token.raw, itemBaseLine, item.raw);
-      if (item.task === true) {
-        fail(itemLine, 'task-list items are out of scope', 'use a plain bullet or numbered item');
-      }
-      for (const child of item.tokens ?? []) {
-        if (child.type === 'list') {
-          const nestedRaw = (child as { raw?: unknown }).raw;
-          const nestedLine =
-            typeof nestedRaw === 'string' && nestedRaw
-              ? subLine(token.raw, itemBaseLine, nestedRaw)
-              : itemLine;
-          fail(nestedLine, 'nested lists are out of scope', 'flatten nested items into the top-level list');
-        }
-        if (child.type !== 'text' && child.type !== 'paragraph' && child.type !== 'space') {
-          fail(itemLine, `list items carry ${child.type} blocks, out of scope`, 'keep list items plain text');
-        }
-      }
-      if (item.text.split('\n').some((entry) => FOOTNOTE_DEF_PATTERN.test(entry))) {
-        fail(itemLine, 'footnote definition must stand alone as its own block', 'move the definition out of the list');
-      }
-      if (item.text.split('\n').some((entry) => CITATION_DEF_PATTERN.test(entry))) {
-        fail(itemLine, 'citation definition must stand alone as its own block', 'move the definition out of the list');
-      }
-      failOnImageOrHtml(item.text, itemLine, 'a list item');
-      const firstChild = (item.tokens ?? [])[0] as (Token & { tokens?: InlineToken[] }) | undefined;
-      const inlineTokens = ((firstChild as { tokens?: InlineToken[] })?.tokens ?? []) as InlineToken[];
-      if (inlineTokens.length === 1 && inlineTokens[0].type === 'image') {
-        fail(itemLine, 'images are out of scope in a list item', 'put images on their own block line instead of inside a list');
-      }
-      for (const it of inlineTokens) {
-        if (it.type === 'image') {
-          fail(itemLine, 'images are out of scope in a list item', 'put images on their own block line instead of inside a list');
-        }
-      }
-      const inline = parseInlineTokens(inlineTokens, itemLine, 'a list item', citationDefs, citationOrder, citationNum, usedCitations);
-      for (const key of inline.citationKeys) usedCitations.add(key);
-      for (const label of inline.footnoteRefs) {
-        if (!defs.has(label)) {
-          fail(itemLine, `undefined footnote reference [^${label}]`, 'add a matching [^label]: body definition');
-        }
-      }
-      const id = pushInsertParagraph(inline.plainText, inline.segments);
-      trackRefs(id, inline.footnoteEntries ?? inline.footnoteRefs, itemLine);
-      itemIds.push(id);
+
+    const indentOf = (depth: number): number => quoteLevel * QUOTE_INDENT + depth * QUOTE_LIST_INDENT * 2;
+    for (const box of boxes) {
+      // A check box takes the place of the bullet: the mark hangs where the bullet of this level would be, and the text lines up with it.
+      ops.push({ action: 'style', target: box.id, indentLeft: indentOf(box.depth), indentHanging: QUOTE_LIST_INDENT, contextualSpacing: true } as Operation);
     }
-    ops.push({ action: 'list', operation: 'create', target: itemIds, listType } as Operation);
+    for (const block of under) {
+      ops.push({ action: 'style', target: block.id, indentLeft: indentOf(block.depth) + (block.code ? CODE_BLOCK_BASE_INDENT : 0) } as Operation);
+    }
+
     const gapAfterPrevious = spaceAfterPreviousBlock();
-    if (gapAfterPrevious !== undefined && itemIds.length > 0) {
+    if (gapAfterPrevious !== undefined && first.length > 0) {
       // List items ignore space between paragraphs of one style, which would swallow this gap in Word.
       // With contextual spacing off, the item's own space after would also open a gap to the second item.
       ops.push({
         action: 'style',
-        target: itemIds[0],
+        target: first[0],
         spacingBefore: gapAfterPrevious,
         contextualSpacing: false,
-        ...(itemIds.length > 1 ? { spacingAfter: 0 } : {}),
+        ...(numbered.length + boxes.length > 1 ? { spacingAfter: 0 } : {}),
       } as Operation);
     }
     if (quoteLevel > 0) {
-      for (const itemId of itemIds) {
+      for (const itemId of numbered) {
+        const depth = runs.flatMap((r) => [...r.levels]).find(([, ids]) => ids.includes(itemId))?.[0] ?? 1;
         ops.push({ action: 'namedStyle', operation: 'apply', styleName: 'Quote', target: itemId } as Operation);
-        ops.push({ action: 'style', target: itemId, indentLeft: quoteLevel * QUOTE_INDENT + QUOTE_LIST_INDENT, indentHanging: QUOTE_LIST_INDENT } as Operation);
+        ops.push({ action: 'style', target: itemId, indentLeft: indentOf(depth), indentHanging: QUOTE_LIST_INDENT } as Operation);
       }
+      for (const item of [...boxes, ...under.filter((u) => !u.code)]) ops.push({ action: 'namedStyle', operation: 'apply', styleName: 'Quote', target: item.id } as Operation);
     }
-
   };
 
   /** Compiles one fenced code block. Inside a quote the block moves right by that level's indent. */
@@ -1024,13 +1084,6 @@ export function compileMarkdownDetailed(
       case 'heading': {
         const written = token.depth ?? 0;
         const shift = options?.headingShift ?? 0;
-        if (written < 1 || written > 3 + shift) {
-          fail(
-            line,
-            `heading level ${written} is out of scope (levels 1-${3 + shift} only${shift ? ', because the first # is the title' : ''})`,
-            shift ? `use ## for a section, ### and #### below it` : 'use #, ##, or ###'
-          );
-        }
         // The level the heading gets: the written one, moved up when the first # filled the title.
         const depth = Math.max(1, written - shift);
         const text = token.text ?? '';
@@ -1048,7 +1101,7 @@ export function compileMarkdownDetailed(
         checkCitationDefsForNotes(text, line, 'a heading');
         const id = pushInsertParagraph(inline.plainText, inline.segments);
         trackRefs(id, inline.footnoteEntries ?? inline.footnoteRefs, line);
-        const styleName = depth === 1 ? 'Heading1' : depth === 2 ? 'Heading2' : 'Heading3';
+        const styleName = `Heading${depth}`;
         ops.push({ action: 'namedStyle', operation: 'apply', styleName, target: id } as Operation);
         // The heading styles keep a heading with the next paragraph; a guide that turns this off says so on the heading itself.
         if (styleGuide?.layout?.preventOrphanHeadings === false) {
@@ -1057,7 +1110,7 @@ export function compileMarkdownDetailed(
         // Only a written # that opens the document is a title; a ## moved up to Heading 1 is a section.
         underTitle = written === 1 && shift === 0 && lastBlockKind === 'none';
         const gapAfterPrevious = spaceAfterPreviousBlock();
-        if (gapAfterPrevious !== undefined && depth === 3) {
+        if (gapAfterPrevious !== undefined && depth >= 3) {
           ops.push({ action: 'style', target: id, spacingBefore: gapAfterPrevious } as Operation);
         }
         lastBlockKind = 'heading';

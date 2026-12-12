@@ -15,6 +15,8 @@ export interface ListOperation extends BaseOperation {
   /** List level, counting from 1 (1 is the top level, up to 9). changeLevel also takes 0: out of the list. */
   level?: number;
   delta?: number; // For changeLevel: relative level shift (cur + delta)
+  /** For create of a numbered list: the number of the first item. The list then has numbers of its own and does not go on from an earlier one. */
+  start?: number;
   /** Node id of an existing list item to continue from (for continue; nested params.previousNodeId also honored). */
   previousNodeId?: string;
   params?: Record<string, unknown>;
@@ -157,7 +159,13 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
   let joinedListStyle: 'bullet' | 'numbered' | undefined;
   let joinedLevel: number | undefined;
   if (resolvedOperation === 'create') {
-    numId = numManipulator.getOrCreateList(resolvedListType || 'bullet');
+    const start = pick('start', op.start) as number | undefined;
+    if (start !== undefined) {
+      if (resolvedListType !== 'numbered' || !Number.isInteger(start) || start < 0 || start > 32767) {
+        throw toError('E_VALIDATION', `list.create start ${String(start)} is for a numbered list, and is a whole number from 0 to 32767`, "pass listType:'numbered' with start, or omit start.");
+      }
+      numId = numManipulator.newNumberedList(start, typedLevel === undefined ? 0 : typedLevel - 1);
+    } else numId = numManipulator.getOrCreateList(resolvedListType || 'bullet');
     joinedListStyle = resolvedListType || 'bullet';
   } else if (resolvedOperation === 'continue') {
     // Join the caller's list instead of forking a new sequence: an explicit

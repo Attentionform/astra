@@ -29,6 +29,33 @@ function findStyle(parser: StyleSheet | undefined, name: string): { id: string; 
   return { id, type: style?.getAttribute('w:type') || 'paragraph' };
 }
 
+/** Adds `Heading1` to `Heading6` to the style sheet when it is named and missing: bold, kept with the next paragraph, at its outline level. */
+function ensureHeadingStyle(styles: Document | null, name: string): void {
+  const level = Number(/^heading\s*([1-6])$/i.exec(name)?.[1]);
+  if (!styles || !level) return;
+  const id = `Heading${level}`;
+  const defined = Array.from(styles.getElementsByTagName('w:style'));
+  if (defined.some((s) => s.getAttribute('w:styleId')?.toLowerCase() === id.toLowerCase() || s.getElementsByTagName('w:name')[0]?.getAttribute('w:val')?.toLowerCase() === `heading ${level}`)) return;
+  const make = (tag: string, val?: string, children: Element[] = []): Element => {
+    const el = createWordElement(styles, tag);
+    if (val !== undefined) el.setAttribute('w:val', val);
+    for (const child of children) el.appendChild(child);
+    return el;
+  };
+  const size = String([32, 28, 26, 24, 22, 22][level - 1]);
+  const style = make('w:style', undefined, [
+    make('w:name', `heading ${level}`),
+    make('w:basedOn', 'Normal'),
+    make('w:next', 'Normal'),
+    make('w:qFormat'),
+    make('w:pPr', undefined, [make('w:keepNext'), make('w:outlineLvl', String(level - 1))]),
+    make('w:rPr', undefined, [make('w:b'), make('w:sz', size), make('w:szCs', size)]),
+  ]);
+  style.setAttribute('w:type', 'paragraph');
+  style.setAttribute('w:styleId', id);
+  styles.documentElement.appendChild(style);
+}
+
 interface StyleSheet {
   getStyleIds(): string[];
   getStylesDom(): Document | null;
@@ -52,6 +79,8 @@ export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, par
       const doc = targetNode.xml.ownerDocument;
       if (!doc) throw new Error(`Node ${target} has no owner document; cannot apply style '${op.styleName}'`);
 
+      // A heading level that the document does not define yet is defined, so that the paragraph shows as a heading.
+      ensureHeadingStyle(parser?.getStylesDom() ?? null, String(op.styleName || ''));
       // Word matches w:val against w:styleId (e.g. 'Heading1'), not the display name ('Heading 1').
       const { id: styleId, type } = findStyle(parser, String(op.styleName || ''));
       if (type === 'character') {

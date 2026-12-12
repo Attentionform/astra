@@ -444,11 +444,13 @@ An italic-only line directly under the opening `#` title becomes the `Subtitle` 
 **Supported Markdown Matrix:**
 | Markdown Element | Generated OOXML Construct |
 |---|---|
-| `#`, `##`, `###` | `Heading1`, `Heading2`, `Heading3` paragraph styles |
+| `#` to `######` | `Heading1` to `Heading6` paragraph styles (a missing one is defined) |
 | Body text | `Normal` style paragraphs |
 | `**bold**`, `*italic*`, `` `code` `` | Styled `<w:r>` runs with `w:b`, `w:i`, or monospace font |
 | `[text](url)` | OOXML `<w:hyperlink>` with relationship mapping |
-| `- item` or `1. item` | Numbered & bulleted list hierarchies (`w:numPr`) |
+| `- item` or `1. item`, nested too | Numbered and bulleted list levels (`w:numPr`), up to 9. Each numbered list starts at the number it is written with. A further paragraph or code block of an item sits under it |
+| `- [ ] item`, `- [x] item` | A paragraph with a Word check box |
+| `<br>`, `<sub>`, `<sup>`, `<u>` | Line break, subscript, superscript, underline. Every other HTML tag is refused with its line |
 | `\| col \| col \|` | Native OOXML tables with borders and styled header rows |
 | ` ```code ` | Monospace shaded code blocks |
 | `> [!NOTE]` / `> [!IMPORTANT]` | Formatted executive callout boxes with left border accents |

@@ -65,8 +65,8 @@ describe('compose headings', () => {
     ).toEqual(['Alpha', 'Beta', 'Gamma']);
   });
 
-  it('rejects level four with a line number', () => {
-    expectLineError(() => compileMarkdown('# Ok\n\n#### Too deep\n'), 3, 'heading level 4');
+  it('writes level four as Heading 4', () => {
+    expect(compileMarkdown('# Ok\n\n#### Deep\n')).toContainEqual(expect.objectContaining({ action: 'namedStyle', styleName: 'Heading4' }));
   });
 });
 
@@ -101,9 +101,8 @@ describe('compose lists', () => {
     ]);
   });
 
-  it('rejects nested and task items with line numbers', () => {
-    expectLineError(() => compileMarkdown('- top\n  - nested\n'), 2, 'nested lists');
-    expectLineError(() => compileMarkdown('- [ ] task\n'), 1, 'task-list');
+  it('rejects a list item that holds a table, with its line number', () => {
+    expectLineError(() => compileMarkdown('- top\n\n  | a |\n  |---|\n  | b |\n'), 3, 'list items carry table blocks');
   });
 });
 

@@ -31,9 +31,8 @@ describe('heading levels when the first # fills the title', () => {
     expect(await stylesOf('report', '# Q3 review\n\n## Summary\n\nText.\n\n# Appendix\n\nMore.\n', ['Summary', 'Appendix'])).toEqual(['Heading1', 'Heading1']);
   });
 
-  it('##### after a title is refused with the levels that work', async () => {
-    const parser = DocxParser.createNewDocument('report');
-    await expect(composeDocument(parser, '# T\n\n##### Too deep\n')).rejects.toThrow(/levels 1-4 only, because the first # is the title/);
+  it('##### after a title moves up to Heading 4', async () => {
+    expect(await stylesOf('report', '# T\n\n##### Deep\n', ['Deep'])).toEqual(['Heading4']);
   });
 });
 
@@ -50,8 +49,7 @@ describe('heading levels stay as written where no title is filled', () => {
     expect(await stylesOf('invoice', '# Q3 review\n\n## Summary\n\nSales rose.\n', ['Q3 review', 'Summary'])).toEqual(['Heading1', 'Heading2']);
   });
 
-  it('blank: #### is still refused', async () => {
-    const parser = DocxParser.createNewDocument('blank');
-    await expect(composeDocument(parser, '# T\n\n#### Deep\n')).rejects.toThrow(/levels 1-3 only/);
+  it('blank: #### is Heading 4', async () => {
+    expect(await stylesOf('blank', '# T\n\n#### Deep\n', ['Deep'])).toEqual(['Heading4']);
   });
 });

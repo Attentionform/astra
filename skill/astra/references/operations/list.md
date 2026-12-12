@@ -14,6 +14,7 @@ Needs `operation`, one of: `create`, `continue`, `changeLevel`, `remove`.
 | `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
 | `listType` | "bullet" \| "numbered" | no |  |
 | `previousNodeId` | string (1 to 256 characters) | no |  |
+| `start` | integer (0 to 32767) | no | create, numbered: the first number; the list does not go on from an earlier one. |
 | `level` | integer (0 to 9) | no | List level, counting from 1 (1 is the top level, up to 9). changeLevel also takes 0 to take the paragraph out of the list. |
 | `delta` | integer (-9 to 9) | no | changeLevel: move this many levels deeper (positive) or shallower (negative); below level 1 leaves the list. |
 | `expectedVersion` | integer | no |  |

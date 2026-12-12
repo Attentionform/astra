@@ -1,4 +1,5 @@
 import { appendRunText } from '../ooxml/paragraph-text';
+import { prependCheckbox } from './checkbox';
 import { readInsertTableLook } from './insert-table-look';
 import { blockPlacementAnchor } from '../ooxml/toc-wrapper';
 import { marked } from 'marked';
@@ -26,7 +27,7 @@ import { toError } from '../errors';
 import { HYPERLINK_REL_TYPE } from './hyperlink';
 import { blockCodeFont, inlineCodeFont } from '../compose/constants';
 import { fitColumnWidths } from './table-fit';
-import { unescapeMarkedText } from '../compose/text-spans';
+import { inlineTag, unescapeMarkedText } from '../compose/text-spans';
 import { REVISION_TAGS, takeRevisionId } from '../ooxml/revision-ids';
 import { trackInsertedBlock } from '../ooxml/tracked-marks';
 import { trackingRequested } from '../tracking-policy';
@@ -476,11 +477,22 @@ interface CellRunSegment {
   strike?: boolean;
   code?: boolean;
   linkUrl?: string;
+  underline?: boolean;
+  vertAlign?: 'subscript' | 'superscript';
+}
+
+/** What the tags that are open say about the look of the text. */
+function tagLook(open: ReadonlySet<'sub' | 'sup' | 'u'>): { underline?: boolean; vertAlign?: 'subscript' | 'superscript' } {
+  return {
+    ...(open.has('u') ? { underline: true } : {}),
+    ...(open.has('sup') ? { vertAlign: 'superscript' as const } : open.has('sub') ? { vertAlign: 'subscript' as const } : {}),
+  };
 }
 
 function extractCellInlineSegments(
   tokens: readonly any[],
-  flags: { bold?: boolean; italic?: boolean; strike?: boolean; code?: boolean; linkUrl?: string } = {}
+  flags: { bold?: boolean; italic?: boolean; strike?: boolean; code?: boolean; linkUrl?: string } = {},
+  open: Set<'sub' | 'sup' | 'u'> = new Set()
 ): CellRunSegment[] {
   const segments: CellRunSegment[] = [];
   for (const token of tokens) {
@@ -489,39 +501,48 @@ function extractCellInlineSegments(
       case 'escape': {
         const text = unescapeMarkedText(token.text ?? token.raw ?? '');
         if (text.length > 0) {
-          segments.push({ text, ...flags });
+          segments.push({ text, ...flags, ...tagLook(open) });
         }
         break;
       }
       case 'strong':
-        segments.push(...extractCellInlineSegments(token.tokens ?? [], { ...flags, bold: true }));
+        segments.push(...extractCellInlineSegments(token.tokens ?? [], { ...flags, bold: true }, open));
         break;
       case 'em':
-        segments.push(...extractCellInlineSegments(token.tokens ?? [], { ...flags, italic: true }));
+        segments.push(...extractCellInlineSegments(token.tokens ?? [], { ...flags, italic: true }, open));
         break;
       case 'del':
-        segments.push(...extractCellInlineSegments(token.tokens ?? [], { ...flags, strike: true }));
+        segments.push(...extractCellInlineSegments(token.tokens ?? [], { ...flags, strike: true }, open));
         break;
       case 'codespan': {
         const text = unescapeMarkedText(token.text ?? token.raw ?? '');
         if (text.length > 0) {
-          segments.push({ text, ...flags, code: true });
+          segments.push({ text, ...flags, ...tagLook(open), code: true });
         }
         break;
       }
       case 'link': {
         const href = String(token.href ?? '');
-        segments.push(...extractCellInlineSegments(token.tokens ?? [], { ...flags, linkUrl: href }));
+        segments.push(...extractCellInlineSegments(token.tokens ?? [], { ...flags, linkUrl: href }, open));
         break;
       }
       case 'br':
         segments.push({ text: ' ', ...flags });
         break;
+      case 'html': {
+        const tag = inlineTag(String(token.raw ?? ''));
+        // A tag that is not one of the four stays as the text that was typed.
+        if (!tag) segments.push({ text: String(token.raw ?? ''), ...flags });
+        else if (tag.name === 'br') segments.push({ text: '\n', ...flags });
+        else if (tag.closing) open.delete(tag.name);
+        else open.add(tag.name);
+        break;
+      }
       default: {
         if (Array.isArray(token.tokens) && token.tokens.length > 0) {
-          segments.push(...extractCellInlineSegments(token.tokens, flags));
+          segments.push(...extractCellInlineSegments(token.tokens, flags, open));
         } else if (typeof token.text === 'string' && token.text.length > 0) {
-          segments.push({ text: unescapeMarkedText(token.text), ...flags });
+          segments.push({ text: unescapeMarkedText(token.text), ...flags, ...tagLook(open) });
         } else if (typeof token.raw === 'string' && token.raw.length > 0) {
           segments.push({ text: token.raw, ...flags });
         }
@@ -530,6 +551,16 @@ function extractCellInlineSegments(
     }
   }
   return segments;
+}
+
+function appendTagLook(doc: Document, rPr: Element, seg: { underline?: boolean; vertAlign?: string }): void {
+  const add = (tag: string, val: string): void => {
+    const el = createWordElement(doc, tag);
+    el.setAttribute('w:val', val);
+    rPr.appendChild(el);
+  };
+  if (seg.underline) add('w:u', 'single');
+  if (seg.vertAlign) add('w:vertAlign', seg.vertAlign);
 }
 
 function populateTableCell(
@@ -552,7 +583,7 @@ function populateTableCell(
   }
 
   // Fast path for cells with zero markdown syntax markers
-  if (!/[*_`~[]/.test(cellText)) {
+  if (!/[*_`~[]|<(?:br|\/?(?:sub|sup|u))[\s/>]/i.test(cellText)) {
     const r = createWordElement(doc, 'w:r');
     if (defaultBold) {
       const rPr = createWordElement(doc, 'w:rPr');
@@ -585,12 +616,13 @@ function populateTableCell(
     if (!seg.linkUrl) {
       const r = createWordElement(doc, 'w:r');
       const isBold = defaultBold || !!seg.bold;
-      const needsRPr = isBold || seg.italic || seg.strike || seg.code;
+      const needsRPr = isBold || seg.italic || seg.strike || seg.code || seg.underline || seg.vertAlign;
       if (needsRPr) {
         const rPr = createWordElement(doc, 'w:rPr');
         if (isBold) rPr.appendChild(createWordElement(doc, 'w:b'));
         if (seg.italic) rPr.appendChild(createWordElement(doc, 'w:i'));
         if (seg.strike) rPr.appendChild(createWordElement(doc, 'w:strike'));
+        appendTagLook(doc, rPr, seg);
         if (seg.code) {
           const rFonts = createWordElement(doc, 'w:rFonts');
           rFonts.setAttribute('w:ascii', inlineCodeFont(guide));
@@ -653,6 +685,7 @@ function populateTableCell(
         if (isBold) rPr.appendChild(createWordElement(doc, 'w:b'));
         if (lSeg.italic) rPr.appendChild(createWordElement(doc, 'w:i'));
         if (lSeg.strike) rPr.appendChild(createWordElement(doc, 'w:strike'));
+        if (lSeg.vertAlign) appendTagLook(doc, rPr, { vertAlign: lSeg.vertAlign });
         if (lSeg.code) {
           const rFonts = createWordElement(doc, 'w:rFonts');
           rFonts.setAttribute('w:ascii', inlineCodeFont(guide));
@@ -941,6 +974,12 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
       const bmEnd = createWordElement(doc, 'w:bookmarkEnd');
       bmEnd.setAttribute('w:id', codeBookmarkId);
       newNodeXml.appendChild(bmEnd);
+    }
+    // A task item of a Markdown list: a check box before the text.
+    const checkbox = (op.params as Record<string, unknown> | undefined)?.checkbox;
+    if (checkbox !== undefined) {
+      if (typeof checkbox !== 'boolean') throw toError('E_VALIDATION', `insert params.checkbox must be true or false (got ${String(checkbox)})`, 'pass true for a ticked box, false for an empty one.');
+      prependCheckbox(newNodeXml, checkbox);
     }
     createdElements.push({ xml: newNodeXml, id: newId, type: 'paragraph' });
   } else if (insertType === 'pageBreak') {

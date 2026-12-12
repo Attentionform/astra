@@ -330,6 +330,7 @@ function applyInlineSpans(
     const doc = para.ownerDocument;
     if (!doc) continue;
     const keptFootRefs: Element[] = [];
+    let keptBox: Element | undefined;
     const kids = Array.from(para.childNodes);
     for (const kid of kids) {
       if (kid.nodeType !== 1) {
@@ -354,12 +355,17 @@ function applyInlineSpans(
         para.removeChild(el);
         continue;
       }
+      // The check box of a task item stays; the text goes after it.
+      if (el.tagName === 'w:sdt') {
+        keptBox = el;
+        continue;
+      }
       para.removeChild(el);
     }
     const linkColour = linkColourOf(parser);
     const buildRun = (seg: SpanSegment): Element => {
       const run = createWordElement(doc, 'w:r');
-      const needsRPr = seg.bold || seg.italic || seg.strike || seg.code || seg.linkUrl !== undefined || baseRPr !== undefined;
+      const needsRPr = seg.bold || seg.italic || seg.strike || seg.underline || seg.vertAlign || seg.code || seg.linkUrl !== undefined || baseRPr !== undefined;
       if (needsRPr) {
         const rPr = createWordElement(doc, 'w:rPr');
         const baseBold = baseRPr !== undefined && baseRPr.getElementsByTagName('w:b').length > 0;
@@ -386,10 +392,20 @@ function applyInlineSpans(
           underline.setAttribute('w:val', 'single');
           rPr.appendChild(underline);
         }
+        if (seg.underline && seg.linkUrl === undefined) {
+          const underline = createWordElement(doc, 'w:u');
+          underline.setAttribute('w:val', 'single');
+          rPr.appendChild(underline);
+        }
+        if (seg.vertAlign) {
+          const align = createWordElement(doc, 'w:vertAlign');
+          align.setAttribute('w:val', seg.vertAlign);
+          rPr.appendChild(align);
+        }
         sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
         run.appendChild(rPr);
       }
-      appendRunText(run, nlToSpace(seg.text));
+      appendRunText(run, seg.br ? '\n' : nlToSpace(seg.text));
       return run;
     };
     const contentEls: Element[] = [];
@@ -459,6 +475,11 @@ function applyInlineSpans(
     const refSibs = keptFootRefs;
     for (const el of refSibs) {
       if (el.parentNode === para) para.removeChild(el);
+    }
+    if (keptBox) {
+      const tab = createWordElement(doc, 'w:r');
+      tab.appendChild(createWordElement(doc, 'w:tab'));
+      para.appendChild(tab);
     }
     for (const el of contentEls) para.appendChild(el);
 
