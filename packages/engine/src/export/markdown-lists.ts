@@ -1,6 +1,7 @@
 /** How the Markdown export writes list items: their level, their number, task boxes and the paragraphs that sit under an item. */
 import type { DocumentAST } from '../ast';
 import { NumberingManipulator } from '../manipulators/numbering';
+import { CODE_BLOCK_BASE_INDENT } from '../compose/constants';
 
 /** One paragraph that belongs to a list. */
 export interface ListLine {
@@ -74,14 +75,18 @@ export class MarkdownLists {
     return { prefix: `${indent}- [${ticked === '1' || ticked === 'true' ? 'x' : ' '}] `, dropMark: true };
   }
 
-  /** A plain paragraph that is indented like the text of an item above it sits under that item. */
-  under(paragraph: Element | undefined): string | null {
+  /**
+   * A plain paragraph that is indented like the text of an item above it sits under that item; a code block (a shaded paragraph) keeps its own
+   * step in from there.
+   */
+  under(paragraph: Element | undefined): { indent: string; code: boolean } | null {
     if (this.depth < 0) return null;
     const ind = child(child(paragraph, 'w:pPr'), 'w:ind');
     if (!ind || attr(ind, 'w:hanging') || attr(ind, 'w:firstLine') || child(child(paragraph, 'w:pPr'), 'w:pStyle')) return null;
-    const left = Number(attr(ind, 'w:left') ?? NaN);
+    const code = child(child(paragraph, 'w:pPr'), 'w:shd') !== undefined;
+    const left = Number(attr(ind, 'w:left') ?? NaN) - (code ? CODE_BLOCK_BASE_INDENT : 0);
     for (let level = this.depth; level >= 0; level--) {
-      if (this.numbering.levelIndent(this.kind, level + 1).left === left) return INDENT.repeat(level + 1);
+      if (this.numbering.levelIndent(this.kind, level + 1).left === left) return { indent: INDENT.repeat(level + 1), code };
     }
     return null;
   }

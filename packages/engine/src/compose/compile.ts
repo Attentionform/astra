@@ -19,6 +19,7 @@ import {
   ALERT_TITLE_PATTERN,
   ALERT_TYPE_TO_THEME,
   AUTOLINK_PATTERN,
+  CODE_BLOCK_BASE_INDENT,
   CHART_FENCE_LANGUAGES,
   CHART_JSON_SUFFIX,
   CITATION_DEF_PATTERN,
@@ -157,8 +158,6 @@ const QUOTE_INDENT = QUOTE_INDENT_TWIPS;
 const QUOTE_LIST_INDENT = 360;
 /** Deepest quote level that gets its own indent; a deeper quote is written at this level with a warning. */
 const QUOTE_MAX_LEVEL = 3;
-/** Left indent a code block already carries (see insert.ts), added to the quote indent so the box lines up. */
-const CODE_BLOCK_BASE_INDENT = 80;
 
 function subLine(blockRaw: string, blockLine: number, excerpt: string): number {
   const found = blockRaw.indexOf(excerpt);

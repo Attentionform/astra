@@ -80,3 +80,6 @@ export function fail(line: number, detail: string, remedy: string): never {
 export function isEndnoteLabel(label: string): boolean {
   return label.startsWith(ENDNOTE_PREFIX);
 }
+
+/** How far a code block stands in from the text around it, in twips. */
+export const CODE_BLOCK_BASE_INDENT = 80;

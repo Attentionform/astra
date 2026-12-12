@@ -37,4 +37,11 @@ describe('Markdown round trip', () => {
     expect(out).toContain('- e<br>f');
     expect(await roundTrip(out)).toBe(out);
   });
+
+  it('keeps a code block under its item, and the marks inside a callout', async () => {
+    const out = await roundTrip('1. run\n\n    ```bash\n    npm test\n    ```\n\n2. ship\n\n> [!WARNING]\n> Do <u>not</u> **publish** on H<sub>2</sub>O day.\n');
+    expect(out).toContain('1. run\n\n    ```bash\n    npm test\n    ```');
+    expect(out).toContain('> Do <u>not</u> **publish** on H<sub>2</sub>O day.');
+    expect(await roundTrip(out)).toBe(out);
+  });
 });

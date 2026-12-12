@@ -1066,6 +1066,14 @@ export function convertAstToMarkdown(
   const footnoteBodies = extractFootnoteBodies(parser, ast);
 
   const lists = new MarkdownLists(ast);
+  // A code block under a list item is written by the code path; its lines are moved under the item afterwards.
+  let moveUnder: { from: number; indent: string } | null = null;
+  const moveUnderItem = (): void => {
+    if (!moveUnder) return;
+    const { from, indent } = moveUnder;
+    for (let i = from; i < lines.length; i++) lines[i] = lines[i].replace(/^(?=.)/gm, indent);
+    moveUnder = null;
+  };
   for (const section of ast.sections) {
     if (section.heading) {
       const level = Math.min(section.heading.level || 1, 6);
@@ -1077,6 +1085,7 @@ export function convertAstToMarkdown(
       !!next && ((next.type as string) === 'list' || (next.type === 'paragraph' && (hasListNumbering(next) || lists.isTask(next.xml as Element))));
     for (let ni = 0; ni < section.nodes.length; ni++) {
       const node = section.nodes[ni];
+      moveUnderItem();
       const xml = node.xml as Element | undefined;
       const numberedItem = (node.type as string) === 'list' || (node.type === 'paragraph' && hasListNumbering(node));
       const task = node.type === 'paragraph' && !numberedItem ? lists.task(xml) : null;
@@ -1098,15 +1107,16 @@ export function convertAstToMarkdown(
         continue;
       }
       const under = node.type === 'paragraph' ? lists.under(xml) : null;
-      if (under !== null) {
+      if (under?.code) {
+        moveUnder = { from: lines.length, indent: under.indent };
+      } else if (under) {
         const para = mdParagraph(node, ast);
         for (const id of para.footnoteIds) {
           if (!footnoteOrder.includes(id)) footnoteOrder.push(id);
         }
-        lines.push(`${under}${para.text}\n`);
+        lines.push(`${under.indent}${para.text}\n`);
         continue;
-      }
-      lists.end();
+      } else lists.end();
       // Runtime nodes may carry extended types beyond the AST union
       // (divider/callout/quote/hr); compare through a string view.
       const nodeType = node.type as string;
@@ -1225,15 +1235,16 @@ export function convertAstToMarkdown(
             : theme === 'emerald' || theme.includes('tip') || /tip/i.test(title) ? 'TIP'
             : 'NOTE';
 
+          // Read from the paragraphs of the box, so that bold, links and the inline tags are kept; the title paragraph is written apart.
           let text = '';
-          if (node.metadata?.text) {
+          const paras = node.xml ? Array.from(node.xml.getElementsByTagName('w:p')) : [];
+          if (paras.length > 0) {
+            text = paras.slice(title && paras.length > 1 ? 1 : 0).map(p => mdParagraph({ xml: p }, ast).text).join('\n').trim();
+          } else if (node.metadata?.text) {
             text = node.metadata.text;
             if (title && text.startsWith(`${title}: `)) {
               text = text.slice(title.length + 2).trim();
             }
-          } else if (node.xml) {
-            const paras = Array.from(node.xml.getElementsByTagName('w:p'));
-            text = paras.map(p => mdParagraph({ xml: p }, ast).text).join('\n').trim();
           }
 
           const alertLines = [`> [!${alertType}]`];
