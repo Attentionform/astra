@@ -42,6 +42,7 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `heightIn` | number | no | setRowHeights: inches; or heightTwips; none with rule auto. |
 | `heightTwips` | integer | no |  |
 | `border` | string (up to 32 characters) | no |  |
+| `val` | string (up to 16 characters) | no | setBorder: the line style (default single); none or nil removes. |
 | `color` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), "auto", or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
 | `sz` | integer (1 to 96) | no | Border width in eighths of a point (8 is 1 pt), a whole number from 1 to 96. |
 | `vAlign` | string (up to 16 characters) | no |  |
@@ -56,7 +57,7 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `captionPosition` | "above" \| "below" | no |  |
 | `expectedVersion` | integer | no |  |
 
-**`operation`**: Parameters each operation reads (row and col count from 1): updateCell(row,col,text,removeFields); setCaption(captionText,captionPosition,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col,columns,rows); setBorder(border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.
+**`operation`**: Parameters each operation reads (row and col count from 1): updateCell(row,col,text,removeFields); setCaption(captionText,captionPosition,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col,columns,rows); setBorder(row,col,border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.
 
 ## Examples
 

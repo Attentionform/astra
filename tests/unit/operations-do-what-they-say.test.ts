@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { DocxParser } from '../../packages/engine/src/parser';
 import { OperationEngine } from '../../packages/engine/src/operation-engine';
+import { validateOperationsStrict } from '../../packages/engine/src/operation-schema';
 
 type Op = Record<string, unknown>;
 
@@ -205,5 +206,33 @@ describe('a bookmark name', () => {
       { action: 'headerFooter', operation: 'set', targetType: 'header', xmlContent: '<w:p><w:bookmarkStart w:id="50" w:name="top"/><w:r><w:t>h</w:t></w:r><w:bookmarkEnd w:id="50"/></w:p>' },
     ]);
     expect(errorOf(await apply(mark('a', 'top')))).toMatch(/already.*header/i);
+  });
+});
+
+describe('through the checked batch that the command line, MCP and Document use', () => {
+  const PNG_FREE: Op[] = [
+    { action: 'table', operation: 'setBorder', target: 't_001', border: 'all', val: 'none' },
+    { action: 'table', operation: 'setBorder', target: 't_001', rowIndex: 1, colIndex: 1, border: 'left' },
+    { action: 'table', operation: 'setBorder', target: 't_001', row: 1, col: 2, params: { val: 'double' } },
+    { action: 'namedStyle', operation: 'apply', styleName: 'Strong', target: 'p', match: 'a', matchAll: true },
+    { action: 'insert', type: 'table', anchor: 'end', position: 'after', rows: [['a', 'b']], widths: [1000, 2000], tableStyle: 'TableGrid' },
+  ];
+
+  for (const op of PNG_FREE) {
+    it(`takes ${JSON.stringify(op).slice(0, 110)}`, () => {
+      expect(() => validateOperationsStrict([op])).not.toThrow();
+    });
+  }
+
+  it('a border line that Word does not have is refused', async () => {
+    const { apply } = await session([table()]);
+    expect(errorOf(await apply({ action: 'table', operation: 'setBorder', target: 'table:1', val: 'solid' }))).toMatch(/line style/);
+  });
+
+  it('a page setup that sets nothing is refused', async () => {
+    const { apply } = await session();
+    for (const op of [{ action: 'pageSetup' }, { action: 'pageSetup', sectionIndex: 1 }, { action: 'pageSetup', pageNumberStart: 1 }]) {
+      expect(errorOf(await apply(op))).toMatch(/nothing to set/);
+    }
   });
 });

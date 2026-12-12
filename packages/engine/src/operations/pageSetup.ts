@@ -152,6 +152,8 @@ const GUTTER_AT_TOP_CONFLICTS: Array<[string, string]> = [
  * section metadata in sync so readers see the change. Every section that the request affects is checked before any is changed,
  * so a refusal changes nothing. A setting that is for the whole document (the gutter edge) is checked against every section.
  */
+const SETTINGS = ['orientation', 'paperSize', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'fitMedia'] as const;
+
 export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parser?: DocxParser): PageSetupResult {
   const sectPrs = parser?.getSectPrElements() ?? [];
   if (sectPrs.length === 0 || !parser) {
@@ -160,6 +162,9 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
   assertKnownFields(op);
 
   const f: PageSetupFields = { ...op, ...(op.params ?? {}) };
+  if (SETTINGS.every((key) => f[key] === undefined)) {
+    throw toError('E_VALIDATION', 'pageSetup has nothing to set', `give at least one of ${SETTINGS.join(', ')}.`);
+  }
   const size = f.paperSize !== undefined ? resolvePageSize(f.paperSize) : undefined;
   const given = resolveMargins(f.margins);
   const givenNames = Object.keys(given) as MarginName[];

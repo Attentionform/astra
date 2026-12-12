@@ -118,7 +118,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 - **A character style goes on the text.** `namedStyle apply` with `Strong` or `Placeholder` wrote it as a paragraph style.
 - **`setBorder` with `rowIndex` or `colIndex` borders those cells only.** It drew on the whole table.
-- **`setBorder` removes borders** with `border: "none"`, `val: "none"` or `val: "nil"`, wherever `val` is given.
+- **`setBorder` removes borders** with `border: "none"`, `val: "none"` or `val: "nil"`, wherever `val` is given. The command line, MCP, toolkit and `Document` also take `val`, `rowIndex` and `colIndex` for it. A line style that Word does not have is refused.
+- **A `pageSetup` that sets nothing is refused.**
 - **`insert` of a page break with `breakType: "nextColumn"` writes a column break.**
 - **An insert after a block no longer jumps into the next section.** A section break added at `end` behind a block was followed by a later insert `after` that block. Content appended at `end` is no longer counted as inserted after the last block.
 - **A batch no longer rewrites the caller's operations.** `anchor: "end"` and `"start"` were replaced by block ids inside the objects that were passed, so the same list could not run a second time.

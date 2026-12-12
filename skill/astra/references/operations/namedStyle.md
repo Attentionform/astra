@@ -13,6 +13,9 @@ Needs `operation`, one of: `apply`.
 | `operation` | "apply" | yes |  |
 | `styleName` | string (1 to 128 characters) | yes |  |
 | `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | no |  |
+| `match` | string (1 to 1000 characters) | no | With a character style: the words that take it |
+| `matchAll` | boolean | no |  |
+| `matchCase` | boolean | no |  |
 | `expectedVersion` | integer | no |  |
 
 ## Examples

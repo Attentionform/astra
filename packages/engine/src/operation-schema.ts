@@ -493,6 +493,7 @@ const tableOp = z.object({
   heightIn: z.number().describe('setRowHeights: inches; or heightTwips; none with rule auto.').optional(),
   heightTwips: z.number().int().optional(),
   border: z.string().max(32).optional(),
+  val: z.string().max(16).describe('setBorder: the line style (default single); none or nil removes.').optional(),
   color: colourField({ allowAuto: true }).optional(),
   sz: borderSizeSchema.optional(),
   vAlign: z.string().max(16).optional(),
