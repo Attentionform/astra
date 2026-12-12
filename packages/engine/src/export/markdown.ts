@@ -126,7 +126,7 @@ interface RunFlags {
   tags: string;
 }
 
-/** The tags for what Markdown has no mark for: underline (outside links), subscript and superscript. */
+/** The tags for what Markdown has no mark for: underline (outside links), subscript and superscript; and `s` for strikethrough. */
 function runTags(run: Element): string {
   const properties = Array.from(run.childNodes).find((n) => (n as Element).tagName === 'w:rPr') as Element | undefined;
   if (!properties) return '';
@@ -134,12 +134,33 @@ function runTags(run: Element): string {
   const underline = value('w:u');
   const linked = (run.parentNode as Element | null)?.tagName === 'w:hyperlink';
   const align = value('w:vertAlign');
-  return [underline && underline !== 'none' && !linked ? 'u' : '', align === 'subscript' ? 'sub' : align === 'superscript' ? 'sup' : ''].filter(Boolean).join(' ');
+  const struck = ['w:strike', 'w:dstrike'].some((tag) => {
+    const mark = properties.getElementsByTagName(tag)[0];
+    return !!mark && !['0', 'false', 'off', 'none'].includes((mark.getAttribute('w:val') ?? '').toLowerCase());
+  });
+  return [struck ? 's' : '', underline && underline !== 'none' && !linked ? 'u' : '', align === 'subscript' ? 'sub' : align === 'superscript' ? 'sup' : ''].filter(Boolean).join(' ');
 }
+
+/** Where struck text starts and ends, until neighbouring spans are joined. Non-characters, which text does not hold. */
+const STRUCK_START = '\uFDD0';
+const STRUCK_END = '\uFDD1';
 
 function inTags(tags: string, text: string): string {
   if (!tags || !text.trim()) return text;
-  return tags.split(' ').reduceRight((inner, tag) => `<${tag}>${inner}</${tag}>`, text);
+  return tags.split(' ').reduceRight((inner, tag) => {
+    if (tag !== 's') return `<${tag}>${inner}</${tag}>`;
+    // Spaces stay outside the marks: `~~ a ~~` is not strikethrough.
+    const [, before, core, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner)!;
+    return `${before}${STRUCK_START}${core}${STRUCK_END}${after}`;
+  }, text);
+}
+
+/** Joins neighbouring spans with the same tag into one and writes the strikethrough marks. */
+function joinSpans(text: string): string {
+  return text
+    .replace(/<\/(u|sub|sup)><\1>/g, '')
+    .replace(/\uFDD1(\s*)\uFDD0/g, '$1')
+    .replace(/[\uFDD0\uFDD1]/g, '~~');
 }
 
 /** Text of a run that holds nothing but text, tabs and hyphens; null when it holds anything else (a break, a note reference, math). */
@@ -265,13 +286,15 @@ function isBoldRun(el: Element): boolean {
 }
 
 function mdEscapeRunText(s: string): string {
-  return s
+  const escaped = s
     .replace(/\\/g, '\\\\')
     .replace(/\*/g, '\\*')
     .replace(/_/g, '\\_')
     .replace(/`/g, '\\`')
     .replace(/\[/g, '\\[')
     .replace(/\]/g, '\\]');
+  // Two tildes can be read as strikethrough, so then they are escaped; a lone one, as in "~5", is left alone.
+  return s.indexOf('~') === s.lastIndexOf('~') ? escaped : escaped.replace(/~/g, '\\~');
 }
 
 function mdStyledSpan(text: string, bold: boolean, italic: boolean, code: boolean): string {
@@ -452,9 +475,7 @@ function mdParagraph(node: MarkdownNodeLike, ast?: DocumentAST): MdParagraph {
   const nodeXml = node.xml as Element | undefined;
   if (nodeXml && typeof (nodeXml as unknown as Element).getElementsByTagName === 'function') {
     // Accepted view: XML-derived display text skips deletions + field codes.
-    text = mdChildrenText(nodeXml as Element, ctx, ast)
-      // Neighbouring runs with the same tag are one span.
-      .replace(/<\/(u|sub|sup)><\1>/g, '')
+    text = joinSpans(mdChildrenText(nodeXml as Element, ctx, ast))
       .replace(/[ \t]+\n/g, '\n')
       .trim();
   }
@@ -881,27 +902,46 @@ function extractFootnoteBodies(parser?: DocxParser, ast?: DocumentAST): Map<stri
 }
 
 /**
+ * The text of one table cell as Markdown, with the marks that a paragraph keeps: its paragraphs and line breaks are `<br>`. The header row
+ * of a Markdown table is bold by itself, so bold that covers a whole header cell is not written.
+ */
+function mdCellText(tc: Element, header: boolean, footnoteIds: string[], ast: DocumentAST): string {
+  // A table inside a cell has no form in Markdown; its words are kept.
+  if (tc.getElementsByTagName('w:tbl').length > 0) return blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim().replace(/\|/g, '\\|');
+  let cell = tc;
+  if (header) {
+    const runs = Array.from(tc.getElementsByTagName('w:r')).filter((run) => run.getElementsByTagName('w:t').length > 0);
+    if (runs.every((run) => isBoldRun(run))) {
+      cell = tc.cloneNode(true) as Element;
+      for (const name of ['w:b', 'w:bCs']) for (const bold of Array.from(cell.getElementsByTagName(name))) bold.parentNode?.removeChild(bold);
+    }
+  }
+  const ctx = { footnoteIds, commentIds: [] as string[] };
+  return ownElements(cell, 'w:p')
+    .map((p) => joinSpans(mdChildrenText(p, ctx, ast)).trim())
+    .filter((text) => text.length > 0)
+    .join('<br>')
+    .replace(/[ \t]*\n/g, '<br>')
+    .replace(/\t/g, ' ')
+    .replace(/(?<!\\)\|/g, '\\|');
+}
+
+/**
  * A table with merged cells, read from its XML grid for Markdown. A Markdown table has one cell per column
  * and no merges, so the text of a merged range is written once, in its first cell, and the other cells of
  * the range are empty. The note says so. Returns undefined for a table without merges.
  */
-function mergedTableForMarkdown(xml: unknown): { headers: string[]; rows: string[][]; note: string } | undefined {
+function mergedTableForMarkdown(xml: unknown, cellText: (tc: Element, header: boolean) => string): { headers: string[]; rows: string[][]; note: string } | undefined {
   const root = xml as Element | undefined;
   if (!root || typeof root.getElementsByTagName !== 'function') return undefined;
   const tbl = root.tagName === 'w:tbl' ? root : (root.getElementsByTagName('w:tbl')[0] as Element | undefined);
   if (!tbl) return undefined;
   const merges = readTableMerges(tbl);
   if (!merges.hasMerges) return undefined;
-  const grid: string[][] = merges.rows.map((row) => {
+  const grid: string[][] = merges.rows.map((row, rowIndex) => {
     const out: string[] = [];
     for (const cell of row) {
-      const text = cell.covered
-        ? ''
-        : [cell.tc, ...cell.absorbed]
-            .map((tc) => blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim())
-            .filter((t) => t.length > 0)
-            .join(' ')
-            .replace(/\|/g, '\\|');
+      const text = cell.covered ? '' : [cell.tc, ...cell.absorbed].map((tc) => cellText(tc, rowIndex === 0)).filter((t) => t.length > 0).join(' ');
       out.push(text);
       for (let i = 1; i < cell.span; i++) out.push('');
     }
@@ -995,7 +1035,7 @@ export function renderTableMarkdown(node: MarkdownNodeLike): string {
     }
   }
 
-  const mergedTable = mergedTableForMarkdown(nodeXmlEl);
+  const mergedTable = mergedTableForMarkdown(nodeXmlEl, (tc) => blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim().replace(/\|/g, '\\|'));
   if (mergedTable) {
     headers = mergedTable.headers;
     rows = mergedTable.rows;
@@ -1316,31 +1356,26 @@ export function convertAstToMarkdown(
           }
         }
 
-        // If metadata headers/rows are empty, extract directly from live XML DOM
-        if (headers.length === 0 && rows.length === 0 && node.xml) {
-          const trs = ownElements(node.xml, 'w:tr');
-          const tableData: string[][] = [];
-          for (const tr of trs) {
-            const tcs = ownElements(tr, 'w:tc');
-            const rowCells: string[] = [];
-            for (const tc of tcs) {
-              const cellText = blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim().replace(/\|/g, '\\|');
-              rowCells.push(cellText);
-            }
-            if (rowCells.length > 0) {
-              tableData.push(rowCells);
-            }
-          }
+        // The cells are read from the XML, with the marks of their runs; the lists of the AST hold plain text only.
+        const noteIds: string[] = [];
+        const cellText = (tc: Element, header: boolean): string => mdCellText(tc, header, noteIds, ast);
+        if (node.xml && typeof node.xml.getElementsByTagName === 'function') {
+          const tableData = ownElements(node.xml, 'w:tr')
+            .map((tr, rowIndex) => ownElements(tr, 'w:tc').map((tc) => cellText(tc, rowIndex === 0)))
+            .filter((row) => row.length > 0);
           if (tableData.length > 0) {
             headers = tableData[0];
             rows = tableData.slice(1);
           }
         }
 
-        const convMerged = mergedTableForMarkdown(node.xml);
+        const convMerged = mergedTableForMarkdown(node.xml, cellText);
         if (convMerged) {
           headers = convMerged.headers;
           rows = convMerged.rows;
+        }
+        for (const id of noteIds) {
+          if (!footnoteOrder.includes(id)) footnoteOrder.push(id);
         }
 
         if (caption && captionPosition !== 'below') {

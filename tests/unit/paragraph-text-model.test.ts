@@ -243,10 +243,11 @@ describe('exports read the same text', () => {
       '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr><w:tblGrid><w:gridCol w:w="4680"/><w:gridCol w:w="4680"/></w:tblGrid>' +
         `<w:tr><w:tc><w:p>${run(t('Quar'), '<w:b/>')}${run(t('terly'))}</w:p></w:tc><w:tc><w:p>${run(t('A'))}${run('<w:tab/>')}${run(t('B'))}</w:p><w:p>${run(t('C'))}</w:p></w:tc></w:tr></w:tbl>`,
     );
-    for (const out of [convertAstToMarkdown(doc.ast, doc.parser), convertAstToHtml(doc.ast, 'T', doc.parser)]) {
-      expect(out).toContain('Quarterly');
-      expect(out).toContain('A B C');
-    }
+    const html = convertAstToHtml(doc.ast, 'T', doc.parser);
+    expect(html).toContain('Quarterly');
+    expect(html).toContain('A B C');
+    // Markdown keeps the bold of the half word, the tab as a space and the two paragraphs as two lines.
+    expect(convertAstToMarkdown(doc.ast, doc.parser)).toContain('| **Quar**terly | A B<br>C |');
   });
 
   // What Word keeps between two runs of one word without showing anything.
