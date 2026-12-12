@@ -3,7 +3,7 @@ import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as path from 'path';
 import { z } from 'zod';
 import type { PlaceholderHit } from '../../placeholders';
-import { composeDocument, getEngineErrorCode, resolveStyleGuide, TEMPLATE_NAMES, type EngineErrorCode, type ResolvedStyleGuide, type StyleGuideConfig } from '../../internal';
+import { composeDocument, getEngineErrorCode, resolveStyleGuide, type EngineErrorCode, type ResolvedStyleGuide, type StyleGuideConfig } from '../../internal';
 import { compileMarkdown, hasUriScheme, isFileGuideRef, refreshAstInPlace, revisionsRemedy, summarizeStyleGuide, validateComposedOperations, nextComposeIdPrefix, type StyleGuideSummary } from '../../internal';
 import {
   canonicalizeForMcp,
@@ -100,7 +100,6 @@ export const ComposeDocumentSchema = z
     sessionId: z.string().min(1).max(128),
     markdown: z.string().min(1).max(COMPOSE_MARKDOWN_MAX),
     allowedDir: z.string().min(1).max(1024).optional(),
-    template: z.enum(TEMPLATE_NAMES).optional(),
     // Style guide attach (bundled name or guide file path). Persists for
     // the session and skins this compose; batches inherit it afterwards.
     // Empty is rejected in the handler with a detach hint — no min(1) here
@@ -125,7 +124,7 @@ export const COMPOSE_DOCUMENT_DESCRIPTION =
   '[!NOTE]-style alerts (callouts), and standalone images or charts ![alt](path) read from allowedDir (the folder that holds them; without it, or with a remote URL, they fail; a data URL works). ' +
   'Anything else fails with E_VALIDATION, a 1-based line number and nothing written: raw HTML, custom styles, deeper headings, nested lists or tables, task items. ' +
   'Math: $$...$$ or \\[...\\] blocks become display equations (top level only), \\(...\\) inline math (one line, up to 500 characters; not in links or table cells); dollarMath:true also reads $...$ (off by default: prices and shell text look like math). ' +
-  'template (blank|report|memo|letter|proposal|invoice|technical-spec|research-paper|novel|newsletter) is for the first compose only, on a fresh document of that template, else nothing is written; to append leave it out, and for a new templated document call new_document first. ' +
+  'There is no template option: the template is chosen when the document is created, with new_document template. ' +
   'On a built-in template the Markdown replaces the untouched placeholder body (a leading plain # heading fills the title, and the other headings move up a level: ## gives Heading 1); otherwise it is appended with a TEMPLATE_* warning. Placeholders left (cover fields such as [Date]) come back as placeholdersRemaining [{text,target}]: fill each with replace {target, find:text}. ' +
   'An italic-only line right under the opening # title becomes the Subtitle. An empty or template dc:title is set from the first Title or Heading 1 (titleSetFrom). Citation numbers restart in each compose. ' +
   'styleGuide (bundled name or .md path) replaces the session guide for later batches and cannot be removed (open a new session to work without one). Without a guide the built-in `default` look applies; "legacy" gives the grey table header for this call only. ' +
@@ -330,18 +329,24 @@ export async function handleComposeDocument(
   store: McpSessionStore,
   rawArgs: unknown
 ): Promise<ComposeDocumentOk | ComposeDocumentErr> {
+  if (typeof rawArgs === 'object' && rawArgs !== null && 'template' in rawArgs) {
+    return composeError(
+      'E_VALIDATION',
+      'compose_document: there is no template option: the template is chosen when the document is created.',
+      'Leave template out and compose into this document. To start from a template, call new_document with template (a built-in name or a Word file) and compose into the session it opens.'
+    );
+  }
   const parsed = ComposeDocumentSchema.safeParse(rawArgs);
   if (!parsed.success) {
     const detail = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
     return composeError(
       'E_VALIDATION',
       `compose_document: invalid input. ${detail}`,
-      'Retry with {"sessionId":"<id from open_document>","markdown":"# Title\\n\\nBody text\\n"} (markdown 1..500000 chars; optional allowedDir for image/chart refs, optional template to check that the document is that fresh template).'
+      'Retry with {"sessionId":"<id from open_document>","markdown":"# Title\\n\\nBody text\\n"} (markdown 1..500000 chars; optional allowedDir for image/chart refs).'
     );
   }
 
   const allowedDir = parsed.data.allowedDir;
-  const template = parsed.data.template;
 
   // Jail gate before any compile or asset read: an allowedDir outside the
   // workspace roots fails closed here, even for sources without asset refs.
@@ -467,7 +472,6 @@ export async function handleComposeDocument(
       // aggregate on runtime batch errors.
       const aggregate = await composeDocument(handle.parser, parsed.data.markdown, {
         ...(canonicalAllowedDir !== undefined ? { allowedDir: canonicalAllowedDir } : {}),
-        ...(template !== undefined ? { template } : {}),
         ...(sessionGuide !== undefined ? { styleGuide: sessionGuide } : {}),
         ...(parsed.data.dollarMath ? { dollarMath: true } : {}),
         idPrefix,

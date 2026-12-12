@@ -295,13 +295,6 @@ describe('compose never deletes what the user changed (R3: append plus a warning
     expect(text).toContain('Appended text.');
     expect(text).not.toContain('Summarise the purpose');
   });
-
-  it('a template option that names another template is an error and writes nothing', async () => {
-    const parser = DocxParser.createNewDocument('memo');
-    const before = parser.rezip();
-    await expect(composeDocument(parser, 'x\n', { template: 'report' })).rejects.toThrow(/not a fresh report template/);
-    expect(part(parser.rezip(), 'word/document.xml')).toBe(part(before, 'word/document.xml'));
-  });
 });
 
 describe('a bookmark that someone added to the placeholder body is never deleted', () => {

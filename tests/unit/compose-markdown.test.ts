@@ -797,7 +797,7 @@ describe('compose template seeds', () => {
   it('replaces the placeholder body of a saved and reopened template (the marker, not the session, says it is untouched)', async () => {
     const original = DocxParser.createNewDocument('report');
     const reopened = new DocxParser(original.rezip());
-    const result = await composeDocument(reopened, '# Added', { template: 'report' });
+    const result = await composeDocument(reopened, '# Added');
     expect(result.success).toBe(true);
     const xml = reopened.readDocumentXml();
     expect(xml).not.toContain('Summarise the purpose');
@@ -812,7 +812,7 @@ describe('compose template seeds', () => {
     const engine = new OperationEngine(ast, parser);
     const edit = await engine.executeBatch({ operations: [{ action: 'replace', target: node!.id, text: 'USER ORIGINAL TEXT' }] });
     expect(edit.success).toBe(true);
-    const result = await composeDocument(parser, '# New content', { template: 'report' });
+    const result = await composeDocument(parser, '# New content');
     expect(result.success).toBe(true);
     expect(result.warnings.some((w) => w.startsWith('TEMPLATE_REGION_EDITED'))).toBe(true);
     expect(parser.readDocumentXml()).toContain('USER ORIGINAL TEXT');
@@ -824,7 +824,7 @@ describe('compose template seeds', () => {
       ['memo', 'State in one or two sentences', 'Memo'],
     ] as const) {
       const parser = DocxParser.createNewDocument(template);
-      const result = await composeDocument(parser, 'Composed body\n', { template });
+      const result = await composeDocument(parser, 'Composed body\n');
       expect(result.success).toBe(true);
       const texts = parser.getStructuralSummary().nodes.map((node) => node.text ?? '');
       expect(texts).toContain('Composed body');
@@ -835,17 +835,16 @@ describe('compose template seeds', () => {
 
   it('replaces matching blank seeds instead of keeping them', async () => {
     const parser = DocxParser.createNewDocument('blank');
-    const result = await composeDocument(parser, 'Composed body\n', { template: 'blank' });
+    const result = await composeDocument(parser, 'Composed body\n');
     expect(result.success).toBe(true);
     expect(parser.getStructuralSummary().nodes.map((node) => node.text ?? '')).toEqual(['Composed body']);
   });
 
-  it('rejects mismatched seeds and bad names before any write', async () => {
+  it('has no template option: a document made from a template is composed into without naming it, and the old option is refused before any write', async () => {
     const parser = DocxParser.createNewDocument('blank');
     const before = parser.rezip();
-    await expect(composeDocument(parser, 'Body\n', { template: 'report' })).rejects.toThrow(/not a fresh report template/);
+    await expect(composeDocument(parser, 'Body\n', { template: 'report' } as never)).rejects.toThrow(/compose has no template option.*create --template/s);
     expect(parser.rezip().equals(before)).toBe(true);
-    await expect(composeDocument(DocxParser.createNewDocument('blank'), 'Body\n', { template: 'other' as never })).rejects.toThrow(/template must be one of/);
   });
 });
 

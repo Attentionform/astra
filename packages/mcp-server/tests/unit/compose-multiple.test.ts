@@ -76,15 +76,10 @@ describe('compose_document more than once per session', () => {
     expect(bodyTexts(store, sessionId)).toEqual(['Top.', 'Before note.', 'Inside note.', 'After note.', 'Bottom.']);
   });
 
-  it('refuses template after the first compose, a position without an anchor, and an unknown anchor', async () => {
+  it('refuses a position without an anchor, and an unknown anchor', async () => {
     const { store, sessionId } = await openBlank();
-    // A template check on the first compose of a pristine blank still works.
-    const first = await handleComposeDocument(store, { sessionId, markdown: '# One\n', template: 'blank' });
+    const first = await handleComposeDocument(store, { sessionId, markdown: '# One\n' });
     expect(first.ok).toBe(true);
-    const again = await handleComposeDocument(store, { sessionId, markdown: 'More.\n', template: 'blank' });
-    expect(again.ok).toBe(false);
-    if (again.ok) throw new Error('unexpected');
-    expect(again.message).toMatch(/template is accepted only on the first compose/);
 
     const noAnchor = await handleComposeDocument(store, { sessionId, markdown: 'More.\n', position: 'before' });
     expect(noAnchor.ok).toBe(false);

@@ -29,10 +29,13 @@ function child(parent: Element, tag: string): Element {
   return el;
 }
 
-/** Writes the heading colours, weights and the font of the guide into Heading1 and Heading2. Returns true when a style changed. */
-export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, guide: StyleGuideConfig | undefined): boolean {
-  if (!stylesDom || !guide) return false;
-  let changed = false;
+/**
+ * Writes the heading colours, weights and the font of the guide into Heading1 and Heading2. Returns what changed, one entry per style such as
+ * `Heading 1 (colour, font)`; an empty list means that the styles already had the guide's look.
+ */
+export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, guide: StyleGuideConfig | undefined): string[] {
+  if (!stylesDom || !guide) return [];
+  const report: string[] = [];
   const styles = Array.from(stylesDom.getElementsByTagName('w:style'));
   for (const level of [1, 2] as const) {
     const look = guide.typography?.[`heading${level}` as 'heading1' | 'heading2'];
@@ -47,9 +50,11 @@ export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, 
     const style = styles.find((s) => s.getAttribute('w:styleId') === `Heading${level}` && s.getAttribute('w:type') === 'paragraph');
     if (!style) continue;
     const rPr = child(style as Element, 'w:rPr');
+    const parts = new Set<string>();
+    const named: Record<string, string> = { 'w:color': 'colour', 'w:rFonts': 'font' };
     const set = (tag: string, attrs: Record<string, string>): void => {
       const el = child(rPr, tag);
-      for (const [k, v] of Object.entries(attrs)) if (el.getAttribute(k) !== v) { el.setAttribute(k, v); changed = true; }
+      for (const [k, v] of Object.entries(attrs)) if (el.getAttribute(k) !== v) { el.setAttribute(k, v); if (named[tag]) parts.add(named[tag]); }
     };
     // The colour the guide names for the heading, else Primary (Heading 1) or Secondary (Heading 2) when the guide sets one, made readable on white.
     const accent = level === 1 ? 'palette.primary' : 'palette.secondary';
@@ -59,18 +64,19 @@ export function applyGuideHeadingStyles(stylesDom: Document | null | undefined, 
     if (look && look.bold !== undefined) {
       const b = child(rPr, 'w:b');
       if (look.bold) {
-        if (b.hasAttribute('w:val')) { b.removeAttribute('w:val'); changed = true; }
-      } else if (b.getAttribute('w:val') !== '0') { b.setAttribute('w:val', '0'); changed = true; }
+        if (b.hasAttribute('w:val')) { b.removeAttribute('w:val'); parts.add('weight'); }
+      } else if (b.getAttribute('w:val') !== '0') { b.setAttribute('w:val', '0'); parts.add('weight'); }
     }
     if (font) {
       set('w:rFonts', { 'w:ascii': font, 'w:hAnsi': font, 'w:cs': font });
       // A theme font attribute wins over the name in Word, so it goes when a font is named.
       const fonts = child(rPr, 'w:rFonts');
       for (const theme of ['w:asciiTheme', 'w:hAnsiTheme', 'w:cstheme']) {
-        if (fonts.hasAttribute(theme)) { fonts.removeAttribute(theme); changed = true; }
+        if (fonts.hasAttribute(theme)) { fonts.removeAttribute(theme); parts.add('font'); }
       }
     }
     sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
+    if (parts.size > 0) report.push(`Heading ${level} (${Array.from(parts).sort().join(', ')})`);
   }
-  return changed;
+  return report;
 }

@@ -90,7 +90,7 @@ describe('compose_document handler', () => {
       const created = await handleNewDocument(store, { outPath: path.join(dir, 'report.docx'), template: 'report' });
       expect(created.ok).toBe(true);
       if (!created.ok) throw new Error(created.message);
-      const composed = await handleComposeDocument(store, { sessionId: created.sessionId, markdown: '# Manuscript', template: 'report' });
+      const composed = await handleComposeDocument(store, { sessionId: created.sessionId, markdown: '# Manuscript' });
       expect(composed.ok).toBe(true);
       expect(store.get(created.sessionId).parser.readDocumentXml()).not.toContain('Q3 Executive Financial Performance Report');
     } finally {
@@ -337,64 +337,23 @@ describe('compose_document handler', () => {
     expect(after.revision).toBe(before.revision);
   });
 
-  it('rejects a template mismatch before any write', async () => {
+  it('has no template option: it is refused before any write, and the remedy says where the template is chosen', async () => {
     const { store, sessionId } = await openBlankSession();
     const before = await LEAN6_HANDLERS.inspect_document(store, { sessionId });
-    expect(before.ok).toBe(true);
-    const res = await handleComposeDocument(store, {
-      sessionId,
-      markdown: 'Body text here.\n',
-      template: 'report',
-    });
+    const res = await handleComposeDocument(store, { sessionId, markdown: 'Body text here.\n', template: 'report' });
     expect(res.ok).toBe(false);
-    if (res.ok) throw new Error('mismatched template unexpectedly composed');
+    if (res.ok) throw new Error('the removed option composed');
     expect(res.code).toBe('E_VALIDATION');
-    expect(res.message).toContain('not a fresh report template');
-    expect(res.message).toContain('without template');
-    expect(res.message).toContain('new_document with template "report"');
+    expect(res.message).toContain('no template option');
+    expect(res.remedy).toContain('new_document with template');
     const after = await LEAN6_HANDLERS.inspect_document(store, { sessionId });
-    expect(after.ok).toBe(true);
     if (!after.ok || !before.ok) throw new Error('inspect failed');
     expect(after.toonText).toBe(before.toonText);
     expect(after.revision).toBe(before.revision);
-  });
-
-  it('the remedy routes work: omit template to append, or start from a fresh template document', async () => {
-    // Route 1: the same call without template appends to the existing document.
-    const { store, sessionId } = await openBlankSession();
-    const refused = await handleComposeDocument(store, { sessionId, markdown: 'Body text here.\n', template: 'report' });
-    expect(refused.ok).toBe(false);
+    // The same call without it appends.
     const appended = await handleComposeDocument(store, { sessionId, markdown: 'Body text here.\n' });
     expect(appended.ok).toBe(true);
     expect(documentXmlOf(store, sessionId)).toContain('Body text here.');
-    // Route 2: a fresh document made with the template accepts compose with that template.
-    const fresh = await openReportSession();
-    const started = await handleComposeDocument(fresh.store, { sessionId: fresh.sessionId, markdown: '# Plan\n\nBody.\n', template: 'report' });
-    expect(started.ok).toBe(true);
-  });
-
-  it('names the requested template in the remedy (memo into a report seed)', async () => {
-    const { store, sessionId } = await openReportSession();
-    const res = await handleComposeDocument(store, { sessionId, markdown: 'Body text here.\n', template: 'memo' });
-    expect(res.ok).toBe(false);
-    if (res.ok) throw new Error('mismatched template unexpectedly composed');
-    expect(res.message).toContain('not a fresh memo template');
-    expect(res.message).toContain('new_document with template "memo"');
-  });
-
-  it('accepts a matching template and replaces the blank seed', async () => {
-    const { store, sessionId } = await openBlankSession();
-    const res = await handleComposeDocument(store, {
-      sessionId,
-      markdown: 'Composed body.\n',
-      template: 'blank',
-    });
-    expect(res.ok).toBe(true);
-    if (!res.ok) throw new Error(`matching template compose failed: ${JSON.stringify(res)}`);
-    const body = await LEAN6_HANDLERS.search_content(store, { sessionId, query: 'Composed body' });
-    expect(body.ok).toBe(true);
-    if (!body.ok) throw new Error('search failed');
-    expect(body.matches.length).toBeGreaterThan(0);
   });
 
   it('resolves compose helpers from the engine entry point', () => {
@@ -554,7 +513,6 @@ describe('compose_document handler', () => {
     const res = await handleComposeDocument(store, {
       sessionId,
       markdown: md,
-      template: 'report',
     });
     expect(res.ok).toBe(true);
 

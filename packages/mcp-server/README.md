@@ -287,7 +287,6 @@ Compiles a Markdown string into OOXML structures and applies them cleanly to the
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `markdown` | `string` | Yes | Markdown source text to compile and apply. |
 | `allowedDir` | `string` | No | Jail directory for resolving relative images and charts. |
-| `template` | `string` | No | A template name, to check that the placeholder body of that template is still untouched; the content then replaces it. |
 | `styleGuide` | `string` | No | Bundled guide name or guide `.md` path to skin composition. |
 | `dollarMath` | `boolean` | No | Treat `$...$` syntax as inline math (default: `false`). |
 | `anchor` | `string` | No | Where the blocks go: a node id, `"start"` or `"end"` (default: after the last node). |
@@ -308,7 +307,6 @@ Ingests an on-disk Markdown file into an open session under directory sandboxing
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `path` | `string` | Yes | Path to on-disk Markdown file inside allowed directory. |
 | `allowedDir` | `string` | No | Jail directory for resolving relative images and charts. |
-| `template` | `string` | No | A template name, to check that the placeholder body of that template is still untouched. |
 | `styleGuide` | `string` | No | Style guide attach (bundled name or guide `.md` path). |
 | `dollarMath` | `boolean` | No | Treat `$...$` syntax as inline math (default: `false`). |
 

@@ -591,6 +591,14 @@ export async function handleImportDocument(
   store: McpSessionStore,
   input: unknown
 ): Promise<Awaited<ReturnType<typeof handleComposeDocument>>> {
+  if (typeof input === 'object' && input !== null && 'template' in input) {
+    return {
+      ok: false as const,
+      code: 'E_VALIDATION',
+      message: 'import_document: there is no template option: the template is chosen when the document is created.',
+      remedy: 'Leave template out. To start from a template, call new_document with template (a built-in name or a Word file) and import into the session it opens.',
+    };
+  }
   const parsed = ImportDocumentSchema.safeParse(input);
   if (!parsed.success) {
     const detail = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
@@ -598,7 +606,7 @@ export async function handleImportDocument(
       ok: false as const,
       code: 'E_VALIDATION',
       message: `import_document: invalid input. ${detail}`,
-      remedy: 'Retry with {"sessionId":"<id from open_document>","path":"<allowed-dir>/file.md"} (optional allowedDir for image refs, optional template (a built-in template name), optional styleGuide).',
+      remedy: 'Retry with {"sessionId":"<id from open_document>","path":"<allowed-dir>/file.md"} (optional allowedDir for image refs, optional styleGuide).',
     };
   }
   const srcExt = path.extname(parsed.data.path).toLowerCase();
@@ -643,7 +651,6 @@ export async function handleImportDocument(
     sessionId: parsed.data.sessionId,
     markdown,
     ...(parsed.data.allowedDir !== undefined ? { allowedDir: parsed.data.allowedDir } : {}),
-    ...(parsed.data.template !== undefined ? { template: parsed.data.template } : {}),
     ...(parsed.data.styleGuide !== undefined ? { styleGuide: parsed.data.styleGuide } : {}),
     ...(parsed.data.dollarMath ? { dollarMath: true } : {}),
   });

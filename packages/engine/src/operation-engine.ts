@@ -694,7 +694,9 @@ export class OperationEngine {
           // A heading of level 1 or 2 takes the guide's colour, weight and font: written once into the document's heading styles.
           if (this.activeGuide && this.guideHeadingStyles && !guidedHeadings && mentionsGuidedHeading(op)) {
             guidedHeadings = true;
-            applyGuideHeadingStyles(this.parser?.getStylesDom(), this.activeGuide);
+            const restyled = applyGuideHeadingStyles(this.parser?.getStylesDom(), this.activeGuide);
+            // The result says which styles the guide changed, so a person knows what else of the document is still its own.
+            if (restyled.length > 0) result.warnings.push(`The guide changed these styles of the document: ${restyled.join(', ')}. Every other style stays as the file has it.`);
           }
           // An anchor that names a placeholder an earlier operation removed (the paragraph under a new cover page) means where it was.
           const redirected = redirectRemovedAnchor(this.ast, op);

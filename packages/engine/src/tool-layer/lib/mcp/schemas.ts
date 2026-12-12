@@ -227,7 +227,6 @@ export const ImportDocumentSchema = z
     path: z.string().min(1).max(1024),
     // Jail for image refs inside the Markdown (same rule as compose_document).
     allowedDir: z.string().min(1).max(1024).optional(),
-    template: z.enum(['report', 'memo', 'blank']).optional(),
     // Style guide attach (bundled name or guide file path, same jail as
     // compose_document). Empty is rejected in the handler with a detach hint.
     styleGuide: z.string().max(1024).optional(),

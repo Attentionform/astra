@@ -148,9 +148,7 @@
  * marker or an already-composed template appends instead and adds a warning
  * with a TEMPLATE_* reason code. Nothing outside the placeholder body is removed.
  *
- * Template option: `composeDocument` accepts a built-in template name
- * (`TEMPLATE_NAMES`). When given, the open document must be that template and
- * not yet composed into; otherwise composition fails before any write.
+ * There is no template option: the template is chosen when the document is created, and compose only adds to the document it is given.
  *
  * Atomicity: input errors throw from `compileMarkdown` before any batch
  * runs (zero writes). Runtime failures roll back through the engine's own
@@ -198,7 +196,6 @@ import { inlineCodeFont } from './constants';
 import { loneEmptyParagraphIds } from './pristine-seed';
 import { joinHeadingList, opensWithChapterHeading, paragraphStyleOf, profileOf } from './template-profile';
 import { fillSlot, markTemplateComposed, planTemplateSeed, readTemplateMarker, removeBoundaries, splitLeadingTitle, type TemplateSeedPlan } from './template-seed';
-import { TEMPLATE_NAMES } from '../ooxml/new-document-parts';
 import { applyDocumentIdentity } from '../document-title';
 import { listPlaceholders } from '../placeholders';
 import type { StyleGuideConfig } from '../style-guide/types';
@@ -220,8 +217,6 @@ export interface ComposeOptions {
   chunkSize?: number;
   /** The folder that image and chart paths are resolved in. A Markdown image or chart reference throws an error, with a remedy, when this is missing. */
   allowedDir?: string;
-  /** Require the open document to still be a fresh document of this template before writing. */
-  template?: (typeof TEMPLATE_NAMES)[number];
   /**
    * The style guide in use. Composed tables, charts, callouts and code blocks take their look from it, and an explicit parameter still wins. Markdown has no syntax for a table or alert theme,
    * so the guide's `tables.headerFill` and `callouts.defaultTheme` apply to composed tables and `> [!TAG]` alerts. Without a guide, the built-in default guide applies. `'legacy'` gives the older
@@ -255,29 +250,6 @@ export function nextComposeIdPrefix(ast: { sections: Array<{ nodes: Array<{ id: 
   };
   if (!used('md')) return 'md';
   for (let n = 2; ; n++) if (!used(`md${n}`)) return `md${n}`;
-}
-
-/**
- * The caller named a template: the open document must be that template, not yet composed into. A mismatch is an
- * error (nothing is written). A template whose placeholder body was edited still passes here: compose then appends
- * and says why (TEMPLATE_REGION_EDITED), because the user's edit must be kept.
- */
-function assertTemplateSeed(parser: DocxParser, template: string): void {
-  if (!(TEMPLATE_NAMES as readonly string[]).includes(template)) {
-    throw new Error(`E_VALIDATION: line 1: template must be one of ${TEMPLATE_NAMES.join('|')}. Remedy: pass one of those names, or omit template.`);
-  }
-  const marker = readTemplateMarker(parser);
-  const matches =
-    template === 'blank'
-      ? loneEmptyParagraphIds(parser) !== null
-      : marker !== null && marker !== 'invalid' && marker.template === template && !marker.composed;
-  if (!matches) {
-    throw new Error(
-      `E_VALIDATION: line 1: open document is not a fresh ${template} template. ` +
-        `Remedy: to add to this document, call compose_document again without template; ` +
-        `to start from the ${template} template, call new_document with template "${template}" first and compose into that.`
-    );
-  }
 }
 
 function applyInlineSpans(
@@ -532,13 +504,11 @@ export async function composeDocument(
   }
   const liveAst = await parser.getAST();
   const idPrefix = options?.idPrefix ?? nextComposeIdPrefix(liveAst);
-  if (options?.template !== undefined) {
-    if (idPrefix !== 'md') {
-      throw new Error(
-        'E_VALIDATION: line 1: template is accepted only on the first compose of a document. Remedy: omit template on this compose; the document already holds composed content.'
-      );
-    }
-    assertTemplateSeed(parser, String(options.template));
+  if ((options as { template?: unknown } | undefined)?.template !== undefined) {
+    throw new Error(
+      'E_VALIDATION: line 1: compose has no template option: the template is chosen when the document is created. ' +
+        'Remedy: leave template out; to start from a template, create the document with it (create --template, new_document template, Document.create({ template })) and compose into that.'
+    );
   }
   if (options?.position !== undefined && options.anchor === undefined) {
     throw new Error(

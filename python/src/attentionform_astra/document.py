@@ -409,13 +409,12 @@ class Document:
         path: str,
         *,
         allowed_dir: Optional[str] = None,
-        template: Optional[str] = None,
         style_guide: Optional[str] = None,
         dollar_math: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Reads the Markdown file ``path`` into the document, as :meth:`compose` does for a string (the tool ``import_document``). ``allowed_dir`` is the
         folder of the images that the file names."""
-        params: Dict[str, Any] = {"path": self._astra._resolve(path), **_given(template=template, styleGuide=style_guide, dollarMath=dollar_math)}
+        params: Dict[str, Any] = {"path": self._astra._resolve(path), **_given(styleGuide=style_guide, dollarMath=dollar_math)}
         if allowed_dir is not None:
             params["allowedDir"] = self._astra._resolve(allowed_dir)
         return self._call("import_document", params)

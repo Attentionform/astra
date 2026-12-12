@@ -163,7 +163,6 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
     const composed = await withGatedEngineOutput(out, () =>
       composeDocument(parser, mdSource, {
         ...(allowedDirRaw !== undefined ? { allowedDir: allowedDirRaw } : {}),
-        ...(templateIsFile ? {} : { template: template as CreateTemplate }),
         ...(styleGuide !== undefined ? { styleGuide } : {}),
         ...(dollarMath ? { dollarMath: true } : {}),
       })
