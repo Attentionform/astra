@@ -55,6 +55,20 @@ export interface TemplateLook {
   widowControl?: boolean;
   /** Colours that replace those of the template, already checked for contrast. A colour that is missing keeps the colour of the template. */
   colors?: Partial<Theme['colors']>;
+  /** The size of body text in half-points: every other size scales with it. */
+  bodySize?: number;
+  /** Sizes in half-points that win over the scale. */
+  sizes?: Partial<Pick<Theme['sizes'], 'title' | 'h1' | 'h2' | 'h3'>>;
+  line?: number;
+  titleFont?: string;
+  bold?: Theme['bold'];
+}
+
+/** Every size of a theme scaled to a body size, to the nearest half-point, then the sizes that are set by name. */
+function sized(sizes: Theme['sizes'], look: TemplateLook): Theme['sizes'] {
+  const factor = look.bodySize === undefined ? 1 : look.bodySize / sizes.body;
+  const scaled = Object.fromEntries(Object.entries(sizes).map(([key, value]) => [key, Math.round(value * factor)])) as Theme['sizes'];
+  return { ...scaled, ...look.sizes };
 }
 
 /** A theme with the look of a guide applied. Without a look the theme is returned as it is. */
@@ -68,5 +82,9 @@ export function themed(base: Theme, look?: TemplateLook): Theme {
     fonts: { body, heading, mono: look.codeFont ?? base.fonts.mono },
     ...(look.widowControl !== undefined ? { widowControl: look.widowControl } : {}),
     ...(look.colors ? { colors: { ...base.colors, ...look.colors } } : {}),
+    ...(look.bodySize !== undefined || look.sizes ? { sizes: sized(base.sizes, look) } : {}),
+    ...(look.line !== undefined ? { line: look.line } : {}),
+    ...(look.titleFont !== undefined ? { titleFont: look.titleFont } : {}),
+    ...(look.bold ? { bold: look.bold } : {}),
   };
 }

@@ -34,6 +34,9 @@ export function guideContrastFindings(guide: StyleGuideConfig): string[] {
   const onWhite: Array<[string, string | undefined]> = [
     ['Heading 1', guide.typography.heading1?.color],
     ['Heading 2', guide.typography.heading2?.color],
+    ['Heading 3', guide.typography.heading3?.color],
+    ['Title', guide.typography.title?.color],
+    ['Link', guide.palette.link],
     ['Primary', guide.explicit?.includes('palette.primary') ? guide.palette.primary : undefined],
     ['Secondary', guide.explicit?.includes('palette.secondary') ? guide.palette.secondary : undefined],
     ['Neutral Dark', guide.explicit?.includes('palette.neutraldark') ? guide.palette.neutralDark : undefined],

@@ -883,6 +883,7 @@ A style guide (`style-guide.md`) skins tables, callouts, code blocks, and charts
 - Accent: #D97706
 - Neutral Dark: #1E293B
 - Neutral Light: #F8FAFC
+- Link: #1D4ED8
 - Chart Palette: #1E3A8A, #0284C7, #10B981, #F59E0B   (CSV, 4+ colors; short lists pad with defaults)
 
 ## Typography
@@ -890,6 +891,9 @@ A style guide (`style-guide.md`) skins tables, callouts, code blocks, and charts
 - Code Font: Consolas
 - Heading 1: #1E3A8A, bold
 - Heading 2: #0284C7, bold
+- Heading 3: #0284C7, 12pt
+- Body Size: 11pt
+- Line Spacing: 1.15
 
 ## Tables
 - Header Fill: #1E3A8A
@@ -907,7 +911,16 @@ A style guide (`style-guide.md`) skins tables, callouts, code blocks, and charts
 - Background: #F1F5F9
 - Border Color: #CBD5E1
 
+## Header
+- Left: Acme Ltd
+- Right: {title}
+
+## Footer
+- Left: Confidential
+- Right: Page {page} of {pages}
+
 ## Layout
+- Page Size: A4
 - Margin: standard
 - Prevent Orphan Headings: true
 - Widow Control: true
@@ -915,7 +928,7 @@ A style guide (`style-guide.md`) skins tables, callouts, code blocks, and charts
 
 Rules: sections are `##`-headed (`table`, `callout`, `code` spellings accepted); entries are `- Key: value` bullets. Colors are `#RRGGBB` (3-digit shorthand expands with a warning; malformed values take the built-in default with a warning). Theme enum: `indigo|emerald|amber|slate|rose`. Margin enum: `standard|narrow|wide`. `Version: 1` (unknown versions parse best-effort with a warning). The parser never throws: every assumption lands in the guide-parse notes.
 
-Rendered today: `tables.headerFill/headerText/headerBold/keepTogether/borderColor`, `tables.alternatingFill` (shades the odd data rows of a table made by `insert type:table`, by Markdown compose or by `table setShading`), `typography.heading1/heading2` (the colour and weight, written into the Heading 1 and Heading 2 styles when a heading of that level is inserted, so every heading of the level follows the guide), `typography.headingFont` (else `fontFamily`, when the guide sets one) for those two heading styles, `callouts.defaultTheme` + per-tag `callouts.tagThemes`, `codeBlocks.*`, `typography.codeFont` (the font of fenced code blocks and inline code in composed Markdown; the code text keeps the body text colour), `palette.chartPalette`, `layout.preventOrphanHeadings`. An explicit `headerFill` or `zebraFill` on `insert type:table` wins over the guide. `Preferred Themes` was removed from the format: nothing read it. A guide that still has it gets a note and the line is ignored; use `Default Theme` and the per-tag themes.
+Rendered today: `tables.headerFill/headerText/headerBold/keepTogether/borderColor`, `tables.alternatingFill` (shades the odd data rows of a table made by `insert type:table`, by Markdown compose or by `table setShading`), `typography.heading1/heading2/heading3` and `typography.title` (colour, size and weight, only what is named; written into the style when a heading or title of that level is inserted, so every one of the level follows the guide, and into a new document), `typography.headingFont` (else `fontFamily`, when the guide sets one) for those two heading styles, `callouts.defaultTheme` + per-tag `callouts.tagThemes`, `codeBlocks.*`, `typography.codeFont` (the font of fenced code blocks and inline code in composed Markdown; the code text keeps the body text colour), `palette.chartPalette`, `layout.preventOrphanHeadings`. An explicit `headerFill` or `zebraFill` on `insert type:table` wins over the guide. `Preferred Themes` was removed from the format: nothing read it. A guide that still has it gets a note and the line is ignored; use `Default Theme` and the per-tag themes.
 
 **What a guide gives a new document.** `create`, `import` and the MCP `new_document` build the template with the look of the guide. The template keeps its structure (cover, sections, headers and footers); the guide gives the look, for the keys it sets:
 
@@ -923,6 +936,10 @@ Rendered today: `tables.headerFill/headerText/headerBold/keepTogether/borderColo
 | --- | --- |
 | `Font Family` | The body font (the document default). Also the font of the title and of every heading, unless `Heading Font` is set, so a document uses one font. |
 | `Heading Font` | The font of the title, the subtitle and every heading. |
+| `Body Size` | The size of body text in points (`11pt`). The heading and title sizes scale with it. |
+| `Line Spacing` | The spacing of running text, as a multiple of single spacing (`1.15`). |
+| `Title`, `Heading 1` to `Heading 3` | Colour, `bold` or `not bold`, and size (`#1E3A8A, bold, 16pt`); `Title` also a font name. Only what you name changes, and it wins over `Primary`, `Secondary`, `Heading Font` and the scale. |
+| `Link` (in `Palette`) | The colour of links. Without it links take `Primary`. |
 | `Code Font` | The font of the code styles (`Code`, `Code Char`). |
 | `Widow Control` | `true` keeps widow and orphan control on (the default); `false` turns it off in every paragraph. |
 | `Primary` | The accent of the template: the cover rule, the title, Heading 1, links (also the links that compose and `insert` write) and the rule under a table header. Also the fill of a composed table header unless `Header Fill` is set, and the colour of Heading 1 in a document that already exists unless `Heading 1` is set. |
@@ -930,6 +947,8 @@ Rendered today: `tables.headerFill/headerText/headerBold/keepTogether/borderColo
 | `Neutral Dark` | The body text. |
 | `Neutral Light` | The fill of code and of banded table rows (also the banded fill of composed tables unless `Alternating Fill` is set). |
 | `Accent` | The `Callout` style of the template: its edge and its soft fill. Without it the callout follows `Primary`. Alerts composed from Markdown (`> [!NOTE]`) take the colours of `Default Theme` and the per-tag themes. |
+| `Left`, `Center`, `Right` (under `## Header` or `## Footer`) | The header or footer of the pages after a first page or cover. A section that is there writes the whole header or footer, so add `{page}` to keep page numbers. The tokens `{title}`, `{page}`, `{pages}` and `{date}` (the date the document was made) become live fields. |
+| `Page Size` | The paper of a new document, such as `A4` or `Letter`. A `--page-size` (or `page.size`) you give wins over the guide. |
 | `Margin` | The page margin on every side: `standard` (the template's own), `narrow` (0.5 in), `wide` (1 in above and below, 2 in at the sides) or a length from 0.25 to 3 inches such as `0.75in` or `2cm`. A `--margins` (or `page.margins`) you give wins over the guide. |
 
 A colour that cannot be read on white (`Primary`, `Secondary`, `Neutral Dark`) is darkened to a contrast of 4.5:1 and the result carries a note such as `Primary #FFD700 has a contrast of 1.4:1 on white, below 4.5:1; the title, headings and links use #8F7900 (4.5:1)`. A `Neutral Light` that is too dark for the text keeps the template's colour, with a note. A table header text that does not read on the header fill is replaced by dark text, or white, and the guide says so when it is read: `Header Text #FFFFFF has a contrast of 1.0:1 on Header Fill #FFFF99, below 4.5:1; table headers use #000000 (20.0:1)`. The `guide-contrast` rule of the linter reports the colours of the guide again at save and validate, with the colours that it sets for Heading 1 and Heading 2.

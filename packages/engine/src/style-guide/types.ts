@@ -8,6 +8,8 @@ export interface StyleGuidePalette {
   neutralDark?: string;
   neutralLight?: string;
   chartPalette: string[]; // at least 4 hex colors, series order
+  /** The colour of links. Without it links take `primary`. */
+  link?: string;
 }
 
 /**
@@ -49,14 +51,29 @@ export interface StyleGuideTypography {
   codeFont?: string;
   heading1?: StyleGuideHeading;
   heading2?: StyleGuideHeading;
+  heading3?: StyleGuideHeading;
+  /** The title of the document: its colour, font and size. A key that is missing follows the headings. */
+  title?: StyleGuideTitle;
+  /** The size of body text in points (7 to 18). The heading and title sizes scale with it unless the guide sets them. */
+  bodySizePt?: number;
+  /** The spacing of running text as a multiple of single spacing (1 to 3). */
+  lineSpacing?: number;
 }
 
 /**
- * The look of a heading in a style guide: its colour, and whether it is bold.
+ * The look of a heading in a style guide: its colour, size, and whether it is bold. Only what the guide names is set.
  */
 export interface StyleGuideHeading {
   color?: string; // 6-char uppercase hex, no leading `#` (e.g. `1E3A8A`)
   bold?: boolean;
+  sizePt?: number;
+}
+
+/**
+ * The look of the title in a style guide. Only what the guide names is set.
+ */
+export interface StyleGuideTitle extends StyleGuideHeading {
+  font?: string;
 }
 
 export const STYLE_GUIDE_CALLOUT_THEMES = [
@@ -104,6 +121,13 @@ export const STYLE_GUIDE_MARGINS = ['standard', 'narrow', 'wide'] as const;
  */
 export type StyleGuideMargin = (typeof STYLE_GUIDE_MARGINS)[number];
 
+/** The text of a header or footer, by position. A value may hold `{title}`, `{page}`, `{pages}` and `{date}`. */
+export interface StyleGuideHeaderFooter {
+  left?: string;
+  center?: string;
+  right?: string;
+}
+
 /**
  * The layout settings of a style guide: the page margin, and the control of lonely headings and widow lines.
  */
@@ -112,6 +136,8 @@ export interface StyleGuideLayout {
   margin?: StyleGuideMargin | string;
   preventOrphanHeadings?: boolean;
   widowControl?: boolean;
+  /** The paper of a new document, such as `A4` or `Letter`. A page size that the caller gives wins. */
+  pageSize?: string;
 }
 
 /**
@@ -129,6 +155,10 @@ export interface StyleGuideConfig {
   callouts: StyleGuideCallouts;
   codeBlocks: StyleGuideCodeBlocks;
   layout: StyleGuideLayout;
+  /** Optional: absent when the guide has no Header section. A section that is there writes the whole header. */
+  header?: StyleGuideHeaderFooter;
+  /** Optional: absent when the guide has no Footer section. A section that is there writes the whole footer. */
+  footer?: StyleGuideHeaderFooter;
   /**
    * The keys that the guide text sets, as `section.key` in lower case without spaces (`typography.fontfamily`). A key that is not listed
    * took the built-in default, and a document keeps its own look for it. Absent on the built-in default guide, which sets nothing.

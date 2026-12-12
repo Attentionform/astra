@@ -84,7 +84,38 @@ export function templateLookOf(guide: StyleGuideConfig | undefined): GuideLook {
     if (contrast(text, p.neutralLight) >= TEXT_ON_WHITE) colors.wash = p.neutralLight;
     else notes.push(`Neutral Light #${p.neutralLight} is too dark for the text #${text} (${contrast(text, p.neutralLight).toFixed(1)}:1, below ${TEXT_ON_WHITE}:1); the fill of code and banded rows keeps the colour of the template`);
   }
+  // The keys that name one thing win over the palette.
+  const named = (name: string, hex: string | undefined, key: 'title' | 'heading1' | 'heading2' | 'heading3', where: string): void => {
+    if (!hex) return;
+    const r = readable(name, hex, 'FFFFFF', TEXT_ON_WHITE, where);
+    if (r.note) notes.push(r.note);
+    colors[key] = r.color;
+    if (key === 'title') colors.namedTitle = r.color;
+  };
+  named('Title', t.title?.color, 'title', 'the title');
+  named('Heading 1', t.heading1?.color, 'heading1', 'Heading 1');
+  named('Heading 2', t.heading2?.color, 'heading2', 'Heading 2');
+  named('Heading 3', t.heading3?.color, 'heading3', 'Heading 3');
+  if (p.link) {
+    const r = readable('Link', p.link, 'FFFFFF', TEXT_ON_WHITE, 'links');
+    if (r.note) notes.push(r.note);
+    colors.link = r.color;
+  }
   if (Object.keys(colors).length > 0) look.colors = colors;
+
+  if (t.title?.font) look.titleFont = t.title.font;
+  if (t.bodySizePt !== undefined) look.bodySize = Math.round(t.bodySizePt * 2);
+  if (t.lineSpacing !== undefined) look.line = Math.round(t.lineSpacing * 240);
+  const levels = [
+    ['title', t.title],
+    ['h1', t.heading1],
+    ['h2', t.heading2],
+    ['h3', t.heading3],
+  ] as const;
+  const sizes = Object.fromEntries(levels.flatMap(([key, set]) => (set?.sizePt === undefined ? [] : [[key, Math.round(set.sizePt * 2)]])));
+  if (Object.keys(sizes).length > 0) look.sizes = sizes;
+  const bold = Object.fromEntries(levels.flatMap(([key, set]) => (set?.bold === undefined ? [] : [[key, set.bold]])));
+  if (Object.keys(bold).length > 0) look.bold = bold;
   return { look: Object.keys(look).length > 0 ? look : undefined, notes };
 }
 

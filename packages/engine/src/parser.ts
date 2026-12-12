@@ -52,6 +52,7 @@ import { buildTemplate } from './templates';
 import { closestNames } from './closest-names';
 import { applyPageToAllSections, resolveNewPage, type NewPageOptions } from './templates/page';
 import { pageMarginsOf, templateLookOf } from './style-guide/template-look';
+import { applyGuideHeaderFooter } from './style-guide/apply-header-footer';
 import type { StyleGuideConfig } from './style-guide/types';
 import { assertWordPrefix } from './ooxml/word-prefix-guard';
 import type { PackageReport } from './package-report';
@@ -4179,7 +4180,12 @@ export class DocxParser {
     const guide = given?.guide as StyleGuideConfig | undefined;
     const callerPage = given?.page as NewPageOptions | undefined;
     const guideMargins = callerPage?.margins === undefined ? pageMarginsOf(guide) : undefined;
-    const { page, warnings } = resolveNewPage(name, guideMargins === undefined ? callerPage : { ...callerPage, margins: guideMargins });
+    // The paper of the guide too, unless the caller names one.
+    const guideSize = callerPage?.size === undefined ? guide?.layout.pageSize : undefined;
+    const asked = guideSize === undefined && guideMargins === undefined
+      ? callerPage
+      : { ...callerPage, ...(guideSize === undefined ? {} : { size: guideSize }), ...(guideMargins === undefined ? {} : { margins: guideMargins }) };
+    const { page, warnings } = resolveNewPage(name, asked);
     const guideLook = templateLookOf(guide);
     warnings.push(...guideLook.notes);
     const buf = buildTemplate(name, page, guideLook.look);
@@ -4187,12 +4193,14 @@ export class DocxParser {
     // reproducible time) and, only when ASTRA_AUTHOR is set, that author.
     const zip = new AdmZip(buf);
     const pinned = resolveReproducibleMode(undefined);
+    const at = pinned ? resolveDeterministicZipDate() : new Date();
     const core = newDocumentParts({
       title: '',
       author: process.env[AUTHOR_ENV]?.trim() ? resolveDefaultAuthor() : '',
-      at: pinned ? resolveDeterministicZipDate() : new Date(),
+      at,
     })['docProps/core.xml'];
     zip.updateFile('docProps/core.xml', Buffer.from(core, 'utf8'));
+    warnings.push(...applyGuideHeaderFooter(zip, guide, { title: '', date: at }));
     if (pinned) clampZipEntryTimes(zip, resolveDeterministicZipDate());
     const parser = new DocxParser(zip.toBuffer());
     // A new document is ASTra's own writing, so its first save normalises every part.

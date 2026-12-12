@@ -38,7 +38,8 @@ describe('a style guide colours and sets the font of the headings it inserts', (
     expect(h1).toMatch(/<w:b\/>|<w:b w:val="(1|true)"/);
     expect(h1).toContain('Georgia');
     expect(h2).toContain('w:val="2E74B5"');
-    expect(h2).toMatch(/<w:b w:val="(0|false)"/);
+    // The guide names no weight for Heading 2, so the document keeps its own.
+    expect(h2).not.toMatch(/<w:b w:val="(0|false)"/);
     expect((await validateDocxBuffer(bytes)).ok).toBe(true);
   });
 

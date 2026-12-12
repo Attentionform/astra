@@ -13,12 +13,15 @@
 import { createDefaultStyleGuide } from './defaults';
 import { closestNames } from '../closest-names';
 import { tableHeaderPairNote } from './guide-contrast';
+import { HEADER_TOKENS } from '../ooxml/header-tokens';
+import { resolvePageSize } from '../page/spec';
 import { parseLength, splitLength } from '../page/length';
 import {
   STYLE_GUIDE_CALLOUT_THEMES,
   STYLE_GUIDE_MARGINS,
   type StyleGuideCalloutTag,
   type StyleGuideCalloutTheme,
+  type StyleGuideTitle,
   type StyleGuideConfig,
   type StyleGuideMargin,
   type StyleGuideParseResult,
@@ -104,6 +107,8 @@ const SECTION_ALIASES: Record<string, string> = {
   codeblock: 'codeBlocks',
   code: 'codeBlocks',
   layout: 'layout',
+  header: 'header',
+  footer: 'footer',
   charts: 'charts',
   chart: 'charts',
 };
@@ -123,13 +128,15 @@ function isCalloutTheme(v: string): v is StyleGuideCalloutTheme {
 
 /** The keys of each section as a person writes them, for the did-you-mean of an unknown key. */
 const GUIDE_KEYS: Record<string, string[]> = {
-  palette: ['Primary', 'Secondary', 'Accent', 'Neutral Dark', 'Neutral Light', 'Chart Palette'],
+  palette: ['Primary', 'Secondary', 'Accent', 'Neutral Dark', 'Neutral Light', 'Chart Palette', 'Link'],
   tables: ['Header Fill', 'Header Text', 'Header Bold', 'Alternating Fill', 'Border Color', 'Keep Together', 'Space After'],
   charts: ['Width', 'Height', '3D Width', '3D Height', 'Gridline Color', 'Font Family', 'Font Size', 'Title Size'],
-  typography: ['Font Family', 'Heading Font', 'Code Font', 'Heading 1', 'Heading 2'],
+  typography: ['Font Family', 'Heading Font', 'Code Font', 'Body Size', 'Line Spacing', 'Title', 'Heading 1', 'Heading 2', 'Heading 3'],
   callouts: ['Default Theme', 'Space After', 'Note Theme', 'Tip Theme', 'Important Theme', 'Warning Theme', 'Caution Theme'],
   codeBlocks: ['Background', 'Border Color'],
-  layout: ['Margin', 'Prevent Orphan Headings', 'Widow Control'],
+  layout: ['Margin', 'Page Size', 'Prevent Orphan Headings', 'Widow Control'],
+  header: ['Left', 'Center', 'Right'],
+  footer: ['Left', 'Center', 'Right'],
 };
 
 /** The margin that a guide writes as a length, in twips, or null when it is not a length from 0.25 to 3 inches. */
@@ -276,7 +283,7 @@ export function parseStyleGuide(markdown: string): StyleGuideParseResult {
     if (pair) warnings.push(pair);
     const defaultsUsed = KNOWN_SECTIONS.filter((s) => !seenSections.has(s));
     // A guide with no section at all is most likely not a guide (a wrong file, an empty file), so that one is worth a word.
-    if (defaultsUsed.length === KNOWN_SECTIONS.length) {
+    if (seenSections.size === 0) {
       warnings.push(`no guide section found (a guide has sections such as ${KNOWN_SECTIONS.slice(0, 3).map((s) => `'## ${s[0].toUpperCase()}${s.slice(1)}'`).join(', ')}); the built-in defaults apply to everything`);
     }
     return { config, warnings, defaultsUsed };
@@ -389,6 +396,45 @@ function tagThemeField(
   warnings.push(`line ${lineNo}: unknown callout theme '${value}' for ${label}; default theme applied`);
 }
 
+/** `11`, `11pt` or `11 pt` as a number, with the unit that the key allows, or null. */
+function numberWithUnit(value: string, unit: string): number | null {
+  const match = new RegExp(`^(\\d+(?:\\.\\d+)?)\\s*(?:${unit})?$`, 'i').exec(value.trim());
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * The comma-separated parts of a heading or title key: a colour, `bold` or `not bold`, a size such as `14pt` and, for the title, a font name.
+ * Only what is named is set. Returns null, with a warning, when no part could be used.
+ */
+function textLook(warnings: string[], value: string, label: string, lineNo: number, takesFont: boolean): StyleGuideTitle | null {
+  const look: StyleGuideTitle = {};
+  const notes: string[] = [];
+  for (const part of value.split(',').map((p) => p.trim()).filter((p) => p !== '')) {
+    const size = /pt$/i.test(part) ? numberWithUnit(part, 'pt') : null;
+    const color = normalizeHexColor(part) ?? (part.startsWith('#') && isShorthandHex(part) ? expandShorthandHex(part) : null);
+    if (/^bold$/i.test(part)) look.bold = true;
+    else if (/^(not\s+bold|normal|regular)$/i.test(part)) look.bold = false;
+    else if (size !== null) {
+      if (size >= 8 && size <= 96) look.sizePt = size;
+      else notes.push(`line ${lineNo}: ${label} size '${part}' is not from 8 to 96 points; ignored`);
+    } else if (color !== null) {
+      if (look.color !== undefined) notes.push(`line ${lineNo}: ${label} has extra fragment '${part}' ignored`);
+      else {
+        look.color = color;
+        if (part.replace('#', '').length === 3) notes.push(`line ${lineNo}: ${label} shorthand '${part}' expanded to '${color}'`);
+      }
+    } else if (takesFont && look.font === undefined && /^[\p{L}][\p{L}\p{N} _.-]*$/u.test(part)) look.font = part;
+    else notes.push(`line ${lineNo}: ${label} has malformed hex '${part}'; fragment ignored`);
+  }
+  if (Object.keys(look).length === 0) {
+    // Nothing could be used: one warning says so, and the parts need none of their own.
+    warnings.push(`line ${lineNo}: ${label} has no colour or size that can be read ('${value}'); left unset`);
+    return null;
+  }
+  warnings.push(...notes);
+  return look;
+}
+
 function boolField(
   warnings: string[],
   set: (v: boolean) => void,
@@ -440,6 +486,12 @@ function applyKey(
         case 'accent':
           hexField(config, warnings, (v) => (config.palette.accent = v), d.accent as string, 'palette.accent', value, lineNo);
           return;
+        case 'link': {
+          const hex = normalizeHexColor(value);
+          if (hex !== null) config.palette.link = hex;
+          else warnings.push(`line ${lineNo}: palette.link '${value}' is not a colour written as #RRGGBB; links take Primary`);
+          return;
+        }
         case 'neutraldark':
           hexField(config, warnings, (v) => (config.palette.neutralDark = v), d.neutralDark as string, 'palette.neutralDark', value, lineNo);
           return;
@@ -597,47 +649,25 @@ function applyKey(
             warnings.push(`line ${lineNo}: typography.codeFont is empty; default kept`);
           }
           return;
+        case 'bodysize': {
+          const size = numberWithUnit(value, 'pt');
+          if (size !== null && size >= 7 && size <= 18) config.typography.bodySizePt = size;
+          else warnings.push(`line ${lineNo}: Body Size '${value}' is not a size from 7 to 18 points (such as 11pt); the size of the template is kept`);
+          return;
+        }
+        case 'linespacing': {
+          const times = numberWithUnit(value, 'x');
+          if (times !== null && times >= 1 && times <= 3) config.typography.lineSpacing = times;
+          else warnings.push(`line ${lineNo}: Line Spacing '${value}' is not a multiple of single spacing from 1 to 3 (such as 1.15); the spacing of the template is kept`);
+          return;
+        }
+        case 'title':
         case 'heading1':
-        case 'heading2': {
-          const slot = key as 'heading1' | 'heading2';
-          const label = `typography.${slot}`;
-          const parts = value.split(',').map((p) => p.trim()).filter((p) => p !== '');
-          let color: string | undefined;
-          let bold = false;
-          for (const part of parts) {
-            if (/^bold$/i.test(part)) {
-              bold = true;
-              continue;
-            }
-            if (/^(not\s+bold|normal|regular)$/i.test(part)) {
-              bold = false;
-              continue;
-            }
-            if (color !== undefined) {
-              warnings.push(`line ${lineNo}: ${label} has extra fragment '${part}' ignored`);
-              continue;
-            }
-            const direct = normalizeHexColor(part);
-            if (direct !== null) {
-              color = direct;
-              continue;
-            }
-            if (isShorthandHex(part)) {
-              color = expandShorthandHex(part);
-              warnings.push(
-                `line ${lineNo}: ${label} shorthand '${part}' expanded to '${color}'`,
-              );
-              continue;
-            }
-            warnings.push(
-              `line ${lineNo}: ${label} has malformed hex '${part}'; fragment ignored`,
-            );
-          }
-          if (color === undefined) {
-            warnings.push(`line ${lineNo}: ${label} has no parseable color ('${value}'); heading style unset`);
-            return;
-          }
-          config.typography[slot] = { color, bold };
+        case 'heading2':
+        case 'heading3': {
+          const slot = key as 'title' | 'heading1' | 'heading2' | 'heading3';
+          const look = textLook(warnings, value, `typography.${slot}`, lineNo, slot === 'title');
+          if (look) config.typography[slot] = look;
           return;
         }
         default:
@@ -715,6 +745,14 @@ function applyKey(
           }
           return;
         }
+        case 'pagesize':
+          try {
+            resolvePageSize(value.trim(), 'Page Size');
+            config.layout.pageSize = value.trim();
+          } catch {
+            warnings.push(`line ${lineNo}: Page Size '${value}' is not a paper name (such as A4 or Letter) or a width and height; the paper of the template is kept`);
+          }
+          return;
         case 'preventorphanheadings':
           boolField(warnings, (v) => (config.layout.preventOrphanHeadings = v), d.preventOrphanHeadings as boolean, 'layout.preventOrphanHeadings', value, lineNo);
           return;
@@ -725,6 +763,19 @@ function applyKey(
           unknown();
           return;
       }
+    }
+    case 'header':
+    case 'footer': {
+      const at = key === 'centre' ? 'center' : key;
+      if (at !== 'left' && at !== 'center' && at !== 'right') {
+        unknown();
+        return;
+      }
+      for (const [token, word] of value.matchAll(/\{([^{}]*)\}/g)) {
+        if (!(HEADER_TOKENS as readonly string[]).includes(word.toLowerCase())) warnings.push(`line ${lineNo}: ${token} is not a token, so it is written as text; the tokens are {title}, {page}, {pages} and {date}`);
+      }
+      if (value.trim() !== '') (config[section] ??= {})[at] = value.trim();
+      return;
     }
     default:
       explicit.delete(mark);

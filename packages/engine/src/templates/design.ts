@@ -33,7 +33,21 @@ export interface Theme {
     callout?: string;
     /** The fill of a callout, where it is not the soft accent. */
     calloutSoft?: string;
+    /** The title colour that a guide names with its `Title` key: the manuscript format, which is black, takes only this one. */
+    namedTitle?: string;
+    /** The colour of Heading 1, where it is not the accent. */
+    heading1?: string;
+    /** The colour of Heading 3, where it is not the ink colour. */
+    heading3?: string;
+    /** The colour of links, where it is not the accent. */
+    link?: string;
   };
+  /** The spacing of running text in 240ths of single spacing, where it is not that of the template. */
+  line?: number;
+  /** The font of the title, where it is not the heading font. */
+  titleFont?: string;
+  /** Headings and title that differ from the template in weight: `true` bold, `false` not. */
+  bold?: Partial<Record<'title' | 'h1' | 'h2' | 'h3', boolean>>;
   /** False turns widow and orphan control off in every paragraph (on by default, as Word has it). */
   widowControl?: boolean;
   /** `manuscript`: standard manuscript format (12 pt serif, double spacing, first-line indent, centred chapter headings). */
@@ -104,6 +118,9 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
   const rule = (color: string, sz = 4, space = 4) => `<w:bottom w:val="single" w:sz="${sz}" w:space="${space}" w:color="${color}"/>`;
 
   const ms = t.variant === 'manuscript';
+  const weight = (level: 'title' | 'h1' | 'h2' | 'h3'): string => (t.bold?.[level] === false ? '' : '<w:b/>');
+  const line = (usual: number): number => t.line ?? usual;
+  const titleFonts = t.titleFont === undefined ? fonts(t, 'heading') : fonts({ ...t, fonts: { ...t.fonts, heading: t.titleFont } }, 'heading');
   const paragraphs: string[] = [
     paraStyle({ id: 'Normal', name: 'Normal', qFormat: true }),
     paraStyle({
@@ -112,7 +129,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       basedOn: 'Normal',
       uiPriority: 1,
       qFormat: true,
-      pPr: ms ? '<w:spacing w:after="0" w:line="480" w:lineRule="auto"/><w:ind w:firstLine="720"/>' : '<w:spacing w:after="160" w:line="288" w:lineRule="auto"/>',
+      pPr: ms ? `<w:spacing w:after="0" w:line="${line(480)}" w:lineRule="auto"/><w:ind w:firstLine="720"/>` : `<w:spacing w:after="160" w:line="${line(288)}" w:lineRule="auto"/>`,
     }),
     paraStyle({
       id: 'Title',
@@ -125,8 +142,8 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
         ? `<w:keepNext/><w:spacing w:before="0" w:after="240" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>`
         : `<w:keepNext/><w:spacing w:before="0" w:after="120" w:line="216" w:lineRule="auto"/><w:contextualSpacing/>`,
       rPr: ms
-        ? `${fonts(t, 'heading')}<w:b/><w:caps/><w:color w:val="${c.ink}"/><w:sz w:val="28"/><w:szCs w:val="28"/>`
-        : `${fonts(t, 'heading')}<w:b/><w:color w:val="${c.title ?? c.ink}"/><w:spacing w:val="-6"/><w:kern w:val="28"/><w:sz w:val="${s.title}"/><w:szCs w:val="${s.title}"/>`,
+        ? `${titleFonts}${weight('title')}<w:caps/><w:color w:val="${c.namedTitle ?? c.ink}"/><w:sz w:val="${s.title}"/><w:szCs w:val="${s.title}"/>`
+        : `${titleFonts}${weight('title')}<w:color w:val="${c.title ?? c.ink}"/><w:spacing w:val="-6"/><w:kern w:val="28"/><w:sz w:val="${s.title}"/><w:szCs w:val="${s.title}"/>`,
     }),
     paraStyle({
       id: 'Subtitle',
@@ -149,8 +166,8 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
         ? `${keep}<w:pageBreakBefore/><w:spacing w:before="2880" w:after="480" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/><w:outlineLvl w:val="0"/>`
         : `${keep}<w:spacing w:before="${pt(24)}" w:after="${pt(8)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="0"/>`,
       rPr: ms
-        ? `${fonts(t, 'heading')}<w:b/><w:color w:val="${c.ink}"/><w:sz w:val="${s.body}"/><w:szCs w:val="${s.body}"/>`
-        : `${fonts(t, 'heading')}<w:b/><w:color w:val="${c.accent}"/><w:sz w:val="${s.h1}"/><w:szCs w:val="${s.h1}"/>`,
+        ? `${fonts(t, 'heading')}${weight('h1')}<w:color w:val="${c.heading1 ?? c.ink}"/><w:sz w:val="${s.h1}"/><w:szCs w:val="${s.h1}"/>`
+        : `${fonts(t, 'heading')}${weight('h1')}<w:color w:val="${c.heading1 ?? c.accent}"/><w:sz w:val="${s.h1}"/><w:szCs w:val="${s.h1}"/>`,
     }),
     paraStyle({
       id: 'Heading2',
@@ -160,7 +177,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       uiPriority: 9,
       qFormat: true,
       pPr: `${keep}<w:spacing w:before="${pt(16)}" w:after="${pt(6)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="1"/>`,
-      rPr: `${fonts(t, 'heading')}<w:b/><w:color w:val="${c.heading2 ?? c.ink}"/><w:sz w:val="${s.h2}"/><w:szCs w:val="${s.h2}"/>`,
+      rPr: `${fonts(t, 'heading')}${weight('h2')}<w:color w:val="${c.heading2 ?? c.ink}"/><w:sz w:val="${s.h2}"/><w:szCs w:val="${s.h2}"/>`,
     }),
     paraStyle({
       id: 'Heading3',
@@ -170,7 +187,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       uiPriority: 9,
       qFormat: true,
       pPr: `${keep}<w:spacing w:before="${pt(12)}" w:after="${pt(4)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="2"/>`,
-      rPr: `${fonts(t, 'heading')}<w:b/><w:color w:val="${c.ink}"/><w:sz w:val="${s.h3}"/><w:szCs w:val="${s.h3}"/>`,
+      rPr: `${fonts(t, 'heading')}${weight('h3')}<w:color w:val="${c.heading3 ?? c.ink}"/><w:sz w:val="${s.h3}"/><w:szCs w:val="${s.h3}"/>`,
     }),
     paraStyle({
       id: 'Heading4',
@@ -381,7 +398,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
     '<w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/><w:unhideWhenUsed/></w:style>',
     charStyle('Strong', 'Strong', '<w:b/><w:bCs/>', '<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="22"/><w:qFormat/>'),
     charStyle('Emphasis', 'Emphasis', '<w:i/><w:iCs/>', '<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="20"/><w:qFormat/>'),
-    charStyle('Hyperlink', 'Hyperlink', `<w:color w:val="${c.accent}"/><w:u w:val="single"/>`, '<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/>'),
+    charStyle('Hyperlink', 'Hyperlink', `<w:color w:val="${c.link ?? c.accent}"/><w:u w:val="single"/>`, '<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/>'),
     charStyle('CodeChar', 'Code Char', `${fonts(t, 'mono')}<w:sz w:val="${s.code}"/><w:szCs w:val="${s.code}"/>`, '<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="40"/>'),
     charStyle('Placeholder', 'Placeholder', `<w:i/><w:color w:val="${c.placeholder}"/>`, '<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="43"/><w:qFormat/>'),
     charStyle('EndnoteReference', 'endnote reference', '<w:vertAlign w:val="superscript"/>', '<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/>'),
@@ -423,7 +440,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
     `<w:styles xmlns:w="${W_NS}">` +
     '<w:docDefaults><w:rPrDefault><w:rPr>' +
     `${fonts(t, 'body')}<w:color w:val="${c.ink}"/><w:sz w:val="${s.body}"/><w:szCs w:val="${s.body}"/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/>` +
-    `</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>${t.widowControl === false ? '<w:widowControl w:val="0"/>' : '<w:widowControl/>'}<w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
+    `</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>${t.widowControl === false ? '<w:widowControl w:val="0"/>' : '<w:widowControl/>'}<w:spacing w:after="120" w:line="${t.line ?? 276}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
     paragraphs.slice(0, 1).join('') +
     characters.slice(0, 1).join('') +
     tables.slice(0, 1).join('') +
