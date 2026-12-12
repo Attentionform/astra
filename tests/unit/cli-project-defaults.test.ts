@@ -75,6 +75,13 @@ describe('astra.json defaults', () => {
     expect(part('c.docx', 'word/document.xml')).toContain('w:author="Jane Doe"');
   });
 
+  it('template preview takes the guide, and the flags take the = form', async () => {
+    config({ styleGuide: 'nothing-there' });
+    expect(await run(['template', 'preview', 'blank', '--out=p.png'])).toBe(1);
+    expect(shown()).toContain("unknown style guide 'nothing-there'");
+    expect(shown()).toContain('NOTE: from');
+  });
+
   it('a config that cannot be used stops the command, and config show says why', async () => {
     config({ styelGuide: 'corporate' });
     expect(await run(['create', 'a.docx'])).not.toBe(0);

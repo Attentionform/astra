@@ -66,8 +66,11 @@ function historyCheck(env: NodeJS.ProcessEnv = process.env): DoctorCheck {
   if (!folder) return { name, state: 'ok', detail: 'kept in a .astra folder beside each document' };
   const at = path.resolve(folder);
   try {
-    fs.mkdirSync(at, { recursive: true });
-    fs.accessSync(at, fs.constants.W_OK);
+    // Only looked at: a folder that is not there yet is made on first use, below the nearest folder that is.
+    let there = at;
+    while (!fs.existsSync(there) && path.dirname(there) !== there) there = path.dirname(there);
+    if (!fs.statSync(there).isDirectory()) throw new Error(`${there} is not a folder`);
+    fs.accessSync(there, fs.constants.W_OK);
     return { name, state: 'ok', detail: `kept in ${at} (ASTRA_HISTORY_DIR)` };
   } catch (err: unknown) {
     return { name, state: 'broken', detail: `ASTRA_HISTORY_DIR cannot be written (${err instanceof Error ? err.message : String(err)})`, remedy: 'point ASTRA_HISTORY_DIR at a folder you can write, or unset it' };

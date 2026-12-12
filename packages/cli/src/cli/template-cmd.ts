@@ -6,6 +6,7 @@ import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson } from './output';
 import { failHuman } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { resolveNamedGuide } from './named-files';
+import { projectDefaults } from './config-cmd';
 
 /** `astra template list | preview <name> --out <png>`. */
 export async function cmdTemplate(out: GlobalOpts, args: string[]): Promise<number> {
@@ -39,14 +40,15 @@ export async function cmdTemplate(out: GlobalOpts, args: string[]): Promise<numb
     else if (a === '--out') {
       dest = rest[++i];
       if (dest === undefined) return usage(out, 'template preview --out requires a file name');
-    } else if (a === '--style-guide') {
+    } else if (a.startsWith('--out=')) dest = a.slice('--out='.length);
+    else if (a === '--style-guide') {
       guide = rest[++i];
       if (guide === undefined) return usage(out, 'template preview --style-guide requires a name or a path');
-    } else if (a.startsWith('-')) return usage(out, `template preview: unknown flag "${a}"`);
+    } else if (a.startsWith('--style-guide=')) guide = a.slice('--style-guide='.length); else if (a.startsWith('-')) return usage(out, `template preview: unknown flag "${a}"`);
     else if (name === undefined) name = a;
     else return usage(out, `template preview takes one template (got also "${a}")`);
   }
-  if (name === undefined || dest === undefined) return usage(out, 'template preview needs a template name and --out <page.png>');
+  if (name === undefined || !dest) return usage(out, 'template preview needs a template name and --out <page.png>');
   if (!(TEMPLATE_NAMES as readonly string[]).includes(name)) {
     const near = closestNames(name, TEMPLATE_NAMES)[0];
     return usage(out, `there is no built-in template "${name}"${near ? `; did you mean "${near}"?` : ''} (${TEMPLATE_NAMES.join(', ')})`);
@@ -55,6 +57,10 @@ export async function cmdTemplate(out: GlobalOpts, args: string[]): Promise<numb
   const file = path.resolve(dest);
   if (!force && fs.existsSync(file)) return usage(out, `template preview: "${path.basename(file)}" already exists (refusing to overwrite without --force)`);
   try {
+    // The picture is of what `create` gives here, so the guide of astra.json applies to it too.
+    const project = projectDefaults();
+    guide = project.take('styleGuide', guide);
+    project.note();
     const resolved = guide === undefined ? undefined : resolveNamedGuide(guide);
     // A guide file was found and read by the rule of `--style-guide`; a bundled guide goes by its name.
     const look = resolved && isFileGuideRef(guide!) ? { styleGuide: resolved.filePath, allowedDir: path.dirname(resolved.filePath) } : { styleGuide: guide };

@@ -44,6 +44,16 @@ describe('astra doctor', () => {
     expect(made.stdout).toContain('fix the path or unset it');
   }, 60_000);
 
+  it('does not make the history folder that it checks', async () => {
+    vi.stubEnv('ASTRA_HISTORY_DIR', path.join(dir, 'history', 'deep'));
+    try {
+      expect(await run(['doctor'])).toBe(0);
+      expect(fs.readdirSync(dir)).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('gives the install command of the system', () => {
     expect(previewRemedy('linux', ['soffice', 'pdftoppm'])).toContain('sudo apt install libreoffice poppler-utils');
     expect(previewRemedy('darwin', ['pdftoppm'])).toBe('brew install poppler');
