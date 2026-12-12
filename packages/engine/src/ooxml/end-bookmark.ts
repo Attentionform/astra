@@ -10,51 +10,70 @@ export const END_BOOKMARK = '_AstraEnd';
 const childrenOf = (el: Element, tag: string): Element[] =>
   Array.from(el.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).tagName === tag);
 
-/** Moves the end bookmark into the last paragraph of the body. Does nothing when the document has none, or it is there already. */
-export function keepEndBookmark(dom: Document): void {
-  const body = dom.getElementsByTagName('w:body')[0];
-  if (!body) return;
-  const starts = Array.from(dom.getElementsByTagName('w:bookmarkStart')).filter((el) => el.getAttribute('w:name') === END_BOOKMARK);
-  if (starts.length !== 1) return;
-  const start = starts[0];
-  const id = start.getAttribute('w:id');
-  const end = Array.from(dom.getElementsByTagName('w:bookmarkEnd')).find((el) => el.getAttribute('w:id') === id);
-  const paragraphs = childrenOf(body, 'w:p');
-  const last = paragraphs[paragraphs.length - 1];
-  if (!last || !end || start.parentNode === last) return;
-  start.parentNode?.removeChild(start);
-  end.parentNode?.removeChild(end);
-  last.appendChild(start);
-  last.appendChild(end);
+/** Which bookmark, and the end of which part of the body. */
+export interface EndBookmarkPlace {
+  name?: string;
+  /** A section, counted from 0; without it the end of the body. */
+  section?: number;
+}
+
+/** The blocks of the body, or of one of its sections, in order. A paragraph that carries a section break ends its section. */
+function blocksOf(body: Element, section: number | undefined): Element[] {
+  const blocks = Array.from(body.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).tagName !== 'w:sectPr');
+  if (section === undefined) return blocks;
+  let index = 0;
+  const inSection: Element[] = [];
+  for (const block of blocks) {
+    if (index === section) inSection.push(block);
+    if (block.tagName === 'w:p' && childrenOf(block, 'w:pPr').some((pPr) => childrenOf(pPr, 'w:sectPr').length > 0)) index++;
+  }
+  return inSection;
 }
 
 /**
- * Makes sure that the body has the end bookmark in its last paragraph, for a footer or header that counts the pages with it. A body that ends
- * with something else, such as a table, gets a closing paragraph of almost no height.
+ * Keeps the end bookmark in the last paragraph. It moves there when content was added after it. When a footer or header counts the pages with it
+ * (`asked`), it is also made again after it was deleted, and a body that ends with something else, such as a table, gets a closing paragraph of
+ * almost no height to hold it. `asked` is only called when something has to change.
  */
-export function ensureEndBookmark(dom: Document): void {
+export function keepEndBookmark(dom: Document, asked: () => boolean, place: EndBookmarkPlace = {}): void {
+  const name = place.name ?? END_BOOKMARK;
   const body = dom.getElementsByTagName('w:body')[0];
   if (!body) return;
-  if (Array.from(dom.getElementsByTagName('w:bookmarkStart')).some((el) => el.getAttribute('w:name') === END_BOOKMARK)) {
-    keepEndBookmark(dom);
-    return;
-  }
-  const blocks = Array.from(body.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).tagName !== 'w:sectPr');
-  let last = blocks[blocks.length - 1];
+  const all = Array.from(dom.getElementsByTagName('w:bookmarkStart'));
+  const starts = all.filter((el) => el.getAttribute('w:name') === name);
+  if (starts.length > 1) return;
+  const start = starts[0];
+  const id = start?.getAttribute('w:id') ?? String(Math.max(0, ...all.map((el) => Number(el.getAttribute('w:id')) || 0)) + 1);
+  const end = start ? Array.from(dom.getElementsByTagName('w:bookmarkEnd')).find((el) => el.getAttribute('w:id') === id) : undefined;
+  if (start && !end) return;
+  const blocks = blocksOf(body, place.section);
+  const final = blocks[blocks.length - 1];
+  if (start && final && start.parentNode === final) return;
+  const needed = asked();
+  if (!start && !needed) return;
+
   const make = (tag: string, attrs: Record<string, string> = {}): Element => {
     const el = createWordElement(dom, tag);
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
     return el;
   };
-  if (!last || last.tagName !== 'w:p') {
-    last = make('w:p');
+  let holder = final?.tagName === 'w:p' ? final : undefined;
+  if (!holder && needed) {
+    holder = make('w:p');
     const pPr = make('w:pPr');
     pPr.appendChild(make('w:spacing', { 'w:before': '0', 'w:after': '0', 'w:line': '20', 'w:lineRule': 'exact' }));
-    last.appendChild(pPr);
-    body.insertBefore(last, childrenOf(body, 'w:sectPr')[0] ?? null);
+    holder.appendChild(pPr);
+    body.insertBefore(holder, childrenOf(body, 'w:sectPr')[0] ?? null);
   }
-  const used = Array.from(dom.getElementsByTagName('w:bookmarkStart')).map((el) => Number(el.getAttribute('w:id')) || 0);
-  const id = String(Math.max(0, ...used) + 1);
-  last.appendChild(make('w:bookmarkStart', { 'w:id': id, 'w:name': END_BOOKMARK }));
-  last.appendChild(make('w:bookmarkEnd', { 'w:id': id }));
+  holder ??= blocks.filter((block) => block.tagName === 'w:p').pop();
+  if (!holder || start?.parentNode === holder) return;
+  start?.parentNode?.removeChild(start);
+  end?.parentNode?.removeChild(end);
+  holder.appendChild(start ?? make('w:bookmarkStart', { 'w:id': id, 'w:name': name }));
+  holder.appendChild(end ?? make('w:bookmarkEnd', { 'w:id': id }));
+}
+
+/** Makes sure that the body has the end bookmark, for a footer or header that is about to count the pages with it. */
+export function ensureEndBookmark(dom: Document, place: EndBookmarkPlace = {}): void {
+  keepEndBookmark(dom, () => true, place);
 }

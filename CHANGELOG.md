@@ -116,6 +116,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Page counts survive editing in documents that count to the end.** The footers of `report`, `proposal` and a guide with `{pages}` count to a bookmark at the end of the body. A save now makes it again when its paragraph was deleted (Word showed `Error! Bookmark not defined.`), and puts it after a table that ends the document (LibreOffice showed `Page 3 of 2`).
 - **A style guide with a Word file as template is applied at creation.** Fonts, sizes, colours, line spacing, paper, margins, header and footer of the guide now reach the new document, on the command line, in `new_document` and in `Document.create`, and the result names what changed. Before, only `--from-md` changed the heading styles. `Document.createWarnings` is new.
 - **A character style goes on the text.** `namedStyle apply` with `Strong` or `Placeholder` wrote it as a paragraph style.
 - **`setBorder` with `rowIndex` or `colIndex` borders those cells only.** It drew on the whole table.

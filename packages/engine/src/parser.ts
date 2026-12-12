@@ -1,4 +1,4 @@
-import { keepEndBookmark } from './ooxml/end-bookmark';
+import { END_BOOKMARK, keepEndBookmark } from './ooxml/end-bookmark';
 import { writeParagraphText } from './ooxml/run-model';
 import { headingLevelOfStyle, headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
 import { relationshipElements, createRelationshipElement } from './ooxml/relationships-dom';
@@ -2746,6 +2746,11 @@ export class DocxParser {
     return live;
   }
 
+  /** True when a header or footer of the package has a field that reads the end bookmark. */
+  private countsToEndBookmark(): boolean {
+    return this.zip.getEntries().some((e) => /^word\/(header|footer)\d*\.xml$/.test(e.entryName) && e.getData().toString('utf8').includes(`PAGEREF ${END_BOOKMARK}`));
+  }
+
   /** The DOM as a save writes it. */
   private serializeDocument(repairs?: string[]): string {
     const cleanDom = this.documentDom.cloneNode(true) as Document;
@@ -2762,8 +2767,8 @@ export class DocxParser {
     }
     // Canonicalize DOM schema order (rPr, pPr, tblPr, tblBorders, tcPr, tblGrid, w14:paraId)
     canonicalizeDocumentDom(cleanDom, this.authoredMarkup, repairs);
-    // A footer that counts pages to the end bookmark needs it in the last paragraph, after content was added.
-    keepEndBookmark(cleanDom);
+    // A footer that counts pages to the end bookmark needs it in the last paragraph, after content was added or the paragraph was deleted.
+    keepEndBookmark(cleanDom, () => this.countsToEndBookmark());
     return declareIgnorableExtensions(this.serializer.serializeToString(cleanDom));
   }
 
