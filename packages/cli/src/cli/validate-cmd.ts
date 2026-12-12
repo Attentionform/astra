@@ -5,6 +5,7 @@ import { failHuman, failWithCode, inferBatchCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { macroFlagsUsageError, macroOptsFromFlags, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, withZipCeilingEnv, type ZipCeilingOverrides } from './io';
 import { resolveNamedGuide } from './named-files';
+import { projectDefaults } from './config-cmd';
 
 /** `--json` lists up to this many errors unless `--max-errors` says otherwise. */
 const DEFAULT_MAX_ERRORS = 500;
@@ -76,6 +77,10 @@ export async function cmdValidate(out: GlobalOpts, args: string[]): Promise<numb
   } catch (err: unknown) {
     return failHuman(out, err, { file, fallbackCode: 'E_IO' });
   }
+  // A broken astra.json is reported by the handler of run.ts, before anything is read or written.
+  const project = projectDefaults();
+  styleGuideRaw = project.take('styleGuide', styleGuideRaw);
+  project.note();
   try {
     // Guide attach (fail-closed before reading): unknown names, jail
     // escapes, and remote URLs refuse with E_VALIDATION/E_SANDBOX.

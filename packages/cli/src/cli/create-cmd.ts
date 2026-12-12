@@ -6,6 +6,7 @@ import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } fro
 import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
 import { failHuman, failWithCode, inferBatchCode, withGatedEngineOutput } from './errors';
 import { pageOptionsFrom, readPageFlag, type PageFlags } from './page-flags';
+import { projectDefaults, takePageDefaults } from './config-cmd';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { writeDocx } from './io';
 import { parserFromTemplateFile, templateRefusal } from './template-source';
@@ -91,6 +92,12 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
   if (styleGuideRaw !== undefined && styleGuideRaw.length === 0) {
     return usage(out, 'create --style-guide requires a value (bundled guide name or path to a style-guide.md file)');
   }
+  const project = projectDefaults();
+  // A Markdown template of astra.json brings its own Markdown, so it does not apply to a call that brings some.
+  if (templateRaw === undefined) {
+    const fromConfig = project.peek('template');
+    if (fromConfig !== undefined && !(fromMdRaw !== undefined && isMarkdownTemplateRef(fromConfig))) templateRaw = project.take('template', undefined);
+  }
   // A Markdown template says itself what it is built on, and brings the Markdown.
   let fromTemplate: LoadedMarkdownTemplate | undefined;
   if (templateRaw !== undefined && isMarkdownTemplateRef(templateRaw)) {
@@ -106,6 +113,10 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
     return usage(out, 'create --var fills the variables of a Markdown template: pass --template <file.md>. To fill placeholders of a document, use fill');
   }
   const template: string = fromTemplate?.template ?? templateRaw ?? 'blank';
+  styleGuideRaw = project.take('styleGuide', styleGuideRaw);
+  // The page of a Word file stays as it is, unless a flag asks for another.
+  if (!isTemplateFileRef(fromTemplate?.template ?? templateRaw ?? 'blank')) takePageDefaults(project, pageFlags);
+  project.note();
   const templateIsFile = isTemplateFileRef(template);
   const templateProblem = templateRefusal('create', template, dest, { allowMacros, stripMacros });
   if (templateProblem !== null) return usage(out, templateProblem);

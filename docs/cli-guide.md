@@ -76,6 +76,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   skill    install --agent <claude|codex|gemini|opencode|antigravity|all> [--scope user|project] [--dir <folder>] [--force] | list | print [<file>]
   guide    list | show <name|path> | init <file.md> [--force]
   template list | preview <name> [--style-guide <name|path>] --out <page.png> [--force]
+  config   show
   session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]
   stats    <docx>
   visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
@@ -891,6 +892,27 @@ done
 ```
 
 ---
+
+## Project defaults (`astra.json`)
+
+Put an `astra.json` in a project folder to set its defaults once:
+
+```json
+{ "styleGuide": "./brand.md", "template": "report", "author": "Jane Doe", "pageSize": "A4" }
+```
+
+| Key | Default of |
+|---|---|
+| `styleGuide` | `--style-guide` |
+| `template` | `--template` |
+| `author` | `--author` |
+| `pageSize` | `--page-size` |
+| `orientation` | `--landscape` or `--portrait` |
+| `margins` | `--margins` |
+
+The nearest `astra.json` at or above the working folder applies. The one in your home folder is not read, and neither is a file that another user owns. A flag always wins, and each command that takes a value from the file says which. Files that it names are read from its own folder only, and there is no key that allows more folders. The page keys apply to built-in templates; a Word file as template keeps its own page. Only the command line reads it: the MCP server, the HTTP server and the libraries do not.
+
+`astra config show` prints what applies where you are.
 
 ## 6. Style Guides (house skin)
 

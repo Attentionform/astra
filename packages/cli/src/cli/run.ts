@@ -15,6 +15,7 @@ import { cmdCompose } from './compose-cmd';
 import { cmdSkill } from './skill-cmd';
 import { cmdGuide } from './guide-cmd';
 import { cmdTemplate } from './template-cmd';
+import { cmdConfig } from './config-cmd';
 import { cmdSession, runSessionDaemon, sessionDaemonRequested } from './session-cmd';
 import { cmdStats } from './stats-cmd';
 import { cmdVisual } from './visual-cmd';
@@ -103,6 +104,8 @@ export async function run(argv: string[]): Promise<number> {
         return await cmdGuide(out, cmdArgs);
       case 'template':
         return await cmdTemplate(out, cmdArgs);
+      case 'config':
+        return await cmdConfig(out, cmdArgs);
       case 'session':
         return await cmdSession(out, cmdArgs);
       case 'stats':
@@ -127,12 +130,12 @@ export async function run(argv: string[]): Promise<number> {
       case '-h':
       case 'help':
         if (cmdArgs.length === 0) return printUsage(out);
-        if (['inspect', 'validate', 'sanitize', 'batch', 'replace', 'append', 'fill', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'guide', 'template', 'session', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
+        if (['inspect', 'validate', 'sanitize', 'batch', 'replace', 'append', 'fill', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'guide', 'template', 'config', 'session', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
           return printCommandHelp(out, cmdArgs[0]);
         }
         return usage(out, `unknown help topic "${cmdArgs[0]}"`);
       default:
-        return usage(out, `unknown command "${cmd}". Expected inspect|validate|sanitize|batch|normalize|export|search|create|import|compose|skill|guide|template|session|stats|visual|history|preview-revert|revert|redo.`);
+        return usage(out, `unknown command "${cmd}". Expected inspect|validate|sanitize|batch|normalize|export|search|create|import|compose|skill|guide|template|config|session|stats|visual|history|preview-revert|revert|redo.`);
     }
   } catch (err: unknown) {
     return failHuman(out, err, { fallbackCode: 'E_VALIDATION' });

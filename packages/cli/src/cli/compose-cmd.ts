@@ -11,6 +11,7 @@ import { extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistory
 import { type BackupState, ensureBackupCopy, resolveBackupPath } from './batch-cmd';
 import * as fsp from 'fs/promises';
 import { markdownFolders, resolveNamedGuide } from './named-files';
+import { projectDefaults } from './config-cmd';
 
 const VALUE_FLAGS = ['--anchor', '--position', '--out', '--allowed-dir', '--style-guide'] as const;
 
@@ -100,7 +101,9 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   let styleGuide: StyleGuideConfig | 'legacy' | undefined;
   let styleWarnings: string[] = [];
   let styleDefaultsUsed: string[] = [];
-  const guideRaw = values['--style-guide'];
+  const project = projectDefaults();
+  const guideRaw = project.take('styleGuide', values['--style-guide']);
+  project.note();
   if (guideRaw === 'legacy') styleGuide = 'legacy';
   else if (guideRaw !== undefined) {
     try {

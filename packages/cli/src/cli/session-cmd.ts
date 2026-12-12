@@ -23,6 +23,7 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failWithCode, type KnownCliCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { readStdinText } from './io';
+import { projectDefaults } from './config-cmd';
 
 const IDLE_MS_DEFAULT = 30 * 60 * 1000;
 const START_WAIT_MS = 15_000;
@@ -372,6 +373,11 @@ export async function cmdSession(out: GlobalOpts, args: string[]): Promise<numbe
   }
 
   try {
+    if (sub === 'open') {
+      const project = projectDefaults();
+      flags.author = project.take('author', flags.author);
+      project.note();
+    }
     switch (sub) {
       case 'open': {
         if (positional.length !== 1) return usage(out, 'session open takes one <docx>');

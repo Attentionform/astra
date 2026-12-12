@@ -6,6 +6,8 @@ import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } fro
 import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
 import { failHuman, failWithCode, inferBatchCode, withGatedEngineOutput } from './errors';
 import { pageOptionsFrom, readPageFlag, type PageFlags } from './page-flags';
+import { projectDefaults, takePageDefaults } from './config-cmd';
+import { isMarkdownTemplateRef } from '@attentionform/astra-engine/internal';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { writeDocx } from './io';
 import { CREATE_TEMPLATES, type CreateTemplate } from './create-cmd';
@@ -84,6 +86,12 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
   if (styleGuideRaw !== undefined && styleGuideRaw.length === 0) {
     return usage(out, 'import --style-guide requires a value (bundled guide name or path to a style-guide.md file)');
   }
+  const project = projectDefaults();
+  const fromConfig = templateRaw === undefined ? project.peek('template') : undefined;
+  if (fromConfig !== undefined && !isMarkdownTemplateRef(fromConfig)) templateRaw = project.take('template', undefined);
+  styleGuideRaw = project.take('styleGuide', styleGuideRaw);
+  if (!isTemplateFileRef(templateRaw ?? 'blank')) takePageDefaults(project, pageFlags);
+  project.note();
   const template: string = templateRaw ?? 'blank';
   const templateIsFile = isTemplateFileRef(template);
   const pageOptions = pageOptionsFrom('import', pageFlags);

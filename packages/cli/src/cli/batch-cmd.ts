@@ -9,6 +9,7 @@ import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCo
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { type ZipCeilingOverrides, clearDocumentBody, macroFlagsUsageError, macroOptsFromFlags, macroOutputRefusal, macroStripNameRefusal, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, readStdinText, withReproducibleEnv, withAuthorEnv, withZipCeilingEnv, writeDocx } from './io';
 import { resolveNamedGuide } from './named-files';
+import { projectDefaults } from './config-cmd';
 
 /** Where to see an example of every action; added to the hints for an operation that the schema gate refused. */
 const BATCH_SCHEMA_POINTER = `Run \`${CLI_NAME} batch --schema\` for an example of each action.`;
@@ -653,6 +654,11 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
       batchAllowedDir = candidate;
     }
   }
+  // A broken astra.json is reported by the handler of run.ts, before anything is read or written.
+  const project = projectDefaults();
+  author = project.take('author', author);
+  if (verb === undefined) styleGuideRaw = project.take('styleGuide', styleGuideRaw);
+  project.note();
   // Guide attach (fail-closed before any read/apply): unknown names, jail
   // escapes, and remote URLs refuse with E_VALIDATION/E_SANDBOX and write
   // nothing. File refs jail to --allowed-dir when one is in play, else the
