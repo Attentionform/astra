@@ -68,4 +68,10 @@ describe('table cells in Markdown export', () => {
     expect(text).toContain('~~d~~');
     expect(md).toContain('about ~5');
   });
+
+  it('keeps the marks of a footnote, with the target of its link', async () => {
+    const note = 'See **the** *report* at [site](https://example.com/) with `code`, H<sub>2</sub>O and ~~old~~.';
+    const md = await exported(`Fact.[^1]\n\n[^1]: ${note}\n`);
+    expect(md.split('\n').find((line) => line.startsWith('[^'))).toBe(`[^1]: ${note}`);
+  });
 });

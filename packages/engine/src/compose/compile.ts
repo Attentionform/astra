@@ -246,8 +246,10 @@ export function compileMarkdownDetailed(
       if (body.length === 0) {
         fail(line, `footnote definition [^${label}] has an empty body`, 'write the note text after the colon on the same line');
       }
-      if (IMAGE_PATTERN.test(body) || HTML_PATTERN.test(body) || AUTOLINK_PATTERN.test(body)) {
-        fail(line, `footnote definition [^${label}] carries image or HTML markup`, 'keep note bodies plain text');
+      // A note takes the tags that are read everywhere; what stands in code or after a backslash is text.
+      const markup = body.replace(/(`+)[\s\S]*?\1/g, '').replace(/\\./g, '').replace(/<(?:br\s*\/?|\/?(?:sub|sup|u))>/gi, '');
+      if (IMAGE_PATTERN.test(body) || HTML_PATTERN.test(markup) || AUTOLINK_PATTERN.test(markup)) {
+        fail(line, `footnote definition [^${label}] carries image or HTML markup`, 'write the note in Markdown; the only tags read are <br>, <sub>, <sup> and <u>');
       }
       if (FOOTNOTE_REF_PATTERN.test(body)) {
         FOOTNOTE_REF_PATTERN.lastIndex = 0;

@@ -848,7 +848,25 @@ function extractFootnoteBodies(parser?: DocxParser, ast?: DocumentAST): Map<stri
 
   // 2. parser if available
   if (parser) {
-    const parseNoteElements = (xmlContent: string, tagName: 'w:footnote' | 'w:endnote', prefix: 'fn' | 'en') => {
+    // A note keeps the marks of its runs; the targets of its links are in the relationships of its own part.
+    const noteMarkdown = (note: Element, relsXml: string | null): string => {
+      if (!ast || note.getElementsByTagName('w:tbl').length > 0) return exportBlockText(note);
+      const relationships: Record<string, { target: string }> = {};
+      if (relsXml) {
+        assertNoXxe(relsXml, 'the relationships of the notes');
+        const rels = new DOMParser().parseFromString(relsXml, 'text/xml').getElementsByTagName('Relationship');
+        for (let i = 0; i < rels.length; i++) relationships[rels[i].getAttribute('Id') ?? ''] = { target: rels[i].getAttribute('Target') ?? '' };
+      }
+      const noteAst = { ...ast, relationships } as unknown as DocumentAST;
+      return ownElements(note, 'w:p')
+        .map((p) => joinSpans(mdChildrenText(p, { footnoteIds: [], commentIds: [] }, noteAst)).trim())
+        .filter(Boolean)
+        .join('<br>')
+        .replace(/[ \t]*\n/g, '<br>')
+        .replace(/\t/g, ' ');
+    };
+
+    const parseNoteElements = (xmlContent: string, tagName: 'w:footnote' | 'w:endnote', prefix: 'fn' | 'en', relsXml: string | null) => {
       assertNoXxe(xmlContent, tagName === 'w:footnote' ? 'word/footnotes.xml' : 'word/endnotes.xml');
       try {
         const doc = new DOMParser().parseFromString(xmlContent, 'text/xml');
@@ -863,7 +881,7 @@ function extractFootnoteBodies(parser?: DocxParser, ast?: DocumentAST): Map<stri
           if (type === 'separator' || type === 'continuationSeparator') continue;
 
           // Extract paragraph text
-          const noteText = exportBlockText(el);
+          const noteText = noteMarkdown(el, relsXml);
           if (noteText) {
             bodies.set(`${prefix}:${id}`, noteText);
           }
@@ -875,12 +893,16 @@ function extractFootnoteBodies(parser?: DocxParser, ast?: DocumentAST): Map<stri
 
     let footnotesXml: string | null = null;
     let endnotesXml: string | null = null;
+    let footnoteRels: string | null = null;
+    let endnoteRels: string | null = null;
 
     try {
       if (parser && typeof parser.getZipAdapter === 'function') {
         const adapter = parser.getZipAdapter();
         footnotesXml = adapter.readTextOrNull('word/footnotes.xml');
         endnotesXml = adapter.readTextOrNull('word/endnotes.xml');
+        footnoteRels = adapter.readTextOrNull('word/_rels/footnotes.xml.rels');
+        endnoteRels = adapter.readTextOrNull('word/_rels/endnotes.xml.rels');
       } else {
         const zip = parserZipOf(parser);
         if (zip && typeof zip.getEntry === 'function') {
@@ -888,14 +910,16 @@ function extractFootnoteBodies(parser?: DocxParser, ast?: DocumentAST): Map<stri
           if (fnEntry) footnotesXml = fnEntry.getData().toString('utf8');
           const enEntry = zip.getEntry('word/endnotes.xml');
           if (enEntry) endnotesXml = enEntry.getData().toString('utf8');
+          footnoteRels = zip.getEntry('word/_rels/footnotes.xml.rels')?.getData().toString('utf8') ?? null;
+          endnoteRels = zip.getEntry('word/_rels/endnotes.xml.rels')?.getData().toString('utf8') ?? null;
         }
       }
     } catch {
       /* ignore zip read error */
     }
 
-    if (footnotesXml) parseNoteElements(footnotesXml, 'w:footnote', 'fn');
-    if (endnotesXml) parseNoteElements(endnotesXml, 'w:endnote', 'en');
+    if (footnotesXml) parseNoteElements(footnotesXml, 'w:footnote', 'fn', footnoteRels);
+    if (endnotesXml) parseNoteElements(endnotesXml, 'w:endnote', 'en', endnoteRels);
   }
 
   return bodies;
