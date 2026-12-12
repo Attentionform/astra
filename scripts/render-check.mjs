@@ -12,7 +12,6 @@
  * with a baseline stored by a local run.
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -33,43 +32,38 @@ const MAX_PAGES = 6;
 
 const problems = [];
 const seen = new Set();
-const workDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'astra-render-check-')));
-try {
-  for (const template of engine.TEMPLATE_NAMES) {
-    for (const guide of GUIDES) {
-      const name = guide === undefined ? template : `${template}-${guide}`;
-      const options = guide === undefined ? {} : { guide: api.resolveStyleGuide(guide).config };
-      const docx = engine.DocxParser.createNewDocument(template, options).rezip();
-      const render = await engine.renderDocxToImages(docx, { format: 'png', dpi: 50, maxPages: MAX_PAGES, renderer: 'libreoffice', pdfToImage: 'poppler' });
-      console.log(`${name}: ${render.totalPages} page(s)`);
-      for (const [index, image] of render.images.entries()) {
-        const file = `${name}-${index + 1}.png`;
-        seen.add(file);
-        const actual = fs.readFileSync(image.path);
-        if (keep !== undefined) {
-          fs.mkdirSync(keep, { recursive: true });
-          fs.writeFileSync(path.join(keep, file), actual);
-        }
-        const stored = path.join(baselines, file);
-        if (update) {
-          fs.mkdirSync(baselines, { recursive: true });
-          fs.writeFileSync(stored, actual);
-        } else if (!fs.existsSync(stored)) problems.push(`${file}: no stored image`);
-        else {
-          const result = comparePages(fs.readFileSync(stored), actual);
-          if (!result.same) problems.push(`${file}: ${result.reason}`);
-        }
+for (const template of engine.TEMPLATE_NAMES) {
+  for (const guide of GUIDES) {
+    const name = guide === undefined ? template : `${template}-${guide}`;
+    const options = guide === undefined ? {} : { guide: api.resolveStyleGuide(guide).config };
+    const docx = engine.DocxParser.createNewDocument(template, options).rezip();
+    const render = await engine.renderDocxToImages(docx, { format: 'png', dpi: 50, maxPages: MAX_PAGES, renderer: 'libreoffice', pdfToImage: 'poppler' });
+    console.log(`${name}: ${render.totalPages} page(s)`);
+    for (const [index, image] of render.images.entries()) {
+      const file = `${name}-${index + 1}.png`;
+      seen.add(file);
+      const actual = fs.readFileSync(image.path);
+      if (keep !== undefined) {
+        fs.mkdirSync(keep, { recursive: true });
+        fs.writeFileSync(path.join(keep, file), actual);
+      }
+      const stored = path.join(baselines, file);
+      if (update) {
+        fs.mkdirSync(baselines, { recursive: true });
+        fs.writeFileSync(stored, actual);
+      } else if (!fs.existsSync(stored)) problems.push(`${file}: no stored image`);
+      else {
+        const result = comparePages(fs.readFileSync(stored), actual);
+        if (!result.same) problems.push(`${file}: ${result.reason}`);
       }
     }
   }
-  // A page that is gone is a change too.
-  for (const file of fs.existsSync(baselines) ? fs.readdirSync(baselines).filter((f) => f.endsWith('.png')) : []) {
-    if (seen.has(file)) continue;
-    if (update) fs.rmSync(path.join(baselines, file));
-    else problems.push(`${file}: the page is no longer rendered`);
-  }
-} finally {
-  fs.rmSync(workDir, { recursive: true, force: true });
+}
+// A page that is gone is a change too.
+for (const file of fs.existsSync(baselines) ? fs.readdirSync(baselines).filter((f) => f.endsWith('.png')) : []) {
+  if (seen.has(file)) continue;
+  if (update) fs.rmSync(path.join(baselines, file));
+  else problems.push(`${file}: the page is no longer rendered`);
 }
 
 if (problems.length > 0) {

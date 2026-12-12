@@ -261,6 +261,9 @@ const insertOp = z.object({
   headers: z.array(z.string().max(10_000)).max(100).optional().describe('Table header row (repeats on each page). With rows and no headers the table has no header row.'),
   rows: z.array(z.array(z.string().max(10_000)).max(100)).max(1_000).optional().describe('Table body rows; every row has as many cells as headers and as every other row.'),
   cellPadding: z.union([z.number().int().nonnegative(), tableCellPadding]).optional(),
+  tableStyle: z.string().max(128).describe('Table: a table style of the document (default TableGrid).').optional(),
+  widths: z.array(z.number().int().positive()).max(100).describe('Table: column widths in twips, one for each column.').optional(),
+  columnWidths: z.array(z.number().int().positive()).max(100).optional(),
   color: colourField({ allowAuto: true }).optional(),
   thickness: z.number().optional(),
   lineStyle: z.string().max(32).optional(),
@@ -573,6 +576,9 @@ const namedStyleOp = z.object({
   operation: z.enum(['apply']),
   styleName: z.string().min(1).max(128),
   target: nodeIdOrList.optional(),
+  match: z.string().min(1).max(1_000).describe('With a character style: the words that take it').optional(),
+  matchAll: z.boolean().optional(),
+  matchCase: z.boolean().optional(),
   expectedVersion,
 }).strict();
 

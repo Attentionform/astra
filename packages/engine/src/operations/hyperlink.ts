@@ -14,6 +14,29 @@ import {
 } from '../manipulators/relationships';
 import { relationshipsRoot, createRelationshipElement } from '../ooxml/relationships-dom';
 
+/**
+ * Refuses a name that Word would not keep. Word turns a space into `_`, cuts a name after 40 characters, and keeps one bookmark of two with one
+ * name, wherever in the document they are (names differ by more than their case).
+ */
+function assertBookmarkName(name: string, body: Document, ast: DocumentAST, parser?: DocxParser): void {
+  if (!/^[\p{L}\p{N}_]{1,40}$/u.test(name)) {
+    throw toError('E_VALIDATION', `bookmark name '${name.slice(0, 60)}' is not one that Word keeps`, 'use letters, digits and _ only, at most 40 characters.');
+  }
+  const wanted = name.toLowerCase();
+  const has = (root: Document | Element): boolean => Array.from(root.getElementsByTagName('w:bookmarkStart')).some((el) => (el.getAttribute('w:name') ?? '').toLowerCase() === wanted);
+  const places: string[] = [];
+  if (has(body)) places.push('the body');
+  if (Object.values(ast.headers ?? {}).some((h) => h.xml && has(h.xml))) places.push('a header');
+  if (Object.values(ast.footers ?? {}).some((f) => f.xml && has(f.xml))) places.push('a footer');
+  const zip = parser?.getZipAdapter();
+  if (zip) {
+    for (const [part, place] of [['word/footnotes.xml', 'a footnote'], ['word/endnotes.xml', 'an endnote']] as const) {
+      if (zip.hasFile(part) && has(new DOMParser().parseFromString(zip.readText(part), 'text/xml') as unknown as Document)) places.push(place);
+    }
+  }
+  if (places.length > 0) throw toError('E_VALIDATION', `the document already has a bookmark '${name}' in ${places[0]}, and Word keeps one of the two`, 'use another name.');
+}
+
 export const HYPERLINK_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink';
 
@@ -60,7 +83,8 @@ export function executeHyperlink(op: HyperlinkOperation, ast: DocumentAST, parse
     // Default name derives from the unique id (Date.now() names collided
     // within the same millisecond); an explicit name is kept as given.
     // `name` is the alias the operation schema accepts; bookmarkName wins.
-    const bName = op.bookmarkName || op.name || `bm_${bmId}`;
+    const bName = String(op.bookmarkName || op.name || `bm_${bmId}`);
+    assertBookmarkName(bName, doc, ast, parser);
 
     const bmStart = createWordElement(doc, 'w:bookmarkStart');
     bmStart.setAttribute('w:id', String(bmId));

@@ -7,7 +7,7 @@ import type { StyleGuideConfig } from '../style-guide/types';
 import { XMLSerializer } from '@xmldom/xmldom';
 import * as crypto from 'crypto';
 import { resolveReproducibleMode } from '../zip-hardening';
-import { ensureTableGrid, sortChildrenBySchema, RPR_CHILD_ORDER, TCPR_CHILD_ORDER, TRPR_CHILD_ORDER, TBLPR_CHILD_ORDER, PPR_CHILD_ORDER } from '../ooxml/schema-order';
+import { ensureTableGrid, sortChildrenBySchema, RPR_CHILD_ORDER, TCPR_CHILD_ORDER, TRPR_CHILD_ORDER, TBLPR_CHILD_ORDER, TBLBORDERS_CHILD_ORDER, PPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { createWordElement } from '../ooxml/ns';
 import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { renumberRevisions, trackDeletedCell, trackDeletedRow, trackInsertedBlock, trackInsertedCell, trackInsertedRow, trackInsertedRuns } from '../ooxml/tracked-marks';
@@ -1166,37 +1166,69 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
       break;
     }
     case 'setBorder': {
-      const borderType = String(pick<string>('border', undefined) || 'all');
+      const sides = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'];
+      const asked = String(pick<string>('border', undefined) || 'all');
+      if (asked !== 'all' && asked !== 'none' && !sides.includes(asked)) {
+        throw toError('E_VALIDATION', `setBorder border is '${asked}'`, `pass border as one of all, none, ${sides.join(', ')}.`);
+      }
       const color = requireColour('color', pick<string>('color', undefined) || 'D1D5DB', { allowAuto: true });
-      const szNum = requireBorderSize('setBorder sz', pick<string | number>('sz', undefined) ?? (raw.size as string | number | undefined), 4);
-      const sz = String(szNum);
-      const val = String(raw.val || 'single');
-
-      let tblPr = directChildren(tblEl, 'w:tblPr')[0];
-      if (!tblPr) {
-        tblPr = createWordElement(tblEl.ownerDocument, 'w:tblPr');
-        tblEl.insertBefore(tblPr, tblEl.firstChild);
-      }
-      let tblBorders = tblPr.getElementsByTagName('w:tblBorders')[0];
-      if (!tblBorders) {
-        tblBorders = createWordElement(tblEl.ownerDocument, 'w:tblBorders');
-        tblPr.appendChild(tblBorders);
+      const sz = String(requireBorderSize('setBorder sz', pick<string | number>('sz', undefined) ?? (raw.size as string | number | undefined), 4));
+      // `none` as the border or as the line style removes: Word's word for no line is `nil`.
+      const style = String(pick<string>('val', undefined) || 'single');
+      const val = asked === 'none' || style === 'none' ? 'nil' : style;
+      const rowSrc = rowIndexAlias(raw, op);
+      const colSrc = colIndexAlias(raw, op);
+      const cellsOnly = rowSrc !== undefined || colSrc !== undefined;
+      // A cell has no inside lines of its own.
+      const wanted = asked === 'all' || asked === 'none' ? sides.slice(0, cellsOnly ? 4 : 6) : [asked];
+      if (cellsOnly && wanted.some((side) => side.startsWith('inside'))) {
+        throw toError('E_VALIDATION', `'${asked}' is a line between cells, which one row, column or cell does not have`, 'omit rowIndex and colIndex, or pass top, left, bottom or right.');
       }
 
-      const borderTags = borderType === 'all'
-        ? ['w:top', 'w:left', 'w:bottom', 'w:right', 'w:insideH', 'w:insideV']
-        : [`w:${borderType}`];
-
-      for (const tag of borderTags) {
-        let bEl = tblBorders.getElementsByTagName(tag)[0];
-        if (!bEl) {
-          bEl = createWordElement(tblEl.ownerDocument, tag);
-          tblBorders.appendChild(bEl);
+      const draw = (borders: Element): void => {
+        for (const side of wanted) {
+          let edge = directChildren(borders, `w:${side}`)[0];
+          if (!edge) {
+            edge = createWordElement(tblEl.ownerDocument, `w:${side}`);
+            borders.appendChild(edge);
+          }
+          for (const name of Array.from(edge.attributes).map((a) => a.name)) edge.removeAttribute(name);
+          edge.setAttribute('w:val', val);
+          if (val === 'nil') continue;
+          edge.setAttribute('w:sz', sz);
+          edge.setAttribute('w:space', '0');
+          edge.setAttribute('w:color', color);
         }
-        bEl.setAttribute('w:val', val);
-        bEl.setAttribute('w:sz', sz);
-        bEl.setAttribute('w:space', '0');
-        bEl.setAttribute('w:color', color);
+        sortChildrenBySchema(borders, TBLBORDERS_CHILD_ORDER);
+      };
+      const childOf = (parent: Element, tag: string): Element => {
+        let el = directChildren(parent, tag)[0];
+        if (!el) {
+          el = createWordElement(tblEl.ownerDocument, tag);
+          if (tag.endsWith('Pr')) parent.insertBefore(el, parent.firstChild);
+          else parent.appendChild(el);
+        }
+        return el;
+      };
+
+      if (!cellsOnly) {
+        const tblPr = childOf(tblEl, 'w:tblPr');
+        draw(childOf(tblPr, 'w:tblBorders'));
+        sortChildrenBySchema(tblPr, TBLPR_CHILD_ORDER);
+        // A line that a cell draws for itself would stay over the lines of the table.
+        for (const cellBorders of Array.from(tblEl.getElementsByTagName('w:tcBorders'))) {
+          for (const side of wanted) directChildren(cellBorders, `w:${side}`)[0]?.parentNode?.removeChild(directChildren(cellBorders, `w:${side}`)[0]);
+          if (!cellBorders.getElementsByTagName('*').length) cellBorders.parentNode?.removeChild(cellBorders);
+        }
+      } else {
+        if (rowSrc !== undefined) assertRowInRange('setBorder', 'rowIndex', Number(rowSrc), rows.length);
+        const targets = rowSrc !== undefined ? [rows[Number(rowSrc)]] : Array.from(rows);
+        const cells = targets.map((tr) => (colSrc === undefined ? directChildren(tr, 'w:tc') : [resolveTableCell(tr, Number(colSrc), 'setBorder')])).flat();
+        for (const tc of cells) {
+          const tcPr = childOf(tc, 'w:tcPr');
+          draw(childOf(tcPr, 'w:tcBorders'));
+          sortChildrenBySchema(tcPr, TCPR_CHILD_ORDER);
+        }
       }
       await refreshTableNode(tableNode, tblEl);
       break;
@@ -1664,6 +1696,9 @@ export async function executeTable(opIn: TableOperation, ast: DocumentAST, guide
         op.align ??
         op.alignment
       );
+      if ((raw as Record<string, unknown>).indent !== undefined || (op as { indent?: unknown }).indent !== undefined) {
+        throw toError('E_VALIDATION', 'setTableAlignment cannot set an indent yet', 'omit indent; align takes left, center or right.');
+      }
       const align = typeof rawAlign === 'string' ? rawAlign.toLowerCase() : '';
       if (!align || !['left', 'center', 'right'].includes(align)) {
         throw toError(

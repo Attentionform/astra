@@ -8,6 +8,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **`insert` of a table takes `widths` and `tableStyle`.** The widths are in twips, one for each column. The style is a table style of the document, and it draws the lines of the table.
+- **`namedStyle apply` takes `match` for a character style**, with `matchAll` and `matchCase` as `style` does.
 - **Style guides set more of the look.** New keys: `Body Size` (the headings scale with it), `Line Spacing`, `Heading 3`, `Title` (colour, font, size) and `Link`. `Heading 1` to `Heading 3` and `Title` also take a size, and they reach a new document, not only headings that are inserted later.
 - **Style guides set the header, the footer and the paper.** New sections `## Header` and `## Footer` (`Left`, `Center`, `Right`, with the live tokens `{title}`, `{page}`, `{pages}` and `{date}`) and the new key `Page Size` under `## Layout`. A guide with only a `Footer` or `Charts` section is no longer reported as having no guide section.
 - **Breaking:** a `Heading 1` or `Heading 2` key that names no weight no longer removes bold. Write `not bold` to do that.
@@ -39,6 +41,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **Breaking: these calls are now refused instead of reporting success.** A bookmark name that Word does not keep (only letters, digits and `_`, at most 40 characters, one of a kind in the body, headers, footers and notes). A `target` on the insert of a picture or chart (a header or footer target put it in the body). A `breakType` that a page break does not have. An `indent` on `setTableAlignment`, which was ignored. A paragraph style applied with `match`.
+- The note about placeholders after `create` and `import` names `astra fill`.
 - **Breaking: an insert after a paragraph that carries a section break stays in that section.** When the last paragraph of a section has text and carries the break (common in files from Word and LibreOffice), content placed `after` it now lands before the break, in every operation that adds blocks. An empty break paragraph still counts as the break: what goes after it starts the next section.
 - **ASTra leaves one folder beside your documents, and your git ignores it.** `.astra-tombstones.json` moved from beside the document into `.astra/`, and `.astra/` now holds a `.gitignore` with `*`. A list left beside a document by an earlier version is not read; you can delete it. Because the list is now inside `.astra/`, removing the whole folder is no longer noticed (removing one document's history still is). The page pictures that `AgentToolkit` and the Python `AgentTools` write to `<root>/.astra/pages` are removed when the document is closed (before, only after a week). `astra history <docx> --where` prints the folder of a document's history. `astra visual` removes the pages it drew in the temporary folder when it ends; only the `--out` file stays.
 - **The command line reads the files you name.** A file given to `--style-guide`, `--template` or `--from-md` is read wherever it is (before, a guide outside the current folder was refused with `E_SANDBOX`), and the images and charts that a Markdown file references are read from that file's own folder and from `--allowed-dir`, so `astra create out.docx --from-md docs/report.md` works from another folder. A relative guide name is read from the working folder, else from `--allowed-dir`. The MCP server, HTTP server and agent toolkits keep their folders. `composeDocument` has `moreAllowedDirs` for a second folder.
@@ -112,6 +116,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A character style goes on the text.** `namedStyle apply` with `Strong` or `Placeholder` wrote it as a paragraph style.
+- **`setBorder` with `rowIndex` or `colIndex` borders those cells only.** It drew on the whole table.
+- **`setBorder` removes borders** with `border: "none"`, `val: "none"` or `val: "nil"`, wherever `val` is given.
+- **`insert` of a page break with `breakType: "nextColumn"` writes a column break.**
 - **An insert after a block no longer jumps into the next section.** A section break added at `end` behind a block was followed by a later insert `after` that block. Content appended at `end` is no longer counted as inserted after the last block.
 - **A batch no longer rewrites the caller's operations.** `anchor: "end"` and `"start"` were replaced by block ids inside the objects that were passed, so the same list could not run a second time.
 - **Python: a call made right after the ASTra process died starts a new one.** For a moment it could instead fail with "ended before the request was sent".

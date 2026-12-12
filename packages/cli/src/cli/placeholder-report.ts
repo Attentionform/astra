@@ -20,6 +20,6 @@ export function notePlaceholders(list: readonly PlaceholderHit[]): void {
   const more = list.length > SHOWN ? `, and ${list.length - SHOWN} more` : '';
   printStderr(
     `${CLI_NAME}: NOTE: ${list.length} placeholder${list.length === 1 ? ' is' : 's are'} left to fill: ${shown.join(', ')}${more}. ` +
-      'Fill each with batch: replace, with its target and find (--json lists them as placeholdersRemaining).',
+      `Fill them with ${CLI_NAME} fill <file> --set "name=value"; ${CLI_NAME} fill <file> lists the names.`,
   );
 }

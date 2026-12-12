@@ -1,4 +1,5 @@
 import { appendRunText } from '../ooxml/paragraph-text';
+import { readInsertTableLook } from './insert-table-look';
 import { blockPlacementAnchor } from '../ooxml/toc-wrapper';
 import { marked } from 'marked';
 import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
@@ -947,7 +948,11 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
     newNodeXml.setAttribute('data-astra-id', newId);
     const run = createWordElement(doc, 'w:r');
     const br = createWordElement(doc, 'w:br');
-    br.setAttribute('w:type', 'page');
+    const breakType = op.breakType ?? op.params?.breakType;
+    if (breakType !== undefined && breakType !== 'nextPage' && breakType !== 'nextColumn') {
+      throw toError('E_VALIDATION', `a page break has no breakType '${String(breakType)}'`, "omit breakType for a page break, or pass breakType:'nextColumn' for a column break.");
+    }
+    br.setAttribute('w:type', breakType === 'nextColumn' ? 'column' : 'page');
     run.appendChild(br);
     newNodeXml.appendChild(run);
     createdElements.push({ xml: newNodeXml, id: newId, type: 'paragraph' });
@@ -1126,13 +1131,25 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
 
     // ECMA-376 requires <w:tblGrid> between <w:tblPr> and <w:tr>
     const colCount = widths[0];
+    const look = readInsertTableLook(op, colCount, parser);
+    if (look.styleId) {
+      // The style draws the lines: borders of the table's own would cover it. tblLook says that the first row is the header.
+      tblStyle.setAttribute('w:val', look.styleId);
+      tblPr.removeChild(tblBorders);
+      const tblLook = createWordElement(doc, 'w:tblLook');
+      for (const [name, on] of Object.entries({ firstRow: defaultHeaders !== undefined, lastRow: false, firstColumn: false, lastColumn: false, noHBand: false, noVBand: true })) {
+        tblLook.setAttribute(`w:${name}`, on ? '1' : '0');
+      }
+      tblPr.appendChild(tblLook);
+      sortChildrenBySchema(tblPr, TBLPR_CHILD_ORDER);
+    }
     const tblGrid = createWordElement(doc, 'w:tblGrid');
     // The grid fills the text width of the section that the table goes into (Letter's 6.5 in when the section has no page size).
     const colWidth = Math.round(textWidthTwipsOf(bodyAnchorSection.pageSetup) / colCount);
     // Columns follow the content when equal columns would cut a word, as in a narrow section (the header words first).
     const sideMargins = cellPaddingRaw === undefined ? 216 : (() => { const pad = validateTableCellPadding(cellPaddingRaw); return (pad.left ?? 108) + (pad.right ?? 108); })();
     const fitted = fitColumnWidths(defaultHeaders, defaultRows.map((row) => row.map(String)), colWidth * colCount, sideMargins);
-    const gridWidths = fitted ?? Array.from({ length: colCount }, () => colWidth);
+    const gridWidths = look.widths ?? fitted ?? Array.from({ length: colCount }, () => colWidth);
     for (const width of gridWidths) {
       const gridCol = createWordElement(doc, 'w:gridCol');
       gridCol.setAttribute('w:w', String(width));

@@ -1,4 +1,5 @@
 import { visibleText } from '../ooxml/paragraph-text';
+import { assertInsertTarget } from './insert-target';
 import { DOMParser } from '../ooxml/dom-parser';
 import { parseChartSize, resolveNewChartSize, chartLayoutWarning, contentBoxOf, columnLayoutNote, type ResolvedChartSize } from './chart-size';
 import { isChartDrawingFloating, readChartDrawingSize, setChartAltText, setChartDrawingSize } from '../manipulators/chart-drawing';
@@ -329,6 +330,8 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
     }
     return;
   }
+
+  assertInsertTarget('chart', resolved.target);
 
   for (const key of ['allowRebuild', 'removeSeries', 'removeTitle'] as const) {
     if (resolved[key] !== undefined) {

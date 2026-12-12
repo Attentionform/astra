@@ -2,6 +2,8 @@ import { createWordElement } from '../ooxml/ns';
 import { toError } from '../errors';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, findNode } from './base';
+import { applyCharacterStyle } from './style';
+import { takeRevisionId } from '../ooxml/revision-ids';
 import { appendInSchemaOrder, PPR_CHILD_ORDER } from '../ooxml/schema-order';
 
 /**
@@ -12,9 +14,27 @@ export interface NamedStyleOperation extends BaseOperation {
   operation: 'apply' | 'create' | 'modify' | 'delete';
   styleName: string;
   target?: string | string[]; // Required for 'apply'
+  /** With a character style: the words of the paragraph that take it. */
+  match?: string;
+  matchAll?: boolean;
+  matchCase?: boolean;
 }
 
-export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, parser?: { getStyleIds(): string[] }): void {
+/** The style sheet's id for a style named by id or by display name, and its type. A name that the sheet does not have is taken without its spaces. */
+function findStyle(parser: StyleSheet | undefined, name: string): { id: string; type: string } {
+  const compact = name.replace(/\s+/g, '');
+  const declared = parser ? parser.getStyleIds() : [];
+  const id = declared.find((d) => d === name) ?? declared.find((d) => String(d || '').replace(/\s+/g, '').toLowerCase() === compact.toLowerCase()) ?? compact;
+  const style = Array.from(parser?.getStylesDom()?.getElementsByTagName('w:style') ?? []).find((el) => el.getAttribute('w:styleId') === id);
+  return { id, type: style?.getAttribute('w:type') || 'paragraph' };
+}
+
+interface StyleSheet {
+  getStyleIds(): string[];
+  getStylesDom(): Document | null;
+}
+
+export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, parser?: StyleSheet): void {
   if (op.operation === 'apply') {
     const targets = Array.isArray(op.target) ? op.target : (op.target ? [op.target] : []);
     for (const target of targets) {
@@ -32,6 +52,20 @@ export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, par
       const doc = targetNode.xml.ownerDocument;
       if (!doc) throw new Error(`Node ${target} has no owner document; cannot apply style '${op.styleName}'`);
 
+      // Word matches w:val against w:styleId (e.g. 'Heading1'), not the display name ('Heading 1').
+      const { id: styleId, type } = findStyle(parser, String(op.styleName || ''));
+      if (type === 'character') {
+        applyCharacterStyle(targetNode.xml, targetNode.id, styleId, op, () => takeRevisionId(ast));
+        targetNode.version += 1;
+        continue;
+      }
+      if (type !== 'paragraph') {
+        throw toError('E_VALIDATION', `'${op.styleName}' is a ${type} style, which namedStyle does not apply.`, type === 'table' ? "To style a table use action 'table'." : 'Name a paragraph or a character style.');
+      }
+      if (op.match !== undefined) {
+        throw toError('E_VALIDATION', `'${op.styleName}' is a paragraph style, so it cannot go on the words of match.`, "Omit match to style the whole paragraph, or name a character style such as 'Strong'.");
+      }
+
       let pPr = targetNode.xml.getElementsByTagName('w:pPr')[0];
       if (!pPr) {
         pPr = createWordElement(doc, 'w:pPr');
@@ -43,14 +77,6 @@ export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, par
         pStyle = createWordElement(doc, 'w:pStyle');
         pPr.appendChild(pStyle);
       }
-      // Word matches w:val against w:styleId (e.g. 'Heading1'), not the display
-      // name ('Heading 1'). Resolve against the real style sheet, else strip spaces.
-      const declared = parser ? parser.getStyleIds() : [];
-      const compact = String(op.styleName || '').replace(/\s+/g, '');
-      const styleId =
-        declared.find(id => id === op.styleName) ??
-        declared.find(id => String(id || '').replace(/\s+/g, '').toLowerCase() === compact.toLowerCase()) ??
-        compact;
       pStyle.setAttribute('w:val', styleId);
 
       // Headings stay with the text that follows: keep them glued to the

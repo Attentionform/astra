@@ -14,6 +14,8 @@ import { requireBorderSize, requireColour } from './colour';
  * The formatting that a style operation can set. A `null` for a paragraph flag removes the setting, so that the paragraph style applies again.
  */
 export interface StyleProperties {
+  /** The id of a character style for the runs; set by namedStyle apply, not by callers of style. */
+  characterStyle?: string;
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
@@ -83,6 +85,15 @@ function applyRunProps(doc: Document, run: Element, props: StyleProperties): voi
       rPr.removeChild(existing);
     }
   };
+
+  if (props.characterStyle !== undefined) {
+    let rStyle = rPr.getElementsByTagName('w:rStyle')[0];
+    if (!rStyle) {
+      rStyle = createWordElement(doc, 'w:rStyle');
+      rPr.insertBefore(rStyle, rPr.firstChild);
+    }
+    rStyle.setAttribute('w:val', props.characterStyle);
+  }
 
   applyBoolProp('w:b', props.bold);
   applyBoolProp('w:i', props.italic);
@@ -564,6 +575,17 @@ function applySingleSpan(
     const { matched } = partitionRun(doc, last.run, [tailCut], 0, nextId);
     applyRunProps(doc, matched, props);
   }
+}
+
+/** Gives the text of a paragraph, or the matched words of it, a character style. */
+export function applyCharacterStyle(pEl: Element, nodeId: string, styleId: string, words: { match?: string; matchAll?: boolean; matchCase?: boolean }, nextId: () => number): void {
+  const doc = pEl.ownerDocument as Document;
+  const props = { characterStyle: styleId } as StyleProperties;
+  if (words.match !== undefined) {
+    applySpanStyle(doc, pEl, nodeId, props, words.match, words.matchAll === true, words.matchCase !== false, true, nextId);
+    return;
+  }
+  for (const run of Array.from(pEl.getElementsByTagName('w:r'))) applyRunProps(doc, run, props);
 }
 
 /**

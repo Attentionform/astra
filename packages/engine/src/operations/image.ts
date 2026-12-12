@@ -1,4 +1,5 @@
 import { appendRunText } from '../ooxml/paragraph-text';
+import { assertInsertTarget } from './insert-target';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { trackDeletedDrawing } from '../ooxml/tracked-marks';
 import { executeTrackedChange } from './trackedChange';
@@ -661,6 +662,8 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       'supported operations: insert, delete, resize, setAltText, setCaption, reposition, setWrap'
     );
   }
+
+  assertInsertTarget('picture', op.target ?? (op as { params?: { target?: unknown } }).params?.target);
 
   if (!op.anchor) {
     throw toError(
