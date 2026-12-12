@@ -374,7 +374,7 @@ describe('tracked paragraph insert', () => {
       action: 'insert', type: 'table', anchor, position: 'after',
       headers: ['A'], rows: [['1']], trackChanges: true,
     } as any, ast, parser);
-    expect(out && out.revisionIds.length).toBeGreaterThan(0);
+    expect(out && out.revisionIds?.length).toBeGreaterThan(0);
     const xml = savedDocumentXml(parser, ast);
     expect(xml.match(/<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*<w:ins /g)).toHaveLength(2);
     const before = savedDocumentXml(parser, ast);
