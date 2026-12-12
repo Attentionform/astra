@@ -9,6 +9,16 @@ import { validateOperationStrict } from '../src/operation-schema';
 import type { Node } from '../src/ast';
 import { seededBlank } from '../../../tests/helpers/seeded-blank';
 
+/** What the call throws. */
+function thrownBy(call: () => unknown): unknown {
+  try {
+    call();
+  } catch (err) {
+    return err;
+  }
+  throw new Error('nothing was thrown');
+}
+
 function directChildren(parent: Element, tagName: string): Element[] {
   const out: Element[] = [];
   for (let i = 0; i < parent.childNodes.length; i++) {
@@ -528,8 +538,8 @@ describe('table page alignment', () => {
     const initialXml = new XMLSerializer().serializeToString(paragraphNode!.xml);
 
     // Direct executeTable call fails closed with typed E_VALIDATION
-    await expect(
-      executeTable(
+    expect(
+      thrownBy(() => executeTable(
         {
           action: 'table',
           target: paragraphId,
@@ -537,8 +547,8 @@ describe('table page alignment', () => {
           align: 'center',
         },
         ast
-      )
-    ).rejects.toMatchObject({
+      ))
+    ).toMatchObject({
       code: 'E_VALIDATION',
       message: expect.stringContaining(`Target '${paragraphId}' is a paragraph (<p>), but table operations require a table target.`),
       remedy: expect.stringContaining(`Pass a valid table target id (e.g. ${tableId}) from inspect_document.`),

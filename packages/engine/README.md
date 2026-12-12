@@ -315,6 +315,8 @@ const engine = new OperationEngine(ast, parser, { styleGuide });
 - **Checking:** `lintDocumentStyle(ast, guide)` returns warnings (`{ nodeId, rule, message }`) for header contrast, repeated chart colours and tables that can split across pages. A warning never fails a save.
   `DocumentManager` returns them as `styleWarnings`.
 - **Finding a guide:** `resolveStyleGuide(ref, { allowedDir })` reads a bundled guide by name (`corporate`, `default`, `legal` or `technical`) or a `.md` file. An unknown name or a missing file throws `E_VALIDATION`.
+- **What a guide can set:** `listStyleGuides()` gives the bundled guides, and `describeStyleGuide(ref)` gives every key with what it changes and the value the guide has for it.
+- **What the built-in templates hold:** `listTemplates()` gives each template with what it is for and what there is to fill, and `previewTemplate(name, { styleGuide })` returns a PNG of its first page.
 
 A guide is plain Markdown: `##` sections that hold `- Key: value` lines. A guide sets only the keys it needs.
 

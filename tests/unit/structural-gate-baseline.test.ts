@@ -73,10 +73,10 @@ describe('structural gate with a fault the document already had', () => {
     const goodCell = ast.sections[0].nodes[1].xml.getElementsByTagName('w:tc')[0] as Element;
     const op = update('t_good', 1, 1, 'x');
     const engine = new OperationEngine(ast);
-    const spy = engine as unknown as { routeOperation: (o: unknown, d?: string) => Promise<unknown> };
+    const spy = engine as unknown as { routeOperation: (o: unknown, d?: string) => unknown };
     const original = spy.routeOperation.bind(engine);
-    spy.routeOperation = async (o: unknown, d?: string) => {
-      const out = await original(o, d);
+    spy.routeOperation = (o: unknown, d?: string) => {
+      const out = original(o, d);
       const tcPr = goodCell.ownerDocument!.createElementNS(W, 'w:tcPr');
       const gs = goodCell.ownerDocument!.createElementNS(W, 'w:gridSpan');
       gs.setAttribute('w:val', '0');
@@ -93,10 +93,10 @@ describe('structural gate with a fault the document already had', () => {
     const ast = astWith([node('t_good', GOOD_TABLE)]);
     const goodCell = ast.sections[0].nodes[0].xml.getElementsByTagName('w:tc')[1] as Element;
     const engine = new OperationEngine(ast);
-    const spy = engine as unknown as { routeOperation: (o: unknown, d?: string) => Promise<unknown> };
+    const spy = engine as unknown as { routeOperation: (o: unknown, d?: string) => unknown };
     const original = spy.routeOperation.bind(engine);
-    spy.routeOperation = async (o: unknown, d?: string) => {
-      const out = await original(o, d);
+    spy.routeOperation = (o: unknown, d?: string) => {
+      const out = original(o, d);
       // The edit leaves a cell without a paragraph.
       for (const p of Array.from(goodCell.getElementsByTagName('w:p'))) goodCell.removeChild(p);
       return out;
