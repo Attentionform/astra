@@ -17,16 +17,6 @@ export interface BaseOperation {
 }
 
 /**
- * Runtime expando chain for same-anchor FIFO 'after' inserts. The fields are
- * attached to live AST nodes at runtime (never serialized); the interface
- * documents the duck shape so call sites need no `any`.
- */
-export interface InsertChainHost {
-  _insertAfterChain?: unknown;
-  _lastInsertAfter?: Node | undefined;
-}
-
-/**
  * Creates a <w:t> for the given text, setting xml:space="preserve" whenever the
  * text has leading/trailing whitespace so Word does not trim it away.
  */

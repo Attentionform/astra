@@ -5,7 +5,8 @@ import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { toError } from '../errors';
 import { latexToOmml } from '../ooxml/omml';
 import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
-import { BaseOperation, InsertChainHost } from './base';
+import { appendPoint, rememberAfter } from './after-point';
+import { BaseOperation } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import * as crypto from 'crypto';
@@ -260,28 +261,12 @@ export async function executeEquation(
     // link, never after a detached ghost.
     let astSection: Section = found.section;
     let astInsertIndex = resolvedPosition === 'before' ? found.index : found.index + 1;
-    let chainHost: InsertChainHost | null = null;
-    let liveChain: Node[] = [];
+    let chainHost: Node | null = null;
     if (resolvedPosition === 'before') {
       found.node.xml.parentNode?.insertBefore(p, found.node.xml);
     } else {
-      chainHost = found.node as unknown as InsertChainHost;
-      const rawChain: Node[] = Array.isArray(chainHost._insertAfterChain)
-        ? (chainHost._insertAfterChain as Node[])
-        : [];
-      const legacyTail = chainHost._lastInsertAfter as Node | undefined;
-      if (rawChain.length === 0 && legacyTail) {
-        rawChain.push(legacyTail);
-      }
-      liveChain = rawChain.filter((n) => {
-        if (!n || !n.xml || !(n.xml as Element).parentNode) return false;
-        return ast.sections.some((s: Section) => s.nodes.some((x: Node) => x.id === n.id));
-      });
-      chainHost._insertAfterChain = liveChain;
-      if (legacyTail && !liveChain.some((n) => n.id === legacyTail.id)) {
-        delete chainHost._lastInsertAfter;
-      }
-      const effectiveAnchor: Node = liveChain.length > 0 ? liveChain[liveChain.length - 1] : found.node;
+      chainHost = found.node;
+      const effectiveAnchor = appendPoint(ast, found.node).node;
       const effXml = effectiveAnchor.xml as Element;
       effXml.parentNode?.insertBefore(p, effXml.nextSibling);
       let effSection: Section = found.section;
@@ -321,11 +306,7 @@ export async function executeEquation(
     };
     const insertIndex = astInsertIndex;
     insertIntoSection(ast.sections, astSection, insertIndex, [newNode]);
-    if (chainHost) {
-      liveChain.push(newNode);
-      chainHost._insertAfterChain = liveChain;
-      chainHost._lastInsertAfter = newNode;
-    }
+    if (chainHost) rememberAfter(chainHost, [newNode], op);
     try {
       parser?.nodeMap?.set?.(newId, p);
     } catch { /* best-effort — AST is the source of truth here */ }

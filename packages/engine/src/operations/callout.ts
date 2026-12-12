@@ -1,7 +1,8 @@
 import { appendRunText } from '../ooxml/paragraph-text';
 import { createWordElement } from '../ooxml/ns';
 import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
-import { BaseOperation, InsertChainHost } from './base';
+import { appendPoint, rememberAfter } from './after-point';
+import { BaseOperation } from './base';
 import { DocxParser } from '../parser';
 import { bodySectPr, insertIntoSection, lastSection, ownerDocumentOf } from '../parser/sections';
 import type { StyleGuideConfig } from '../style-guide/types';
@@ -293,28 +294,10 @@ export async function executeCallout(op: CalloutOperation, ast: DocumentAST, par
   };
 
   // Insert into AST and DOM. Same-anchor 'after' inserts preserve FIFO
-  // order via a per-anchor chain (mirrors insert.ts): re-validated
-  // against live DOM/AST at use, dead links dropped so the next insert
-  // lands after the latest live link, never after a detached ghost.
+  // order (see after-point.ts).
   // 'before' stays a direct insert.
   if (anchorNode && anchorNode.xml && anchorNode.xml.parentNode && resolvedPosition === 'after') {
-    const host = anchorNode as unknown as InsertChainHost;
-    const rawChain: Node[] = Array.isArray(host._insertAfterChain)
-      ? (host._insertAfterChain as Node[])
-      : [];
-    const legacyTail = host._lastInsertAfter as Node | undefined;
-    if (rawChain.length === 0 && legacyTail) {
-      rawChain.push(legacyTail);
-    }
-    const liveChain = rawChain.filter((n) => {
-      if (!n || !n.xml || !(n.xml as Element).parentNode) return false;
-      return ast.sections.some((s: Section) => s.nodes.some((x: Node) => x.id === n.id));
-    });
-    host._insertAfterChain = liveChain;
-    if (legacyTail && !liveChain.some((n) => n.id === legacyTail.id)) {
-      delete host._lastInsertAfter;
-    }
-    const effectiveAnchor: Node = liveChain.length > 0 ? liveChain[liveChain.length - 1] : anchorNode;
+    const effectiveAnchor = appendPoint(ast, anchorNode).node;
     let effSection: Section = targetSection;
     let effIdx = targetSection.nodes.findIndex((x: Node) => x.id === effectiveAnchor.id);
     if (effIdx === -1) {
@@ -334,9 +317,7 @@ export async function executeCallout(op: CalloutOperation, ast: DocumentAST, par
     }
     const effXml = effectiveAnchor.xml as Element;
     effXml.parentNode?.insertBefore(tbl, effXml.nextSibling);
-    liveChain.push(newNode);
-    host._insertAfterChain = liveChain;
-    host._lastInsertAfter = newNode;
+    rememberAfter(anchorNode, [newNode], op);
   } else {
     insertIntoSection(ast.sections, targetSection, insertIndex, [newNode]).version += 1;
 

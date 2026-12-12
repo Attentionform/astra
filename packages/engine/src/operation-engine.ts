@@ -12,7 +12,7 @@ import { ReplaceOperation, executeReplace } from './operations/replace';
 import { StyleOperation, executeStyle, unknownStyleKeyWarnings } from './operations/style';
 import { ClearFormatOperation, executeClearFormat } from './operations/clearFormat';
 import { DeleteOperation, executeDelete } from './operations/delete';
-import { InsertOperation, ParaIdScanCache, executeInsert } from './operations/insert';
+import { InsertOperation, ParaIdScanCache, executeInsert, stampMissingParaIds } from './operations/insert';
 import { MoveOperation, executeMove } from './operations/move';
 import { TableOperation, executeTable } from './operations/table';
 import { SectionOperation, executeSection, sectionBreakNode } from './operations/section';
@@ -31,6 +31,7 @@ import { FootnoteOperation, EndnoteOperation, executeFootnote, executeEndnote } 
 import { WatermarkOperation, executeWatermark } from './operations/watermark';
 import { PageBorderOperation, executePageBorder } from './operations/pageBorder';
 import { CoverPageOperation, executeCoverPage } from './operations/coverPage';
+import { anchoredByAlias, keepInAnchorSection } from './operations/after-point';
 import { applyGuideHeadingStyles, mentionsGuidedHeading } from './style-guide/apply-headings';
 import { redirectRemovedAnchor } from './operations/removed-anchors';
 import { runOnHeaderFooterParagraph } from './operations/part-paragraphs';
@@ -670,7 +671,11 @@ export class OperationEngine {
     if (!sequential) {
       runOrder.sort((a, b) => (this.sortOrder[this.resolveAction(batch.operations[a])] ?? 99) - (this.sortOrder[this.resolveAction(batch.operations[b])] ?? 99));
     }
-    const sortedOps = runOrder.map((index) => batch.operations[index]);
+    // Copies: running an operation writes into it (`end` becomes an id), and the caller's list has to run a second time as it was written.
+    const sortedOps = runOrder.map((index) => {
+      const op = batch.operations[index] as BaseOperation & { params?: unknown };
+      return { ...op, ...(typeof op.params === 'object' && op.params !== null ? { params: { ...op.params } } : {}) } as BaseOperation;
+    });
 
     // 4.4 Atomic Rollback: Deep clone the AST and its DOM nodes
     const snapshot = cloneAST(this.ast);
@@ -720,6 +725,12 @@ export class OperationEngine {
           // Anchor 'start'/'end' resolves here — execution time, after prior
           // ops in this batch applied (order-sensitive by design).
           this.resolveAnchorAlias(op);
+          await keepInAnchorSection(this.ast, op, (holder) => {
+            stampMissingParaIds(holder, holder.ownerDocument as Document, `${op.anchor as string}:break`);
+            const id = holder.getAttribute('w14:paraId') as string;
+            this.parser?.nodeMap.set(id, holder);
+            return id;
+          });
 
           // Route operation
           const routeOut: unknown = await this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
@@ -1405,6 +1416,7 @@ export class OperationEngine {
       const alias = anchorAliasOf(h['anchor']);
       if (alias === 'start') h['anchor'] = first;
       else if (alias === 'end') h['anchor'] = last;
+      if (alias !== null) anchoredByAlias.add(h);
     }
   }
 

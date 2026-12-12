@@ -26,7 +26,8 @@ import type { StyleGuideConfig } from '../style-guide/types';
 import { expandShorthandHex, isShorthandHex } from '../style-guide/parser';
 import { resolveReproducibleMode } from '../zip-hardening';
 import { assertNoXxe } from '../ooxml/xxe-guard';
-import { BaseOperation, InsertChainHost, validateVersion } from './base';
+import { appendPoint, rememberAfter } from './after-point';
+import { BaseOperation, validateVersion } from './base';
 import {
   Chart3DManipulator,
   Chart3DType,
@@ -370,14 +371,9 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
   const fallbackText = use3D ? 'Q1-Q4 Financial 3D Analysis' : 'Q1-Q4 Financial Analysis';
   const fallbackTitle = use3D ? 'Time Saved by SDLC Stage (Hours)' : 'Time Saved by SDLC Stage (Hours)';
 
-  // Same-anchor 'after' inserts preserve FIFO order via the per-anchor
-  // chain shared with insert/equation/callout (same _insertAfterChain /
-  // _lastInsertAfter key/shape): re-validated against live DOM/AST at use,
-  // dead links dropped so the next insert lands after the latest live link.
-  // The tail id is forwarded as the DOM anchor so the drawing lands after
-  // the tail in both AST and DOM.
+  // A run of inserts on one anchor keeps its order (see after-point.ts). The id of the last block of the run is the DOM anchor, so the drawing
+  // lands there in both the model and the document.
   let chainHost: Node | undefined;
-  let liveChain: Node[] = [];
   let effectiveAnchor: Node | undefined;
   if (resolved.anchor) {
     for (const section of ast.sections) {
@@ -387,25 +383,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
         break;
       }
     }
-    if (chainHost) {
-      const chainCaps = chainHost as unknown as InsertChainHost;
-      const rawChain: Node[] = Array.isArray(chainCaps._insertAfterChain)
-        ? chainCaps._insertAfterChain as Node[]
-        : [];
-      const legacyTail = chainCaps._lastInsertAfter;
-      if (rawChain.length === 0 && legacyTail) {
-        rawChain.push(legacyTail);
-      }
-      liveChain = rawChain.filter((n) => {
-        if (!n || !n.xml || !(n.xml as Element).parentNode) return false;
-        return ast.sections.some((s: Section) => s.nodes.some((x: Node) => x.id === n.id));
-      });
-      chainCaps._insertAfterChain = liveChain;
-      if (legacyTail && !liveChain.some((n) => n.id === legacyTail.id)) {
-        delete chainCaps._lastInsertAfter;
-      }
-      effectiveAnchor = liveChain.length > 0 ? liveChain[liveChain.length - 1] : chainHost;
-    }
+    if (chainHost) effectiveAnchor = appendPoint(ast, chainHost).node;
   }
   const domAnchorId = effectiveAnchor ? effectiveAnchor.id : resolved.anchor;
   // The default size fits the text area of the section the chart goes into.
@@ -577,11 +555,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
       const note = columnLayoutNote(placedIn, 'the chart');
       if (note) insertWarning = insertWarning ? `${insertWarning}; ${note}` : note;
     }
-    if (resolved.anchor && chainHost && effectiveAnchor) {
-      liveChain.push(newNode);
-      (chainHost as unknown as InsertChainHost)._insertAfterChain = liveChain;
-      (chainHost as unknown as InsertChainHost)._lastInsertAfter = newNode;
-    }
+    if (resolved.anchor && chainHost) rememberAfter(chainHost, [newNode], op);
   }
   return insertWarning ? { possiblyStaleBodyRefs: [], warnings: [insertWarning] } : undefined;
 }

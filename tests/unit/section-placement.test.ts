@@ -179,75 +179,105 @@ for (const source of sources) {
     });
 
     describe('after the break paragraph that ends the first section', () => {
-      it('a paragraph starts the second section', async () => {
+      // An empty break paragraph is the break, so what goes after it starts the next section. A break paragraph with text is the last
+      // paragraph of its section, and what goes after it stays there.
+      const carriesText = (ast: DocumentAST): boolean => firstBreak(ast).xml.getElementsByTagName('w:t').length > 0;
+      /** The block an operation added: the one before the carrier of the break, or the first of the second section. */
+      const landed = (ast: DocumentAST, stays: boolean) => (stays ? ast.sections[0].nodes.slice(-2)[0] : ast.sections[1].nodes[0]);
+      const expectAfterBreak = (s: Session, before: number[], stays: boolean): void => {
+        if (!stays) return expectStartedSecondSection(s, before);
+        expectModelMatchesFile(s);
+        expect(counts(s.ast)[1]).toBe(before[1]);
+        expect(counts(s.ast)[0]).toBeGreaterThan(before[0]);
+      };
+
+      it('a paragraph goes after the break when the paragraph is the break, else stays in its section', async () => {
         const s = await open(source.build());
         const before = counts(s.ast);
+        const stays = carriesText(s.ast);
         await apply(s, { action: 'insert', type: 'paragraph', anchor: firstBreak(s.ast).id, position: 'after', text: 'AFTER BREAK' });
-        expectStartedSecondSection(s, before);
-        expect(s.ast.sections[1].nodes[0].xml.textContent).toBe('AFTER BREAK');
+        if (stays) {
+          expectModelMatchesFile(s);
+          // The new paragraph, and the empty one that now carries the break.
+          expect(counts(s.ast)).toEqual([before[0] + 2, ...before.slice(1)]);
+          expect(s.ast.sections[0].nodes.slice(-2)[0].xml.textContent).toBe('AFTER BREAK');
+        } else {
+          expectStartedSecondSection(s, before);
+          expect(s.ast.sections[1].nodes[0].xml.textContent).toBe('AFTER BREAK');
+        }
       });
 
       it('two paragraphs inserted one after the other keep their order', async () => {
         const s = await open(source.build());
         const anchor = firstBreak(s.ast).id;
+        const stays = carriesText(s.ast);
+        const at = s.ast.sections[0].nodes.length;
         await apply(s, { action: 'insert', type: 'paragraph', anchor, position: 'after', text: 'FIRST' });
         await apply(s, { action: 'insert', type: 'paragraph', anchor, position: 'after', text: 'SECOND' });
         expectModelMatchesFile(s);
-        expect(s.ast.sections[1].nodes.slice(0, 2).map((n) => n.xml.textContent)).toEqual(['FIRST', 'SECOND']);
+        const added = stays ? s.ast.sections[0].nodes.slice(at, at + 2) : s.ast.sections[1].nodes.slice(0, 2);
+        expect(added.map((n) => n.xml.textContent)).toEqual(['FIRST', 'SECOND']);
       });
 
-      it('a callout starts the second section', async () => {
+      it('a callout goes where a paragraph would', async () => {
         const s = await open(source.build());
         const before = counts(s.ast);
+        const stays = carriesText(s.ast);
         await apply(s, { action: 'callout', anchor: firstBreak(s.ast).id, position: 'after', text: 'Note', title: 'T' });
-        expectStartedSecondSection(s, before);
+        expectAfterBreak(s, before, stays);
       });
 
-      it('a table of contents starts the second section', async () => {
+      it('a table of contents goes where a paragraph would', async () => {
         const s = await open(source.build());
       await addHeading(s);
         const before = counts(s.ast);
+        const stays = carriesText(s.ast);
         await apply(s, { action: 'field', operation: 'insertTOC', anchor: firstBreak(s.ast).id, position: 'after' });
-        expectStartedSecondSection(s, before);
+        expectAfterBreak(s, before, stays);
       });
 
-      it('a page-number field starts the second section', async () => {
+      it('a page-number field goes where a paragraph would', async () => {
         const s = await open(source.build());
         const before = counts(s.ast);
+        const stays = carriesText(s.ast);
         await apply(s, { action: 'field', operation: 'insertPageNumber', target: 'body', anchor: firstBreak(s.ast).id, position: 'after' });
-        expectStartedSecondSection(s, before);
+        expectAfterBreak(s, before, stays);
       });
 
-      it('a chart starts the second section', async () => {
+      it('a chart goes where a paragraph would', async () => {
         const s = await open(source.build());
         const before = counts(s.ast);
+        const stays = carriesText(s.ast);
         await apply(s, chart({ anchor: firstBreak(s.ast).id }));
-        expectStartedSecondSection(s, before);
-        expect(s.ast.sections[1].nodes[0].type).toBe('chart');
+        expectAfterBreak(s, before, stays);
+        expect(landed(s.ast, stays).type).toBe('chart');
       });
 
-      it('an image starts the second section', async () => {
+      it('an image goes where a paragraph would', async () => {
         const s = await open(source.build());
         const before = counts(s.ast);
+        const stays = carriesText(s.ast);
         await apply(s, { action: 'image', operation: 'insert', anchor: firstBreak(s.ast).id, fileData: PNG, width: 914400, height: 914400 });
-        expectStartedSecondSection(s, before);
-        expect(s.ast.sections[1].nodes[0].type).toBe('image');
+        expectAfterBreak(s, before, stays);
+        expect(landed(s.ast, stays).type).toBe('image');
       });
 
-      it('an equation starts the second section', async () => {
+      it('an equation goes where a paragraph would', async () => {
         const s = await open(source.build());
         const before = counts(s.ast);
+        const stays = carriesText(s.ast);
         await apply(s, { action: 'equation', operation: 'insert', anchor: firstBreak(s.ast).id, position: 'after', latex: 'x^2' });
-        expectStartedSecondSection(s, before);
-        expect(s.ast.sections[1].nodes[0].type).toBe('equation');
+        expectAfterBreak(s, before, stays);
+        expect(landed(s.ast, stays).type).toBe('equation');
       });
 
-      it('a moved block starts the second section', async () => {
+      it('a moved block goes where a paragraph would', async () => {
         const s = await open(source.build());
         const mover = lastSection(s.ast).nodes[0];
+        const stays = carriesText(s.ast);
         await apply(s, { action: 'move', target: mover.id, anchor: firstBreak(s.ast).id, position: 'after' });
         expectModelMatchesFile(s);
-        expect(s.ast.sections[1].nodes[0].id).toBe(mover.id);
+        expect(landed(s.ast, stays).id).toBe(mover.id);
       });
 
       it('a new section break goes in the second section and splits it', async () => {
@@ -334,7 +364,9 @@ describe('moving several blocks keeps the order they were named in', () => {
     const [a, b] = s.ast.sections[1].nodes;
     await apply(s, { action: 'move', target: [b.id, a.id], anchor: firstBreak(s.ast).id, position: 'after' });
     expectModelMatchesFile(s);
-    expect(s.ast.sections[1].nodes.map((n) => n.id)).toEqual([b.id, a.id]);
+    // The break paragraph of this shape has text, so the moved blocks stay in its section, before the paragraph that now carries the break.
+    expect(s.ast.sections[0].nodes.slice(-3, -1).map((n) => n.id)).toEqual([b.id, a.id]);
+    expect(s.ast.sections[1].nodes).toHaveLength(0);
   });
 
   it('into the middle of the first section, leaving the second empty', async () => {

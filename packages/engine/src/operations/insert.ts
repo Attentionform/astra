@@ -3,7 +3,7 @@ import { blockPlacementAnchor } from '../ooxml/toc-wrapper';
 import { marked } from 'marked';
 import { DocumentAST, Node, Section, calculateNodeChecksum } from '../ast';
 import { linkColourOf } from './link-colour';
-import { BaseOperation, InsertChainHost, createTextElement, validateVersion } from './base';
+import { BaseOperation, createTextElement, validateVersion } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import * as crypto from 'crypto';
@@ -19,6 +19,7 @@ import { resolveRevisionStamp } from '../ooxml/track-changes-emitter';
 import { appendInSchemaOrder, generateValidParaId, sortChildrenBySchema, PPR_CHILD_ORDER, RPR_CHILD_ORDER, TBLPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { assertNoXxe, auditExternalRelTarget } from '../ooxml/xxe-guard';
 import { resolveReproducibleMode } from '../zip-hardening';
+import { appendPoint, rememberAfter } from './after-point';
 import { appendElementsToHeaderFooter, resolveHeaderFooterTarget } from './headerFooter';
 import { toError } from '../errors';
 import { HYPERLINK_REL_TYPE } from './hyperlink';
@@ -1496,50 +1497,11 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
     }
     bodyAnchorSection.nodes.splice(anchorIndex, 0, ...createdNodes);
   } else {
-    // Same-anchor 'after' inserts preserve FIFO order via a per-anchor
-    // chain. The chain is re-validated against the live DOM/AST at every
-    // use: a deleted tail (or middle link) drops out, so the next insert
-    // lands after the latest still-alive link instead of a detached ghost
-    // (which would misplace it directly after the anchor). A legacy single
-    // '_lastInsertAfter' pointer is adopted into the chain when present.
-    const anchorChain = bodyAnchorNode as unknown as InsertChainHost;
-    const rawChain: Node[] = Array.isArray(anchorChain._insertAfterChain)
-      ? anchorChain._insertAfterChain as Node[]
-      : [];
-    const legacyTail = anchorChain._lastInsertAfter;
-    if (rawChain.length === 0 && legacyTail) {
-      rawChain.push(legacyTail);
-    }
-    const liveChain = rawChain.filter((n) => {
-      if (!n || !n.xml || !(n.xml as Element).parentNode) return false;
-      return ast.sections.some((s: Section) => s.nodes.some((x: Node) => x.id === n.id));
-    });
-    anchorChain._insertAfterChain = liveChain;
-    if (legacyTail && !liveChain.some((n) => n.id === legacyTail.id)) {
-      delete anchorChain._lastInsertAfter;
-    }
-    const effectiveAnchor: Node = liveChain.length > 0 ? liveChain[liveChain.length - 1] : bodyAnchorNode;
+    const from = blockPlacementAnchor(bodyAnchorNode.xml as Element, 'after', bodyAnchorNode.id);
+    const point = appendPoint(ast, bodyAnchorNode, from, isCaptionParagraph);
+    const effectiveAnchor = point.node;
+    let prevXml = point.xml;
 
-    // A table followed by its below-caption sibling must not be split: an
-    // 'after' insert anchored on (or chained behind) the table lands past
-    // the caption paragraph, in both DOM and AST order.
-    let captionSkipped = false;
-    let prevXml: Element = blockPlacementAnchor(effectiveAnchor.xml as Element, 'after', effectiveAnchor.id);
-    if ((effectiveAnchor.xml as Element)?.tagName === 'w:tbl') {
-      const hostSection: Section | undefined = ast.sections.find((s: Section) => s.nodes.some((n: Node) => n.id === effectiveAnchor.id));
-      const hostIdx: number = hostSection ? hostSection.nodes.findIndex((n: Node) => n.id === effectiveAnchor.id) : -1;
-      const nextNode: Node | undefined = (hostIdx !== -1 && hostSection) ? hostSection.nodes[hostIdx + 1] : undefined;
-      if (nextNode && isCaptionParagraph(nextNode)) {
-        // DOM adjacency guard: skip only when the caption is the immediate
-        // element sibling of the table in the live document.
-        let sib = (effectiveAnchor.xml as Element).nextSibling;
-        while (sib && sib.nodeType !== 1) sib = sib.nextSibling;
-        if (sib === (nextNode.xml as Element)) {
-          prevXml = nextNode.xml as Element;
-          captionSkipped = true;
-        }
-      }
-    }
     for (const node of createdNodes) {
       prevXml.parentNode?.insertBefore(node.xml, prevXml.nextSibling);
       prevXml = node.xml;
@@ -1557,12 +1519,9 @@ export async function executeInsert(op: InsertOperation, ast: DocumentAST, parse
         }
       }
     }
-    const insertIndex = (effIdx !== -1 ? effIdx + 1 : anchorIndex + 1) + (captionSkipped ? 1 : 0);
+    const insertIndex = effIdx !== -1 ? effIdx + 1 : anchorIndex + 1;
     placedSection = insertIntoSection(ast.sections, effSection, insertIndex, createdNodes);
-
-    liveChain.push(...createdNodes);
-    anchorChain._insertAfterChain = liveChain;
-    anchorChain._lastInsertAfter = createdNodes[createdNodes.length - 1];
+    rememberAfter(bodyAnchorNode, createdNodes, op);
   }
 
   // B-2: the break paragraph delimits sections — nodes after it move to a new
