@@ -20,14 +20,14 @@ from .errors import (
     WorkerStartError,
     WorkerTimeout,
 )
-from .catalog import describe_style_guide, list_style_guides
+from .catalog import describe_style_guide, list_style_guides, list_templates
 from .worker import WorkerClient
 
 __version__ = "0.5.4"
 
 __all__ = [
     "AgentTools", "Astra", "AsyncAstra", "AsyncDocument", "AsyncTransaction", "Document", "Transaction", "WorkerClient",
-    "describe_style_guide", "list_style_guides",
+    "describe_style_guide", "list_style_guides", "list_templates",
     "AstraError", "BatchError", "NotFoundError", "SandboxError", "SessionError", "ValidationError",
     "WorkerCrashed", "WorkerStartError", "WorkerTimeout", "__version__",
 ]

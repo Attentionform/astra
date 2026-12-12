@@ -75,6 +75,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   compose  <docx> <file.md|-> [--anchor <nodeId|start|end>] [--position before|after] [--replace-body] [--out <docx>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>] [--strict] [--no-history] [--backup[=<path>]]
   skill    install --agent <claude|codex|gemini|opencode|antigravity|all> [--scope user|project] [--dir <folder>] [--force] | list | print [<file>]
   guide    list | show <name|path> | init <file.md> [--force]
+  template list | preview <name> [--style-guide <name|path>] --out <page.png> [--force]
   session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]
   stats    <docx>
   visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
@@ -892,6 +893,16 @@ done
 ---
 
 ## 6. Style Guides (house skin)
+
+To see the built-in templates before using one:
+
+```bash
+astra template list                                   # each template, one sentence, and what there is to fill
+astra template preview report --out report.png        # its first page
+astra template preview blank --style-guide legal --out legal.png   # a page of sample content in the look of a guide
+```
+
+`preview` needs LibreOffice or Word. The library has the same as `listTemplates()` and `previewTemplate()`, and Python has `list_templates()`.
 
 ```bash
 astra guide list                 # the guides that come with ASTra

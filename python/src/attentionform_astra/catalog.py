@@ -1,4 +1,4 @@
-"""What ships with ASTra, to look at before using it: the style guides."""
+"""What ships with ASTra, to look at before using it: the templates and the style guides."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from ._binary import find_command
 from .errors import AstraError, ValidationError
 
-__all__ = ["list_style_guides", "describe_style_guide"]
+__all__ = ["list_templates", "list_style_guides", "describe_style_guide"]
 
 
 def _ask(arguments: List[str], command: Optional[Sequence[str]], timeout: float) -> Dict[str, Any]:
@@ -24,6 +24,11 @@ def _ask(arguments: List[str], command: Optional[Sequence[str]], timeout: float)
     if answer.get("ok") is not True:
         raise ValidationError(str(answer.get("code") or "E_VALIDATION"), str(answer.get("error") or "astra could not answer"), answer.get("remedy"))
     return answer
+
+
+def list_templates(command: Optional[Sequence[str]] = None, timeout: float = 60.0) -> List[Dict[str, Any]]:
+    """The built-in templates: ``[{"name": "report", "summary": "...", "fields": ["title", ...], "passages": 6}]``. A name goes to ``template``."""
+    return _ask(["template", "list"], command, timeout)["templates"]
 
 
 def list_style_guides(command: Optional[Sequence[str]] = None, timeout: float = 60.0) -> List[Dict[str, str]]:

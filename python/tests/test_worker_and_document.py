@@ -9,7 +9,7 @@ import time
 import pytest
 
 from attentionform_astra import (
-    describe_style_guide, list_style_guides,
+    describe_style_guide, list_style_guides, list_templates,
     Astra, AsyncAstra, AstraError, BatchError, SandboxError, SessionError, ValidationError, WorkerClient, WorkerCrashed, WorkerStartError, WorkerTimeout,
 )
 
@@ -880,3 +880,9 @@ def test_style_guides_can_be_listed_and_read(command):
     with pytest.raises(ValidationError):
         describe_style_guide("no-such-guide", command=command)
 
+
+
+def test_templates_can_be_listed(command):
+    templates = {t["name"]: t for t in list_templates(command=command)}
+    assert templates["blank"]["fields"] == []
+    assert "title" in templates["report"]["fields"]

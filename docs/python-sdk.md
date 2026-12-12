@@ -67,9 +67,9 @@ The `operations` of `execute_batch` are published in the short form with `additi
 
 `tools.openai()` gives the schemas for the OpenAI API and `tools.call_json(name, arguments_text)` runs a call whose arguments are text. The schemas are those of the MCP server (`schemas/mcp`), kept in the package as `_tools.json` and checked against them by `python/scripts/sync_schemas.py --check`. A relative path from the model is taken from the first root that holds it (the first root for a new file); a path outside the roots, or in the private scratch folder of `Astra`, is refused. The model never sees where the roots are: a path in a result is relative to them and works when sent back, and every absolute path in an error becomes `[redacted-path]`.
 
-## Style guides
+## Templates and style guides
 
-`list_style_guides()` gives the bundled guides, each with one sentence. `describe_style_guide("corporate")` (or a `.md` path) gives every key that a guide can set, what it changes and the value that this guide sets. A name or a path goes to `create(style_guide=...)`.
+`list_templates()` gives the built-in templates, each with one sentence, the fields that `fill` takes and the number of passages to write. `list_style_guides()` gives the bundled guides, each with one sentence. `describe_style_guide("corporate")` (or a `.md` path) gives every key that a guide can set, what it changes and the value that this guide sets. A name or a path goes to `create(style_guide=...)`.
 
 ## No folders
 
