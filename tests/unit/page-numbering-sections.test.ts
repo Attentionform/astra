@@ -48,6 +48,16 @@ describe('page numbering per section', () => {
     expect((await doc.validate()).valid).toBe(true);
   });
 
+  it('keeps the section-end paragraph one that LibreOffice does not drop, and adds its space once', async () => {
+    const doc = await made([...two, restart, footer(1, '{page}/{pages}')]);
+    const again = await Document.open(await doc.toBuffer());
+    for (const one of [doc, again]) {
+      const xml = (await zipOf(one)).getEntry('word/document.xml')!.getData().toString('utf8');
+      const last = /<w:p(?: [^>]*)?><w:pPr><w:sectPr.*?<\/w:p>/.exec(xml)![0];
+      expect(last.match(/<w:t xml:space="preserve"> <\/w:t>/g)).toHaveLength(1);
+    }
+  });
+
   it('gives a section that inherits the footer its own count, whichever came first', async () => {
     for (const order of [[footer(1, '{page}/{pages}'), restart], [restart, footer(1, '{page}/{pages}')]]) {
       const doc = await made([...two, ...order]);

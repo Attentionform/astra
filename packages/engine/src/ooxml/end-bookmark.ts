@@ -10,6 +10,10 @@ export const END_BOOKMARK = '_AstraEnd';
 const childrenOf = (el: Element, tag: string): Element[] =>
   Array.from(el.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).tagName === tag);
 
+/** True when a run of the paragraph holds something: text, a break, a drawing, a field. */
+const hasContent = (p: Element): boolean => Array.from(p.getElementsByTagName('w:r')).some((run) =>
+  Array.from(run.childNodes).some((n) => n.nodeType === 1 && (n as Element).tagName !== 'w:rPr' && !((n as Element).tagName === 'w:t' && !n.textContent)));
+
 /** Which bookmark, and the end of which part of the body. */
 export interface EndBookmarkPlace {
   name?: string;
@@ -48,7 +52,9 @@ export function keepEndBookmark(dom: Document, asked: () => boolean, place: EndB
   if (start && !end) return;
   const blocks = blocksOf(body, place.section);
   const final = blocks[blocks.length - 1];
-  if (start && final && start.parentNode === final) return;
+  // LibreOffice drops an empty paragraph that carries a section break, and the bookmark with it, so the end of a section gets a space.
+  const lost = place.section !== undefined && final?.tagName === 'w:p' && !hasContent(final);
+  if (start && final && start.parentNode === final && !lost) return;
   const needed = asked();
   if (!start && !needed) return;
 
@@ -66,7 +72,15 @@ export function keepEndBookmark(dom: Document, asked: () => boolean, place: EndB
     body.insertBefore(holder, childrenOf(body, 'w:sectPr')[0] ?? null);
   }
   holder ??= blocks.filter((block) => block.tagName === 'w:p').pop();
-  if (!holder || start?.parentNode === holder) return;
+  if (!holder) return;
+  if (lost && holder === final) {
+    const run = make('w:r');
+    const text = make('w:t', { 'xml:space': 'preserve' });
+    text.appendChild(dom.createTextNode(' '));
+    run.appendChild(text);
+    holder.appendChild(run);
+  }
+  if (start?.parentNode === holder) return;
   start?.parentNode?.removeChild(start);
   end?.parentNode?.removeChild(end);
   holder.appendChild(start ?? make('w:bookmarkStart', { 'w:id': id, 'w:name': name }));
