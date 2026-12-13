@@ -4,7 +4,7 @@ import type { DocxParser } from '../parser';
 import { DOMParser } from '../ooxml/dom-parser';
 import { assertNoXxe } from '../ooxml/xxe-guard';
 import { ommlToMathmlDisplay } from '../ooxml/omml';
-import { isMonospaceRun, hasListNumbering, isOrderedListItem, codeBlockLanguage } from './markdown';
+import { isMonospaceRun, isListItemParagraph, isOrderedListItem, codeBlockLanguage } from './markdown';
 import { ownElements, readTableMerges, type TableMerges } from './table-merges';
 import { effectiveRunBold, effectiveRunItalic, useStylesForExport } from './style-italic';
 import { newDocumentTitle } from '../ooxml/new-document-parts';
@@ -1012,7 +1012,7 @@ export function convertAstToHtml(
     }
 
     for (const node of section.nodes) {
-      if (node.type === 'paragraph' && !hasListNumbering(node)) {
+      if (node.type === 'paragraph' && !isListItemParagraph(node)) {
         flushList();
         const text = node.metadata?.text || '';
         const pStyleEl = (node.xml as unknown as Element)?.getElementsByTagName ? (node.xml as Element).getElementsByTagName('w:pStyle')[0] : null;
@@ -1083,7 +1083,7 @@ export function convertAstToHtml(
         if (node.type !== 'image' && caption && caption !== '[Image]') {
           bodyContent += `<p class="paragraph">${escapeHtml(caption)}</p>\n`;
         }
-      } else if (node.type === 'list' || (node.type === 'paragraph' && hasListNumbering(node))) {
+      } else if (node.type === 'list' || (node.type === 'paragraph' && isListItemParagraph(node))) {
         // OX-07: group consecutive items — never emit a bare <li>.
         const { tag, li, footnoteIds } = listItemHtml(node);
         noteFootnote(footnoteIds);

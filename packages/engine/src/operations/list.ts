@@ -1,5 +1,7 @@
 import { createWordElement } from '../ooxml/ns';
 import { toError } from '../errors';
+import { headingOfNode } from '../heading-style';
+import { PPR_CHILD_ORDER, appendInSchemaOrder } from '../ooxml/schema-order';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation } from './base';
 import { NumberingManipulator } from '../manipulators/numbering';
@@ -11,7 +13,8 @@ export interface ListOperation extends BaseOperation {
   action: 'list';
   operation: 'create' | 'continue' | 'changeLevel' | 'remove';
   target: string | string[]; // Paragraph nodes to convert to/from list items
-  listType?: 'bullet' | 'numbered'; // For create
+  /** For create. `outline` numbers 1, 1.1, 1.1.1, for headings and clauses; a heading takes the level of its heading style. */
+  listType?: 'bullet' | 'numbered' | 'outline';
   /** List level, counting from 1 (1 is the top level, up to 9). changeLevel also takes 0: out of the list. */
   level?: number;
   delta?: number; // For changeLevel: relative level shift (cur + delta)
@@ -136,7 +139,7 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
     raw[key] !== undefined ? (raw[key] as T) : flat;
   const resolvedOperation = String(pick('operation', op.operation) ?? op.operation ?? '');
   const resolvedTarget = (pick('target', op.target) ?? op.target) as string | string[] | undefined;
-  const resolvedListType = (pick('listType', op.listType) ?? op.listType ?? 'bullet') as 'bullet' | 'numbered';
+  const resolvedListType = (pick('listType', op.listType) ?? op.listType ?? 'bullet') as 'bullet' | 'numbered' | 'outline';
   const rawLevel = pick('level', op.level) as number | undefined;
   const rawDelta = pick('delta', op.delta) as number | undefined;
   const numManipulator = new NumberingManipulator(ast);
@@ -161,12 +164,12 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
   if (resolvedOperation === 'create') {
     const start = pick('start', op.start) as number | undefined;
     if (start !== undefined) {
-      if (resolvedListType !== 'numbered' || !Number.isInteger(start) || start < 0 || start > 32767) {
-        throw toError('E_VALIDATION', `list.create start ${String(start)} is for a numbered list, and is a whole number from 0 to 32767`, "pass listType:'numbered' with start, or omit start.");
+      if (resolvedListType === 'bullet' || !Number.isInteger(start) || start < 0 || start > 32767) {
+        throw toError('E_VALIDATION', `list.create start ${String(start)} is for a numbered or outline list, and is a whole number from 0 to 32767`, "pass listType:'numbered' or 'outline' with start, or omit start.");
       }
-      numId = numManipulator.newNumberedList(start, typedLevel === undefined ? 0 : typedLevel - 1);
+      numId = numManipulator.newNumberedList(start, typedLevel === undefined ? 0 : typedLevel - 1, resolvedListType);
     } else numId = numManipulator.getOrCreateList(resolvedListType || 'bullet');
-    joinedListStyle = resolvedListType || 'bullet';
+    joinedListStyle = resolvedListType === 'outline' ? 'numbered' : resolvedListType || 'bullet';
   } else if (resolvedOperation === 'continue') {
     // Join the caller's list instead of forking a new sequence: an explicit
     // previousNodeId wins, else the nearest preceding sibling carrying
@@ -261,7 +264,7 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
         let numPr = pPr.getElementsByTagName('w:numPr')[0];
         if (!numPr) {
           numPr = createWordElement(doc, 'w:numPr');
-          pPr.appendChild(numPr);
+          appendInSchemaOrder(pPr, numPr, PPR_CHILD_ORDER);
         }
         let ilvlNode = numPr.getElementsByTagName('w:ilvl')[0];
         if (!ilvlNode) {
@@ -275,7 +278,7 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
           numIdNode = createWordElement(doc, 'w:numId');
           const existing = pPr.getElementsByTagName('w:numId')[0];
           const ownId = existing?.getAttribute('w:val');
-          if (!ownId) targetNode.metadata.listStyle = resolvedListType;
+          if (!ownId) targetNode.metadata.listStyle = resolvedListType === 'outline' ? 'numbered' : resolvedListType;
           numIdNode.setAttribute('w:val', ownId || numManipulator.getOrCreateList(resolvedListType));
         }
         numManipulator.ensureLevels(numIdNode.getAttribute('w:val') ?? '');
@@ -290,7 +293,7 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
       let numPr = pPr.getElementsByTagName('w:numPr')[0];
       if (!numPr) {
         numPr = createWordElement(doc, 'w:numPr');
-        pPr.appendChild(numPr);
+        appendInSchemaOrder(pPr, numPr, PPR_CHILD_ORDER);
       }
 
       // Per CT_NumPr (ECMA-376), child order is w:ilvl then w:numId.
@@ -298,9 +301,13 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
       if (!ilvlNode) {
         ilvlNode = createWordElement(doc, 'w:ilvl');
       }
+      // In an outline, a heading sits at the level of its heading style.
+      const headingLevel = resolvedOperation === 'create' && resolvedListType === 'outline' ? headingOfNode(targetNode)?.level : undefined;
       const level = typedLevel !== undefined
         ? typedLevel - 1
-        : (resolvedOperation === 'continue' ? (joinedLevel ?? 0) : (targetNode.metadata.listLevel ?? 0));
+        : headingLevel !== undefined
+          ? clampListLevel(headingLevel - 1)
+          : (resolvedOperation === 'continue' ? (joinedLevel ?? 0) : (targetNode.metadata.listLevel ?? 0));
       ilvlNode.setAttribute('w:val', level.toString());
 
       // Set numId
@@ -320,7 +327,8 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
       if (joinedListStyle) targetNode.metadata.listStyle = joinedListStyle;
     }
 
-    syncListSpacing(doc, pPr, wasInList);
+    // List items sit close together; a numbered heading keeps the space of its style.
+    if (!headingOfNode(targetNode)) syncListSpacing(doc, pPr, wasInList);
     targetNode.version += 1;
   }
 }

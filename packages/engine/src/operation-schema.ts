@@ -632,7 +632,7 @@ const listOp = z.object({
   ...tracking,
   operation: z.enum(['create', 'continue', 'changeLevel', 'remove']),
   target: nodeIdOrList,
-  listType: z.enum(['bullet', 'numbered']).optional(),
+  listType: z.enum(['bullet', 'numbered', 'outline']).describe('outline: 1, 1.1, 1.1.1; a heading takes its heading level.').optional(),
   previousNodeId: z.string().min(1).max(256).optional(),
   start: z.number().int().min(0).max(32767).describe('create, numbered: the first number; the list does not go on from an earlier one.').optional(),
   level: z.number().int().min(0).max(9).describe('List level, counting from 1 (1 is the top level, up to 9). changeLevel also takes 0 to take the paragraph out of the list.').optional(),

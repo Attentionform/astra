@@ -20,8 +20,11 @@ const NUMBER_FORMATS = ['decimal', 'lowerLetter', 'lowerRoman'];
 /** Each level sits one 0.5 inch step further in, with a 0.25 inch hanging marker. */
 const LEVEL_INDENT_STEP = 720;
 const LEVEL_HANGING = 360;
+const OUTLINE_NUMBER_WIDTH = 540;
+const OUTLINE_WIDTH_STEP = 120;
 
-type ListKind = 'bullet' | 'numbered';
+/** `outline` numbers 1, 1.1, 1.1.1 and is the numbering of headings and clauses. */
+export type ListKind = 'bullet' | 'numbered' | 'outline';
 
 interface ListLevelSpec {
   numFmt: string;
@@ -32,6 +35,12 @@ interface ListLevelSpec {
 
 /** What level `ilvl` (0-based, as in the file) of a new `kind` list holds. */
 function listLevelSpec(kind: ListKind, ilvl: number): ListLevelSpec {
+  if (kind === 'outline') {
+    const lvlText = Array.from({ length: ilvl + 1 }, (_, i) => `%${i + 1}`).join('.');
+    // Room for the number grows with its parts; the text of a level starts where its number is cleared.
+    const hanging = OUTLINE_NUMBER_WIDTH + OUTLINE_WIDTH_STEP * ilvl;
+    return { numFmt: 'decimal', lvlText, left: hanging, hanging };
+  }
   const left = LEVEL_INDENT_STEP * (ilvl + 1);
   return kind === 'bullet'
     ? { numFmt: 'bullet', lvlText: BULLET_GLYPHS[ilvl % BULLET_GLYPHS.length], left, hanging: LEVEL_HANGING }
@@ -171,13 +180,13 @@ export class NumberingManipulator {
   }
 
   // Ensures we reuse existing list definitions when possible to avoid XML bloat
-  public getOrCreateList(type: 'bullet' | 'numbered'): string {
+  public getOrCreateList(type: ListKind): string {
     // Returns a concrete numId
     // BX-10 (manipulator scope): unknown styles must fail loudly instead of
     // silently coercing to the numbered branch below.
-    if (type !== 'bullet' && type !== 'numbered') {
+    if (type !== 'bullet' && type !== 'numbered' && type !== 'outline') {
       throw new Error(
-        `Unknown list type '${String(type)}'. Expected 'bullet' or 'numbered'. ` +
+        `Unknown list type '${String(type)}'. Expected 'bullet', 'numbered' or 'outline'. ` +
         `Re-read the document with inspect_document and retry with a valid list type.`
       );
     }
@@ -235,7 +244,7 @@ export class NumberingManipulator {
         nsid.setAttribute('w:val', listNsid(type, String(absId), this.takenNsids()));
         absEl.appendChild(nsid);
         const multiLevelType = createWordElement(seedDoc, 'w:multiLevelType');
-        multiLevelType.setAttribute('w:val', 'hybridMultilevel');
+        multiLevelType.setAttribute('w:val', type === 'outline' ? 'multilevel' : 'hybridMultilevel');
         absEl.appendChild(multiLevelType);
         for (let ilvl = 0; ilvl < LIST_LEVEL_COUNT; ilvl++) {
           absEl.appendChild(this.createLevel(seedDoc, type, ilvl));
@@ -281,8 +290,8 @@ export class NumberingManipulator {
    * A numbered list whose numbers are its own: a new `w:num` on the numbered definition that starts `level` at `start` and every other level
    * at 1. Returns its numId.
    */
-  public newNumberedList(start: number, level: number): string {
-    const base = this.getOrCreateList('numbered');
+  public newNumberedList(start: number, level: number, kind: 'numbered' | 'outline' = 'numbered'): string {
+    const base = this.getOrCreateList(kind);
     const concrete = (this.ast.numbering?.concreteNum ?? {}) as Record<string, Element>;
     const source = concrete[base];
     const reference = source ? directChildren(source, 'w:abstractNumId')[0] : undefined;
@@ -316,7 +325,11 @@ export class NumberingManipulator {
     if (!top) return null;
     const fmt = directChildren(top, 'w:numFmt')[0]?.getAttribute('w:val');
     if (fmt === 'bullet') return 'bullet';
-    return fmt && fmt !== 'none' ? 'numbered' : null;
+    if (!fmt || fmt === 'none') return null;
+    // A second level that repeats the number of the first (1.1) makes it an outline, which a plain numbered list does not take over.
+    const second = directChildren(absEl, 'w:lvl').find((lvl) => lvl.getAttribute('w:ilvl') === '1');
+    const text = second ? directChildren(second, 'w:lvlText')[0]?.getAttribute('w:val') ?? '' : '';
+    return text.startsWith('%1.%2') ? 'outline' : 'numbered';
   }
 
   /** True for numbering that belongs to a paragraph style (headings) or to another list's style. */
@@ -406,7 +419,7 @@ export class NumberingManipulator {
     if (!doc) return;
     const lowest = [...present.entries()].sort(([a], [b]) => a - b)[0];
     const lowestFmt = lowest ? directChildren(lowest[1], 'w:numFmt')[0]?.getAttribute('w:val') : undefined;
-    const kind: ListKind = lowestFmt && lowestFmt !== 'bullet' ? 'numbered' : 'bullet';
+    const kind: ListKind = this.topLevelKind(absEl) ?? (lowestFmt && lowestFmt !== 'bullet' ? 'numbered' : 'bullet');
     for (const ilvl of missing) {
       const lvl = this.createLevel(doc, kind, ilvl);
       // Keep w:lvl in level order: before the first existing level above this one.

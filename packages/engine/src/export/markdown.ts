@@ -7,6 +7,7 @@ import { assertNoXxe } from '../ooxml/xxe-guard';
 import { ommlToLatex } from '../ooxml/omml';
 import { ownElements, readTableMerges } from './table-merges';
 import { createWordElement } from '../ooxml/ns';
+import { headingOfNode } from '../heading-style';
 import { effectiveRunBold, effectiveRunItalic, useStylesForExport } from './style-italic';
 
 /** Loose node view for exporters (mirrors html.ts ExportNodeLike; tolerates
@@ -485,6 +486,11 @@ export function hasListNumbering(node: MarkdownNodeLike): boolean {
   } catch {
     return false;
   }
+}
+
+/** A numbered or bulleted paragraph that exports as a list item. A numbered heading (1, 1.1) stays a heading. */
+export function isListItemParagraph(node: MarkdownNodeLike): boolean {
+  return hasListNumbering(node) && !(node.xml && headingOfNode({ xml: node.xml as Element }));
 }
 
 /** Bullet vs ordered for a list node or a numbered paragraph. Explicit
@@ -1151,12 +1157,12 @@ export function convertAstToMarkdown(
     }
 
     const listsAfter = (next: (typeof section.nodes)[number] | undefined): boolean =>
-      !!next && ((next.type as string) === 'list' || (next.type === 'paragraph' && (hasListNumbering(next) || lists.isTask(next.xml as Element))));
+      !!next && ((next.type as string) === 'list' || (next.type === 'paragraph' && (isListItemParagraph(next) || lists.isTask(next.xml as Element))));
     for (let ni = 0; ni < section.nodes.length; ni++) {
       const node = section.nodes[ni];
       moveUnderItem();
       const xml = node.xml as Element | undefined;
-      const numberedItem = (node.type as string) === 'list' || (node.type === 'paragraph' && hasListNumbering(node));
+      const numberedItem = (node.type as string) === 'list' || (node.type === 'paragraph' && isListItemParagraph(node));
       const task = node.type === 'paragraph' && !numberedItem ? lists.task(xml) : null;
       if (numberedItem || task) {
         const para = mdParagraph(node, ast);
@@ -1189,7 +1195,7 @@ export function convertAstToMarkdown(
       // Runtime nodes may carry extended types beyond the AST union
       // (divider/callout/quote/hr); compare through a string view.
       const nodeType = node.type as string;
-      if ((node.type === 'paragraph' && !hasListNumbering(node)) || nodeType === 'divider' || nodeType === 'horizontalRule' || nodeType === 'hr' || nodeType === 'callout') {
+      if ((node.type === 'paragraph' && !isListItemParagraph(node)) || nodeType === 'divider' || nodeType === 'horizontalRule' || nodeType === 'hr' || nodeType === 'callout') {
         const para = mdParagraph(node, ast);
         for (const id of para.footnoteIds) {
           if (!footnoteOrder.includes(id)) footnoteOrder.push(id);
