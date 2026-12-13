@@ -163,9 +163,12 @@ export function listPlaceholders(parser: DocxParser, ast: DocumentAST): Placehol
   return out;
 }
 
+/** The text without the brackets around all of it: `[Date]` is `Date`, and `Signed by [name]` stays as it is. */
+const unbracket = (text: string): string => (/^\[[^[\]]*\]$/.test(text) ? text.slice(1, -1) : text);
+
 /** The names a placeholder answers to: its slot and its whole label, or else its first words. */
 export function placeholderNames(hit: PlaceholderHit): { exact: string[]; short: string } {
-  const label = hit.text.replace(/^\[|\]$/g, '').trim().toLowerCase();
+  const label = unbracket(hit.text).trim().toLowerCase();
   return { exact: [label, ...(hit.slot ? [hit.slot.toLowerCase()] : [])], short: label.split(/[:,·]| or /)[0].trim() };
 }
 
@@ -179,7 +182,7 @@ export function placeholdersCalled(hits: PlaceholderHit[], name: string): Placeh
     const named = placeholdersCalled(hits, at[1]).filter((h) => h.target === at[2]);
     if (named.length > 0) return named;
   }
-  const wanted = name.toLowerCase().replace(/^\[|\]$/g, '');
+  const wanted = unbracket(name.toLowerCase());
   const exact = hits.filter((h) => placeholderNames(h).exact.includes(wanted));
   return exact.length > 0 ? exact : hits.filter((h) => placeholderNames(h).short === wanted);
 }

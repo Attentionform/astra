@@ -413,6 +413,47 @@
           "r1c1 a | r1c2 b | r1c3 c ; r2c1 1 | r2c2 2 | r2c3 3"
         ]
       ]
+    },
+    {
+      "name": "what templates need: cells, table look, placeholders and fill, page numbering",
+      "markdown": "# Data\n",
+      "steps": [
+        {
+          "do": "batch",
+          "operations": [
+            {
+              "action": "insert",
+              "type": "table",
+              "anchor": "end",
+              "id": "tbl",
+              "headers": ["From", "To"],
+              "rows": [[["Northwind", "1 Harbour Road"], "Client"]],
+              "columnAlign": ["left", "right"],
+              "borders": "none"
+            },
+            { "action": "insert", "type": "paragraph", "anchor": "tbl:r2c2", "text": "9 Mill Lane" },
+            { "action": "insert", "type": "paragraph", "anchor": "end", "text": "[Signer]", "placeholder": true }
+          ]
+        },
+        { "do": "batch", "operations": [{ "action": "fill", "values": { "signer": "Ada" } }] },
+        {
+          "do": "batch",
+          "operations": [
+            { "action": "insert", "type": "sectionBreak", "anchor": "end" },
+            { "action": "insert", "type": "paragraph", "anchor": "end", "text": "Body" },
+            { "action": "pageSetup", "sectionIndex": 2, "pageNumberStart": 1 },
+            { "action": "headerFooter", "operation": "set", "targetType": "footer", "sectionIndex": 2, "text": "Page {page} of {pages}" }
+          ]
+        },
+        { "do": "search_total", "query": "9 Mill Lane", "total": 1 }
+      ],
+      "rows": [
+        ["Heading1", "Data"],
+        ["table:2x2", "r1c1 From | r1c2 To ; r2c1 Northwind 1 Harbour Road | r2c2 Client 9 Mill Lane"],
+        ["body:L-1", "Ada"],
+        ["body:L-1", ""],
+        ["body:L-1", "Body"]
+      ]
     }
   ]
 }

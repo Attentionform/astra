@@ -10,6 +10,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 - **Markdown export keeps the marks of table cells** (bold, italic, code, links, sub and sup, line breaks, footnote references), strikethrough in cells and paragraphs, and the marks and links of footnotes and endnotes. A tilde in text is written so that it comes back as a tilde.
 - **Footnotes, endnotes and tables inside tables can be edited by paragraph id:** `search` gives each such paragraph an id, `replace`, `style`, `namedStyle` and `clearFormat` take it (tracked when asked), and `fill`, `astra fill` and `astra replace` reach the text there. Before, they said it was out of reach.
+- **A placeholder name keeps its brackets when they are only part of the text:** a paragraph marked as one placeholder, such as `Signed by [Signer]`, is listed as `signed by [signer]`, not with one bracket missing.
 - **Page numbers per section:** `pageSetup` takes `pageNumberStart` (a number, or `"continue"`), and `{pages}` in a header or footer counts the pages of the numbering it is in, so front matter and body each count their own.
 - **The look of a table at insert:** `columnAlign` gives each column's alignment and `borders: "none"` a table without lines, next to `tableStyle` and `widths`.
 - **More than one paragraph, and a table, in a cell:** a cell of `headers` or `rows` may be a list of texts, one paragraph each, and `insert` takes a cell address as `anchor` for a paragraph or a table inside that cell, tracked when asked.

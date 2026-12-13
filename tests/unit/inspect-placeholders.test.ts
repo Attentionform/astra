@@ -49,3 +49,12 @@ describe('inspect and placeholders', () => {
     }
   });
 });
+
+it('keeps the brackets of a label that only holds some, and takes that name', async () => {
+  const doc = await Document.create();
+  await doc.batch([{ action: 'insert', type: 'paragraph', anchor: 'end', text: 'Signed by [Signer]', placeholder: true }] as never);
+  const found = (await doc.read()).placeholders as Summary;
+  expect(found.names).toEqual([{ name: 'signed by [signer]', places: 1 }]);
+  await doc.batch([{ action: 'fill', values: { [found.names[0].name]: 'Signed by Ada' } }] as never);
+  expect('placeholders' in (await doc.read())).toBe(false);
+});
