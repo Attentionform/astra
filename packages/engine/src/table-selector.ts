@@ -32,7 +32,7 @@ export function resolveTableSelector(ast: DocumentAST, value: string): string {
   if (!table) {
     const shown = tables.slice(0, 10).map((t, i) => describeTable(t, i + 1)).join(', ');
     const there = tables.length === 0 ? 'the document has no tables' : `the document has ${tables.length} table${tables.length === 1 ? '' : 's'}: ${shown}${tables.length > 10 ? ', …' : ''}`;
-    throw Object.assign(new Error(`E_VALIDATION: there is no ${value}: ${there}. Remedy: pass the number or the id of one of them.`), {
+    throw Object.assign(new Error(`E_VALIDATION: there is no ${value}: ${there}. Remedy: pass the number or the id of one of them. A table made in the same batch has no number yet: give its insert an id and use that id (for a cell, <id>:r1c1).`), {
       code: 'E_VALIDATION',
       retryable: false,
       remedy: 'pass the number or the id of one of the tables',

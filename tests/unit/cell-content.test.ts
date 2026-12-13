@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
 import { inEveryLayer } from '../helpers/layers';
+import { resolveTableSelector } from '../../packages/engine/src/table-selector';
 
 const body = async (doc: Document): Promise<string> => new AdmZip(await doc.toBuffer()).getEntry('word/document.xml')!.getData().toString('utf8');
 /** The text of each paragraph of the first cell, with `[table]` for a table in it. */
@@ -74,4 +75,8 @@ describe('content inside a cell', () => {
     expect(out.toolkit).toBe(out.cli);
     expect(out.document).toBe(out.cli);
   });
+});
+
+it('says how to name a table that the same batch makes', () => {
+  expect(() => resolveTableSelector({ sections: [] } as never, 'table:1:r1c1')).toThrow(/made in the same batch.*<id>:r1c1/);
 });
