@@ -302,6 +302,8 @@ cat stream.jsonl | astra batch report.docx - --stream --on-error continue --max-
 
 **The look of a new table.** `insert type:"table"` takes `tableStyle`, `widths` (twips, one for each column), `columnAlign` (`["left","right"]`, one for each column) and `borders:"none"` for a table without lines. For one cell's lines or one side, use `table` with `operation:"setBorder"` afterwards.
 
+**Page numbers per section.** `pageSetup` with `sectionIndex` and `pageNumberStart` gives a section's first page its number (`"continue"` runs on from the section before). `{pages}` in a header or footer counts the pages of the numbering it is in, so front matter can read `ii of iv` (`numberFormat:"lowerRoman"` on `headerFooter`) and the body `Page 1 of 12`. A header or footer that both inherit is given to the later section as a copy of its own.
+
 ```json
 { "action": "replace", "target": "3FC95CAC", "find": "Q3", "text": "Q4" }
 { "action": "replace", "target": "3FC95CAC", "find": "Q3", "occurrence": 2, "text": "Q4" }

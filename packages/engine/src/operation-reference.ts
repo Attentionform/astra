@@ -241,6 +241,7 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
   pageSetup: [
     'paperSize is A4, Letter, Legal, A3, A5, B5, a size such as "148x210mm", or {width,height}. margins is "25mm" or {top,bottom,left,right,header,footer,gutter}.',
     'Lengths are in twips or a string with a unit ("25mm", "1in"). sectionIndex counts from 1, or target is a paragraph id in the section; leave both out for all sections.',
+    "pageNumberStart is a section's first page number, or 'continue'; it needs sectionIndex or target when there are several sections.",
   ],
   fill: [
     'values maps a placeholder name to its text: the slot, the whole label or its first words. name@<id> picks one place.',

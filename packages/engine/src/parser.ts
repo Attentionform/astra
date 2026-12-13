@@ -1,4 +1,5 @@
 import { END_BOOKMARK, keepEndBookmark } from './ooxml/end-bookmark';
+import { numberingRuns, runBookmark } from './ooxml/page-runs';
 import { writeParagraphText } from './ooxml/run-model';
 import { headingLevelOfStyle, headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
 import { relationshipElements, createRelationshipElement } from './ooxml/relationships-dom';
@@ -2761,8 +2762,9 @@ export class DocxParser {
   }
 
   /** True when a header or footer of the package has a field that reads the end bookmark. */
-  private countsToEndBookmark(): boolean {
-    return this.zip.getEntries().some((e) => /^word\/(header|footer)\d*\.xml$/.test(e.entryName) && e.getData().toString('utf8').includes(`PAGEREF ${END_BOOKMARK}`));
+  private countsToEndBookmark(name: string): boolean {
+    const field = new RegExp(`PAGEREF ${name}(?![\\w])`);
+    return this.zip.getEntries().some((e) => /^word\/(header|footer)\d*\.xml$/.test(e.entryName) && field.test(e.getData().toString('utf8')));
   }
 
   /** The DOM as a save writes it. */
@@ -2782,7 +2784,15 @@ export class DocxParser {
     // Canonicalize DOM schema order (rPr, pPr, tblPr, tblBorders, tcPr, tblGrid, w14:paraId)
     canonicalizeDocumentDom(cleanDom, this.authoredMarkup, repairs);
     // A footer that counts pages to the end bookmark needs it in the last paragraph, after content was added or the paragraph was deleted.
-    keepEndBookmark(cleanDom, () => this.countsToEndBookmark());
+    // Each run of page numbers ends with a bookmark of its own, for the headers and footers that count its pages.
+    const sectPrs = Array.from(cleanDom.getElementsByTagName('w:sectPr')).filter((el) => ['w:body', 'w:pPr'].includes((el.parentNode as Element).tagName) && (el.parentNode as Element).parentNode?.nodeName !== 'w:pPrChange');
+    const runs = numberingRuns(sectPrs);
+    const count = (runs[runs.length - 1] ?? 0) + 1;
+    for (let run = 0; run < count - 1; run++) {
+      const name = runBookmark(run, count);
+      keepEndBookmark(cleanDom, () => this.countsToEndBookmark(name), { name, section: runs.lastIndexOf(run) });
+    }
+    keepEndBookmark(cleanDom, () => this.countsToEndBookmark(END_BOOKMARK));
     return declareIgnorableExtensions(this.serializer.serializeToString(cleanDom));
   }
 

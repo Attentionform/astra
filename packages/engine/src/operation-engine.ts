@@ -1,4 +1,5 @@
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
+import { keepPageCounts } from './operations/page-counts';
 import { runInsertInCell } from './operations/cell-insert';
 import { placeholderOf, preparePlaceholder } from './operations/placeholder';
 import { listPlaceholders, planFill, type PlaceholderHit } from './placeholders';
@@ -575,6 +576,7 @@ export class OperationEngine {
       if (Array.isArray(skipped) && skipped.length > 0) warnings.push(`nothing to delete: there is no ${skipped.join(', ')} in the document`);
       const sectionNote = this.reconcileSections();
       if (sectionNote) warnings.push(sectionNote);
+      keepPageCounts(this.ast, this.parser);
       this.pruneOrphanedHeaderFooters(headerFooterBefore);
       const drawingPrune = this.pruneUnusedDrawingParts(drawingUseBefore);
       if (drawingPrune?.skipped) warnings.push(`cleanupSkipped: ${drawingPrune.skipped}`);
@@ -898,6 +900,7 @@ export class OperationEngine {
       // where the file's sections end: bring the model's sections in line.
       const sectionNote = this.reconcileSections();
       if (sectionNote && !result.warnings.includes(sectionNote)) result.warnings.push(sectionNote);
+      keepPageCounts(this.ast, this.parser);
       this.pruneOrphanedHeaderFooters(headerFooterBefore);
       const drawingPrune = this.pruneUnusedDrawingParts(drawingUseBefore);
       if (drawingPrune) {

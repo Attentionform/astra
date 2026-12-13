@@ -29,6 +29,8 @@ export type PageSetupFields = {
   /** Mirror the inner and outer margins for facing pages. The setting is for the whole document, as Word keeps it. */
   mirrorMargins?: boolean;
   columns?: number;
+  /** The number of the section's first page, or 'continue' to run on from the section before. */
+  pageNumberStart?: number | 'continue';
   /** The section to change, counted from 1. Without it, and without `target` (a section id or the id of a block in the section), every section changes. */
   sectionIndex?: number;
   /** Resize pictures and charts that no longer fit the changed page or columns (default true). */
@@ -98,7 +100,7 @@ interface SectionPlan {
 }
 
 /** The names of the fields a page setup takes. */
-const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'sectionIndex', 'target', 'fitMedia'] as const;
+const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'pageNumberStart', 'sectionIndex', 'target', 'fitMedia'] as const;
 
 /** Names that an earlier version took, and what replaces each. They are refused, never ignored. */
 const REPLACED: Record<string, string> = {
@@ -152,7 +154,7 @@ const GUTTER_AT_TOP_CONFLICTS: Array<[string, string]> = [
  * section metadata in sync so readers see the change. Every section that the request affects is checked before any is changed,
  * so a refusal changes nothing. A setting that is for the whole document (the gutter edge) is checked against every section.
  */
-const SETTINGS = ['orientation', 'paperSize', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'fitMedia'] as const;
+const SETTINGS = ['orientation', 'paperSize', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'pageNumberStart', 'fitMedia'] as const;
 
 export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parser?: DocxParser): PageSetupResult {
   const sectPrs = parser?.getSectPrElements() ?? [];
@@ -190,6 +192,19 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
     throw toError(
       'E_VALIDATION',
       `pageSetup columns: the document has ${sectPrs.length} sections and the request names none`,
+      `pass target (the id of a paragraph in the section) or sectionIndex (1 to ${sectPrs.length}). Sections: ${describeSections(ast)}`
+    );
+  }
+
+  const start = f.pageNumberStart;
+  if (start !== undefined && start !== 'continue' && (!Number.isInteger(start) || start < 0 || start > 32767)) {
+    throw toError('E_VALIDATION', `pageNumberStart must be a whole number from 0 to 32767, or 'continue', got ${String(start)}`, 'use 1 to start again at page 1');
+  }
+  // A start number belongs to one section: given to every section, each would start again.
+  if (start !== undefined && sectionIndex === undefined && sectPrs.length > 1) {
+    throw toError(
+      'E_VALIDATION',
+      `pageSetup pageNumberStart: the document has ${sectPrs.length} sections and the request names none`,
       `pass target (the id of a paragraph in the section) or sectionIndex (1 to ${sectPrs.length}). Sections: ${describeSections(ast)}`
     );
   }
@@ -280,6 +295,15 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
       // A new column count means equal columns: a list of columns of the old count would no longer match it.
       for (const col of Array.from(cols.getElementsByTagName('w:col'))) cols.removeChild(col);
       cols.removeAttribute('w:equalWidth');
+    }
+  }
+
+  if (start !== undefined) {
+    for (const sectPr of targets) {
+      const numbering = upsertSectPrChild(sectPr, 'w:pgNumType');
+      if (start === 'continue') numbering.removeAttribute('w:start');
+      else numbering.setAttribute('w:start', String(start));
+      if (numbering.attributes.length === 0) sectPr.removeChild(numbering);
     }
   }
 

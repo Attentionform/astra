@@ -46,6 +46,8 @@ A section is a run of pages with its own page setup, columns, header and footer.
 
 `headerFooter` text accepts the tokens `{title}`, `{page}`, `{pages}` and `{date}`, and tabs for left, centre and right (`{title}\t\t{page}`). `pageType` is `default`, `first` or `even`.
 
+Page numbers that start again (front matter, then body): `{"action":"pageSetup","sectionIndex":2,"pageNumberStart":1}` (`"continue"` undoes it). `{pages}` then counts the pages of the numbering it is in; `numberFormat` on `headerFooter` gives roman numbers.
+
 ## Other layout operations
 
 `pageBorder`, `watermark`, `coverPage`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.

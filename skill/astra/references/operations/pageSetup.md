@@ -8,13 +8,14 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
-| `params` | object { orientation, paperSize, margins, gutterPosition, mirrorMargins, columns, sectionIndex, target, fitMedia, trackChanges, author, date } | no |  |
+| `params` | object { orientation, paperSize, margins, gutterPosition, mirrorMargins, columns, pageNumberStart, sectionIndex, target, fitMedia, trackChanges, author, date } | no |  |
 | `orientation` | "portrait" \| "landscape" | no |  |
 | `paperSize` | string or object { width, height } | no |  |
 | `margins` | any or object { top, bottom, left, right, header, footer, gutter } | no |  |
 | `gutterPosition` | "left" \| "top" | no |  |
 | `mirrorMargins` | boolean | no |  |
 | `columns` | integer (1 to 12) | no |  |
+| `pageNumberStart` | integer (0 to 32767) or "continue" | no | The section's first page number; {pages} counts from here. |
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
 | `target` | string (1 to 256 characters) | no |  |
 | `fitMedia` | boolean | no |  |

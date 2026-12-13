@@ -581,6 +581,7 @@ const pageSetupFields = {
   gutterPosition: z.enum(['left', 'top']).optional(),
   mirrorMargins: z.boolean().optional(),
   columns: z.number().int().min(1).max(12).optional(),
+  pageNumberStart: z.union([z.number().int().min(0).max(32767), z.literal('continue')]).describe("The section's first page number; {pages} counts from here.").optional(),
   sectionIndex: sectionNumber.optional(),
   target: z.string().min(1).max(256).optional(),
   fitMedia: z.boolean().optional(),
