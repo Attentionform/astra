@@ -231,7 +231,7 @@ describe('through the checked batch that the command line, MCP and Document use'
 
   it('a page setup that sets nothing is refused', async () => {
     const { apply } = await session();
-    for (const op of [{ action: 'pageSetup' }, { action: 'pageSetup', sectionIndex: 1 }, { action: 'pageSetup', pageNumberStart: 1 }]) {
+    for (const op of [{ action: 'pageSetup' }, { action: 'pageSetup', sectionIndex: 1 }, { action: 'pageSetup', params: {} }]) {
       expect(errorOf(await apply(op))).toMatch(/nothing to set/);
     }
   });

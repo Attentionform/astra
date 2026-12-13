@@ -65,34 +65,22 @@ export async function cmdReplace(out: GlobalOpts, args: string[]): Promise<numbe
   if (!file || !find || text === undefined || rest.length > 0) return usage(out, 'replace takes <docx> "old text" "new text"');
   return throughBatch(out, file, read.passed, 'replace', (parser, ast) => {
     const places = new Map<string, { kind: string; text: string; count: number }>();
-    let inNotes = 0;
-    let inNested = 0;
     for (const unit of collectUnits(parser, ast, { scope: 'body', includeDeleted: false })) {
       if (!unit.source) continue;
       const words = visibleText(unit.source);
       const count = words.split(find).length - 1;
       if (count === 0) continue;
-      if (unit.kind === 'footnote' || unit.kind === 'endnote') {
-        inNotes += count;
-        continue;
-      }
-      if (inNestedTable(unit.source)) {
-        inNested += count;
-        continue;
-      }
-      const target = unit.cell ?? (unit.kind === 'header' || unit.kind === 'footer' ? unit.paragraphId : unit.nodeId);
-      if (!target || !['paragraph', 'cell', 'header', 'footer'].includes(unit.kind)) continue;
+      // A note and a table inside a table have no cell address: the paragraph is named by its id, as in a header or footer.
+      const byId = ['header', 'footer', 'footnote', 'endnote'].includes(unit.kind) || inNestedTable(unit.source);
+      const target = byId ? unit.paragraphId : unit.cell ?? unit.nodeId;
+      if (!target || !['paragraph', 'cell', 'header', 'footer', 'footnote', 'endnote'].includes(unit.kind)) continue;
       const place = places.get(target);
       if (place) place.count += count;
       else places.set(target, { kind: unit.kind, text: words, count });
     }
     const total = [...places.values()].reduce((n, p) => n + p.count, 0);
-    const notes = [
-      inNotes > 0 ? ` ${inNotes} in footnotes or endnotes, which replace does not reach.` : '',
-      inNested > 0 ? ` ${inNested} in a table inside a table, which replace does not reach.` : '',
-    ].join('');
     if (total === 0) {
-      return refuse(out, `"${find}" was not found (capitals count).${notes}`, `look for it with \`${CLI_NAME} search <docx> <text>\`, which ignores capitals`);
+      return refuse(out, `"${find}" was not found (capitals count).`, `look for it with \`${CLI_NAME} search <docx> <text>\`, which ignores capitals`);
     }
     if (total > 1 && !read.switches.has('--all')) {
       const list = [...places].slice(0, 10).map(([target, p]) => `  ${target} [${p.kind}${p.count > 1 ? `, ${p.count} times` : ''}] ${clip(p.text)}`);
@@ -100,7 +88,6 @@ export async function cmdReplace(out: GlobalOpts, args: string[]): Promise<numbe
       printStderr(list.join('\n'));
       return refuse(out, `${total} matches of "${find}" (in ${[...places.keys()].slice(0, 10).join(', ')}${places.size > 10 ? ', …' : ''}), so it is not clear which to replace.`, 'pass --all to replace every match, or a longer piece of text that occurs once');
     }
-    if (notes !== '') print(out, `NOTE:${notes}`);
     const track = read.switches.has('--track-changes') ? { trackChanges: true } : {};
     return { sequential: true, operations: [...places.keys()].map((target) => ({ action: 'replace', target, find, text, all: true, ...track })) };
   });
@@ -163,7 +150,7 @@ function describePlaceholders(hits: PlaceholderHit[]): string[] {
     else counts.set(hit.text, { hit, count: 1 });
   }
   return [...counts.values()].map(
-    ({ hit, count }) => `  --set "${placeholderName(hits, hit)}=…"  ${clip(hit.text)}${count > 1 ? ` (${count} places: --all, or name@place for one)` : ''}${hit.target === undefined ? ' (in a note or a table inside a table: fill cannot reach it)' : ''}`,
+    ({ hit, count }) => `  --set "${placeholderName(hits, hit)}=…"  ${clip(hit.text)}${count > 1 ? ` (${count} places: --all, or name@place for one)` : ''}`,
   );
 }
 

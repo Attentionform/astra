@@ -19,6 +19,9 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 /** The package parts whose paragraphs get ids here. */
 export const ID_PART = /^word\/(?:header|footer)\d*\.xml$/;
 
+/** The parts with the paragraphs of footnotes and endnotes. Their ids are given out apart, and a repeated one stops no save. */
+export const NOTE_PARTS = ['word/endnotes.xml', 'word/footnotes.xml'];
+
 const natural = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true });
 
 /** The names of the header and footer parts, in the order ids are given out. */

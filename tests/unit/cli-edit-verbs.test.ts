@@ -103,21 +103,20 @@ describe('tables inside tables', () => {
     return file;
   }
 
-  it('replaces what it can reach and says what it left', async () => {
+  it('replaces in a table inside a table too', async () => {
     const file = nested();
-    expect(await run(['replace', file, 'word', 'term'])).toBe(0);
-    expect(all()).toMatch(/1 in a table inside a table/);
-    const xml = new DocxParser(fs.readFileSync(file)).readDocumentXml();
-    expect(xml).toContain('outer term');
-    expect(xml).toContain('inner word');
+    expect(await run(['replace', file, 'word', 'term', '--all'])).toBe(0);
+    const words = [...new DocxParser(fs.readFileSync(file)).readDocumentXml().matchAll(/<w:t(?: [^>]*)?>([^<]*)</g)].map((m) => m[1]).join('');
+    expect(words).toContain('outer term');
+    expect(words).toContain('inner term');
   });
 
-  it('does not offer to fill a field that it cannot reach', async () => {
+  it('offers and fills a field in a table inside a table', async () => {
     const file = nested();
     expect(await run(['fill', file])).toBe(0);
-    expect(out.join('\n')).toMatch(/Inner name.*cannot reach/);
-    expect(await run(['fill', file, '--set', 'inner name=Ada'])).not.toBe(0);
-    expect(all()).toMatch(/does not reach/);
+    expect(out.join('\n')).toMatch(/--set "Inner name=…"/i);
+    expect(await run(['fill', file, '--set', 'inner name=Ada'])).toBe(0);
+    expect(new DocxParser(fs.readFileSync(file)).readDocumentXml()).toContain('Ada');
   });
 });
 

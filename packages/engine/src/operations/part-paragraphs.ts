@@ -10,6 +10,7 @@ import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import type { DocumentAST, Node } from '../ast';
 import type { DocxParser } from '../parser';
 import { visibleText } from '../ooxml/paragraph-text';
+import { NOTE_PARTS } from '../parser/part-para-ids';
 import { findNode } from './base';
 import type { BaseOperation } from './base';
 
@@ -28,10 +29,10 @@ function namedIds(op: BaseOperation & Record<string, unknown>, action: string): 
   return list.filter((x): x is string => typeof x === 'string' && x.length > 0);
 }
 
-/** The header or footer part that holds all of these paragraph ids, or null when the ids are not (all) in one part. */
+/** The header, footer or notes part that holds all of these paragraph ids, or null when the ids are not (all) in one part. */
 function partOf(parser: DocxParser, ids: string[]): { part: string; ids: string[] } | null {
   if (ids.length === 0) return null;
-  const parts = parser.getHeaderFooterParagraphIds();
+  const parts = [...parser.getHeaderFooterParagraphIds(), ...parser.getNoteParagraphIds()];
   const hit = parts.find((p) => ids.every((id) => p.ids.includes(id)));
   return hit ? { part: hit.part, ids: hit.ids } : null;
 }
@@ -105,6 +106,34 @@ function standIn(id: string, paragraph: Element): Node {
 
 const PART_ACTIONS: ReadonlySet<string> = new Set(['replace', 'style', 'namedStyle', 'clearFormat', 'insert', 'delete']);
 
+/** The actions that edit a paragraph where it is, without adding or removing one. */
+const IN_PLACE: ReadonlySet<string> = new Set(['replace', 'style', 'namedStyle', 'clearFormat']);
+
+/** Runs an in-place edit on a paragraph of a table cell that is named by its id, as a paragraph of a table inside a table is. */
+function runOnCellParagraph(action: string, ast: DocumentAST, ids: string[], execute: (view: DocumentAST) => unknown): PartRoute | null {
+  if (!IN_PLACE.has(action)) return null;
+  const tables = ast.sections.flatMap((s) => s.nodes).filter((n) => n.type === 'table');
+  const found = ids.map((id) => {
+    for (const table of tables) {
+      const p = Array.from((table.xml as Element).getElementsByTagName('w:p')).find((el) => el.getAttribute('data-astra-id') === id || el.getAttribute('w14:paraId') === id);
+      if (p) return { table, p, id };
+    }
+    return undefined;
+  });
+  if (found.some((hit) => !hit)) return null;
+  const hits = found as Array<{ table: Node; p: Element; id: string }>;
+  const view: DocumentAST = {
+    ...ast,
+    sections: [{ ...(ast.sections[0] ?? { id: 'cell', heading: null, pageSetup: null, version: 1, checksum: '' }), nodes: hits.map((hit) => standIn(hit.id, hit.p)) }],
+  };
+  const outcome = execute(view) as { warnings?: string[]; revisionIds?: number[] } | void;
+  for (const table of new Set(hits.map((hit) => hit.table))) {
+    table.version += 1;
+    table.metadata.text = visibleText(table.xml as Element);
+  }
+  return { warnings: [...(outcome?.warnings ?? [])], ...(outcome?.revisionIds?.length ? { revisionIds: outcome.revisionIds } : {}) };
+}
+
 /**
  * Runs a paragraph operation on a header or footer paragraph, when its id names one. Returns null when it does not: a body paragraph, or an id
  * that nothing has, goes the usual way.
@@ -123,7 +152,11 @@ export function runOnHeaderFooterParagraph(
   const named = namedIds(fields, action);
   if (named.length === 0 || named.some((id) => findNode(ast, id) !== undefined)) return null;
   const located = partOf(parser, named);
-  if (!located) return null;
+  if (!located) return runOnCellParagraph(action, ast, named, execute);
+  // A note keeps its paragraphs: their text and look are edited.
+  if (NOTE_PARTS.includes(located.part) && !IN_PLACE.has(action)) {
+    throw new Error(`E_VALIDATION: '${action}' does not act on a footnote or endnote paragraph. Remedy: use replace, style, namedStyle or clearFormat.`);
+  }
 
   // The ids of the paragraphs that are there stay with them, whatever the edit does to their positions.
   parser.pinHeaderFooterParagraphIds(located.part);
@@ -169,7 +202,7 @@ export function runOnHeaderFooterParagraph(
   }
 
   const warnings = [...(outcome?.warnings ?? [])];
-  const now = parser.getHeaderFooterParagraphIds().find((p) => p.part === located.part)?.ids ?? [];
+  const now = [...parser.getHeaderFooterParagraphIds(), ...parser.getNoteParagraphIds()].find((p) => p.part === located.part)?.ids ?? [];
   const created = now.filter((id) => !before.has(id));
   if (created.length > 0) warnings.push(`New paragraph${created.length === 1 ? '' : 's'} in ${located.part}: id ${created.join(', ')}. Use ${created.length === 1 ? 'it' : 'them'} to edit ${created.length === 1 ? 'it' : 'them'} later.`);
   const sections = partUses(ast, parser).get(located.part)?.sections ?? [];

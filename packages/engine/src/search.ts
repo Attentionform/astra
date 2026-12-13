@@ -223,7 +223,9 @@ function tableUnits(node: Node, part: string, headingPath: string[], includeDele
       let host: string | undefined;
       for (let up = nested.parentNode; up && !host; up = up.parentNode) host = addressOfCell.get(up as Element);
       out.push(...extraUnits(p, part, { nodeId: node.id, ...(host ? { cell: host } : {}), headingPath }, includeDeleted, extras));
-      const unit = paragraphUnit(p, part, { nodeId: node.id, ...(host ? { cell: host } : {}), headingPath, kind: 'cell' }, includeDeleted);
+      // The cell address names a paragraph of the outer cell only: a paragraph of the inner table is named by its own id.
+      const paragraphId = p.getAttribute('data-astra-id') || p.getAttribute('w14:paraId') || undefined;
+      const unit = paragraphUnit(p, part, { nodeId: node.id, ...(host ? { cell: host } : {}), ...(paragraphId ? { paragraphId } : {}), headingPath, kind: 'cell' }, includeDeleted);
       if (unit) out.push(unit);
     }
   }
@@ -260,15 +262,16 @@ function chartTexts(node: Node): string[] {
 const parseXml = (xml: string): Document => new DOMParser().parseFromString(xml, 'text/xml');
 
 /** The paragraphs of the notes part (`w:footnote` or `w:endnote`), by note id. Separator notes are left out. */
-function noteParagraphs(parser: DocxParser, part: string, tag: string): Map<string, Element[]> {
-  const out = new Map<string, Element[]>();
+function noteParagraphs(parser: DocxParser, part: string, tag: string, ids: readonly string[]): Map<string, Array<{ p: Element; paragraphId?: string }>> {
+  const out = new Map<string, Array<{ p: Element; paragraphId?: string }>>();
   const xml = parser.getZipAdapter().readTextOrNull(part);
   if (!xml) return out;
   const doc = parseXml(xml);
+  const all = Array.from(doc.getElementsByTagNameNS(W, 'p'));
   for (const note of Array.from(doc.getElementsByTagNameNS(W, tag))) {
     if (note.getAttributeNS(W, 'type') && note.getAttributeNS(W, 'type') !== 'normal') continue;
     const id = note.getAttributeNS(W, 'id') || note.getAttribute('w:id');
-    if (id) out.set(id, Array.from(note.getElementsByTagNameNS(W, 'p')));
+    if (id) out.set(id, Array.from(note.getElementsByTagNameNS(W, 'p')).map((p) => ({ p, ...(ids[all.indexOf(p)] ? { paragraphId: ids[all.indexOf(p)] } : {}) })));
   }
   return out;
 }
@@ -361,14 +364,15 @@ export function collectUnits(parser: DocxParser, ast: DocumentAST, options: Requ
         if (unit) units.push(unit);
       });
     }
+    const noteIds = new Map(parser.getNoteParagraphIds().map((n) => [n.part, n.ids] as const));
     for (const [part, tag, hosts, kind] of [
       ['word/footnotes.xml', 'footnote', hostOfFootnote, 'footnote'],
       ['word/endnotes.xml', 'endnote', hostOfEndnote, 'endnote'],
     ] as const) {
-      for (const [id, paragraphs] of noteParagraphs(parser, part, tag)) {
+      for (const [id, paragraphs] of noteParagraphs(parser, part, tag, noteIds.get(part) ?? [])) {
         const host = hosts.get(id);
-        for (const p of paragraphs) {
-          const base = { ...(host ? { nodeId: host.nodeId } : {}), headingPath: host?.headingPath ?? [] };
+        for (const { p, paragraphId } of paragraphs) {
+          const base = { ...(host ? { nodeId: host.nodeId } : {}), headingPath: host?.headingPath ?? [], ...(paragraphId ? { paragraphId } : {}) };
           units.push(...extraUnits(p, part, base, includeDeleted, extras));
           const unit = paragraphUnit(p, part, { ...base, kind }, includeDeleted);
           if (unit) units.push(unit);

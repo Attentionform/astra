@@ -329,7 +329,7 @@ export function commandHelpText(cmd: string): string | undefined {
       '  --dry-run         show what would change and write nothing',
       '  --out <docx>      write the result to another file (refuses an existing one without --force)',
       '  --backup[=<path>] keep a copy of the file as it was; --no-history, --allow-macros and --strip-macros work as for batch',
-      'An argument that starts with "--" goes after a bare "--". Footnotes and endnotes are not reached. For anything finer, see `batch`.',
+      'An argument that starts with "--" goes after a bare "--". Footnotes, endnotes, headers, footers and tables inside tables are reached too. For anything finer, see `batch`.',
       'Exit 0 ok · 1 not found, ambiguous or refused (nothing written) · 2 bad args.',
     ].join('\n'),
     append: [
@@ -369,7 +369,7 @@ export function commandHelpText(cmd: string): string | undefined {
       '  --limit <n>       max hits shown, integer 1..500 (default 20). The footer reads `N of M matches`; --json carries `total` and `nextOffset`.',
       '  --allow-macros  preserve macro/active-content parts byte-identical (default refuses E_VALIDATION naming the parts)',
       '  --strip-macros  remove macro/active-content parts and continue (never with --allow-macros)',
-      'Ids are the ones `inspect` and `batch` use. A table hit adds `[cell: <tableId>:r2c1]`, usable as the target of replace/style/namedStyle/clearFormat/hyperlink/bookmark/comment. A hit in a header or footer has no node id and shows the part name. A note hit shows the id of the paragraph that holds its reference.',
+      'Ids are the ones `inspect` and `batch` use. A table hit adds `[cell: <tableId>:r2c1]`, usable as the target of replace/style/namedStyle/clearFormat/hyperlink/bookmark/comment. A hit in a header or footer has no node id and shows the part name. A note hit shows the id of the paragraph that holds its reference, and `[paragraph: <id>]` for the note paragraph itself; a table inside a table has that too. replace/style/namedStyle/clearFormat take that id.',
       'One hit per paragraph or cell, at its first match. Hit tags show the heading path (`in: A > B`) and the kind of text.',
       'Exit 0 ok (even with zero matches) · 1 unreadable/corrupt docx · 2 bad args.',
     ].join('\n'),

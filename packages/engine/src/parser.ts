@@ -31,7 +31,7 @@ import { assertNoXxe, assertNoXxeAdjacent } from './ooxml/xxe-guard';
 import { decodeXmlPart } from './ooxml/part-text';
 import { PrefixRefusal, canonicaliseBufferMap, canonicalisePart, ingestPrefixes, looksUtf16, type Rename } from './ooxml/prefix-canonicaliser';
 import { headerFooterRefIds, pruneOrphanedHeaderFooters, type PruneResult } from './parser/header-footer-prune';
-import { assignPartParagraphIds, idPartNames, stampPartParagraphIds, type PartParagraphIds } from './parser/part-para-ids';
+import { assignPartParagraphIds, NOTE_PARTS, idPartNames, stampPartParagraphIds, type PartParagraphIds } from './parser/part-para-ids';
 import {
   pruneUnusedDrawingParts,
   snapshotDrawingUse,
@@ -2823,7 +2823,8 @@ export class DocxParser {
     const zip = this.getZipAdapter();
     const xml = zip.readTextOrNull(partPath);
     if (!xml) return;
-    const ids = this.getHeaderFooterParagraphIds().find((p) => p.part === partPath)?.ids;
+    const listed = NOTE_PARTS.includes(partPath) ? this.getNoteParagraphIds() : this.getHeaderFooterParagraphIds();
+    const ids = listed.find((p) => p.part === partPath)?.ids;
     if (!ids) return;
     const stamped = stampPartParagraphIds(xml, ids);
     if (stamped !== xml) zip.writeText(partPath, stamped);
@@ -2844,6 +2845,19 @@ export class DocxParser {
     }
     const { taken, reserved } = this.paragraphIdsInUse();
     return assignPartParagraphIds(parts, taken, reserved);
+  }
+
+  /** The id of every paragraph of the footnotes and endnotes, as `getHeaderFooterParagraphIds` gives them for headers and footers. */
+  public getNoteParagraphIds(): PartParagraphIds[] {
+    const zip = this.getZipAdapter();
+    const parts = NOTE_PARTS.flatMap((name) => {
+      const xml = zip.readTextOrNull(name);
+      return xml ? [{ name, xml }] : [];
+    });
+    if (parts.length === 0) return [];
+    const { taken } = this.paragraphIdsInUse();
+    for (const part of this.getHeaderFooterParagraphIds()) for (const id of part.ids) taken.add(id);
+    return assignPartParagraphIds(parts, taken);
   }
 
   /**

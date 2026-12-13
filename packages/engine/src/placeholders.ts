@@ -19,8 +19,8 @@ export interface PlaceholderHit {
   /** The placeholder text as it reads, such as `[Client or audience]`. Pass it as `find` to `replace`, with `target`. */
   text: string;
   /**
-   * What an edit targets to reach it: a paragraph id, a table cell address (`t_001:r2c3`) or a header or footer paragraph id. Absent for a
-   * footnote or endnote and for a table inside a table, which `replace` does not reach.
+   * What an edit targets to reach it: a paragraph id or a table cell address (`t_001:r2c3`). A paragraph of a header, footer, footnote,
+   * endnote or of a table inside a table is named by its paragraph id. Absent when the paragraph has no id.
    */
   target?: string;
   /** The package part that holds it. */
@@ -153,7 +153,9 @@ export function listPlaceholders(parser: DocxParser, ast: DocumentAST): Placehol
   const out: PlaceholderHit[] = [];
   for (const unit of collectUnits(parser, ast, { scope: 'body', includeDeleted: false })) {
     if (!unit.source) continue;
-    const target = unit.kind === 'footnote' || unit.kind === 'endnote' || inNestedTable(unit.source) ? undefined : unit.cell ?? unit.paragraphId ?? unit.nodeId;
+    // A note and a table inside a table have no cell address that an edit takes: the paragraph is named by its id.
+    const byId = unit.kind === 'footnote' || unit.kind === 'endnote' || inNestedTable(unit.source);
+    const target = byId ? unit.paragraphId : unit.cell ?? unit.paragraphId ?? unit.nodeId;
     for (const found of placeholdersOfParagraph(unit.source)) {
       out.push({ text: found.text, ...(target !== undefined ? { target } : {}), part: unit.part, kind: unit.kind, ...(found.slot !== undefined ? { slot: found.slot } : {}) });
     }
@@ -252,7 +254,7 @@ export function planFill(hits: PlaceholderHit[], values: ReadonlyArray<readonly 
       throw refusal(`no placeholder is called "${name}"`, hits.length === 0 ? 'the document has no placeholders left.' : `use one of these names: ${listed}.`);
     }
     const reachable = found.filter((h) => h.target !== undefined);
-    if (reachable.length === 0) throw refusal(`"${name}" is only in a footnote, an endnote or a table inside a table, which fill does not reach`, 'fill it in a word processor.');
+    if (reachable.length === 0) throw refusal(`"${name}" is in a paragraph that has no id, which fill cannot name`, 'fill it in a word processor.');
     if (reachable.length > 1 && !all) {
       throw refusal(
         `"${name}" stands for ${reachable.length} places: ${reachable.map((h) => `${clipLabel(h.text)} at ${h.target}`).join(', ')}`,

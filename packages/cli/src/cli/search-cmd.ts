@@ -62,7 +62,8 @@ export async function cmdSearch(out: GlobalOpts, args: string[]): Promise<number
     const hits = result.hits.map((h) => ({ ...h, id: h.commentId !== undefined ? `comment:${h.commentId}` : h.nodeId }));
     for (const h of hits) {
       const where = h.id ?? (h.paragraphId ? `${h.part}#${h.paragraphId}` : h.part);
-      const tags = [h.cell ? `cell: ${h.cell}` : '', h.revision ?? '', h.headingPath.length > 0 ? `in: ${h.headingPath.join(' > ')}` : '', h.id === undefined || h.part !== 'word/document.xml' ? h.kind : ''].filter(Boolean);
+      // A note and a table inside a table are edited by the id of the paragraph, which the node id does not say.
+      const tags = [h.cell ? `cell: ${h.cell}` : '', h.id !== undefined && h.paragraphId ? `paragraph: ${h.paragraphId}` : '', h.revision ?? '', h.headingPath.length > 0 ? `in: ${h.headingPath.join(' > ')}` : '', h.id === undefined || h.part !== 'word/document.xml' ? h.kind : ''].filter(Boolean);
       print(out, `${where} ${h.preview.replace(/\s+/g, ' ')}${tags.map((t) => ` [${t}]`).join('')}`);
     }
     // `--limit` cuts the list, not the count: say how many there are, so a cut list is not read as the whole.
