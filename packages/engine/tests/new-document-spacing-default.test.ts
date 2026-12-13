@@ -145,7 +145,7 @@ describe('new documents: list items and headers keep their own spacing', () => {
     expect(xml.getElementsByTagName('w:contextualSpacing').length).toBe(1);
   });
 
-  it.each(['header', 'footer'])('the %s paragraph is single spaced with no gap after', async (kind) => {
+  it.each(['header', 'footer'])('the %s paragraph is single spaced with no gap after, by its style', async (kind) => {
     const { parser } = await applyOps([
       { action: 'headerFooter', operation: 'set', targetType: kind, text: 'Company text', alignment: 'center' },
     ]);
@@ -154,8 +154,11 @@ describe('new documents: list items and headers keep their own spacing', () => {
     expect(part).toBeDefined();
     const doc = new DOMParser().parseFromString(zip.readAsText(part!), 'text/xml');
     const pPr = doc.getElementsByTagName('w:p')[0].getElementsByTagName('w:pPr')[0];
-    expect(spacingOf(pPr)).toEqual({ after: '0', line: '240', lineRule: 'auto' });
     const order = Array.from(pPr.childNodes).filter((n) => n.nodeType === 1).map((e) => (e as Element).tagName);
-    expect(order).toEqual(['w:spacing', 'w:jc']);
+    expect(order).toEqual(['w:pStyle', 'w:jc']);
+    const id = kind === 'header' ? 'Header' : 'Footer';
+    const styles = new DOMParser().parseFromString(zip.readAsText('word/styles.xml'), 'text/xml');
+    const style = Array.from(styles.getElementsByTagName('w:style')).find((s) => s.getAttribute('w:styleId') === id)!;
+    expect(spacingOf(style.getElementsByTagName('w:pPr')[0])).toEqual({ after: '0', line: '240', lineRule: 'auto' });
   });
 });

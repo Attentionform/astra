@@ -1,4 +1,3 @@
-import { runContentXml } from '../ooxml/paragraph-text';
 import { createWordElement } from '../ooxml/ns';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -8,12 +7,27 @@ import { RelationshipsManipulator } from './relationships';
 import { getOOXMLSnippet } from '../ooxml/guideline-bank';
 import { assertNoXxe } from '../ooxml/xxe-guard';
 import { toError } from '../errors';
+import { headerParagraph, sectionTextWidth, type TokenValues } from '../ooxml/header-tokens';
+import { resolveDeterministicZipDate } from '../zip-hardening';
 import { relationshipElements, createRelationshipElement } from '../ooxml/relationships-dom';
 
 const HEADER_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/header';
 const FOOTER_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer';
 const HEADER_PART_RE = /(?:^|\/)header\d+\.xml$/;
 const FOOTER_PART_RE = /(?:^|\/)footer\d+\.xml$/;
+
+/** Word's field format switch for each `numberFormat`. */
+const FIELD_SWITCH: Record<string, string> = {
+  decimal: 'Arabic', lowerroman: 'roman', upperroman: 'ROMAN', lowerletter: 'alphabetic', upperletter: 'ALPHABETIC',
+};
+
+/** The switch of a `numberFormat`, or undefined when none is asked; an unknown one is refused. */
+function numberSwitch(numberFormat: string | undefined): string | undefined {
+  if (!numberFormat) return undefined;
+  const found = FIELD_SWITCH[numberFormat.toLowerCase()];
+  if (!found) throw toError('E_VALIDATION', `numberFormat '${numberFormat.slice(0, 30)}' is not a page number format`, 'use decimal, lowerRoman, upperRoman, lowerLetter or upperLetter.');
+  return found;
+}
 
 function assertHeaderFooterTarget(
   targetType: string,
@@ -60,6 +74,59 @@ export class HeaderFooterManipulator {
     this.parser = parser;
     this.domParser = new DOMParser();
     this.serializer = new XMLSerializer();
+  }
+
+  /**
+   * The part that `text` asks for: one paragraph with its tokens as fields, in the Header or Footer style when the document has it. Tabs split
+   * the text into left and right, or left, centre and right.
+   */
+  private textPartXml(options: SetHeaderFooterOptions, text: string, sectionIndex: number): string {
+    const header = options.targetType === 'header';
+    const parts = text.split('\t');
+    if (parts.length > 3) {
+      throw toError('E_VALIDATION', `the ${options.targetType} text has ${parts.length} parts, and there are three places: left, centre and right`, 'use at most two tabs.');
+    }
+    if (parts.length > 1 && options.alignment) {
+      throw toError('E_VALIDATION', 'alignment places a text without tabs, and tabs already place their parts', 'omit alignment, or remove the tabs.');
+    }
+    const numbers = numberSwitch(options.numberFormat);
+    if (/\{numpages\}/i.test(text)) {
+      throw toError('E_VALIDATION', '{NUMPAGES} is not a token', 'write {pages}, the number of the last page.');
+    }
+    if (numbers && !/\{pages?\}/i.test(text)) {
+      throw toError('E_VALIDATION', 'numberFormat formats page numbers, and the text has none', 'add {page} or {pages} to the text, or omit numberFormat.');
+    }
+    const [left, center, right] = parts.length === 3 ? parts : parts.length === 2 ? [parts[0], undefined, parts[1]] : [parts[0]];
+    const styleId = header ? 'Header' : 'Footer';
+    const styles = this.parser?.getStylesDom();
+    const style = Array.from(styles?.getElementsByTagName('w:style') ?? []).find((el) => el.getAttribute('w:styleId') === styleId);
+    const tabsOfStyle = Array.from(style?.getElementsByTagName('w:tab') ?? [])
+      .filter((tab) => tab.getAttribute('w:val') !== 'clear')
+      .map((tab) => Number(tab.getAttribute('w:pos')));
+    const sections = this.parser?.getSectPrElements() ?? [];
+    const paragraph = headerParagraph(
+      { left, center, right },
+      {
+        styleId: style ? styleId : undefined,
+        tabsOfStyle,
+        width: sectionTextWidth(sections[sectionIndex] ?? sections[sections.length - 1]),
+        values: this.tokenValues(),
+        align: parts.length > 1 ? undefined : options.alignment || (header ? 'right' : 'center'),
+        numbers,
+        singleSpaced: !style?.getElementsByTagName('w:spacing').length,
+      }
+    );
+    const rootTag = header ? 'w:hdr' : 'w:ftr';
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><${rootTag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${paragraph}</${rootTag}>`;
+  }
+
+  /** What the title and date fields show until the program that opens the document computes them: the document's own. */
+  private tokenValues(): TokenValues {
+    const zip = this.parser?.getZipAdapter();
+    const core = zip?.hasFile('docProps/core.xml') ? this.domParser.parseFromString(zip.readText('docProps/core.xml'), 'text/xml') : undefined;
+    const read = (tag: string): string => core?.getElementsByTagName(tag)[0]?.textContent ?? '';
+    const created = new Date(read('dcterms:created'));
+    return { title: read('dc:title'), date: Number.isNaN(created.getTime()) ? resolveDeterministicZipDate() : created };
   }
 
   /**
@@ -121,12 +188,6 @@ export class HeaderFooterManipulator {
       }
     }
 
-    // Word field format switches keyed by OOXML ST_NumberFormat values.
-    const FIELD_SWITCH: Record<string, string> = {
-      decimal: 'Arabic', lowerroman: 'roman', upperroman: 'ROMAN',
-      lowerletter: 'alphabetic', upperletter: 'ALPHABETIC'
-    };
-
     // In-place update: when the target part already exists and the caller only
     // tweaks alignment/numberFormat, edit the existing part so field codes
     // (page numbers) and custom content survive instead of being wiped.
@@ -160,12 +221,13 @@ export class HeaderFooterManipulator {
       }
 
       if (options.numberFormat) {
-        const switchName = FIELD_SWITCH[options.numberFormat.toLowerCase()];
+        const switchName = numberSwitch(options.numberFormat);
         if (switchName) {
           let patched = false;
           for (const instr of Array.from(partDom.getElementsByTagName('w:instrText'))) {
             const raw = instr.textContent || '';
-            const field = /NUMPAGES/i.test(raw) ? 'NUMPAGES' : /PAGE/i.test(raw) ? 'PAGE' : null;
+            // PAGEREF keeps its bookmark: only the number format of a page field changes.
+            const field = /^\s*((?:NUMPAGES|SECTIONPAGES|PAGE)\b|PAGEREF\s+\S+)/i.exec(raw)?.[1];
             if (field) {
               instr.textContent = ` ${field} \\* ${switchName} `;
               patched = true;
@@ -219,71 +281,7 @@ export class HeaderFooterManipulator {
     let partXmlStr = options.xmlContent;
     if (!partXmlStr) {
       if (options.text) {
-        const safeText = options.text
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&apos;');
-
-        const jcVal = options.alignment || (targetType === 'header' ? 'right' : 'center');
-        const switchName = options.numberFormat ? FIELD_SWITCH[options.numberFormat.toLowerCase()] : undefined;
-        const numFormatStr = switchName ? ` \\* ${switchName}` : '';
-
-        const fieldRun = (instr: string): string =>
-          `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${instr}${numFormatStr} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
-        const hasTokens = /\{(PAGE|NUMPAGES)\}/.test(safeText);
-        const isPageLabel = /^\s*page\s*(\d+\s*(of\s*\d+)?)?\s*$/i.test(options.text);
-        const rootTag = targetType === 'header' ? 'w:hdr' : 'w:ftr';
-
-        if (hasTokens) {
-          const runs = safeText
-            .split(/(\{PAGE\}|\{NUMPAGES\})/)
-            .filter((part) => part !== '')
-            .map((part) =>
-              part === '{PAGE}' ? fieldRun('PAGE')
-              : part === '{NUMPAGES}' ? fieldRun('NUMPAGES')
-              : `<w:r>${runContentXml(part, true)}</w:r>`)
-            .join('');
-          partXmlStr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<${rootTag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:p>
-    <w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jcVal}"/></w:pPr>
-    ${runs}
-  </w:p>
-</${rootTag}>`;
-        } else if (targetType === 'footer' && (isPageLabel || !!switchName)) {
-          partXmlStr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:p>
-    <w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jcVal}"/></w:pPr>
-    <w:r>${runContentXml(`${isPageLabel ? 'Page' : safeText} `, true)}</w:r>
-    <w:r><w:fldChar w:fldCharType="begin"/></w:r>
-    <w:r><w:instrText xml:space="preserve"> PAGE${numFormatStr} </w:instrText></w:r>
-    <w:r><w:fldChar w:fldCharType="end"/></w:r>
-    <w:r><w:t xml:space="preserve"> of </w:t></w:r>
-    <w:r><w:fldChar w:fldCharType="begin"/></w:r>
-    <w:r><w:instrText xml:space="preserve"> NUMPAGES${numFormatStr} </w:instrText></w:r>
-    <w:r><w:fldChar w:fldCharType="end"/></w:r>
-  </w:p>
-</w:ftr>`;
-        } else if (targetType === 'header') {
-          partXmlStr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:p>
-    <w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jcVal}"/></w:pPr>
-    <w:r>${runContentXml(safeText, false)}</w:r>
-  </w:p>
-</w:hdr>`;
-        } else {
-          partXmlStr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:p>
-    <w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jcVal}"/></w:pPr>
-    <w:r>${runContentXml(safeText, false)}</w:r>
-  </w:p>
-</w:ftr>`;
-        }
+        partXmlStr = this.textPartXml(options, options.text, sectionIdx);
       } else if (this.parser && this.parser.getZipAdapter().hasFile(`word/${partName}`)) {
         partXmlStr = this.parser.getZipAdapter().readText(`word/${partName}`);
       } else {

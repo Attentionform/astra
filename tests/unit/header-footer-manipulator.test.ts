@@ -146,56 +146,27 @@ describe('HeaderFooterManipulator Unit Suite', () => {
       expect(xml).toContain('Draft page layout - confidential');
     });
 
-    it('expands PAGE and NUMPAGES explicit tokens in footer', async () => {
+    it('writes {page} and {pages} as fields, and refuses {NUMPAGES} with the word to use', async () => {
       const parser = new DocxParser(createBlankDocxBuffer('blank'));
       const ast = await parser.getAST();
       const manipulator = new HeaderFooterManipulator(ast, parser);
-      manipulator.setHeaderFooter({
-        targetType: 'footer',
-        text: 'Page {PAGE} of {NUMPAGES}',
-      });
-      const zip = new AdmZip(parser.rezip());
-      const xml = zip.readAsText('word/footer1.xml');
-      const instrMatches = xml.match(/<w:instrText[^>]*>(.*?)<\/w:instrText>/g) || [];
-      expect(instrMatches.length).toBe(2);
-      expect(xml).toContain('PAGE');
-      expect(xml).toContain('NUMPAGES');
+      manipulator.setHeaderFooter({ targetType: 'footer', text: 'Page {PAGE} of {pages}' });
+      const xml = new AdmZip(parser.rezip()).readAsText('word/footer1.xml');
+      expect(xml.match(/<w:instrText[^>]*>(.*?)<\/w:instrText>/g) || []).toHaveLength(2);
       expect(xml).toContain('<w:t xml:space="preserve">Page </w:t>');
       expect(xml).toContain('<w:t xml:space="preserve"> of </w:t>');
       expect(xml).not.toContain('{');
-      expect(xml).not.toContain('}');
+      expect(() => manipulator.setHeaderFooter({ targetType: 'footer', text: '{PAGE} / {NUMPAGES}' })).toThrow(/E_VALIDATION.*\{pages\}/);
       await assertValidDocx(parser.rezip());
     });
 
-    it('replaces page label with Page and page fields while dropping digits', async () => {
+    it('writes a page label as the words it is', async () => {
       const parser = new DocxParser(createBlankDocxBuffer('blank'));
       const ast = await parser.getAST();
-      const manipulator = new HeaderFooterManipulator(ast, parser);
-      manipulator.setHeaderFooter({
-        targetType: 'footer',
-        text: 'Page 1 of 10',
-      });
-      const zip = new AdmZip(parser.rezip());
-      const xml = zip.readAsText('word/footer1.xml');
-      const instrMatches = xml.match(/<w:instrText[^>]*>(.*?)<\/w:instrText>/g) || [];
-      expect(instrMatches.length).toBe(2);
-      expect(xml).toContain('<w:t xml:space="preserve">Page </w:t>');
-      expect(xml).not.toContain('1 of 10');
-    });
-
-    it('handles explicit tokens separated by delimiter run', async () => {
-      const parser = new DocxParser(createBlankDocxBuffer('blank'));
-      const ast = await parser.getAST();
-      const manipulator = new HeaderFooterManipulator(ast, parser);
-      manipulator.setHeaderFooter({
-        targetType: 'footer',
-        text: '{PAGE} / {NUMPAGES}',
-      });
-      const zip = new AdmZip(parser.rezip());
-      const xml = zip.readAsText('word/footer1.xml');
-      const instrMatches = xml.match(/<w:instrText[^>]*>(.*?)<\/w:instrText>/g) || [];
-      expect(instrMatches.length).toBe(2);
-      expect(xml).toContain('<w:t xml:space="preserve"> / </w:t>');
+      new HeaderFooterManipulator(ast, parser).setHeaderFooter({ targetType: 'footer', text: 'Page 1 of 10' });
+      const xml = new AdmZip(parser.rezip()).readAsText('word/footer1.xml');
+      expect(xml).not.toContain('w:instrText');
+      expect(xml).toContain('Page 1 of 10');
     });
 
     it('supports PAGE token in header inside w:hdr', async () => {

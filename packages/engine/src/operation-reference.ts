@@ -241,7 +241,7 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
     'paperSize is A4, Letter, Legal, A3, A5, B5, a size such as "148x210mm", or {width,height}. margins is "25mm" or {top,bottom,left,right,header,footer,gutter}.',
     'Lengths are in twips or a string with a unit ("25mm", "1in"). sectionIndex counts from 1, or target is a paragraph id in the section; leave both out for all sections.',
   ],
-  headerFooter: ['{PAGE} and {NUMPAGES} in text become live fields.'],
+  headerFooter: ['{title}, {page}, {pages} and {date} in text become live fields.', 'A tab splits the text into left and right, or left, centre and right.'],
 };
 
 /** What `describe_operation` answers for one action: its operations and types, the JSON Schema of every field, and the examples. The MCP tool and the agent toolkit return this. */

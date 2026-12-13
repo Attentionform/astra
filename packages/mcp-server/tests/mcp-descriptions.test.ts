@@ -18,7 +18,7 @@ describe('mcp execute_batch discoverability', () => {
     expect(answer('section')).toContain('setColumns');
     expect(answer('pageSetup')).toContain('sectionIndex');
     expect(answer('pageSetup')).toContain('25mm');
-    expect(answer('headerFooter')).toContain('{PAGE}');
+    expect(answer('headerFooter')).toContain('{page}');
     expect(answer('image')).toContain('EMU');
     expect(answer('callout')).toContain('indigo');
     expect(answer('trackedChange')).toContain('revisionResolution');

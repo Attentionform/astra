@@ -44,7 +44,7 @@ A section is a run of pages with its own page setup, columns, header and footer.
 ]
 ```
 
-`headerFooter` text accepts the tokens `{PAGE}` and `{NUMPAGES}`. `pageType` is `default`, `first` or `even`.
+`headerFooter` text accepts the tokens `{title}`, `{page}`, `{pages}` and `{date}`, and tabs for left, centre and right (`{title}\t\t{page}`). `pageType` is `default`, `first` or `even`.
 
 ## Other layout operations
 

@@ -27,7 +27,7 @@ describe('describe_operation notes', () => {
     expect(text('image')).toContain('aspect ratio');
     expect(text('pageSetup')).toContain('Letter');
     expect(text('pageSetup')).toContain('twips');
-    expect(text('headerFooter')).toContain('NUMPAGES');
+    expect(text('headerFooter')).toContain('{pages}');
     expect(text('trackedChange')).toContain('any id of a change selects the whole change');
     expect(text('callout')).toContain('rose');
     expect(text('replace')).toContain('a cell, a table id');

@@ -101,11 +101,14 @@ Set a header or footer for one section:
 ```json
 [
   { "action": "headerFooter", "operation": "set", "targetType": "header", "sectionIndex": 1, "text": "Quarterly report" },
-  { "action": "headerFooter", "operation": "set", "targetType": "footer", "sectionIndex": 3, "text": "Page {PAGE} of {NUMPAGES}" }
+  { "action": "headerFooter", "operation": "set", "targetType": "footer", "sectionIndex": 3, "text": "Page {page} of {pages}" }
 ]
 ```
 
-- `{PAGE}` is the current page number and `{NUMPAGES}` the total. They are stored as real Word fields, so they update in Word.
+- The text takes four tokens, the same as the `Header` and `Footer` keys of a style guide: `{title}` (the document title), `{page}`, `{pages}` (the number of the last page) and `{date}` (the date the document was made). They are stored as real fields, which Word updates. Every other text is written as it is.
+- A tab splits the text: `"Draft\t{page}"` is left and right, `"{title}\tDraft\t{page}"` is left, centre and right. Without a tab, `alignment` places it (headers right and footers centre by default).
+- The paragraph takes the `Header` or `Footer` style of the document when it has one, so restyle that style to change the look.
+- `numberFormat` (`lowerRoman`, `upperRoman`, `lowerLetter`, `upperLetter`, `decimal`) formats `{page}` and `{pages}`.
 - A section without its own header or footer shows the one from the section before it, as in Word. In the example above, sections 2 and 3 show "Quarterly report", and only section 3 has the footer.
 - To give a section no header of its own again, use `"operation": "remove"` with the same `targetType` and `sectionIndex`.
 

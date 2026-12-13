@@ -7,7 +7,7 @@ import type AdmZip from '../adm-zip-safe';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import { ensureEndBookmark } from '../ooxml/end-bookmark';
-import { tokenRuns, type TokenValues } from '../ooxml/header-tokens';
+import { headerParagraph, sectionTextWidth as textWidth, type TokenValues } from '../ooxml/header-tokens';
 import type { StyleGuideConfig, StyleGuideHeaderFooter } from './types';
 
 type Kind = 'header' | 'footer';
@@ -18,37 +18,11 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const all = (root: Element | Document, tag: string): Element[] => Array.from(root.getElementsByTagName(tag));
 const attr = (el: Element | undefined, name: string): number => Number(el?.getAttribute(name) ?? 0);
 
-/** The width of the text of a section, in twips. */
-function textWidth(sectPr: Element): number {
-  const size = all(sectPr, 'w:pgSz')[0];
-  const margins = all(sectPr, 'w:pgMar')[0];
-  const width = attr(size, 'w:w') || 12240;
-  return Math.max(720, width - attr(margins, 'w:left') - attr(margins, 'w:right') - attr(margins, 'w:gutter'));
-}
-
 /** The tab positions that the Header or Footer style sets, or null when the document has no such style. */
 function styleTabs(zip: AdmZip, styleId: string): number[] | null {
   const xml = zip.getEntry('word/styles.xml') ? zip.readAsText('word/styles.xml') : '';
   const style = xml ? all(new DOMParser().parseFromString(xml, 'text/xml'), 'w:style').find((s) => s.getAttribute('w:styleId') === styleId) : undefined;
   return style ? all(style, 'w:tab').filter((t) => t.getAttribute('w:val') !== 'clear').map((t) => attr(t, 'w:pos')) : null;
-}
-
-/** The one paragraph of a header or footer: left text, then a tab to the centre and one to the right edge, as far as the guide uses them. */
-function paragraph(spec: StyleGuideHeaderFooter, styleId: string, tabsOfStyle: number[] | null, width: number, values: TokenValues): string {
-  const own: Array<[string, number]> = [];
-  if (spec.center) own.push(['center', Math.round(width / 2)]);
-  if (spec.right) own.push(['right', width]);
-  const clear = own.length === 0 ? [] : (tabsOfStyle ?? []).filter((pos) => !own.some(([, at]) => at === pos));
-  const tabs = [...clear.map((pos): [string, number] => ['clear', pos]), ...own].sort((a, b) => a[1] - b[1]);
-  const pPr =
-    (tabsOfStyle === null ? '' : `<w:pStyle w:val="${styleId}"/>`) +
-    (tabs.length === 0 ? '' : `<w:tabs>${tabs.map(([val, pos]) => `<w:tab w:val="${val}" w:pos="${pos}"/>`).join('')}</w:tabs>`);
-  const tab = '<w:r><w:tab/></w:r>';
-  const runs =
-    tokenRuns(spec.left ?? '', values) +
-    (spec.center ? tab + tokenRuns(spec.center, values) : '') +
-    (spec.right ? tab + tokenRuns(spec.right, values) : '');
-  return `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}${runs}</w:p>`;
 }
 
 const partXml = (kind: Kind, body: string): string => {
@@ -112,7 +86,7 @@ export function applyGuideHeaderFooter(zip: AdmZip, guide: StyleGuideConfig | un
       const before = zip.getEntry(part) ? zip.readAsText(part) : '';
       if (/\bPAGE\b/.test(before)) numbered = true;
       if (/<w:drawing\b|<w:pict\b|<w:tbl\b/.test(before)) notes.push(`The guide's ${styleId} replaced a ${kind} that held a picture or a table.`);
-      const xml = partXml(kind, paragraph(spec, styleId, tabsOfStyle, width, values));
+      const xml = partXml(kind, headerParagraph(spec, { styleId: tabsOfStyle === null ? undefined : styleId, tabsOfStyle: tabsOfStyle ?? undefined, width, values }));
       if (zip.getEntry(part)) zip.updateFile(part, Buffer.from(xml, 'utf8'));
       else zip.addFile(part, Buffer.from(xml, 'utf8'));
     }
