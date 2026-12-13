@@ -255,7 +255,7 @@ astra fill proposal.docx
 astra fill proposal.docx --set title="Q3 Proposal" --set client="Acme"
 ```
 
-`append` writes in Body Text where the section does, as the built-in templates do. All three take `--dry-run`, `--track-changes`, `--author`, `--out`, `--force` and `--backup`. `replace` matches capitals exactly and does not reach footnotes or endnotes. `fill` takes the slot, the whole label or the first words of a label as the name; a name that stands for several places needs `--all`, or names one of them as `name@place` (`--set date@t_001:r2c3="1 May"`).
+`append` writes in Body Text where the section does, as the built-in templates do. All three take `--dry-run`, `--track-changes`, `--author`, `--out`, `--force` and `--backup`. `replace` matches capitals exactly and does not reach footnotes or endnotes. `fill` takes the slot, the whole label or the first words of a label as the name; a name that stands for several places needs `--all`, or names one of them as `name@place` (`--set date@t_001:r2c3="1 May"`). In a batch, the same is one operation: `{"action":"fill","values":{"title":"Q3 Proposal","client":"Acme"},"all":true}`.
 
 ### 4.3 Atomic Batch Editing (`astra batch`)
 

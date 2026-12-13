@@ -1,7 +1,7 @@
 /**
  * Paragraph operations on header and footer paragraphs.
  *
- * `replace`, `style`, `insert` (a paragraph) and `delete` name a paragraph by its id. The ids of header and footer paragraphs come from `search_content`
+ * `replace`, `style`, `namedStyle` (apply), `clearFormat`, `insert` (a paragraph) and `delete` name a paragraph by its id. The ids of header and footer paragraphs come from `search_content`
  * and `inspect_document`. When the id belongs to a header or footer, the operation runs on a view of that one part: the same executors, with the same rules
  * (tracked changes, formatting that stays, fields that are kept), and the part is written back. A header that several sections share is edited once, and
  * the result names the sections.
@@ -103,6 +103,8 @@ function standIn(id: string, paragraph: Element): Node {
   } as Node;
 }
 
+const PART_ACTIONS: ReadonlySet<string> = new Set(['replace', 'style', 'namedStyle', 'clearFormat', 'insert', 'delete']);
+
 /**
  * Runs a paragraph operation on a header or footer paragraph, when its id names one. Returns null when it does not: a body paragraph, or an id
  * that nothing has, goes the usual way.
@@ -114,8 +116,9 @@ export function runOnHeaderFooterParagraph(
   parser: DocxParser | undefined,
   execute: (view: DocumentAST) => unknown,
 ): PartRoute | null {
-  if (!parser || (action !== 'replace' && action !== 'style' && action !== 'insert' && action !== 'delete')) return null;
+  if (!parser || !PART_ACTIONS.has(action)) return null;
   const fields = op as BaseOperation & Record<string, unknown>;
+  if (action === 'namedStyle' && fields['operation'] !== 'apply') return null;
   if (action === 'insert' && fields['type'] !== undefined && fields['type'] !== 'paragraph') return null;
   const named = namedIds(fields, action);
   if (named.length === 0 || named.some((id) => findNode(ast, id) !== undefined)) return null;

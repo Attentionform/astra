@@ -190,6 +190,7 @@ const EXAMPLES: Readonly<Record<string, Record<string, unknown>>> = {
   trackedChange_reject: { action: 'trackedChange', operation: 'reject', ids: [1] },
   trackedChange_acceptAll: { action: 'trackedChange', operation: 'acceptAll' },
   trackedChange_rejectAll: { action: 'trackedChange', operation: 'rejectAll' },
+  fill: { action: 'fill', values: { client: 'Acme', date: '12 December 2026' } },
   metadata_setProperties: { action: 'metadata', operation: 'setProperties', title: 'Quarterly report', creator: 'A. Writer' },
 };
 
@@ -240,6 +241,10 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
   pageSetup: [
     'paperSize is A4, Letter, Legal, A3, A5, B5, a size such as "148x210mm", or {width,height}. margins is "25mm" or {top,bottom,left,right,header,footer,gutter}.',
     'Lengths are in twips or a string with a unit ("25mm", "1in"). sectionIndex counts from 1, or target is a paragraph id in the section; leave both out for all sections.',
+  ],
+  fill: [
+    'values maps a placeholder name to its text: the slot, the whole label or its first words. name@<id> picks one place.',
+    'A name in several places needs all:true. An unknown name is refused with the names there are, and then nothing is filled.',
   ],
   headerFooter: ['{title}, {page}, {pages} and {date} in text become live fields.', 'A tab splits the text into left and right, or left, centre and right.'],
 };

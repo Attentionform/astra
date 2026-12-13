@@ -364,8 +364,10 @@ Executes an atomic array of typed operations (1–500 ops) with schema validatio
 | `operations` | `array` | Yes | Array of canonical operation objects. |
 | `sequential` | `boolean` | No | Apply in the order given (default: `true`). With `false` the operations run in a fixed order by kind, and every failure is reported. Either way, a batch with a failure changes nothing. |
 
-**Supported Operations (27 total):**
-`insert`, `replace`, `delete`, `style`, `clearFormat`, `move`, `table`, `section`, `pageSetup`, `namedStyle`, `field`, `equation`, `list`, `headerFooter`, `chart`, `image`, `callout`, `footnote`, `endnote`, `watermark`, `pageBorder`, `coverPage`, `hyperlink`, `bookmark`, `comment`, `trackedChange`, `metadata`.
+**Supported Operations (28 total):**
+`insert`, `replace`, `delete`, `style`, `clearFormat`, `move`, `table`, `section`, `pageSetup`, `namedStyle`, `field`, `equation`, `list`, `headerFooter`, `chart`, `image`, `callout`, `footnote`, `endnote`, `watermark`, `pageBorder`, `coverPage`, `hyperlink`, `bookmark`, `comment`, `trackedChange`, `metadata`, `fill`.
+
+`fill` gives the placeholders of the document their values: `{"action":"fill","values":{"client":"Acme","date":"12 December 2026"}}`. A name is the placeholder's slot, its whole label or its first words; `name@<id>` picks one place; a name in several places is refused unless `all:true`; an unknown name is refused with the names there are. One refused name fails the whole batch.
 
 **Tracking an edit.** Every operation that changes content or formatting (all but `bookmark`, `comment`, `trackedChange` and `metadata`) takes `trackChanges`, `author` and `date`, at the top level or in `params`. `trackChanges: true` records the edit as a tracked change and `trackChanges: false` writes it untracked, whatever the document's own setting (`w:trackRevisions`) is; without it the document's setting decides. `author` and `date` stamp the revision; without them the session author (`open_document` `author`, then `ASTRA_AUTHOR`, then `ASTra`) and the current time are used. On `coverPage`, `author` and `date` are text of the cover page, so its revisions take the session author.
 

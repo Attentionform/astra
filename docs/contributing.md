@@ -101,7 +101,7 @@ ASTra is structured as an npm workspaces monorepo containing four core packages:
 
 ```
 packages/
-├── engine/       # @attentionform/astra-engine: Core OOXML parser, AST, 27 operations, TOON, validator gate
+├── engine/       # @attentionform/astra-engine: Core OOXML parser, AST, 28 operations, TOON, validator gate
 ├── cli/          # @attentionform/astra: Pure POSIX command-line interface (astra bin)
 ├── mcp-server/   # @attentionform/astra-mcp-server: Model Context Protocol 22-tool stdio server
 └── ooxml-validator/  # @attentionform/ooxml-validator: .NET Open XML schema validator and its platform binaries

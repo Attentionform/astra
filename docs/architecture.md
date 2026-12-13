@@ -38,7 +38,7 @@ flowchart TD
 
     subgraph Execution["Execution & Transformation"]
         TOON["TOON Engine<br/>(Compact / Standard / Full Tiers)"]
-        OpEngine["OperationEngine<br/>(27 Transactional Operations)"]
+        OpEngine["OperationEngine<br/>(28 Transactional Operations)"]
         Linter["Typographic Linter<br/>(keepNext, cantSplit, widowControl)"]
     end
 

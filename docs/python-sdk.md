@@ -43,7 +43,7 @@ with doc.transaction() as tx:          # one batch, sent when the block ends; no
 
 In Python the transaction is **deferred**: `tx` collects the edits and `doc` does not change until the block ends, so a read inside the block shows the old text. In TypeScript, `doc.transaction(async (tx) => ...)` is **live**: each edit applies at once, and the document is restored if the callback throws. Both leave the document unchanged when the transaction fails.
 
-The operations that `doc.batch()` takes are the 27 actions of `docs/mcp-specification.md` (`execute_batch`), and `astra batch --schema <action>` prints the fields of one. `dryRun=True` checks a batch without applying it: `doc.batch(ops, dryRun=True)`.
+The operations that `doc.batch()` takes are the 28 actions of `docs/mcp-specification.md` (`execute_batch`), and `astra batch --schema <action>` prints the fields of one. `dryRun=True` checks a batch without applying it: `doc.batch(ops, dryRun=True)`.
 
 ## When the process ends
 

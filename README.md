@@ -47,7 +47,7 @@ It is powered by its own document engine, which turns a `.docx` into a compact t
 <table>
   <tr>
     <td width="33%" valign="top"><b>An outline made for agents</b><br />One row per paragraph, table and image, each with a stable ID. About 2.9x fewer tokens than raw XML at the median over our 40 test documents, and 6x or more on table-heavy ones.</td>
-    <td width="33%" valign="top"><b>Typed, batched edits</b><br />27 operations aimed at node IDs and applied as one batch. If any step fails, none of it is applied.</td>
+    <td width="33%" valign="top"><b>Typed, batched edits</b><br />28 operations aimed at node IDs and applied as one batch. If any step fails, none of it is applied.</td>
     <td width="33%" valign="top"><b>Built-in validation</b><br />Files are checked against the Office Open XML schema before saving. Existing validation errors may be tolerated under the default policy; strict mode refuses saves with errors.</td>
   </tr>
   <tr>
@@ -376,7 +376,7 @@ The first operation was valid, but the batch is all-or-nothing, so the file is e
 <br />
 
 - **Read** a document as a compact outline (TOON) at three levels of detail, see each page as a text wireframe, search it, count words, or render a page to an image.
-- **Edit** with 27 atomic operations: insert, replace, move and delete content; style text; build and edit tables, lists, charts, images, equations, callouts, footnotes, comments, bookmarks, headers and footers; and make or resolve tracked changes.
+- **Edit** with 28 atomic operations: insert, replace, move and delete content; style text; build and edit tables, lists, charts, images, equations, callouts, footnotes, comments, bookmarks, headers and footers; and make or resolve tracked changes.
 - **Create** documents from templates, or compose a whole document from Markdown.
 - **Validate** against the ECMA-376 schema at any time, not only on save.
 - **Export** to Markdown, HTML or PDF.

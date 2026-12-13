@@ -2,7 +2,7 @@
  * `astra replace`, `astra append` and `astra fill`: the common edits without an ops file. Each one reads the document, turns what was asked into the
  * operations of `batch`, and runs them there, so the checks, the rollback, `--dry-run` and the history are the same.
  */
-import { collectUnits, headingOfNode, inNestedTable, listPlaceholders, placeholderNames, placeholdersCalled, visibleText } from '@attentionform/astra-engine/internal';
+import { collectUnits, headingOfNode, inNestedTable, listPlaceholders, placeholderNames, placeholdersCalled, planFill, visibleText } from '@attentionform/astra-engine/internal';
 import type { DocumentAST, DocxParser, PlaceholderHit } from '@attentionform/astra-engine';
 import { cmdBatch, type BatchVerb, type OpsFile } from './batch-cmd';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
@@ -174,6 +174,9 @@ function describePlaceholders(hits: PlaceholderHit[]): string[] {
   );
 }
 
+/** True when a name stands for no placeholder, which is when the list of placeholders helps. */
+const placeholdersMissing = (hits: PlaceholderHit[], named: ReadonlyMap<string, string>): boolean => [...named.keys()].some((name) => placeholdersCalled(hits, name).length === 0);
+
 export async function cmdFill(out: GlobalOpts, args: string[]): Promise<number> {
   if (hasHelpFlag(args)) return printCommandHelp(out, 'fill');
   const read = readArgs('fill', args, { values: ['--set'], switches: ['--all', '--track-changes'] });
@@ -193,29 +196,19 @@ export async function cmdFill(out: GlobalOpts, args: string[]): Promise<number> 
       printJson(out, { ok: true, command: 'fill', file, placeholders: hits });
       return EXIT_OK;
     }
-    // A refusal is one line; the list of what there is goes out before it.
-    const there = hits.length === 0 ? 'the document has no placeholders left' : `name one of the placeholders listed above, or run \`${CLI_NAME} fill <docx>\` to see them`;
-    const list = (): void => { if (hits.length > 0) printStderr(`Placeholders in ${file}:\n${describePlaceholders(hits).join('\n')}`); };
-    const taken = new Map<PlaceholderHit, string>();
-    const operations = new Map<string, Record<string, unknown>>();
+    const named = new Map<string, string>();
     for (const { name, value } of sets) {
-      const found = placeholdersCalled(hits, name);
-      if (found.length === 0) {
-        list();
-        return refuse(out, `no placeholder is called "${name}".`, there);
-      }
-      const reachable = found.filter((h) => h.target !== undefined);
-      if (reachable.length === 0) return refuse(out, `"${name}" is only in a footnote, an endnote or a table inside a table, which fill does not reach.`, 'fill it in a word processor');
-      if (reachable.length > 1 && !read.switches.has('--all')) {
-        return refuse(out, `"${name}" stands for ${reachable.length} places: ${reachable.map((h) => `${clip(h.text)} at ${h.target}`).join(', ')}.`, `pass --all to give every one of them the same value, or name one place as "${name}@${reachable[0].target}"`);
-      }
-      for (const hit of reachable) {
-        const other = taken.get(hit);
-        if (other !== undefined) return refuse(out, `"${other}" and "${name}" name the same placeholder ${hit.text}.`, 'set it once');
-        taken.set(hit, name);
-        operations.set(`${hit.target}\n${hit.text}`, { action: 'replace', target: hit.target, find: hit.text, text: value, all: true, ...(read.switches.has('--track-changes') ? { trackChanges: true } : {}) });
-      }
+      if (named.has(name)) return refuse(out, `"${name}" is set twice.`, 'set it once');
+      named.set(name, value);
     }
-    return { sequential: true, operations: [...operations.values()] };
+    // The names are checked here as the fill operation checks them, so that a refusal speaks of the command line and shows what there is.
+    try {
+      planFill(hits, [...named], read.switches.has('--all'), { all: '--all' });
+    } catch (err) {
+      const { message, remedy } = err as Error & { remedy?: string };
+      if (hits.length > 0 && placeholdersMissing(hits, named)) printStderr(`Placeholders in ${file}:\n${describePlaceholders(hits).join('\n')}`);
+      return refuse(out, `${message.replace(/^E_VALIDATION: /, '').split(' Remedy:')[0]}.`, remedy ?? `run \`${CLI_NAME} fill <docx>\` to see the placeholders`);
+    }
+    return { operations: [{ action: 'fill', values: Object.fromEntries(named), ...(read.switches.has('--all') ? { all: true } : {}), ...(read.switches.has('--track-changes') ? { trackChanges: true } : {}) }] };
   });
 }

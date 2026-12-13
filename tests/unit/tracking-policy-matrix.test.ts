@@ -84,6 +84,7 @@ const marks = (buffer: Buffer): number => {
 
 /** Operations that put something into the document first, untracked, for the edits of that thing. */
 const SETUP: Record<string, Ops> = {
+  fill: (i) => [{ action: 'replace', target: i.p[1], text: '[Client] signs' }, { action: 'namedStyle', operation: 'apply', styleName: 'Placeholder', target: i.p[1], match: '[Client]' }],
   // A section break in a paragraph of its own, as Word writes it: split with tracking on, then accept.
   'section.merge': (i) => [{ action: 'section', operation: 'split', target: i.p[1], trackChanges: true }, { action: 'trackedChange', operation: 'acceptAll' }],
   'headerFooter.set': () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Old header' }],
@@ -106,6 +107,7 @@ const CASES: Record<string, Record<string, Ops>> = {
     'xml with a hyperlink and two paragraphs': (i) => [{ action: 'insert', type: 'xml', anchor: i.p[0], position: 'before', xml: '<w:p><w:r><w:t>One </w:t></w:r><w:r><w:t>two</w:t></w:r></w:p><w:p><w:r><w:t>Three</w:t></w:r></w:p>' }],
   },
   replace: { replace: (i) => [{ action: 'replace', target: i.p[1], text: 'Beta second paragraph changed' }] },
+  fill: { placeholder: () => [{ action: 'fill', values: { client: 'Acme' } }] },
   delete: {
     paragraph: (i) => [{ action: 'delete', target: i.p[2] }],
     'two paragraphs': (i) => [{ action: 'delete', target: [i.p[0], i.p[1]] }],

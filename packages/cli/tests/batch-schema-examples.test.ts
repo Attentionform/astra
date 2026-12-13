@@ -101,6 +101,14 @@ describe('batch --schema examples', () => {
       fs.writeFileSync(path.join(dir, 'seed.md'), '# Title\n\nFirst paragraph of the document.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n');
       const made = run(['create', path.join(dir, 'seed.docx'), '--from-md', path.join(dir, 'seed.md')], dir);
       expect(made.status, made.stderr).toBe(0);
+      // The example of `fill` needs placeholders with its names.
+      fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify([
+        { action: 'insert', type: 'paragraph', anchor: 'end', text: '[Client] on [Date]', id: 'slots' },
+        { action: 'namedStyle', operation: 'apply', styleName: 'Placeholder', target: 'slots', match: '[Client]' },
+        { action: 'namedStyle', operation: 'apply', styleName: 'Placeholder', target: 'slots', match: '[Date]' },
+      ]));
+      const marked = run(['batch', path.join(dir, 'seed.docx'), path.join(dir, 'slots.json')], dir);
+      expect(marked.status, marked.stderr).toBe(0);
       const listing = run(['inspect', path.join(dir, 'seed.docx')], dir).stdout.split('\n');
       const rowId = (needle: RegExp): string => {
         const row = listing.find((l) => needle.test(l));

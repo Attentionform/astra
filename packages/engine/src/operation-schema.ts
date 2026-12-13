@@ -970,6 +970,17 @@ const trackedChangeOp = z.object({
   expectedVersion,
 }).strict();
 
+const fillOp = z.object({
+  action: z.literal('fill'),
+  values: z.record(z.string().min(1).max(200), z.string().max(500_000))
+    .refine((v) => Object.keys(v).length >= 1 && Object.keys(v).length <= 500, 'give 1 to 500 values, such as {"client":"Acme"}')
+    .describe('Placeholder name to its text. A name is the slot, the whole label or its first words; name@<id> picks one place.'),
+  all: z.boolean().describe('Fill every place a name stands for.').optional(),
+  trackChanges: z.boolean().optional(),
+  author: revisionAuthor,
+  date: revisionDate,
+}).strict();
+
 const metadataOp = z.object({
   // E2 metadata op: 6 WRITABLE fields (below). READABLE via ast.metadata/
   // inspect is 10 (the 6 plus lastModifiedBy|revision|created|modified —
@@ -1022,6 +1033,7 @@ export const OperationSchema = z.discriminatedUnion('action', [
   commentOp,
   trackedChangeOp,
   metadataOp,
+  fillOp,
 ]);
 
 /**
@@ -1234,7 +1246,7 @@ export function validateOperationStrict(op: unknown): { ok: true; operation: Ope
   const detail = formatZodIssues(parsed.error.issues);
   throw new Error(
     `E_VALIDATION: invalid operation (action '${received}'). ${detail}. ` +
-      `Remedy: use one of insert|replace|delete|table|chart|image|style|list|namedStyle|headerFooter|field|equation|callout|comment|hyperlink|bookmark|footnote|endnote|watermark|pageBorder|pageSetup|section|coverPage|move|clearFormat|trackedChange|metadata ` +
+      `Remedy: use one of insert|replace|delete|table|chart|image|style|list|namedStyle|headerFooter|field|equation|callout|comment|hyperlink|bookmark|footnote|endnote|watermark|pageBorder|pageSetup|section|coverPage|move|clearFormat|trackedChange|metadata|fill ` +
       `with its required fields (e.g. replace needs {action:'replace',target,text}; insert needs {action:'insert',type,anchor,position}). ` +
       `Re-read node ids via \`astra inspect\` and retry.`
   );

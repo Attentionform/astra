@@ -1,5 +1,5 @@
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
-import type { PlaceholderHit } from './placeholders';
+import { listPlaceholders, planFill, type PlaceholderHit } from './placeholders';
 import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
 import { DocumentAST, cloneAST } from './ast';
 import { refreshAstInPlace } from './ast-refresh';
@@ -471,6 +471,8 @@ export class OperationEngine {
     'pageSetup': 3,
     'headerFooter': 4,
     'replace': 5,
+    // After the inserts, so that a placeholder that this batch writes can be filled by it.
+    'fill': 7,
     'insert': 6,
     'chart': 6,
     'delete': 7,
@@ -1687,24 +1689,47 @@ export class OperationEngine {
   }
 
   /**
-   * `style` on the paragraphs of a header or footer part. With tracking on, the old formatting of each named paragraph is recorded
-   * (`w:rPrChange`, `w:pPrChange`), as it is for a body paragraph; a key that the operation does not read is reported.
+   * A formatting edit (`style`, `namedStyle`, `clearFormat`) on the paragraphs of a header or footer part. With tracking on, the old formatting
+   * of each named paragraph is recorded (`w:rPrChange`, `w:pPrChange`), as it is for a body paragraph.
    */
-  private styleHeaderFooter(op: StyleOperation, view: DocumentAST): { warnings?: string[]; revisionIds?: number[] } | undefined {
+  private formatHeaderFooter(op: BaseOperation, view: DocumentAST, run: () => void): { warnings?: string[]; revisionIds?: number[] } | undefined {
     const raw = (op as unknown as { target?: unknown; params?: { target?: unknown } }).target ?? (op as unknown as { params?: { target?: unknown } }).params?.target;
     const ids = Array.isArray(raw) ? raw : raw !== undefined ? [raw] : [];
     const scope = ids.map((id) => findNode(view, id as string)?.xml).filter((x): x is NonNullable<typeof x> => x !== undefined) as unknown as Element[];
-    const ignored = unknownStyleKeyWarnings(op);
+    // A key that `style` does not read is reported, as for a body paragraph.
+    const ignored = this.resolveAction(op) === 'style' ? unknownStyleKeyWarnings(op as StyleOperation) : [];
     let revisionIds: number[] = [];
     if (scope.length > 0 && trackingRequested(op, this.ast.settings.trackChanges)) {
       const stamp = revisionStampOf(op, this.ast.settings.defaultAuthor);
-      const tracked = trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, () => executeStyle(op, view));
-      revisionIds = tracked.ids;
+      revisionIds = trackPropertyChanges(scope, { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) }, run).ids;
     } else {
-      executeStyle(op, view);
+      run();
     }
     if (ignored.length === 0 && revisionIds.length === 0) return undefined;
     return { ...(ignored.length > 0 ? { warnings: ignored } : {}), ...(revisionIds.length > 0 ? { revisionIds } : {}) };
+  }
+
+  /**
+   * `fill`: each placeholder that a name stands for is replaced as a `replace` operation would, so a header, a cell and a tracked change are handled
+   * as they are there. Every name is checked before the first replacement.
+   */
+  private fill(op: BaseOperation, allowedDir?: string): unknown {
+    if (!this.parser) throw new EngineValidationError('fill needs the whole document.', 'open the document from a file or a buffer.');
+    const fields = op as unknown as { values?: Record<string, unknown>; all?: boolean; trackChanges?: boolean; author?: string; date?: string };
+    const values = Object.entries(fields.values ?? {});
+    if (values.length === 0 || values.some(([, value]) => typeof value !== 'string')) {
+      throw new EngineValidationError('fill needs values, each a text.', 'pass {"action":"fill","values":{"client":"Acme"}}.');
+    }
+    const steps = planFill(listPlaceholders(this.parser, this.ast), values as Array<[string, string]>, fields.all === true, { all: 'all:true' });
+    const stamp = { ...(fields.trackChanges !== undefined ? { trackChanges: fields.trackChanges } : {}), ...(fields.author !== undefined ? { author: fields.author } : {}), ...(fields.date !== undefined ? { date: fields.date } : {}) };
+    const warnings: string[] = [];
+    const revisionIds: number[] = [];
+    for (const step of steps) {
+      const out = this.routeOperationCore({ action: 'replace', ...step, all: true, ...stamp } as unknown as BaseOperation, allowedDir);
+      warnings.push(...collectRouteWarnings(out));
+      revisionIds.push(...((out as { revisionIds?: number[] } | null | undefined)?.revisionIds ?? []));
+    }
+    return { ...(warnings.length > 0 ? { warnings: [...new Set(warnings)] } : {}), ...(revisionIds.length > 0 ? { revisionIds } : {}) };
   }
 
   private routeOperationBody(op: BaseOperation, allowedDir?: string): unknown {
@@ -1714,11 +1739,14 @@ export class OperationEngine {
     const fields = op as unknown as Record<string, unknown> & { action: string; operation?: string };
     assertNoCellAddress(action, fields, this.ast);
     if (action !== 'insert') this.insertParaIds = null;
+    if (action === 'fill') return this.fill(op, allowedDir);
     // A paragraph of a header or footer is named by its id like any other, and the same operation edits it.
     const onPart = runOnHeaderFooterParagraph(op, action, this.ast, this.parser, (view) => {
       switch (action) {
         case 'replace': return executeReplace(op as ReplaceOperation, view);
-        case 'style': return this.styleHeaderFooter(op as StyleOperation, view);
+        case 'style': return this.formatHeaderFooter(op, view, () => executeStyle(op as StyleOperation, view));
+        case 'namedStyle': return this.formatHeaderFooter(op, view, () => executeNamedStyle(op as NamedStyleOperation, view, this.parser));
+        case 'clearFormat': return this.formatHeaderFooter(op, view, () => executeClearFormat(op as ClearFormatOperation, view));
         case 'delete': return executeDelete(op as DeleteOperation, view, this.parser);
         default: return executeInsert(op as InsertOperation, view, this.parser, this.activeGuide, { set: null });
       }
@@ -1850,7 +1878,7 @@ export class OperationEngine {
           `Unknown operation '${String(fields['action'])}' (resolved '${action}'). ` +
             `Supported: replace, style, clearFormat, insert, delete, move, table, section, pageSetup, ` +
           `namedStyle, field, equation, list, headerFooter, chart, image, callout, ` +
-          `footnote, endnote, watermark, pageBorder, coverPage, hyperlink, bookmark, comment, trackedChange, metadata. ` +
+          `footnote, endnote, watermark, pageBorder, coverPage, hyperlink, bookmark, comment, trackedChange, metadata, fill. ` +
           `Re-read the current structure with inspect_document and retry with a supported action.`
         );
     }

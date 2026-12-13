@@ -10,6 +10,7 @@ import type { Operation } from './operation-schema';
 import type { DocumentAST } from './ast';
 import type { DocxParser } from './parser';
 import { collectUnits } from './search';
+import { toError } from './errors';
 import { runText } from './ooxml/paragraph-text';
 import { hasPlaceholderStyle, PLACEHOLDER_STYLES, showsPlaceholder } from './ooxml/placeholder-text';
 
@@ -192,4 +193,63 @@ export function placeholderMarkOperations(parser: DocxParser, ast: DocumentAST, 
     }
   }
   return operations;
+}
+
+/** One replacement that a `fill` asks for. */
+export interface FillStep {
+  target: string;
+  find: string;
+  text: string;
+}
+
+/** How the caller says "every place", so that the refusal names what the user can type there. */
+export interface FillWording {
+  /** `all:true` for operations, `--all` on the command line. */
+  all: string;
+}
+
+const clipLabel = (text: string): string => (text.length > 40 ? `${text.slice(0, 37)}...` : text);
+
+/** The shortest name of each placeholder that stands for no other text. */
+function namesOf(hits: PlaceholderHit[]): string[] {
+  const names = hits.map((hit) => {
+    const { exact, short } = placeholderNames(hit);
+    const candidates = [hit.slot, short, exact[0]].filter((n): n is string => !!n);
+    return candidates.find((n) => placeholdersCalled(hits, n).every((h) => h.text === hit.text)) ?? exact[0];
+  });
+  return [...new Set(names)];
+}
+
+const refusal = (message: string, remedy: string): Error => toError('E_VALIDATION', message, remedy);
+
+/**
+ * The replacements that give the named placeholders their values. Every name is checked first, and a name that cannot be filled exactly refuses
+ * the whole call: an unknown name, a name in several places without `all`, two names for one place, or a place that an edit cannot reach.
+ */
+export function planFill(hits: PlaceholderHit[], values: ReadonlyArray<readonly [string, string]>, all: boolean, wording: FillWording): FillStep[] {
+  const taken = new Map<PlaceholderHit, string>();
+  const steps = new Map<string, FillStep>();
+  for (const [name, value] of values) {
+    const found = placeholdersCalled(hits, name);
+    if (found.length === 0) {
+      const there = namesOf(hits);
+      const listed = there.slice(0, 20).join(', ') + (there.length > 20 ? `, and ${there.length - 20} more` : '');
+      throw refusal(`no placeholder is called "${name}"`, hits.length === 0 ? 'the document has no placeholders left.' : `use one of these names: ${listed}.`);
+    }
+    const reachable = found.filter((h) => h.target !== undefined);
+    if (reachable.length === 0) throw refusal(`"${name}" is only in a footnote, an endnote or a table inside a table, which fill does not reach`, 'fill it in a word processor.');
+    if (reachable.length > 1 && !all) {
+      throw refusal(
+        `"${name}" stands for ${reachable.length} places: ${reachable.map((h) => `${clipLabel(h.text)} at ${h.target}`).join(', ')}`,
+        `pass ${wording.all} to give every one of them the same value, or name one place as "${name}@${reachable[0].target}".`,
+      );
+    }
+    for (const hit of reachable) {
+      const other = taken.get(hit);
+      if (other !== undefined) throw refusal(`"${other}" and "${name}" name the same placeholder ${hit.text}`, 'set it once.');
+      taken.set(hit, name);
+      steps.set(`${hit.target}\n${hit.text}`, { target: hit.target!, find: hit.text, text: value });
+    }
+  }
+  return [...steps.values()];
 }

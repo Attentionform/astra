@@ -40,7 +40,7 @@ astra compose report.docx new-section.md --anchor 3F2A9C10 --position after
 
 `astra create new.docx --from-md draft.md` and `astra import draft.md` make a new file from Markdown.
 
-When the Markdown leaves placeholders, such as the cover fields of a template (`[Date]`, `[Client or audience]`), the result lists them in `placeholdersRemaining`, each with its `text` and a `target`. Fill each one with `replace`, `target` set to its target and `find` to its text. The command line also prints them on one `NOTE` line.
+When the Markdown leaves placeholders, such as the cover fields of a template (`[Date]`, `[Client or audience]`), the result lists them in `placeholdersRemaining`, each with its `text` and a `target`. Fill them with one operation, `{"action":"fill","values":{"client":"Acme","date":"12 December 2026"}}`: a name is the slot, the label or its first words, and `all:true` fills every place a name stands for. The command line also prints them on one `NOTE` line.
 
 ## Batch options
 

@@ -33,3 +33,4 @@ One file for each `action`. Read only the one you need.
 | `comment` | insert, reply, resolve, unresolve, delete | [operations/comment.md](operations/comment.md) |
 | `trackedChange` | acceptAll, rejectAll, accept, reject, insert, delete | [operations/trackedChange.md](operations/trackedChange.md) |
 | `metadata` | setProperties | [operations/metadata.md](operations/metadata.md) |
+| `fill` |  | [operations/fill.md](operations/fill.md) |

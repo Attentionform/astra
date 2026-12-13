@@ -31,6 +31,7 @@ const not = (reason: string): TrackingEntry => ({ cls: 'notTrackable', reason })
 export const TRACKING_TABLE: Readonly<Record<string, TrackingEntry>> = {
   insert: content,
   replace: content,
+  fill: content,
   delete: content,
   style: property,
   clearFormat: property,

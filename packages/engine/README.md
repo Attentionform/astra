@@ -242,8 +242,8 @@ The model never sees where the folders are on the host. A path in a result is re
 ### Operations and batches
 `astra batch --schema <action>` prints the fields of one action, and `docs/mcp-specification.md` lists them all. `doc.transaction(async (tx) => ...)` is live (each edit applies at once; the document is restored if the callback throws), while the Python SDK's `with doc.transaction()` is deferred (the edits are sent when the block ends).
 
-`OperationEngine` applies 27 kinds of operation. Each has an `action` name, and TypeScript checks the fields of each one.
-- **Content:** `insert`, `replace`, `delete`, `move`
+`OperationEngine` applies 28 kinds of operation. Each has an `action` name, and TypeScript checks the fields of each one.
+- **Content:** `insert`, `replace`, `delete`, `move`, `fill` (the placeholders)
 - **Formatting:** `style`, `clearFormat`, `namedStyle`
 - **Tables and structure:** `table`, `section`, `pageSetup`, `pageBorder`, `coverPage`
 - **Complex elements:** `chart`, `image`, `equation`, `callout`, `field`, `list`

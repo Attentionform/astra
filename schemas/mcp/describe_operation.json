@@ -34,7 +34,8 @@
           "bookmark",
           "comment",
           "trackedChange",
-          "metadata"
+          "metadata",
+          "fill"
         ]
       }
     },
