@@ -40,6 +40,23 @@ function assertBookmarkName(name: string, body: Document, ast: DocumentAST, pars
 export const HYPERLINK_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink';
 
+/** Puts an empty bookmark at the start of the first paragraph of the block, or at the end of its last one. */
+function markPoint(node: Node, at: 'start' | 'end', start: Element, end: Element): void {
+  const block = node.xml as Element;
+  const paragraphs = block.tagName === 'w:p' ? [block] : Array.from(block.getElementsByTagName('w:p'));
+  const paragraph = at === 'start' ? paragraphs[0] : paragraphs[paragraphs.length - 1];
+  if (!paragraph) throw toError('E_VALIDATION', `'${node.id}' has no paragraph to hold a bookmark.`, 'Target a paragraph or a table.');
+  if (at === 'end') {
+    paragraph.appendChild(start);
+    paragraph.appendChild(end);
+    return;
+  }
+  const properties = Array.from(paragraph.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).tagName === 'w:pPr');
+  const first = properties ? properties.nextSibling : paragraph.firstChild;
+  paragraph.insertBefore(start, first);
+  paragraph.insertBefore(end, first);
+}
+
 /**
  * Add a link to a web address, or a bookmark (`action: 'hyperlink'` or `'bookmark'`). `target` is the node, `url` the address, and `bookmarkName` the bookmark.
  */
@@ -51,6 +68,8 @@ export interface HyperlinkOperation extends BaseOperation {
   url?: string;       // For external hyperlinks
   bookmarkName?: string; // For internal bookmark anchors
   name?: string; // Alias of bookmarkName (bookmark only; bookmarkName wins)
+  /** Bookmark only: mark the start or the end of the block, holding none of its text. */
+  at?: 'start' | 'end';
 }
 
 export function executeHyperlink(op: HyperlinkOperation, ast: DocumentAST, parser?: DocxParser): void {
@@ -93,23 +112,27 @@ export function executeHyperlink(op: HyperlinkOperation, ast: DocumentAST, parse
     const bmEnd = createWordElement(doc, 'w:bookmarkEnd');
     bmEnd.setAttribute('w:id', String(bmId));
 
-    // DEFECT-01 (ECMA-376 §17.3.1.22): w:pPr must be the first child of w:p.
-    // Inserting bookmarkStart as firstChild before an existing pPr violates
-    // the schema (validator: unexpected pPr). Insert after pPr when present.
-    // Only the paragraph's own w:pPr counts. getElementsByTagName also finds the w:pPr of a
-    // paragraph inside a text box or drawing in one of its runs, and that one is not a child
-    // of this paragraph, so inserting next to it fails with "child not in parent".
-    const pPrEl = Array.from(targetNode.xml.childNodes).find(
-      (n): n is Element => n.nodeType === 1 && (n as Element).tagName === 'w:pPr'
-    );
-    if (pPrEl?.nextSibling) {
-      targetNode.xml.insertBefore(bmStart, pPrEl.nextSibling);
-    } else if (pPrEl) {
-      targetNode.xml.appendChild(bmStart);
+    if (op.at !== undefined) {
+      markPoint(targetNode, op.at, bmStart, bmEnd);
     } else {
-      targetNode.xml.insertBefore(bmStart, targetNode.xml.firstChild);
+      // DEFECT-01 (ECMA-376 §17.3.1.22): w:pPr must be the first child of w:p.
+      // Inserting bookmarkStart as firstChild before an existing pPr violates
+      // the schema (validator: unexpected pPr). Insert after pPr when present.
+      // Only the paragraph's own w:pPr counts. getElementsByTagName also finds the w:pPr of a
+      // paragraph inside a text box or drawing in one of its runs, and that one is not a child
+      // of this paragraph, so inserting next to it fails with "child not in parent".
+      const pPrEl = Array.from(targetNode.xml.childNodes).find(
+        (n): n is Element => n.nodeType === 1 && (n as Element).tagName === 'w:pPr'
+      );
+      if (pPrEl?.nextSibling) {
+        targetNode.xml.insertBefore(bmStart, pPrEl.nextSibling);
+      } else if (pPrEl) {
+        targetNode.xml.appendChild(bmStart);
+      } else {
+        targetNode.xml.insertBefore(bmStart, targetNode.xml.firstChild);
+      }
+      targetNode.xml.appendChild(bmEnd);
     }
-    targetNode.xml.appendChild(bmEnd);
     targetNode.version += 1;
     return;
   }

@@ -15,6 +15,7 @@ Needs `operation`, one of: `insertTOC`, `insertPageNumber`, `insertWordCount`, `
 | `position` | "before" \| "after" | no |  |
 | `title` | string (up to 1000 characters) | no |  |
 | `levels` | integer (1 to 9) | no |  |
+| `placeholderText` | string (1 to 1000 characters) | no | insertTOC: show this text until Word builds the entries; no heading is needed. |
 | `target` | "body" \| "header" \| "footer" | no |  |
 | `pageType` | "default" \| "first" \| "even" | no |  |
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |

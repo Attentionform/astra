@@ -13,6 +13,7 @@ Needs `operation`, one of: `insert`.
 | `url` | string (up to 2000 characters) | no |  |
 | `bookmarkName` | string (up to 256 characters) | no |  |
 | `name` | string (up to 256 characters) | no |  |
+| `at` | "start" \| "end" | no | Mark the start or end of the block instead of holding its text. |
 | `expectedVersion` | integer | no |  |
 
 ## Examples

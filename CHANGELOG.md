@@ -9,6 +9,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 ### Added
 
 - **Markdown export keeps the marks of table cells** (bold, italic, code, links, sub and sup, line breaks, footnote references), strikethrough in cells and paragraphs, and the marks and links of footnotes and endnotes. A tilde in text is written so that it comes back as a tilde.
+- **`bookmark` takes `at`** (`start` or `end`) to mark a point of a paragraph or table instead of holding its content.
+- **`insertTOC` takes `placeholderText`**: a contents field that shows your text until Word builds the entries, in a document with no headings yet.
 - **Markdown and HTML export keep the bold of a character style** such as `Strong`; only bold set on the text itself was kept before.
 - **`insert` takes `characterStyle`** for the text of a new paragraph, such as `Strong`. Words of a paragraph take one with `namedStyle apply` and `match`.
 - **Paragraph borders are documented keys of `style`**, with `space`, the distance to the text: `borderTop`, `borderBottom`, `borderLeft`, `borderRight`, `borderBox`. They are accepted beside the other keys, not only inside `properties`. A line style that Word does not have is now refused; before, it was written and the document failed validation.

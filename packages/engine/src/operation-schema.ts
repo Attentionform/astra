@@ -603,6 +603,7 @@ const fieldOp = z.object({
   position: operationInsertPosition,
   title: z.string().max(1_000).optional(),
   levels: z.number().int().min(1).max(9).optional(),
+  placeholderText: z.string().min(1).max(1_000).describe('insertTOC: show this text until Word builds the entries; no heading is needed.').optional(),
   // Destination store for header/footer routing, honored by the field path
   // (flat or params-nested; bad values fail closed here with E_VALIDATION).
   target: z.enum(['body', 'header', 'footer']).optional(),
@@ -943,6 +944,7 @@ const bookmarkOp = z.object({
   url: z.string().max(2_000).optional(),
   bookmarkName: z.string().max(256).optional(),
   name: z.string().max(256).optional(),
+  at: z.enum(['start', 'end']).describe('Mark the start or end of the block instead of holding its text.').optional(),
   expectedVersion,
 }).strict();
 

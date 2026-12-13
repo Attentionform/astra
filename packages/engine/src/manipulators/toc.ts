@@ -307,14 +307,15 @@ export class TOCManipulator {
     entries: TOCEntry[],
     fieldId?: string,
     levels = 3,
-    textWidthTwips = 9360
+    textWidthTwips = 9360,
+    placeholderText?: string
   ): Node[] {
     // Sprint-3 strict gate: malformed entries fail closed here with a remedy
     // instead of emitting corrupt TOC XML downstream.
-    if (entries.length === 0) {
+    if (entries.length === 0 && placeholderText === undefined) {
       throw new Error(
         'E_VALIDATION: a table of contents needs at least one heading and the document has none. ' +
-          'Remedy: add headings first (a paragraph with the style Heading 1, Heading 2 or Heading 3, or an outline level), or change the levels, then insert the table of contents.'
+          'Remedy: add headings first (a paragraph with the style Heading 1, Heading 2 or Heading 3, or an outline level), or change the levels, then insert the table of contents, or pass placeholderText to leave the entries to Word.'
       );
     }
     validateTOCEntriesStrict(entries);
@@ -418,6 +419,34 @@ export class TOCManipulator {
       return r;
     };
 
+    const instructionRun = (): Element => {
+      const r = createWordElement(doc, 'w:r');
+      const instr = createWordElement(doc, 'w:instrText');
+      instr.setAttribute('xml:space', 'preserve');
+      instr.textContent = ` TOC \\o "1-${topLevel}" \\h \\z \\u `;
+      r.appendChild(instr);
+      return r;
+    };
+
+    // No entries of our own: the field shows the waiting text until Word builds it.
+    if (placeholderText !== undefined) {
+      const p = createWordElement(doc, 'w:p');
+      const waitingId = `${id}_entry_1`;
+      p.setAttribute('data-astra-id', waitingId);
+      const text = createWordElement(doc, 'w:r');
+      appendRunText(text, placeholderText);
+      for (const run of [fieldChar('begin'), instructionRun(), fieldChar('separate'), text, fieldChar('end')]) p.appendChild(run);
+      tocNodes.push({
+        id: waitingId,
+        type: 'paragraph',
+        xml: p,
+        metadata: { text: placeholderText, hasCitation: false, hasComment: false, hasBookmark: false, hasTrackedChanges: false, hasEquation: false, hasField: true, hasImage: false, hasHyperlink: false },
+        version: 1,
+        checksum: calculateNodeChecksumSync(serializer.serializeToString(p)),
+      });
+      return tocNodes;
+    }
+
     let entryIdx = 1;
     for (const entry of displayEntries) {
       const itemP = createWordElement(doc, 'w:p');
@@ -453,12 +482,7 @@ export class TOCManipulator {
       const isFirstEntry = entryIdx === 2;
       if (isFirstEntry) {
         itemP.appendChild(fieldChar('begin'));
-        const instrR = createWordElement(doc, 'w:r');
-        const instr = createWordElement(doc, 'w:instrText');
-        instr.setAttribute('xml:space', 'preserve');
-        instr.textContent = ` TOC \\o "1-${topLevel}" \\h \\z \\u `;
-        instrR.appendChild(instr);
-        itemP.appendChild(instrR);
+        itemP.appendChild(instructionRun());
         itemP.appendChild(fieldChar('separate'));
       }
 

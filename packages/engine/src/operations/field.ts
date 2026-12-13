@@ -55,6 +55,8 @@ export interface FieldOperation extends BaseOperation {
   position?: 'before' | 'after';
   title?: string;
   levels?: number;
+  /** insertTOC: the text the field shows until Word builds the entries. With it, the document needs no heading. */
+  placeholderText?: string;
   // Destination store: 'body' (default) or a repeating 'header'/'footer'
   // part. A page-number field belongs in the footer so it repeats per page.
   // Accepts flat or params-nested (mirrors the pick pattern below).
@@ -74,6 +76,7 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
   const resolvedPosition = (pick('position', op.position) ?? op.position ?? 'after') as 'before' | 'after';
   const resolvedTitle = pick('title', op.title) as string | undefined;
   const resolvedLevels = Number(pick('levels', op.levels) ?? op.levels ?? 3);
+  const waitingText = pick('placeholderText', op.placeholderText) as string | undefined;
   // Destination store resolves before any mutation: bad targets fail closed
   // here so a typo can never misplace content.
   const hfTarget = resolveHeaderFooterTarget(
@@ -134,8 +137,8 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
       } catch { rendererMap = undefined; }
       const levels = resolvedLevels || 3;
       const printedPage = printedPageEstimator(doc.getElementsByTagName('w:body')[0], estimatedMap);
-      const entries = TOCManipulator.scanHeadings(ast, levels, rendererMap, stylesFromDom(parser?.getStylesDom()), estimatedMap, printedPage);
-      const tocNodes = TOCManipulator.generateTOCNode(doc, resolvedTitle || 'Table of Contents', entries, fieldId, levels, textWidthTwipsOf(targetSection.pageSetup));
+      const entries = waitingText !== undefined ? [] : TOCManipulator.scanHeadings(ast, levels, rendererMap, stylesFromDom(parser?.getStylesDom()), estimatedMap, printedPage);
+      const tocNodes = TOCManipulator.generateTOCNode(doc, resolvedTitle || 'Table of Contents', entries, fieldId, levels, textWidthTwipsOf(targetSection.pageSetup), waitingText);
 
       for (const n of tocNodes) stampMissingParaIds(n.xml, doc, `toc:${n.id}`);
 

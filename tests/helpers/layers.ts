@@ -17,7 +17,13 @@ import { run } from '../../packages/cli/src/cli';
 
 /** `word/document.xml` of a saved file, without what differs between two saves of the same work. */
 function body(file: string | Buffer): string {
+  // Bookmark ids are reserved for the whole process, so a later layer starts higher; they are numbered here by where they first appear.
+  const ids = new Map<string, number>();
   return new AdmZip(file).getEntry('word/document.xml')!.getData().toString('utf8')
+    .replace(/(<w:bookmark(?:Start|End) w:id=")(\d+)"/g, (_all, head: string, id: string) => {
+      if (!ids.has(id)) ids.set(id, ids.size + 1);
+      return `${head}${ids.get(id)}"`;
+    })
     .replace(/ w14:(?:paraId|textId)="[0-9A-F]+"/g, '')
     .replace(/ w:rsid\w*="[0-9A-F]+"/g, '')
     .replace(/ w:date="[^"]*"/g, '');
