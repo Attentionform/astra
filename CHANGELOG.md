@@ -9,6 +9,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 ### Added
 
 - **Markdown export keeps the marks of table cells** (bold, italic, code, links, sub and sup, line breaks, footnote references), strikethrough in cells and paragraphs, and the marks and links of footnotes and endnotes. A tilde in text is written so that it comes back as a tilde.
+- **The title of an inserted table of contents takes its look from the `TOC Heading` style.** It had bold and 16 pt of its own, so changing the style changed nothing.
 - **`list` takes `listType: 'outline'`**, the numbering 1, 1.1, 1.1.1 of headings and clauses. A heading takes the level of its heading style.
 - **A numbered heading stays a heading in Markdown and HTML export.** It was written as a list item, also for the headings of the research paper template.
 - **`bookmark` takes `at`** (`start` or `end`) to mark a point of a paragraph or table instead of holding its content.

@@ -31,6 +31,11 @@ describe('insertTOC with placeholderText', () => {
     expect(xml).not.toContain('<w:hyperlink');
   });
 
+  it('leaves the look of the title to its style', async () => {
+    const xml = await xmlOf([waiting]);
+    expect(xml).toMatch(/<w:pStyle w:val="TOCHeading"\/><\/w:pPr><w:r><w:t>Contents<\/w:t><\/w:r>/);
+  });
+
   it('without it, a document with no heading is still refused, and the remedy names it', async () => {
     await expect(xmlOf([{ ...waiting, placeholderText: undefined }])).rejects.toThrow(/heading.*placeholderText/);
   });

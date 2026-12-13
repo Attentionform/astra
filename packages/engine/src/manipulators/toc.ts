@@ -344,13 +344,8 @@ export class TOCManipulator {
     pPr.appendChild(pStyle);
     tocContainer.appendChild(pPr);
 
+    // The look is the TOC Heading style's (ensureTocStyles adds it), so that a guide or the document can change it.
     const titleR = createWordElement(doc, 'w:r');
-    const titleRPr = createWordElement(doc, 'w:rPr');
-    titleRPr.appendChild(createWordElement(doc, 'w:b'));
-    const szEl = createWordElement(doc, 'w:sz');
-    szEl.setAttribute('w:val', '32'); // 16pt
-    titleRPr.appendChild(szEl);
-    titleR.appendChild(titleRPr);
 
     appendRunText(titleR, title);
     tocContainer.appendChild(titleR);
