@@ -298,6 +298,8 @@ cat stream.jsonl | astra batch report.docx - --stream --on-error continue --max-
 
 **Changing part of a paragraph.** `replace` with `find` changes only that text and leaves the rest as it is. `text` is what takes its place (an empty string deletes the match). The target is a paragraph, a table cell (`<tableId>:r<row>c<col>`), a table id, or `document` for every paragraph and cell of the body.
 
+**Adding to a cell.** `insert` takes a cell address as `anchor`, for a paragraph or a table: `{"action":"insert","type":"paragraph","anchor":"table:1:r1c1","text":"1 Main Street"}` adds a paragraph at the end of the cell, `position:"before"` at its start, and `…:r1c1:p2` places it before or after that paragraph. A table there takes the width of the cell. For a new table, a cell of `headers` or `rows` may be a list of texts, one paragraph each: `"rows":[[["From","Acme Ltd","1 Main Street"],"…"]]`.
+
 ```json
 { "action": "replace", "target": "3FC95CAC", "find": "Q3", "text": "Q4" }
 { "action": "replace", "target": "3FC95CAC", "find": "Q3", "occurrence": 2, "text": "Q4" }

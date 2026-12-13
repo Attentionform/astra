@@ -237,7 +237,7 @@ abstract class Editor {
   }
 
   /** Inserts a table with a header row and body rows. */
-  table(rows: string[][], options: InsertOptions & { headers?: string[] } = {}): Promise<ExecutionResult> {
+  table(rows: Array<Array<string | string[]>>, options: InsertOptions & { headers?: Array<string | string[]> } = {}): Promise<ExecutionResult> {
     const { anchor, position, headers, ...rest } = options;
     return this.batch([
       { action: 'insert', type: 'table', anchor: anchor ?? 'end', position: position ?? 'after', ...(headers ? { headers } : {}), rows, ...rest } as OperationInput,

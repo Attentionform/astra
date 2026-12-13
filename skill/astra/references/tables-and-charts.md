@@ -1,5 +1,7 @@
 # Tables and charts
 
+Several paragraphs in a cell: give the cell as a list in `headers` or `rows` (`["From","Acme Ltd"]`), or `insert` with a cell address as `anchor` (`table:1:r1c1`, or `…:p2` to place next to a paragraph), which also puts a table inside a cell.
+
 ## Tables
 
 Make a table with an `insert` operation, or write it in Markdown for `compose`.

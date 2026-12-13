@@ -255,6 +255,8 @@ const revisionDate = z
 const trackChanges = z.boolean().describe('Record this edit as a tracked change (true) or not (false), whatever the document setting is.').optional();
 const tracking = { trackChanges, author: revisionAuthor, date: revisionDate };
 
+const cellContent = z.union([z.string().max(10_000), z.array(z.string().max(10_000)).min(1).max(100)]);
+
 const insertOp = z.object({
   action: z.literal('insert'),
   // M3: 'image'/'chart' are accepted here for backward-compat and mapped by
@@ -273,8 +275,8 @@ const insertOp = z.object({
   xml: z.string().max(500_000).optional(),
   id: z.string().min(1).max(256).optional(),
   placeholder: placeholderKey,
-  headers: z.array(z.string().max(10_000)).max(100).optional().describe('Table header row (repeats on each page). With rows and no headers the table has no header row.'),
-  rows: z.array(z.array(z.string().max(10_000)).max(100)).max(1_000).optional().describe('Table body rows; every row has as many cells as headers and as every other row.'),
+  headers: z.array(cellContent).max(100).optional().describe('Table header row (repeats on each page). With rows and no headers the table has no header row.'),
+  rows: z.array(z.array(cellContent).max(100)).max(1_000).optional().describe('Table body rows; every row has as many cells as headers and as every other row. A cell is a text, or a list of texts for several paragraphs.'),
   cellPadding: z.union([z.number().int().nonnegative(), tableCellPadding]).optional(),
   tableStyle: z.string().max(128).describe('Table: a table style of the document (default TableGrid).').optional(),
   characterStyle: z.string().min(1).max(128).describe('Paragraph: a character style for the new text, such as Strong.').optional(),
@@ -1133,9 +1135,10 @@ function insertBodyAnchorDetail(op: unknown): string | null {
   if (typeof rec['anchor'] !== 'string' || (rec['anchor'] as string).length < 1) {
     missing.push("anchor: anchor is required for body inserts: a node id from inspect_document, or 'start' / 'end' for the first / last block [invalid_type]");
   }
-  // With 'start' or 'end' the position is implied (before the first block, after the last).
+  // With 'start' or 'end' the position is implied (before the first block, after the last), and in a cell address it is after unless given.
   const pos = rec['position'];
-  if (pos !== 'before' && pos !== 'after' && anchorAliasOf(rec['anchor']) === null) {
+  const inCell = typeof rec['anchor'] === 'string' && /:r\d+c\d+(?::p\d+)?$/.test(rec['anchor']);
+  if (pos !== 'before' && pos !== 'after' && anchorAliasOf(rec['anchor']) === null && !inCell) {
     missing.push("position: position is required for body inserts (or use anchor 'start' / 'end', which imply it) [invalid_type]");
   }
   return missing.length > 0 ? missing.join('; ') : null;

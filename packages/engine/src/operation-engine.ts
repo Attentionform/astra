@@ -1,4 +1,5 @@
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
+import { runInsertInCell } from './operations/cell-insert';
 import { placeholderOf, preparePlaceholder } from './operations/placeholder';
 import { listPlaceholders, planFill, type PlaceholderHit } from './placeholders';
 import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
@@ -1745,6 +1746,10 @@ export class OperationEngine {
     if (action === 'style' || action === 'insert') {
       const mark = placeholderOf(op);
       if (mark && this.parser) preparePlaceholder(this.parser, mark);
+    }
+    if (action === 'insert') {
+      const inCell = runInsertInCell(op, this.ast, (view, call) => executeInsert(call as InsertOperation, view, this.parser, this.activeGuide, { set: null }));
+      if (inCell) return inCell;
     }
     // A paragraph of a header or footer is named by its id like any other, and the same operation edits it.
     const onPart = runOnHeaderFooterParagraph(op, action, this.ast, this.parser, (view) => {

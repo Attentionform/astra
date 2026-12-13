@@ -51,8 +51,8 @@ export interface InsertOperation extends BaseOperation {
   text?: string;
   xml?: string;
   id?: string;
-  headers?: string[];
-  rows?: string[][];
+  headers?: CellContent[];
+  rows?: CellContent[][];
   cellPadding?: number | { top?: number; bottom?: number; left?: number; right?: number };
   // R-42: table caption args, honored by the table caption path
   // (operations/table.ts setCaption) after the table is placed.
@@ -118,6 +118,13 @@ function mintInsertId(seed: string, live: Set<string>, prefix: string): string {
   return candidate;
 }
 
+/** What a cell of a new table takes: its text, or a list with one text for each paragraph. */
+export type CellContent = string | string[];
+const paragraphsIn = (cell: CellContent): string[] => (Array.isArray(cell) ? cell.map(String) : [String(cell)]);
+const cellWords = (cell: CellContent): string => paragraphsIn(cell).join(' ');
+/** The longest paragraph of a cell, which the column widths are fitted to. */
+const longestLine = (cell: CellContent): string => paragraphsIn(cell).reduce((a, b) => (b.length > a.length ? b : a), '');
+
 function deriveInsertSeed(op: InsertOperation): string {
   if (op.id) return op.id;
   const parts = [
@@ -130,8 +137,8 @@ function deriveInsertSeed(op: InsertOperation): string {
     op.color || '',
     op.thickness !== undefined ? String(op.thickness) : '',
     op.lineStyle || '',
-    (op.headers || []).join(','),
-    (op.rows || []).map((r) => r.join(',')).join(';'),
+    (op.headers || []).map(cellWords).join(','),
+    (op.rows || []).map((r) => r.map(cellWords).join(',')).join(';'),
   ];
   return parts.join('|');
 }
@@ -1225,7 +1232,7 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
     newNodeXml.appendChild(tblPr);
 
     // No headers and no rows: a small starter table. Rows without headers: a table with no header row (nothing is invented). Headers without rows: a header row.
-    const defaultHeaders: string[] | undefined = op.headers ?? (op.rows ? undefined : ['Column 1', 'Column 2']);
+    const defaultHeaders: CellContent[] | undefined = op.headers ?? (op.rows ? undefined : ['Column 1', 'Column 2']);
     const defaultRows = op.rows ?? (op.headers ? [] : [['Data 1', 'Data 2']]);
     // Every row has the cells of the grid: a ragged table is not one Word can lay out as written.
     const widths = [...(defaultHeaders ? [defaultHeaders.length] : []), ...defaultRows.map((r) => r.length)];
@@ -1259,7 +1266,7 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
     const sideMargins = cellPaddingRaw === undefined ? 216 : (() => { const pad = validateTableCellPadding(cellPaddingRaw); return (pad.left ?? 108) + (pad.right ?? 108); })();
     // Widths that the caller gave are kept, and so is the size of the text then.
     const textSize = tableTextSize(parser, look.styleId ?? 'TableGrid');
-    const fitted = look.widths ? undefined : fitTable(defaultHeaders, defaultRows.map((row) => row.map(String)), colWidth * colCount, sideMargins, textSize);
+    const fitted = look.widths ? undefined : fitTable(defaultHeaders?.map(longestLine), defaultRows.map((row) => row.map(longestLine)), colWidth * colCount, sideMargins, textSize);
     const gridWidths = look.widths ?? fitted?.widths ?? Array.from({ length: colCount }, () => colWidth);
     for (const width of gridWidths) {
       const gridCol = createWordElement(doc, 'w:gridCol');
@@ -1300,9 +1307,11 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
       const headerBold = typeof explicitHeaderBold === 'boolean' ? explicitHeaderBold : guide?.tables?.headerBold !== false;
       defaultHeaders.forEach((h, column) => {
         const tc = newCell(column);
-        const p = createWordElement(doc, 'w:p');
-        appendMarkdownRuns(doc, p, String(h), { defaultBold: headerBold, ast, parser, guide, markdown: mdCells });
-        tc.appendChild(p);
+        for (const words of paragraphsIn(h)) {
+          const p = createWordElement(doc, 'w:p');
+          appendMarkdownRuns(doc, p, words, { defaultBold: headerBold, ast, parser, guide, markdown: mdCells });
+          tc.appendChild(p);
+        }
         headerTr.appendChild(tc);
       });
       newNodeXml.appendChild(headerTr);
@@ -1316,9 +1325,11 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
       tr.appendChild(trPr);
       rowCells.forEach((cellText, column) => {
         const tc = newCell(column);
-        const p = createWordElement(doc, 'w:p');
-        appendMarkdownRuns(doc, p, String(cellText), { defaultBold: false, ast, parser, guide, markdown: mdCells });
-        tc.appendChild(p);
+        for (const words of paragraphsIn(cellText)) {
+          const p = createWordElement(doc, 'w:p');
+          appendMarkdownRuns(doc, p, words, { defaultBold: false, ast, parser, guide, markdown: mdCells });
+          tc.appendChild(p);
+        }
         tr.appendChild(tc);
       });
       newNodeXml.appendChild(tr);
@@ -1594,8 +1605,8 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
       xml: item.xml,
       metadata: {
         text,
-        headers: op.headers || [],
-        rows: op.rows || [],
+        headers: (op.headers || []).map(cellWords),
+        rows: (op.rows || []).map((row) => row.map(cellWords)),
         hasCitation: false,
         hasComment: false,
         hasBookmark: codeBookmarkId !== null,
