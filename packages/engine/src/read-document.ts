@@ -3,6 +3,7 @@
  * core properties and, when asked, the comments and tracked changes. The MCP tool `inspect_document` and the command `astra inspect` both
  * read through this, so the same options give the same result.
  */
+import { listPlaceholders, summarizePlaceholders } from './placeholders';
 import { listHeaderFooterParagraphs } from './operations/part-paragraphs';
 import { resolveTableSelector } from './table-selector';
 import type { DocumentAST } from './ast';
@@ -119,7 +120,7 @@ export interface ReadDocumentOptions {
    * whole. The caller says so because a default value that was sent is not the same as one that was left out.
    */
   windowingRequested?: boolean;
-  include?: ReadonlyArray<'comments' | 'revisions'>;
+  include?: ReadonlyArray<'comments' | 'revisions' | 'placeholders'>;
   reviewOffset?: number;
   reviewLimit?: number;
   /** One tracked change or comment thread, instead of a page of them. Needs the matching `include`. */
@@ -207,7 +208,9 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
     throw fail(`${label}: TOON render failed: ${err instanceof Error ? err.message : String(err)}`, `Retry ${label} with fidelity standard and a smaller maxTextLength.`);
   }
   const headersAndFooters = listHeaderFooterParagraphs(ast, parser);
-  const head = { ...lead, fidelity, palette, metadata, ...(headersAndFooters.length > 0 ? { headersAndFooters } : {}), ...review, pendingNormalizations: readPendingNormalizations({ parser }), ...pageOf(ast), ...(options.styleGuide !== undefined ? { styleGuide: options.styleGuide } : {}) };
+  const left = listPlaceholders(parser, ast);
+  const placeholders = left.length > 0 ? summarizePlaceholders(left, options.include?.includes('placeholders') === true) : undefined;
+  const head = { ...lead, fidelity, palette, metadata, ...(headersAndFooters.length > 0 ? { headersAndFooters } : {}), ...(placeholders ? { placeholders } : {}), ...review, pendingNormalizations: readPendingNormalizations({ parser }), ...pageOf(ast), ...(options.styleGuide !== undefined ? { styleGuide: options.styleGuide } : {}) };
 
   if (!windowingRequested && toon.estimateTokens(fullText) <= INSPECT_FULL_TOON_TOKEN_THRESHOLD) {
     return {

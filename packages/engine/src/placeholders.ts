@@ -210,14 +210,29 @@ export interface FillWording {
 
 const clipLabel = (text: string): string => (text.length > 40 ? `${text.slice(0, 37)}...` : text);
 
-/** The shortest name of each placeholder that stands for no other text. */
-function namesOf(hits: PlaceholderHit[]): string[] {
-  const names = hits.map((hit) => {
-    const { exact, short } = placeholderNames(hit);
-    const candidates = [hit.slot, short, exact[0]].filter((n): n is string => !!n);
-    return candidates.find((n) => placeholdersCalled(hits, n).every((h) => h.text === hit.text)) ?? exact[0];
-  });
-  return [...new Set(names)];
+/** The shortest name of this placeholder that stands for no other text. */
+export function placeholderName(hits: PlaceholderHit[], hit: PlaceholderHit): string {
+  const { exact, short } = placeholderNames(hit);
+  const candidates = [hit.slot, short, exact[0]].filter((n): n is string => !!n);
+  return candidates.find((n) => placeholdersCalled(hits, n).every((h) => h.text === hit.text)) ?? exact[0];
+}
+
+/** What is left to fill: the names that `fill` takes, each with the number of places it stands for; `places` when asked. */
+export interface PlaceholderSummary {
+  count: number;
+  names: Array<{ name: string; places: number }>;
+  places?: Array<{ name: string; text: string; target?: string; part: string; kind: string }>;
+}
+
+export function summarizePlaceholders(hits: PlaceholderHit[], withPlaces = false): PlaceholderSummary {
+  const places = new Map<string, number>();
+  const named = hits.map((hit) => ({ hit, name: placeholderName(hits, hit) }));
+  for (const { name } of named) places.set(name, (places.get(name) ?? 0) + 1);
+  return {
+    count: hits.length,
+    names: [...places].map(([name, n]) => ({ name, places: n })),
+    ...(withPlaces ? { places: named.map(({ hit, name }) => ({ name, text: hit.text, ...(hit.target !== undefined ? { target: hit.target } : {}), part: hit.part, kind: hit.kind })) } : {}),
+  };
 }
 
 const refusal = (message: string, remedy: string): Error => toError('E_VALIDATION', message, remedy);
@@ -232,7 +247,7 @@ export function planFill(hits: PlaceholderHit[], values: ReadonlyArray<readonly 
   for (const [name, value] of values) {
     const found = placeholdersCalled(hits, name);
     if (found.length === 0) {
-      const there = namesOf(hits);
+      const there = summarizePlaceholders(hits).names.map((n) => n.name);
       const listed = there.slice(0, 20).join(', ') + (there.length > 20 ? `, and ${there.length - 20} more` : '');
       throw refusal(`no placeholder is called "${name}"`, hits.length === 0 ? 'the document has no placeholders left.' : `use one of these names: ${listed}.`);
     }

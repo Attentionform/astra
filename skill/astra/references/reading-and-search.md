@@ -6,6 +6,7 @@ Read as little as you need. Each step below costs more than the one before it.
 |---|---|---|
 | The shape of the document | `inspect_document` `fidelity: "outline"` | `astra inspect <file> --outline` |
 | Its size | `get_stats` | `astra stats <file>` |
+| What is left to fill | `inspect_document`, field `placeholders`; `include: ["placeholders"]` for every place | `astra inspect <file>`; `--include placeholders` |
 | Header and footer text, with ids | `inspect_document`, field `headersAndFooters` | `astra inspect <file>`, the lines after the rows |
 | Where a phrase is | `search_content` | `astra search <file> "phrase"` |
 | The rows around a node | `aroundNode`, `window` | `--around <id> --window <n>` |

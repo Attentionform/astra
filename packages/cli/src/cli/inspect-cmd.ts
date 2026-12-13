@@ -1,5 +1,5 @@
 import { DocxParser, ToonGenerator } from '@attentionform/astra-engine';
-import { VISUAL_PROMPT_LAW, listHeaderFooterParagraphs, packageNotes, readDocument } from '@attentionform/astra-engine/internal';
+import { VISUAL_PROMPT_LAW, listHeaderFooterParagraphs, listPlaceholders, packageNotes, readDocument, summarizePlaceholders } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type Fidelity, type GlobalOpts, print, printJson, printStderr, resolveInspectWidth } from './output';
 import { cleanCliMessage, failHuman, rewriteMcpRemedies } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
@@ -44,7 +44,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
   let stripMacros = false;
   let noLegend = false;
   const readRaw: Record<string, string | undefined> = {};
-  const includeKinds: Array<'comments' | 'revisions'> = [];
+  const includeKinds: Array<'comments' | 'revisions' | 'placeholders'> = [];
   const renderFlags: RenderFlags = {};
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -91,9 +91,9 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
       readRaw[a] = value;
     } else if (a === '--include') {
       const value = args[++i];
-      if (value === undefined) return usage(out, 'inspect --include requires comments, revisions or comments,revisions');
+      if (value === undefined) return usage(out, 'inspect --include requires comments, revisions or placeholders (or several, with commas)');
       for (const kind of value.split(',')) {
-        if (kind !== 'comments' && kind !== 'revisions') return usage(out, `inspect --include: unknown kind "${kind}" (use comments or revisions)`);
+        if (kind !== 'comments' && kind !== 'revisions' && kind !== 'placeholders') return usage(out, `inspect --include: unknown kind "${kind}" (use comments, revisions or placeholders)`);
         if (!includeKinds.includes(kind)) includeKinds.push(kind);
       }
     } else if (a.startsWith('--')) return usage(out, `inspect: unknown flag "${a}"`);
@@ -255,6 +255,14 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
       const where = `${entry.part} ${entry.pageType}, section${entry.sections.length > 1 ? 's' : ''} ${entry.sections.join(', ')}`;
       for (const p of entry.paragraphs) print(out, `${where}: ${p.id}${p.style ? ` [${p.style}]` : ''} ${JSON.stringify(p.text)}`);
     }
+    // What is left to fill, by the names `fill` takes.
+    const left = listPlaceholders(parser, ast);
+    const placeholders = left.length > 0 ? summarizePlaceholders(left, includeKinds.includes('placeholders')) : undefined;
+    if (placeholders) {
+      const names = placeholders.names.slice(0, 20).map((n) => (n.places > 1 ? `${n.name} (${n.places})` : n.name)).join(', ');
+      print(out, `placeholders: ${placeholders.count} left: ${names}${placeholders.names.length > 20 ? `, +${placeholders.names.length - 20} more` : ''}`);
+      for (const place of placeholders.places ?? []) print(out, `placeholder ${place.name} at ${place.target ?? place.part}: ${place.text}`);
+    }
     // Would-be normalizations: the allowlist healing a save would apply
     // (dry-run preview over a DOM clone, nothing written). Clean documents
     // print nothing here; the --json envelope always carries the array.
@@ -357,6 +365,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
       ...(outlineCounts ? { outline: outlineCounts } : {}),
       toon: pureCanonical,
       ...(headersAndFooters.length > 0 ? { headersAndFooters } : {}),
+      ...(placeholders ? { placeholders } : {}),
       ...(reading && windowingRequested
         ? { window: { offset: reading.offset, limit: reading.limit, returnedNodes: reading.returnedNodes, totalNodes: reading.totalNodes, hasMore: reading.hasMore, nextOffset: reading.nextOffset, truncated: reading.truncated, ...(reading.remedy !== undefined ? { remedy: cliNextHint(reading) } : {}), ...(reading.aroundResolvedTo !== undefined ? { aroundResolvedTo: reading.aroundResolvedTo } : {}), ...(reading.note !== undefined ? { note: reading.note } : {}) } }
         : {}),

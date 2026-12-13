@@ -2,7 +2,7 @@
  * `astra replace`, `astra append` and `astra fill`: the common edits without an ops file. Each one reads the document, turns what was asked into the
  * operations of `batch`, and runs them there, so the checks, the rollback, `--dry-run` and the history are the same.
  */
-import { collectUnits, headingOfNode, inNestedTable, listPlaceholders, placeholderNames, placeholdersCalled, planFill, visibleText } from '@attentionform/astra-engine/internal';
+import { collectUnits, headingOfNode, inNestedTable, listPlaceholders, placeholderName, placeholdersCalled, planFill, visibleText } from '@attentionform/astra-engine/internal';
 import type { DocumentAST, DocxParser, PlaceholderHit } from '@attentionform/astra-engine';
 import { cmdBatch, type BatchVerb, type OpsFile } from './batch-cmd';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
@@ -155,13 +155,6 @@ export async function cmdAppend(out: GlobalOpts, args: string[]): Promise<number
   });
 }
 
-/** The shortest way to name this placeholder that names no other text. */
-function nameFor(hits: PlaceholderHit[], hit: PlaceholderHit): string {
-  const { exact, short } = placeholderNames(hit);
-  const names = [hit.slot, short, exact[0]].filter((n): n is string => !!n);
-  return names.find((n) => placeholdersCalled(hits, n).every((h) => h.text === hit.text)) ?? exact[0];
-}
-
 function describePlaceholders(hits: PlaceholderHit[]): string[] {
   const counts = new Map<string, { hit: PlaceholderHit; count: number }>();
   for (const hit of hits) {
@@ -170,7 +163,7 @@ function describePlaceholders(hits: PlaceholderHit[]): string[] {
     else counts.set(hit.text, { hit, count: 1 });
   }
   return [...counts.values()].map(
-    ({ hit, count }) => `  --set "${nameFor(hits, hit)}=…"  ${clip(hit.text)}${count > 1 ? ` (${count} places: --all, or name@place for one)` : ''}${hit.target === undefined ? ' (in a note or a table inside a table: fill cannot reach it)' : ''}`,
+    ({ hit, count }) => `  --set "${placeholderName(hits, hit)}=…"  ${clip(hit.text)}${count > 1 ? ` (${count} places: --all, or name@place for one)` : ''}${hit.target === undefined ? ' (in a note or a table inside a table: fill cannot reach it)' : ''}`,
   );
 }
 
