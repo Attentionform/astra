@@ -170,6 +170,10 @@ const paragraphBorder = z.object({
   space: z.number().int().min(0).max(BORDER_SPACE_MAX).optional(),
 }).strict().describe('Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1).').optional();
 const paragraphBorders = { borderTop: paragraphBorder, borderBottom: paragraphBorder, borderLeft: paragraphBorder, borderRight: paragraphBorder, borderBox: paragraphBorder };
+const placeholderKey = z.union([z.literal(true), z.object({ name: z.string().min(1).max(29).optional() }).strict()])
+  .describe('The words are a placeholder: true, or {"name"} for the name that fill takes (letters, digits, _).')
+  .optional();
+
 
 const styleProperties = z.object({
   ...paragraphBorders,
@@ -268,6 +272,7 @@ const insertOp = z.object({
   text: z.string().max(500_000).optional(),
   xml: z.string().max(500_000).optional(),
   id: z.string().min(1).max(256).optional(),
+  placeholder: placeholderKey,
   headers: z.array(z.string().max(10_000)).max(100).optional().describe('Table header row (repeats on each page). With rows and no headers the table has no header row.'),
   rows: z.array(z.array(z.string().max(10_000)).max(100)).max(1_000).optional().describe('Table body rows; every row has as many cells as headers and as every other row.'),
   cellPadding: z.union([z.number().int().nonnegative(), tableCellPadding]).optional(),
@@ -372,6 +377,7 @@ const styleOp = z.object({
   properties: styleProperties.optional(),
   params: styleProperties.optional(),
   ...paragraphBorders,
+  placeholder: placeholderKey,
   bold: z.boolean().optional(),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),

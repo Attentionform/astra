@@ -1,4 +1,6 @@
 import { createWordElement } from '../ooxml/ns';
+import { placeholderOf, oneNamedPlace, SLOT_BOOKMARK_PREFIX, type PlaceholderMark } from './placeholder';
+import { allocateNextBookmarkId } from '../manipulators/relationships';
 import { characterOf, isRemoved, runText } from '../ooxml/paragraph-text';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { renumberSplitRuns } from '../ooxml/run-model';
@@ -220,6 +222,7 @@ function resolveMatchOpts(op: StyleOperation): { match: string | undefined; matc
  * be mistaken for unread nesting.
  */
 const READ_STYLE_KEYS = new Set<string>([
+  'placeholder',
   'bold', 'italic', 'underline', 'strikethrough', 'doubleStrikethrough',
   'vertAlign', 'color', 'fontSize', 'sz', 'fontFamily', 'highlight',
   'alignment', 'lineSpacing', 'spacingBefore', 'spacingAfter',
@@ -580,6 +583,32 @@ function applySingleSpan(
   }
 }
 
+/**
+ * Marks the words of `match`, or all the words of the paragraph, as a placeholder: the Placeholder character style, and with a name the bookmark
+ * around them that keeps it. `preparePlaceholder` has put the style in the document and checked the name.
+ */
+export function markPlaceholder(pEl: Element, nodeId: string, mark: PlaceholderMark, words: { match?: string; matchAll?: boolean; matchCase?: boolean }, nextId: () => number): void {
+  if (pEl.tagName !== 'w:p') {
+    throw toError('E_VALIDATION', `a placeholder goes on the words of a paragraph, and "${nodeId}" is not one`, "target a paragraph id, or a table cell as '<tableId>:r<row>c<col>'.");
+  }
+  const before = buildRunMap(pEl);
+  if (before.text === '') throw toError('E_VALIDATION', `paragraph "${nodeId}" has no words to mark as a placeholder`, 'give it the words a person will replace.');
+  applyCharacterStyle(pEl, nodeId, 'Placeholder', words.match === undefined ? {} : words, nextId);
+  if (mark.name === undefined) return;
+  const span = words.match === undefined ? { start: 0, end: before.text.length } : findMatchSpans(before.text, words.match, words.matchCase !== false, false)[0];
+  const runs = buildRunMap(pEl).runs.filter((r) => r.text !== '' && r.start >= span.start && r.end <= span.end).map((r) => r.run);
+  const doc = pEl.ownerDocument!;
+  const id = String(allocateNextBookmarkId(doc));
+  const start = createWordElement(doc, 'w:bookmarkStart');
+  start.setAttribute('w:id', id);
+  start.setAttribute('w:name', `${SLOT_BOOKMARK_PREFIX}${mark.name}`);
+  runs[0].parentNode!.insertBefore(start, runs[0]);
+  const end = createWordElement(doc, 'w:bookmarkEnd');
+  end.setAttribute('w:id', id);
+  const last = runs[runs.length - 1];
+  last.parentNode!.insertBefore(end, last.nextSibling);
+}
+
 /** Gives the text of a paragraph, or the matched words of it, a character style. */
 export function applyCharacterStyle(pEl: Element, nodeId: string, styleId: string, words: { match?: string; matchAll?: boolean; matchCase?: boolean }, nextId: () => number): void {
   const doc = pEl.ownerDocument as Document;
@@ -720,6 +749,9 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
     props.fontFamily !== undefined ||
     props.highlight !== undefined;
 
+  const mark = placeholderOf(op);
+  if (mark?.name !== undefined && targets.length > 1) throw oneNamedPlace(mark.name);
+
   // KILL-1 atomicity gate: when `match` is set, every target's spans
   // (presence + hyperlink/field boundary checks) validate BEFORE any pPr
   // or run mutation on any target, so a miss/boundary/non-paragraph
@@ -749,6 +781,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
       if (spans.length === 0) throw notFoundError(matchOpts.match, target);
       assertSurrogateSafe(map.text, matchOpts.match, spans, target);
       for (const s of spans) spanRuns(map.runs, s, target, matchOpts.match);
+      if (mark?.name !== undefined && spans.length > 1) throw oneNamedPlace(mark.name);
     }
   }
 
@@ -889,6 +922,8 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
         applyRunProps(doc, runs[i] as unknown as Element, props);
       }
     }
+
+    if (mark) markPlaceholder(targetNode.xml as unknown as Element, targetNode.id, mark, matchOpts, () => takeRevisionId(ast));
 
     targetNode.version += 1;
   }

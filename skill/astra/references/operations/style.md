@@ -16,6 +16,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `borderLeft` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
 | `borderRight` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
 | `borderBox` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
+| `placeholder` | true or object { name } | no | The words are a placeholder: true, or {"name"} for the name that fill takes (letters, digits, _). |
 | `bold` | boolean | no |  |
 | `italic` | boolean | no |  |
 | `underline` | boolean | no |  |

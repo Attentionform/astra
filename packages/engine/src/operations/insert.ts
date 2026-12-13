@@ -1,4 +1,5 @@
 import { appendRunText } from '../ooxml/paragraph-text';
+import { placeholderOf } from './placeholder';
 import { prependCheckbox } from './checkbox';
 import { readInsertTableLook } from './insert-table-look';
 import { blockPlacementAnchor } from '../ooxml/toc-wrapper';
@@ -7,7 +8,7 @@ import { DocumentAST, Node, Section, calculateNodeChecksumSync } from '../ast';
 import { linkColourOf } from './link-colour';
 import { BaseOperation, createTextElement, validateVersion } from './base';
 import { requireCharacterStyle } from './namedStyle';
-import { applyCharacterStyle } from './style';
+import { applyCharacterStyle, markPlaceholder } from './style';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import * as crypto from 'crypto';
@@ -906,6 +907,9 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
   let insertedStyleId: string | undefined;
 
   const characterStyle = (op.characterStyle ?? (op.params as Record<string, unknown> | undefined)?.characterStyle) as unknown;
+  if (placeholderOf(op) && insertType !== 'paragraph') {
+    throw new InsertValidationError(`placeholder marks the words of a paragraph, not an insert of type '${insertType}'`, "Use type 'paragraph', or style with placeholder on the block afterwards.");
+  }
   if (characterStyle !== undefined && insertType !== 'paragraph') {
     throw new InsertValidationError(`characterStyle goes on the text of a paragraph, not on an insert of type '${insertType}'`, "Use type 'paragraph', or namedStyle apply on the block afterwards.");
   }
@@ -1045,6 +1049,8 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
     }
     // Put on before a tracked insert wraps the runs, so it is part of the insertion and not a formatting change of its own.
     if (characterStyleId !== undefined) applyCharacterStyle(newNodeXml, newId, characterStyleId, {}, () => takeRevisionId(ast));
+    const mark = placeholderOf(op);
+    if (mark) markPlaceholder(newNodeXml, newId, mark, {}, () => takeRevisionId(ast));
     createdElements.push({ xml: newNodeXml, id: newId, type: 'paragraph' });
   } else if (insertType === 'pageBreak') {
     const newNodeXml = createWordElement(doc, 'w:p');

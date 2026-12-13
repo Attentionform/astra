@@ -230,7 +230,7 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
   equation: ['A client `id` is accepted.', 'mode "plain" keeps the text as written; "auto" and "latex" read it as LaTeX.'],
   footnote: ['A client `id` is accepted.'],
   chart: ['A client `id` is accepted.'],
-  style: ['With `match` the style applies to that text only (a word-level span; runs are split). matchAll styles every occurrence and matchCase:false ignores case. A match that is not there fails with E_NOT_FOUND.'],
+  style: ['With `match` the style applies to that text only (a word-level span; runs are split). matchAll styles every occurrence and matchCase:false ignores case. A match that is not there fails with E_NOT_FOUND.', 'placeholder: true, or {"name":"client"}, makes the words of match (or the paragraph) a placeholder that fill replaces.'],
   replace: ['With `find` (plus occurrence or all) only that text changes. The target may be a cell, a table id or "document".'],
   image: [
     'insert takes fileData (base64) or filePath (read from allowedDir, else the folder of the open document).',

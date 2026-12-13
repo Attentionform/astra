@@ -1,4 +1,5 @@
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
+import { placeholderOf, preparePlaceholder } from './operations/placeholder';
 import { listPlaceholders, planFill, type PlaceholderHit } from './placeholders';
 import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
 import { DocumentAST, cloneAST } from './ast';
@@ -1741,6 +1742,10 @@ export class OperationEngine {
     assertNoCellAddress(action, fields, this.ast);
     if (action !== 'insert') this.insertParaIds = null;
     if (action === 'fill') return this.fill(op, allowedDir);
+    if (action === 'style' || action === 'insert') {
+      const mark = placeholderOf(op);
+      if (mark && this.parser) preparePlaceholder(this.parser, mark);
+    }
     // A paragraph of a header or footer is named by its id like any other, and the same operation edits it.
     const onPart = runOnHeaderFooterParagraph(op, action, this.ast, this.parser, (view) => {
       switch (action) {
