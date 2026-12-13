@@ -1252,10 +1252,12 @@ export function validateOperationsStrict(ops: unknown): { ok: true; operations: 
     );
   }
   const failures: string[] = [];
+  const issues: z.core.$ZodIssue[] = [];
   const parsedOps: Operation[] = [];
   for (let i = 0; i < ops.length; i++) {
     const parsed = OperationSchema.safeParse(ops[i]);
     if (!parsed.success) {
+      issues.push(...parsed.error.issues.map((issue) => ({ ...issue, path: ['operations', i, ...issue.path] })));
       failures.push(`operations[${i}]: ${formatZodIssues(parsed.error.issues)}`);
       continue;
     }
@@ -1273,10 +1275,11 @@ export function validateOperationsStrict(ops: unknown): { ok: true; operations: 
     parsedOps.push(parsed.data);
   }
   if (failures.length > 0) {
-    throw new Error(
+    // The schema issues go with the error, for a caller that can say what to write instead.
+    throw Object.assign(new Error(
       `E_VALIDATION: ${failures.length} invalid operation(s). ${failures.slice(0, 3).join(' | ')}${failures.length > 3 ? ` | …+${failures.length - 3} more` : ''}. ` +
-        `Remedy: fix the listed operations to their canonical shapes (see validateOperationStrict remedy) and retry the batch.`
-    );
+        `Remedy: fix the listed operations and retry the batch.`
+    ), { issues });
   }
   return { ok: true, operations: parsedOps };
 }

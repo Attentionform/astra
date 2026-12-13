@@ -138,6 +138,9 @@ export const KEY_WORDS: Record<string, string> = {
 
 const MAX_KEYS_LISTED = 60;
 
+/** Keys people write on `insert` for the paragraph style, which `namedStyle` sets. */
+const STYLE_KEYS: ReadonlySet<string> = new Set(['style', 'styleid', 'stylename', 'namedstyle', 'paragraphstyle']);
+
 let cachedShapes: ActionShape[] | undefined;
 
 /** The enum values of an action's `operation` or `op` field, read from its schema object (empty when it has none). */
@@ -216,6 +219,12 @@ function hintFor(operations: unknown, issue: OperationIssue): string | undefined
     const given = op['action'];
     if (typeof given !== 'string') return undefined;
     const actions = shapes.map((s) => s.action);
+    // The name of an operation one level down (`insertTOC`), when only one action has it.
+    const owners = shapes.filter((s) => s.subOperations?.some((sub) => squash(sub) === squash(given)));
+    if (owners.length === 1 && ACTION_WORDS[squash(given)] === undefined) {
+      const operation = owners[0].subOperations!.find((sub) => squash(sub) === squash(given))!;
+      return `${label}: "${given}" is an operation of "${owners[0].action}": write {"action":"${owners[0].action}","operation":"${operation}"}. Keys of "${owners[0].action}": ${owners[0].keys.join(', ')}.`;
+    }
     let near = closestNames(given, actions, ACTION_WORDS);
     if (near.length === 0) near = verbPrefixCandidates(given, actions);
     const parts = [`${label}: "${given}" is not an action.`];
@@ -240,6 +249,10 @@ function hintFor(operations: unknown, issue: OperationIssue): string | undefined
     if (!shape) return undefined;
     const parts: string[] = [];
     for (const key of issue.keys) {
+      if (shape.action === 'insert' && STYLE_KEYS.has(squash(key))) {
+        parts.push(`${label}: "${key}" is not a key of "insert". To give the new paragraph a style, set an "id" on the insert and add {"action":"namedStyle","operation":"apply","styleName":"Heading 1","target":"<that id>"} after it.`);
+        continue;
+      }
       const near = closestNames(key, shape.keys, KEY_WORDS);
       parts.push(`${label}: "${key}" is not a key of "${shape.action}".${near.length > 0 ? ` Did you mean ${quoted(near)}?` : ''}`);
     }

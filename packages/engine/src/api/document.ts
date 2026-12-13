@@ -14,6 +14,7 @@ import { OperationEngine } from '../operation-engine';
 import { describeOperation } from '../operation-reference';
 import type { BatchPayload, ExecutionResult, OperationEngineOptions } from '../operation-engine';
 import { validateOperationsStrict } from '../operation-schema';
+import { operationIssueRemedy, type OperationIssue } from '../operation-hints';
 import type { OperationInput } from '../operation-schema';
 import { validateDocxBuffer, OoxmlValidationError } from '../ooxml/validator-gate';
 import type { ValidationError, ValidationResult } from '../ooxml/validator-gate';
@@ -527,11 +528,16 @@ export class Document extends Editor {
     try {
       operations = validateOperationsStrict(batch.operations).operations as BatchPayload['operations'];
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      let message = err instanceof Error ? err.message : String(err);
+      // The same hints as the CLI and MCP give: the action or key that was meant, in place of the general remedy.
+      const issues = (err as { issues?: OperationIssue[] }).issues ?? [];
+      const hint = operationIssueRemedy(batch.operations, issues);
+      if (hint) message = `${message.split(' Remedy:')[0]} Remedy: ${hint}`;
+      const at = issues[0]?.path[1];
       throw new BatchError({
         success: false,
         appliedCount: 0,
-        errors: [{ operationIndex: 0, error: message }],
+        errors: [{ operationIndex: typeof at === 'number' ? at : 0, error: message }],
         rollbackTriggered: false,
         skippedIds: [],
         warnings: [],
