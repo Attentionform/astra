@@ -32,6 +32,7 @@ export * from './operation-engine';
 export * from './batch';
 export * from './toon';
 export { operationActions, operationJsonSchema, operationChoices, operationCheatSheet } from './operation-fields';
+export { listHeaderFooterParagraphs } from './operations/part-paragraphs';
 export { readDocument, describeStylePalette, readPendingNormalizations, INSPECT_FULL_TOON_TOKEN_THRESHOLD } from './read-document';
 export type { ReadDocumentOptions, StylePaletteSummary, OutlineCounts } from './read-document';
 export { countHeadings, headingOfNode, headingLevelOfStyleId } from './heading-style';

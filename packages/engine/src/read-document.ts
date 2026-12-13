@@ -3,6 +3,7 @@
  * core properties and, when asked, the comments and tracked changes. The MCP tool `inspect_document` and the command `astra inspect` both
  * read through this, so the same options give the same result.
  */
+import { listHeaderFooterParagraphs } from './operations/part-paragraphs';
 import { resolveTableSelector } from './table-selector';
 import type { DocumentAST } from './ast';
 import type { DocxParser } from './parser';
@@ -205,7 +206,8 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
   } catch (err: unknown) {
     throw fail(`${label}: TOON render failed: ${err instanceof Error ? err.message : String(err)}`, `Retry ${label} with fidelity standard and a smaller maxTextLength.`);
   }
-  const head = { ...lead, fidelity, palette, metadata, ...review, pendingNormalizations: readPendingNormalizations({ parser }), ...pageOf(ast), ...(options.styleGuide !== undefined ? { styleGuide: options.styleGuide } : {}) };
+  const headersAndFooters = listHeaderFooterParagraphs(ast, parser);
+  const head = { ...lead, fidelity, palette, metadata, ...(headersAndFooters.length > 0 ? { headersAndFooters } : {}), ...review, pendingNormalizations: readPendingNormalizations({ parser }), ...pageOf(ast), ...(options.styleGuide !== undefined ? { styleGuide: options.styleGuide } : {}) };
 
   if (!windowingRequested && toon.estimateTokens(fullText) <= INSPECT_FULL_TOON_TOKEN_THRESHOLD) {
     return {

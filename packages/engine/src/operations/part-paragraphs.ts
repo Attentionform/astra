@@ -36,19 +36,50 @@ function partOf(parser: DocxParser, ids: string[]): { part: string; ids: string[
   return hit ? { part: hit.part, ids: hit.ids } : null;
 }
 
-/** The sections (counted from 1) whose header or footer references this part. */
-function sectionsUsing(ast: DocumentAST, parser: DocxParser, part: string): number[] {
-  const used: number[] = [];
+/** Which sections use each header and footer part, and for which pages of them. Sections count from 1. */
+function partUses(ast: DocumentAST, parser: DocxParser): Map<string, { kind: 'header' | 'footer'; pageType: string; sections: number[] }> {
+  const uses = new Map<string, { kind: 'header' | 'footer'; pageType: string; sections: number[] }>();
   parser.getSectPrElements().forEach((sectPr, index) => {
-    const refs = [...Array.from(sectPr.getElementsByTagName('w:headerReference')), ...Array.from(sectPr.getElementsByTagName('w:footerReference'))];
-    const hit = refs.some((ref) => {
-      const rId = ref.getAttribute('r:id');
-      const rel = rId ? ast.relationships[rId] : undefined;
-      return rel !== undefined && `word/${rel.target.replace(/^\/?word\//, '')}` === part;
-    });
-    if (hit) used.push(index + 1);
+    for (const kind of ['header', 'footer'] as const) {
+      for (const ref of Array.from(sectPr.getElementsByTagName(`w:${kind}Reference`))) {
+        const rId = ref.getAttribute('r:id');
+        const rel = rId ? ast.relationships[rId] : undefined;
+        if (!rel) continue;
+        const part = `word/${rel.target.replace(/^\/?word\//, '')}`;
+        const use = uses.get(part) ?? { kind, pageType: ref.getAttribute('w:type') || 'default', sections: [] };
+        if (!use.sections.includes(index + 1)) use.sections.push(index + 1);
+        uses.set(part, use);
+      }
+    }
   });
-  return used;
+  return uses;
+}
+
+/** A header or footer and its paragraphs, with the ids that `style`, `replace`, `insert` and `delete` take. */
+export interface HeaderFooterListing {
+  part: 'header' | 'footer';
+  pageType: string;
+  sections: number[];
+  paragraphs: Array<{ id: string; style?: string; text: string }>;
+}
+
+/** The headers and footers that a section uses: headers first, then footers, each in the order of the sections. */
+export function listHeaderFooterParagraphs(ast: DocumentAST, parser: DocxParser): HeaderFooterListing[] {
+  const uses = partUses(ast, parser);
+  if (uses.size === 0) return [];
+  const ids = new Map(parser.getHeaderFooterParagraphIds().map((p) => [p.part, p.ids] as const));
+  const zip = parser.getZipAdapter();
+  const listed: HeaderFooterListing[] = [];
+  for (const [part, use] of uses) {
+    const xml = zip.readTextOrNull(part);
+    if (!xml) continue;
+    const paragraphs = Array.from(new DOMParser().parseFromString(xml, 'text/xml').getElementsByTagName('w:p')).map((p, i) => {
+      const style = p.getElementsByTagName('w:pStyle')[0]?.getAttribute('w:val') ?? undefined;
+      return { id: ids.get(part)?.[i] ?? '', ...(style ? { style } : {}), text: visibleText(p as unknown as Element).slice(0, 200) };
+    });
+    listed.push({ part: use.kind, pageType: use.pageType, sections: use.sections, paragraphs });
+  }
+  return listed.sort((a, b) => Number(a.part === 'footer') - Number(b.part === 'footer') || a.sections[0] - b.sections[0]);
 }
 
 function standIn(id: string, paragraph: Element): Node {
@@ -138,7 +169,7 @@ export function runOnHeaderFooterParagraph(
   const now = parser.getHeaderFooterParagraphIds().find((p) => p.part === located.part)?.ids ?? [];
   const created = now.filter((id) => !before.has(id));
   if (created.length > 0) warnings.push(`New paragraph${created.length === 1 ? '' : 's'} in ${located.part}: id ${created.join(', ')}. Use ${created.length === 1 ? 'it' : 'them'} to edit ${created.length === 1 ? 'it' : 'them'} later.`);
-  const sections = sectionsUsing(ast, parser, located.part);
+  const sections = partUses(ast, parser).get(located.part)?.sections ?? [];
   if (sections.length > 1) {
     warnings.push(`${located.part} is shared by sections ${sections.slice(0, -1).join(', ')} and ${sections[sections.length - 1]}: the edit shows in all of them. To change one, give that section its own header first (headerFooter set with sectionIndex).`);
   }

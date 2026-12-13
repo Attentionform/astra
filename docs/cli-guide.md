@@ -306,7 +306,7 @@ cat stream.jsonl | astra batch report.docx - --stream --on-error continue --max-
 
 The match runs across runs and keeps the formatting around it. Text that a tracked deletion removed is not matched, and with tracked changes on only the changed characters are marked. When `find` occurs more than once, pass `occurrence` (from 1) or `all: true`; otherwise the operation is refused and says how many matches it found. No match is an error. The result says how many occurrences it replaced. `preserveFormatting: false`, `resetStyle` and `fontSize` do not apply with `find`.
 
-**Headers and footers.** `replace`, `style`, `delete` and `insert` (a paragraph, with the id as `anchor`) take the id of a header or footer paragraph, which `astra search` and `astra inspect` print. This works on the first-page and even-page variants too, and a field such as a page number stays. When several sections share the header or footer, the result says which, because the edit shows in all of them. A new paragraph is reported with its id.
+**Headers and footers.** `replace`, `style`, `delete` and `insert` (a paragraph, with the id as `anchor`) take the id of a header or footer paragraph, which `astra search` and `astra inspect` print. `inspect` lists them after the body rows, one line per paragraph, such as `footer default, section 2: 76055F16 [Footer] "Confidential\tPage 1 of 1"`; `--json`, `inspect_document` and `Document.read` give the same list as `headersAndFooters`. This works on the first-page and even-page variants too, and a field such as a page number stays. When several sections share the header or footer, the result says which, because the edit shows in all of them. A new paragraph is reported with its id.
 
 **Options:**
 | Flag | Type | Description |

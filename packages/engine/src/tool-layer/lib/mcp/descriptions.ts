@@ -46,7 +46,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'Large documents return a window {totalNodes,returnedNodes,offset,limit,hasMore,nextOffset,toonText}: page with offset and limit (1-200, default 50), or zoom with aroundNode and window (1-20); maxTokens (200-8000) cuts on a row boundary. ' +
       'Work in steps: inspect (compact) for the overview, search_content for the node id, then aroundNode for its neighbourhood. ' +
       'include:["comments","revisions"] adds review records, paged with reviewOffset and reviewLimit (max 50); commentId or revisionId gives one in full. ' +
-      'It also returns `metadata` {title,creator,subject,...}. ' +
+      'It also returns `metadata` {title,creator,subject,...} and `headersAndFooters`, whose paragraph ids replace, style, insert and delete take. ' +
       'Node ids are used as they are shown: paragraphs 8-hex (3F2A9C1B), tables t_001, sections sec_root, sec_2. A paragraph id that ends in _dup shares an id with another: saving is refused until the repeat is deleted and its text inserted again. ' +
       'A table prints one row per table, its cells as rNcM (r1c1 value | r1c2 value; merged spans marked (spanN)); all row and column numbers are 1-based (r3c2 and {rowIndex:3,colIndex:2} are the same cell). A chart prints as [Chart column] Title | cats: Q1,Q2 | series: values. ' +
       'A cell is addressed "<tableId>:r<row>c<col>" (add ":p<n>" for one paragraph of a cell) by replace, style, namedStyle, clearFormat, hyperlink, bookmark and comment; other table actions take the table id. A merged cover marked hidden-cover is not editable: address the cell that starts the merge. ' +

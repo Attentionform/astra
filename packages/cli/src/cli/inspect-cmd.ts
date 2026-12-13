@@ -1,5 +1,5 @@
 import { DocxParser, ToonGenerator } from '@attentionform/astra-engine';
-import { VISUAL_PROMPT_LAW, packageNotes, readDocument } from '@attentionform/astra-engine/internal';
+import { VISUAL_PROMPT_LAW, listHeaderFooterParagraphs, packageNotes, readDocument } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type Fidelity, type GlobalOpts, print, printJson, printStderr, resolveInspectWidth } from './output';
 import { cleanCliMessage, failHuman, rewriteMcpRemedies } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
@@ -249,6 +249,12 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
     const pkgNotes = packageNotes(parser.getPackageReport());
     if (pkgNotes && !out.json) for (const w of pkgNotes.warnings) printStderr(`${CLI_NAME}: WARNING: ${w}`);
     print(out, `words=${stats.words} paragraphs=${stats.paragraphs} pages~${stats.pages} (rough estimate${describePageEstimate(stats) ? `, ${describePageEstimate(stats)}` : ''})`);
+    // The paragraphs of the headers and footers, which the rows above do not list, with the ids that edit them.
+    const headersAndFooters = listHeaderFooterParagraphs(ast, parser);
+    for (const entry of headersAndFooters) {
+      const where = `${entry.part} ${entry.pageType}, section${entry.sections.length > 1 ? 's' : ''} ${entry.sections.join(', ')}`;
+      for (const p of entry.paragraphs) print(out, `${where}: ${p.id}${p.style ? ` [${p.style}]` : ''} ${JSON.stringify(p.text)}`);
+    }
     // Would-be normalizations: the allowlist healing a save would apply
     // (dry-run preview over a DOM clone, nothing written). Clean documents
     // print nothing here; the --json envelope always carries the array.
@@ -350,6 +356,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
       pages: stats.pages,
       ...(outlineCounts ? { outline: outlineCounts } : {}),
       toon: pureCanonical,
+      ...(headersAndFooters.length > 0 ? { headersAndFooters } : {}),
       ...(reading && windowingRequested
         ? { window: { offset: reading.offset, limit: reading.limit, returnedNodes: reading.returnedNodes, totalNodes: reading.totalNodes, hasMore: reading.hasMore, nextOffset: reading.nextOffset, truncated: reading.truncated, ...(reading.remedy !== undefined ? { remedy: cliNextHint(reading) } : {}), ...(reading.aroundResolvedTo !== undefined ? { aroundResolvedTo: reading.aroundResolvedTo } : {}), ...(reading.note !== undefined ? { note: reading.note } : {}) } }
         : {}),
