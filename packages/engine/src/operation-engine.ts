@@ -1726,7 +1726,8 @@ export class OperationEngine {
     const revisionIds: number[] = [];
     for (const step of steps) {
       const out = this.routeOperationCore({ action: 'replace', ...step, all: true, ...stamp } as unknown as BaseOperation, allowedDir);
-      warnings.push(...collectRouteWarnings(out));
+      // The count that `replace` reports says nothing here: fill names every place itself. Other notes are passed on.
+      warnings.push(...collectRouteWarnings(out).filter((w) => !/^Replaced \d+ occurrences? of /.test(w)));
       revisionIds.push(...((out as { revisionIds?: number[] } | null | undefined)?.revisionIds ?? []));
     }
     return { ...(warnings.length > 0 ? { warnings: [...new Set(warnings)] } : {}), ...(revisionIds.length > 0 ? { revisionIds } : {}) };

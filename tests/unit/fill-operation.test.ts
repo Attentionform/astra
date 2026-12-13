@@ -22,7 +22,8 @@ const refused = async (doc: Document, operation: object): Promise<string> =>
 describe('fill', () => {
   it('fills by label or first words, every place only with all', async () => {
     const doc = await ready();
-    await doc.batch([{ action: 'fill', values: { client: 'Acme', date: '1 May' }, all: true }] as never);
+    const result = await doc.batch([{ action: 'fill', values: { client: 'Acme', date: '1 May' }, all: true }] as never);
+    expect(result.warnings).toEqual([]);
     expect(await text(doc)).toContain('Acme meets Acme on 1 May.');
   });
 
