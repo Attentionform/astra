@@ -9,6 +9,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 ### Added
 
 - **Markdown export keeps the marks of table cells** (bold, italic, code, links, sub and sup, line breaks, footnote references), strikethrough in cells and paragraphs, and the marks and links of footnotes and endnotes. A tilde in text is written so that it comes back as a tilde.
+- **The look of a table at insert:** `columnAlign` gives each column's alignment and `borders: "none"` a table without lines, next to `tableStyle` and `widths`.
 - **More than one paragraph, and a table, in a cell:** a cell of `headers` or `rows` may be a list of texts, one paragraph each, and `insert` takes a cell address as `anchor` for a paragraph or a table inside that cell, tracked when asked.
 - **`inspect` says what is left to fill:** the names `fill` takes, with the number of places (`placeholders` in JSON, `inspect_document` and `Document.read`); `include: ["placeholders"]` or `astra inspect --include placeholders` lists every place.
 - **Placeholders can be made:** `placeholder` on `style` (with `match`, or the whole paragraph) and on an inserted paragraph marks words that `fill` replaces; `{"name":"client"}` gives the name that `fill` takes. It works on header and footer paragraphs too. A name is letters, digits and `_`, at most 29 characters, once in the document.

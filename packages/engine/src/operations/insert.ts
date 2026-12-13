@@ -1259,6 +1259,15 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
       tblPr.appendChild(tblLook);
       sortChildrenBySchema(tblPr, TBLPR_CHILD_ORDER);
     }
+    if (look.borderless) {
+      // Lines of the table's own, each `nil`, go over the lines of its style.
+      for (const edge of Array.from(tblBorders.childNodes) as Element[]) {
+        for (const name of Array.from(edge.attributes).map((a) => a.name)) edge.removeAttribute(name);
+        edge.setAttribute('w:val', 'nil');
+      }
+      if (!tblBorders.parentNode) tblPr.appendChild(tblBorders);
+      sortChildrenBySchema(tblPr, TBLPR_CHILD_ORDER);
+    }
     const tblGrid = createWordElement(doc, 'w:tblGrid');
     // The grid fills the text width of the section that the table goes into (Letter's 6.5 in when the section has no page size).
     const colWidth = Math.round(textWidthTwipsOf(bodyAnchorSection.pageSetup) / colCount);
@@ -1334,6 +1343,22 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
       });
       newNodeXml.appendChild(tr);
     });
+    if (look.columnAlign) {
+      for (const tr of Array.from(newNodeXml.getElementsByTagName('w:tr'))) {
+        Array.from(tr.getElementsByTagName('w:tc')).forEach((tc, column) => {
+          for (const p of Array.from(tc.getElementsByTagName('w:p'))) {
+            let pPr = p.getElementsByTagName('w:pPr')[0];
+            if (!pPr) {
+              pPr = createWordElement(doc, 'w:pPr');
+              p.insertBefore(pPr, p.firstChild);
+            }
+            const jc = createWordElement(doc, 'w:jc');
+            jc.setAttribute('w:val', look.columnAlign![column]);
+            pPr.appendChild(jc);
+          }
+        });
+      }
+    }
     // Keep-together chaining (explicit > guide > legacy): cantSplit +
     // tblHeader above are unconditional legacy markers (kept as-is); an
     // effective keepTogether additionally chains every row but the last with

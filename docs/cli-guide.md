@@ -300,6 +300,8 @@ cat stream.jsonl | astra batch report.docx - --stream --on-error continue --max-
 
 **Adding to a cell.** `insert` takes a cell address as `anchor`, for a paragraph or a table: `{"action":"insert","type":"paragraph","anchor":"table:1:r1c1","text":"1 Main Street"}` adds a paragraph at the end of the cell, `position:"before"` at its start, and `…:r1c1:p2` places it before or after that paragraph. A table there takes the width of the cell. For a new table, a cell of `headers` or `rows` may be a list of texts, one paragraph each: `"rows":[[["From","Acme Ltd","1 Main Street"],"…"]]`.
 
+**The look of a new table.** `insert type:"table"` takes `tableStyle`, `widths` (twips, one for each column), `columnAlign` (`["left","right"]`, one for each column) and `borders:"none"` for a table without lines. For one cell's lines or one side, use `table` with `operation:"setBorder"` afterwards.
+
 ```json
 { "action": "replace", "target": "3FC95CAC", "find": "Q3", "text": "Q4" }
 { "action": "replace", "target": "3FC95CAC", "find": "Q3", "occurrence": 2, "text": "Q4" }

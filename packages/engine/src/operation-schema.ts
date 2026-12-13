@@ -282,6 +282,8 @@ const insertOp = z.object({
   characterStyle: z.string().min(1).max(128).describe('Paragraph: a character style for the new text, such as Strong.').optional(),
   widths: z.array(z.number().int().positive()).max(100).describe('Table: column widths in twips, one for each column.').optional(),
   columnWidths: z.array(z.number().int().positive()).max(100).optional(),
+  columnAlign: z.array(z.enum(['left', 'center', 'right'])).max(100).describe('Table: the alignment of each column.').optional(),
+  borders: z.enum(['all', 'none']).describe("Table: 'none' for a table without lines.").optional(),
   color: colourField({ allowAuto: true }).optional(),
   thickness: z.number().optional(),
   lineStyle: z.string().max(32).optional(),

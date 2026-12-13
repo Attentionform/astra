@@ -44,7 +44,7 @@ class Transaction:
     def add_heading(self, text: str, *, level: int = 1, **options: Any) -> "Transaction":
         return self.add(_heading(text, level, options))
 
-    def table(self, rows: Sequence[Sequence[str]], **options: Any) -> "Transaction":
+    def table(self, rows: Sequence[Sequence[Cell]], **options: Any) -> "Transaction":
         return self.add(_table(rows, options))
 
     def delete(self, *targets: str) -> "Transaction":
@@ -83,7 +83,11 @@ def _heading(text: str, level: int, options: Dict[str, Any]) -> Operation:
     return _paragraph(text, {**options, "style": f"Heading {level}"})
 
 
-def _table(rows: Sequence[Sequence[str]], options: Dict[str, Any]) -> Operation:
+# A cell of a new table: its text, or one text for each paragraph.
+Cell = Union[str, Sequence[str]]
+
+
+def _table(rows: Sequence[Sequence[Cell]], options: Dict[str, Any]) -> Operation:
     options = dict(options)
     op: Operation = {"action": "insert", "type": "table", "anchor": options.pop("anchor", "end"), "position": options.pop("position", "after")}
     headers = options.pop("headers", None)
@@ -216,7 +220,7 @@ class Document:
     def add_heading(self, text: str, *, level: int = 1, **options: Any) -> Dict[str, Any]:
         return self.batch([_heading(text, level, options)])
 
-    def table(self, rows: Sequence[Sequence[str]], **options: Any) -> Dict[str, Any]:
+    def table(self, rows: Sequence[Sequence[Cell]], **options: Any) -> Dict[str, Any]:
         return self.batch([_table(rows, options)])
 
     def delete(self, *targets: str) -> Dict[str, Any]:

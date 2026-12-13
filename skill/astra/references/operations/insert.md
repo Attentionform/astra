@@ -19,6 +19,8 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `characterStyle` | string (1 to 128 characters) | no | Paragraph: a character style for the new text, such as Strong. |
 | `widths` | array of integer (at least 1) (up to 100 items) | no | Table: column widths in twips, one for each column. |
 | `columnWidths` | array of integer (at least 1) (up to 100 items) | no |  |
+| `columnAlign` | array of "left" \| "center" \| "right" (up to 100 items) | no | Table: the alignment of each column. |
+| `borders` | "all" \| "none" | no | Table: 'none' for a table without lines. |
 | `color` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), "auto", or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
 | `thickness` | number | no |  |
 | `lineStyle` | string (up to 32 characters) | no |  |

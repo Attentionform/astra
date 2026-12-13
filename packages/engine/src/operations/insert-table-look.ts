@@ -6,6 +6,10 @@ export interface InsertTableLook {
   styleId?: string;
   /** The column widths in twips, one for each column, when the caller gives them. */
   widths?: number[];
+  /** The alignment of the text of each column, when the caller gives it. */
+  columnAlign?: string[];
+  /** True when the table is to have no lines. */
+  borderless?: boolean;
 }
 
 interface StyleSheet {
@@ -28,6 +32,26 @@ export function readInsertTableLook(op: object, columns: number, parser?: StyleS
       );
     }
     look.widths = widths as number[];
+  }
+
+  const align = pick('columnAlign');
+  if (align !== undefined) {
+    if (!Array.isArray(align) || align.length !== columns || align.some((a) => a !== 'left' && a !== 'center' && a !== 'right')) {
+      throw toError(
+        'E_VALIDATION',
+        `insert table columnAlign must be ${columns} of 'left', 'center' or 'right', one for each column (got ${JSON.stringify(align).slice(0, 80)})`,
+        `give one for every column, for example columnAlign:${JSON.stringify(Array.from({ length: Math.min(columns, 6) }, (_, i) => (i === 0 ? 'left' : 'right')))}.`
+      );
+    }
+    look.columnAlign = align as string[];
+  }
+
+  const borders = pick('borders');
+  if (borders !== undefined) {
+    if (borders !== 'all' && borders !== 'none') {
+      throw toError('E_VALIDATION', `insert table borders is '${String(borders).slice(0, 30)}'`, "pass borders:'none' for a table without lines, or omit it.");
+    }
+    look.borderless = borders === 'none';
   }
 
   const style = pick('tableStyle');

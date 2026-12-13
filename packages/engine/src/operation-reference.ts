@@ -226,7 +226,7 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
     'The result reports revisionResolution, and revisionsUnresolved with revisionsRemedy when some remain.',
   ],
   comment: ['resolve, unresolve and delete take the comment id as 3 or comment:3.'],
-  insert: ['A client `id` is accepted (insert, equation, footnote and chart accept it; other operations reject it).', 'A table from type:"table" repeats its header row across pages.', 'A cell of headers or rows may be a list of texts, one paragraph each. anchor may be a cell address (tableId:r1c2) to add a paragraph or a table inside that cell.'],
+  insert: ['A client `id` is accepted (insert, equation, footnote and chart accept it; other operations reject it).', 'A table from type:"table" repeats its header row across pages.', 'A cell of headers or rows may be a list of texts, one paragraph each. anchor may be a cell address (tableId:r1c2) to add a paragraph or a table inside that cell.', 'Table look: tableStyle, widths, columnAlign (one per column) and borders:"none".'],
   equation: ['A client `id` is accepted.', 'mode "plain" keeps the text as written; "auto" and "latex" read it as LaTeX.'],
   footnote: ['A client `id` is accepted.'],
   chart: ['A client `id` is accepted.'],

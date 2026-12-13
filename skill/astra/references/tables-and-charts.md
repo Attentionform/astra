@@ -2,6 +2,8 @@
 
 Several paragraphs in a cell: give the cell as a list in `headers` or `rows` (`["From","Acme Ltd"]`), or `insert` with a cell address as `anchor` (`table:1:r1c1`, or `…:p2` to place next to a paragraph), which also puts a table inside a cell.
 
+Look at insert: `tableStyle`, `widths` (twips per column), `columnAlign` (per column), `borders:"none"`. Lines of one row or cell: `table` `setBorder` with `rowIndex`/`colIndex`.
+
 ## Tables
 
 Make a table with an `insert` operation, or write it in Markdown for `compose`.
