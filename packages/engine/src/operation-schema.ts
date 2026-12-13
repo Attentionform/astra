@@ -175,8 +175,23 @@ const placeholderKey = z.union([z.literal(true), z.object({ name: z.string().min
   .optional();
 
 
+/** A length in twips or points that may be negative. */
+const signedLength = z.union([z.number().finite(), z.string().regex(/^-?\d+(\.\d+)?pt$/, 'must be a number of twips (20 per point) or a string such as "1pt"')]);
+const designKeys = {
+  fill: z.union([z.literal('none'), colourField({ allowAuto: true })]).describe("Paragraph background colour; 'none' removes it.").optional(),
+  caps: z.boolean().optional(),
+  smallCaps: z.boolean().optional(),
+  letterSpacing: signedLength.describe('Space between letters, twips or "1pt"; negative is tighter.').optional(),
+  tabStops: z.array(z.object({
+    position: signedLength,
+    align: z.enum(['left', 'center', 'right', 'decimal', 'bar', 'clear']).optional(),
+    leader: z.enum(['none', 'dot', 'hyphen', 'underscore', 'middleDot']).optional(),
+  }).strict()).max(64).describe('Tab stops from the left margin; replaces those of the paragraph.').optional(),
+};
+
 const styleProperties = z.object({
   ...paragraphBorders,
+  ...designKeys,
   bold: z.boolean().optional(),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
@@ -381,6 +396,7 @@ const styleOp = z.object({
   properties: styleProperties.optional(),
   params: styleProperties.optional(),
   ...paragraphBorders,
+  ...designKeys,
   placeholder: placeholderKey,
   bold: z.boolean().optional(),
   italic: z.boolean().optional(),

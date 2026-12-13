@@ -48,6 +48,10 @@ A section is a run of pages with its own page setup, columns, header and footer.
 
 Page numbers that start again (front matter, then body): `{"action":"pageSetup","sectionIndex":2,"pageNumberStart":1}` (`"continue"` undoes it). `{pages}` then counts the pages of the numbering it is in; `numberFormat` on `headerFooter` gives roman numbers.
 
+## Design of a paragraph
+
+`style` also takes `fill` (background colour or `"none"`), `caps`, `smallCaps`, `letterSpacing` (twips or `"1pt"`), `tabStops` (`[{"position":"432pt","align":"right","leader":"dot"}]`, replaces the paragraph's own) and `borderTop`…`borderBox`.
+
 ## Other layout operations
 
 `pageBorder`, `watermark`, `coverPage`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.

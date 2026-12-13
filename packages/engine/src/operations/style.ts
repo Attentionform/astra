@@ -15,6 +15,19 @@ import { requireBorderLine, requireBorderSize, requireBorderSpace, requireColour
 /** One border of a paragraph: line style, width in eighths of a point, colour, and distance to the text in points. */
 export type ParagraphBorder = { style?: string; sz?: number; color?: string; space?: number };
 
+/** One tab stop: how far from the left margin, how the text sits at it, and what fills the space before it. */
+export type TabStop = { position: number | string; align?: 'left' | 'center' | 'right' | 'decimal' | 'bar' | 'clear'; leader?: 'none' | 'dot' | 'hyphen' | 'underscore' | 'middleDot' };
+
+/** The first child of this name, so that a tracked change or the paragraph mark's own properties are not taken for it. */
+const childNamed = (parent: Element, tag: string): Element | undefined =>
+  Array.from(parent.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).tagName === tag);
+
+/** Twips of a length that may be negative, as letter spacing is. */
+const signedTwips = (name: string, value: number | string): number => {
+  if (typeof value === 'number' && value < 0) return -requireTwips(name, -value);
+  return typeof value === 'string' && value.startsWith('-') ? -requireTwips(name, value.slice(1)) : requireTwips(name, value);
+};
+
 /**
  * The formatting that a style operation can set. A `null` for a paragraph flag removes the setting, so that the paragraph style applies again.
  */
@@ -45,6 +58,16 @@ export interface StyleProperties {
   borderLeft?: ParagraphBorder;
   borderRight?: ParagraphBorder;
   borderBox?: ParagraphBorder;
+  /** The background of the paragraph, a colour, or 'none' to remove it. */
+  fill?: string;
+  /** Show the letters as capitals. false turns it off, over the style too. */
+  caps?: boolean;
+  /** Show small letters as small capitals. false turns it off, over the style too. */
+  smallCaps?: boolean;
+  /** Space added between letters, in twips or a string in points; negative draws them closer. */
+  letterSpacing?: number | string;
+  /** The tab stops of the paragraph, in place of those it had; [] removes them. */
+  tabStops?: TabStop[];
   /** Paragraph flags: true = on, false = explicitly off (overrides the paragraph style), null = remove the direct setting so the style applies again. */
   keepWithNext?: boolean | null;
   keepLines?: boolean | null;
@@ -105,6 +128,30 @@ function applyRunProps(doc: Document, run: Element, props: StyleProperties): voi
   applyBoolProp('w:u', props.underline);
   applyBoolProp('w:strike', props.strikethrough);
   applyBoolProp('w:dstrike', props.doubleStrikethrough);
+
+  // Capitals and small capitals exclude each other. Off is written as val 0, so that it also holds over a style that turns them on.
+  for (const [tag, other, value] of [['w:caps', 'w:smallCaps', props.caps], ['w:smallCaps', 'w:caps', props.smallCaps]] as const) {
+    if (value === undefined) continue;
+    let el = childNamed(rPr, tag);
+    if (!el) {
+      el = createWordElement(doc, tag);
+      rPr.appendChild(el);
+    }
+    if (value) {
+      el.removeAttribute('w:val');
+      const excluded = childNamed(rPr, other);
+      if (excluded) rPr.removeChild(excluded);
+    } else el.setAttribute('w:val', '0');
+  }
+
+  if (props.letterSpacing !== undefined) {
+    let spacing = childNamed(rPr, 'w:spacing');
+    if (!spacing) {
+      spacing = createWordElement(doc, 'w:spacing');
+      rPr.appendChild(spacing);
+    }
+    spacing.setAttribute('w:val', String(signedTwips('letterSpacing', props.letterSpacing)));
+  }
 
   // Vertical Alignment (Superscript / Subscript)
   if (props.vertAlign !== undefined) {
@@ -228,6 +275,7 @@ const READ_STYLE_KEYS = new Set<string>([
   'alignment', 'lineSpacing', 'spacingBefore', 'spacingAfter',
   'indentLeft', 'indentRight', 'indentFirstLine', 'indentHanging',
   'borderBottom', 'borderTop', 'borderLeft', 'borderRight', 'borderBox',
+  'fill', 'caps', 'smallCaps', 'letterSpacing', 'tabStops',
   'keepWithNext', 'keepLines', 'pageBreakBefore', 'contextualSpacing',
   'match', 'matchAll', 'matchCase',
 ]);
@@ -747,7 +795,10 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
     props.fontSize !== undefined ||
     props.sz !== undefined ||
     props.fontFamily !== undefined ||
-    props.highlight !== undefined;
+    props.highlight !== undefined ||
+    props.caps !== undefined ||
+    props.smallCaps !== undefined ||
+    props.letterSpacing !== undefined;
 
   const mark = placeholderOf(op);
   if (mark?.name !== undefined && targets.length > 1) throw oneNamedPlace(mark.name);
@@ -806,6 +857,8 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
       props.indentFirstLine !== undefined ||
       props.indentHanging !== undefined ||
       hasBorders ||
+      props.fill !== undefined ||
+      props.tabStops !== undefined ||
       FLAG_KEYS.some((k) => props[k] !== undefined);
 
     if (hasPPr) {
@@ -828,7 +881,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
 
       // Paragraph Spacing (<w:spacing w:line="..." w:lineRule="auto" w:before="..." w:after="..."/>)
       if (props.lineSpacing !== undefined || props.spacingBefore !== undefined || props.spacingAfter !== undefined) {
-        let sp = pPr.getElementsByTagName('w:spacing')[0];
+        let sp = childNamed(pPr, 'w:spacing');
         if (!sp) {
           sp = createWordElement(doc, 'w:spacing');
           appendInSchemaOrder(pPr, sp, PPR_CHILD_ORDER);
@@ -889,6 +942,37 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
         applyBdr('top', props.borderTop);
         applyBdr('left', props.borderLeft);
         applyBdr('right', props.borderRight);
+      }
+
+      if (props.fill !== undefined) {
+        const old = childNamed(pPr, 'w:shd');
+        if (old) pPr.removeChild(old);
+        if (props.fill !== 'none') {
+          const shd = createWordElement(doc, 'w:shd');
+          shd.setAttribute('w:val', 'clear');
+          shd.setAttribute('w:color', 'auto');
+          shd.setAttribute('w:fill', requireColour('fill', props.fill, { allowAuto: true }));
+          appendInSchemaOrder(pPr, shd, PPR_CHILD_ORDER);
+        }
+      }
+
+      if (props.tabStops !== undefined) {
+        const old = childNamed(pPr, 'w:tabs');
+        if (old) pPr.removeChild(old);
+        const stops = props.tabStops
+          .map((stop) => ({ ...stop, twips: signedTwips('tabStops position', stop.position) }))
+          .sort((a, b) => a.twips - b.twips);
+        if (stops.length > 0) {
+          const tabs = createWordElement(doc, 'w:tabs');
+          for (const stop of stops) {
+            const tab = createWordElement(doc, 'w:tab');
+            tab.setAttribute('w:val', stop.align ?? 'left');
+            if (stop.leader && stop.leader !== 'none') tab.setAttribute('w:leader', stop.leader);
+            tab.setAttribute('w:pos', String(stop.twips));
+            tabs.appendChild(tab);
+          }
+          appendInSchemaOrder(pPr, tabs, PPR_CHILD_ORDER);
+        }
       }
 
       // Paragraph flags: on = element, off = element with val 0, null = no direct setting.
