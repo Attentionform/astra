@@ -18,6 +18,9 @@ Needs `operation`, one of: `insert`, `resize`, `reposition`, `setWrap`, `setCapt
 | `width` | integer (1 to 100000000) | no |  |
 | `height` | integer (1 to 100000000) | no |  |
 | `wrapMode` | "inline" \| "square" \| "tight" \| "through" \| "topAndBottom" \| "behindText" \| "inFrontOfText" | no |  |
+| `x` | integer or string (up to 32 characters) | no | Floating picture: left, center, right, EMU or "20mm". |
+| `y` | integer or string (up to 32 characters) | no | Floating picture: top, center, bottom, EMU or "20mm". |
+| `relativeTo` | "page" \| "margin" | no | What x and y count from (default margin). |
 | `captionText` | string (up to 5000 characters) | no |  |
 | `removeFields` | boolean | no |  |
 | `altText` | string (up to 5000 characters) | no |  |
@@ -42,7 +45,7 @@ image_resize:
 image_reposition:
 
 ```json
-{"action":"image","operation":"reposition","target":"<imageNodeId>","wrapMode":"square"}
+{"action":"image","operation":"reposition","target":"<imageNodeId>","x":"right","y":"top","relativeTo":"margin"}
 ```
 
 image_setWrap:

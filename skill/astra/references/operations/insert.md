@@ -42,6 +42,9 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `view3D` | object | no |  |
 | `shape` | string (up to 32 characters) | no |  |
 | `wrapMode` | "inline" \| "square" \| "tight" \| "through" \| "topAndBottom" \| "behindText" \| "inFrontOfText" | no |  |
+| `x` | integer or string (up to 32 characters) | no | Floating picture: left, center, right, EMU or "20mm". |
+| `y` | integer or string (up to 32 characters) | no | Floating picture: top, center, bottom, EMU or "20mm". |
+| `relativeTo` | "page" \| "margin" | no | What x and y count from (default margin). |
 | `captionText` | string (up to 5000 characters) | no |  |
 | `captionPosition` | "above" \| "below" | no |  |
 | `keepTogether` | boolean | no |  |

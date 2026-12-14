@@ -1,4 +1,5 @@
 import { appendRunText } from '../ooxml/paragraph-text';
+import { parseLength } from '../page/length';
 import { assertInsertTarget } from './insert-target';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { trackDeletedDrawing } from '../ooxml/tracked-marks';
@@ -45,6 +46,12 @@ export interface ImageOperation extends BaseOperation {
   width?: number; // In EMUs (914400 = 1 inch)
   height?: number; // In EMUs
   wrapMode?: ImageWrapMode;
+  /** Where a floating picture goes: left, center, right, a number of EMU or a length such as "20mm". */
+  x?: number | string;
+  /** top, center, bottom, a number of EMU or a length. */
+  y?: number | string;
+  /** What x and y are measured from: inside the margins (the default) or the edge of the page. */
+  relativeTo?: 'page' | 'margin';
   captionText?: string;
   /** setCaption: lets the new text replace a field of the old caption, such as its number, with plain text. */
   removeFields?: boolean;
@@ -190,6 +197,49 @@ function decodeImageBytes(
 // A-1: builds a schema-valid wp:wrap* element for the given mode.
 // wrapTight/wrapThrough require wrapText + a wp:wrapPolygon child
 // (ECMA-376 CT_WrapTight/CT_WrapThrough); without them the file fails validation.
+/** Where a picture is to go: each axis an offset in EMU or a side, measured from the page or from inside the margins. */
+interface PicturePosition {
+  from: 'page' | 'margin';
+  x?: number | string;
+  y?: number | string;
+}
+
+const SIDES = { x: ['left', 'center', 'right'], y: ['top', 'center', 'bottom'] } as const;
+
+/** Reads `x`, `y` and `relativeTo`; undefined when the operation asks for no position. A number is EMU, as `width` is. */
+function picturePosition(op: ImageOperation): PicturePosition | undefined {
+  if (op.x === undefined && op.y === undefined) {
+    if (op.relativeTo !== undefined) throw toError('E_VALIDATION', 'relativeTo says what x or y is measured from, and neither was given', 'give x or y, or leave out relativeTo.');
+    return undefined;
+  }
+  const from = op.relativeTo ?? 'margin';
+  const axis = (name: 'x' | 'y'): number | string | undefined => {
+    const value = op[name];
+    if (value === undefined) return undefined;
+    if (typeof value === 'number') return Math.round(value);
+    if ((SIDES[name] as readonly string[]).includes(value)) return value;
+    if (!/[a-z"]/i.test(value)) throw toError('E_VALIDATION', `image ${name} '${value}' is not a position`, `give ${SIDES[name].join(', ')}, a number of EMU, or a length such as "20mm".`);
+    return parseLength(value, `image ${name}`) * 635;
+  };
+  return { from, ...(op.x !== undefined ? { x: axis('x') } : {}), ...(op.y !== undefined ? { y: axis('y') } : {}) };
+}
+
+/** Writes the position of each axis that is given into a floating picture; the other axis stays. */
+function setPosition(anchor: Element, place: PicturePosition): void {
+  const doc = anchor.ownerDocument;
+  // With simplePos on, Word would ignore the position written here.
+  anchor.setAttribute('simplePos', '0');
+  for (const [value, tag] of [[place.x, 'wp:positionH'], [place.y, 'wp:positionV']] as const) {
+    if (value === undefined) continue;
+    const position = anchor.getElementsByTagName(tag)[0];
+    position.setAttribute('relativeFrom', place.from);
+    while (position.firstChild) position.removeChild(position.firstChild);
+    const child = createWordprocessingDrawingElement(doc, typeof value === 'number' ? 'wp:posOffset' : 'wp:align');
+    child.appendChild(doc.createTextNode(String(value)));
+    position.appendChild(child);
+  }
+}
+
 function buildAnchorWrapElement(doc: Document, wrapMode: ImageWrapMode): Element {
   let wrapTag = 'wp:wrapSquare';
   if (wrapMode === 'tight') wrapTag = 'wp:wrapTight';
@@ -260,6 +310,17 @@ function resolveImageTarget(
 
 export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: DocxParser, allowedDir?: string): { warnings: string[] } | { revisionIds: number[] } | void {
   const relsManipulator = new RelationshipsManipulator(ast);
+
+  // Read the position before anything changes, so that a wrong one leaves the document as it was.
+  const place = picturePosition(op);
+  if (place) {
+    if (op.operation !== 'insert' && op.operation !== 'reposition' && op.operation !== 'setWrap') {
+      throw toError('E_VALIDATION', `image ${op.operation} takes no x, y or relativeTo`, "move a picture with { action:'image', operation:'reposition', target, x, y }.");
+    }
+    if (op.wrapMode === 'inline') {
+      throw toError('E_VALIDATION', 'a picture that is inline has no position of its own', "leave out wrapMode, or give one that lets the picture move, such as 'square' or 'inFrontOfText'.");
+    }
+  }
 
   // 1. DELETE Operation
   if (op.operation === 'delete') {
@@ -534,7 +595,8 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     const anchorEl = drawing.getElementsByTagName('wp:anchor')[0];
     const currentContainer = inlineEl || anchorEl;
 
-    const wrapMode = op.wrapMode || 'square';
+    // A wrap that is not named stays as it is: moving a picture does not change how text runs around it.
+    const wrapMode = op.wrapMode || (anchorEl ? undefined : 'square');
     if (wrapMode === 'inline' && anchorEl) {
       // Convert anchor -> inline
       const doc = currentContainer.ownerDocument;
@@ -552,7 +614,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
         }
       }
       drawing.replaceChild(newInline, anchorEl);
-    } else if (wrapMode !== 'inline' && inlineEl) {
+    } else if (wrapMode !== undefined && wrapMode !== 'inline' && inlineEl) {
       // Convert inline -> anchor
       const doc = currentContainer.ownerDocument;
       const newAnchor = createWordprocessingDrawingElement(doc, 'wp:anchor');
@@ -625,7 +687,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       for (const n of docPrNodes) newAnchor.appendChild(n);
       for (const n of graphicNodes) newAnchor.appendChild(n);
       drawing.replaceChild(newAnchor, inlineEl);
-    } else if (wrapMode !== 'inline' && anchorEl) {
+    } else if (wrapMode !== undefined && wrapMode !== 'inline' && anchorEl) {
       // A-1: re-target an already-anchored drawing. Previously a silent no-op;
       // swap the wrap child in place (schema position: after extent/effectExtent,
       // before docPr/graphic) with a valid element and refresh behindDoc.
@@ -649,6 +711,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       if (insertBefore) anchorEl.insertBefore(freshWrap, insertBefore);
       else anchorEl.appendChild(freshWrap);
     }
+    if (place) setPosition(drawing.getElementsByTagName('wp:anchor')[0], place);
     node.version += 1;
     section.version += 1;
     return;
@@ -979,8 +1042,8 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
 
   // A-2: honor wrapMode and captionText on image.insert (Step-0 quarantined
   // hunk, IMAGE part only — safe now that A-1 makes tight/through valid).
-  if (op.wrapMode && op.wrapMode !== 'inline') {
-    executeImage({ action: 'image', operation: 'setWrap', target: imgId, wrapMode: op.wrapMode }, ast, parser);
+  if ((op.wrapMode && op.wrapMode !== 'inline') || place) {
+    executeImage({ action: 'image', operation: 'setWrap', target: imgId, ...(op.wrapMode ? { wrapMode: op.wrapMode } : {}), x: op.x, y: op.y, relativeTo: op.relativeTo }, ast, parser);
   }
   if (op.captionText) {
     executeImage({ action: 'image', operation: 'setCaption', target: imgId, captionText: op.captionText }, ast, parser);

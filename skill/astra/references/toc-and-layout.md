@@ -54,6 +54,8 @@ Page numbers that start again (front matter, then body): `{"action":"pageSetup",
 
 Every colour field also takes `primary`, `secondary`, `accent`, `neutral-dark` and `neutral-light`: the colours of the style guide in use (the built-in default's without one).
 
+`image` with `x`, `y` places a floating picture: `left`, `center`, `right` / `top`, `center`, `bottom`, a number of EMU, or a length such as `"20mm"`, counted from inside the margins (`relativeTo:"page"` for the paper). On insert or `reposition`; an inline picture becomes `square` unless `wrapMode` says otherwise. A side or corner of the page: `{"action":"image","operation":"reposition","target":"<id>","x":"right","y":"top","relativeTo":"page"}`.
+
 ## Other layout operations
 
 `pageBorder`, `watermark`, `coverPage`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.

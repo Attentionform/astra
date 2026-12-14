@@ -226,6 +226,13 @@ const styleProperties = z.object({
 /** One shared instance so the generated JSON schema carries the description once ($ref). */
 const seriesColorField = z.string().max(16).describe('Series colour: 6 hex digits (# optional) or a name: red, green, blue, black, white, yellow, orange, gray, purple. Otherwise the guide palette colour is used when there is one.').optional();
 
+/** Where a floating picture goes. */
+const picturePlace = {
+  x: z.union([z.number().int(), z.string().max(32)]).describe('Floating picture: left, center, right, EMU or "20mm".').optional(),
+  y: z.union([z.number().int(), z.string().max(32)]).describe('Floating picture: top, center, bottom, EMU or "20mm".').optional(),
+  relativeTo: z.enum(['page', 'margin']).describe('What x and y count from (default margin).').optional(),
+};
+
 /** Shared image/chart compat shapes for insert rewriting (M3 backward-compat). */
 const insertChartSeries = z.object({
   name: z.string().max(500),
@@ -326,6 +333,7 @@ const insertOp = z.object({
   view3D: z.record(z.string(), z.unknown()).optional(),
   shape: z.string().max(32).optional(),
   wrapMode: insertWrapMode.optional(),
+  ...picturePlace,
   captionText: z.string().max(5_000).optional(),
   // R-42: table caption placement ('above' default | 'below'). Accepted at
   // the gate so table inserts can request a below-table caption; honored by
@@ -852,6 +860,7 @@ const imageOp = z.object({
   width: z.number().int().positive().max(100_000_000).optional(),
   height: z.number().int().positive().max(100_000_000).optional(),
   wrapMode: z.enum(['inline', 'square', 'tight', 'through', 'topAndBottom', 'behindText', 'inFrontOfText']).optional(),
+  ...picturePlace,
   captionText: z.string().max(5_000).optional(),
   removeFields: z.boolean().optional(),
   altText: z.string().max(5_000).optional(),

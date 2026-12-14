@@ -166,7 +166,7 @@ const EXAMPLES: Readonly<Record<string, Record<string, unknown>>> = {
   chart_updateView3D: { action: 'chart', operation: 'updateView3D', target: '<chartNodeId>', view3D: { rotX: 15, rotY: 20 } },
   image_insert: { action: 'image', operation: 'insert', anchor: ID, filePath: 'logo.png', width: 2743200, height: 1828800, altText: 'Company logo' },
   image_resize: { action: 'image', operation: 'resize', target: '<imageNodeId>', width: 1828800, height: 1371600 },
-  image_reposition: { action: 'image', operation: 'reposition', target: '<imageNodeId>', wrapMode: 'square' },
+  image_reposition: { action: 'image', operation: 'reposition', target: '<imageNodeId>', x: 'right', y: 'top', relativeTo: 'margin' },
   image_setWrap: { action: 'image', operation: 'setWrap', target: '<imageNodeId>', wrapMode: 'topAndBottom' },
   image_setCaption: { action: 'image', operation: 'setCaption', target: '<imageNodeId>', captionText: 'Figure 1: Layout' },
   image_delete: { action: 'image', operation: 'delete', target: '<imageNodeId>' },
