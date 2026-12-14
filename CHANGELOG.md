@@ -12,6 +12,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **Footnotes, endnotes and tables inside tables can be edited by paragraph id:** `search` gives each such paragraph an id, `replace`, `style`, `namedStyle` and `clearFormat` take it (tracked when asked), and `fill`, `astra fill` and `astra replace` reach the text there. Before, they said it was out of reach.
 - **A placeholder name keeps its brackets when they are only part of the text:** a paragraph marked as one placeholder, such as `Signed by [Signer]`, is listed as `signed by [signer]`, not with one bracket missing.
 - **Page numbers per section:** `pageSetup` takes `pageNumberStart` (a number, or `"continue"`), and `{pages}` in a header or footer counts the pages of the numbering it is in, so front matter and body each count their own.
+- **Tables and pictures in headers and footers:** `insert` `type:"table"` and `type:"image"`, and `image` `insert`, take `target:"header"` or `"footer"` with `pageType` and `sectionIndex`. A table there is named `header:table:1` (`header.first:table:1`, cells `:r1c2`) for `table`, `style`, `namedStyle`, `clearFormat` and `replace`.
 - **Sizes that follow the page:** `insert` table, `setTableWidth` and `image` take `width` as `"text"`, `"page"`, a share such as `"50%"` or a length; a table with `width:"page"` runs from one paper edge to the other. Table column `widths` may be shares, a table takes an `indent` (`insert`, `setTableAlignment`), and paragraph indents take a share of the text width or `"margin"`.
 - **Picture position:** `image` insert, `reposition` and `setWrap` (and `insert` with `type:'image'`) take `x`, `y` and `relativeTo`: a side, EMU or a length, counted from inside the margins or from the edge of the page. `setWrap` and `reposition` without `wrapMode` now keep the wrap a floating picture has.
 - **Palette names as colours:** every colour field takes `primary`, `secondary`, `accent`, `neutral-dark` and `neutral-light`, the colours of the style guide in use.
@@ -152,6 +153,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A tracked edit of a header, footer, note or table cell no longer leaves the revision ids it used free, so a later tracked edit cannot take the same ids.
 - A value of a Markdown template keeps every character in headings, table cells, footnotes and citations.
 - A table cell that compose writes reads backslash escapes and entities even when it has no other mark (`\$38,500` kept its backslash).
 - Footnotes and endnotes written from Markdown keep bold, italic, strikethrough, code, links and the four tags; they showed the Markdown marks before.

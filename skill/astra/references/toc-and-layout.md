@@ -58,6 +58,8 @@ Every colour field also takes `primary`, `secondary`, `accent`, `neutral-dark` a
 
 Sizes that follow the page: `width` on a new table, `setTableWidth` and `image` takes `"text"`, `"page"`, `"50%"` or `"120mm"`; `"page"` runs a table from paper edge to paper edge (a band). Table `widths` may be shares (`["30%","70%"]`), a table takes `indent`, and `style` indents take `"10%"` or `"margin"` (in a band, `indentLeft:"margin"` lines the text up with the body).
 
+A table or picture in a header or footer: `insert` (`type:"table"` or `"image"`) or `image` with `target:"header"`/`"footer"`, `pageType`, `sectionIndex`. It goes after what is there (no `anchor`); a later `headerFooter` `set` replaces it. Its tables are `header:table:1` / `header.first:table:1` (cells `:r1c2`) for `table`, `style`, `replace`.
+
 ## Other layout operations
 
 `pageBorder`, `watermark`, `coverPage`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.

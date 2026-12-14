@@ -63,14 +63,14 @@ let drawingDocPrHighWater = 0;
  * so same input twice mints the same id; the high-water reservation applies
  * only when opted out of deterministic output.
  */
-export function allocateNextDrawingDocPrId(doc?: Document | null): number {
+export function allocateNextDrawingDocPrId(doc?: Document | null, usedElsewhere = 0): number {
   let repro = true;
   try {
     repro = resolveReproducibleMode(undefined);
   } catch {
     repro = true;
   }
-  let maxId = repro ? 0 : drawingDocPrHighWater;
+  let maxId = Math.max(repro ? 0 : drawingDocPrHighWater, usedElsewhere);
   if (doc) {
     for (const tag of ['wp:docPr', 'pic:cNvPr']) {
       const els = doc.getElementsByTagName(tag);

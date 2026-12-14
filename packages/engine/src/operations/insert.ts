@@ -810,7 +810,7 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
   if (toHeaderFooter) {
     if (insertType !== 'paragraph' && insertType !== 'divider' && insertType !== 'horizontalRule') {
       throw new Error(
-        `E_VALIDATION: insert type '${String(insertType)}' cannot target '${hfTarget.target}' (only paragraph-style content: paragraph, divider, horizontalRule). ` +
+        `E_VALIDATION: insert type '${String(insertType)}' cannot target '${hfTarget.target}' (a header or footer takes a paragraph, divider, horizontalRule, table or image). ` +
           `Remedy: omit target (or pass target:'body') for '${String(insertType)}', or use { action:'headerFooter', operation:'set', targetType:'${hfTarget.target}', xmlContent:'...' } for full-part content.`
       );
     }

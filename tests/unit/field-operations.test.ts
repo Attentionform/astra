@@ -321,19 +321,20 @@ describe('Header/footer-targeted field and insert ops', () => {
     expect(readPart(saved, /word\/document\.xml$/)!).not.toContain('Draft — do not distribute');
   });
 
-  it('fails closed when a table targets the footer, with a working alternative', async () => {
+  it('puts a table that targets the footer into the footer', async () => {
     const parser = new DocxParser(createMultipageDocx(1));
     const ast = await parser.getAST();
     const engine = new OperationEngine(ast, parser);
 
     const result = await engine.executeBatch({
       operations: [{
-        action: 'insert', type: 'table', anchor: 'p_title', position: 'after', target: 'footer'
+        action: 'insert', type: 'table', target: 'footer', rows: [['Page total']]
       } as any]
     });
-    expect(result.success).toBe(false);
-    expect(result.errors[0]?.error).toMatch(/E_VALIDATION/);
-    expect(result.errors[0]?.error).toMatch(/headerFooter/);
+    expect(result.errors).toEqual([]);
+    const saved = parser.rezip();
+    expect(readPart(saved, /footer\d+\.xml$/)!).toContain('Page total');
+    expect(readPart(saved, /word\/document\.xml$/)!).not.toContain('Page total');
   });
 
   it('footer page-number part carries no session tracking attribute and passes validation', async () => {

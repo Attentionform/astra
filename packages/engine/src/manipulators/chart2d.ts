@@ -769,7 +769,7 @@ export class Chart2DManipulator {
     try {
       parserDom = this.parser ? this.parser.getDocumentDom() : null;
     } catch { parserDom = null; }
-    const docPrId = allocateNextDrawingDocPrId(parserDom);
+    const docPrId = allocateNextDrawingDocPrId(parserDom, this.parser?.highestHeaderFooterDrawingId() ?? 0);
 
     const drawingXml = this.generateDrawingEmbedXml(rId, docPrId, options.title || `Chart ${maxNum}`, widthEmu, heightEmu, options.floating, options.altText);
 

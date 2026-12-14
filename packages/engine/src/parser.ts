@@ -1287,6 +1287,16 @@ export class DocxParser {
     return id;
   }
 
+  /** The highest picture or drawing id that a header or footer uses. The ids are one space for the whole document. */
+  public highestHeaderFooterDrawingId(): number {
+    let highest = 0;
+    for (const entry of this.zip.getEntries()) {
+      if (!/^word\/(header|footer)\d*\.xml$/.test(entry.entryName)) continue;
+      for (const m of entry.getData().toString('utf8').matchAll(/<(?:wp:docPr|pic:cNvPr)\b[^>]*?\bid="(\d+)"/g)) highest = Math.max(highest, Number(m[1]));
+    }
+    return highest;
+  }
+
   public getDocumentDom(): Document {
     return this.documentDom;
   }

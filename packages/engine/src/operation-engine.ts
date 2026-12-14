@@ -2,6 +2,7 @@ import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
 import { withPalette } from './operations/colour';
 import { keepPageCounts } from './operations/page-counts';
 import { runInsertInCell } from './operations/cell-insert';
+import { runDrawingInPart, runOnPartTable } from './operations/part-drawing';
 import { placeholderOf, preparePlaceholder } from './operations/placeholder';
 import { listPlaceholders, planFill, type PlaceholderHit } from './placeholders';
 import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
@@ -1757,6 +1758,28 @@ export class OperationEngine {
       const mark = placeholderOf(op);
       if (mark && this.parser) preparePlaceholder(this.parser, mark);
     }
+    // A table or picture for a header or footer is made on a stand-in and moved into the part.
+    const inPart = runDrawingInPart(op, this.ast, this.parser, (view, call) =>
+      action === 'image' || call['type'] === 'image'
+        ? executeImage({ ...call, action: 'image', operation: 'insert' } as unknown as ImageOperation, view, undefined, allowedDir)
+        : executeInsert(call as unknown as InsertOperation, view, this.parser, this.activeGuide, { set: null }));
+    if (inPart) return inPart;
+    // A table of a header or footer is named `header:table:1`, and the table and formatting operations take that.
+    const onPartTable = runOnPartTable(op, this.ast, this.parser, (view, call) => {
+      switch (action) {
+        case 'table': {
+          let done: ReturnType<typeof executeTable> | undefined;
+          const tracked = this.formatHeaderFooter(call, view, () => { done = executeTable(call as TableOperation, view, this.activeGuide); });
+          return { ...done, ...tracked, warnings: [...(done?.warnings ?? []), ...(tracked?.warnings ?? [])] };
+        }
+        case 'style': return this.formatHeaderFooter(call, view, () => executeStyle(call as StyleOperation, view));
+        case 'clearFormat': return this.formatHeaderFooter(call, view, () => executeClearFormat(call as ClearFormatOperation, view));
+        case 'namedStyle': return this.formatHeaderFooter(call, view, () => executeNamedStyle(call as NamedStyleOperation, view, this.parser));
+        case 'replace': return executeReplace(call as ReplaceOperation, view);
+        default: throw new EngineValidationError(`'${action}' does not act on a header or footer table.`, 'use table, style, clearFormat, namedStyle or replace.');
+      }
+    });
+    if (onPartTable) return onPartTable;
     if (action === 'insert') {
       const inCell = runInsertInCell(op, this.ast, (view, call) => executeInsert(call as InsertOperation, view, this.parser, this.activeGuide, { set: null }));
       if (inCell) return inCell;

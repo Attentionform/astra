@@ -346,6 +346,14 @@ The match runs across runs and keeps the formatting around it. Text that a track
 
 **Colour and size fields.** A value is checked when the call is made, and the error names the field and the accepted forms. A colour is six hex digits with an optional `#` (`FF0000`, `#ff0000`), or one of ten names that map to a fixed value: `red` FF0000, `green` 008000, `blue` 0000FF, `black` 000000, `white` FFFFFF, `yellow` FFFF00, `orange` FFA500, `gray` and `grey` 808080, `purple` 800080 (CSS basic colours, not Word's palette). Names and `auto` ignore case, and surrounding spaces are ignored.
 
+**Tables and pictures in headers and footers.** `insert` with `type:"table"` or `type:"image"`, and `image` `insert`, take `target:"header"` or `target:"footer"`, with `pageType` (`default`, `first`, `even`) and `sectionIndex` as `headerFooter` does. The content goes after what the header or footer already has (an `anchor` is not used), so write its text with `headerFooter` `set` first if you want both. A picture takes `x`, `y`, `relativeTo` and `wrapMode` as in the body, and a table `width` and `indent`. A `headerFooter` `set` with text afterwards replaces the whole header, the table or picture included.
+
+A table of a header or footer is named `header:table:1` or `footer:table:1` (`header.first:table:1` for the first page, `.even` for even pages), and its cells `header:table:1:r1c2`. The insert that makes one says its address. `table`, `style`, `namedStyle`, `clearFormat` and `replace` take it, so a banner is a table with `width:"page"`, filled with `setCellShading` and styled as a table of the body is. Where sections have headers of their own, the address means the header of the first section that has one for those pages.
+
+```json
+{ "action": "image", "operation": "insert", "target": "header", "pageType": "first", "filePath": "logo.png", "width": "30mm", "altText": "Company logo", "x": "right", "y": "10mm", "relativeTo": "page" }
+```
+
 **Sizes that follow the page.** A recipe written with these fits any paper and margins, because the numbers are worked out from the section that the content is in (in a table cell, from the cell).
 
 | Value of `width` | Meaning |

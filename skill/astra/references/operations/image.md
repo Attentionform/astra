@@ -13,6 +13,8 @@ Needs `operation`, one of: `insert`, `resize`, `reposition`, `setWrap`, `setCapt
 | `operation` | "insert" \| "resize" \| "reposition" \| "setWrap" \| "setCaption" \| "delete" \| "setAltText" | yes |  |
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
 | `target` | string (1 to 256 characters) | no |  |
+| `pageType` | "default" \| "first" \| "even" | no |  |
+| `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
 | `fileData` | string (up to 20000000 characters) | no |  |
 | `filePath` | string (1 to 1024 characters) | no |  |
 | `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm". |

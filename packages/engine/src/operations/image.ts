@@ -177,7 +177,7 @@ function isSvgContent(buf: Buffer): boolean {
  * SVG); SVG stays XXE-gated. The default remedy preserves the legacy inline
  * message byte-identical; file reads pass the file-oriented remedy.
  */
-function decodeImageBytes(
+export function decodeImageBytes(
   imgBuffer: Buffer,
   invalidRemedy = 'Provide image as data: URL or base64 string'
 ): { ext: string; contentType: string } {
@@ -198,6 +198,25 @@ function decodeImageBytes(
 // A-1: builds a schema-valid wp:wrap* element for the given mode.
 // wrapTight/wrapThrough require wrapText + a wp:wrapPolygon child
 // (ECMA-376 CT_WrapTight/CT_WrapThrough); without them the file fails validation.
+type TextParts = { readTextOrNull(name: string): string | null; writeText(name: string, content: string): void };
+
+/** Declares the content type of a picture's extension in `[Content_Types].xml`, without which Word cannot open the part. */
+export function declareImageType(zip: TextParts, ext: string, contentType: string): void {
+  const typesPath = '[Content_Types].xml';
+  const typesXml = zip.readTextOrNull(typesPath);
+  if (!typesXml) return;
+  assertNoXxe(typesXml, typesPath);
+  const typesDoc = new DOMParser().parseFromString(typesXml, 'text/xml');
+  const typesRoot = typesDoc.documentElement;
+  // Package extensions are not case sensitive: Default Extension="PNG" already covers .png.
+  if (Array.from(typesRoot.getElementsByTagName('Default')).some((def) => def.getAttribute('Extension')?.toLowerCase() === ext.toLowerCase())) return;
+  const newDef = createContentTypesElement(typesDoc, 'Default');
+  newDef.setAttribute('Extension', ext);
+  newDef.setAttribute('ContentType', contentType);
+  typesRoot.appendChild(newDef);
+  zip.writeText(typesPath, new XMLSerializer().serializeToString(typesDoc));
+}
+
 /** A picture's width in EMU: a number is EMU already; "text", "page", a share or a length is worked out from the page. */
 function pictureWidth(width: number | string | undefined, pageSetup: Parameters<typeof widthOnPage>[1]): number | undefined {
   if (typeof width === 'string') return widthOnPage(width, pageSetup, 'image width') * 635;
@@ -893,24 +912,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     relsRoot.appendChild(newRel);
     zipAdapter.writeText(relsPath, serializer.serializeToString(relsDoc));
 
-    // Write Content Types default for the derived extension
-    const typesPath = '[Content_Types].xml';
-    const typesXml = zipAdapter.readTextOrNull(typesPath);
-    if (typesXml) {
-      assertNoXxe(typesXml, typesPath);
-      const typesDoc = domParser.parseFromString(typesXml, 'text/xml');
-      const typesRoot = typesDoc.documentElement;
-      const defaults = Array.from(typesRoot.getElementsByTagName('Default'));
-      // Package extensions are not case sensitive: Default Extension="PNG" already covers .png.
-      const alreadyDeclared = defaults.some((def) => (def as Element).getAttribute('Extension')?.toLowerCase() === ext.toLowerCase());
-      if (!alreadyDeclared) {
-        const newDef = createContentTypesElement(typesDoc, 'Default');
-        newDef.setAttribute('Extension', ext);
-        newDef.setAttribute('ContentType', contentType);
-        typesRoot.appendChild(newDef);
-      }
-      zipAdapter.writeText(typesPath, serializer.serializeToString(typesDoc));
-    }
+    declareImageType(zipAdapter, ext, contentType);
   }
 
   // Create drawing XML for the image
@@ -922,7 +924,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
   try {
     drawingDom = parser ? parser.getDocumentDom() : null;
   } catch { drawingDom = null; }
-  const docPrId = allocateNextDrawingDocPrId(drawingDom);
+  const docPrId = allocateNextDrawingDocPrId(drawingDom, parser?.highestHeaderFooterDrawingId() ?? 0);
 
   // Alt text is preserved on the drawing (descr + title) so exports render
   // the author's text. Missing alt warns (never a silent node-id alt).

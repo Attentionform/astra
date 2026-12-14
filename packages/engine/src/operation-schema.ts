@@ -865,6 +865,9 @@ const imageOp = z.object({
   operation: z.enum(['insert', 'resize', 'reposition', 'setWrap', 'setCaption', 'delete', 'setAltText']),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
   target: z.string().min(1).max(256).optional(),
+  // insert with target 'header' or 'footer':
+  pageType: z.enum(['default', 'first', 'even']).optional(),
+  sectionIndex: sectionNumber.optional(),
   fileData: z.string().max(20_000_000).optional(),
   filePath: z.string().min(1).max(1024).optional(),
   width: pageWidth,

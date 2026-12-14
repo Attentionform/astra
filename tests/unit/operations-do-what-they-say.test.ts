@@ -107,8 +107,6 @@ describe('a picture or chart insert with a target', () => {
   const chart: Op = { action: 'chart', chartType: 'column', categories: ['a'], series: [{ name: 's', values: [1] }], anchor: 'end' };
 
   for (const [label, op] of [
-    ['image in a header', { action: 'image', operation: 'insert', target: 'header', ...picture }],
-    ['insert type image in a footer', { action: 'insert', type: 'image', target: 'footer', ...picture }],
     ['chart in a header', { ...chart, target: 'header' }],
     ['insert type chart in a header', { ...chart, action: 'insert', type: 'chart', target: 'header' }],
     ['image with a block id as target', { action: 'image', operation: 'insert', target: 'p', ...picture }],
@@ -118,6 +116,18 @@ describe('a picture or chart insert with a target', () => {
       const before = part();
       expect(errorOf(await apply(op))).toMatch(/target/);
       expect(part()).toBe(before);
+    });
+  }
+
+  for (const [label, kind, op] of [
+    ['image in a header', 'header', { action: 'image', operation: 'insert', target: 'header', ...picture }],
+    ['insert type image in a footer', 'footer', { action: 'insert', type: 'image', target: 'footer', ...picture }],
+  ] as const) {
+    it(`${label} goes there and not into the body`, async () => {
+      const { apply, part } = await session([para('one')]);
+      expect(errorOf(await apply(op))).toBe('');
+      expect(part(`word/${kind}1.xml`)).toContain('<w:drawing>');
+      expect(part()).not.toContain('<w:drawing>');
     });
   }
 
