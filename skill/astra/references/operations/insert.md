@@ -21,7 +21,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `columnWidths` | array of integer (at least 1) (up to 100 items) | no |  |
 | `columnAlign` | array of "left" \| "center" \| "right" (up to 100 items) | no | Table: the alignment of each column. |
 | `borders` | "all" \| "none" | no | Table: 'none' for a table without lines. |
-| `color` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), "auto", or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `color` | string (up to 32 characters) | no | (see below) |
 | `thickness` | number | no |  |
 | `lineStyle` | string (up to 32 characters) | no |  |
 | `spacingBefore` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
@@ -46,8 +46,8 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `captionPosition` | "above" \| "below" | no |  |
 | `keepTogether` | boolean | no |  |
 | `headerBold` | boolean | no |  |
-| `headerFill` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
-| `zebraFill` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `headerFill` | string (up to 32 characters) | no | (see below) |
+| `zebraFill` | string (up to 32 characters) | no | (see below) |
 | `altText` | string (up to 5000 characters) | no |  |
 | `trackChanges` | boolean | no |  |
 | `author` | string (1 to 128 characters) | no |  |
@@ -59,6 +59,12 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `params` | object { cellPadding } | no |  |
 
 **`anchor`**: A node id from inspect_document, or 'start' / 'end' for the first / last block of the document (no inspect needed; '@start' and '@end' work too). With 'start', position defaults to 'before'; with 'end', to 'after'.
+
+**`color`**: A colour: 6 hex digits such as FF0000 (optionally with #), "auto", a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
+
+**`headerFill`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
+
+**`zebraFill`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
 
 ## Examples
 

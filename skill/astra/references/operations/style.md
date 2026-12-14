@@ -33,7 +33,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `keepLines` | boolean or any | no | true on, false off, null back to the style. |
 | `pageBreakBefore` | boolean or any | no | true on, false off, null back to the style. |
 | `contextualSpacing` | boolean or any | no | true on, false off, null back to the style. |
-| `color` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), "auto", or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `color` | string (up to 32 characters) | no | (see below) |
 | `fontSize` | number (0 to 3276) or string | no | Font size: a number of half-points (24 is 12 pt) or a string in points such as "12pt"; at most 1638 pt. |
 | `sz` | number (0 to 3276) or string | no | Font size: a number of half-points (24 is 12 pt) or a string in points such as "12pt"; at most 1638 pt. |
 | `fontFamily` | string (up to 128 characters) | no |  |
@@ -49,6 +49,8 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `matchAll` | boolean | no | Style every occurrence of match (default false: first occurrence only). |
 | `matchCase` | boolean | no | Case-sensitive match (default true: pass false for case-insensitive). |
 | `expectedVersion` | integer | no |  |
+
+**`color`**: A colour: 6 hex digits such as FF0000 (optionally with #), "auto", a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
 
 ## Examples
 

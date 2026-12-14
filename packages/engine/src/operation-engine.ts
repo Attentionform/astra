@@ -1,4 +1,5 @@
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
+import { withPalette } from './operations/colour';
 import { keepPageCounts } from './operations/page-counts';
 import { runInsertInCell } from './operations/cell-insert';
 import { placeholderOf, preparePlaceholder } from './operations/placeholder';
@@ -1585,7 +1586,13 @@ export class OperationEngine {
    * Routes one operation. A property edit (formatting, alignment, a list, a table look, a page setup) made while tracking
    * is on records what it changed; see ooxml/property-tracker.ts. Every other edit is tracked by its own executor.
    */
+  /** Routes one operation with the palette names of the guide in use standing for its colours. */
   private routeOperationCore(op: BaseOperation, allowedDir?: string): unknown {
+    const p = this.activeGuide?.palette;
+    return withPalette({ primary: p?.primary, secondary: p?.secondary, accent: p?.accent, 'neutral-dark': p?.neutralDark, 'neutral-light': p?.neutralLight }, () => this.routeTracked(op, allowedDir));
+  }
+
+  private routeTracked(op: BaseOperation, allowedDir?: string): unknown {
     const entry = trackingEntryOf(op);
     if (entry?.cls === 'property' && trackingRequested(op, this.ast.settings.trackChanges)) {
       const scope = this.propertyScope(op);

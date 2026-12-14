@@ -24,6 +24,28 @@ export const COLOUR_NAMES: Readonly<Record<string, string>> = {
   purple: '800080',
 };
 
+/** The names of a style guide's palette, which every colour field takes. */
+export const PALETTE_NAMES = ['primary', 'secondary', 'accent', 'neutral-dark', 'neutral-light'] as const;
+export type PaletteColours = Readonly<Record<(typeof PALETTE_NAMES)[number], string>>;
+
+/** The palette of the built-in default guide, for a name the guide in use does not give. */
+export const DEFAULT_PALETTE: PaletteColours = { primary: '1E3A8A', secondary: '0284C7', accent: 'D97706', 'neutral-dark': '1E293B', 'neutral-light': 'F8FAFC' };
+
+// The palette of the operation that is running. Operations run one at a time and to their end, so one holder is enough.
+let palette: PaletteColours = DEFAULT_PALETTE;
+
+/** Runs `run` with the palette names standing for these colours. */
+export function withPalette<T>(colours: Partial<Record<keyof PaletteColours, string | undefined>>, run: () => T): T {
+  const before = palette;
+  const given = Object.fromEntries(Object.entries(colours).filter(([, hex]) => !!hex && HEX.test(hex)).map(([name, hex]) => [name, hex!.replace('#', '')]));
+  palette = { ...DEFAULT_PALETTE, ...given };
+  try {
+    return run();
+  } finally {
+    palette = before;
+  }
+}
+
 const HEX = /^#?([0-9A-Fa-f]{6})$/;
 
 export interface ColourOptions {
@@ -43,6 +65,7 @@ export function normalizeColour(input: unknown, options: ColourOptions = {}): st
   if (hex) return hex[1];
   const lower = text.toLowerCase();
   if (options.allowAuto && lower === 'auto') return 'auto';
+  if ((PALETTE_NAMES as readonly string[]).includes(lower)) return palette[lower as keyof PaletteColours];
   return Object.prototype.hasOwnProperty.call(COLOUR_NAMES, lower) ? COLOUR_NAMES[lower] : undefined;
 }
 
@@ -58,7 +81,7 @@ export function resolveColourInput<T>(input: T, options: ColourOptions = {}): T 
 /** The accepted forms, for an error message. */
 export function colourForms(options: ColourOptions = {}): string {
   const names = Object.keys(COLOUR_NAMES).join(', ');
-  return `6 hex digits such as FF0000 (optionally with #), ${options.allowAuto ? '"auto", ' : ''}or one of: ${names}`;
+  return `6 hex digits such as FF0000 (optionally with #), ${options.allowAuto ? '"auto", ' : ''}a palette name (${PALETTE_NAMES.join(', ')}), or one of: ${names}`;
 }
 
 /** E_VALIDATION error for a colour that no form accepts. */
@@ -123,7 +146,7 @@ export function requireBorderSpace(field: string, input: unknown, fallback: numb
 /** JSON-schema `pattern` that accepts exactly what `normalizeColour` accepts (case-insensitive forms expanded). */
 export function colourPattern(options: ColourOptions = {}): string {
   const ci = (word: string): string => [...word].map((c) => `[${c.toLowerCase()}${c.toUpperCase()}]`).join('');
-  const words = [...Object.keys(COLOUR_NAMES), ...(options.allowAuto ? ['auto'] : [])].map(ci);
+  const words = [...Object.keys(COLOUR_NAMES), ...PALETTE_NAMES, ...(options.allowAuto ? ['auto'] : [])].map(ci);
   return `^\\s*(#?[0-9A-Fa-f]{6}|${words.join('|')})\\s*$`;
 }
 

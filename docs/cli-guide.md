@@ -346,6 +346,16 @@ The match runs across runs and keeps the formatting around it. Text that a track
 
 **Colour and size fields.** A value is checked when the call is made, and the error names the field and the accepted forms. A colour is six hex digits with an optional `#` (`FF0000`, `#ff0000`), or one of ten names that map to a fixed value: `red` FF0000, `green` 008000, `blue` 0000FF, `black` 000000, `white` FFFFFF, `yellow` FFFF00, `orange` FFA500, `gray` and `grey` 808080, `purple` 800080 (CSS basic colours, not Word's palette). Names and `auto` ignore case, and surrounding spaces are ignored.
 
+**Palette names.** A colour field also takes the five names of a style guide's palette, so that the same operations follow any guide. The guide is the one given to the call that runs the operation; a name it leaves out, or no guide, gives the colour of the built-in default.
+
+| Name | Guide key | Without a guide |
+| --- | --- | --- |
+| `primary` | `Primary` | 1E3A8A |
+| `secondary` | `Secondary` | 0284C7 |
+| `accent` | `Accent` | D97706 |
+| `neutral-dark` | `Neutral Dark` | 1E293B |
+| `neutral-light` | `Neutral Light` | F8FAFC |
+
 | Field | Accepted | What a bad value does |
 | --- | --- | --- |
 | `style` `color` | hex, a name, `auto` | Refused at the call. |

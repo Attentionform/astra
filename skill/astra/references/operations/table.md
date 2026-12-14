@@ -25,10 +25,10 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `cells` | array of string (up to 100000 characters) (up to 100 items) | no | addRow: the text of the new cells, from the first column. |
 | `afterIndex` | integer | no | addRow: insert after this row number; addColumn: after this column number (counting from 1; default the last). |
 | `index` | integer | no | deleteRow, deleteColumn: the number to remove. |
-| `fill` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
-| `headerFill` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `fill` | string (up to 32 characters) | no | (see below) |
+| `headerFill` | string (up to 32 characters) | no | (see below) |
 | `zebra` | boolean | no |  |
-| `textColor` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `textColor` | string (up to 32 characters) | no | (see below) |
 | `widths` | array of number (up to 100 items) | no |  |
 | `columnWidths` | array of number (up to 100 items) | no |  |
 | `width` | integer (at least 1) | no |  |
@@ -43,7 +43,7 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `heightTwips` | integer | no |  |
 | `border` | string (up to 32 characters) | no |  |
 | `val` | string (up to 16 characters) | no | setBorder: the line style (default single); none or nil removes. |
-| `color` | string (up to 32 characters) | no | A colour: 6 hex digits such as FF0000 (optionally with #), "auto", or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. |
+| `color` | string (up to 32 characters) | no | (see below) |
 | `sz` | integer (1 to 96) | no | Border width in eighths of a point (8 is 1 pt), a whole number from 1 to 96. |
 | `vAlign` | string (up to 16 characters) | no |  |
 | `align` | "left" \| "center" \| "right" | no |  |
@@ -58,6 +58,14 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `expectedVersion` | integer | no |  |
 
 **`operation`**: Parameters each operation reads (row and col count from 1): updateCell(row,col,text,removeFields); setCaption(captionText,captionPosition,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col,columns,rows); setBorder(row,col,border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.
+
+**`fill`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
+
+**`headerFill`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
+
+**`textColor`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
+
+**`color`**: A colour: 6 hex digits such as FF0000 (optionally with #), "auto", a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
 
 ## Examples
 

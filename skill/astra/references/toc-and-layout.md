@@ -52,6 +52,8 @@ Page numbers that start again (front matter, then body): `{"action":"pageSetup",
 
 `style` also takes `fill` (background colour or `"none"`), `caps`, `smallCaps`, `letterSpacing` (twips or `"1pt"`), `tabStops` (`[{"position":"432pt","align":"right","leader":"dot"}]`, replaces the paragraph's own) and `borderTop`…`borderBox`.
 
+Every colour field also takes `primary`, `secondary`, `accent`, `neutral-dark` and `neutral-light`: the colours of the style guide in use (the built-in default's without one).
+
 ## Other layout operations
 
 `pageBorder`, `watermark`, `coverPage`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.
