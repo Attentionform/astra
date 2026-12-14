@@ -2,7 +2,8 @@
  * `astra replace`, `astra append` and `astra fill`: the common edits without an ops file. Each one reads the document, turns what was asked into the
  * operations of `batch`, and runs them there, so the checks, the rollback, `--dry-run` and the history are the same.
  */
-import { collectUnits, headingOfNode, inNestedTable, listPlaceholders, placeholderName, placeholdersCalled, planFill, visibleText } from '@attentionform/astra-engine/internal';
+import { readFileSync } from 'fs';
+import { collectUnits, headingOfNode, inNestedTable, listPicturePlaces, listPlaceholders, picturesCalled, placeholderName, placeholdersCalled, planFill, visibleText, type PicturePlace, type PictureSource } from '@attentionform/astra-engine/internal';
 import type { DocumentAST, DocxParser, PlaceholderHit } from '@attentionform/astra-engine';
 import { cmdBatch, type BatchVerb, type OpsFile } from './batch-cmd';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
@@ -142,51 +143,69 @@ export async function cmdAppend(out: GlobalOpts, args: string[]): Promise<number
   });
 }
 
-function describePlaceholders(hits: PlaceholderHit[]): string[] {
+function describePlaceholders(hits: PlaceholderHit[], pictures: PicturePlace[] = []): string[] {
+  const slots = new Map<string, PicturePlace[]>();
+  for (const place of pictures) slots.set(place.slot, [...(slots.get(place.slot) ?? []), place]);
+  const pictureLines = [...slots].map(([slot, places]) =>
+    `  --set-image ${slot}=<file>  ${places.every((p) => p.sample) ? 'sample picture' : 'a picture, to replace'}${places.length > 1 ? ` (${places.length} places, or name@place for one)` : ''}`);
   const counts = new Map<string, { hit: PlaceholderHit; count: number }>();
   for (const hit of hits) {
     const seen = counts.get(hit.text);
     if (seen) seen.count += 1;
     else counts.set(hit.text, { hit, count: 1 });
   }
-  return [...counts.values()].map(
+  return [...[...counts.values()].map(
     ({ hit, count }) => `  --set "${placeholderName(hits, hit)}=…"  ${clip(hit.text)}${count > 1 ? ` (${count} places: --all, or name@place for one)` : ''}`,
-  );
+  ), ...pictureLines];
 }
 
 /** True when a name stands for no placeholder, which is when the list of placeholders helps. */
-const placeholdersMissing = (hits: PlaceholderHit[], named: ReadonlyMap<string, string>): boolean => [...named.keys()].some((name) => placeholdersCalled(hits, name).length === 0);
+const placeholdersMissing = (hits: PlaceholderHit[], pictures: PicturePlace[], named: ReadonlyMap<string, unknown>): boolean =>
+  [...named.keys()].some((name) => placeholdersCalled(hits, name).length === 0 && picturesCalled(pictures, name).length === 0);
 
 export async function cmdFill(out: GlobalOpts, args: string[]): Promise<number> {
   if (hasHelpFlag(args)) return printCommandHelp(out, 'fill');
-  const read = readArgs('fill', args, { values: ['--set'], switches: ['--all', '--track-changes'] });
+  const read = readArgs('fill', args, { values: ['--set', '--set-image'], switches: ['--all', '--track-changes'] });
   if (typeof read === 'string') return usage(out, read);
   const [file, ...rest] = read.words;
   if (!file || rest.length > 0) return usage(out, 'fill takes <docx> and --set name=value');
-  const sets: { name: string; value: string }[] = [];
+  const sets: { name: string; value: string | PictureSource }[] = [];
   for (const raw of read.values['--set'] ?? []) {
     const eq = raw.indexOf('=');
     if (eq < 1) return usage(out, `fill --set takes name=value, not "${raw}"`);
     sets.push({ name: raw.slice(0, eq).trim(), value: raw.slice(eq + 1) });
   }
+  // A picture named on the command line is read wherever it is: the person typed its path. Its bytes go into the operation.
+  for (const raw of read.values['--set-image'] ?? []) {
+    const eq = raw.indexOf('=');
+    if (eq < 1 || eq === raw.length - 1) return usage(out, `fill --set-image takes name=file, not "${raw}"`);
+    const path = raw.slice(eq + 1);
+    try {
+      sets.push({ name: raw.slice(0, eq).trim(), value: { fileData: readFileSync(path).toString('base64') } });
+    } catch (err) {
+      return refuse(out, `cannot read the picture "${path}": ${(err as NodeJS.ErrnoException).code ?? (err as Error).message}.`, 'give the path of a png, jpg, gif, webp, bmp, tiff or svg file');
+    }
+  }
   return throughBatch(out, file, read.passed, 'fill', (parser, ast) => {
     const hits = listPlaceholders(parser, ast);
+    const pictures = listPicturePlaces(parser, ast);
     if (sets.length === 0) {
-      print(out, hits.length === 0 ? `${file} has no placeholders left.` : `Placeholders in ${file}:\n${describePlaceholders(hits).join('\n')}`);
-      printJson(out, { ok: true, command: 'fill', file, placeholders: hits });
+      const nothing = hits.length === 0 && pictures.length === 0;
+      print(out, nothing ? `${file} has no placeholders left.` : `Placeholders in ${file}:\n${describePlaceholders(hits, pictures).join('\n')}`);
+      printJson(out, { ok: true, command: 'fill', file, placeholders: hits, ...(pictures.length > 0 ? { pictures } : {}) });
       return EXIT_OK;
     }
-    const named = new Map<string, string>();
+    const named = new Map<string, string | PictureSource>();
     for (const { name, value } of sets) {
       if (named.has(name)) return refuse(out, `"${name}" is set twice.`, 'set it once');
       named.set(name, value);
     }
     // The names are checked here as the fill operation checks them, so that a refusal speaks of the command line and shows what there is.
     try {
-      planFill(hits, [...named], read.switches.has('--all'), { all: '--all' });
+      planFill(hits, [...named], read.switches.has('--all'), { all: '--all', picture: 'it as --set-image name=<file>' }, pictures);
     } catch (err) {
       const { message, remedy } = err as Error & { remedy?: string };
-      if (hits.length > 0 && placeholdersMissing(hits, named)) printStderr(`Placeholders in ${file}:\n${describePlaceholders(hits).join('\n')}`);
+      if (hits.length + pictures.length > 0 && placeholdersMissing(hits, pictures, named)) printStderr(`Placeholders in ${file}:\n${describePlaceholders(hits, pictures).join('\n')}`);
       return refuse(out, `${message.replace(/^E_VALIDATION: /, '').split(' Remedy:')[0]}.`, remedy ?? `run \`${CLI_NAME} fill <docx>\` to see the placeholders`);
     }
     return { operations: [{ action: 'fill', values: Object.fromEntries(named), ...(read.switches.has('--all') ? { all: true } : {}), ...(read.switches.has('--track-changes') ? { trackChanges: true } : {}) }] };

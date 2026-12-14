@@ -2,7 +2,7 @@
 
 Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 
-Needs `operation`, one of: `insert`, `resize`, `reposition`, `setWrap`, `setCaption`, `delete`, `setAltText`.
+Needs `operation`, one of: `insert`, `replace`, `resize`, `reposition`, `setWrap`, `setCaption`, `delete`, `setAltText`.
 
 | Field | Type | Required | Note |
 |---|---|---|---|
@@ -10,13 +10,15 @@ Needs `operation`, one of: `insert`, `resize`, `reposition`, `setWrap`, `setCapt
 | `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
-| `operation` | "insert" \| "resize" \| "reposition" \| "setWrap" \| "setCaption" \| "delete" \| "setAltText" | yes |  |
+| `operation` | "insert" \| "replace" \| "resize" \| "reposition" \| "setWrap" \| "setCaption" \| "delete" \| "setAltText" | yes |  |
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
 | `target` | string (1 to 256 characters) | no |  |
 | `pageType` | "default" \| "first" \| "even" | no |  |
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
 | `fileData` | string (up to 20000000 characters) | no |  |
 | `filePath` | string (1 to 1024 characters) | no |  |
+| `sample` | "logo" | no | Instead of filePath or fileData: a sample logo, and the picture place 'logo' unless placeholder names another. |
+| `placeholder` | true or object { name } | no | The words are a placeholder: true, or {"name"} for the name that fill takes (letters, digits, _). |
 | `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm". |
 | `height` | integer (1 to 100000000) | no |  |
 | `wrapMode` | "inline" \| "square" \| "tight" \| "through" \| "topAndBottom" \| "behindText" \| "inFrontOfText" | no |  |
@@ -36,6 +38,12 @@ image_insert:
 
 ```json
 {"action":"image","operation":"insert","anchor":"<nodeId>","filePath":"logo.png","width":2743200,"height":1828800,"altText":"Company logo"}
+```
+
+image_replace:
+
+```json
+{"action":"image","operation":"replace","target":"<imageNodeId>","filePath":"logo.png"}
 ```
 
 image_resize:

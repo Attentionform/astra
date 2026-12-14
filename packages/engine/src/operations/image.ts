@@ -27,6 +27,8 @@ import { resolveReproducibleMode } from '../zip-hardening';
 import { toError } from '../errors';
 import { readImageFileBytes } from './image-file';
 import { decodeImagePixels, fitImageEmus } from '../compose/assets';
+import { placeDrawingName, SAMPLE_LOGO_SIZE } from './picture-place';
+import { SAMPLE_LOGO } from './sample-logo';
 import { contentBoxOf, columnLayoutNote } from './chart-size';
 
 /**
@@ -39,11 +41,15 @@ export type ImageWrapMode = 'inline' | 'square' | 'tight' | 'through' | 'topAndB
  */
 export interface ImageOperation extends BaseOperation {
   action: 'image';
-  operation: 'insert' | 'resize' | 'reposition' | 'setWrap' | 'setCaption' | 'delete' | 'setAltText';
+  operation: 'insert' | 'replace' | 'resize' | 'reposition' | 'setWrap' | 'setCaption' | 'delete' | 'setAltText';
   anchor?: string; // Required for insert
   target?: string; // Required for resize, reposition, delete (targets the drawing ID)
   fileData?: string; // base64 or data URL (for insert)
   filePath?: string; // file inside allowedDir, resolved against the session jail (for insert; exclusive with fileData)
+  /** A picture drawn for ASTra, instead of filePath or fileData: it makes the picture place `logo` unless `placeholder` names another. */
+  sample?: 'logo';
+  /** insert: makes the picture a place that `fill` gives another picture. */
+  placeholder?: true | { name?: string };
   width?: number; // In EMUs (914400 = 1 inch)
   height?: number; // In EMUs
   wrapMode?: ImageWrapMode;
@@ -334,7 +340,12 @@ function resolveImageTarget(
   );
 }
 
-export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: DocxParser, allowedDir?: string): { warnings: string[] } | { revisionIds: number[] } | void {
+export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: DocxParser, allowedDir?: string, pictureSlot?: { mark: string; bookmarkId: number }): { warnings: string[] } | { revisionIds: number[] } | void {
+  if (op.sample !== undefined) {
+    if (op.fileData || op.filePath) throw toError('E_VALIDATION', 'sample stands instead of filePath and fileData', 'pass exactly one of the three.');
+    const sized = op.width !== undefined || op.height !== undefined;
+    op = { ...op, sample: undefined, fileData: SAMPLE_LOGO, ...(sized ? {} : SAMPLE_LOGO_SIZE), altText: op.altText ?? 'Logo' };
+  }
   const relsManipulator = new RelationshipsManipulator(ast);
 
   // Read the position before anything changes, so that a wrong one leaves the document as it was.
@@ -939,22 +950,23 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     ? ` descr="${escapeAltAttr(altClean)}" title="${escapeAltAttr(altClean)}"`
     : '';
 
+  const drawingName = pictureSlot ? placeDrawingName(widthEmu, heightEmu) : safeName;
   const drawingXml = `<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
      xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
      xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
      xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"
      xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
       <w:pPr><w:spacing w:before="140" w:after="140" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>
-      <w:r>
+      ${pictureSlot ? `<w:bookmarkStart w:id="${pictureSlot.bookmarkId}" w:name="${pictureSlot.mark}"/>` : ''}<w:r>
         <w:drawing>
           <wp:inline distT="0" distB="0" distL="0" distR="0">
             <wp:extent cx="${widthEmu}" cy="${heightEmu}"/>
-            <wp:docPr id="${docPrId}" name="${safeName}"${docPrAltAttrs}/>
+            <wp:docPr id="${docPrId}" name="${drawingName}"${docPrAltAttrs}/>
             <a:graphic>
               <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
                 <pic:pic>
                   <pic:nvPicPr>
-                    <pic:cNvPr id="${docPrId}" name="${safeName}"/>
+                    <pic:cNvPr id="${docPrId}" name="${drawingName}"/>
                     <pic:cNvPicPr/>
                   </pic:nvPicPr>
                   <pic:blipFill>
@@ -977,7 +989,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
             </a:graphic>
           </wp:inline>
         </w:drawing>
-      </w:r>
+      </w:r>${pictureSlot ? `<w:bookmarkEnd w:id="${pictureSlot.bookmarkId}"/>` : ''}
     </w:p>`;
 
   const imgId = (op as { id?: string }).id || (isImageReproducible()

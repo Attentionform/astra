@@ -258,6 +258,15 @@ astra fill proposal.docx --set title="Q3 Proposal" --set client="Acme"
 
 `append` writes in Body Text where the section does, as the built-in templates do. All three take `--dry-run`, `--track-changes`, `--author`, `--out`, `--force` and `--backup`. `replace` matches capitals exactly, in the body, headers, footers, footnotes, endnotes and tables. `fill` takes the slot, the whole label or the first words of a label as the name; a name that stands for several places needs `--all`, or names one of them as `name@place` (`--set date@t_001:r2c3="1 May"`). To make a placeholder of your own, add `placeholder` to a `style` (`{"action":"style","target":"<id>","match":"Acme Ltd","placeholder":{"name":"client"}}`, without `match` the whole paragraph) or to an inserted paragraph; `true` instead of `{"name"}` leaves it to be filled by its words. In a batch, filling is one operation: `{"action":"fill","values":{"title":"Q3 Proposal","client":"Acme"},"all":true}`.
 
+**Picture places (logos).** A picture can be a place that someone puts their own picture into. `{"action":"image","operation":"insert","anchor":"end","sample":"logo"}` puts a sample logo in the place `logo`; `placeholder:{"name":"..."}` names another place, also on a picture from `filePath` or `fileData`, and `sample` stands instead of those two. Fill it by any of these:
+
+```bash
+astra fill letter.docx                              # lists: --set-image logo=<file>  sample picture
+astra fill letter.docx --set-image logo=logo.png    # the file is read wherever it is
+```
+
+In a batch: `{"action":"fill","values":{"logo":{"filePath":"logo.png"}}}` (or `fileData`; a file path stays inside the allowed folder), or `{"action":"image","operation":"replace","target":"<paragraph id or cell>","filePath":"logo.png"}` for the picture at one target. Word's "Change Picture" works too. The new picture fits inside the size of the place and keeps its proportions, and the place stays, so it can be replaced again. All the places of one name (a cover and a header) are filled together without `all`; `logo@<target>` fills one. `inspect` counts a place as left to fill while it holds the sample, and with the placeholders listed it shows every place with its target, mark and whether it still holds the sample. A picture value for a text placeholder, or a text for a picture place, is refused. With Track Changes the old picture stays, marked deleted. A picture cannot be inserted into a table cell.
+
 ### 4.3 Atomic Batch Editing (`astra batch`)
 
 Applies atomic operations with full schema validation and rollback protection. If any operation fails, the document reverts to its pre-operation snapshot.

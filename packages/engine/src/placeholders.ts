@@ -12,6 +12,7 @@ import type { DocxParser } from './parser';
 import { collectUnits } from './search';
 import { toError } from './errors';
 import { runText } from './ooxml/paragraph-text';
+import { listPicturePlaces, type PicturePlace, type PictureSource } from './operations/picture-place';
 import { hasPlaceholderStyle, PLACEHOLDER_STYLES, showsPlaceholder } from './ooxml/placeholder-text';
 
 /** One placeholder that is still in the document. */
@@ -211,6 +212,8 @@ export interface FillStep {
 export interface FillWording {
   /** `all:true` for operations, `--all` on the command line. */
   all: string;
+  /** How a picture is given, when the caller's way is not the operation's. */
+  picture?: string;
 }
 
 const clipLabel = (text: string): string => (text.length > 40 ? `${text.slice(0, 37)}...` : text);
@@ -226,36 +229,80 @@ export function placeholderName(hits: PlaceholderHit[], hit: PlaceholderHit): st
 export interface PlaceholderSummary {
   count: number;
   names: Array<{ name: string; places: number }>;
-  places?: Array<{ name: string; text: string; target?: string; part: string; kind: string }>;
+  places?: Array<{ name: string; text?: string; slot?: string; target?: string; part: string; kind: string; mark?: string; sample?: boolean }>;
 }
 
-export function summarizePlaceholders(hits: PlaceholderHit[], withPlaces = false): PlaceholderSummary {
+/**
+ * What a reader is told is left in a document: the placeholders, and the picture places that still hold the sample. With `withPlaces`, every
+ * picture place is listed, filled or not, since `fill` takes both. Undefined when there is nothing to say.
+ */
+export function placeholderReport(parser: DocxParser, ast: DocumentAST, withPlaces = false): PlaceholderSummary | undefined {
+  const hits = listPlaceholders(parser, ast);
+  const pictures = listPicturePlaces(parser, ast);
+  if (hits.length === 0 && !pictures.some((p) => p.sample || withPlaces)) return undefined;
+  return summarizePlaceholders(hits, withPlaces, pictures);
+}
+
+export function summarizePlaceholders(hits: PlaceholderHit[], withPlaces = false, pictures: PicturePlace[] = []): PlaceholderSummary {
   const places = new Map<string, number>();
   const named = hits.map((hit) => ({ hit, name: placeholderName(hits, hit) }));
   for (const { name } of named) places.set(name, (places.get(name) ?? 0) + 1);
+  const unfilled = pictures.filter((p) => p.sample);
+  for (const { slot } of unfilled) places.set(slot, (places.get(slot) ?? 0) + 1);
   return {
-    count: hits.length,
+    count: hits.length + unfilled.length,
     names: [...places].map(([name, n]) => ({ name, places: n })),
-    ...(withPlaces ? { places: named.map(({ hit, name }) => ({ name, text: hit.text, ...(hit.target !== undefined ? { target: hit.target } : {}), part: hit.part, kind: hit.kind })) } : {}),
+    ...(withPlaces ? {
+      places: [
+        ...named.map(({ hit, name }) => ({ name, text: hit.text, ...(hit.target !== undefined ? { target: hit.target } : {}), part: hit.part, kind: hit.kind })),
+        ...pictures.map((p) => ({ name: p.slot, slot: p.slot, kind: 'picture', ...(p.target !== undefined ? { target: p.target } : {}), part: p.part, mark: p.mark, sample: p.sample })),
+      ],
+    } : {}),
   };
 }
 
 const refusal = (message: string, remedy: string): Error => toError('E_VALIDATION', message, remedy);
 
+/** The picture places that a name stands for; `name@target` is the one of them at that paragraph or table cell. */
+export function picturesCalled(pictures: PicturePlace[], name: string): PicturePlace[] {
+  const at = /^(.+)@([0-9A-Za-z_:]+)$/.exec(name);
+  const wanted = (at ? at[1] : name).toLowerCase();
+  return pictures.filter((p) => p.slot.toLowerCase() === wanted && (!at || p.target === at[2]));
+}
+
+/** A replacement of words, or a new picture for one place. */
+export type FillAction = FillStep | { mark: string; picture: PictureSource };
+
 /**
  * The replacements that give the named placeholders their values. Every name is checked first, and a name that cannot be filled exactly refuses
- * the whole call: an unknown name, a name in several places without `all`, two names for one place, or a place that an edit cannot reach.
+ * the whole call: an unknown name, a value of the wrong kind, a name in several places without `all`, two names for one place, or a place that an
+ * edit cannot reach. A picture value fills every place of its name, `all` or not: one logo, one name.
  */
-export function planFill(hits: PlaceholderHit[], values: ReadonlyArray<readonly [string, string]>, all: boolean, wording: FillWording): FillStep[] {
-  const taken = new Map<PlaceholderHit, string>();
-  const steps = new Map<string, FillStep>();
+export function planFill(hits: PlaceholderHit[], values: ReadonlyArray<readonly [string, string | PictureSource]>, all: boolean, wording: FillWording, pictures: PicturePlace[] = []): FillAction[] {
+  const taken = new Map<PlaceholderHit | PicturePlace, string>();
+  const steps = new Map<string, FillAction>();
+  const take = (place: PlaceholderHit | PicturePlace, name: string, label: string): void => {
+    const other = taken.get(place);
+    if (other !== undefined) throw refusal(`"${other}" and "${name}" name the same placeholder ${label}`, 'set it once.');
+    taken.set(place, name);
+  };
   for (const [name, value] of values) {
     const found = placeholdersCalled(hits, name);
-    if (found.length === 0) {
-      const there = summarizePlaceholders(hits).names.map((n) => n.name);
+    const places = picturesCalled(pictures, name);
+    if (found.length === 0 && places.length === 0) {
+      const there = [...new Set([...summarizePlaceholders(hits).names.map((n) => n.name), ...pictures.map((p) => p.slot)])];
       const listed = there.slice(0, 20).join(', ') + (there.length > 20 ? `, and ${there.length - 20} more` : '');
-      throw refusal(`no placeholder is called "${name}"`, hits.length === 0 ? 'the document has no placeholders left.' : `use one of these names: ${listed}.`);
+      throw refusal(`no placeholder is called "${name}"`, there.length === 0 ? 'the document has no placeholders left.' : `use one of these names: ${listed}.`);
     }
+    if (typeof value !== 'string') {
+      if (places.length === 0) throw refusal(`"${name}" takes a text, not a picture`, `give it words, such as {"${name}":"Acme"}.`);
+      for (const place of places) {
+        take(place, name, 'picture place');
+        steps.set(place.mark, { mark: place.mark, picture: value });
+      }
+      continue;
+    }
+    if (found.length === 0) throw refusal(`"${name}" is a picture place, which takes a picture`, `pass ${wording.picture ?? `{"${name}":{"filePath":"logo.png"}} or {"fileData":"<base64>"}`}.`);
     const reachable = found.filter((h) => h.target !== undefined);
     if (reachable.length === 0) throw refusal(`"${name}" is in a paragraph that has no id, which fill cannot name`, 'fill it in a word processor.');
     if (reachable.length > 1 && !all) {
@@ -265,9 +312,7 @@ export function planFill(hits: PlaceholderHit[], values: ReadonlyArray<readonly 
       );
     }
     for (const hit of reachable) {
-      const other = taken.get(hit);
-      if (other !== undefined) throw refusal(`"${other}" and "${name}" name the same placeholder ${hit.text}`, 'set it once.');
-      taken.set(hit, name);
+      take(hit, name, hit.text);
       steps.set(`${hit.target}\n${hit.text}`, { target: hit.target!, find: hit.text, text: value });
     }
   }

@@ -15,6 +15,7 @@ import { NOT_RECORDED_YET, TRACKING_TABLE, trackingEntryOf } from '../../package
 import { contentDifferences } from '../helpers/same-content';
 import { TABLE_SUBOP_KEYS } from '../../packages/engine/src/operation-params';
 
+const SQUARE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGMQyXGGIwYIBUeyzhEQDgA4kQZx4mWoYQAAAABJRU5ErkJggg==';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const P = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const cell = (text: string) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${P(text)}</w:tc>`;
@@ -91,6 +92,7 @@ const SETUP: Record<string, Ops> = {
   'headerFooter.remove': () => [{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Old header' }],
   'image.delete': (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG, id: 'pic1' }],
   'image.setCaption': (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG, id: 'pic1' }],
+  'image.replace': (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG, id: 'pic1' }],
 };
 
 /** Cases keyed like TRACKING_TABLE; each key has one or more variants (a different form of the same edit). */
@@ -175,6 +177,7 @@ const CASES: Record<string, Record<string, Ops>> = {
   'section.merge': { merge: () => [{ action: 'section', operation: 'merge', sectionIndex: 1 }] },
   'equation.replace': { latex: (i) => [{ action: 'equation', operation: 'replace', target: i.p[1], latex: 'a+b=c' }] },
   'image.delete': { picture: () => [{ action: 'image', operation: 'delete', target: 'pic1' }] },
+  'image.replace': { picture: () => [{ action: 'image', operation: 'replace', target: 'pic1', fileData: SQUARE_PNG }] },
   'image.setCaption': { picture: () => [{ action: 'image', operation: 'setCaption', target: 'pic1', captionText: 'A caption' }] },
   'image.insert': { picture: (i) => [{ action: 'image', operation: 'insert', anchor: i.p[1], position: 'after', fileData: PNG }] },
   'chart.insert': { column: (i) => [{ action: 'chart', operation: 'insert', anchor: i.p[1], position: 'after', chartType: 'column', title: 'Sales', categories: ['A', 'B'], series: [{ name: 'S1', values: [1, 2] }] }] },

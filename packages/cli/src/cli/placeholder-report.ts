@@ -1,5 +1,5 @@
 import { DocxParser } from '@attentionform/astra-engine';
-import { listPlaceholders, type PlaceholderHit } from '@attentionform/astra-engine/internal';
+import { listPicturePlaces, listPlaceholders, type PlaceholderHit } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, printStderr } from './output';
 
 /**
@@ -8,7 +8,12 @@ import { CLI_NAME, printStderr } from './output';
  */
 export async function placeholdersOfWritten(buffer: Buffer, options?: ConstructorParameters<typeof DocxParser>[1]): Promise<PlaceholderHit[]> {
   const parser = new DocxParser(buffer, options);
-  return listPlaceholders(parser, await parser.getAST());
+  const ast = await parser.getAST();
+  // A picture place that still holds the sample is left to fill as well.
+  const pictures = listPicturePlaces(parser, ast)
+    .filter((p) => p.sample)
+    .map((p) => ({ text: `${p.slot} picture`, ...(p.target !== undefined ? { target: p.target } : {}), part: p.part, kind: 'picture', slot: p.slot }));
+  return [...listPlaceholders(parser, ast), ...pictures];
 }
 
 const SHOWN = 5;
@@ -24,6 +29,6 @@ export function notePlaceholders(list: readonly PlaceholderHit[]): void {
   const shown = names.slice(0, SHOWN);
   printStderr(
     `${CLI_NAME}: NOTE: ${list.length} placeholder${list.length === 1 ? ' is' : 's are'} left to fill: ${shown.join(', ')}${more}. ` +
-      `Fill them with ${CLI_NAME} fill <file> --set "name=value"; ${CLI_NAME} fill <file> lists the names.`,
+      `Fill them with ${CLI_NAME} fill <file> --set "name=value"${list.some((p) => p.kind === 'picture') ? ' (a picture with --set-image name=file)' : ''}; ${CLI_NAME} fill <file> lists the names.`,
   );
 }

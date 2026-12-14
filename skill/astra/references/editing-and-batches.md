@@ -40,6 +40,8 @@ astra compose report.docx new-section.md --anchor 3F2A9C10 --position after
 
 `astra create new.docx --from-md draft.md` and `astra import draft.md` make a new file from Markdown.
 
+**Picture places (logos).** `image` `insert` with `"sample":"logo"` (instead of `filePath`/`fileData`) makes the place `logo`; `placeholder:{"name"}` names another. Put a real picture there with `fill` `values:{"logo":{"filePath":"logo.png"}}` (or `fileData`), which fills every place of that name, or with `image` `replace` at one target; on the command line `astra fill doc.docx --set-image logo=logo.png`. The picture fits inside the place and keeps its proportions.
+
 To make a placeholder, put `"placeholder":{"name":"client"}` (or `true`) on a `style` (with `match` for some words) or on an inserted paragraph. When the Markdown leaves placeholders, such as the cover fields of a template (`[Date]`, `[Client or audience]`), the result lists them in `placeholdersRemaining`, each with its `text` and a `target`. Fill them with one operation, `{"action":"fill","values":{"client":"Acme","date":"12 December 2026"}}`: a name is the slot, the label or its first words, and `all:true` fills every place a name stands for. The command line also prints them on one `NOTE` line.
 
 ## Batch options

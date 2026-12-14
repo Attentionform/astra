@@ -1,5 +1,5 @@
 import { DocxParser, ToonGenerator } from '@attentionform/astra-engine';
-import { VISUAL_PROMPT_LAW, listHeaderFooterParagraphs, listPlaceholders, packageNotes, readDocument, summarizePlaceholders } from '@attentionform/astra-engine/internal';
+import { VISUAL_PROMPT_LAW, listHeaderFooterParagraphs, packageNotes, placeholderReport, readDocument } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type Fidelity, type GlobalOpts, print, printJson, printStderr, resolveInspectWidth } from './output';
 import { cleanCliMessage, failHuman, rewriteMcpRemedies } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
@@ -256,12 +256,11 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
       for (const p of entry.paragraphs) print(out, `${where}: ${p.id}${p.style ? ` [${p.style}]` : ''} ${JSON.stringify(p.text)}`);
     }
     // What is left to fill, by the names `fill` takes.
-    const left = listPlaceholders(parser, ast);
-    const placeholders = left.length > 0 ? summarizePlaceholders(left, includeKinds.includes('placeholders')) : undefined;
+    const placeholders = placeholderReport(parser, ast, includeKinds.includes('placeholders'));
     if (placeholders) {
       const names = placeholders.names.slice(0, 20).map((n) => (n.places > 1 ? `${n.name} (${n.places})` : n.name)).join(', ');
       print(out, `placeholders: ${placeholders.count} left: ${names}${placeholders.names.length > 20 ? `, +${placeholders.names.length - 20} more` : ''}`);
-      for (const place of placeholders.places ?? []) print(out, `placeholder ${place.name} at ${place.target ?? place.part}: ${place.text}`);
+      for (const place of placeholders.places ?? []) print(out, `placeholder ${place.name} at ${place.target ?? place.part}: ${place.text ?? (place.sample ? 'sample picture' : 'picture')}`);
     }
     // Would-be normalizations: the allowlist healing a save would apply
     // (dry-run preview over a DOM clone, nothing written). Clean documents

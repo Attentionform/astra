@@ -84,6 +84,7 @@ export const TRACKING_TABLE: Readonly<Record<string, TrackingEntry>> = {
   'chart.update': not('Word writes no revision mark when the data or look of a chart changes (checked with Word)'),
   'chart.updateView3D': not('Word writes no revision mark when the data or look of a chart changes (checked with Word)'),
   'image.insert': content,
+  'image.replace': content,
   'image.resize': not('Word writes no revision mark when a picture is changed this way (checked with Word)'),
   'image.reposition': not('Word writes no revision mark when a picture is changed this way (checked with Word)'),
   'image.setWrap': not('Word writes no revision mark when a picture is changed this way (checked with Word)'),

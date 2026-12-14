@@ -287,6 +287,9 @@ const tracking = { trackChanges, author: revisionAuthor, date: revisionDate };
 
 const cellContent = z.union([z.string().max(10_000), z.array(z.string().max(10_000)).min(1).max(100)]);
 
+/** A sample picture drawn for ASTra, which stands instead of a file or its bytes. */
+const sampleKey = z.literal('logo').describe("Instead of filePath or fileData: a sample logo, and the picture place 'logo' unless placeholder names another.").optional();
+
 const insertOp = z.object({
   action: z.literal('insert'),
   // M3: 'image'/'chart' are accepted here for backward-compat and mapped by
@@ -324,6 +327,7 @@ const insertOp = z.object({
   // M3 backward-compat args for type:'image'/'chart' (forwarded by the engine
   // rewrite to executeImage/executeChart). Absent for other types.
   fileData: z.string().max(20_000_000).optional(),
+  sample: sampleKey,
   width: pageWidth,
   height: z.number().int().positive().max(100_000_000).optional(),
   widthEmu: z.number().int().positive().max(100_000_000).optional(),
@@ -862,7 +866,7 @@ const chartOp = z.object({
 const imageOp = z.object({
   action: z.literal('image'),
   ...tracking,
-  operation: z.enum(['insert', 'resize', 'reposition', 'setWrap', 'setCaption', 'delete', 'setAltText']),
+  operation: z.enum(['insert', 'replace', 'resize', 'reposition', 'setWrap', 'setCaption', 'delete', 'setAltText']),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
   target: z.string().min(1).max(256).optional(),
   // insert with target 'header' or 'footer':
@@ -870,6 +874,8 @@ const imageOp = z.object({
   sectionIndex: sectionNumber.optional(),
   fileData: z.string().max(20_000_000).optional(),
   filePath: z.string().min(1).max(1024).optional(),
+  sample: sampleKey,
+  placeholder: placeholderKey,
   width: pageWidth,
   height: z.number().int().positive().max(100_000_000).optional(),
   wrapMode: z.enum(['inline', 'square', 'tight', 'through', 'topAndBottom', 'behindText', 'inFrontOfText']).optional(),
@@ -1019,11 +1025,14 @@ const trackedChangeOp = z.object({
   expectedVersion,
 }).strict();
 
+/** The new picture of a picture place: exactly one of the three. */
+const pictureValue = z.object({ filePath: z.string().min(1).max(1024).optional(), fileData: z.string().max(20_000_000).optional(), sample: z.literal('logo').optional() }).strict();
+
 const fillOp = z.object({
   action: z.literal('fill'),
-  values: z.record(z.string().min(1).max(200), z.string().max(500_000))
+  values: z.record(z.string().min(1).max(200), z.union([z.string().max(500_000), pictureValue]))
     .refine((v) => Object.keys(v).length >= 1 && Object.keys(v).length <= 500, 'give 1 to 500 values, such as {"client":"Acme"}')
-    .describe('Placeholder name to its text. A name is the slot, the whole label or its first words; name@<id> picks one place.'),
+    .describe('Placeholder name to its text; a picture place takes {"filePath"} or {"fileData"}. A name is the slot, the whole label or its first words; name@<id> picks one place.'),
   all: z.boolean().describe('Fill every place a name stands for.').optional(),
   trackChanges: z.boolean().optional(),
   author: revisionAuthor,
@@ -1200,6 +1209,9 @@ function imageInsertSourceError(op: unknown): Error | null {
   if (rec['action'] !== 'image' || rec['operation'] !== 'insert') return null;
   const hasData = typeof rec['fileData'] === 'string' && rec['fileData'].length > 0;
   const hasPath = typeof rec['filePath'] === 'string' && rec['filePath'].length > 0;
+  if (rec['sample'] !== undefined) {
+    return hasData || hasPath ? toError('E_VALIDATION', 'sample stands instead of filePath and fileData', 'pass exactly one of the three.') : null;
+  }
   if (hasData && hasPath) {
     return toError(
       'E_VALIDATION',

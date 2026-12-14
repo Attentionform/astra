@@ -16,6 +16,7 @@ export * from './recovery';
 export * from './search';
 export { visibleText } from './ooxml/paragraph-text';
 export * from './placeholders';
+export { listPicturePlaces, type PicturePlace, type PictureSource } from './operations/picture-place';
 export * from './export/view';
 export * from './validator';
 export * from './sanitizer';

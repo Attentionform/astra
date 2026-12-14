@@ -21,7 +21,7 @@ One file for each `action`. Read only the one you need.
 | `list` | create, continue, changeLevel, remove | [operations/list.md](operations/list.md) |
 | `headerFooter` | set, remove | [operations/headerFooter.md](operations/headerFooter.md) |
 | `chart` | insert, update, updateView3D | [operations/chart.md](operations/chart.md) |
-| `image` | insert, resize, reposition, setWrap, setCaption, delete, setAltText | [operations/image.md](operations/image.md) |
+| `image` | insert, replace, resize, reposition, setWrap, setCaption, delete, setAltText | [operations/image.md](operations/image.md) |
 | `callout` |  | [operations/callout.md](operations/callout.md) |
 | `footnote` | insert | [operations/footnote.md](operations/footnote.md) |
 | `endnote` | insert | [operations/endnote.md](operations/endnote.md) |

@@ -28,6 +28,7 @@ import { EquationOperation, executeEquation } from './operations/equation';
 import { ListOperation, executeList } from './operations/list';
 import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange } from './operations/headerFooter';
 import { ChartOperation, executeChart, type ChartStaleBodyRef, type ChartUpdateReport } from './operations/chart';
+import { executeReplacePicture, fillPicturePlace, listPicturePlaces, newPicturePlace, type PictureSource } from './operations/picture-place';
 import { ImageOperation, executeImage } from './operations/image';
 import { CalloutOperation, executeCallout } from './operations/callout';
 import { CommentOperation, executeComment } from './operations/comment';
@@ -1726,18 +1727,33 @@ export class OperationEngine {
    * `fill`: each placeholder that a name stands for is replaced as a `replace` operation would, so a header, a cell and a tracked change are handled
    * as they are there. Every name is checked before the first replacement.
    */
+  /** The place that a picture insert makes: `placeholder:{name}` names it, and a sample picture is the place `logo` unless named. */
+  private picturePlaceFor(op: BaseOperation): { mark: string; bookmarkId: number } | undefined {
+    const sample = (op as { sample?: unknown }).sample !== undefined;
+    const mark = placeholderOf(op);
+    if (!mark && !sample) return undefined;
+    const name = mark?.name ?? (sample ? 'logo' : undefined);
+    if (name === undefined) throw new EngineValidationError('a picture place needs a name.', 'pass placeholder: {"name":"logo"}, which fill then takes.');
+    if (!this.parser) throw new EngineValidationError('a picture place needs the whole document.', 'open the document from a file or a buffer.');
+    return newPicturePlace(this.parser, this.ast, name);
+  }
+
   private fill(op: BaseOperation, allowedDir?: string): unknown {
     if (!this.parser) throw new EngineValidationError('fill needs the whole document.', 'open the document from a file or a buffer.');
     const fields = op as unknown as { values?: Record<string, unknown>; all?: boolean; trackChanges?: boolean; author?: string; date?: string };
     const values = Object.entries(fields.values ?? {});
-    if (values.length === 0 || values.some(([, value]) => typeof value !== 'string')) {
-      throw new EngineValidationError('fill needs values, each a text.', 'pass {"action":"fill","values":{"client":"Acme"}}.');
+    if (values.length === 0 || values.some(([, value]) => typeof value !== 'string' && (typeof value !== 'object' || value === null || Array.isArray(value)))) {
+      throw new EngineValidationError('fill needs values, each a text or a picture.', 'pass {"action":"fill","values":{"client":"Acme","logo":{"filePath":"logo.png"}}}.');
     }
-    const steps = planFill(listPlaceholders(this.parser, this.ast), values as Array<[string, string]>, fields.all === true, { all: 'all:true' });
+    const steps = planFill(listPlaceholders(this.parser, this.ast), values as Array<[string, string | PictureSource]>, fields.all === true, { all: 'all:true' }, listPicturePlaces(this.parser, this.ast));
     const stamp = { ...(fields.trackChanges !== undefined ? { trackChanges: fields.trackChanges } : {}), ...(fields.author !== undefined ? { author: fields.author } : {}), ...(fields.date !== undefined ? { date: fields.date } : {}) };
     const warnings: string[] = [];
     const revisionIds: number[] = [];
     for (const step of steps) {
+      if ('mark' in step) {
+        revisionIds.push(...fillPicturePlace(step.mark, step.picture, { action: 'image', ...stamp } as unknown as BaseOperation, this.ast, this.parser, allowedDir));
+        continue;
+      }
       const out = this.routeOperationCore({ action: 'replace', ...step, all: true, ...stamp } as unknown as BaseOperation, allowedDir);
       // The count that `replace` reports says nothing here: fill names every place itself. Other notes are passed on.
       warnings.push(...collectRouteWarnings(out).filter((w) => !/^Replaced \d+ occurrences? of /.test(w)));
@@ -1754,14 +1770,17 @@ export class OperationEngine {
     assertNoCellAddress(action, fields, this.ast);
     if (action !== 'insert') this.insertParaIds = null;
     if (action === 'fill') return this.fill(op, allowedDir);
-    if (action === 'style' || action === 'insert') {
+    const newPicture = (action === 'image' && fields.operation === 'insert') || (action === 'insert' && fields['type'] === 'image');
+    if (!newPicture && (action === 'style' || action === 'insert')) {
       const mark = placeholderOf(op);
       if (mark && this.parser) preparePlaceholder(this.parser, mark);
     }
+    if (action === 'image' && fields.operation === 'replace') return executeReplacePicture(op, this.ast, this.parser, allowedDir);
+    const place = newPicture ? this.picturePlaceFor(op) : undefined;
     // A table or picture for a header or footer is made on a stand-in and moved into the part.
     const inPart = runDrawingInPart(op, this.ast, this.parser, (view, call) =>
       action === 'image' || call['type'] === 'image'
-        ? executeImage({ ...call, action: 'image', operation: 'insert' } as unknown as ImageOperation, view, undefined, allowedDir)
+        ? executeImage({ ...call, action: 'image', operation: 'insert' } as unknown as ImageOperation, view, undefined, allowedDir, place)
         : executeInsert(call as unknown as InsertOperation, view, this.parser, this.activeGuide, { set: null }));
     if (inPart) return inPart;
     // A table of a header or footer is named `header:table:1`, and the table and formatting operations take that.
@@ -1832,7 +1851,7 @@ export class OperationEngine {
           }
           this.insertParaIds = null;
           const knownImages = this.blockNodes();
-          const insertedImage = executeImage(op as unknown as ImageOperation, this.ast, this.parser, allowedDir);
+          const insertedImage = executeImage(op as unknown as ImageOperation, this.ast, this.parser, allowedDir, place);
           this.spaceBlocksAfterTable(knownImages);
           return insertedImage;
         }
@@ -1873,7 +1892,7 @@ export class OperationEngine {
       case 'chart': return executeChart(op as ChartOperation, this.ast, this.parser, this.activeGuide);
       case 'image': {
         const known = this.blockNodes();
-        const inserted = executeImage(op as ImageOperation, this.ast, this.parser, allowedDir);
+        const inserted = executeImage(op as ImageOperation, this.ast, this.parser, allowedDir, place);
         this.spaceBlocksAfterTable(known);
         return inserted;
       }

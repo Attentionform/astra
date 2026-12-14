@@ -26,6 +26,7 @@ function body(file: string | Buffer): string {
     })
     // Picture ids are counted for the whole process too, and a picture's default name holds the time it was added.
     .replace(/<(wp:docPr|pic:cNvPr) id="\d+" name="Image_\d+"/g, '<$1 id="1" name="Image"')
+    .replace(/<(wp:docPr|pic:cNvPr) id="\d+" name="(Picture place \d+x\d+)"/g, '<$1 id="1" name="$2"')
     .replace(/ w14:(?:paraId|textId)="[0-9A-F]+"/g, '')
     .replace(/ w:rsid\w*="[0-9A-F]+"/g, '')
     .replace(/ w:date="[^"]*"/g, '');
