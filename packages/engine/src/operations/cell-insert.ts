@@ -74,6 +74,8 @@ export function runInsertInCell(op: BaseOperation, ast: DocumentAST, execute: (v
   const call = { ...(op as unknown as Record<string, unknown>), anchor: refId, position } as unknown as BaseOperation;
   if (fields.params) (call as unknown as { params: Record<string, unknown> }).params = { ...fields.params, anchor: refId, position };
   const outcome = execute(view, call) as { warnings?: string[]; revisionIds?: number[] } | void;
+  // The view is a copy: the revision ids it handed out are taken for the whole document.
+  ast.nextChangeId = view.nextChangeId;
   for (const el of Array.from(tc.getElementsByTagName('*'))) el.removeAttribute('data-astra-id');
   const last = elements(tc).filter(block).pop();
   if (!last || last.tagName === 'w:tbl') tc.appendChild(createWordElement(tc.ownerDocument!, 'w:p'));

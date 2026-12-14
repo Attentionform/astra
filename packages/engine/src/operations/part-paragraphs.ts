@@ -127,6 +127,7 @@ function runOnCellParagraph(action: string, ast: DocumentAST, ids: string[], exe
     sections: [{ ...(ast.sections[0] ?? { id: 'cell', heading: null, pageSetup: null, version: 1, checksum: '' }), nodes: hits.map((hit) => standIn(hit.id, hit.p)) }],
   };
   const outcome = execute(view) as { warnings?: string[]; revisionIds?: number[] } | void;
+  ast.nextChangeId = view.nextChangeId;
   for (const table of new Set(hits.map((hit) => hit.table))) {
     table.version += 1;
     table.metadata.text = visibleText(table.xml as Element);
@@ -186,6 +187,7 @@ export function runOnHeaderFooterParagraph(
 
   const before = new Set(located.ids);
   const outcome = (execute(view)) as { warnings?: string[]; revisionIds?: number[] } | void;
+  ast.nextChangeId = view.nextChangeId;
   // A part is written as it is: the ids that the executors put on new paragraphs for the session are not part of the file.
   for (const el of Array.from(dom.getElementsByTagName('w:p'))) el.removeAttribute('data-astra-id');
   if (!dom.documentElement.hasAttribute('xmlns:w14') && Array.from(dom.documentElement.getElementsByTagName('w:p')).some((p) => p.hasAttribute('w14:paraId'))) {
