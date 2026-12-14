@@ -138,7 +138,7 @@ const EXAMPLES: Readonly<Record<string, Record<string, unknown>>> = {
   table_setCellShading: { action: 'table', operation: 'setCellShading', target: TABLE, rowIndex: 1, colIndex: 1, fill: 'FFF2CC' },
   table_setRowHeight: { action: 'table', operation: 'setRowHeight', target: TABLE, rowIndex: 1, height: 400, rule: 'atLeast' },
   table_setRowHeights: { action: 'table', operation: 'setRowHeights', target: TABLE, heightIn: 0.4, rule: 'atLeast' },
-  table_setTableWidth: { action: 'table', operation: 'setTableWidth', target: TABLE, widthPercent: 100 },
+  table_setTableWidth: { action: 'table', operation: 'setTableWidth', target: TABLE, width: 'page' },
   table_setCellAlignment: { action: 'table', operation: 'setCellAlignment', target: TABLE, rowIndex: 1, colIndex: 2, align: 'right' },
   table_setTableAlignment: { action: 'table', operation: 'setTableAlignment', target: TABLE, align: 'center' },
   table_setCellPadding: { action: 'table', operation: 'setCellPadding', target: TABLE, padding: 100 },

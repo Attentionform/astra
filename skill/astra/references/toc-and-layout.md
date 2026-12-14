@@ -56,6 +56,8 @@ Every colour field also takes `primary`, `secondary`, `accent`, `neutral-dark` a
 
 `image` with `x`, `y` places a floating picture: `left`, `center`, `right` / `top`, `center`, `bottom`, a number of EMU, or a length such as `"20mm"`, counted from inside the margins (`relativeTo:"page"` for the paper). On insert or `reposition`; an inline picture becomes `square` unless `wrapMode` says otherwise. A side or corner of the page: `{"action":"image","operation":"reposition","target":"<id>","x":"right","y":"top","relativeTo":"page"}`.
 
+Sizes that follow the page: `width` on a new table, `setTableWidth` and `image` takes `"text"`, `"page"`, `"50%"` or `"120mm"`; `"page"` runs a table from paper edge to paper edge (a band). Table `widths` may be shares (`["30%","70%"]`), a table takes `indent`, and `style` indents take `"10%"` or `"margin"` (in a band, `indentLeft:"margin"` lines the text up with the body).
+
 ## Other layout operations
 
 `pageBorder`, `watermark`, `coverPage`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.

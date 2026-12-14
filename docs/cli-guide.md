@@ -346,6 +346,18 @@ The match runs across runs and keeps the formatting around it. Text that a track
 
 **Colour and size fields.** A value is checked when the call is made, and the error names the field and the accepted forms. A colour is six hex digits with an optional `#` (`FF0000`, `#ff0000`), or one of ten names that map to a fixed value: `red` FF0000, `green` 008000, `blue` 0000FF, `black` 000000, `white` FFFFFF, `yellow` FFFF00, `orange` FFA500, `gray` and `grey` 808080, `purple` 800080 (CSS basic colours, not Word's palette). Names and `auto` ignore case, and surrounding spaces are ignored.
 
+**Sizes that follow the page.** A recipe written with these fits any paper and margins, because the numbers are worked out from the section that the content is in (in a table cell, from the cell).
+
+| Value of `width` | Meaning |
+| --- | --- |
+| `"text"` | As wide as the text area. |
+| `"page"` | As wide as the paper. A table then starts at the left edge of the paper and reaches the right one. |
+| `"50%"` | A share of the text width. |
+| `"120mm"` | A length (`mm`, `cm`, `in`, `pt`, `tw`). |
+| a number | The unit of the operation: twips for a table, EMU for a picture. |
+
+`width` goes on `insert` `type:"table"`, `table` `setTableWidth` and `image` (the height follows the picture's shape when you give none; add `x:0, relativeTo:"page"` to run a picture from the paper's edge). Table `widths` may be shares that add up to 100%, such as `["30%","70%"]`. `indent` on `insert` `type:"table"` and on `setTableAlignment` sets the table's distance from the left margin, and a minus value goes into the margin. The paragraph indents of `style` take a share such as `"10%"`, and `indentLeft` and `indentRight` take `"margin"`: the margin of that side, which lines text in a page-wide band up with the body.
+
 **Picture position.** `image` insert, `reposition` and `setWrap` take `x` and `y`, and `insert` with `type:"image"` does too. `x` is `left`, `center`, `right` or a distance; `y` is `top`, `center`, `bottom` or a distance. A distance is a number of EMU (as `width` is) or a length such as `"20mm"`; a minus value goes past the starting edge. They count from inside the margins, or from the paper with `relativeTo:"page"`; a `y` distance on a new floating picture without `relativeTo` counts from the margin too. An axis you leave out stays as it is. A picture that is inline has no position, so asking for one makes it `square` unless `wrapMode` names another wrap.
 
 **Palette names.** A colour field also takes the five names of a style guide's palette, so that the same operations follow any guide. The guide is the one given to the call that runs the operation; a name it leaves out, or no guide, gives the colour of the built-in default.

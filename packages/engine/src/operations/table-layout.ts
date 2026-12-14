@@ -5,6 +5,7 @@
  * `pct`, `dxa`, `auto` or `nil`; they are never converted into numbers, only rewritten from the grid. ASTra never
  * invents a width: when the grid or the container cannot be trusted the operation is refused with a remedy.
  */
+import { percentOf, widthOnPage } from '../page/size';
 import { createWordLike, getWordAttr, isWordElement, setWordAttr, wordChildren } from '../ooxml/word-dom';
 import { ensureTableGrid, sortChildrenBySchema, TBLPR_CHILD_ORDER, TCPR_CHILD_ORDER, TRPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { toError } from '../errors';
@@ -40,15 +41,31 @@ export type TableWidthSpec =
   | { kind: 'pct'; percent: number };
 
 export interface TableWidthRequest {
+  /** True for a page width: the table starts at the paper's left edge. */
+  fromEdge?: boolean;
   spec: TableWidthSpec;
   columns: 'scale' | 'keep';
 }
 
 /** Reads and validates the arguments of `setTableWidth` before anything is touched. */
-export function parseTableWidth(pick: Pick): TableWidthRequest {
+export function parseTableWidth(pick: Pick, pageSetup?: PageSetupProperties | null): TableWidthRequest {
+  const width = pick('width');
   const widthIn = pick('widthIn');
-  const widthPercent = pick('widthPercent');
-  const widthTwips = pick('widthTwips');
+  let widthPercent = pick('widthPercent');
+  let widthTwips = pick('widthTwips');
+  let fromEdge = false;
+  if (width !== undefined) {
+    if (widthIn !== undefined || widthPercent !== undefined || widthTwips !== undefined) {
+      return fail('setTableWidth got more than one width (width and another)', 'pass width alone, or one of widthIn, widthPercent or widthTwips');
+    }
+    if (typeof width !== 'number' && typeof width !== 'string') {
+      return fail(`setTableWidth width must be "text", "page", a share such as "50%", a length or twips (got ${JSON.stringify(width)})`, 'pass width: "page", for example');
+    }
+    const share = width === 'text' ? 100 : percentOf(width, 'setTableWidth width');
+    if (share !== undefined) widthPercent = share;
+    else widthTwips = widthOnPage(width, pageSetup, 'setTableWidth width');
+    fromEdge = width === 'page';
+  }
   const given = [
     widthIn !== undefined ? 'widthIn' : null,
     widthPercent !== undefined ? 'widthPercent' : null,
@@ -85,7 +102,7 @@ export function parseTableWidth(pick: Pick): TableWidthRequest {
     if (percent < 1 || percent > 100) {
       return fail(`setTableWidth widthPercent ${percent} is outside 1 to 100`, 'pass widthPercent from 1 to 100 (percent of the text width)');
     }
-    return { spec: { kind: 'pct', percent }, columns };
+    return { spec: { kind: 'pct', percent }, columns, ...(fromEdge ? { fromEdge } : {}) };
   }
   let twips: number;
   if (widthIn !== undefined) {
@@ -101,7 +118,7 @@ export function parseTableWidth(pick: Pick): TableWidthRequest {
       `use a width from ${MIN_COLUMN_TWIPS} to ${MAX_TWIPS} twips (up to 22 inches); a table wider than the page is clipped by Word`
     );
   }
-  return { spec: { kind: 'dxa', twips }, columns };
+  return { spec: { kind: 'dxa', twips }, columns, ...(fromEdge ? { fromEdge } : {}) };
 }
 
 interface RowLayout {
@@ -259,6 +276,26 @@ function ensureTblPr(tbl: Element): Element {
   return tblPr;
 }
 
+/** Writes how far the table stands from the left margin; `null` takes the indent away. A minus value goes into the margin. */
+export function setTableIndent(tbl: Element, twips: number | null): void {
+  const tblPr = ensureTblPr(tbl);
+  let ind = directChildren(tblPr, 'w:tblInd')[0];
+  if (twips === null) {
+    if (ind) tblPr.removeChild(ind);
+    return;
+  }
+  if (!ind) {
+    ind = createWordLike(tbl, 'w:tblInd');
+    tblPr.appendChild(ind);
+  }
+  setWordAttr(ind, 'w:w', String(twips));
+  setWordAttr(ind, 'w:type', 'dxa');
+  // An indent is measured from the left margin, which a centred or right-hand table does not start at.
+  const jc = directChildren(tblPr, 'w:jc')[0];
+  if (jc) tblPr.removeChild(jc);
+  sortChildrenBySchema(tblPr, TBLPR_CHILD_ORDER);
+}
+
 function setTblW(tbl: Element, spec: { w: number; type: 'dxa' | 'pct' }): void {
   const tblPr = ensureTblPr(tbl);
   let tblW = directChildren(tblPr, 'w:tblW')[0];
@@ -301,7 +338,7 @@ export function applyTableWidth(
       'make the table inline in Word, or set its width there; ASTra does not guess how a floating table should reflow'
     );
   }
-  const { spec, columns } = request;
+  const { spec, columns, fromEdge } = request;
   const container = containerWidth(tbl, pageSetup);
 
   let tblW: { w: number; type: 'dxa' | 'pct' };
@@ -390,7 +427,8 @@ export function applyTableWidth(
     sortChildrenBySchema(tblPr, TBLPR_CHILD_ORDER);
   }
 
-  if (spec.kind === 'dxa' && container.twips !== null && spec.twips > container.twips) {
+  // A page width is meant to reach past the text area, to the paper's edges.
+  if (!fromEdge && spec.kind === 'dxa' && container.twips !== null && spec.twips > container.twips) {
     warnings.push(
       `layoutWarning: the table is ${Math.round((spec.twips / TWIPS_PER_INCH) * 100) / 100} in wide, ${container.label} is ${Math.round((container.twips / TWIPS_PER_INCH) * 100) / 100} in; Word clips a table at the page edge. Use a smaller width.`
     );

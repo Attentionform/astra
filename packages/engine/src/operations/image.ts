@@ -1,4 +1,5 @@
 import { appendRunText } from '../ooxml/paragraph-text';
+import { widthOnPage } from '../page/size';
 import { parseLength } from '../page/length';
 import { assertInsertTarget } from './insert-target';
 import { takeRevisionId } from '../ooxml/revision-ids';
@@ -197,6 +198,12 @@ function decodeImageBytes(
 // A-1: builds a schema-valid wp:wrap* element for the given mode.
 // wrapTight/wrapThrough require wrapText + a wp:wrapPolygon child
 // (ECMA-376 CT_WrapTight/CT_WrapThrough); without them the file fails validation.
+/** A picture's width in EMU: a number is EMU already; "text", "page", a share or a length is worked out from the page. */
+function pictureWidth(width: number | string | undefined, pageSetup: Parameters<typeof widthOnPage>[1]): number | undefined {
+  if (typeof width === 'string') return widthOnPage(width, pageSetup, 'image width') * 635;
+  return typeof width === 'number' && width > 0 ? width : undefined;
+}
+
 /** Where a picture is to go: each axis an offset in EMU or a side, measured from the page or from inside the margins. */
 interface PicturePosition {
   from: 'page' | 'margin';
@@ -395,7 +402,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     const xmlNode = node.xml as Element;
     const extents = Array.from(xmlNode.getElementsByTagName('wp:extent')) as Element[];
 
-    let widthEmu = op.width;
+    let widthEmu = pictureWidth(op.width, section.pageSetup);
     let heightEmu = op.height;
     if (widthEmu === undefined || heightEmu === undefined) {
       const curW = Number(extents[0]?.getAttribute('cx'));
@@ -829,7 +836,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
   const targetSection = op.anchor !== undefined ? locateNode(ast.sections, op.anchor)?.section : undefined;
   const intrinsic = fitImageEmus(px, (targetSection ?? lastSection(ast.sections))?.pageSetup ? contentBoxOf((targetSection ?? lastSection(ast.sections))!.pageSetup!) : undefined);
   const given = (v: unknown): number | undefined => (typeof v === 'number' && v > 0 ? v : undefined);
-  const wGiven = given(op.width);
+  const wGiven = pictureWidth(op.width, (targetSection ?? lastSection(ast.sections))?.pageSetup);
   const hGiven = given(op.height);
   for (const [label, v] of [['width', wGiven], ['height', hGiven]] as const) {
     if (v !== undefined && v < 9525) {

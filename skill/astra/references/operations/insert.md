@@ -17,8 +17,9 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `cellPadding` | integer or object { top, left, bottom, right } | no |  |
 | `tableStyle` | string (up to 128 characters) | no | Table: a table style of the document (default TableGrid). |
 | `characterStyle` | string (1 to 128 characters) | no | Paragraph: a character style for the new text, such as Strong. |
-| `widths` | array of integer (at least 1) (up to 100 items) | no | Table: column widths in twips, one for each column. |
-| `columnWidths` | array of integer (at least 1) (up to 100 items) | no |  |
+| `widths` | array of integer (at least 1) (up to 100 items) or array of string (up to 16 characters) (up to 100 items) | no | Table: column widths, one each: twips, or shares such as "30%". |
+| `columnWidths` | array of integer (at least 1) (up to 100 items) or array of string (up to 16 characters) (up to 100 items) | no |  |
+| `indent` | integer or string (up to 32 characters) | no | Table: distance from the left margin, twips or "10mm". |
 | `columnAlign` | array of "left" \| "center" \| "right" (up to 100 items) | no | Table: the alignment of each column. |
 | `borders` | "all" \| "none" | no | Table: 'none' for a table without lines. |
 | `color` | string (up to 32 characters) | no | (see below) |
@@ -28,7 +29,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `spacingAfter` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
 | `breakType` | "nextPage" \| "nextColumn" \| "continuous" \| "evenPage" \| "oddPage" | no |  |
 | `fileData` | string (up to 20000000 characters) | no |  |
-| `width` | integer (1 to 100000000) | no |  |
+| `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm". |
 | `height` | integer (1 to 100000000) | no |  |
 | `widthEmu` | integer (1 to 100000000) | no |  |
 | `heightEmu` | integer (1 to 100000000) | no |  |

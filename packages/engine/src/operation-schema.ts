@@ -116,6 +116,11 @@ const twipsOrPoints = z
   ])
   .describe('Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt".');
 
+/** An indent may also be a share of the text width, or the section's margin on that side. */
+const styleIndent = z
+  .union([z.number().finite(), z.string().regex(new RegExp(`${FONT_SIZE_PT_REGEX.source}|^\\s*\\d+(\\.\\d+)?\\s*%\\s*$|^margin$`), 'must be twips, points such as "12pt", a share such as "10%", or "margin"')])
+  .describe('Twips, "12pt", "10%" of the text width, or "margin" (left and right).');
+
 /** Word's own limit for a font size: 1638 pt, which is 3276 half-points. */
 export const MAX_FONT_HALF_POINTS = 3276;
 
@@ -158,6 +163,9 @@ function colourField(options: ColourOptions = {}, max = 32) {
   }
   return field;
 }
+
+/** A width that may follow the page. A number keeps the unit of its operation. */
+const pageWidth = z.union([z.number().int().positive().max(100_000_000), z.string().max(32)]).describe('A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm".').optional();
 
 /** Paragraph flag: true on, false explicitly off, null back to the paragraph style's setting. */
 const paragraphFlag = z.boolean().nullable().describe('true on, false off, null back to the style.');
@@ -211,10 +219,10 @@ const styleProperties = z.object({
   lineSpacing: z.number().optional(),
   spacingBefore: twipsOrPoints.optional(),
   spacingAfter: twipsOrPoints.optional(),
-  indentLeft: twipsOrPoints.optional(),
-  indentRight: twipsOrPoints.optional(),
-  indentFirstLine: twipsOrPoints.optional(),
-  indentHanging: twipsOrPoints.optional(),
+  indentLeft: styleIndent.optional(),
+  indentRight: styleIndent.optional(),
+  indentFirstLine: styleIndent.optional(),
+  indentHanging: styleIndent.optional(),
   // Word-level span gate: styles only the matched substring (run splitting
   // in operations/style.ts). Flat op.match wins over properties/params
   // nesting; a nested match must never silently degrade to whole-paragraph.
@@ -302,8 +310,9 @@ const insertOp = z.object({
   cellPadding: z.union([z.number().int().nonnegative(), tableCellPadding]).optional(),
   tableStyle: z.string().max(128).describe('Table: a table style of the document (default TableGrid).').optional(),
   characterStyle: z.string().min(1).max(128).describe('Paragraph: a character style for the new text, such as Strong.').optional(),
-  widths: z.array(z.number().int().positive()).max(100).describe('Table: column widths in twips, one for each column.').optional(),
-  columnWidths: z.array(z.number().int().positive()).max(100).optional(),
+  widths: z.union([z.array(z.number().int().positive()).max(100), z.array(z.string().max(16)).max(100)]).describe('Table: column widths, one each: twips, or shares such as "30%".').optional(),
+  columnWidths: z.union([z.array(z.number().int().positive()).max(100), z.array(z.string().max(16)).max(100)]).optional(),
+  indent: z.union([z.number().int(), z.string().max(32)]).describe('Table: distance from the left margin, twips or "10mm".').optional(),
   columnAlign: z.array(z.enum(['left', 'center', 'right'])).max(100).describe('Table: the alignment of each column.').optional(),
   borders: z.enum(['all', 'none']).describe("Table: 'none' for a table without lines.").optional(),
   color: colourField({ allowAuto: true }).optional(),
@@ -315,7 +324,7 @@ const insertOp = z.object({
   // M3 backward-compat args for type:'image'/'chart' (forwarded by the engine
   // rewrite to executeImage/executeChart). Absent for other types.
   fileData: z.string().max(20_000_000).optional(),
-  width: z.number().int().positive().max(100_000_000).optional(),
+  width: pageWidth,
   height: z.number().int().positive().max(100_000_000).optional(),
   widthEmu: z.number().int().positive().max(100_000_000).optional(),
   heightEmu: z.number().int().positive().max(100_000_000).optional(),
@@ -425,10 +434,10 @@ const styleOp = z.object({
   lineSpacing: z.number().optional(),
   spacingBefore: twipsOrPoints.optional(),
   spacingAfter: twipsOrPoints.optional(),
-  indentLeft: twipsOrPoints.optional(),
-  indentRight: twipsOrPoints.optional(),
-  indentFirstLine: twipsOrPoints.optional(),
-  indentHanging: twipsOrPoints.optional(),
+  indentLeft: styleIndent.optional(),
+  indentRight: styleIndent.optional(),
+  indentFirstLine: styleIndent.optional(),
+  indentHanging: styleIndent.optional(),
   // Word-level span gate (flat; wins over properties/params nesting).
   match: z.string().min(1).max(1000).optional().describe('Word-level span: style only this literal substring (run splitting); an absent match fails with E_NOT_FOUND.'),
   matchAll: z.boolean().optional().describe('Style every occurrence of match (default false: first occurrence only).'),
@@ -527,7 +536,8 @@ const tableOp = z.object({
   textColor: colourField({}, 32).optional(),
   widths: z.array(z.number()).max(100).optional(),
   columnWidths: z.array(z.number()).max(100).optional(),
-  width: z.number().int().positive().optional(),
+  width: pageWidth,
+  indent: z.union([z.number().int(), z.string().max(32)]).describe('setTableAlignment: distance from the left margin.').optional(),
   height: z.number().int().positive().optional(),
   rule: z.enum(['atLeast', 'exact', 'auto']).optional(),
   // 0.5.3 whole-table layout. Ranges are checked by the engine with a remedy.
@@ -857,7 +867,7 @@ const imageOp = z.object({
   target: z.string().min(1).max(256).optional(),
   fileData: z.string().max(20_000_000).optional(),
   filePath: z.string().min(1).max(1024).optional(),
-  width: z.number().int().positive().max(100_000_000).optional(),
+  width: pageWidth,
   height: z.number().int().positive().max(100_000_000).optional(),
   wrapMode: z.enum(['inline', 'square', 'tight', 'through', 'topAndBottom', 'behindText', 'inFrontOfText']).optional(),
   ...picturePlace,

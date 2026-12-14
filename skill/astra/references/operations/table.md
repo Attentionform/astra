@@ -31,7 +31,8 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `textColor` | string (up to 32 characters) | no | (see below) |
 | `widths` | array of number (up to 100 items) | no |  |
 | `columnWidths` | array of number (up to 100 items) | no |  |
-| `width` | integer (at least 1) | no |  |
+| `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm". |
+| `indent` | integer or string (up to 32 characters) | no | setTableAlignment: distance from the left margin. |
 | `height` | integer (at least 1) | no |  |
 | `rule` | "atLeast" \| "exact" \| "auto" | no |  |
 | `widthIn` | number | no | setTableWidth: inches; give one of widthIn, widthPercent, widthTwips. |
@@ -57,7 +58,7 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `captionPosition` | "above" \| "below" | no |  |
 | `expectedVersion` | integer | no |  |
 
-**`operation`**: Parameters each operation reads (row and col count from 1): updateCell(row,col,text,removeFields); setCaption(captionText,captionPosition,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col,columns,rows); setBorder(row,col,border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.
+**`operation`**: Parameters each operation reads (row and col count from 1): updateCell(row,col,text,removeFields); setCaption(captionText,captionPosition,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col,columns,rows); setBorder(row,col,border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,width,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment,indent); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.
 
 **`fill`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
 
@@ -182,7 +183,7 @@ table_setRowHeights:
 table_setTableWidth:
 
 ```json
-{"action":"table","operation":"setTableWidth","target":"<tableNodeId>","widthPercent":100}
+{"action":"table","operation":"setTableWidth","target":"<tableNodeId>","width":"page"}
 ```
 
 table_setCellAlignment:

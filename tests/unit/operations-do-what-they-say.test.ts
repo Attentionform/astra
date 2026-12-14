@@ -170,11 +170,12 @@ describe('insert table', () => {
 });
 
 describe('setTableAlignment', () => {
-  it('refuses an indent, which it cannot set', async () => {
-    const { apply } = await session([table()]);
-    for (const extra of [{ indent: -1440 }, { params: { indent: -1440 } }]) {
-      expect(errorOf(await apply({ action: 'table', operation: 'setTableAlignment', target: 'table:1', align: 'left', ...extra }))).toMatch(/indent/);
+  it('takes an indent, flat or in params', async () => {
+    const { apply, part } = await session([table()]);
+    for (const extra of [{ indent: -1440 }, { params: { indent: -720 } }]) {
+      expect(errorOf(await apply({ action: 'table', operation: 'setTableAlignment', target: 'table:1', ...extra }))).toBe('');
     }
+    expect(part()).toContain('<w:tblInd w:w="-720" w:type="dxa"/>');
   });
 });
 

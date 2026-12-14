@@ -41,10 +41,10 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `lineSpacing` | number | no |  |
 | `spacingBefore` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
 | `spacingAfter` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
-| `indentLeft` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
-| `indentRight` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
-| `indentFirstLine` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
-| `indentHanging` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
+| `indentLeft` | number or string | no | Twips, "12pt", "10%" of the text width, or "margin" (left and right). |
+| `indentRight` | number or string | no | Twips, "12pt", "10%" of the text width, or "margin" (left and right). |
+| `indentFirstLine` | number or string | no | Twips, "12pt", "10%" of the text width, or "margin" (left and right). |
+| `indentHanging` | number or string | no | Twips, "12pt", "10%" of the text width, or "margin" (left and right). |
 | `match` | string (1 to 1000 characters) | no | Word-level span: style only this literal substring (run splitting); an absent match fails with E_NOT_FOUND. |
 | `matchAll` | boolean | no | Style every occurrence of match (default false: first occurrence only). |
 | `matchCase` | boolean | no | Case-sensitive match (default true: pass false for case-insensitive). |

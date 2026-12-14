@@ -1,4 +1,6 @@
 import { visibleText } from '../ooxml/paragraph-text';
+import { sidesOf } from '../page/size';
+import { parseLength } from '../page/length';
 import { cellParagraphs } from '../ooxml/cell-paragraphs';
 import { writeCellText, writeParagraphText } from '../ooxml/run-model';
 import { DocumentAST, Node, calculateNodeChecksumSync } from '../ast';
@@ -14,7 +16,7 @@ import { renumberRevisions, trackDeletedCell, trackDeletedRow, trackInsertedBloc
 import { trackRowReplacements } from '../ooxml/row-replacement';
 import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
-import { applyRowHeights, applyTableWidth, parseRowHeights, parseTableWidth } from './table-layout';
+import { applyRowHeights, applyTableWidth, parseRowHeights, parseTableWidth, setTableIndent } from './table-layout';
 import { rowLike } from './table-row';
 import { deleteTableRow, mergeCellRange, setCellLayout, splitTableCell } from './table-merge';
 import { addGridColumn, deleteGridColumn, setGridColumnWidth, setGridColumnWidths } from './table-columns';
@@ -1065,6 +1067,9 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       // merged or not, takes the new width.
       const colIdx = Number(colIndexAlias(raw, op) ?? P.colIndex ?? 0);
       const width = Number(raw.width ?? op.width ?? raw.w ?? op.w ?? 2000);
+      if (!Number.isFinite(width)) {
+        throw toError('E_VALIDATION', `setColumnWidth width must be twips (got ${JSON.stringify(raw.width ?? op.width)})`, 'give one column a number of twips; "text", "page" and shares are for the whole table (setTableWidth).');
+      }
       if (colIndexAlias(raw, op) !== undefined) {
         const columnCount = readTableGrid(tblEl).columns;
         assertColumnInRange('setColumnWidth', 'colIndex', colIdx, columnCount, `table has ${columnCount} columns`);
@@ -1572,9 +1577,12 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
     }
     case 'setTableWidth': {
       // Whole-table width (0.5.3). Every check runs before the first change; see operations/table-layout.ts.
-      const request = parseTableWidth((key) => pick(key, undefined));
       const owner = ast.sections.find((section) => section.nodes.includes(tableNode as Node));
+      const request = parseTableWidth((key) => pick(key, undefined), owner?.pageSetup);
       const outcome = applyTableWidth(tblEl, rows, request, owner?.pageSetup);
+      // A page width starts at the paper's edge, and a text width back at the margin.
+      if (request.fromEdge) setTableIndent(tblEl, -sidesOf(owner?.pageSetup).left);
+      else if (pick('width', undefined) === 'text') setTableIndent(tblEl, null);
       warnings.push(...outcome.warnings);
       refreshTableNode(tableNode, tblEl);
       break;
@@ -1701,10 +1709,18 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
         op.align ??
         op.alignment
       );
-      if ((raw as Record<string, unknown>).indent !== undefined || (op as { indent?: unknown }).indent !== undefined) {
-        throw toError('E_VALIDATION', 'setTableAlignment cannot set an indent yet', 'omit indent; align takes left, center or right.');
-      }
+      const rawIndent = (raw as Record<string, unknown>).indent ?? (op as { indent?: unknown }).indent;
       const align = typeof rawAlign === 'string' ? rawAlign.toLowerCase() : '';
+      if (rawIndent !== undefined) {
+        if (align && align !== 'left') {
+          throw toError('E_VALIDATION', `setTableAlignment: an indent is measured from the left margin, so it cannot go with align "${align}"`, 'leave out align, or give align "left".');
+        }
+        setTableIndent(tblEl, parseLength(rawIndent, 'setTableAlignment indent'));
+        if (!align) {
+          refreshTableNode(tableNode, tblEl);
+          break;
+        }
+      }
       if (!align || !['left', 'center', 'right'].includes(align)) {
         throw toError(
           'E_VALIDATION',

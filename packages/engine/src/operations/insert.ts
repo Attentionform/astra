@@ -1,7 +1,8 @@
 import { appendRunText } from '../ooxml/paragraph-text';
 import { placeholderOf } from './placeholder';
 import { prependCheckbox } from './checkbox';
-import { readInsertTableLook } from './insert-table-look';
+import { readInsertTableLook, tableSizeOn } from './insert-table-look';
+import { setTableIndent } from './table-layout';
 import { blockPlacementAnchor } from '../ooxml/toc-wrapper';
 import { marked } from 'marked';
 import { DocumentAST, Node, Section, calculateNodeChecksumSync } from '../ast';
@@ -1270,19 +1271,22 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
     }
     const tblGrid = createWordElement(doc, 'w:tblGrid');
     // The grid fills the text width of the section that the table goes into (Letter's 6.5 in when the section has no page size).
-    const colWidth = Math.round(textWidthTwipsOf(bodyAnchorSection.pageSetup) / colCount);
+    const size = tableSizeOn(look, colCount, bodyAnchorSection.pageSetup);
+    const tableWidth = size.total ?? textWidthTwipsOf(bodyAnchorSection.pageSetup);
+    const colWidth = Math.round(tableWidth / colCount);
     // Columns follow the content when equal columns would cut a word, as in a narrow section (the header words first).
     const sideMargins = cellPaddingRaw === undefined ? 216 : (() => { const pad = validateTableCellPadding(cellPaddingRaw); return (pad.left ?? 108) + (pad.right ?? 108); })();
     // Widths that the caller gave are kept, and so is the size of the text then.
     const textSize = tableTextSize(parser, look.styleId ?? 'TableGrid');
-    const fitted = look.widths ? undefined : fitTable(defaultHeaders?.map(longestLine), defaultRows.map((row) => row.map(longestLine)), colWidth * colCount, sideMargins, textSize);
-    const gridWidths = look.widths ?? fitted?.widths ?? Array.from({ length: colCount }, () => colWidth);
+    const fitted = size.widths ? undefined : fitTable(defaultHeaders?.map(longestLine), defaultRows.map((row) => row.map(longestLine)), size.total ?? colWidth * colCount, sideMargins, textSize);
+    const gridWidths = size.widths ?? fitted?.widths ?? Array.from({ length: colCount }, () => colWidth);
     for (const width of gridWidths) {
       const gridCol = createWordElement(doc, 'w:gridCol');
       gridCol.setAttribute('w:w', String(width));
       tblGrid.appendChild(gridCol);
     }
     newNodeXml.appendChild(tblGrid);
+    if (size.indent !== undefined) setTableIndent(newNodeXml, size.indent);
     tblW.setAttribute('w:w', String(gridWidths.reduce((a, b) => a + b, 0)));
     const newCell = (column: number): Element => {
       const tc = createWordElement(doc, 'w:tc');

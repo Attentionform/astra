@@ -1,4 +1,6 @@
 import { createWordElement } from '../ooxml/ns';
+import { textWidthTwipsOf } from './chart-size';
+import { percentOf, sidesOf } from '../page/size';
 import { placeholderOf, oneNamedPlace, SLOT_BOOKMARK_PREFIX, type PlaceholderMark } from './placeholder';
 import { allocateNextBookmarkId } from '../manipulators/relationships';
 import { characterOf, isRemoved, runText } from '../ooxml/paragraph-text';
@@ -727,6 +729,35 @@ export function unknownStyleKeyWarnings(op: StyleOperation): string[] {
   });
 }
 
+/** Whether `el` sits somewhere inside `holder`. */
+const isWithin = (el: Element, holder: Element): boolean => {
+  for (let node: unknown = el; node; node = (node as Element).parentNode) if (node === holder) return true;
+  return false;
+};
+
+/** For a paragraph in a table cell: the cell's side margins and the width left for text, in twips. */
+function cellRoomOf(paragraph: Element): { left: number; right: number; width?: number } | undefined {
+  let tc = paragraph.parentNode as Element | null;
+  while (tc && tc.tagName !== 'w:tc') tc = tc.parentNode as Element | null;
+  if (!tc) return undefined;
+  let tbl = tc.parentNode as Element | null;
+  while (tbl && tbl.tagName !== 'w:tbl') tbl = tbl.parentNode as Element | null;
+  const child = (el: Element | null | undefined, name: string): Element | undefined =>
+    Array.from(el?.childNodes ?? []).find((node): node is Element => (node as Element).tagName === name);
+  const margins = [child(child(tc, 'w:tcPr'), 'w:tcMar'), child(child(tbl, 'w:tblPr'), 'w:tblCellMar')];
+  // Word's own margin is 108 twips at each side.
+  const side = (name: 'left' | 'right'): number => {
+    const found = margins.map((m) => child(m, `w:${name}`) ?? child(m, name === 'left' ? 'w:start' : 'w:end')).find(Boolean);
+    const value = Number(found?.getAttribute('w:w') ?? 108);
+    return Number.isFinite(value) ? value : 108;
+  };
+  const left = side('left');
+  const right = side('right');
+  const tcW = child(child(tc, 'w:tcPr'), 'w:tcW');
+  const whole = (tcW?.getAttribute('w:type') ?? 'dxa') === 'dxa' ? Number(tcW?.getAttribute('w:w')) : NaN;
+  return { left, right, ...(whole > left + right ? { width: whole - left - right } : {}) };
+}
+
 export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
   const targets = Array.isArray(op.target) ? op.target : [op.target];
   if (targets.length === 0 || !targets[0]) throw new Error("Style operation requires a target");
@@ -905,10 +936,18 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
           ind = createWordElement(doc, 'w:ind');
           appendInSchemaOrder(pPr, ind, PPR_CHILD_ORDER);
         }
-        if (props.indentLeft !== undefined) ind.setAttribute('w:left', String(requireTwips('indentLeft', props.indentLeft)));
-        if (props.indentRight !== undefined) ind.setAttribute('w:right', String(requireTwips('indentRight', props.indentRight)));
-        if (props.indentFirstLine !== undefined) ind.setAttribute('w:firstLine', String(requireTwips('indentFirstLine', props.indentFirstLine)));
-        if (props.indentHanging !== undefined) ind.setAttribute('w:hanging', String(requireTwips('indentHanging', props.indentHanging)));
+        const page = ast.sections.find((section) => section.nodes.some((node) => isWithin(targetNode.xml as unknown as Element, node.xml as unknown as Element)))?.pageSetup;
+        const cell = cellRoomOf(targetNode.xml as unknown as Element);
+        const indent = (name: string, value: unknown, margin?: 'left' | 'right'): string => {
+          // In a cell the text already stands the cell's own margin in, so that much less takes it to the page margin.
+          if (value === 'margin' && margin) return String(Math.max(0, sidesOf(page)[margin] - (cell?.[margin] ?? 0)));
+          const share = percentOf(value, name);
+          return String(share === undefined ? requireTwips(name, value) : Math.round(((cell?.width ?? textWidthTwipsOf(page)) * share) / 100));
+        };
+        if (props.indentLeft !== undefined) ind.setAttribute('w:left', indent('indentLeft', props.indentLeft, 'left'));
+        if (props.indentRight !== undefined) ind.setAttribute('w:right', indent('indentRight', props.indentRight, 'right'));
+        if (props.indentFirstLine !== undefined) ind.setAttribute('w:firstLine', indent('indentFirstLine', props.indentFirstLine));
+        if (props.indentHanging !== undefined) ind.setAttribute('w:hanging', indent('indentHanging', props.indentHanging));
       }
 
       // Paragraph Borders (<w:pBdr><w:bottom .../><w:top .../></w:pBdr>)
