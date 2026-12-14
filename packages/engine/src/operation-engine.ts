@@ -1799,8 +1799,10 @@ export class OperationEngine {
       }
     });
     if (onPartTable) return onPartTable;
-    if (action === 'insert') {
-      const inCell = runInsertInCell(op, this.ast, (view, call) => executeInsert(call as InsertOperation, view, this.parser, this.activeGuide, { set: null }));
+    if (action === 'insert' || newPicture) {
+      const inCell = runInsertInCell(op, this.ast, this.parser, (view, call, cellParser) => (newPicture
+        ? executeImage({ ...(call as unknown as Record<string, unknown>), action: 'image', operation: 'insert' } as unknown as ImageOperation, view, cellParser, allowedDir, place)
+        : executeInsert(call as InsertOperation, view, this.parser, this.activeGuide, { set: null })));
       if (inCell) return inCell;
     }
     // A paragraph of a header or footer is named by its id like any other, and the same operation edits it.

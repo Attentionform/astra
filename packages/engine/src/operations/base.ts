@@ -382,6 +382,8 @@ export function syncCellStandIns(ast: DocumentAST): void {
  */
 export function assertNoCellAddress(action: string, fields: Record<string, unknown>, ast: DocumentAST): void {
   if (CELL_ADDRESS_ACTIONS.has(action)) return;
+  // A picture goes into a cell, and the picture of a cell is replaced by its address.
+  if (action === 'image' && (fields['operation'] === 'insert' || fields['operation'] === 'replace')) return;
   const params = typeof fields['params'] === 'object' && fields['params'] !== null ? (fields['params'] as Record<string, unknown>) : {};
   const candidates: unknown[] = [fields['target'], fields['anchor'], params['target'], params['anchor']];
   for (const value of candidates.flat()) {

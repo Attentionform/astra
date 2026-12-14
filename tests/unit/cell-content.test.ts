@@ -63,7 +63,7 @@ describe('content inside a cell', () => {
 
   it('refuses what a cell cannot take, with what to do', async () => {
     const t = table([['one', 'x']]);
-    expect(await refused([t, { action: 'insert', type: 'pageBreak', anchor: 'tbl:r1c1' }])).toMatch(/E_VALIDATION.*paragraph or a table/);
+    expect(await refused([t, { action: 'insert', type: 'pageBreak', anchor: 'tbl:r1c1' }])).toMatch(/E_VALIDATION.*a paragraph, a table or a picture/);
     expect(await refused([t, into('tbl:r1c1', 'two', { id: 'mine' })])).toMatch(/E_VALIDATION.*address/);
     expect(await refused([t, into('tbl:r2c1', 'two')])).toMatch(/E_VALIDATION.*row 2/);
   });

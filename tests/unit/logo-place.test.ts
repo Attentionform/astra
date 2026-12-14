@@ -155,3 +155,36 @@ describe('a logo place in every layer', () => {
     rmSync(elsewhere, { recursive: true, force: true });
   });
 });
+
+describe('a picture in a table cell', () => {
+  async function withCellLogo(op: Record<string, unknown>): Promise<Document> {
+    const doc = await Document.create();
+    await doc.batch([{ action: 'insert', type: 'table', anchor: 'end', id: 'band', rows: [['', 'b'], ['c', 'd']] }]);
+    await doc.batch([{ anchor: 'table:1:r1c1', sample: 'logo', ...op } as never]);
+    return doc;
+  }
+
+  for (const [label, op] of [['image insert', { action: 'image', operation: 'insert' }], ['insert type image', { action: 'insert', type: 'image' }]] as const) {
+    it(`${label} takes a cell address, and the place is filled and replaced there`, async () => {
+      const doc = await withCellLogo(op);
+      const xml = await xmlOf(doc);
+      const cell = /<w:tc>.*?<\/w:tc>/s.exec(xml)![0];
+      expect(cell).toContain('w:name="astra_slot_logo"');
+      // The picture takes the place of the empty paragraph of the cell.
+      expect(cell.match(/<w:p[ >]/g)).toHaveLength(1);
+      const [place] = await places(doc);
+      expect([place.kind, place.target]).toEqual(['picture', expect.stringMatching(/:r1c1$/)]);
+      await doc.batch([{ action: 'fill', values: { [`logo@${place.target}`]: { fileData: SQUARE } } }]);
+      expect((await places(doc))[0].sample).toBe(false);
+      await doc.batch([{ action: 'image', operation: 'replace', target: place.target, sample: 'logo' }]);
+      expect((await places(doc))[0].sample).toBe(true);
+    });
+  }
+
+  it('keeps the words of a cell that has them', async () => {
+    const doc = await withCellLogo({ action: 'image', operation: 'insert', anchor: 'table:1:r2c1' });
+    const cells = (await xmlOf(doc)).match(/<w:tc>.*?<\/w:tc>/gs)!;
+    expect(cells[2]).toContain('>c<');
+    expect(cells[2]).toContain('<w:drawing>');
+  });
+});
