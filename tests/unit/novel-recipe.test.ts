@@ -81,4 +81,14 @@ describe('the novel recipe', () => {
     expect(await run({ placeholder: true, match: 'nope' })).toMatch(/no words "nope"/);
     expect(await run({ placeholder: true, match: 'Hello' })).toBe('ok');
   });
+
+  it('front matter author fills the contact name, the byline and the running header does not need it', async () => {
+    const parser = DocxParser.createNewDocument('novel');
+    await composeDocument(parser, '---\ntitle: The Long Road\nauthor: Ada Okafor\n---\n\n# Chapter One\n\nIt began in rain.\n', {} as never);
+    const left = await names(parser);
+    expect(left).not.toContain('author_name');
+    expect(left).not.toContain('byline_name');
+    expect(left).not.toContain('title');
+    expect(left).toContain('surname');
+  });
 });
