@@ -1,6 +1,6 @@
 import { DESIGN, DESIGN_VERSION, MANUSCRIPT, themed, type TemplateLook } from './themes';
 import { NUM_HEADINGS } from './design';
-import { CONTENTS_PLACEHOLDER, LETTER, buildPackage, coverRuleIndent, fixedWidth, textHeight, textWidth, cell, field, marker, p, pageBreak, pageXofY, para, ph, phPara, run, runningTitle, sectionBreak, table, type PageSetup } from './lib';
+import { LETTER, buildPackage, fixedWidth, textHeight, textWidth, cell, field, marker, p, pageXofY, para, ph, phPara, run, runningTitle, sectionBreak, table, type PageSetup } from './lib';
 
 const D = DESIGN;
 const slot = (id: number, name: string, inner: string): string => `<w:bookmarkStart w:id="${id}" w:name="astra_slot_${name}"/>${inner}<w:bookmarkEnd w:id="${id}"/>`;
@@ -9,74 +9,6 @@ const labelRow = (label: string, value: string): ReturnType<typeof cell>[] => [c
 /** A blank document: the design system's styles and page setup, one empty paragraph, nothing visible. */
 export function blank(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   return buildPackage({ theme: themed(D, look), template: 'blank', designVersion: DESIGN_VERSION, body: p('', { style: 'Normal' }), page });
-}
-
-function coverBlock(page: PageSetup, ruleColor: string): string[] {
-  return [
-    p('', { style: 'NoSpacing', raw: `<w:pBdr><w:top w:val="single" w:sz="36" w:space="0" w:color="${ruleColor}"/></w:pBdr><w:spacing w:before="2400" w:after="240"/><w:ind w:right="${coverRuleIndent(page)}"/>` }),
-    p(slot(1, 'title', ph('Document title')), { style: 'Title' }),
-    phPara('Subtitle: one line that says what this covers', 'Subtitle'),
-    p('', { style: 'NoSpacing', raw: '<w:spacing w:before="1200"/>' }),
-    para('Prepared for', 'CoverLabel'),
-    phPara('Client or audience', 'CoverValue'),
-    para('Prepared by', 'CoverLabel'),
-    phPara('Author or team', 'CoverValue'),
-    para('Date', 'CoverLabel'),
-    phPara('Date', 'CoverValue'),
-    sectionBreak(page),
-  ];
-}
-
-const contents = (): string[] => [
-  para('Contents', 'TOCHeading'),
-  p(field('TOC \\o "1-3" \\h \\z \\u', CONTENTS_PLACEHOLDER, { dirty: true })),
-  pageBreak(),
-];
-
-export function proposal(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
-  const w = textWidth(page);
-  const s = fixedWidth(w);
-  const body = [
-    ...coverBlock(page, themed(D, look).colors.accent),
-    ...contents(),
-    marker(2, 'astra_body_start'),
-    para('Summary', 'Heading1'),
-    phPara('Say what you propose, for whom, and the outcome the client gets.', 'BodyText'),
-    para('Problem and objectives', 'Heading1'),
-    phPara('Describe the problem in the client’s terms and the objectives of the work.', 'BodyText'),
-    para('Approach', 'Heading1'),
-    phPara('Explain how you will do the work and why this approach fits.', 'BodyText'),
-    para('Timeline', 'Heading1'),
-    table({
-      style: 'AstraTable', header: true, cantSplit: true, widths: [s(2400), w - s(2400) - s(2000), s(2000)],
-      rows: [
-        [cell(run('Phase')), cell(run('Deliverable')), cell(run('Date'), { align: 'right' })],
-        [cell(ph('Phase')), cell(ph('Deliverable')), cell(ph('Date'), { align: 'right' })],
-        [cell(ph('Phase')), cell(ph('Deliverable')), cell(ph('Date'), { align: 'right' })],
-      ],
-    }),
-    para('Pricing', 'Heading1'),
-    table({
-      style: 'AstraTable', header: true, cantSplit: true, widths: [w - s(2000), s(2000)],
-      rows: [
-        [cell(run('Item')), cell(run('Amount'), { align: 'right' })],
-        [cell(ph('Item')), cell(ph('Amount'), { align: 'right' })],
-        [cell(run('Total', { bold: true })), cell(run('[Amount]', { style: 'Placeholder', bold: true }), { align: 'right' })],
-      ],
-    }),
-    para('Terms', 'Heading1'),
-    phPara('Payment terms, validity of this proposal and any assumptions.', 'BodyText'),
-    marker(3, 'astra_body_end'),
-    para('Acceptance', 'Heading1'),
-    table({
-      style: 'AstraTableGrid', widths: [Math.floor(w / 2), w - Math.floor(w / 2)], textStyle: 'Normal',
-      rows: [
-        [cell(para('For the client', 'CoverLabel'), { blocks: true }), cell(para('For the provider', 'CoverLabel'), { blocks: true })],
-        [cell([phPara('Name', 'NoSpacing'), phPara('Signature', 'NoSpacing'), phPara('Date', 'NoSpacing')].join(''), { blocks: true }), cell([phPara('Name', 'NoSpacing'), phPara('Signature', 'NoSpacing'), phPara('Date', 'NoSpacing')].join(''), { blocks: true })],
-      ],
-    }),
-  ].join('');
-  return buildPackage({ theme: themed(D, look), template: 'proposal', designVersion: DESIGN_VERSION, body, page, parts: { defaultHeader: runningTitle(), defaultFooter: pageXofY('', 'END'), restartNumbering: true } });
 }
 
 export function technicalSpec(page: PageSetup = LETTER, look?: TemplateLook): Buffer {

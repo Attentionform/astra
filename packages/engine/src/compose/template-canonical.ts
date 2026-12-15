@@ -108,6 +108,8 @@ export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = 
   }
   flush();
   const inner = kids.join('');
+  // An empty property element says nothing, and Word does not write one (the header-row bold above can leave one behind).
+  if (inner === '' && attrs.length === 0 && (el.tagName === 'w:rPr' || el.tagName === 'w:pPr')) return '';
   return inner === '' ? `${open}/>` : `${open}>${inner}</${el.tagName}>`;
 }
 
