@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { SUPPORTED_CHART_2D_AND_3D_TYPES } from '../operations/chart';
+import { SUPPORTED_CHART_2D_AND_3D_TYPES } from '../chart-types';
 import { parseChartSize } from '../operations/chart-size';
 import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
 import { containsSvgActiveContent, containsXxeAdjacent } from '../ooxml/xxe-guard';

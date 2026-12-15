@@ -3,7 +3,7 @@ import { BORDER_LINES, BORDER_SPACE_MAX, BORDER_WIDTH_MAX, BORDER_WIDTH_MIN, col
 import { toError } from './errors';
 import { anchorAliasOf } from './anchor-alias';
 import { describeTableSubOpKeys, unknownParamsError } from './operation-params';
-import { SUPPORTED_CHART_2D_AND_3D_TYPES } from './operations/chart';
+import { SUPPORTED_CHART_2D_AND_3D_TYPES } from './chart-types';
 
 /**
  * Track-B strict operation schema defense.

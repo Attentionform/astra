@@ -69,7 +69,8 @@ import { relationshipElements } from '../ooxml/relationships-dom';
  * Every chart type that you can ask for: the 2D types and the 3D types.
  */
 export type ChartType = Chart2DType | Chart3DType;
-export const SUPPORTED_CHART_2D_AND_3D_TYPES = [...SUPPORTED_CHART_2D_TYPES, ...SUPPORTED_CHART_TYPES] as const;
+export { SUPPORTED_CHART_2D_AND_3D_TYPES } from '../chart-types';
+import { SUPPORTED_CHART_2D_AND_3D_TYPES } from '../chart-types';
 
 export function is3DChartType(chartType: string): boolean {
   return (SUPPORTED_CHART_TYPES as readonly string[]).includes(chartType);

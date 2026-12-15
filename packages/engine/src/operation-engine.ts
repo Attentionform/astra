@@ -10,7 +10,6 @@ import { DocumentAST, cloneAST } from './ast';
 import { refreshAstInPlace } from './ast-refresh';
 import { reconcileSections } from './parser/sections';
 import { DocxParser } from './parser';
-import { registerRecipeRuntime } from './templates/recipes/run';
 import type { OperationInput } from './operation-schema';
 import { getEngineErrorCode, libraryRemedy, toError } from './errors';
 import { BaseOperation, assertNoCellAddress, findNode, parseCellAddress, syncCellStandIns } from './operations/base';
@@ -1981,6 +1980,3 @@ export class OperationEngine {
     this.ast.nextChangeId = snapshot.nextChangeId;
   }
 }
-
-// A template recipe runs on this engine; the templates cannot import it (see templates/recipes/run.ts).
-registerRecipeRuntime({ OperationEngine, DocxParser });

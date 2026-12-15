@@ -24,10 +24,8 @@ export type { BarChartVariant, Chart2DBarType } from './chart2d-types';
  * The 2D chart types: the bar and column types, `line`, `pie`, `doughnut`, `area`, `scatter` and `combo`.
  */
 export type Chart2DType = Chart2DBarType | 'line' | 'pie' | 'doughnut' | 'area' | 'scatter' | 'combo';
-export const SUPPORTED_CHART_2D_TYPES = [
-  'column', 'bar', 'line', 'pie', 'doughnut', 'area', 'scatter', 'combo',
-  'columnStacked', 'barStacked', 'columnPercentStacked', 'barPercentStacked',
-] as const;
+export { SUPPORTED_CHART_2D_TYPES } from '../chart-types';
+import { SUPPORTED_CHART_2D_TYPES } from '../chart-types';
 
 /**
  * One series of a 2D chart: a `name`, its `values` and an optional `color`. `xValues` is for scatter charts, and `chartType` and `axis` are for combination charts.

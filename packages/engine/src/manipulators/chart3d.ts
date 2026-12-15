@@ -20,7 +20,8 @@ import { createRelationshipElement, relationshipElements } from '../ooxml/relati
  * The 3D chart types that can be made: `bar3D`, `column3D`, `line3D` and `pie3D`.
  */
 export type Chart3DType = 'bar3D' | 'pie3D' | 'line3D' | 'column3D';
-export const SUPPORTED_CHART_TYPES = ['bar3D', 'line3D', 'pie3D', 'column3D'] as const;
+export { SUPPORTED_CHART_TYPES } from '../chart-types';
+import { SUPPORTED_CHART_TYPES } from '../chart-types';
 /**
  * The shape of the bars of a 3D bar chart.
  */
