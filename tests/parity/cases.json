@@ -454,6 +454,34 @@
         ["body:L-1", ""],
         ["body:L-1", "Body"]
       ]
+    },
+    {
+      "name": "a company look: styles are made, changed and put on paragraphs and words",
+      "markdown": "# Notes\n",
+      "steps": [
+        {
+          "do": "batch",
+          "operations": [
+            { "action": "namedStyle", "operation": "create", "styleName": "Pull Quote", "basedOn": "Normal", "properties": { "italic": true, "color": "7A1F3D", "fontSize": "14pt", "alignment": "center", "indentLeft": "36pt" } },
+            { "action": "namedStyle", "operation": "create", "styleName": "Brand Name", "kind": "character", "properties": { "bold": true, "color": "1F3D7A" } },
+            { "action": "namedStyle", "operation": "modify", "styleName": "Heading 1", "properties": { "color": "112233" } },
+            { "action": "insert", "type": "paragraph", "id": "q", "anchor": "end", "text": "Acme says less is more." },
+            { "action": "namedStyle", "operation": "apply", "styleName": "Pull Quote", "target": "q" },
+            { "action": "namedStyle", "operation": "apply", "styleName": "Brand Name", "target": "q", "match": "Acme" }
+          ]
+        },
+        {
+          "do": "expect_error",
+          "operations": [
+            { "action": "namedStyle", "operation": "create", "styleName": "Pull Quote" }
+          ],
+          "code": "E_VALIDATION"
+        }
+      ],
+      "rows": [
+        ["Heading1", "Notes"],
+        ["PullQuote", "Acme says less is more."]
+      ]
     }
   ]
 }

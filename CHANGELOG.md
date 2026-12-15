@@ -163,6 +163,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **`namedStyle` makes and changes styles.** `operation: "create"` makes a paragraph or a character style (`kind`), built on another (`basedOn`) with a style that follows it (`next`), and `operation: "modify"` changes one that the document has, a built-in one such as `Heading 1` too. The formatting is `properties`, with the keys of `style`; a style has no page, so an indent there is a length, not a share. A company look is now a set of styles that paragraphs and words name, and one change restyles them all. A taken name, an unknown style, a `basedOn` that goes round in a circle and a key that does not fit the kind are refused and change nothing.
 - **A style guide can bring the company logo.** A `## Brand` section with `Logo: logo.png` (a picture in the folder of the guide) replaces the sample logo of a new template, and `Logo In Header: true` also puts it at the left of the header of the pages. The logo place keeps its name `logo`, so `fill` can replace the picture later. A file that leaves the folder or is not a picture is not used, and the guide's notes say why.
 - **A header's TITLE field follows the title for Word-saved files too.** The shown text is rewritten when the field has revision ids, no separator, or no shown text.
 - **The text put in the subject of a memo or a letter becomes the document title** when the file is saved, as the title of a report already did.

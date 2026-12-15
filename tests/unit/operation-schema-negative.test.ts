@@ -102,8 +102,8 @@ describe('Operation Schema & F4 Alignment Negative Tests', () => {
       expect(() => validateOperationStrict(valid)).not.toThrow();
     });
 
-    it('rejects unsupported "create", "modify", "delete" operations fail-closed', () => {
-      for (const op of ['create', 'modify', 'delete', 'rename', 'purge']) {
+    it('rejects an operation that is not apply, create or modify, fail-closed', () => {
+      for (const op of ['delete', 'rename', 'purge']) {
         const invalid = {
           action: 'namedStyle',
           operation: op,
@@ -113,6 +113,14 @@ describe('Operation Schema & F4 Alignment Negative Tests', () => {
         const res = OperationSchema.safeParse(invalid);
         expect(res.success).toBe(false);
         expect(() => validateOperationStrict(invalid as any)).toThrow(/E_VALIDATION/);
+      }
+    });
+
+    it('accepts create and modify, and refuses a key that a style does not take', () => {
+      for (const op of ['create', 'modify']) {
+        expect(() => validateOperationStrict({ action: 'namedStyle', operation: op, styleName: 'Custom', properties: { bold: true } } as any)).not.toThrow();
+        expect(() => validateOperationStrict({ action: 'namedStyle', operation: op, styleName: 'Custom', properties: { match: 'x' } } as any)).toThrow(/E_VALIDATION/);
+        expect(() => validateOperationStrict({ action: 'namedStyle', operation: op, styleName: 'Custom', properties: { boldd: true } } as any)).toThrow(/E_VALIDATION/);
       }
     });
   });

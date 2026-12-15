@@ -149,6 +149,8 @@ const EXAMPLES: Readonly<Record<string, Record<string, unknown>>> = {
   section_merge: { action: 'section', operation: 'merge', sectionIndex: 1 },
   pageSetup: { action: 'pageSetup', orientation: 'landscape', paperSize: 'A4', margins: '20mm' },
   namedStyle_apply: { action: 'namedStyle', operation: 'apply', styleName: 'Heading1', target: ID },
+  namedStyle_create: { action: 'namedStyle', operation: 'create', styleName: 'Pull Quote', basedOn: 'Normal', properties: { italic: true, color: '7A1F3D', fontSize: '14pt', alignment: 'center', indentLeft: '36pt' } },
+  namedStyle_modify: { action: 'namedStyle', operation: 'modify', styleName: 'Heading 1', properties: { color: '112233', spacingAfter: '18pt' } },
   field_insertTOC: { action: 'field', operation: 'insertTOC', anchor: ID, position: 'after', title: 'Contents', levels: 3 },
   field_insertPageNumber: { action: 'field', operation: 'insertPageNumber', target: 'footer' },
   field_insertWordCount: { action: 'field', operation: 'insertWordCount', anchor: ID, position: 'after' },

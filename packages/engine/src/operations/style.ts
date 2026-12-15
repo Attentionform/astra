@@ -99,7 +99,7 @@ export interface StyleOperation extends BaseOperation, StyleProperties {
  * word-level span path. Statement-for-statement identical to the former
  * inline loop body, so match-omitted output bytes cannot drift.
  */
-function applyRunProps(doc: Document, run: Element, props: StyleProperties): void {
+export function applyRunProps(doc: Document, run: Element, props: StyleProperties): void {
   let rPr = run.getElementsByTagName('w:rPr')[0];
   if (!rPr) {
     rPr = createWordElement(doc, 'w:rPr');
@@ -758,6 +758,145 @@ function cellRoomOf(paragraph: Element): { left: number; right: number; width?: 
   return { left, right, ...(whole > left + right ? { width: whole - left - right } : {}) };
 }
 
+/**
+ * Writes the paragraph properties of `props` into a `w:pPr` (that of a paragraph, or of a style): alignment, spacing, indents, borders, fill, tab stops
+ * and the paragraph flags. `indent` turns an indent value into twips, which depends on where the paragraph is (a page, a table cell); a style has no
+ * place, so it passes a function that takes lengths only.
+ */
+export function applyParagraphProps(
+  doc: Document,
+  pPr: Element,
+  props: StyleProperties,
+  indent: (name: string, value: unknown, margin?: 'left' | 'right') => string
+): void {
+  if (props.alignment) {
+    let jc = pPr.getElementsByTagName('w:jc')[0];
+    if (!jc) {
+      jc = createWordElement(doc, 'w:jc');
+      appendInSchemaOrder(pPr, jc, PPR_CHILD_ORDER);
+    }
+    let alignVal = props.alignment;
+    if ((alignVal as string) === 'justify') alignVal = 'both';
+    jc.setAttribute('w:val', alignVal);
+  }
+
+  // Paragraph Spacing (<w:spacing w:line="..." w:lineRule="auto" w:before="..." w:after="..."/>)
+  if (props.lineSpacing !== undefined || props.spacingBefore !== undefined || props.spacingAfter !== undefined) {
+    let sp = childNamed(pPr, 'w:spacing');
+    if (!sp) {
+      sp = createWordElement(doc, 'w:spacing');
+      appendInSchemaOrder(pPr, sp, PPR_CHILD_ORDER);
+    }
+    if (props.lineSpacing !== undefined) {
+      sp.setAttribute('w:line', String(props.lineSpacing));
+      sp.setAttribute('w:lineRule', 'auto');
+    }
+    if (props.spacingBefore !== undefined) {
+      sp.setAttribute('w:before', String(requireTwips('spacingBefore', props.spacingBefore)));
+    }
+    if (props.spacingAfter !== undefined) {
+      sp.setAttribute('w:after', String(requireTwips('spacingAfter', props.spacingAfter)));
+    }
+  }
+
+  // Paragraph Indentation (<w:ind w:left="..." w:right="..." w:firstLine="..." w:hanging="..."/>)
+  if (props.indentLeft !== undefined || props.indentRight !== undefined || props.indentFirstLine !== undefined || props.indentHanging !== undefined) {
+    let ind = pPr.getElementsByTagName('w:ind')[0];
+    if (!ind) {
+      ind = createWordElement(doc, 'w:ind');
+      appendInSchemaOrder(pPr, ind, PPR_CHILD_ORDER);
+    }
+    if (props.indentLeft !== undefined) ind.setAttribute('w:left', indent('indentLeft', props.indentLeft, 'left'));
+    if (props.indentRight !== undefined) ind.setAttribute('w:right', indent('indentRight', props.indentRight, 'right'));
+    if (props.indentFirstLine !== undefined) ind.setAttribute('w:firstLine', indent('indentFirstLine', props.indentFirstLine));
+    if (props.indentHanging !== undefined) ind.setAttribute('w:hanging', indent('indentHanging', props.indentHanging));
+  }
+
+  // Paragraph Borders (<w:pBdr><w:bottom .../><w:top .../></w:pBdr>)
+  const hasBorders = props.borderBottom !== undefined || props.borderTop !== undefined || props.borderLeft !== undefined || props.borderRight !== undefined || props.borderBox !== undefined;
+  if (hasBorders) {
+    let pBdr = pPr.getElementsByTagName('w:pBdr')[0];
+    if (!pBdr) {
+      pBdr = createWordElement(doc, 'w:pBdr');
+      appendInSchemaOrder(pPr, pBdr, PPR_CHILD_ORDER);
+    }
+
+    const applyBdr = (side: string, config?: ParagraphBorder) => {
+      if (!config) return;
+      let el = pBdr.getElementsByTagName(`w:${side}`)[0];
+      if (!el) {
+        el = createWordElement(doc, `w:${side}`);
+        appendInSchemaOrder(pBdr, el, PBDR_CHILD_ORDER);
+      }
+      el.setAttribute('w:val', requireBorderLine(`${side} border style`, config.style));
+      el.setAttribute('w:sz', String(requireBorderSize(`${side} border sz`, config.sz, 12)));
+      el.setAttribute('w:space', String(requireBorderSpace(`${side} border space`, config.space, 1)));
+      el.setAttribute('w:color', config.color ? requireColour('color', config.color, { allowAuto: true }) : 'CBD5E1');
+    };
+
+    if (props.borderBox) {
+      applyBdr('top', props.borderBox);
+      applyBdr('bottom', props.borderBox);
+      applyBdr('left', props.borderBox);
+      applyBdr('right', props.borderBox);
+    }
+    applyBdr('bottom', props.borderBottom);
+    applyBdr('top', props.borderTop);
+    applyBdr('left', props.borderLeft);
+    applyBdr('right', props.borderRight);
+  }
+
+  if (props.fill !== undefined) {
+    const old = childNamed(pPr, 'w:shd');
+    if (old) pPr.removeChild(old);
+    if (props.fill !== 'none') {
+      const shd = createWordElement(doc, 'w:shd');
+      shd.setAttribute('w:val', 'clear');
+      shd.setAttribute('w:color', 'auto');
+      shd.setAttribute('w:fill', requireColour('fill', props.fill, { allowAuto: true }));
+      appendInSchemaOrder(pPr, shd, PPR_CHILD_ORDER);
+    }
+  }
+
+  if (props.tabStops !== undefined) {
+    const old = childNamed(pPr, 'w:tabs');
+    if (old) pPr.removeChild(old);
+    const stops = props.tabStops
+      .map((stop) => ({ ...stop, twips: signedTwips('tabStops position', stop.position) }))
+      .sort((a, b) => a.twips - b.twips);
+    if (stops.length > 0) {
+      const tabs = createWordElement(doc, 'w:tabs');
+      for (const stop of stops) {
+        const tab = createWordElement(doc, 'w:tab');
+        tab.setAttribute('w:val', stop.align ?? 'left');
+        if (stop.leader && stop.leader !== 'none') tab.setAttribute('w:leader', stop.leader);
+        tab.setAttribute('w:pos', String(stop.twips));
+        tabs.appendChild(tab);
+      }
+      appendInSchemaOrder(pPr, tabs, PPR_CHILD_ORDER);
+    }
+  }
+
+  // Paragraph flags: on = element, off = element with val 0, null = no direct setting.
+  for (const key of FLAG_KEYS) {
+    const value = props[key];
+    if (value === undefined) continue;
+    const tag = FLAG_ELEMENT[key];
+    let el = pPr.getElementsByTagName(tag)[0];
+    if (value === null) {
+      if (el) el.parentNode?.removeChild(el);
+      continue;
+    }
+    if (!el) {
+      el = createWordElement(doc, tag);
+      appendInSchemaOrder(pPr, el, PPR_CHILD_ORDER);
+    }
+    if (value) el.removeAttribute('w:val');
+    else el.setAttribute('w:val', '0');
+  }
+  sortChildrenBySchema(pPr, PPR_CHILD_ORDER);
+}
+
 export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
   const targets = Array.isArray(op.target) ? op.target : [op.target];
   if (targets.length === 0 || !targets[0]) throw new Error("Style operation requires a target");
@@ -899,43 +1038,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
         targetNode.xml.insertBefore(pPr, targetNode.xml.firstChild);
       }
 
-      if (props.alignment) {
-        let jc = pPr.getElementsByTagName('w:jc')[0];
-        if (!jc) {
-          jc = createWordElement(doc, 'w:jc');
-          appendInSchemaOrder(pPr, jc, PPR_CHILD_ORDER);
-        }
-        let alignVal = props.alignment;
-        if ((alignVal as string) === 'justify') alignVal = 'both';
-        jc.setAttribute('w:val', alignVal);
-      }
-
-      // Paragraph Spacing (<w:spacing w:line="..." w:lineRule="auto" w:before="..." w:after="..."/>)
-      if (props.lineSpacing !== undefined || props.spacingBefore !== undefined || props.spacingAfter !== undefined) {
-        let sp = childNamed(pPr, 'w:spacing');
-        if (!sp) {
-          sp = createWordElement(doc, 'w:spacing');
-          appendInSchemaOrder(pPr, sp, PPR_CHILD_ORDER);
-        }
-        if (props.lineSpacing !== undefined) {
-          sp.setAttribute('w:line', String(props.lineSpacing));
-          sp.setAttribute('w:lineRule', 'auto');
-        }
-        if (props.spacingBefore !== undefined) {
-          sp.setAttribute('w:before', String(requireTwips('spacingBefore', props.spacingBefore)));
-        }
-        if (props.spacingAfter !== undefined) {
-          sp.setAttribute('w:after', String(requireTwips('spacingAfter', props.spacingAfter)));
-        }
-      }
-
-      // Paragraph Indentation (<w:ind w:left="..." w:right="..." w:firstLine="..." w:hanging="..."/>)
-      if (props.indentLeft !== undefined || props.indentRight !== undefined || props.indentFirstLine !== undefined || props.indentHanging !== undefined) {
-        let ind = pPr.getElementsByTagName('w:ind')[0];
-        if (!ind) {
-          ind = createWordElement(doc, 'w:ind');
-          appendInSchemaOrder(pPr, ind, PPR_CHILD_ORDER);
-        }
+      const room = (): ((name: string, value: unknown, margin?: 'left' | 'right') => string) => {
         const page = ast.sections.find((section) => section.nodes.some((node) => isWithin(targetNode.xml as unknown as Element, node.xml as unknown as Element)))?.pageSetup;
         const cell = cellRoomOf(targetNode.xml as unknown as Element);
         const indent = (name: string, value: unknown, margin?: 'left' | 'right'): string => {
@@ -944,94 +1047,9 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
           const share = percentOf(value, name);
           return String(share === undefined ? requireTwips(name, value) : Math.round(((cell?.width ?? textWidthTwipsOf(page)) * share) / 100));
         };
-        if (props.indentLeft !== undefined) ind.setAttribute('w:left', indent('indentLeft', props.indentLeft, 'left'));
-        if (props.indentRight !== undefined) ind.setAttribute('w:right', indent('indentRight', props.indentRight, 'right'));
-        if (props.indentFirstLine !== undefined) ind.setAttribute('w:firstLine', indent('indentFirstLine', props.indentFirstLine));
-        if (props.indentHanging !== undefined) ind.setAttribute('w:hanging', indent('indentHanging', props.indentHanging));
-      }
-
-      // Paragraph Borders (<w:pBdr><w:bottom .../><w:top .../></w:pBdr>)
-      if (hasBorders) {
-        let pBdr = pPr.getElementsByTagName('w:pBdr')[0];
-        if (!pBdr) {
-          pBdr = createWordElement(doc, 'w:pBdr');
-          appendInSchemaOrder(pPr, pBdr, PPR_CHILD_ORDER);
-        }
-
-        const applyBdr = (side: string, config?: ParagraphBorder) => {
-          if (!config) return;
-          let el = pBdr.getElementsByTagName(`w:${side}`)[0];
-          if (!el) {
-            el = createWordElement(doc, `w:${side}`);
-            appendInSchemaOrder(pBdr, el, PBDR_CHILD_ORDER);
-          }
-          el.setAttribute('w:val', requireBorderLine(`${side} border style`, config.style));
-          el.setAttribute('w:sz', String(requireBorderSize(`${side} border sz`, config.sz, 12)));
-          el.setAttribute('w:space', String(requireBorderSpace(`${side} border space`, config.space, 1)));
-          el.setAttribute('w:color', config.color ? requireColour('color', config.color, { allowAuto: true }) : 'CBD5E1');
-        };
-
-        if (props.borderBox) {
-          applyBdr('top', props.borderBox);
-          applyBdr('bottom', props.borderBox);
-          applyBdr('left', props.borderBox);
-          applyBdr('right', props.borderBox);
-        }
-        applyBdr('bottom', props.borderBottom);
-        applyBdr('top', props.borderTop);
-        applyBdr('left', props.borderLeft);
-        applyBdr('right', props.borderRight);
-      }
-
-      if (props.fill !== undefined) {
-        const old = childNamed(pPr, 'w:shd');
-        if (old) pPr.removeChild(old);
-        if (props.fill !== 'none') {
-          const shd = createWordElement(doc, 'w:shd');
-          shd.setAttribute('w:val', 'clear');
-          shd.setAttribute('w:color', 'auto');
-          shd.setAttribute('w:fill', requireColour('fill', props.fill, { allowAuto: true }));
-          appendInSchemaOrder(pPr, shd, PPR_CHILD_ORDER);
-        }
-      }
-
-      if (props.tabStops !== undefined) {
-        const old = childNamed(pPr, 'w:tabs');
-        if (old) pPr.removeChild(old);
-        const stops = props.tabStops
-          .map((stop) => ({ ...stop, twips: signedTwips('tabStops position', stop.position) }))
-          .sort((a, b) => a.twips - b.twips);
-        if (stops.length > 0) {
-          const tabs = createWordElement(doc, 'w:tabs');
-          for (const stop of stops) {
-            const tab = createWordElement(doc, 'w:tab');
-            tab.setAttribute('w:val', stop.align ?? 'left');
-            if (stop.leader && stop.leader !== 'none') tab.setAttribute('w:leader', stop.leader);
-            tab.setAttribute('w:pos', String(stop.twips));
-            tabs.appendChild(tab);
-          }
-          appendInSchemaOrder(pPr, tabs, PPR_CHILD_ORDER);
-        }
-      }
-
-      // Paragraph flags: on = element, off = element with val 0, null = no direct setting.
-      for (const key of FLAG_KEYS) {
-        const value = props[key];
-        if (value === undefined) continue;
-        const tag = FLAG_ELEMENT[key];
-        let el = pPr.getElementsByTagName(tag)[0];
-        if (value === null) {
-          if (el) el.parentNode?.removeChild(el);
-          continue;
-        }
-        if (!el) {
-          el = createWordElement(doc, tag);
-          appendInSchemaOrder(pPr, el, PPR_CHILD_ORDER);
-        }
-        if (value) el.removeAttribute('w:val');
-        else el.setAttribute('w:val', '0');
-      }
-
+        return indent;
+      };
+      applyParagraphProps(doc, pPr, props, room());
       sortChildrenBySchema(pPr, PPR_CHILD_ORDER);
       if (!pPr.firstChild) pPr.parentNode?.removeChild(pPr);
     }

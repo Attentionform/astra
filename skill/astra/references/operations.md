@@ -15,7 +15,7 @@ One file for each `action`. Read only the one you need.
 | `table` | updateCell, setCaption, addRow, deleteRow, addColumn, deleteColumn, mergeCells, splitCell, setBorder, setShading, setColumnWidths, setColumnWidth, setHeaderRepeat, setCantSplit, setVerticalAlign, setCellShading, setRowHeight, setRowHeights, setTableWidth, setCellAlignment, setTableAlignment, setCellPadding, setCellTextColor, setKeepTogether | [operations/table.md](operations/table.md) |
 | `section` | setColumns, split, merge | [operations/section.md](operations/section.md) |
 | `pageSetup` |  | [operations/pageSetup.md](operations/pageSetup.md) |
-| `namedStyle` | apply | [operations/namedStyle.md](operations/namedStyle.md) |
+| `namedStyle` | apply, create, modify | [operations/namedStyle.md](operations/namedStyle.md) |
 | `field` | insertTOC, insertPageNumber, insertWordCount, updateFields | [operations/field.md](operations/field.md) |
 | `equation` | insert, replace | [operations/equation.md](operations/equation.md) |
 | `list` | create, continue, changeLevel, remove | [operations/list.md](operations/list.md) |

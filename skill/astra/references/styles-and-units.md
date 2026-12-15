@@ -21,6 +21,18 @@ Apply a style of the document with `namedStyle`:
 [{ "action": "namedStyle", "operation": "apply", "styleName": "Heading1", "target": "3F2A9C10" }]
 ```
 
+Make a style, or change one, with `create` and `modify`. A company look is a set of styles that paragraphs and words then name, so one change restyles every place that uses it. The formatting goes in `properties`, with the keys of `style` (`bold`, `color`, `fontSize`, `fontFamily`, `alignment`, `spacingBefore`, `indentLeft`, `borderBottom`, `fill`, `tabStops`, `keepWithNext`):
+
+```json
+[
+  { "action": "namedStyle", "operation": "create", "styleName": "Pull Quote", "basedOn": "Normal", "properties": { "italic": true, "color": "7A1F3D", "fontSize": "14pt", "alignment": "center", "indentLeft": "36pt" } },
+  { "action": "namedStyle", "operation": "create", "styleName": "Brand Name", "kind": "character", "properties": { "bold": true, "color": "1F3D7A" } },
+  { "action": "namedStyle", "operation": "modify", "styleName": "Heading 1", "properties": { "color": "112233" } }
+]
+```
+
+`kind` is `paragraph` (the default) or `character`; a character style takes the run keys only and goes on words with `apply` and `match`. `basedOn` names the style it builds on (`Normal` by default) and `next` the style that follows when a person presses Enter. A name that is taken is refused: use `modify` for it. Indents in a style are lengths, not shares of the page, because a style has no page.
+
 A heading is only a heading to the outline and to a table of contents when its style id says so (`Heading1` to `Heading9`, `Title`, `Subtitle`).
 
 ## Style guides
