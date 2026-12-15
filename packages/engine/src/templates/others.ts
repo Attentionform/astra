@@ -1,5 +1,4 @@
 import { DESIGN, DESIGN_VERSION, MANUSCRIPT, themed, type TemplateLook } from './themes';
-import { NUM_HEADINGS } from './design';
 import { LETTER, buildPackage, textHeight, textWidth, field, marker, p, pageXofY, para, ph, phPara, run, sectionBreak, type PageSetup } from './lib';
 
 const D = DESIGN;
@@ -8,36 +7,6 @@ const slot = (id: number, name: string, inner: string): string => `<w:bookmarkSt
 /** A blank document: the design system's styles and page setup, one empty paragraph, nothing visible. */
 export function blank(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   return buildPackage({ theme: themed(D, look), template: 'blank', designVersion: DESIGN_VERSION, body: p('', { style: 'Normal' }), page });
-}
-
-const numbered = (text: string, level = 0): string => p(run(text), { style: level === 0 ? 'Heading1' : 'Heading2', raw: `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${NUM_HEADINGS}"/></w:numPr>` });
-
-export function researchPaper(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
-  const body = [
-    p(slot(1, 'title', ph('Paper title')), { style: 'Title' }),
-    phPara('Author names', 'CoverValue'),
-    phPara('Affiliations and contact', 'Subtitle'),
-    para('Abstract', 'Heading3'),
-    phPara('Summarise the question, the method, the main result and the conclusion in about 150 to 250 words.', 'BodyText'),
-    p([run('Keywords: ', { style: 'Strong' }), ph('keyword'), run(', '), ph('keyword'), run(', '), ph('keyword')], { style: 'BodyText' }),
-    marker(2, 'astra_body_start'),
-    numbered('Introduction'),
-    phPara('State the problem, why it matters and what this paper contributes.', 'BodyText'),
-    numbered('Methods'),
-    phPara('Describe the data, the procedure and how results were checked.', 'BodyText'),
-    numbered('Results'),
-    phPara('Report what was found. Refer to each table and figure by number.', 'BodyText'),
-    numbered('Discussion'),
-    phPara('Interpret the results, name the limits and relate them to earlier work.', 'BodyText'),
-    numbered('Conclusion'),
-    phPara('Restate the contribution and what should happen next.', 'BodyText'),
-    para('References', 'Heading1'),
-    phPara('Author. Year. Title. Source.', 'Reference'),
-    para('Appendix', 'Heading1'),
-    phPara('Supplementary material.', 'BodyText'),
-    marker(3, 'astra_body_end'),
-  ].join('');
-  return buildPackage({ theme: themed(D, look), template: 'research-paper', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY() } });
 }
 
 export function manuscript(page: PageSetup = LETTER, look?: TemplateLook): Buffer {

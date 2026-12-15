@@ -82,6 +82,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **The `research-paper` template is redrawn.** A centred title with the authors and affiliations, the abstract between two rules with its keywords, numbered sections (1 Introduction to 5 Conclusion), references and an appendix, with a named place for each (`authors`, `abstract`, `keywords`, `introduction_text`, `references_text`). Its design version is 2.
 - **The `technical-spec` template is redrawn.** A reference line with a bar of the accent colour, the title and subtitle, the control details (version, status, owner, last updated) between two rules, an endpoint line on a soft band, and every place has its own name (`spec_id`, `status`, `method`, `path`, `parameter_name`, `error_code`). Its design version is 2.
 - **The `proposal` template is redrawn.** The cover is the whole paper: white at the left with the title, the subtitle and who the proposal is for in a soft box, and the accent colour at the right with the logo place and who wrote it, the date and how long it is valid. Every place has its own name (`title`, `client_name`, `author`, `valid_until`, `phase_1`, `total`, `client_signature`). Its design version is 2.
 - **The `report` template is redrawn.** The cover is a band across the top of the paper in the accent colour (logo place, title and subtitle on it, then a row for who it is for, who wrote it and the date), the contents come on their own page, and the body pages carry the title and `Page 1 of N`. Every place has its own name (`title`, `subtitle`, `summary_text`, `findings_table`). Its design version is 2.
@@ -161,6 +162,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A placeholder with a name of its own answers to that name alone.** Two places with the same label, such as `[Date]` for `date` and `[Date]` for `valid_until`, were both found by `date`, and a `fill` that set both was refused as naming one place twice.
+- **An empty header no longer draws a line in Word.** The rule under a header is in a style of its own (`Header Rule`), which a header with text uses; a document with a footer and no header, which Word gives an empty header, drew the rule of the `Header` style over the first line of every page.
 - **A header that shows the title follows it.** A `TITLE` field in a header or footer showed the title that was set when the header was written (empty in a new template), and Word does not refresh it unless the file asks for that; it now shows the title again each time the title of the document changes.
 - **A saved document takes its title from a Title paragraph in a table** (a cover band), and a prompt in square brackets such as `[Report title]` is never taken as the title.
 - **`astra fill` lists a name for each placeholder that has one:** two places with the same label but different names (`business_email` and `client_email`, both `[Email]`) were shown as one line under the first name. Each name is listed, with its own places.

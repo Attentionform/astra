@@ -167,10 +167,14 @@ export function listPlaceholders(parser: DocxParser, ast: DocumentAST): Placehol
 /** The text without the brackets around all of it: `[Date]` is `Date`, and `Signed by [name]` stays as it is. */
 const unbracket = (text: string): string => (/^\[[^[\]]*\]$/.test(text) ? text.slice(1, -1) : text);
 
-/** The names a placeholder answers to: its slot and its whole label, or else its first words. */
+/**
+ * The names a placeholder answers to. A place that has a name of its own (its slot) answers to that name alone, so that two places with the same
+ * label, such as two `[Date]`, are each told apart by their names. A place without one answers to its whole label, or else its first words.
+ */
 export function placeholderNames(hit: PlaceholderHit): { exact: string[]; short: string } {
   const label = unbracket(hit.text).trim().toLowerCase();
-  return { exact: [label, ...(hit.slot ? [hit.slot.toLowerCase()] : [])], short: label.split(/[:,·]| or /)[0].trim() };
+  if (hit.slot) return { exact: [hit.slot.toLowerCase()], short: '' };
+  return { exact: [label], short: label.split(/[:,·]| or /)[0].trim() };
 }
 
 /**

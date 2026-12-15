@@ -299,8 +299,16 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       name: 'header',
       basedOn: 'Normal',
       uiPriority: 99,
-      pPr: `<w:pBdr>${rule(c.rule)}</w:pBdr><w:tabs><w:tab w:val="right" w:pos="${textWidth}"/></w:tabs><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>`,
+      pPr: `<w:tabs><w:tab w:val="right" w:pos="${textWidth}"/></w:tabs><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>`,
       rPr: `<w:color w:val="${c.muted}"/><w:sz w:val="${s.small}"/><w:szCs w:val="${s.small}"/>`,
+    }),
+    // A header that has text is ruled; a header that Word makes for a document that has none must not draw a line, so the rule is not in Header.
+    paraStyle({
+      id: 'HeaderRule',
+      name: 'Header Rule',
+      basedOn: 'Header',
+      uiPriority: 99,
+      pPr: `<w:pBdr>${rule(c.rule)}</w:pBdr><w:tabs><w:tab w:val="right" w:pos="${textWidth}"/></w:tabs>`,
     }),
     paraStyle({
       id: 'Footer',

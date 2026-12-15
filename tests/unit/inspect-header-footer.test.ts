@@ -23,7 +23,7 @@ describe('inspect shows headers and footers', () => {
   it('gives each paragraph its id, style and text, with the kind and the sections', async () => {
     const parts = await listed(await make());
     expect(parts.map((p) => [p.part, p.pageType, p.sections, p.paragraphs.map((x) => [x.style, x.text])])).toEqual([
-      ['header', 'default', [1], [['Header', 'ACME\tDraft']]],
+      ['header', 'default', [1], [['HeaderRule', 'ACME\tDraft']]],
       ['footer', 'first', [1], [['Footer', 'Cover footer']]],
     ]);
     expect(parts[0].paragraphs[0].id).toMatch(/^[0-9A-F]{8}$/);
@@ -56,7 +56,7 @@ describe('inspect shows headers and footers', () => {
       vi.spyOn(process.stdout, 'write').mockImplementation(keep as never), vi.spyOn(process.stderr, 'write').mockImplementation(keep as never)];
     try {
       expect(await run(['inspect', file])).toBe(0);
-      expect(said.join('\n')).toMatch(/header default, section 1: [0-9A-F]{8} \[Header\] "ACME\\tDraft"/);
+      expect(said.join('\n')).toMatch(/header default, section 1: [0-9A-F]{8} \[HeaderRule\] "ACME\\tDraft"/);
       expect(said.join('\n')).toMatch(/footer first, section 1: [0-9A-F]{8} \[Footer\] "Cover footer"/);
       said.length = 0;
       expect(await run(['inspect', file, '--json'])).toBe(0);

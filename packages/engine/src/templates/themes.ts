@@ -33,7 +33,7 @@ export const DESIGN: Theme = NAVY;
 export const DESIGN_VERSION = 1;
 
 /** The templates whose design changed since version 1. A document made from an older design is appended to, not recognised. */
-const REDESIGNED: Readonly<Record<string, number>> = { invoice: 2, letter: 2, memo: 2, proposal: 2, report: 2, 'technical-spec': 2 };
+const REDESIGNED: Readonly<Record<string, number>> = { invoice: 2, letter: 2, memo: 2, proposal: 2, report: 2, 'research-paper': 2, 'technical-spec': 2 };
 
 /** The design version that a document made from this template records. */
 export const designVersionFor = (template: string): number => REDESIGNED[template] ?? DESIGN_VERSION;

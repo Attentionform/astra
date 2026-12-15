@@ -61,7 +61,9 @@ export function applyGuideHeaderFooter(zip: AdmZip, guide: StyleGuideConfig | un
   let numbered = false;
   for (const kind of wanted) {
     const styleId = kind === 'header' ? 'Header' : 'Footer';
-    const tabsOfStyle = styleTabs(zip, styleId);
+    // The ruled header style, where the document has it, so that the guide's header looks as the template's own.
+    const usedStyle = kind === 'header' && styleTabs(zip, 'HeaderRule') !== null ? 'HeaderRule' : styleId;
+    const tabsOfStyle = styleTabs(zip, usedStyle);
     const spec = guide[kind] as StyleGuideHeaderFooter;
     // The parts that pages after a first page show, each with the width of the section that shows it.
     const parts = new Map<string, number>();
@@ -92,7 +94,7 @@ export function applyGuideHeaderFooter(zip: AdmZip, guide: StyleGuideConfig | un
       const before = zip.getEntry(part) ? zip.readAsText(part) : '';
       if (/\bPAGE\b/.test(before)) numbered = true;
       if (/<w:drawing\b|<w:pict\b|<w:tbl\b/.test(before)) notes.push(`The guide's ${styleId} replaced a ${kind} that held a picture or a table.`);
-      const xml = partXml(kind, headerParagraph(spec, { styleId: tabsOfStyle === null ? undefined : styleId, tabsOfStyle: tabsOfStyle ?? undefined, width, values }));
+      const xml = partXml(kind, headerParagraph(spec, { styleId: tabsOfStyle === null ? undefined : usedStyle, tabsOfStyle: tabsOfStyle ?? undefined, width, values }));
       if (zip.getEntry(part)) zip.updateFile(part, Buffer.from(xml, 'utf8'));
       else zip.addFile(part, Buffer.from(xml, 'utf8'));
     }

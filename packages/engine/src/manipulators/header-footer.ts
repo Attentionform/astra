@@ -97,9 +97,11 @@ export class HeaderFooterManipulator {
       throw toError('E_VALIDATION', 'numberFormat formats page numbers, and the text has none', 'add {page} or {pages} to the text, or omit numberFormat.');
     }
     const [left, center, right] = parts.length === 3 ? parts : parts.length === 2 ? [parts[0], undefined, parts[1]] : [parts[0]];
-    const styleId = header ? 'Header' : 'Footer';
     const styles = this.parser?.getStylesDom();
-    const style = Array.from(styles?.getElementsByTagName('w:style') ?? []).find((el) => el.getAttribute('w:styleId') === styleId);
+    const named = (id: string): Element | undefined => Array.from(styles?.getElementsByTagName('w:style') ?? []).find((el) => el.getAttribute('w:styleId') === id);
+    // A document that has the ruled header style (the built-in templates do) writes its headers in it.
+    const styleId = header ? (named('HeaderRule') ? 'HeaderRule' : 'Header') : 'Footer';
+    const style = named(styleId);
     const tabsOfStyle = Array.from(style?.getElementsByTagName('w:tab') ?? [])
       .filter((tab) => tab.getAttribute('w:val') !== 'clear')
       .map((tab) => Number(tab.getAttribute('w:pos')));
