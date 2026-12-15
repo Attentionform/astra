@@ -7,7 +7,7 @@ import { listBundledGuides, resolveStyleGuide, type ResolveStyleGuideOptions } f
 import type { StyleGuideConfig, StyleGuideHeading } from './types';
 
 interface GuideKey {
-  section: 'Palette' | 'Typography' | 'Tables' | 'Charts' | 'Callouts' | 'Code Blocks' | 'Layout' | 'Header' | 'Footer';
+  section: 'Palette' | 'Typography' | 'Tables' | 'Charts' | 'Callouts' | 'Code Blocks' | 'Layout' | 'Brand' | 'Header' | 'Footer';
   key: string;
   /** The value in a parsed guide, written the way a guide writes it. */
   read: (config: StyleGuideConfig) => string | undefined;
@@ -94,6 +94,8 @@ const GUIDE_KEY_TABLE: readonly GuideKey[] = [
   { section: 'Layout', key: 'Margin', read: (c) => c.layout.margin, does: 'The page margin: standard, narrow, wide, or a length from 0.25 to 3 inches.', example: 'standard' },
   { section: 'Layout', key: 'Prevent Orphan Headings', read: (c) => flag(c.layout.preventOrphanHeadings), does: 'A heading stays on the page of the text under it.', example: 'true', composed: true },
   { section: 'Layout', key: 'Widow Control', read: (c) => flag(c.layout.widowControl), does: 'No single line of a paragraph is left alone on a page.', example: 'true' },
+  { section: 'Brand', key: 'Logo', read: (c) => c.brand?.logo, does: 'An image file in the folder of the guide: it replaces the sample logo of a new template.', example: 'logo.png' },
+  { section: 'Brand', key: 'Logo In Header', read: (c) => flag(c.brand?.logoInHeader), does: 'True also puts the logo at the left of the header of the pages.', example: 'true' },
   running('Header', 'Left', '{title}'),
   running('Header', 'Center', 'Draft'),
   running('Header', 'Right', '{date}'),

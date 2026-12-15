@@ -102,6 +102,15 @@ export class HeaderFooterManipulator {
     // A document that has the ruled header style (the built-in templates do) writes its headers in it.
     const styleId = header ? (named('HeaderRule') ? 'HeaderRule' : 'Header') : 'Footer';
     const style = named(styleId);
+    // A style gets its spacing from the style it is based on too (HeaderRule is based on Header).
+    const spacingOfStyle = (start: Element | undefined, find: (id: string) => Element | undefined): boolean => {
+      const seen = new Set<Element>();
+      for (let at = start; at && !seen.has(at); at = find(at.getElementsByTagName('w:basedOn')[0]?.getAttribute('w:val') ?? '')) {
+        seen.add(at);
+        if (at.getElementsByTagName('w:spacing').length > 0) return true;
+      }
+      return false;
+    };
     const tabsOfStyle = Array.from(style?.getElementsByTagName('w:tab') ?? [])
       .filter((tab) => tab.getAttribute('w:val') !== 'clear')
       .map((tab) => Number(tab.getAttribute('w:pos')));
@@ -115,7 +124,7 @@ export class HeaderFooterManipulator {
         values: this.tokenValues(),
         align: parts.length > 1 ? undefined : options.alignment || (header ? 'right' : 'center'),
         numbers,
-        singleSpaced: !style?.getElementsByTagName('w:spacing').length,
+        singleSpaced: !spacingOfStyle(style, named),
       }
     );
     const rootTag = header ? 'w:hdr' : 'w:ftr';

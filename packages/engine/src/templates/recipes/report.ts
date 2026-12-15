@@ -1,7 +1,7 @@
 import type { Operation } from '../../operation-schema';
 import type { Recipe } from './run';
 
-const COVER_ROWS = [['[Client or audience]', 'Prepared for'], ['[Author or team]', 'Prepared by'], ['[Date]', 'Date']] as const;
+const COVER_ROWS = [['[Client or audience]', 'Prepared for', 'client'], ['[Author or team]', 'Prepared by', 'author'], ['[Date]', 'Date', 'date']] as const;
 
 /** The report: a full-width band with the logo, title and subtitle, three details below it, then contents and the body. */
 export const report: Recipe = ({ theme, page, blank }) => {
@@ -36,7 +36,7 @@ export const report: Recipe = ({ theme, page, blank }) => {
     ...[1, 2, 3].flatMap((col): Operation[] => [
       { action: 'namedStyle', operation: 'apply', styleName: 'CoverLabel', target: `details:r1c${col}` },
       { action: 'namedStyle', operation: 'apply', styleName: 'CoverValue', target: `details:r2c${col}` },
-      { action: 'style', target: `details:r2c${col}`, placeholder: true },
+      { action: 'style', target: `details:r2c${col}`, placeholder: { name: COVER_ROWS[col - 1][2] } },
     ]),
     { action: 'insert', type: 'sectionBreak', anchor: 'end', breakType: 'nextPage' },
     {
@@ -57,8 +57,8 @@ export const report: Recipe = ({ theme, page, blank }) => {
     { action: 'insert', type: 'table', anchor: 'end', id: 'findings_table', tableStyle: 'AstraTable', headers: ['[Column]', '[Column]', '[Column]'], rows: [['[Value]', '[Value]', '[Value]']] },
     { action: 'table', operation: 'setCantSplit', target: 'findings_table' },
     ...[1, 2, 3].flatMap((col): Operation[] => [
-      { action: 'style', target: `findings_table:r1c${col}`, placeholder: true },
-      { action: 'style', target: `findings_table:r2c${col}`, placeholder: true },
+      { action: 'style', target: `findings_table:r1c${col}`, placeholder: { name: `column_${col}` } },
+      { action: 'style', target: `findings_table:r2c${col}`, placeholder: { name: `value_${col}` } },
     ]),
     ...paragraph('key_point', 'Key point the reader must not miss.', 'Callout'),
     ...paragraph('recommendations', 'Recommendations', 'Heading1'),

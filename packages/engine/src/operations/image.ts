@@ -25,7 +25,8 @@ import { DOMParser } from '../ooxml/dom-parser';
 import { assertNoXxe } from '../ooxml/xxe-guard';
 import { resolveReproducibleMode } from '../zip-hardening';
 import { toError } from '../errors';
-import { readImageFileBytes } from './image-file';
+import { decodeImageBytes, detectImageFormatFromMagic, readImageFileBytes } from './image-file';
+export { decodeImageBytes };
 import { decodeImagePixels, fitImageEmus } from '../compose/assets';
 import { placeDrawingName, SAMPLE_LOGO_SIZE } from './picture-place';
 import { SAMPLE_LOGO } from './sample-logo';
@@ -131,75 +132,6 @@ function deriveImageFormat(mimeSubtype: string): { ext: string; contentType: str
   }
 }
 
-/** P0-1: Detect and validate image format from decoded magic bytes */
-function detectImageFormatFromMagic(buf: Buffer): { ext: string; contentType: string } | null {
-  if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-    return { ext: 'png', contentType: 'image/png' };
-  }
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return { ext: 'jpeg', contentType: 'image/jpeg' };
-  }
-  if (buf.length >= 4 && buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
-    return { ext: 'gif', contentType: 'image/gif' };
-  }
-  if (
-    buf.length >= 12 &&
-    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
-    buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
-  ) {
-    return { ext: 'webp', contentType: 'image/webp' };
-  }
-  if (buf.length >= 2 && buf[0] === 0x42 && buf[1] === 0x4d) {
-    return { ext: 'bmp', contentType: 'image/bmp' };
-  }
-  // TIFF: little-endian II*\0 or big-endian MM\0* (Word-accepted raster).
-  if (
-    buf.length >= 4 &&
-    ((buf[0] === 0x49 && buf[1] === 0x49 && buf[2] === 0x2a && buf[3] === 0x00) ||
-      (buf[0] === 0x4d && buf[1] === 0x4d && buf[2] === 0x00 && buf[3] === 0x2a))
-  ) {
-    return { ext: 'tiff', contentType: 'image/tiff' };
-  }
-  // SVG: leading BOM/whitespace then <svg, or an XML prolog opening onto <svg.
-  // XXE-gated at the call site (SVG is XML — <!DOCTYPE/<!ENTITY still throws).
-  if (isSvgContent(buf)) {
-    return { ext: 'svg', contentType: 'image/svg+xml' };
-  }
-  return null;
-}
-
-/** True when the buffer opens like an SVG document (prolog-tolerant). */
-function isSvgContent(buf: Buffer): boolean {
-  const head = buf.subarray(0, 1024).toString('latin1').replace(/^\uFEFF/, '').trimStart();
-  if (/^<svg[\s>/]/i.test(head)) return true;
-  if (/^<\?xml[\s?]/i.test(head) && /<svg[\s>/]/i.test(head.slice(0, 1024))) return true;
-  return false;
-}
-
-/**
- * Shared bytes-to-format decode for both image insert shapes: inline
- * `fileData` payloads and jailed `filePath` reads land here with raw bytes
- * and proceed identically. Magic-gated (PNG, JPEG, GIF, WebP, BMP, TIFF,
- * SVG); SVG stays XXE-gated. The default remedy preserves the legacy inline
- * message byte-identical; file reads pass the file-oriented remedy.
- */
-export function decodeImageBytes(
-  imgBuffer: Buffer,
-  invalidRemedy = 'Provide image as data: URL or base64 string'
-): { ext: string; contentType: string } {
-  const magic = detectImageFormatFromMagic(imgBuffer);
-  if (!magic) {
-    throw toError(
-      'E_VALIDATION',
-      'Invalid image payload or magic bytes mismatch.',
-      invalidRemedy
-    );
-  }
-  if (magic.ext === 'svg') {
-    assertNoXxe(imgBuffer.toString('utf8'), 'image SVG payload');
-  }
-  return { ext: magic.ext, contentType: magic.contentType };
-}
 
 // A-1: builds a schema-valid wp:wrap* element for the given mode.
 // wrapTight/wrapThrough require wrapText + a wp:wrapPolygon child

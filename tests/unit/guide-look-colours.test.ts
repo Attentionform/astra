@@ -134,3 +134,39 @@ describe('links follow the Hyperlink style of the document', () => {
     expect(linkColours(p)).toEqual(['0066CC']);
   });
 });
+
+describe('text on an accent fill (T5)', () => {
+  /** The colour of a run: its own, else its character style's, else its paragraph's own, else its paragraph style's. Null where nothing says. */
+  const textColours = (p: DocxParser): { fill: string; text: string; colour: string | null }[] => {
+    const styles = part(p, 'word/styles.xml');
+    const body = part(p, 'word/document.xml');
+    const found: { fill: string; text: string; colour: string | null }[] = [];
+    for (const cell of body.match(/<w:tc>[^]*?<\/w:tc>/g) ?? []) {
+      const fill = /<w:shd [^>]*w:fill="([0-9A-Fa-f]{6})"/.exec(/<w:tcPr>[^]*?<\/w:tcPr>/.exec(cell)?.[0] ?? '')?.[1];
+      if (!fill) continue;
+      for (const para of cell.match(/<w:p[ >][^]*?<\/w:p>/g) ?? []) {
+        const paraStyle = /<w:pStyle w:val="([^"]+)"/.exec(para)?.[1];
+        const fromPara = /<w:pPr>[^]*?<w:rPr>[^]*?<w:color w:val="([0-9A-Fa-f]{6})"/.exec(para)?.[1] ?? (paraStyle ? colorOf(styleBlock(styles, paraStyle)) : undefined);
+        for (const run of para.match(/<w:r>[^]*?<\/w:r>/g) ?? []) {
+          const text = [...run.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('');
+          if (text.trim() === '') continue;
+          const rStyle = /<w:rStyle w:val="([^"]+)"/.exec(run)?.[1];
+          const own = /<w:color w:val="([0-9A-Fa-f]{6})"/.exec(run)?.[1] ?? (rStyle ? colorOf(styleBlock(styles, rStyle)) : undefined) ?? fromPara;
+          found.push({ fill: fill.toUpperCase(), text, colour: own?.toUpperCase() ?? null });
+        }
+      }
+    }
+    return found;
+  };
+
+  it.each(['report', 'proposal', 'newsletter'])('every word on a filled cell of the %s reads at 4.5:1, with a bright Primary too', (name) => {
+    for (const primary of ['#7A1F3D', '#FFD700', '#2563EB']) {
+      const found = textColours(DocxParser.createNewDocument(name as never, { guide: palette([`- Primary: ${primary}`]) }));
+      expect(found.length, `${name} has filled cells`).toBeGreaterThan(0);
+      for (const { fill, text, colour } of found) {
+        expect(colour, `${name} ${primary}: "${text}" on #${fill} has no colour of its own`).not.toBeNull();
+        expect(contrast(colour!, fill), `${name} ${primary}: "${text}" #${colour} on #${fill}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});

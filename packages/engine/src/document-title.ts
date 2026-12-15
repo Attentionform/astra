@@ -40,13 +40,13 @@ function cleanTitle(text: unknown): string {
 
 export interface DerivedTitle {
   title: string;
-  /** Where it came from: the cover page, a paragraph in the Title style, or the first Heading 1. */
-  from: 'cover page' | 'Title' | 'Heading 1';
+  /** Where it came from: the cover page, the title place of a template, a paragraph in the Title style, or the first Heading 1. */
+  from: 'cover page' | 'title place' | 'Title' | 'Heading 1';
 }
 
 /**
- * The title the content proposes: the cover page title, else the first paragraph in the Title style,
- * else the first Heading 1. Text that is itself a template placeholder is no candidate.
+ * The title the content proposes: the cover page title, else the title place of a template (the subject of a memo or a letter),
+ * else the first paragraph in the Title style, else the first Heading 1. Text that is itself a template placeholder is no candidate.
  */
 export function deriveTitleFromContent(ast: DocumentAST): DerivedTitle | null {
   const nodes = ast.sections.flatMap((section) => section.nodes);
@@ -79,6 +79,7 @@ export function deriveTitleFromContent(ast: DocumentAST): DerivedTitle | null {
   };
   return (
     pick((c) => c.id.startsWith('cover_title_'), 'cover page') ??
+    pick((c) => Array.from(c.xml.getElementsByTagName('w:bookmarkStart')).some((b) => b.getAttribute('w:name') === 'astra_slot_title'), 'title place') ??
     pick((c) => styleOf(c) === 'Title', 'Title') ??
     pick((c) => styleOf(c) === 'Heading1', 'Heading 1')
   );

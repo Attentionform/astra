@@ -163,6 +163,11 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A style guide can bring the company logo.** A `## Brand` section with `Logo: logo.png` (a picture in the folder of the guide) replaces the sample logo of a new template, and `Logo In Header: true` also puts it at the left of the header of the pages. The logo place keeps its name `logo`, so `fill` can replace the picture later. A file that leaves the folder or is not a picture is not used, and the guide's notes say why.
+- **A header's TITLE field follows the title for Word-saved files too.** The shown text is rewritten when the field has revision ids, no separator, or no shown text.
+- **The text put in the subject of a memo or a letter becomes the document title** when the file is saved, as the title of a report already did.
+- **A header written in the ruled style keeps the spacing of the header style** instead of repeating it on every paragraph; the proposal's cover labels are white on the accent colour; the report's cover rows and sample table have names (`client`, `author`, `date`, `column_1`, `value_1`).
+- **A place named `recipient_name` is also called `recipient name`**, as front matter writes it, and `business name` stands for the sender of an invoice.
 - **The italic line under the title is the subtitle on every template.** On report, proposal and technical-spec it landed in the body as plain text; it now fills the template's `subtitle` place, and on the other templates it is a Subtitle paragraph under the title.
 - **A placeholder with a name of its own answers to that name alone.** Two places with the same label, such as `[Date]` for `date` and `[Date]` for `valid_until`, were both found by `date`, and a `fill` that set both was refused as naming one place twice.
 - **An empty header no longer draws a line in Word.** The rule under a header is in a style of its own (`Header Rule`), which a header with text uses; a document with a footer and no header, which Word gives an empty header, drew the rule of the `Header` style over the first line of every page.

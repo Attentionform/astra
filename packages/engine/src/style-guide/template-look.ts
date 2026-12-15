@@ -116,6 +116,10 @@ export function templateLookOf(guide: StyleGuideConfig | undefined): GuideLook {
   if (Object.keys(sizes).length > 0) look.sizes = sizes;
   const bold = Object.fromEntries(levels.flatMap(([key, set]) => (set?.bold === undefined ? [] : [[key, set.bold]])));
   if (Object.keys(bold).length > 0) look.bold = bold;
+  if (sets(guide, 'brand.logo') && guide.brand?.logoData) {
+    look.logo = guide.brand.logoData;
+    if (guide.brand.logoInHeader === true) look.logoInHeader = true;
+  }
   return { look: Object.keys(look).length > 0 ? look : undefined, notes };
 }
 

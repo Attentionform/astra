@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { DocxParser, OperationEngine, applyDocumentIdentity, deriveTitleFromContent, isPlaceholderTitle, DERIVED_TITLE_MAX } from '../src/internal';
 import { composeDocument } from '../src/compose/markdown';
+import { refreshTitleFields } from '../src/manipulators/core-properties';
 
 const coreXml = (parser: DocxParser) => new AdmZip(parser.rezip()).readAsText('docProps/core.xml');
 const dcTitle = (parser: DocxParser) => /<dc:title>([^<]*)<\/dc:title>/.exec(coreXml(parser))?.[1];
@@ -25,6 +26,24 @@ describe('the title is written from the content when it is still a placeholder',
     expect(result.success).toBe(true);
     expect(result.titleSetFrom).toBe('Heading 1');
     expect(dcTitle(parser)).toBe('MCP Engine Evaluation 2026');
+  });
+
+  it.each(['memo', 'letter'])('%s: the text put in the title place becomes dc:title when the file is saved', async (name) => {
+    const parser = DocxParser.createNewDocument(name as never);
+    expect(dcTitle(parser)).toBe('');
+    const ast = await parser.getAST();
+    const filled = await new OperationEngine(ast, parser).executeBatch({ operations: [{ action: 'fill', values: { title: 'Q4 Hiring Plan' } }] as never });
+    expect(filled.success, JSON.stringify(filled.errors)).toBe(true);
+    const identity = applyDocumentIdentity(await parser.getAST(), parser);
+    expect(identity).toMatchObject({ title: 'Q4 Hiring Plan', titleSetFrom: 'title place' });
+    expect(dcTitle(parser)).toBe('Q4 Hiring Plan');
+  });
+
+  it('a title place that still holds its prompt gives no title', async () => {
+    for (const name of ['memo', 'letter']) {
+      const parser = DocxParser.createNewDocument(name as never);
+      expect(deriveTitleFromContent(await parser.getAST())).toBeNull();
+    }
   });
 
   it('a title the file already had is never changed', async () => {
@@ -64,7 +83,7 @@ describe('the title is written from the content when it is still a placeholder',
     const band = ast.sections.flatMap((x) => x.nodes).find((n) => n.type === 'table')!;
     const title = Array.from(band.xml.getElementsByTagName('w:p')).find((p) => /\[Report title\]/.test(p.textContent ?? ''))!;
     for (const t of Array.from(title.getElementsByTagName('w:t'))) t.textContent = 'Q3 Review';
-    expect(deriveTitleFromContent(ast)).toEqual({ title: 'Q3 Review', from: 'Title' });
+    expect(deriveTitleFromContent(ast)).toEqual({ title: 'Q3 Review', from: 'title place' });
   });
 
   it('a TITLE field in the header shows the new title, not the one the field was written with', async () => {
@@ -77,6 +96,23 @@ describe('the title is written from the content when it is still a placeholder',
     applyDocumentIdentity(ast, parser);
     expect(dcTitle(parser)).toBe('Payments &amp; Refunds &lt;API&gt;');
     expect(header()).toContain('<w:t xml:space="preserve">Payments &amp; Refunds &lt;API&gt;</w:t>');
+  });
+
+  it.each([
+    ['runs with the revision ids of Word', '<w:r w:rsidR="00A70E3F"><w:fldChar w:fldCharType="begin"/></w:r><w:r w:rsidR="00A70E3F"><w:instrText xml:space="preserve"> TITLE </w:instrText></w:r><w:r w:rsidR="00A70E3F"><w:fldChar w:fldCharType="separate"/></w:r><w:r w:rsidR="00A70E3F"><w:rPr><w:noProof/></w:rPr><w:t>Old</w:t></w:r><w:r w:rsidR="00A70E3F"><w:fldChar w:fldCharType="end"/></w:r>'],
+    ['a field with no separator', '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TITLE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>'],
+    ['a separator and no shown text', '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TITLE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>'],
+    ['an empty shown run that closes itself', '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TITLE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>'],
+    ['shown text split in two runs', '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TITLE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Old </w:t></w:r><w:r><w:t>title</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>'],
+  ])('a TITLE field of %s shows the new title', (_name, field) => {
+    const parts = new Map([['word/header2.xml', `<w:hdr><w:p><w:pPr><w:pStyle w:val="Header"/></w:pPr>${field}</w:p></w:hdr>`]]);
+    refreshTitleFields({ entryNames: () => [...parts.keys()], readText: (n: string) => parts.get(n)!, writeText: (n: string, t: string) => void parts.set(n, t) } as never, 'New & Better');
+    const out = parts.get('word/header2.xml')!;
+    expect(out).toContain('<w:t xml:space="preserve">New &amp; Better</w:t>');
+    expect(out).not.toMatch(/Old/);
+    expect(out.match(/fldCharType="separate"/g)).toHaveLength(1);
+    expect(out.indexOf('separate')).toBeLessThan(out.indexOf('New &amp;'));
+    expect(out.indexOf('New &amp;')).toBeLessThan(out.indexOf('fldCharType="end"'));
   });
 
   it('a blank document has no content to take a title from, so its title stays empty', async () => {

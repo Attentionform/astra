@@ -129,6 +129,17 @@ export interface StyleGuideHeaderFooter {
 }
 
 /**
+ * The brand of a style guide: the logo of the company. `logo` is the name of an image file in the folder of the guide. When the guide is read from a
+ * file, `logoData` holds the bytes of that file (base64), so a template takes the logo without reading a file again.
+ */
+export interface StyleGuideBrand {
+  logo?: string;
+  /** True also puts the logo in the header of the pages. */
+  logoInHeader?: boolean;
+  logoData?: string;
+}
+
+/**
  * The layout settings of a style guide: the page margin, and the control of lonely headings and widow lines.
  */
 export interface StyleGuideLayout {
@@ -155,6 +166,8 @@ export interface StyleGuideConfig {
   callouts: StyleGuideCallouts;
   codeBlocks: StyleGuideCodeBlocks;
   layout: StyleGuideLayout;
+  /** Optional: absent when the guide has no Brand section. */
+  brand?: StyleGuideBrand;
   /** Optional: absent when the guide has no Header section. A section that is there writes the whole header. */
   header?: StyleGuideHeaderFooter;
   /** Optional: absent when the guide has no Footer section. A section that is there writes the whole footer. */

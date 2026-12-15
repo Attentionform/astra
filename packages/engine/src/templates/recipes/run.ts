@@ -49,11 +49,31 @@ export function recipeOperations(name: string, recipe: Recipe, page: PageSetup, 
   return runReproducibly(() => recipe(open(name, page, look).context));
 }
 
+/**
+ * The logo of a style guide: it replaces the sample logo of a template that has a logo place, and goes in the header too when the guide asks: a small picture at the left of the header, floating, so the header text and its height stay as they are.
+ * These are not part of the recipe, which holds no picture data: a printed recipe is the same for every guide.
+ */
+/** The section whose header the pages show: the first, or the one after a cover that bleeds to the paper's edge and has no header of its own. */
+function headerSection(operations: Operation[]): number {
+  const bleed = operations.find((op) => op.action === 'pageSetup' && (op as { bleed?: boolean }).bleed === true) as { sectionIndex?: number } | undefined;
+  return bleed ? (bleed.sectionIndex ?? 1) + 1 : 1;
+}
+
+function logoOperations(operations: Operation[], look: TemplateLook | undefined, page: PageSetup): Operation[] {
+  if (look?.logo === undefined) return [];
+  const hasPlace = operations.some((op) => op.action === 'image' && (op as { sample?: string }).sample === 'logo');
+  return [
+    ...(hasPlace ? [{ action: 'fill', values: { logo: { fileData: look.logo } } } as Operation] : []),
+    ...(look.logoInHeader ? [{ action: 'image', operation: 'insert', target: 'header', sectionIndex: headerSection(operations), fileData: look.logo, width: '0.7in', wrapMode: 'inFrontOfText', relativeTo: 'page', x: `${((page.left + (page.gutter ?? 0)) / 1440).toFixed(3)}in`, y: `${(Math.max(page.header - 200, 160) / 1440).toFixed(3)}in`, placeholder: { name: 'logo' } } as Operation] : []),
+  ];
+}
+
 /** The template as bytes. The same page and look give the same bytes. */
 export function buildFromRecipe(name: string, recipe: Recipe, page: PageSetup, look?: TemplateLook): Buffer {
   return runReproducibly(() => {
     const { parser, context } = open(name, page, look);
-    const result = new (engine().OperationEngine)(parser.readAST(), parser).executeBatchSync({ operations: recipe(context) });
+    const operations = recipe(context);
+    const result = new (engine().OperationEngine)(parser.readAST(), parser).executeBatchSync({ operations: [...operations, ...logoOperations(operations, look, context.page)] });
     if (!result.success) throw new Error(`the recipe of '${name}' failed at operation ${result.errors[0]?.operationIndex}: ${result.errors[0]?.error}`);
     return parser.rezip();
   });

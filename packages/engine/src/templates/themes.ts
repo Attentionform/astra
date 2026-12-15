@@ -68,6 +68,10 @@ export interface TemplateLook {
   line?: number;
   titleFont?: string;
   bold?: Theme['bold'];
+  /** The logo of the guide as base64: it replaces the sample logo of the template. */
+  logo?: string;
+  /** The logo also goes in the header of the pages. */
+  logoInHeader?: boolean;
 }
 
 /** Every size of a theme scaled to a body size, to the nearest half-point, then the sizes that are set by name. */

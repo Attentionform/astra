@@ -63,7 +63,7 @@ export const proposal: Recipe = ({ theme, page, blank }) => {
     ...DETAILS.flatMap(([, , name], i): Operation[] => [
       { action: 'namedStyle', operation: 'apply', styleName: 'CoverLabel', target: right(2 + i * 2) } as Operation,
       { action: 'namedStyle', operation: 'apply', styleName: 'CoverValue', target: right(3 + i * 2) } as Operation,
-      cell(right(2 + i * 2), { color: theme.colors.accentSoft, indentLeft: detailsIndent, spacingBefore: i === 0 ? points(Math.round(page.height * 0.5)) : '10pt', spacingAfter: '2pt' }),
+      cell(right(2 + i * 2), { color: 'FFFFFF', indentLeft: detailsIndent, spacingBefore: i === 0 ? points(Math.round(page.height * 0.5)) : '10pt', spacingAfter: '2pt' }),
       cell(right(3 + i * 2), { color: 'FFFFFF', indentLeft: detailsIndent, spacingBefore: 0, spacingAfter: 0 }, { placeholder: { name } }),
     ]),
 

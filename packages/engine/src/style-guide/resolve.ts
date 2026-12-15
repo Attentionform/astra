@@ -24,6 +24,8 @@ import type { StyleGuideConfig } from './types';
 import { createDefaultStyleGuide } from './defaults';
 import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
 import { toError } from '../errors';
+import { readImageFileBytes } from '../operations/image-file';
+import { decodeImageBytes } from '../operations/image-file';
 import { closestNames } from '../closest-names';
 import { BUNDLED_GUIDE_SOURCES } from './bundled-guides.generated';
 
@@ -181,6 +183,24 @@ function resolveBundledGuide(name: string): ResolvedStyleGuide {
   );
 }
 
+/**
+ * Reads the logo file of a guide: the file lies in the folder of the guide (a name that leaves it is refused), and it is a picture that Word can show.
+ * A logo that cannot be used is dropped with a note, and the guide still works without it.
+ */
+function readLogo(config: StyleGuideConfig, folder: string, warnings: string[]): void {
+  const brand = config.brand;
+  if (brand?.logo === undefined) return;
+  try {
+    const bytes = readImageFileBytes(brand.logo, folder);
+    decodeImageBytes(bytes, 'use a real png, jpg, gif, webp, bmp, tiff or svg picture');
+    brand.logoData = bytes.toString('base64');
+  } catch (err) {
+    delete brand.logo;
+    config.explicit = (config.explicit ?? []).filter((key) => key !== 'brand.logo');
+    warnings.push(`Logo is not used: ${(err as Error).message.replace(/^E_[A-Z]+: /, '')}`);
+  }
+}
+
 function resolveFileGuide(ref: string, opts?: ResolveStyleGuideOptions): ResolvedStyleGuide {
   const trimmed = String(ref ?? '').trim();
   if (hasScheme(trimmed)) {
@@ -218,6 +238,7 @@ function resolveFileGuide(ref: string, opts?: ResolveStyleGuideOptions): Resolve
     );
   }
   const { config, warnings, defaultsUsed } = parseStyleGuide(markdown);
+  readLogo(config, path.dirname(candidate), warnings);
   return { config, warnings, defaultsUsed, filePath: canonicalizeForAsset(candidate) };
 }
 

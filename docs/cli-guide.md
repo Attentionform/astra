@@ -1053,6 +1053,10 @@ A style guide (`style-guide.md`) skins tables, callouts, code blocks, and charts
 - Left: Confidential
 - Right: Page {page} of {pages}
 
+## Brand
+- Logo: logo.png
+- Logo In Header: true
+
 ## Layout
 - Page Size: A4
 - Margin: standard
@@ -1082,6 +1086,8 @@ Rendered today: `tables.headerFill/headerText/headerBold/keepTogether/borderColo
 | `Neutral Light` | The fill of code and of banded table rows (also the banded fill of composed tables unless `Alternating Fill` is set). |
 | `Accent` | The `Callout` style of the template: its edge and its soft fill. Without it the callout follows `Primary`. Alerts composed from Markdown (`> [!NOTE]`) take the colours of `Default Theme` and the per-tag themes. |
 | `Left`, `Center`, `Right` (under `## Header` or `## Footer`) | The header or footer of the pages after a first page or cover. A section that is there writes the whole header or footer, so add `{page}` to keep page numbers. The tokens `{title}`, `{page}`, `{pages}` and `{date}` (the date the document was made) become live fields. |
+| `Logo` (under `## Brand`) | An image file in the same folder as the guide (png, jpg, gif, webp, bmp, tiff or svg): it replaces the sample logo in the logo place of a new template (the cover of report and proposal, the letterhead of letter and memo, the top of invoice). The place keeps its name `logo`, so `fill` can replace the picture later. A name that leaves the folder, or a file that is not a picture, is not used, and the guide's notes say why. |
+| `Logo In Header` (under `## Brand`) | `true` also puts the logo, small, at the left of the header of the pages (not on a cover that fills the paper). On a template whose first page already shows the logo, such as letter, memo and invoice, it is shown there too. |
 | `Page Size` | The paper of a new document, such as `A4` or `Letter`. A `--page-size` (or `page.size`) you give wins over the guide. |
 | `Margin` | The page margin on every side: `standard` (the template's own), `narrow` (0.5 in), `wide` (1 in above and below, 2 in at the sides) or a length from 0.25 to 3 inches such as `0.75in` or `2cm`. A `--margins` (or `page.margins`) you give wins over the guide. |
 

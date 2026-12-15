@@ -109,6 +109,7 @@ const SECTION_ALIASES: Record<string, string> = {
   layout: 'layout',
   header: 'header',
   footer: 'footer',
+  brand: 'brand',
   charts: 'charts',
   chart: 'charts',
 };
@@ -135,6 +136,7 @@ const GUIDE_KEYS: Record<string, string[]> = {
   callouts: ['Default Theme', 'Space After', 'Note Theme', 'Tip Theme', 'Important Theme', 'Warning Theme', 'Caution Theme'],
   codeBlocks: ['Background', 'Border Color'],
   layout: ['Margin', 'Page Size', 'Prevent Orphan Headings', 'Widow Control'],
+  brand: ['Logo', 'Logo In Header'],
   header: ['Left', 'Center', 'Right'],
   footer: ['Left', 'Center', 'Right'],
 };
@@ -758,6 +760,24 @@ function applyKey(
           return;
         case 'widowcontrol':
           boolField(warnings, (v) => (config.layout.widowControl = v), d.widowControl as boolean, 'layout.widowControl', value, lineNo);
+          return;
+        default:
+          unknown();
+          return;
+      }
+    }
+    case 'brand': {
+      switch (key) {
+        case 'logo': {
+          const file = value.trim();
+          if (!/\.(png|jpe?g|gif|bmp|webp|tiff?|svg)$/i.test(file) || /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^[A-Za-z]:/.test(file)) {
+            explicit.delete(mark);
+            warnings.push(`line ${lineNo}: Logo '${value}' is not the name of an image file (png, jpg, gif, webp, bmp, tiff or svg) in the folder of the guide; no logo is used`);
+          } else (config.brand ??= {}).logo = file;
+          return;
+        }
+        case 'logoinheader':
+          boolField(warnings, (v) => ((config.brand ??= {}).logoInHeader = v), false, 'brand.logoInHeader', value, lineNo);
           return;
         default:
           unknown();
