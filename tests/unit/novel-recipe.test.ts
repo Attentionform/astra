@@ -26,6 +26,22 @@ describe('the novel recipe', () => {
     expect(style(xml, 'HeaderRule')).toMatch(/w:bottom w:val="nil"/);
   });
 
+  it('also sets the styles a writer reaches for later: a quote, a callout, a caption and code are plain, in the colour of the text, with no rule, tint or box', () => {
+    const xml = part(DocxParser.createNewDocument('novel'), 'word/styles.xml');
+    for (const id of ['Quote', 'Callout', 'Code']) {
+      expect(style(xml, id), `${id} has no border`).not.toMatch(/<w:pBdr>(?:(?!<\/w:pBdr>).)*w:val="single"/s);
+      expect(style(xml, id), `${id} has no tint`).not.toMatch(/<w:shd /);
+    }
+    // The design's blue accent and grey are not in any of them: the colour is the ink of the manuscript (111111).
+    for (const id of ['Quote', 'Callout', 'Caption', 'Code']) expect(style(xml, id), `${id} colour`).not.toMatch(/w:color w:val="(?!111111)[0-9A-Fa-f]{6}"/);
+    // A quote is indented and double spaced like the text; code is in a typewriter face.
+    expect(style(xml, 'Quote')).toMatch(/w:line="480"/);
+    expect(style(xml, 'Quote')).toMatch(/w:left="720"/);
+    expect(style(xml, 'Code')).toMatch(/w:ascii="Courier New"/);
+    // A list does not take the first-line indent of the text.
+    for (const id of ['ListBullet', 'ListNumber']) expect(style(xml, id), id).toMatch(/w:firstLine="0"/);
+  });
+
   it('is the same document as the printed recipe on a blank page', async () => {
     const made = DocxParser.createNewDocument('novel');
     const blank = DocxParser.createNewDocument('blank');

@@ -23,6 +23,13 @@ export const novel: Recipe = ({ blank, look }) => {
     modify('Heading 2', { fontFamily: heading, fontSize: pt(m.sizes.h2), color: m.colors.heading2 ?? m.colors.ink }),
     modify('Heading 3', { fontFamily: heading, fontSize: pt(m.sizes.h3), color: m.colors.heading3 ?? m.colors.ink }),
     modify('Heading 4', { fontFamily: heading, fontSize: pt(m.sizes.h4), color: m.colors.muted }),
+    // What a writer reaches for later is plain too: no rule, tint or box, the colour of the text, and the spacing of the text.
+    modify('Quote', { borderLeft: { style: 'none' }, color: m.colors.ink, lineSpacing: m.line ?? 480, spacingBefore: 0, spacingAfter: 0, indentLeft: 720, indentRight: 0 }),
+    modify('Callout', { borderTop: { style: 'none' }, borderLeft: { style: 'none' }, borderBottom: { style: 'none' }, borderRight: { style: 'none' }, fill: 'none', color: m.colors.ink, lineSpacing: m.line ?? 480, spacingBefore: 0, spacingAfter: 0, indentLeft: 0, indentRight: 0 }),
+    modify('Caption', { color: m.colors.ink, fontSize: pt(m.sizes.body) }),
+    modify('Code', { fontFamily: m.fonts.mono, fontSize: pt(m.sizes.body), color: m.colors.ink, borderLeft: { style: 'none' }, fill: 'none' }),
+    // A list is not a paragraph of the text: its items do not take the first-line indent.
+    ...['List Bullet', 'List Bullet 2', 'List Number', 'List Number 2'].map((name) => modify(name, { indentFirstLine: 0 })),
     modify('Placeholder', { color: m.colors.placeholder }),
     modify('Header', { fontSize: pt(m.sizes.small), color: m.colors.muted }),
     // A running header in a manuscript is plain text.
