@@ -20,7 +20,7 @@ function endBookmark(xml: string): { count: number; inLastParagraph: boolean } {
   return { count: holders.length, inLastParagraph: holders.length === 1 && paragraphs[paragraphs.length - 1] === holders[0] };
 }
 
-describe.each(['report', 'proposal'])('%s footer', (template) => {
+describe.each(['report', 'proposal', 'technical-spec'])('%s footer', (template) => {
   it('counts the pages with PAGEREF to the end bookmark, not SECTIONPAGES', () => {
     const parser = DocxParser.createNewDocument(template as never);
     const footer = footerXml(parser.rezip());
@@ -42,7 +42,7 @@ describe.each(['report', 'proposal'])('%s footer', (template) => {
 
 describe('other templates', () => {
   it('keep NUMPAGES and need no end bookmark', () => {
-    const parser = DocxParser.createNewDocument('technical-spec');
+    const parser = DocxParser.createNewDocument('newsletter');
     expect(footerXml(parser.rezip())).toContain('NUMPAGES');
     expect(endBookmark(parser.readDocumentXml()).count).toBe(0);
   });

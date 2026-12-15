@@ -67,6 +67,18 @@ describe('the title is written from the content when it is still a placeholder',
     expect(deriveTitleFromContent(ast)).toEqual({ title: 'Q3 Review', from: 'Title' });
   });
 
+  it('a TITLE field in the header shows the new title, not the one the field was written with', async () => {
+    const parser = DocxParser.createNewDocument('technical-spec');
+    const ast = await parser.getAST();
+    const header = (): string => new AdmZip(parser.rezip()).readAsText('word/header1.xml');
+    expect(header()).toMatch(/TITLE[\s\S]*separate/);
+    const title = ast.sections.flatMap((x) => x.nodes).find((n) => n.type === 'paragraph' && /\[Service name\]/.test(n.xml.textContent ?? ''))!;
+    for (const t of Array.from(title.xml.getElementsByTagName('w:t'))) t.textContent = 'Payments & Refunds <API>';
+    applyDocumentIdentity(ast, parser);
+    expect(dcTitle(parser)).toBe('Payments &amp; Refunds &lt;API&gt;');
+    expect(header()).toContain('<w:t xml:space="preserve">Payments &amp; Refunds &lt;API&gt;</w:t>');
+  });
+
   it('a blank document has no content to take a title from, so its title stays empty', async () => {
     const parser = DocxParser.createNewDocument('blank');
     const ast = await parser.getAST();

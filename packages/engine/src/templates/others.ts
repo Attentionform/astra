@@ -1,65 +1,13 @@
 import { DESIGN, DESIGN_VERSION, MANUSCRIPT, themed, type TemplateLook } from './themes';
 import { NUM_HEADINGS } from './design';
-import { LETTER, buildPackage, fixedWidth, textHeight, textWidth, cell, field, marker, p, pageXofY, para, ph, phPara, run, runningTitle, sectionBreak, table, type PageSetup } from './lib';
+import { LETTER, buildPackage, textHeight, textWidth, field, marker, p, pageXofY, para, ph, phPara, run, sectionBreak, type PageSetup } from './lib';
 
 const D = DESIGN;
 const slot = (id: number, name: string, inner: string): string => `<w:bookmarkStart w:id="${id}" w:name="astra_slot_${name}"/>${inner}<w:bookmarkEnd w:id="${id}"/>`;
-const labelRow = (label: string, value: string): ReturnType<typeof cell>[] => [cell(run(label, { style: 'Strong' })), cell(value)];
 
 /** A blank document: the design system's styles and page setup, one empty paragraph, nothing visible. */
 export function blank(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   return buildPackage({ theme: themed(D, look), template: 'blank', designVersion: DESIGN_VERSION, body: p('', { style: 'Normal' }), page });
-}
-
-export function technicalSpec(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
-  const w = textWidth(page);
-  const s = fixedWidth(w);
-  const body = [
-    p(slot(1, 'title', ph('Service name')), { style: 'Title' }),
-    phPara('Subtitle: what this specification covers', 'Subtitle'),
-    table({
-      style: 'AstraTableMinimal', widths: [s(2000), w - s(2000)], textStyle: 'TableText',
-      rows: [labelRow('Version', ph('Version')), labelRow('Status', ph('Draft, review or approved')), labelRow('Owner', ph('Owner')), labelRow('Last updated', ph('Date'))],
-    }),
-    marker(2, 'astra_body_start'),
-    para('Overview', 'Heading1'),
-    phPara('What the service does, who uses it and what it does not cover.', 'BodyText'),
-    para('Authentication', 'Heading1'),
-    phPara('How a client proves who it is, and what each credential may do.', 'BodyText'),
-    para('Endpoints', 'Heading1'),
-    p([ph('Method'), run(' '), ph('Path')], { style: 'Heading2' }),
-    p(ph('What the endpoint does.'), { style: 'BodyText', raw: '<w:keepNext/>' }),
-    para('Table 1. Parameters', 'Caption'),
-    table({
-      style: 'AstraTable', header: true, cantSplit: true, widths: [s(2000), s(1700), s(1300), w - s(5000)],
-      rows: [
-        [cell(run('Name')), cell(run('Type')), cell(run('Required')), cell(run('Description'))],
-        [cell(ph('name')), cell(ph('type')), cell(ph('yes or no')), cell(ph('Description'))],
-      ],
-    }),
-    para('Example request', 'Heading3'),
-    phPara('Request line and headers', 'Code'),
-    para('Example response', 'Heading3'),
-    phPara('Status line and body', 'Code'),
-    para('Error codes', 'Heading1'),
-    table({
-      style: 'AstraTable', header: true, cantSplit: true, widths: [s(1500), s(2500), w - s(4000)],
-      rows: [
-        [cell(run('Code')), cell(run('Name')), cell(run('Meaning and remedy'))],
-        [cell(ph('Code')), cell(ph('Name')), cell(ph('Meaning and remedy'))],
-      ],
-    }),
-    para('Changelog', 'Heading1'),
-    table({
-      style: 'AstraTable', header: true, cantSplit: true, widths: [s(1500), s(1700), w - s(3200)],
-      rows: [
-        [cell(run('Version')), cell(run('Date')), cell(run('Change'))],
-        [cell(ph('Version')), cell(ph('Date')), cell(ph('Change'))],
-      ],
-    }),
-    marker(3, 'astra_body_end'),
-  ].join('');
-  return buildPackage({ theme: themed(D, look), template: 'technical-spec', designVersion: DESIGN_VERSION, body, page, parts: { defaultHeader: runningTitle(), defaultFooter: pageXofY() } });
 }
 
 const numbered = (text: string, level = 0): string => p(run(text), { style: level === 0 ? 'Heading1' : 'Heading2', raw: `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${NUM_HEADINGS}"/></w:numPr>` });

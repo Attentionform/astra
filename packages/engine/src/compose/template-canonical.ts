@@ -66,6 +66,8 @@ export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = 
   for (let i = 0; i < el.attributes.length; i++) {
     const a = el.attributes[i];
     if (VOLATILE_ATTRIBUTE.test(a.name)) continue;
+    // Word works out the grid of a table that fits its contents again when it opens the file; the widths of the cells (w:tcW) keep what was set.
+    if (el.tagName === 'w:gridCol' && a.name === 'w:w') continue;
     // Word recomputes the legacy hexadecimal w:val of w:tblLook from the flag attributes next to it.
     if (el.tagName === 'w:tblLook' && a.name === 'w:val') continue;
     // The colour of a rule or border is the look of the guide that made the document, not content: a template made with a guide has the same body.

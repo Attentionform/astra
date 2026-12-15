@@ -82,6 +82,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **The `technical-spec` template is redrawn.** A reference line with a bar of the accent colour, the title and subtitle, the control details (version, status, owner, last updated) between two rules, an endpoint line on a soft band, and every place has its own name (`spec_id`, `status`, `method`, `path`, `parameter_name`, `error_code`). Its design version is 2.
 - **The `proposal` template is redrawn.** The cover is the whole paper: white at the left with the title, the subtitle and who the proposal is for in a soft box, and the accent colour at the right with the logo place and who wrote it, the date and how long it is valid. Every place has its own name (`title`, `client_name`, `author`, `valid_until`, `phase_1`, `total`, `client_signature`). Its design version is 2.
 - **The `report` template is redrawn.** The cover is a band across the top of the paper in the accent colour (logo place, title and subtitle on it, then a row for who it is for, who wrote it and the date), the contents come on their own page, and the body pages carry the title and `Page 1 of N`. Every place has its own name (`title`, `subtitle`, `summary_text`, `findings_table`). Its design version is 2.
 - **The `memo`, `letter` and `invoice` templates are redrawn.** `memo` and `letter` have a logo place at the top left (a sample picture that `astra fill --set-image logo=file.png` replaces), a company name and address that `fill` takes, and a rule under the header; `invoice` has the logo, a heavy rule, the parties side by side, a ruled item table and a total on a band, and every place has its own name (`business_email`, `client_email`, `qty_2`). Their design version is 2, so a document that you made from the old design is appended to when you compose onto it, with `TEMPLATE_UNKNOWN`, and is not taken for the new one.
@@ -160,6 +161,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A header that shows the title follows it.** A `TITLE` field in a header or footer showed the title that was set when the header was written (empty in a new template), and Word does not refresh it unless the file asks for that; it now shows the title again each time the title of the document changes.
 - **A saved document takes its title from a Title paragraph in a table** (a cover band), and a prompt in square brackets such as `[Report title]` is never taken as the title.
 - **`astra fill` lists a name for each placeholder that has one:** two places with the same label but different names (`business_email` and `client_email`, both `[Email]`) were shown as one line under the first name. Each name is listed, with its own places.
 - A tracked edit of a header, footer, note or table cell no longer leaves the revision ids it used free, so a later tracked edit cannot take the same ids.

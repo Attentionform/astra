@@ -52,6 +52,8 @@ export interface CorePropsZipAdapter {
   readTextOrNull(path: string): string | null;
   writeText(path: string, content: string): void;
   writeBuffer(path: string, content: Buffer): void;
+  /** The names of the parts of the package, where the adapter can list them. */
+  entryNames?(): string[];
 }
 
 const CORE_FIELD_TAGS: Record<keyof Required<Omit<CorePropertiesPatch, 'created' | 'modified'>>, string> = {
@@ -634,6 +636,23 @@ function patchToMetadata(patch: CorePropertiesPatch): Partial<DocumentMetadata> 
   return out;
 }
 
+const HEADER_FOOTER_PARTS = /^word\/(header|footer)\d*\.xml$/;
+const TITLE_FIELD_RESULT = /(<w:instrText[^>]*>\s*TITLE\b[^<]*<\/w:instrText><\/w:r><w:r>(?:<w:rPr>(?:(?!<\/w:rPr>).)*<\/w:rPr>)?<w:fldChar w:fldCharType="separate"\/><\/w:r><w:r>(?:<w:rPr>(?:(?!<\/w:rPr>).)*<\/w:rPr>)?)<w:t(?:\s[^>]*)?(?:\/>|>[^<]*<\/w:t>)/g;
+
+/**
+ * A TITLE field in a header or footer shows the title as it was when the field was written, until the program that opens the file computes it
+ * again; Word does that only for a file that asks for it. When the title changes, the shown text follows, so a header never shows a title that is gone.
+ */
+function refreshTitleFields(adapter: CorePropsZipAdapter, title: string): void {
+  if (!adapter.entryNames) return;
+  const text = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  for (const name of adapter.entryNames().filter((n) => HEADER_FOOTER_PARTS.test(n))) {
+    const before = adapter.readText(name);
+    const after = before.replace(TITLE_FIELD_RESULT, (_m, head: string) => `${head}<w:t xml:space="preserve">${text}</w:t>`);
+    if (after !== before) adapter.writeText(name, after);
+  }
+}
+
 export class CorePropertiesManipulator {
   private ast: DocumentAST;
   private adapter?: CorePropsZipAdapter;
@@ -685,6 +704,7 @@ export class CorePropertiesManipulator {
     }
     const { xml } = mergeCorePropertiesXml(existing, patch, this.ast.metadata);
     writeCorePropertiesPart(this.adapter, xml);
+    if (patch.title !== undefined) refreshTitleFields(this.adapter, patch.title);
     return { updated, created: !existed };
   }
 }

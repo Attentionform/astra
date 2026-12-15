@@ -3,12 +3,13 @@
  * deterministic .docx: the same inputs give the same bytes. A template is therefore available at any valid page size, and the compose
  * shortcut can rebuild the pristine body for the page that a document has.
  */
-import { blank, manuscript, newsletter, researchPaper, technicalSpec } from './others';
+import { blank, manuscript, newsletter, researchPaper } from './others';
 import { report } from './recipes/report';
 import { memo } from './recipes/memo';
 import { letter } from './recipes/letter';
 import { invoice } from './recipes/invoice';
 import { proposal } from './recipes/proposal';
+import { technicalSpec } from './recipes/technical-spec';
 import { buildFromRecipe, recipeOperations, type Recipe } from './recipes/run';
 import type { Operation } from '../operation-schema';
 import { toError } from '../errors';
@@ -21,7 +22,7 @@ export { LETTER, A4, type PageSetup } from './lib';
 type Builder = (page: PageSetup, look?: TemplateLook) => Buffer;
 
 /** The templates that are built from a recipe of public operations. */
-export const RECIPES: Readonly<Record<string, Recipe>> = { invoice, letter, memo, proposal, report };
+export const RECIPES: Readonly<Record<string, Recipe>> = { invoice, letter, memo, proposal, report, 'technical-spec': technicalSpec };
 
 function fromRecipe(name: string, recipe: Recipe): Builder {
   return (page, look) => buildFromRecipe(name, recipe, page, look);
@@ -34,7 +35,7 @@ const BUILDERS: Record<string, Builder> = {
   letter: fromRecipe('letter', letter),
   proposal: fromRecipe('proposal', proposal),
   invoice: fromRecipe('invoice', invoice),
-  'technical-spec': technicalSpec,
+  'technical-spec': fromRecipe('technical-spec', technicalSpec),
   'research-paper': researchPaper,
   novel: manuscript,
   newsletter,

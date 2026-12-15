@@ -200,7 +200,9 @@ describe('compose onto an untouched template replaces the placeholder body and k
             return null;
           }
         })();
-        if (was !== null) expect(part(after, f), f).toBe(was);
+        // The text that a TITLE field in a header shows follows the title of the document, which the compose has just set.
+        const unshown = (xml: string): string => xml.replace(/(TITLE\s*<\/w:instrText>[\s\S]*?<w:fldChar w:fldCharType="separate"\/><\/w:r><w:r>(?:<w:rPr>(?:(?!<\/w:rPr>)[\s\S])*<\/w:rPr>)?)<w:t(?:\s[^>]*)?(?:\/>|>[^<]*<\/w:t>)/g, '$1<w:t/>');
+        if (was !== null) expect(unshown(part(after, f)), f).toBe(unshown(was));
       }
       const res2 = await validateDocxBuffer(after);
       expect(res2.ok, JSON.stringify(res2.errors)).toBe(true);
