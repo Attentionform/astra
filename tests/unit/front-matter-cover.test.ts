@@ -80,6 +80,11 @@ describe('the cover names mean the same in every template (customer test)', () =
     ['letter', 'client: Ms. Rao\nauthor name: Dev Shah', ['Ms. Rao', 'Dev Shah']],
     ['memo', 'client: Ms. Rao\nauthor: Dev Shah', ['Ms. Rao', 'Dev Shah']],
     ['invoice', 'recipient: Ms. Rao\nowner: Dev Shah', ['Ms. Rao', 'Dev Shah']],
+    ['report', 'client: Ms. Rao\nauthor: Dev Shah', ['Ms. Rao', 'Dev Shah']],
+    ['proposal', 'client: Ms. Rao\nauthor: Dev Shah', ['Ms. Rao', 'Dev Shah']],
+    ['technical-spec', 'author: Dev Shah', ['Dev Shah']],
+    ['research-paper', 'author: Dev Shah', ['Dev Shah']],
+    ['novel', 'author: Dev Shah', ['Dev Shah']],
   ])('%s takes %j', async (template, front, expected) => {
     const parser = DocxParser.createNewDocument(template as never);
     const result = await composeDocument(parser, `---\n${front}\n---\nBody.\n`);

@@ -82,6 +82,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **`author:` in the front matter fills the authors of the `research-paper` template.** Its place is called `authors`, which the author names did not include, so the line was reported as unused.
 - **Composing after a cover on a new blank document starts on the first line of the body.** The empty paragraph that a new document holds stayed under the cover, so the text began one line down. `compose` without an anchor now replaces it, as it does in a document without a cover; a paragraph with anything in it (a bookmark, a field, its own formatting) stays.
 - **The `novel` template also sets the styles a writer reaches for later.** Quote, Callout, Caption and Code are plain and in the colour of the text (no accent rule, tint or box), a quote is indented and double spaced like the text, code is in Courier New, and the list styles do not take the first-line indent of the text. A table, a fenced code block and the markers of a list that Markdown composes keep the design's colours: compose writes them with its own formatting.
 - **`fill` takes a place that has a name before a place that only has the words.** `fill date=...` on a document with a named date place (a template's cover) and a paragraph that only says `[Date]` filled nothing and asked for `--all`; it now fills the named place and leaves the other one to be filled by its words. A name that stands for several places that only have words still needs `--all`.
