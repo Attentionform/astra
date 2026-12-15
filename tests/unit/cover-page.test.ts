@@ -102,6 +102,18 @@ describe('coverPage', () => {
       expect(await refused({ ...COVER, template: 'proposal' }, 'proposal')).toMatch(/fill operation/);
     });
 
+    it('a second cover on a document that has one, whose places are filled: a place keeps its name when it is filled', async () => {
+      const { parser, engine } = await withBody();
+      expect((await engine.executeBatch({ operations: [COVER] } as never)).success).toBe(true);
+      // A refused batch puts the file back as it was; the ids that a file gets when it is read again are not a change.
+      const plain = (): string => xmlOf(parser).replace(/ w14:(?:paraId|textId)="[0-9A-F]+"/g, '');
+      const before = plain();
+      const again = await engine.executeBatch({ operations: [{ ...COVER, title: 'Another' }] } as never);
+      expect(again.success).toBe(false);
+      expect(JSON.stringify(again.errors)).toMatch(/already has places called/);
+      expect(plain()).toBe(before);
+    });
+
     it('a design that is not a template cover, a title that is empty, and the names of the old designs', async () => {
       expect(await refused({ ...COVER, template: 'executive' })).toMatch(/schema|template|executive/i);
       expect(await refused({ ...COVER, title: '   ' })).toMatch(/title/);

@@ -6,7 +6,7 @@ import { toError } from '../errors';
 import type { Operation } from '../operation-schema';
 import type { StyleGuideConfig } from '../style-guide/types';
 import { templateLookOf } from '../style-guide/template-look';
-import { listPlaceholders } from '../placeholders';
+import { SLOT_BOOKMARK_PREFIX } from './placeholder';
 import { DESIGN, themed } from '../templates/themes';
 import { stylesXml, type Theme } from '../templates/design';
 import type { PageSetup } from '../templates/lib';
@@ -54,6 +54,23 @@ function pageOfFirstSection(parser: DocxParser): PageSetup {
   };
 }
 
+/** The names of the places of the document, filled or not (a place keeps its name when it is filled): in the body, the headers and footers, and the notes. */
+function namedPlaces(parser: DocxParser): Set<string> {
+  const zip = parser.getZipAdapter();
+  const trees = [parser.getDocumentDom(), ...(zip.entryNames?.() ?? [])
+    .filter((entry) => /^word\/(header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(entry))
+    .map((entry) => new DOMParser().parseFromString(zip.readText(entry), 'text/xml'))];
+  const names = new Set<string>();
+  for (const tree of trees) {
+    for (const start of Array.from(tree?.getElementsByTagName('w:bookmarkStart') ?? [])) {
+      const mark = (start.getAttribute('w:name') ?? '').toLowerCase();
+      // One name can stand for several places: `logo__2` is the second.
+      if (mark.startsWith(SLOT_BOOKMARK_PREFIX)) names.add(mark.slice(SLOT_BOOKMARK_PREFIX.length).replace(/__\d+$/, ''));
+    }
+  }
+  return names;
+}
+
 /** The styles a cover uses are added to a document that has none of them (a file from another program), as the design defines them; one that is there is kept. */
 function ensureCoverStyles(styles: Document, theme: Theme, textWidth: number): void {
   const design = new DOMParser().parseFromString(stylesXml(theme, textWidth), 'text/xml');
@@ -98,7 +115,7 @@ export function coverPageOperations(op: CoverPageOperation, ast: DocumentAST, pa
   const first = ast.sections[0]?.nodes[0];
   if (!first) throw toError('E_VALIDATION', 'a cover page cannot go into an empty document', 'the document has no paragraph to put it before.');
 
-  const taken = new Set(listPlaceholders(parser, ast).map((hit) => hit.slot).filter((slot): slot is string => slot !== undefined));
+  const taken = namedPlaces(parser);
   const clash = COVER_SLOTS[design].filter((slot) => taken.has(slot));
   if (clash.length > 0) {
     throw toError(
