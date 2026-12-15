@@ -33,6 +33,21 @@ describe('pageSetup bleed', () => {
     expect(headers.map((n) => text(parser, n)).some((x) => x.includes('w:line="20"'))).toBe(true);
   });
 
+  it('refuses to replace a header or a footer of the section that has words in it, and changes nothing; bleed again over its own spacer is fine', () => {
+    for (const targetType of ['header', 'footer'] as const) {
+      const parser = DocxParser.createNewDocument('blank');
+      expect(run(parser, [{ action: 'headerFooter', operation: 'set', targetType, sectionIndex: 1, text: 'Keep me' }]).success).toBe(true);
+      const before = text(parser, 'word/document.xml');
+      const refused = run(parser, [{ action: 'pageSetup', bleed: true }]);
+      expect(refused.success).toBe(false);
+      expect(JSON.stringify(refused.errors)).toMatch(new RegExp(`bleed would replace the ${targetType} of section 1`));
+      expect(text(parser, 'word/document.xml')).toBe(before);
+    }
+    const parser = DocxParser.createNewDocument('blank');
+    expect(run(parser, [{ action: 'pageSetup', bleed: true }]).success).toBe(true);
+    expect(run(parser, [{ action: 'pageSetup', bleed: true }]).success).toBe(true);
+  });
+
   it('gives no printer warning when all four margins are 0, and keeps it for one small margin', () => {
     const parser = DocxParser.createNewDocument('blank');
     const zero = run(parser, [{ action: 'pageSetup', margins: { top: 0, bottom: 0, left: 0, right: 0 } }]);

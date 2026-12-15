@@ -13,7 +13,7 @@ import { SETTINGS_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-orde
 import { createWordElement } from '../ooxml/ns';
 import { toError } from '../errors';
 import { HeaderFooterManipulator } from '../manipulators/header-footer';
-import { bleedSpacerPart } from '../ooxml/bleed-spacer';
+import { bleedSpacerPart, isBleedSpacer } from '../ooxml/bleed-spacer';
 import { checkPage, defaultMarginsFor, detectPaper, resolveMargins, resolvePageSize, type MarginName, type MarginsInput, type PageGeometry, type PageSizeInput } from '../page';
 
 /**
@@ -304,6 +304,16 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
     const manipulator = new HeaderFooterManipulator(ast, parser);
     const from = sectionIndex ?? 0;
     const to = sectionIndex ?? sectPrs.length - 1;
+    // A header or footer that the section has with words in it is not replaced by an empty one: the author would lose it without a word.
+    for (let i = from; i <= to; i++) {
+      for (const targetType of ['header', 'footer'] as const) {
+        const own = manipulator.findPart({ targetType, pageType: 'default', sectionIndex: i });
+        const xml = own ? parser.getZipAdapter().readTextOrNull(own.partPath) ?? '' : '';
+        if (xml !== '' && !isBleedSpacer(xml) && /<w:t[ >]|<w:fldChar|<w:fldSimple|<w:drawing|<w:pict|<w:tbl[ >]/.test(xml)) {
+          throw toError('E_VALIDATION', `bleed would replace the ${targetType} of section ${i + 1}, which has content`, `remove it first ({"action":"headerFooter","operation":"remove","targetType":"${targetType}","sectionIndex":${i + 1}}), or give bleed to the section of the cover only (sectionIndex).`);
+        }
+      }
+    }
     for (let i = from; i <= to; i++) {
       for (const targetType of ['header', 'footer'] as const) {
         manipulator.setHeaderFooter({ targetType, pageType: 'default', sectionIndex: i, xmlContent: bleedSpacerPart(targetType) });
