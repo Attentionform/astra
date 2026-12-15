@@ -42,7 +42,7 @@ describe.each(['report', 'proposal'])('%s footer', (template) => {
 
 describe('other templates', () => {
   it('keep NUMPAGES and need no end bookmark', () => {
-    const parser = DocxParser.createNewDocument('invoice');
+    const parser = DocxParser.createNewDocument('technical-spec');
     expect(footerXml(parser.rezip())).toContain('NUMPAGES');
     expect(endBookmark(parser.readDocumentXml()).count).toBe(0);
   });

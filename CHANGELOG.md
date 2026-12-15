@@ -8,7 +8,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
-- **`astra template recipe <name>`** prints the operations that draw a built-in template on a blank document, for your page and guide (`recipeOf()` in the library, `template_recipe()` in Python). Applying them to `create --template blank` gives the same document as `create --template <name>`; change them to make a template of your own. `memo` and `letter` are the first templates made this way; the others follow.
+- **`astra template recipe <name>`** prints the operations that draw a built-in template on a blank document, for your page and guide (`recipeOf()` in the library, `template_recipe()` in Python). Applying them to `create --template blank` gives the same document as `create --template <name>`; change them to make a template of your own. `memo`, `letter` and `invoice` are the first templates made this way; the others follow.
 - **Markdown export keeps the marks of table cells** (bold, italic, code, links, sub and sup, line breaks, footnote references), strikethrough in cells and paragraphs, and the marks and links of footnotes and endnotes. A tilde in text is written so that it comes back as a tilde.
 - **Footnotes, endnotes and tables inside tables can be edited by paragraph id:** `search` gives each such paragraph an id, `replace`, `style`, `namedStyle` and `clearFormat` take it (tracked when asked), and `fill`, `astra fill` and `astra replace` reach the text there. Before, they said it was out of reach.
 - **A placeholder name keeps its brackets when they are only part of the text:** a paragraph marked as one placeholder, such as `Signed by [Signer]`, is listed as `signed by [signer]`, not with one bracket missing.
@@ -81,7 +81,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
-- **The `memo` and `letter` templates are redrawn** with a logo place at the top left (a sample picture that `astra fill --set-image logo=file.png` replaces), a company name and address that `fill` takes, and a rule under the header. Their design version is 2, so a document that you made from the old design is appended to when you compose onto it, with `TEMPLATE_UNKNOWN`, and is not taken for the new one.
+- **The `memo`, `letter` and `invoice` templates are redrawn.** `memo` and `letter` have a logo place at the top left (a sample picture that `astra fill --set-image logo=file.png` replaces), a company name and address that `fill` takes, and a rule under the header; `invoice` has the logo, a heavy rule, the parties side by side, a ruled item table and a total on a band, and every place has its own name (`business_email`, `client_email`, `qty_2`). Their design version is 2, so a document that you made from the old design is appended to when you compose onto it, with `TEMPLATE_UNKNOWN`, and is not taken for the new one.
 - **Breaking: these calls are now refused instead of reporting success.** A bookmark name that Word does not keep (only letters, digits and `_`, at most 40 characters, one of a kind in the body, headers, footers and notes). A `target` on the insert of a picture or chart (a header or footer target put it in the body). A `breakType` that a page break does not have. An `indent` on `setTableAlignment`, which was ignored. A paragraph style applied with `match`.
 - The note about placeholders after `create` and `import` names `astra fill`.
 - **Breaking: an insert after a paragraph that carries a section break stays in that section.** When the last paragraph of a section has text and carries the break (common in files from Word and LibreOffice), content placed `after` it now lands before the break, in every operation that adds blocks. An empty break paragraph still counts as the break: what goes after it starts the next section.
@@ -157,6 +157,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **`astra fill` lists a name for each placeholder that has one:** two places with the same label but different names (`business_email` and `client_email`, both `[Email]`) were shown as one line under the first name. Each name is listed, with its own places.
 - A tracked edit of a header, footer, note or table cell no longer leaves the revision ids it used free, so a later tracked edit cannot take the same ids.
 - A value of a Markdown template keeps every character in headings, table cells, footnotes and citations.
 - A table cell that compose writes reads backslash escapes and entities even when it has no other mark (`\$38,500` kept its backslash).

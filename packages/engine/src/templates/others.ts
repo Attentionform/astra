@@ -11,64 +11,6 @@ export function blank(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   return buildPackage({ theme: themed(D, look), template: 'blank', designVersion: DESIGN_VERSION, body: p('', { style: 'Normal' }), page });
 }
 
-export function invoice(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
-  const w = textWidth(page);
-  const s = fixedWidth(w);
-  const half = Math.floor(w / 2);
-  const body = [
-    para('Invoice', 'Title'),
-    table({
-      style: 'AstraTableMinimal',
-      header: false,
-      widths: [s(2000), w - s(2000)],
-      textStyle: 'TableText',
-      rows: [labelRow('Invoice number', ph('Invoice number')), labelRow('Issue date', ph('Date')), labelRow('Due date', ph('Date'))],
-    }),
-    p('', { style: 'NoSpacing', raw: '<w:spacing w:after="240"/>' }),
-    table({
-      style: 'AstraTableGrid',
-      widths: [half, w - half],
-      textStyle: 'Normal',
-      rows: [
-        [cell(para('From', 'CoverLabel'), { blocks: true }), cell(para('Bill to', 'CoverLabel'), { blocks: true })],
-        [
-          cell([phPara('Your business name', 'NoSpacing'), phPara('Address', 'NoSpacing'), phPara('Email · Phone', 'NoSpacing')].join(''), { blocks: true }),
-          cell([phPara('Client name', 'NoSpacing'), phPara('Address', 'NoSpacing'), phPara('Email', 'NoSpacing')].join(''), { blocks: true }),
-        ],
-      ],
-    }),
-    p('', { style: 'NoSpacing', raw: '<w:spacing w:after="240"/>' }),
-    table({
-      style: 'AstraTableMinimal',
-      header: true,
-      cantSplit: true,
-      widths: [w - s(1200) - s(1700) - s(1800), s(1200), s(1700), s(1800)],
-      rows: [
-        [cell(run('Description')), cell(run('Qty'), { align: 'right' }), cell(run('Unit price'), { align: 'right' }), cell(run('Amount'), { align: 'right' })],
-        ...[0, 1, 2].map(() => [cell(ph('Item or service')), cell(ph('Qty'), { align: 'right' }), cell(ph('Price'), { align: 'right' }), cell(ph('Amount'), { align: 'right' })]),
-      ],
-    }),
-    p('', { style: 'NoSpacing', raw: '<w:spacing w:after="120"/>' }),
-    table({
-      style: 'AstraTableGrid',
-      widths: [w - s(3500), s(1700), s(1800)],
-      textStyle: 'TableText',
-      rows: [
-        [cell(''), cell(run('Subtotal'), { align: 'right' }), cell(ph('Amount'), { align: 'right' })],
-        [cell(''), cell(run('Tax'), { align: 'right' }), cell(ph('Amount'), { align: 'right' })],
-        [cell(''), cell(run('Total due', { bold: true }), { align: 'right' }), cell(run('[Amount]', { style: 'Placeholder', bold: true }), { align: 'right' })],
-      ],
-    }),
-    para('Payment details', 'Heading2'),
-    phPara('Bank, account name, account number or payment link', 'BodyText'),
-    marker(1, 'astra_body_start'),
-    para('Notes', 'Heading2'),
-    phPara('Payment terms, late fees or a thank-you note.', 'BodyText'),
-    marker(2, 'astra_body_end'),
-  ].join('');
-  return buildPackage({ theme: themed(D, look), template: 'invoice', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY() } });
-}
-
 function coverBlock(page: PageSetup, ruleColor: string): string[] {
   return [
     p('', { style: 'NoSpacing', raw: `<w:pBdr><w:top w:val="single" w:sz="36" w:space="0" w:color="${ruleColor}"/></w:pBdr><w:spacing w:before="2400" w:after="240"/><w:ind w:right="${coverRuleIndent(page)}"/>` }),

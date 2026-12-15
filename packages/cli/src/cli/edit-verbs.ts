@@ -148,14 +148,16 @@ function describePlaceholders(hits: PlaceholderHit[], pictures: PicturePlace[] =
   for (const place of pictures) slots.set(place.slot, [...(slots.get(place.slot) ?? []), place]);
   const pictureLines = [...slots].map(([slot, places]) =>
     `  --set-image ${slot}=<file>  ${places.every((p) => p.sample) ? 'sample picture' : 'a picture, to replace'}${places.length > 1 ? ` (${places.length} places, or name@place for one)` : ''}`);
+  // One line for each name: places with the same label share a name unless a person gave them their own.
   const counts = new Map<string, { hit: PlaceholderHit; count: number }>();
   for (const hit of hits) {
-    const seen = counts.get(hit.text);
+    const name = placeholderName(hits, hit);
+    const seen = counts.get(name);
     if (seen) seen.count += 1;
-    else counts.set(hit.text, { hit, count: 1 });
+    else counts.set(name, { hit, count: 1 });
   }
-  return [...[...counts.values()].map(
-    ({ hit, count }) => `  --set "${placeholderName(hits, hit)}=…"  ${clip(hit.text)}${count > 1 ? ` (${count} places: --all, or name@place for one)` : ''}`,
+  return [...[...counts].map(
+    ([name, { hit, count }]) => `  --set "${name}=…"  ${clip(hit.text)}${count > 1 ? ` (${count} places: --all, or name@place for one)` : ''}`,
   ), ...pictureLines];
 }
 

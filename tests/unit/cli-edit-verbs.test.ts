@@ -205,12 +205,14 @@ describe('astra fill', () => {
     fs.writeFileSync(file, DocxParser.createNewDocument('invoice').rezip());
     expect(await run(['fill', file])).toBe(0);
     const listed = [...out.join('\n').matchAll(/--set "([^"]+)=…" +(\[[^\]]*\])/g)].map((m) => ({ name: m[1], label: m[2] }));
-    const phone = listed.find((l) => l.label === '[Email · Phone]')!;
+    // The business and the client each have an [Email] place, and each has its own name.
+    const emails = listed.filter((l) => l.label === '[Email]');
+    expect(emails).toHaveLength(2);
+    expect(emails[0].name).not.toBe(emails[1].name);
     const before = await left(file);
-    expect(await run(['fill', file, '--set', `${phone.name}=a@b.example`])).toBe(0);
+    expect(await run(['fill', file, '--set', `${emails[0].name}=a@b.example`])).toBe(0);
     const after = await left(file);
-    expect(after).not.toContain('[Email · Phone]');
-    expect(after).toContain('[Email]');
+    expect(after.filter((t) => t === '[Email]')).toHaveLength(1);
     expect(after).toHaveLength(before.length - 1);
   });
 

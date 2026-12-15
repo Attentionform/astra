@@ -479,7 +479,7 @@ export function commandHelpText(cmd: string): string | undefined {
       '  preview <name>   a PNG of the first page (the cover, where there is one); blank shows a page of sample content.',
       '                   --style-guide shows the look that a guide gives. It needs LibreOffice or Word; see doctor.',
       '  recipe <name>    the operations that draw the template on a blank document, as JSON for `batch`. They depend on the page and the guide,',
-      '                   so give the same --page-size, --landscape, --margins and --style-guide as `create`. Only templates with a recipe: memo, letter.',
+      '                   so give the same --page-size, --landscape, --margins and --style-guide as `create`. Only templates with a recipe: memo, letter, invoice.',
       'Exit 0 ok · 1 render, read or write failure · 2 bad args.',
     ].join('\n'),
     config: [
