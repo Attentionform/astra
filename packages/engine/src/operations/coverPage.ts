@@ -12,6 +12,8 @@ import { stylesXml, type Theme } from '../templates/design';
 import type { PageSetup } from '../templates/lib';
 import { COVER_DESIGNS, COVER_PLACES, COVER_SLOTS, proposalCover, reportCover, type CoverDesign } from '../templates/recipes/covers';
 import { logoOperations } from '../templates/recipes/run';
+import { HeaderFooterManipulator } from '../manipulators/header-footer';
+import { sectionPartHasContent } from './pageSetup';
 
 /**
  * Add a cover page before the first paragraph (`action: 'coverPage'`). `template` picks the design: the cover of the `report` template (a full-width band
@@ -132,7 +134,26 @@ export function coverPageOperations(op: CoverPageOperation, ast: DocumentAST, pa
 
   const context = { page, theme, ...(look ? { look } : {}), blank: first.id };
   const cover = (design === 'report' ? reportCover : proposalCover)(context, { existing: true });
-  const operations = [...cover.open, ...cover.draw, ...cover.close, ...cover.bleed];
+  // The cover has no header or footer of its own. A section without a header takes the one of the section before it, and the document's first section
+  // is now the cover, so the body would show the cover's empty one: the body gets a copy of the header and footer that the first section has (every
+  // page type), and the cover drops them. `bleed` would refuse to replace a header with words in it.
+  const manipulator = new HeaderFooterManipulator(ast, parser);
+  const moved: Operation[] = [];
+  const dropped: Operation[] = [];
+  for (const targetType of ['header', 'footer'] as const) {
+    for (const pageType of ['default', 'first', 'even'] as const) {
+      if (!sectionPartHasContent(manipulator, parser, targetType, 0, pageType)) continue;
+      const own = manipulator.findPart({ targetType, pageType, sectionIndex: 0 })!;
+      const relsPath = own.partPath.replace(/^word\//, 'word/_rels/') + '.rels';
+      if (parser.getZipAdapter().hasFile(relsPath)) {
+        throw toError('E_VALIDATION', `the ${pageType} ${targetType} of the first section has a picture or a link, which a cover cannot carry over to the body`, `remove it first ({"action":"headerFooter","operation":"remove","targetType":"${targetType}","pageType":"${pageType}","sectionIndex":1}) or put the cover in by hand.`);
+      }
+      const xml = parser.getZipAdapter().readText(own.partPath);
+      moved.push({ action: 'headerFooter', operation: 'set', targetType, pageType, sectionIndex: 2, xmlContent: xml } as Operation);
+      dropped.push({ action: 'headerFooter', operation: 'remove', targetType, pageType, sectionIndex: 1 } as Operation);
+    }
+  }
+  const operations = [...cover.open, ...cover.draw, ...cover.close, ...moved, ...dropped, ...cover.bleed];
 
   const places = COVER_PLACES[design];
   const values: Record<string, string> = { [places.title]: title };

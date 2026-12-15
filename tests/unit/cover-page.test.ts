@@ -38,6 +38,46 @@ describe('coverPage', () => {
     });
   }
 
+  it('goes before a document whose first section has a header and a footer: the cover drops them, the body keeps them', async () => {
+    const { parser, engine } = await withBody();
+    for (const targetType of ['header', 'footer'] as const) {
+      const set = await engine.executeBatch({ operations: [{ action: 'headerFooter', operation: 'set', targetType, sectionIndex: 1, text: `RUNNING ${targetType}` }] } as never);
+      expect(set.success, JSON.stringify(set.errors)).toBe(true);
+    }
+    const result = await new OperationEngine(await parser.getAST(), parser).executeBatch({ operations: [COVER] } as never);
+    expect(result.success, JSON.stringify(result.errors)).toBe(true);
+    const zip = new AdmZip(parser.rezip());
+    const parts = zip.getEntries().map((e) => e.entryName).filter((n) => /^word\/(header|footer)\d*\.xml$/.test(n));
+    const withWords = (kind: string): number => parts.filter((n) => n.includes(kind) && zip.readAsText(n).includes(`RUNNING ${kind}`)).length;
+    expect(withWords('header')).toBe(1);
+    expect(withWords('footer')).toBe(1);
+    // The first section (the cover) points at the empty ones, the body section at the ones with words.
+    const sections = [...xmlOf(parser).matchAll(/<w:sectPr[^>]*>[^]*?<\/w:sectPr>/g)].map((m) => m[0]);
+    expect(sections).toHaveLength(2);
+    const target = (sectPr: string, kind: string): string => {
+      const id = new RegExp(`<w:${kind}Reference [^>]*w:type="default"[^>]*r:id="([^"]+)"|<w:${kind}Reference [^>]*r:id="([^"]+)"[^>]*w:type="default"`).exec(sectPr);
+      const rid = id ? id[1] ?? id[2] : '';
+      return /Id="rid"[^>]*Target="([^"]+)"|Target="([^"]+)"[^>]*Id="rid"/.exec(zip.readAsText('word/_rels/document.xml.rels').replace(new RegExp(`Id="${rid}"`, 'g'), 'Id="rid"'))?.slice(1).find(Boolean) ?? '';
+    };
+    for (const kind of ['header', 'footer']) {
+      expect(zip.readAsText(`word/${target(sections[0], kind)}`), `cover ${kind}`).not.toContain(`RUNNING ${kind}`);
+      expect(zip.readAsText(`word/${target(sections[1], kind)}`), `body ${kind}`).toContain(`RUNNING ${kind}`);
+    }
+    expect((await validateDocxBuffer(parser.rezip())).ok).toBe(true);
+  });
+
+  it('refuses, and changes nothing, when the first section\'s header has a picture or a link that a copy for the body would lose', async () => {
+    const { parser, engine } = await withBody();
+    expect((await engine.executeBatch({ operations: [{ action: 'headerFooter', operation: 'set', targetType: 'header', sectionIndex: 1, text: 'RUNNING header' }] } as never)).success).toBe(true);
+    const part = parser.getZipAdapter().entryNames!().find((n: string) => /^word\/header\d*\.xml$/.test(n))!;
+    parser.getZipAdapter().writeText(part.replace('word/', 'word/_rels/') + '.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>');
+    const before = parser.readDocumentXml();
+    const result = await new OperationEngine(await parser.getAST(), parser).executeBatch({ operations: [COVER] } as never);
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.errors)).toContain('picture or a link');
+    expect(parser.readDocumentXml().replace(/ w14:(paraId|textId)="[^"]*"/g, '')).toBe(before.replace(/ w14:(paraId|textId)="[^"]*"/g, ''));
+  });
+
   it('gives the cover section no margins and leaves the page of the rest of the document as it was', async () => {
     const { parser } = await withBody();
     const before = /<w:pgSz [^>]*>[^]*?<w:pgMar [^>]*>/.exec(xmlOf(parser))![0];

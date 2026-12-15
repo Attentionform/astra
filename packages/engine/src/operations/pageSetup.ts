@@ -145,6 +145,13 @@ function assertKnownFields(op: PageSetupOperation): void {
   }
 }
 
+/** Whether the default header or footer that a section has (0-based index) holds words, a field, a picture or a table, and is not the empty one that `bleed` writes. */
+export function sectionPartHasContent(manipulator: HeaderFooterManipulator, parser: DocxParser, targetType: 'header' | 'footer', sectionIndex: number, pageType: 'default' | 'first' | 'even' = 'default'): boolean {
+  const own = manipulator.findPart({ targetType, pageType, sectionIndex });
+  const xml = own ? parser.getZipAdapter().readTextOrNull(own.partPath) ?? '' : '';
+  return xml !== '' && !isBleedSpacer(xml) && /<w:t[ >]|<w:fldChar|<w:fldSimple|<w:drawing|<w:pict|<w:tbl[ >]/.test(xml);
+}
+
 /** The settings that make `w:gutterAtTop` invalid when present (ISO/IEC 29500, 17.15.1.50). */
 const GUTTER_AT_TOP_CONFLICTS: Array<[string, string]> = [
   ['w:mirrorMargins', 'mirrorMargins'],
@@ -307,9 +314,7 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
     // A header or footer that the section has with words in it is not replaced by an empty one: the author would lose it without a word.
     for (let i = from; i <= to; i++) {
       for (const targetType of ['header', 'footer'] as const) {
-        const own = manipulator.findPart({ targetType, pageType: 'default', sectionIndex: i });
-        const xml = own ? parser.getZipAdapter().readTextOrNull(own.partPath) ?? '' : '';
-        if (xml !== '' && !isBleedSpacer(xml) && /<w:t[ >]|<w:fldChar|<w:fldSimple|<w:drawing|<w:pict|<w:tbl[ >]/.test(xml)) {
+        if (sectionPartHasContent(manipulator, parser, targetType, i)) {
           throw toError('E_VALIDATION', `bleed would replace the ${targetType} of section ${i + 1}, which has content`, `remove it first ({"action":"headerFooter","operation":"remove","targetType":"${targetType}","sectionIndex":${i + 1}}), or give bleed to the section of the cover only (sectionIndex).`);
         }
       }
