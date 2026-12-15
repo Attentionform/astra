@@ -87,7 +87,25 @@ export function resolveReproducibleMode(
 ): boolean {
   if (explicit === true) return true;
   if (explicit === false) return false;
-  return isReproducibleEnv(env);
+  return forced || isReproducibleEnv(env);
+}
+
+let forced = false;
+
+/** True inside `runReproducibly`: counters that otherwise run for the whole process start from the document alone. */
+export function isBuildingReproducibly(): boolean {
+  return forced;
+}
+
+/** Runs `build` with reproducible output whatever the environment says. `build` must not wait for anything: the setting is for the whole process. */
+export function runReproducibly<T>(build: () => T): T {
+  const was = forced;
+  forced = true;
+  try {
+    return build();
+  } finally {
+    forced = was;
+  }
 }
 
 /** Fail-closed ceiling for total declared uncompressed bytes (200 MiB). */

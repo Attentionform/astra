@@ -1,3 +1,4 @@
+import { isBuildingReproducibly } from '../zip-hardening';
 import { DocumentAST } from '../ast';
 
 /**
@@ -40,6 +41,7 @@ export function allocateNextBookmarkId(doc: Document): number {
       if (Number.isFinite(n) && n > maxId) maxId = n;
     }
   }
+  if (isBuildingReproducibly()) return Math.max(maxId + 1, 1);
   const candidate = Math.max(maxId + 1, bookmarkHighWater + 1, 1);
   // Reserve even the first allocation so a second pre-insert scan bumps past
   // it; the retry in the hyperlink path stays effective in every mode.

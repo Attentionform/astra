@@ -3,21 +3,33 @@
  * deterministic .docx: the same inputs give the same bytes. A template is therefore available at any valid page size, and the compose
  * shortcut can rebuild the pristine body for the page that a document has.
  */
-import { blank, invoice, letter, manuscript, memo, newsletter, proposal, researchPaper, technicalSpec } from './others';
+import { blank, invoice, manuscript, newsletter, proposal, researchPaper, technicalSpec } from './others';
 import { report } from './report';
+import { memo } from './recipes/memo';
+import { letter } from './recipes/letter';
+import { buildFromRecipe, recipeOperations, type Recipe } from './recipes/run';
+import type { Operation } from '../operation-schema';
+import { toError } from '../errors';
 import type { PageSetup } from './lib';
 
-import { DESIGN_VERSION, type TemplateLook } from './themes';
+import { DESIGN_VERSION, designVersionFor, type TemplateLook } from './themes';
 export { DESIGN_VERSION, type TemplateLook };
 export { LETTER, A4, type PageSetup } from './lib';
 
 type Builder = (page: PageSetup, look?: TemplateLook) => Buffer;
 
+/** The templates that are built from a recipe of public operations. */
+export const RECIPES: Readonly<Record<string, Recipe>> = { letter, memo };
+
+function fromRecipe(name: string, recipe: Recipe): Builder {
+  return (page, look) => buildFromRecipe(name, recipe, page, look);
+}
+
 const BUILDERS: Record<string, Builder> = {
   blank,
   report,
-  memo,
-  letter,
+  memo: fromRecipe('memo', memo),
+  letter: fromRecipe('letter', letter),
   proposal,
   invoice,
   'technical-spec': technicalSpec,
@@ -36,7 +48,14 @@ export function buildTemplate(name: string, page: PageSetup, look?: TemplateLook
   return build(page, look);
 }
 
+/** The operations that draw a template on the blank document of a page. Throws for a template that has no recipe yet. */
+export function templateRecipe(name: string, page: PageSetup, look?: TemplateLook): Operation[] {
+  const recipe = RECIPES[name];
+  if (!recipe) throw toError('E_VALIDATION', `the template "${name}" has no recipe`, `templates with a recipe: ${Object.keys(RECIPES).join(', ')}.`);
+  return recipeOperations(name, recipe, page, look);
+}
+
 /** The design version of a template this engine builds, or undefined for a name that is not one. */
 export function designVersionOf(name: string): number | undefined {
-  return name in BUILDERS ? DESIGN_VERSION : undefined;
+  return name in BUILDERS ? designVersionFor(name) : undefined;
 }

@@ -129,7 +129,7 @@ Installs the ASTra skill, a short guide that teaches a coding agent the read, ed
 `guide list` names the guides that come with ASTra, `guide show <name|path>` gives every key that a guide sets with what the key changes, and `guide init <file.md>` writes a guide to start from. A name or a path goes to `--style-guide`.
 
 ### 16. Templates (`astra template`)
-`template list` names the built-in templates, what each is for and what there is to fill. `template preview <name> --out page.png` renders the first page, with `--style-guide` to see the look of a guide.
+`template list` names the built-in templates, what each is for and what there is to fill. `template preview <name> --out page.png` renders the first page, with `--style-guide` to see the look of a guide. `template recipe <name>` prints the operations that draw it, as `batch` takes them.
 
 ### 17. Project Defaults (`astra config`)
 An `astra.json` in a project folder sets the default style guide, template, author and page of the command line. `config show` prints what applies here. A flag always wins.

@@ -1,14 +1,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { TEMPLATE_NAMES } from '@attentionform/astra-engine';
-import { closestNames, isFileGuideRef, listTemplates, previewTemplate } from '@attentionform/astra-engine/internal';
-import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson } from './output';
+import { closestNames, isFileGuideRef, listTemplates, previewTemplate, recipeOf } from '@attentionform/astra-engine/internal';
+import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
+import { pageOptionsFrom, readPageFlag, type PageFlags } from './page-flags';
 import { failHuman } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { resolveNamedGuide } from './named-files';
 import { projectDefaults } from './config-cmd';
 
-/** `astra template list | preview <name> --out <png>`. */
+/** `astra template list | preview <name> --out <png> | recipe <name>`. */
 export async function cmdTemplate(out: GlobalOpts, args: string[]): Promise<number> {
   if (hasHelpFlag(args)) return printCommandHelp(out, 'template');
   const [sub, ...rest] = args;
@@ -28,7 +29,8 @@ export async function cmdTemplate(out: GlobalOpts, args: string[]): Promise<numb
       return failHuman(out, err, { fallbackCode: 'E_IO' });
     }
   }
-  if (sub !== 'preview') return usage(out, 'template takes: list | preview <name> [--style-guide <name|path>] --out <page.png> [--force]');
+  if (sub === 'recipe') return printRecipe(out, rest);
+  if (sub !== 'preview') return usage(out, 'template takes: list | preview <name> --out <page.png> | recipe <name>');
 
   let name: string | undefined;
   let dest: string | undefined;
@@ -73,5 +75,45 @@ export async function cmdTemplate(out: GlobalOpts, args: string[]): Promise<numb
     return EXIT_OK;
   } catch (err: unknown) {
     return failHuman(out, err, { file: dest, fallbackCode: 'E_IO' });
+  }
+}
+
+/** `astra template recipe <name>`: the operations that draw a built-in template, as `astra batch` takes them. */
+function printRecipe(out: GlobalOpts, args: string[]): number {
+  let name: string | undefined;
+  let guide: string | undefined;
+  const pageFlags: PageFlags = {};
+  for (let i = 0; i < args.length; i++) {
+    const read = readPageFlag('template recipe', args, i, pageFlags);
+    if (read !== null) {
+      if ('error' in read) return usage(out, read.error);
+      i = read.last;
+      continue;
+    }
+    const a = args[i];
+    if (a === '--style-guide') {
+      guide = args[++i];
+      if (guide === undefined) return usage(out, 'template recipe --style-guide requires a name or a path');
+    } else if (a.startsWith('--style-guide=')) guide = a.slice('--style-guide='.length);
+    else if (a.startsWith('-')) return usage(out, `template recipe: unknown flag "${a}"`);
+    else if (name === undefined) name = a;
+    else return usage(out, `template recipe takes one template (got also "${a}")`);
+  }
+  if (name === undefined) return usage(out, 'template recipe needs a template name');
+  const page = pageOptionsFrom('template recipe', pageFlags);
+  if (page !== undefined && 'error' in page) return usage(out, page.error);
+  try {
+    const project = projectDefaults();
+    guide = project.take('styleGuide', guide);
+    project.note();
+    const resolved = guide === undefined ? undefined : resolveNamedGuide(guide);
+    const look = resolved && isFileGuideRef(guide!) ? { styleGuide: resolved.filePath, allowedDir: path.dirname(resolved.filePath) } : { styleGuide: guide };
+    const made = recipeOf(name, { ...look, ...(page === undefined ? {} : { page }) });
+    for (const warning of made.warnings) printStderr(`${CLI_NAME}: NOTE: ${warning}`);
+    if (out.json) printJson(out, { ok: true, template: name, operations: made.operations });
+    else print(out, JSON.stringify(made.operations, null, 2));
+    return EXIT_OK;
+  } catch (err: unknown) {
+    return failHuman(out, err, { fallbackCode: 'E_VALIDATION' });
   }
 }

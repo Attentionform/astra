@@ -69,7 +69,7 @@ The `operations` of `execute_batch` are published in the short form with `additi
 
 ## Templates and style guides
 
-`list_templates()` gives the built-in templates, each with one sentence, the fields that `fill` takes and the number of passages to write. `list_style_guides()` gives the bundled guides, each with one sentence. `describe_style_guide("corporate")` (or a `.md` path) gives every key that a guide can set, what it changes and the value that this guide sets. A name or a path goes to `create(style_guide=...)`.
+`list_templates()` gives the built-in templates, each with one sentence, the fields that `fill` takes and the number of passages to write. `list_style_guides()` gives the bundled guides, each with one sentence. `describe_style_guide("corporate")` (or a `.md` path) gives every key that a guide can set, what it changes and the value that this guide sets. A name or a path goes to `create(style_guide=...)`. `template_recipe("memo", page_size="A4")` gives the operations that draw a template on a blank document of that page, as a list that `Document.batch` takes.
 
 ## No folders
 

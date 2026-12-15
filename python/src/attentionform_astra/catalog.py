@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from ._binary import find_command
 from .errors import AstraError, ValidationError
 
-__all__ = ["list_templates", "list_style_guides", "describe_style_guide"]
+__all__ = ["list_templates", "template_recipe", "list_style_guides", "describe_style_guide"]
 
 
 def _ask(arguments: List[str], command: Optional[Sequence[str]], timeout: float) -> Dict[str, Any]:
@@ -29,6 +29,32 @@ def _ask(arguments: List[str], command: Optional[Sequence[str]], timeout: float)
 def list_templates(command: Optional[Sequence[str]] = None, timeout: float = 60.0) -> List[Dict[str, Any]]:
     """The built-in templates: ``[{"name": "report", "summary": "...", "fields": ["title", ...], "passages": 6}]``. A name goes to ``template``."""
     return _ask(["template", "list"], command, timeout)["templates"]
+
+
+def template_recipe(
+    name: str,
+    *,
+    style_guide: Optional[str] = None,
+    page_size: Optional[str] = None,
+    landscape: bool = False,
+    margins: Optional[str] = None,
+    command: Optional[Sequence[str]] = None,
+    timeout: float = 60.0,
+) -> List[Dict[str, Any]]:
+    """The operations that draw a built-in template on a blank document of the page, as ``Document.batch`` takes them.
+
+    They depend on the page and the guide, so give the ones you will create the document with. Raises ``ValidationError`` for a template without a recipe.
+    """
+    arguments = ["template", "recipe", name]
+    if style_guide is not None:
+        arguments += ["--style-guide", style_guide]
+    if page_size is not None:
+        arguments += ["--page-size", page_size]
+    if landscape:
+        arguments.append("--landscape")
+    if margins is not None:
+        arguments += ["--margins", margins]
+    return _ask(arguments, command, timeout)["operations"]
 
 
 def list_style_guides(command: Optional[Sequence[str]] = None, timeout: float = 60.0) -> List[Dict[str, str]]:

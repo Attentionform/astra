@@ -1,3 +1,4 @@
+import { designVersionOf } from '../src/templates';
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
 import { createHash } from 'crypto';
@@ -38,7 +39,7 @@ describe('every template, four paper sizes', () => {
         const doc = part(buf, 'word/document.xml');
         const dims = { Letter: [12240, 15840, 1], A4: [11906, 16838, 9], A5: [8391, 11906, 11], Legal: [12240, 20160, 5] }[size];
         expect(doc).toContain(`<w:pgSz w:w="${dims[0]}" w:h="${dims[1]}" w:code="${dims[2]}"/>`);
-        expect(part(buf, 'docProps/custom.xml')).toContain(`${name}@1`);
+        expect(part(buf, 'docProps/custom.xml')).toContain(`${name}@${designVersionOf(name)}`);
       });
     }
   }
@@ -139,6 +140,15 @@ describe('the rebuilt pristine body matches a new document, in the session and a
     const b = findRegion(new DOMParser().parseFromString(spaced, 'text/xml').getElementsByTagName('w:body')[0]);
     expect(hashNodes(a!.nodes)).toBe(hashNodes(b!.nodes));
   });
+  it('the canonical hash does not depend on bookmark numbers, as Word numbers them again, but on their names', () => {
+    const buf = DocxParser.createNewDocument('letter').rezip();
+    const xml = part(buf, 'word/document.xml');
+    const numbered = xml.replace(/(<w:bookmark(?:Start|End) w:id=")(\d+)"/g, (_m, head: string, id: string) => `${head}${Number(id) + 40}"`);
+    expect(numbered).not.toBe(xml);
+    const hash = (text: string): string => hashNodes(findRegion(new DOMParser().parseFromString(text, 'text/xml').getElementsByTagName('w:body')[0])!.nodes);
+    expect(hash(numbered)).toBe(hash(xml));
+    expect(hash(xml.replace('astra_slot_detail', 'astra_slot_other'))).not.toBe(hash(xml));
+  });
 });
 
 describe('unknown names and sizes', () => {
@@ -169,7 +179,7 @@ describe('compose onto an untouched template replaces the placeholder body and k
       // The placeholder body is gone: no bracketed placeholder remains inside the composed region (furniture may keep its own).
       expect(doc).not.toContain('astra_body_start');
       expect(doc).not.toContain('astra_body_end');
-      expect(part(after, 'docProps/custom.xml')).toContain(`${name}@1:composed`);
+      expect(part(after, 'docProps/custom.xml')).toContain(`${name}@${designVersionOf(name)}:composed`);
       // The title slot took the heading; the heading is not repeated in the body.
       expect(text.match(/Quarterly Review/g)).toHaveLength(1);
       // Furniture parts are byte-identical.
@@ -234,7 +244,7 @@ describe('compose never deletes what the user changed (R3: append plus a warning
 
   it('a deleted boundary bookmark: kept, TEMPLATE_BOOKMARKS_MISSING', async () => {
     const zip = new AdmZip(DocxParser.createNewDocument('memo').rezip());
-    const doc = zip.readAsText('word/document.xml').replace(/<w:bookmarkStart w:id="3" w:name="astra_body_end"\/><w:bookmarkEnd w:id="3"\/>/, '');
+    const doc = zip.readAsText('word/document.xml').replace(/<w:bookmarkStart w:id="(\d+)" w:name="astra_body_end"\/><w:bookmarkEnd w:id="\1"\/>/, '');
     expect(doc).not.toContain('astra_body_end');
     zip.updateFile('word/document.xml', Buffer.from(doc));
     const parser = new DocxParser(zip.toBuffer());
@@ -255,7 +265,7 @@ describe('compose never deletes what the user changed (R3: append plus a warning
 
   it('a corrupt marker property: TEMPLATE_MARKER_INVALID, nothing deleted', async () => {
     const zip = new AdmZip(DocxParser.createNewDocument('memo').rezip());
-    zip.updateFile('docProps/custom.xml', Buffer.from(part(zip.toBuffer(), 'docProps/custom.xml').replace('memo@1', 'garbage value')));
+    zip.updateFile('docProps/custom.xml', Buffer.from(part(zip.toBuffer(), 'docProps/custom.xml').replace(`memo@${designVersionOf('memo')}`, 'garbage value')));
     const parser = new DocxParser(zip.toBuffer());
     const res = await composeOn(parser);
     expect(res.warnings.some((w) => w.startsWith('TEMPLATE_MARKER_INVALID'))).toBe(true);
@@ -264,7 +274,7 @@ describe('compose never deletes what the user changed (R3: append plus a warning
 
   it('an unknown design version: TEMPLATE_UNKNOWN, nothing deleted', async () => {
     const zip = new AdmZip(DocxParser.createNewDocument('memo').rezip());
-    zip.updateFile('docProps/custom.xml', Buffer.from(part(zip.toBuffer(), 'docProps/custom.xml').replace('memo@1', 'memo@99')));
+    zip.updateFile('docProps/custom.xml', Buffer.from(part(zip.toBuffer(), 'docProps/custom.xml').replace(`memo@${designVersionOf('memo')}`, 'memo@99')));
     const parser = new DocxParser(zip.toBuffer());
     const res = await composeOn(parser);
     expect(res.warnings.some((w) => w.startsWith('TEMPLATE_UNKNOWN'))).toBe(true);

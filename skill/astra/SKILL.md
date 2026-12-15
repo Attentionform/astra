@@ -32,7 +32,7 @@ Both give the same results: the same operations, the same node ids, the same che
 - To fill a cover (title, subtitle, client, author, date) or any placeholder while composing, start the Markdown with `name: value` lines between two `---` lines.
 - A `.md` file that is used again and again can be a template: `astra create out.docx --template ./file.md --var name=value` (see the CLI guide).
 - When page images or PDF fail: `astra doctor` says what to install.
-- To choose a template: `astra template list`, `astra template preview <name> --out page.png`.
+- To choose a template: `astra template list`, `astra template preview <name> --out page.png`. To see how one is built, or to make your own from it: `astra template recipe <name> [--page-size A4] [--style-guide <name>]` prints its operations for your page.
 - To choose or write a style guide: `astra guide list`, `astra guide show <name>`, `astra guide init brand.md`.
 - Use `trackChanges: true` when a person will review the edit (see `references/review.md`).
 

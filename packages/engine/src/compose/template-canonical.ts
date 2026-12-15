@@ -1,3 +1,4 @@
+import { END_BOOKMARK } from '../ooxml/end-bookmark';
 import { createHash } from 'crypto';
 
 // Shared by the template generator (which records the expected hashes) and the compose shortcut (which checks them).
@@ -42,7 +43,7 @@ function plainTextRun(node: Node, skip: ReadonlySet<string>): { rPr: string; tex
  * and formatting white space between elements dropped. Anything the function does not recognise is still included, so
  * unknown structure changes the result.
  */
-export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = NO_IDS): string {
+export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = NO_IDS, bookmarkNumbers: Map<string, string> = new Map()): string {
   if (node.nodeType === 3) {
     const text = node.nodeValue ?? '';
     const parent = (node.parentNode as Element | null)?.localName;
@@ -65,6 +66,12 @@ export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = 
     if (el.tagName === 'w:tblLook' && a.name === 'w:val') continue;
     // The colour of a rule or border is the look of the guide that made the document, not content: a template made with a guide has the same body.
     if (a.name === 'w:color' && BORDER_SIDES.has(el.tagName)) continue;
+    // Word numbers the bookmarks again from 1, closing the gaps that a build leaves, so a bookmark is its place in the run of them, not its number.
+    if (a.name === 'w:id' && (el.tagName === 'w:bookmarkStart' || el.tagName === 'w:bookmarkEnd')) {
+      if (!bookmarkNumbers.has(a.value)) bookmarkNumbers.set(a.value, String(bookmarkNumbers.size + 1));
+      attrs.push([a.name, bookmarkNumbers.get(a.value) as string]);
+      continue;
+    }
     attrs.push([a.name, a.value]);
   }
   attrs.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
@@ -91,7 +98,9 @@ export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = 
       continue;
     }
     flush();
-    kids.push(canonicalXml(c, skipBookmarkIds));
+    // Word drops "keep with next" where the style of the paragraph already says it, and ASTra writes it on headings: it is layout, not content.
+    if (el.tagName === 'w:pPr' && c.nodeType === 1 && (c as Element).tagName === 'w:keepNext') continue;
+    kids.push(canonicalXml(c, skipBookmarkIds, bookmarkNumbers));
   }
   flush();
   const inner = kids.join('');
@@ -99,6 +108,7 @@ export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = 
 }
 
 const HIDDEN_BOOKMARK = /^_(Toc|GoBack)/;
+const END_BOOKMARK_NAME = new RegExp(`^${END_BOOKMARK}(?:_\\d+)?$`);
 
 /** The paragraph style of the paragraph that holds a node, or an empty string. */
 function paragraphStyleOf(node: Node): string {
@@ -179,10 +189,12 @@ export function canonicalNodes(nodes: Node[], externalText = ''): string[] {
     if (n.nodeType !== 1) continue;
     for (const b of Array.from((n as Element).getElementsByTagName('w:bookmarkStart'))) {
       const name = b.getAttribute('w:name') ?? '';
-      if (name === REGION_START || name === REGION_END || isWordHiddenBookmark(b, refs)) skip.add(b.getAttribute('w:id') ?? '');
+      // The end bookmark is ASTra's own: it marks the last page for the footer, and it is put back wherever the body now ends.
+      if (name === REGION_START || name === REGION_END || END_BOOKMARK_NAME.test(name) || isWordHiddenBookmark(b, refs)) skip.add(b.getAttribute('w:id') ?? '');
     }
   }
-  return nodes.map((n) => canonicalXml(n, skip));
+  const numbers = new Map<string, string>();
+  return nodes.map((n) => canonicalXml(n, skip, numbers));
 }
 
 /** `externalText` is the text of the other parts of the package (headers, footers, notes), which may point at a bookmark in these nodes. */

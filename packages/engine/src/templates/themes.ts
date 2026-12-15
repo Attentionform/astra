@@ -32,6 +32,12 @@ export const CANDIDATES: Theme[] = [TEAL, NAVY, BRICK];
 export const DESIGN: Theme = NAVY;
 export const DESIGN_VERSION = 1;
 
+/** The templates whose design changed since version 1. A document made from an older design is appended to, not recognised. */
+const REDESIGNED: Readonly<Record<string, number>> = { letter: 2, memo: 2 };
+
+/** The design version that a document made from this template records. */
+export const designVersionFor = (template: string): number => REDESIGNED[template] ?? DESIGN_VERSION;
+
 /** Standard manuscript format: Times New Roman 12 pt, double spaced, black on white. */
 export const MANUSCRIPT: Theme = {
   name: 'Manuscript',

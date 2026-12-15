@@ -986,9 +986,12 @@ To see the built-in templates before using one:
 astra template list                                   # each template, one sentence, and what there is to fill
 astra template preview report --out report.png        # its first page
 astra template preview blank --style-guide legal --out legal.png   # a page of sample content in the look of a guide
+astra template recipe memo --page-size A4             # the operations that draw it, for your page and guide
 ```
 
-`preview` needs LibreOffice or Word. The library has the same as `listTemplates()` and `previewTemplate()`, and Python has `list_templates()`.
+`recipe` prints the operations of a template as `astra batch` takes them (`astra template recipe memo > memo.json`, then `astra create out.docx --template blank --page-size A4` and `astra batch out.docx memo.json`). The result is the same document that `create --template memo` makes. Change an operation, drop one or add your own to make a template of your own. The recipe depends on the page and the guide, so give the flags that you will create the document with. Templates without a recipe are refused with the names of those that have one.
+
+`preview` needs LibreOffice or Word. The library has the same as `listTemplates()`, `previewTemplate()` and `recipeOf()`, and Python has `list_templates()` and `template_recipe()`.
 
 ```bash
 astra guide list                 # the guides that come with ASTra

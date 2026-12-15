@@ -4,68 +4,11 @@ import { CONTENTS_PLACEHOLDER, LETTER, buildPackage, coverRuleIndent, fixedWidth
 
 const D = DESIGN;
 const slot = (id: number, name: string, inner: string): string => `<w:bookmarkStart w:id="${id}" w:name="astra_slot_${name}"/>${inner}<w:bookmarkEnd w:id="${id}"/>`;
-const rule = (color: string): string => p('', { style: 'NoSpacing', raw: `<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="${color}"/></w:pBdr><w:spacing w:after="240"/>` });
 const labelRow = (label: string, value: string): ReturnType<typeof cell>[] => [cell(run(label, { style: 'Strong' })), cell(value)];
 
 /** A blank document: the design system's styles and page setup, one empty paragraph, nothing visible. */
 export function blank(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
   return buildPackage({ theme: themed(D, look), template: 'blank', designVersion: DESIGN_VERSION, body: p('', { style: 'Normal' }), page });
-}
-
-export function memo(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
-  const w = textWidth(page);
-  const s = fixedWidth(w);
-  const body = [
-    para('Memo', 'Title'),
-    table({
-      style: 'AstraTableGrid',
-      widths: [s(1400), w - s(1400)],
-      textStyle: 'Normal',
-      rows: [
-        labelRow('To', ph('Recipient')),
-        labelRow('From', ph('Sender')),
-        labelRow('Date', ph('Date')),
-        labelRow('Subject', slot(1, 'title', ph('Subject'))),
-        labelRow('Cc', ph('Names, or delete this row')),
-      ],
-    }),
-    rule(themed(D, look).colors.ink),
-    marker(2, 'astra_body_start'),
-    para('Purpose', 'Heading2'),
-    phPara('State in one or two sentences why you are writing and what you need.', 'BodyText'),
-    para('Background', 'Heading2'),
-    phPara('Give the context the reader needs to act.', 'BodyText'),
-    para('Action required', 'Heading2'),
-    phPara('First action, with owner and date', 'ListBullet'),
-    phPara('Second action, with owner and date', 'ListBullet'),
-    marker(3, 'astra_body_end'),
-  ].join('');
-  return buildPackage({ theme: themed(D, look), template: 'memo', designVersion: DESIGN_VERSION, body, page, parts: { defaultFooter: pageXofY() } });
-}
-
-export function letter(page: PageSetup = LETTER, look?: TemplateLook): Buffer {
-  const body = [
-    phPara('Your name', 'NoSpacing'),
-    phPara('Street address', 'NoSpacing'),
-    phPara('City, region, postal code', 'NoSpacing'),
-    p(ph('Email address · Phone'), { style: 'NoSpacing', raw: '<w:spacing w:after="360"/>' }),
-    phPara('Date', 'BodyText'),
-    p('', { style: 'NoSpacing', raw: '<w:spacing w:after="120"/>' }),
-    phPara('Recipient name', 'NoSpacing'),
-    phPara('Recipient address', 'NoSpacing'),
-    p('', { style: 'NoSpacing', raw: '<w:spacing w:after="120"/>' }),
-    p(slot(1, 'title', run('[Subject line]', { style: 'Placeholder', bold: true })), { style: 'BodyText' }),
-    phPara('Dear Name,', 'BodyText'),
-    marker(2, 'astra_body_start'),
-    phPara('Open with the reason you are writing.', 'BodyText'),
-    phPara('Give the detail the reader needs, in short paragraphs.', 'BodyText'),
-    phPara('Close with what you ask of the reader or what happens next.', 'BodyText'),
-    marker(3, 'astra_body_end'),
-    para('Sincerely,', 'BodyText'),
-    p('', { style: 'NoSpacing', raw: '<w:spacing w:after="720"/>' }),
-    phPara('Your name', 'NoSpacing'),
-  ].join('');
-  return buildPackage({ theme: themed(D, look), template: 'letter', designVersion: DESIGN_VERSION, body, page });
 }
 
 export function invoice(page: PageSetup = LETTER, look?: TemplateLook): Buffer {

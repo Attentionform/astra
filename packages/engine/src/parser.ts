@@ -283,6 +283,20 @@ export interface RestoreOptions {
   asSaved?: boolean;
 }
 
+/** The page and look of a new built-in template. The guide gives the look and the caller's own page wins: an explicit margin is never replaced by the margin of a guide. */
+export function templatePageAndLook(name: string, callerPage?: NewPageOptions, guide?: StyleGuideConfig) {
+  const guideMargins = callerPage?.margins === undefined ? pageMarginsOf(guide) : undefined;
+  // The paper of the guide too, unless the caller names one.
+  const guideSize = callerPage?.size === undefined ? guide?.layout.pageSize : undefined;
+  const asked = guideSize === undefined && guideMargins === undefined
+    ? callerPage
+    : { ...callerPage, ...(guideSize === undefined ? {} : { size: guideSize }), ...(guideMargins === undefined ? {} : { margins: guideMargins }) };
+  const { page, warnings } = resolveNewPage(name, asked);
+  const guideLook = templateLookOf(guide);
+  warnings.push(...guideLook.notes);
+  return { page, look: guideLook.look, warnings };
+}
+
 /**
  * Opens a .docx file and gives access to its contents. The package is read once; edits go through `OperationEngine` and are written out with `rezip()`.
  *
@@ -4230,19 +4244,9 @@ export class DocxParser {
         `E_VALIDATION: unknown option ${old.map((k) => `'${k}'`).join(', ')}.${old.includes('pageSize') ? " 'pageSize' was replaced by page.size." : ''} Remedy: pass { page: { size, orientation, margins } }, for example { page: { size: 'A4' } }.`
       );
     }
-    // The guide gives the look and the caller's own page wins: an explicit margin is never replaced by the margin of a guide.
     const guide = given?.guide as StyleGuideConfig | undefined;
-    const callerPage = given?.page as NewPageOptions | undefined;
-    const guideMargins = callerPage?.margins === undefined ? pageMarginsOf(guide) : undefined;
-    // The paper of the guide too, unless the caller names one.
-    const guideSize = callerPage?.size === undefined ? guide?.layout.pageSize : undefined;
-    const asked = guideSize === undefined && guideMargins === undefined
-      ? callerPage
-      : { ...callerPage, ...(guideSize === undefined ? {} : { size: guideSize }), ...(guideMargins === undefined ? {} : { margins: guideMargins }) };
-    const { page, warnings } = resolveNewPage(name, asked);
-    const guideLook = templateLookOf(guide);
-    warnings.push(...guideLook.notes);
-    const buf = buildTemplate(name, page, guideLook.look);
+    const { page, look, warnings } = templatePageAndLook(name, given?.page as NewPageOptions | undefined, guide);
+    const buf = buildTemplate(name, page, look);
     // The template carries the build date and no author. A new document is stamped with the time it is made (or the pinned
     // reproducible time) and, only when ASTRA_AUTHOR is set, that author.
     const zip = new AdmZip(buf);

@@ -4,7 +4,10 @@ import * as fs from 'fs';
 import { composeDocument } from '../compose/markdown';
 import { toError } from '../errors';
 import { TEMPLATE_NAMES, type TemplateName } from '../ooxml/new-document-parts';
-import { DocxParser } from '../parser';
+import { DocxParser, templatePageAndLook } from '../parser';
+import type { NewPageOptions } from './page';
+import type { Operation } from '../operation-schema';
+import { templateRecipe } from './index';
 import { listPlaceholders, placeholderNames } from '../placeholders';
 import { resolveStyleGuide, type ResolveStyleGuideOptions } from '../style-guide/resolve';
 import { getVisualArtifactsDir, renderDocxToImages } from '../visual/renderer';
@@ -92,4 +95,24 @@ export async function previewTemplate(name: string, options: TemplatePreviewOpti
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
+}
+
+/** What `recipeOf` takes: the look of a guide and the page of the document, as `create` takes them. */
+export interface TemplateRecipeOptions {
+  styleGuide?: string;
+  allowedDir?: string;
+  page?: NewPageOptions;
+}
+
+/**
+ * The operations that draw a built-in template on the blank document of a page, in the form that `batch` takes. They are a function of the
+ * page and the guide, so a recipe printed for A4 differs from one printed for Letter. Throws `E_VALIDATION` for a template without a recipe.
+ */
+export function recipeOf(name: string, options: TemplateRecipeOptions = {}): { operations: Operation[]; warnings: string[] } {
+  if (!(TEMPLATE_NAMES as readonly string[]).includes(name)) {
+    throw toError('E_VALIDATION', `there is no built-in template "${name}"`, `name one of ${TEMPLATE_NAMES.join(', ')}`);
+  }
+  const resolved = options.styleGuide === undefined ? undefined : resolveStyleGuide(options.styleGuide, options.allowedDir !== undefined ? { allowedDir: options.allowedDir } : undefined);
+  const { page, look, warnings } = templatePageAndLook(name, options.page, resolved?.config);
+  return { operations: templateRecipe(name, page, look), warnings: [...(resolved?.warnings ?? []), ...warnings] };
 }

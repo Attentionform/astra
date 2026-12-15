@@ -9,7 +9,7 @@ import time
 import pytest
 
 from attentionform_astra import (
-    describe_style_guide, list_style_guides, list_templates,
+    describe_style_guide, list_style_guides, list_templates, template_recipe,
     Astra, AsyncAstra, AstraError, BatchError, SandboxError, SessionError, ValidationError, WorkerClient, WorkerCrashed, WorkerStartError, WorkerTimeout,
 )
 
@@ -886,3 +886,11 @@ def test_templates_can_be_listed(command):
     templates = {t["name"]: t for t in list_templates(command=command)}
     assert templates["blank"]["fields"] == []
     assert "title" in templates["report"]["fields"]
+
+
+def test_a_template_recipe_is_a_list_of_operations(command):
+    operations = template_recipe("memo", page_size="A4", command=command)
+    assert operations[0]["action"] == "insert" and operations[0]["type"] == "table"
+    assert all(isinstance(operation, dict) and "action" in operation for operation in operations)
+    with pytest.raises(ValidationError):
+        template_recipe("blank", command=command)
