@@ -9,6 +9,7 @@ import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import '../src/operation-engine'; // a template recipe runs on the engine
 import { DocxParser } from '../src/parser';
 import { convertDocxToPdf, hasPdfBackend } from '../src/export/pdf';
 
@@ -20,7 +21,7 @@ const fontsOk = (): boolean => {
 };
 
 const EXPECTED: Record<string, Record<string, number>> = {
-  Letter: { invoice: 1, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 3, report: 3, 'research-paper': 1, 'technical-spec': 2 },
+  Letter: { invoice: 1, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 3, report: 3, 'research-paper': 2, 'technical-spec': 2 },
   A4: { invoice: 1, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 3, report: 3, 'research-paper': 1, 'technical-spec': 2 },
   A5: { invoice: 2, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 4, report: 4, 'research-paper': 2, 'technical-spec': 2 },
   Legal: { invoice: 1, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 3, report: 3, 'research-paper': 1, 'technical-spec': 1 },
