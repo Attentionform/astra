@@ -1,4 +1,5 @@
 import type { DocxParser } from '../parser';
+import type { DocumentAST } from '../ast';
 
 // The blank-document check lives in its own module so the cover page operation can use it without importing the whole
 // compose pipeline (which imports the operation engine, which imports it). Designed templates are recognised by their
@@ -50,4 +51,23 @@ export function loneEmptyParagraphIds(parser: DocxParser): string[] | null {
   if ((node.text ?? '').trim() !== '') return null;
   if (!LONE_EMPTY_PARAGRAPH.test((node.rawXml ?? '').replace(/\sxmlns(:\w+)?="[^"]*"/g, '').trim())) return null;
   return [node.id];
+}
+
+/**
+ * The id of the empty paragraph that a new blank document still holds after `coverPage` put its cover in front, otherwise null. The cover is a section of its
+ * own, so the body section holds nothing but that paragraph, which is the seed that compose replaces in a document without a cover. The paragraph must
+ * be exactly empty, as in `loneEmptyParagraphIds`: a bookmark, a field or a property of its own means that somebody used it, and it stays.
+ */
+export function emptyParagraphAfterCover(ast: DocumentAST): string[] | null {
+  if (ast.sections.length < 2) return null;
+  const nodes = ast.sections[ast.sections.length - 1].nodes;
+  if (nodes.length !== 1 || nodes[0].type !== 'paragraph') return null;
+  const paragraph = nodes[0].xml as Element;
+  const parts = Array.from(paragraph.childNodes).filter((n) => n.nodeType === 1) as Element[];
+  const plain = parts.every((el) => {
+    if (el.tagName !== 'w:pPr') return false;
+    const props = Array.from(el.childNodes).filter((n) => n.nodeType === 1) as Element[];
+    return props.every((prop) => prop.tagName === 'w:pStyle' && prop.getAttribute('w:val') === 'Normal');
+  });
+  return plain && (paragraph.textContent ?? '').trim() === '' ? [nodes[0].id] : null;
 }

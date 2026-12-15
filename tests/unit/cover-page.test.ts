@@ -136,6 +136,32 @@ describe('coverPage', () => {
     expect(result.warnings).toEqual([]);
   });
 
+  describe('composing after a cover on a new blank document', () => {
+    const lastSectionTexts = (ast: Awaited<ReturnType<DocxParser['getAST']>>): string[] => ast.sections[ast.sections.length - 1].nodes.map((n) => (n.xml as Element).textContent ?? '');
+
+    it('starts the body on the first line of page 2: the empty paragraph that a new document holds is replaced, as it is without a cover', async () => {
+      const parser = DocxParser.createNewDocument('blank');
+      const ast = await parser.getAST();
+      expect((await new OperationEngine(ast, parser).executeBatch({ operations: [COVER] } as never)).success).toBe(true);
+      await composeDocument(parser, '# Scope\n\nThe works cover the east quay.\n');
+      const live = await parser.getAST();
+      expect(lastSectionTexts(live)).toEqual(['Scope', 'The works cover the east quay.']);
+      expect((await validateDocxBuffer(parser.rezip(live))).ok).toBe(true);
+    });
+
+    it('keeps an empty paragraph that is not the seed of a new document: one that holds a bookmark, and one in a section that has other content', async () => {
+      const parser = DocxParser.createNewDocument('blank');
+      const ast = await parser.getAST();
+      const result = await new OperationEngine(ast, parser).executeBatch({ operations: [
+        COVER,
+        { action: 'bookmark', operation: 'insert', target: ast.sections[ast.sections.length - 1].nodes[0].id, name: 'keep_me' },
+      ] } as never);
+      expect(result.success, JSON.stringify(result.errors)).toBe(true);
+      await composeDocument(parser, 'Text after.\n');
+      expect(lastSectionTexts(await parser.getAST())).toEqual(['', 'Text after.']);
+    });
+  });
+
   it('is one result with one applied operation however many steps draw it, and rolls back with the rest of the batch', async () => {
     const { parser, ast, engine } = await withBody();
     const before = xmlOf(parser);

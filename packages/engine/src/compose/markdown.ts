@@ -199,7 +199,7 @@ import { lastSection, locateNode } from '../parser/sections';
 import { sortChildrenBySchema, PPR_CHILD_ORDER, RPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { NumberingManipulator } from '../manipulators/numbering';
 import { inlineCodeFont } from './constants';
-import { loneEmptyParagraphIds } from './pristine-seed';
+import { emptyParagraphAfterCover, loneEmptyParagraphIds } from './pristine-seed';
 import { joinHeadingList, opensWithChapterHeading, paragraphStyleOf, profileOf } from './template-profile';
 import { fillSlot, markTemplateComposed, planTemplateSeed, readTemplateMarker, removeBoundaries, splitLeadingSubtitle, splitLeadingTitle, type TemplateSeedPlan } from './template-seed';
 import { applyDocumentIdentity } from '../document-title';
@@ -701,7 +701,7 @@ export async function composeDocument(
   // Seed-skip capture runs after compile+validate (so input errors still
   // throw with zero writes) but before any batch mutates the document.
   // A caller who names an anchor asked for an append: the blank paragraph stays, and so does its id.
-  const blankSeedIds = templatePlan ? templatePlan.regionIds.filter((id) => id !== keptHeadingId) : seedPlan.kind === 'ordinary' && options?.anchor === undefined && !onlyFields ? loneEmptyParagraphIds(parser) : null;
+  const blankSeedIds = templatePlan ? templatePlan.regionIds.filter((id) => id !== keptHeadingId) : seedPlan.kind === 'ordinary' && options?.anchor === undefined && !onlyFields ? (loneEmptyParagraphIds(parser) ?? emptyParagraphAfterCover(liveAst)) : null;
   // Whole-package snapshot (every zip entry including relationships), so a
   // later rewind leaves no orphan rels or media behind. The narrower
   // document-only snapshot cannot cover hyperlink rels minted during span
