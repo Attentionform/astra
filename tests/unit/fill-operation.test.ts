@@ -27,6 +27,21 @@ describe('fill', () => {
     expect(await text(doc)).toContain('Acme meets Acme on 1 May.');
   });
 
+  it('a place with a name of its own answers to that name before any place that only has the words: no all is needed, and the other place is left', async () => {
+    const doc = await Document.create({ template: 'report' } as never);
+    await doc.batch([
+      { action: 'insert', type: 'paragraph', anchor: 'end', text: '[Date]', id: 'loose' },
+      { action: 'namedStyle', operation: 'apply', styleName: 'Placeholder', target: 'loose' },
+    ] as never);
+    const result = await doc.batch([{ action: 'fill', values: { date: '12 December 2026' } }] as never);
+    expect(result.success).toBe(true);
+    const all = await text(doc);
+    // The cover's date is filled and the paragraph that only says [Date] stays a place to fill.
+    expect(all).toContain('12 December 2026');
+    expect(all).toContain('[Date]');
+    expect(all.match(/12 December 2026/g)).toHaveLength(1);
+  });
+
   it('refuses a name in several places, an unknown name and two names for one place, and changes nothing', async () => {
     const doc = await ready();
     expect(await refused(doc, { action: 'fill', values: { client: 'Acme' } })).toMatch(/E_VALIDATION.*"client" stands for 2 places.*all:true/);

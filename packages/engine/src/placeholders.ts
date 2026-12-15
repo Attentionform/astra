@@ -193,6 +193,9 @@ export function placeholdersCalled(hits: PlaceholderHit[], name: string): Placeh
   }
   const wanted = unbracket(name.toLowerCase());
   const exact = hits.filter((h) => placeholderNames(h).exact.includes(wanted));
+  // A place that has a name of its own is the one that the name means: a paragraph that only says [Date] is not told apart from it by a flag.
+  const named = exact.filter((h) => h.slot !== undefined);
+  if (named.length > 0) return named;
   return exact.length > 0 ? exact : hits.filter((h) => placeholderNames(h).short === wanted);
 }
 
