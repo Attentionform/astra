@@ -22,8 +22,11 @@ describe('inspect and placeholders', () => {
     const found = (await doc.read({ include: ['placeholders'] })).placeholders as Summary;
     expect(found.places).toHaveLength(found.count);
     expect(found.places![0]).toMatchObject({ name: 'title', text: '[Report title]' });
-    await doc.batch([{ action: 'fill', values: Object.fromEntries(found.names.map((n) => [n.name, 'x'])), all: true }] as never);
-    expect('placeholders' in (await doc.read())).toBe(false);
+    // The logo is a picture place: it takes a picture, not words, and the names that stand for words are filled here.
+    expect(found.places!.find((p) => p.name === 'logo')).toMatchObject({ kind: 'picture', sample: true });
+    const words = found.names.filter((n) => n.name !== 'logo');
+    await doc.batch([{ action: 'fill', values: Object.fromEntries(words.map((n) => [n.name, 'x'])), all: true }] as never);
+    expect(((await doc.read()).placeholders as Summary).names).toEqual([{ name: 'logo', places: 1 }]);
   });
 
   it('prints them in the CLI', async () => {
@@ -39,7 +42,7 @@ describe('inspect and placeholders', () => {
       expect(said.join('\n')).toMatch(/placeholders: \d+ left: title, subtitle, client/);
       said.length = 0;
       expect(await run(['inspect', file, '--include', 'placeholders'])).toBe(0);
-      expect(said.join('\n')).toMatch(/placeholder title at [0-9A-F]{8}: \[Report title\]/);
+      expect(said.join('\n')).toMatch(/placeholder title at t_\d+:r2c1:p1: \[Report title\]/);
       said.length = 0;
       expect(await run(['inspect', file, '--json'])).toBe(0);
       expect(JSON.parse(said.join('')).placeholders.names.length).toBeGreaterThan(3);

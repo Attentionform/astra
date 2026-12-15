@@ -56,6 +56,10 @@ export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = 
   if (el.tagName === 'w:lastRenderedPageBreak') return '';
   // Word records which table-style conditions apply to a row, cell or paragraph; the table style already implies it.
   if (el.tagName === 'w:cnfStyle') return '';
+  // Word leaves out what the table style already says: the cell padding of the table, and bold on the runs of a header row. ASTra writes
+  // both so that a reader that does not resolve the style still draws the table the same way.
+  if (el.tagName === 'w:tblCellMar' && (el.parentNode as Element | null)?.tagName === 'w:tblPr') return '';
+  if (el.tagName === 'w:b' && el.attributes.length === 0 && (el.parentNode as Element | null)?.tagName === 'w:rPr' && inHeaderRow(el)) return '';
   // The boundary bookmarks are not content: Word moves a body-level bookmark into the neighbouring paragraph when it saves.
   if ((el.tagName === 'w:bookmarkStart' || el.tagName === 'w:bookmarkEnd') && skipBookmarkIds.has(el.getAttribute('w:id') ?? '')) return '';
   const attrs: Array<[string, string]> = [];
@@ -105,6 +109,17 @@ export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = 
   flush();
   const inner = kids.join('');
   return inner === '' ? `${open}/>` : `${open}>${inner}</${el.tagName}>`;
+}
+
+/** Whether a node is in a row that repeats as the header of its table. */
+function inHeaderRow(node: Node): boolean {
+  let row: Node | null = node;
+  while (row && !(row.nodeType === 1 && (row as Element).tagName === 'w:tr')) row = row.parentNode;
+  if (!row) return false;
+  for (let c = row.firstChild; c; c = c.nextSibling) {
+    if (c.nodeType === 1 && (c as Element).tagName === 'w:trPr') return (c as Element).getElementsByTagName('w:tblHeader').length > 0;
+  }
+  return false;
 }
 
 const HIDDEN_BOOKMARK = /^_(Toc|GoBack)/;

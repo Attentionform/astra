@@ -12,7 +12,8 @@ const styles = (p: DocxParser): string => p.getZipAdapter().readTextOrNull('word
 const styleFont = (xml: string, id: string): string | undefined => new RegExp(`w:styleId="${id}"[^]*?</w:style>`).exec(xml)?.[0].match(/w:rFonts w:ascii="([^"]+)"/)?.[1];
 const defaultFont = (xml: string): string | undefined => /<w:rPrDefault>[^]*?w:ascii="([^"]+)"/.exec(xml)?.[1];
 const margins = (p: DocxParser): Record<string, number> => {
-  const m = /<w:pgMar ([^>]*)\/>/.exec(p.getZipAdapter().readTextOrNull('word/document.xml') ?? '')?.[1] ?? '';
+  // The margins of the last section: the body. A report's cover section has none, so that its band reaches the edges of the paper.
+  const m = [...(p.getZipAdapter().readTextOrNull('word/document.xml') ?? '').matchAll(/<w:pgMar ([^>]*)\/>/g)].pop()?.[1] ?? '';
   return Object.fromEntries([...m.matchAll(/w:(\w+)="(-?\d+)"/g)].map((x) => [x[1], Number(x[2])]));
 };
 

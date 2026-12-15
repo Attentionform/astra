@@ -712,8 +712,12 @@ describe('create --from-md', () => {
     const xml = docXml(out);
     expect(xml).toContain('w:drawing');
     expect(xml).not.toContain('Summarise the purpose');
-    expect(xml.indexOf('<w:t>Before</w:t>')).toBeLessThan(xml.indexOf('w:drawing'));
-    expect(xml.indexOf('w:drawing')).toBeLessThan(xml.indexOf('<w:t>After</w:t>'));
+    // The cover has a logo place, so the picture of the Markdown is the drawing after the first paragraph.
+    const before = xml.indexOf('<w:t>Before</w:t>');
+    const picture = xml.indexOf('w:drawing', before);
+    expect(before).toBeGreaterThan(-1);
+    expect(picture).toBeGreaterThan(before);
+    expect(picture).toBeLessThan(xml.indexOf('<w:t>After</w:t>'));
   });
 
   it('rejects image refs outside --allowed-dir with exit 1 and writes nothing', async () => {

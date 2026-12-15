@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
+import '../../packages/engine/src/operation-engine'; // a template recipe runs on the engine
 import { DocxParser } from '../../packages/engine/src/parser';
 import { parseStyleGuide } from '../../packages/engine/src/style-guide/parser';
 
@@ -64,15 +65,18 @@ describe('header and footer keys of a style guide', () => {
 
   it('replaces the footer of a template, on the pages after the cover only', () => {
     const parser = make('## Footer\n- Left: Confidential\n- Right: {page}', 'report');
-    const footers = parts(parser, 'footer');
+    // The cover has a footer and a header of its own that are one point high and empty (they keep the edge of the page free in Word).
+    const footers = parts(parser, 'footer').filter((xml) => textOf(xml) !== '');
     expect(footers).toHaveLength(1);
     expect(textOf(footers[0])).toContain('Confidential');
     expect(textOf(footers[0])).not.toContain('Page ');
     // The header that the guide says nothing about stays.
-    expect(fieldsOf(parts(parser, 'header')[0])).toEqual(['TITLE']);
+    expect(parts(parser, 'header').map(fieldsOf).filter((f) => f.length > 0)).toEqual([['TITLE']]);
     const body = new AdmZip(parser.rezip()).readAsText('word/document.xml');
     const cover = /<w:sectPr>.*?<\/w:sectPr>/s.exec(body)![0];
-    expect(cover).not.toContain('Reference');
+    // The cover keeps its own empty parts: the guide's footer is not on it.
+    expect(cover).toContain('Reference');
+    expect(parts(parser, 'footer')[0]).not.toContain('Confidential');
   });
 
   it('says so when a footer of the guide drops the page numbers of a template', () => {

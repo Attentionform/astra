@@ -6,6 +6,7 @@
 import type AdmZip from '../adm-zip-safe';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
+import { isBleedSpacer } from '../ooxml/bleed-spacer';
 import { ensureEndBookmark } from '../ooxml/end-bookmark';
 import { headerParagraph, sectionTextWidth as textWidth, type TokenValues } from '../ooxml/header-tokens';
 import type { StyleGuideConfig, StyleGuideHeaderFooter } from './types';
@@ -49,7 +50,12 @@ export function applyGuideHeaderFooter(zip: AdmZip, guide: StyleGuideConfig | un
     const target = rel ? /Target="([^"]+)"/.exec(rel)?.[1] : undefined;
     return target === undefined ? undefined : `word/${target.replace(/^\/?word\//, '')}`;
   };
-  const references = (section: Element, kind: Kind): Element[] => all(section, `w:${kind}Reference`);
+  const isSpacer = (id: string): boolean => {
+    const part = targetOf(id);
+    return part !== undefined && zip.getEntry(part) !== null && isBleedSpacer(zip.readAsText(part));
+  };
+  // A cover that reaches the edge of the paper (`bleed`) has a one point part of its own: the guide does not put a header or footer on it.
+  const references = (section: Element, kind: Kind): Element[] => all(section, `w:${kind}Reference`).filter((r) => !isSpacer(r.getAttribute('r:id') ?? ''));
 
   const notes: string[] = [];
   let numbered = false;

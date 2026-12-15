@@ -17,6 +17,8 @@ const body = (buffer: Buffer): string => {
   return new AdmZip(buffer)
     .readAsText('word/document.xml')
     .replace(/ w14:(paraId|textId)="[^"]*"/g, '')
+    // A table of contents names its bookmarks from the clock, or from the document when the build is reproducible.
+    .replace(/_Toc[0-9a-f]+_/g, '_Toc_')
     .replace(/(<w:bookmark(?:Start|End) w:id=")(\d+)/g, (_m, head: string, id: string) => `${head}${number(`b${id}`)}`)
     .replace(/(<(?:wp:docPr|pic:cNvPr) id=")(\d+)/g, (_m, head: string, id: string) => `${head}${number(`d${id}`)}`);
 };

@@ -16,13 +16,14 @@ const styleBlock = (xml: string, id: string): string => new RegExp(`<w:style [^>
 const colorOf = (block: string): string | undefined => /<w:color w:val="([0-9A-Fa-f]{6})"/.exec(block)?.[1];
 
 describe('palette in a new template', () => {
-  it('Primary is the accent: Heading 1, title, links, cover rule and the rule under table headers', () => {
+  it('Primary is the accent: Heading 1, title, links, cover band and the rule under table headers', () => {
     const p = DocxParser.createNewDocument('report', { guide: palette(['- Primary: #7A1F3D']) });
     const styles = part(p, 'word/styles.xml');
     expect(colorOf(styleBlock(styles, 'Heading1'))).toBe('7A1F3D');
     expect(colorOf(styleBlock(styles, 'Title'))).toBe('7A1F3D');
     expect(colorOf(styleBlock(styles, 'Hyperlink'))).toBe('7A1F3D');
-    expect(part(p, 'word/document.xml')).toMatch(/<w:pBdr><w:top [^>]*w:color="7A1F3D"/);
+    // The cover band of the report is filled with the accent.
+    expect(part(p, 'word/document.xml')).toMatch(/<w:shd [^>]*w:fill="7A1F3D"/);
     expect(styles).toMatch(/w:tblStylePr w:type="firstRow">[^]*?w:bottom [^>]*w:color="7A1F3D"/);
     // Heading 2 and the body keep the template's ink.
     expect(colorOf(styleBlock(styles, 'Heading2'))).toBe('1B2430');

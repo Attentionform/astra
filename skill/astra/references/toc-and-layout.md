@@ -46,7 +46,7 @@ A section is a run of pages with its own page setup, columns, header and footer.
 
 `headerFooter` text accepts the tokens `{title}`, `{page}`, `{pages}` and `{date}`, and tabs for left, centre and right (`{title}\t\t{page}`). `pageType` is `default`, `first` or `even`.
 
-Page numbers that start again (front matter, then body): `{"action":"pageSetup","sectionIndex":2,"pageNumberStart":1}` (`"continue"` undoes it). `{pages}` then counts the pages of the numbering it is in; `numberFormat` on `headerFooter` gives roman numbers.
+A cover that fills the paper (a table with `width:"page"` at the top): `{"action":"pageSetup","sectionIndex":1,"bleed":true}`, after the later sections have their own header and footer. Page numbers that start again (front matter, then body): `{"action":"pageSetup","sectionIndex":2,"pageNumberStart":1}` (`"continue"` undoes it). `{pages}` then counts the pages of the numbering it is in; `numberFormat` on `headerFooter` gives roman numbers.
 
 ## Design of a paragraph
 

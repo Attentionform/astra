@@ -8,7 +8,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
-| `params` | object { orientation, paperSize, margins, gutterPosition, mirrorMargins, columns, pageNumberStart, sectionIndex, target, fitMedia, trackChanges, author, date } | no |  |
+| `params` | object { orientation, paperSize, margins, gutterPosition, mirrorMargins, columns, pageNumberStart, sectionIndex, target, fitMedia, bleed, trackChanges, author, date } | no |  |
 | `orientation` | "portrait" \| "landscape" | no |  |
 | `paperSize` | string or object { width, height } | no |  |
 | `margins` | any or object { top, bottom, left, right, header, footer, gutter } | no |  |
@@ -19,6 +19,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
 | `target` | string (1 to 256 characters) | no |  |
 | `fitMedia` | boolean | no |  |
+| `bleed` | true | no | The section reaches every edge of the paper, for a cover: all margins are 0 and the section keeps no room for a header or footer, in Word too. Not with margins. |
 | `expectedVersion` | integer | no |  |
 
 ## Examples

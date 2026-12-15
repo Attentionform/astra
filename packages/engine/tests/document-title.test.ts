@@ -56,6 +56,17 @@ describe('the title is written from the content when it is still a placeholder',
     expect(dcTitle(parser)).toBe('Annual Report 2026');
   });
 
+  it('the Title of a cover band (a table) gives the title, and an unfilled prompt in brackets does not', async () => {
+    const parser = DocxParser.createNewDocument('report');
+    const ast = await parser.getAST();
+    // The report's cover holds "[Report title]" in a table: not a title, so the first Heading 1 is the proposal.
+    expect(deriveTitleFromContent(ast)).toMatchObject({ from: 'Heading 1' });
+    const band = ast.sections.flatMap((x) => x.nodes).find((n) => n.type === 'table')!;
+    const title = Array.from(band.xml.getElementsByTagName('w:p')).find((p) => /\[Report title\]/.test(p.textContent ?? ''))!;
+    for (const t of Array.from(title.getElementsByTagName('w:t'))) t.textContent = 'Q3 Review';
+    expect(deriveTitleFromContent(ast)).toEqual({ title: 'Q3 Review', from: 'Title' });
+  });
+
   it('a blank document has no content to take a title from, so its title stays empty', async () => {
     const parser = DocxParser.createNewDocument('blank');
     const ast = await parser.getAST();

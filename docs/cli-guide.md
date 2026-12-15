@@ -314,6 +314,8 @@ cat stream.jsonl | astra batch report.docx - --stream --on-error continue --max-
 
 **Page numbers per section.** `pageSetup` with `sectionIndex` and `pageNumberStart` gives a section's first page its number (`"continue"` runs on from the section before). `{pages}` in a header or footer counts the pages of the numbering it is in, so front matter can read `ii of iv` (`numberFormat:"lowerRoman"` on `headerFooter`) and the body `Page 1 of 12`. A header or footer that both inherit is given to the later section as a copy of its own.
 
+**A cover that reaches the edge of the paper.** `{"action":"pageSetup","sectionIndex":1,"bleed":true}` sets every margin of the section to 0 and keeps no room for a header or footer, so a table that is as wide as the paper (`width:"page"`) and starts at the top fills the top of the page, in Word as in LibreOffice. Word otherwise keeps a line for an empty header and moves the text down by it. Give `bleed` after the other sections have their own headers and footers, and not with `margins`; give `margins` in a later `pageSetup` to bring the margins back.
+
 ```json
 { "action": "replace", "target": "3FC95CAC", "find": "Q3", "text": "Q4" }
 { "action": "replace", "target": "3FC95CAC", "find": "Q3", "occurrence": 2, "text": "Q4" }

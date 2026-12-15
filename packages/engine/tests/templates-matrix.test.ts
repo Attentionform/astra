@@ -70,6 +70,8 @@ describe.each(PAGES)('templates on $label', ({ page, w, h }) => {
       for (const tbl of doc.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g)) {
         if (/<w:tbl>[\s\S]*<w:tbl>/.test(tbl[0].slice(7))) continue; // nested: the outer grid is checked
         const grid = [...tbl[0].matchAll(/<w:gridCol w:w="(\d+)"/g)].reduce((a, m) => a + Number(m[1]), 0);
+        // A cover band is as wide as the paper, in a section with no margins (`bleed`); every other table fits the text.
+        if (Math.abs(grid - num(/<w:pgSz[^>]*w:w="(\d+)"/)) <= 3) continue;
         expect(grid, `a table grid of ${grid} twips on a ${text} twip text width`).toBeLessThanOrEqual(text + 3);
       }
       // Every tab stop in the document and in the styles stays inside the text area (right tabs may sit at the edge).

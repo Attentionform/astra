@@ -521,7 +521,8 @@ describe('compose_document handler', () => {
     const nodes = summary.nodes ?? [];
 
     // The manuscript title fills the template title slot; no placeholder text is left
-    expect(nodes.some((n) => n.text === 'Research Report Title')).toBe(true);
+    // (it sits in the cover band, a table, so a node holds it with the rest of the cover).
+    expect(nodes.some((n) => (n.text ?? '').includes('Research Report Title'))).toBe(true);
     expect(nodes.some((n) => (n.text ?? '').includes('Summarise the purpose'))).toBe(false);
 
     // Check citation references in the References section

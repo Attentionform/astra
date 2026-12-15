@@ -140,6 +140,15 @@ describe('the rebuilt pristine body matches a new document, in the session and a
     const b = findRegion(new DOMParser().parseFromString(spaced, 'text/xml').getElementsByTagName('w:body')[0]);
     expect(hashNodes(a!.nodes)).toBe(hashNodes(b!.nodes));
   });
+  it('the canonical hash does not change when the table padding and the bold of a header row are left out, as Word leaves them out', () => {
+    const xml = part(DocxParser.createNewDocument('report').rezip(), 'word/document.xml');
+    const bare = xml.replace(/<w:tblCellMar>.*?<\/w:tblCellMar>/gs, '').replace(/(<w:rStyle w:val="Placeholder"\/>)<w:b\/>/g, '$1');
+    expect(bare).not.toBe(xml);
+    const hash = (text: string): string => hashNodes(findRegion(new DOMParser().parseFromString(text, 'text/xml').getElementsByTagName('w:body')[0])!.nodes);
+    expect(hash(bare)).toBe(hash(xml));
+    // Bold in a row that is not a header is content.
+    expect(hash(xml.replace(/(<w:rStyle w:val="Placeholder"\/>)(<\/w:rPr><w:t>\[Value\])/, '$1<w:b/>$2'))).not.toBe(hash(xml));
+  });
   it('the canonical hash does not depend on bookmark numbers, as Word numbers them again, but on their names', () => {
     const buf = DocxParser.createNewDocument('letter').rezip();
     const xml = part(buf, 'word/document.xml');

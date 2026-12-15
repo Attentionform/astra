@@ -50,30 +50,37 @@ export interface DerivedTitle {
  */
 export function deriveTitleFromContent(ast: DocumentAST): DerivedTitle | null {
   const nodes = ast.sections.flatMap((section) => section.nodes);
-  type AstNode = (typeof nodes)[number];
+  /** A paragraph that can give the title: a block paragraph, or one in a table (a cover band is a table). */
+  interface Candidate { id: string; xml: Element; fallbackText: string; fallbackStyle?: string }
+  const candidates: Candidate[] = [];
+  for (const node of nodes) {
+    if (node.type === 'paragraph') candidates.push({ id: node.id, xml: node.xml, fallbackText: node.metadata?.text ?? '', fallbackStyle: node.metadata?.namedStyle ?? undefined });
+    else if (node.type === 'table') for (const p of Array.from(node.xml.getElementsByTagName('w:p'))) candidates.push({ id: '', xml: p, fallbackText: '' });
+  }
   // The style and the text are read from the paragraph itself: the node's cached metadata is not
   // refreshed by every operation (a style applied by namedStyle leaves it stale).
-  const styleOf = (node: AstNode): string | undefined => {
-    const pPr = Array.from(node.xml.childNodes as unknown as ArrayLike<Element>).find((c) => c.nodeType === 1 && c.tagName === 'w:pPr');
-    const pStyle = pPr ? Array.from(pPr.childNodes as unknown as ArrayLike<Element>).find((c) => c.nodeType === 1 && c.tagName === 'w:pStyle') : undefined;
-    return pStyle?.getAttribute('w:val') ?? node.metadata?.namedStyle ?? undefined;
+  const styleOf = (c: Candidate): string | undefined => {
+    const pPr = Array.from(c.xml.childNodes as unknown as ArrayLike<Element>).find((n) => n.nodeType === 1 && n.tagName === 'w:pPr');
+    const pStyle = pPr ? Array.from(pPr.childNodes as unknown as ArrayLike<Element>).find((n) => n.nodeType === 1 && n.tagName === 'w:pStyle') : undefined;
+    return pStyle?.getAttribute('w:val') ?? c.fallbackStyle;
   };
-  const textOf = (node: AstNode): string => {
-    const text = visibleText(node.xml);
-    return text !== '' ? text : (node.metadata?.text ?? '');
+  const textOf = (c: Candidate): string => {
+    const text = visibleText(c.xml);
+    return text !== '' ? text : c.fallbackText;
   };
-  const pick = (match: (node: AstNode) => boolean, from: DerivedTitle['from']): DerivedTitle | null => {
-    for (const node of nodes) {
-      if (node.type !== 'paragraph' || !match(node)) continue;
-      const title = cleanTitle(textOf(node));
-      if (title !== '' && !isPlaceholderTitle(title)) return { title, from };
+  const pick = (match: (c: Candidate) => boolean, from: DerivedTitle['from']): DerivedTitle | null => {
+    for (const c of candidates) {
+      if (!match(c)) continue;
+      const title = cleanTitle(textOf(c));
+      // A template's own prompt in square brackets ("[Report title]") is not a title either.
+      if (title !== '' && !isPlaceholderTitle(title) && !/^\[[^\]]*\]$/.test(title)) return { title, from };
     }
     return null;
   };
   return (
-    pick((n) => n.id.startsWith('cover_title_'), 'cover page') ??
-    pick((n) => styleOf(n) === 'Title', 'Title') ??
-    pick((n) => styleOf(n) === 'Heading1', 'Heading 1')
+    pick((c) => c.id.startsWith('cover_title_'), 'cover page') ??
+    pick((c) => styleOf(c) === 'Title', 'Title') ??
+    pick((c) => styleOf(c) === 'Heading1', 'Heading 1')
   );
 }
 

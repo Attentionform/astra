@@ -83,7 +83,8 @@ describe('a header or footer the document already has', () => {
     const body = zip.getEntry('word/document.xml')!.getData().toString('utf8');
     const texts = zip.getEntries().filter((e) => /^word\/footer\d+\.xml$/.test(e.entryName))
       .map((e) => [...e.getData().toString('utf8').matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]).join(''));
-    return { references: [...body.matchAll(/<w:footerReference w:type="default"/g)].length, texts };
+    // The cover of the report has a footer of its own, one point high and empty, so that Word leaves the edge of the page free.
+    return { references: [...body.matchAll(/<w:footerReference w:type="default"/g)].length, texts: texts.filter((t) => t !== '') };
   };
   const made = {
     'a new document from a template': () => Document.create({ template: 'report' }),
@@ -93,7 +94,7 @@ describe('a header or footer the document already has', () => {
     it(`is written over, not added a second time: ${name}`, async () => {
       const doc = await make();
       await doc.batch([{ action: 'headerFooter', operation: 'set', targetType: 'footer', text: 'New footer', sectionIndex: 2 }] as never);
-      expect(await footers(doc)).toEqual({ references: 1, texts: ['New footer'] });
+      expect(await footers(doc)).toEqual({ references: 2, texts: ['New footer'] });
     });
   }
 });

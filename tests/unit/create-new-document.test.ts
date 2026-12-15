@@ -111,14 +111,15 @@ describe('New Empty Document & Template Creation Suite', () => {
       const parser = DocxParser.createNewDocument('blank');
       const summary = parser.getStructuralSummary();
 
-      const report = DocxParser.createNewDocument('report').getStructuralSummary();
+      // The report starts with the cover band, a table: its paragraphs follow it.
+      const paragraphs = DocxParser.createNewDocument('report').getStructuralSummary().nodes.filter((n) => n.type === 'paragraph');
       expect(summary.nodes[0].id).toBeDefined();
-      expect(report.nodes[1].id).toBeDefined();
+      expect(paragraphs.length).toBeGreaterThan(1);
       // A-4: ids are stable minted w14:paraIds (valid ST_LongHexNumber), not positional p_NNN
-      for (const n of [summary.nodes[0], report.nodes[0], report.nodes[1]]) {
+      for (const n of [summary.nodes[0], paragraphs[0], paragraphs[1]]) {
         expect(/^[0-9A-Fa-f]{8}$/.test(n.id)).toBe(true);
       }
-      expect(report.nodes[0].id).not.toBe(report.nodes[1].id);
+      expect(paragraphs[0].id).not.toBe(paragraphs[1].id);
 
       const nodeXml = parser.readNode(summary.nodes[0].id);
       expect(nodeXml).toContain(`data-astra-id="${summary.nodes[0].id}"`);

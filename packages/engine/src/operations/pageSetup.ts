@@ -12,6 +12,8 @@ import { assertNoXxe } from '../ooxml/xxe-guard';
 import { SETTINGS_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
 import { createWordElement } from '../ooxml/ns';
 import { toError } from '../errors';
+import { HeaderFooterManipulator } from '../manipulators/header-footer';
+import { bleedSpacerPart } from '../ooxml/bleed-spacer';
 import { checkPage, defaultMarginsFor, detectPaper, resolveMargins, resolvePageSize, type MarginName, type MarginsInput, type PageGeometry, type PageSizeInput } from '../page';
 
 /**
@@ -35,6 +37,8 @@ export type PageSetupFields = {
   sectionIndex?: number;
   /** Resize pictures and charts that no longer fit the changed page or columns (default true). */
   fitMedia?: boolean;
+  /** The section reaches every edge of the paper (a cover): the margins are 0 and Word keeps no room for a header or footer. Not with `margins`. */
+  bleed?: true;
 };
 
 /**
@@ -100,7 +104,7 @@ interface SectionPlan {
 }
 
 /** The names of the fields a page setup takes. */
-const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'pageNumberStart', 'sectionIndex', 'target', 'fitMedia'] as const;
+const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'pageNumberStart', 'sectionIndex', 'target', 'fitMedia', 'bleed'] as const;
 
 /** Names that an earlier version took, and what replaces each. They are refused, never ignored. */
 const REPLACED: Record<string, string> = {
@@ -154,7 +158,7 @@ const GUTTER_AT_TOP_CONFLICTS: Array<[string, string]> = [
  * section metadata in sync so readers see the change. Every section that the request affects is checked before any is changed,
  * so a refusal changes nothing. A setting that is for the whole document (the gutter edge) is checked against every section.
  */
-const SETTINGS = ['orientation', 'paperSize', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'pageNumberStart', 'fitMedia'] as const;
+const SETTINGS = ['orientation', 'paperSize', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'pageNumberStart', 'fitMedia', 'bleed'] as const;
 
 export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parser?: DocxParser): PageSetupResult {
   const sectPrs = parser?.getSectPrElements() ?? [];
@@ -168,7 +172,13 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
     throw toError('E_VALIDATION', 'pageSetup has nothing to set', `give at least one of ${SETTINGS.join(', ')}.`);
   }
   const size = f.paperSize !== undefined ? resolvePageSize(f.paperSize) : undefined;
-  const given = resolveMargins(f.margins);
+  if (f.bleed !== undefined && f.bleed !== true) {
+    throw toError('E_VALIDATION', `bleed must be true, got ${String(f.bleed)}`, 'to give a section margins again, set margins');
+  }
+  if (f.bleed === true && f.margins !== undefined) {
+    throw toError('E_VALIDATION', 'pageSetup bleed and margins together', 'bleed sets every margin to 0; give margins in a later pageSetup to bring them back');
+  }
+  const given = resolveMargins(f.bleed === true ? { top: 0, bottom: 0, left: 0, right: 0, header: 0, footer: 0, gutter: 0 } : f.margins);
   const givenNames = Object.keys(given) as MarginName[];
   const columns = f.columns;
   const numbered = sectionPosition('pageSetup', f.sectionIndex, sectPrs.length, 'omit it to change every section');
@@ -286,6 +296,19 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
     if (plan.orient !== null) pgSz.setAttribute('w:orient', plan.orient);
     if (plan.code === null) pgSz.removeAttribute('w:code');
     else if (plan.code !== undefined) pgSz.setAttribute('w:code', String(plan.code));
+  }
+
+  // Word keeps room for a line of header and footer in every section, empty or not, and moves the text down by it. A header and a footer that
+  // are one point high keep the edge of the page free.
+  if (f.bleed === true) {
+    const manipulator = new HeaderFooterManipulator(ast, parser);
+    const from = sectionIndex ?? 0;
+    const to = sectionIndex ?? sectPrs.length - 1;
+    for (let i = from; i <= to; i++) {
+      for (const targetType of ['header', 'footer'] as const) {
+        manipulator.setHeaderFooter({ targetType, pageType: 'default', sectionIndex: i, xmlContent: bleedSpacerPart(targetType) });
+      }
+    }
   }
 
   if (columns !== undefined) {

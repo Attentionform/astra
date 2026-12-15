@@ -35,7 +35,8 @@ describe('page estimate', () => {
     await composeDocument(p, '# T\n\n## Results\n\nText.\n');
     const s = p.getStructuralSummary();
     const pageOf = (text: string): number => {
-      const n = s.nodes.find((x) => x.text.trim() === text);
+      // The cover is tables: a node holds the text of its cells, so a table is found by a part of its text.
+      const n = s.nodes.find((x) => x.text.trim() === text || (x.type === 'table' && x.text.includes(text)));
       return s.nodePages![n!.id];
     };
     expect(pageOf('Prepared for')).toBe(1);

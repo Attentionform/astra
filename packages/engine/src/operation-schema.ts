@@ -623,6 +623,7 @@ const pageSetupFields = {
   sectionIndex: sectionNumber.optional(),
   target: z.string().min(1).max(256).optional(),
   fitMedia: z.boolean().optional(),
+  bleed: z.literal(true).describe('The section reaches every edge of the paper, for a cover: all margins are 0 and the section keeps no room for a header or footer, in Word too. Not with margins.').optional(),
 };
 const pageSetupOp = z.object({
   action: z.literal('pageSetup'),

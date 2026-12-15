@@ -4,7 +4,7 @@
  * shortcut can rebuild the pristine body for the page that a document has.
  */
 import { blank, manuscript, newsletter, proposal, researchPaper, technicalSpec } from './others';
-import { report } from './report';
+import { report } from './recipes/report';
 import { memo } from './recipes/memo';
 import { letter } from './recipes/letter';
 import { invoice } from './recipes/invoice';
@@ -20,7 +20,7 @@ export { LETTER, A4, type PageSetup } from './lib';
 type Builder = (page: PageSetup, look?: TemplateLook) => Buffer;
 
 /** The templates that are built from a recipe of public operations. */
-export const RECIPES: Readonly<Record<string, Recipe>> = { invoice, letter, memo };
+export const RECIPES: Readonly<Record<string, Recipe>> = { invoice, letter, memo, report };
 
 function fromRecipe(name: string, recipe: Recipe): Builder {
   return (page, look) => buildFromRecipe(name, recipe, page, look);
@@ -28,7 +28,7 @@ function fromRecipe(name: string, recipe: Recipe): Builder {
 
 const BUILDERS: Record<string, Builder> = {
   blank,
-  report,
+  report: fromRecipe('report', report),
   memo: fromRecipe('memo', memo),
   letter: fromRecipe('letter', letter),
   proposal,

@@ -180,7 +180,9 @@ export function checkPage(g: PageGeometry, where = 'page setup', scope?: PageChe
   }
   const warnings: string[] = [];
   const low = (['top', 'bottom', 'left', 'right'] as const).filter((n) => touchedMargins.includes(n) && g[n] < LOW_MARGIN_WARNING && g[n] >= 0);
-  if (low.length > 0) warnings.push(`${where}: the ${low.join(', ')} margin is under 0.25 in, which a printer may clip`);
+  // All four margins at 0 is a page that is meant to reach the edge of the paper (a cover): nothing to warn about.
+  const fullBleed = g.top === 0 && g.bottom === 0 && g.left === 0 && g.right === 0;
+  if (low.length > 0 && !fullBleed) warnings.push(`${where}: the ${low.join(', ')} margin is under 0.25 in, which a printer may clip`);
   if (g.header !== undefined && g.header > g.top && (touchedMargins.includes('header') || touchedMargins.includes('top'))) warnings.push(`${where}: the header distance is larger than the top margin, so the header pushes the body down`);
   if (g.footer !== undefined && g.footer > g.bottom && (touchedMargins.includes('footer') || touchedMargins.includes('bottom'))) warnings.push(`${where}: the footer distance is larger than the bottom margin, so the footer pushes the body up`);
   return warnings;
