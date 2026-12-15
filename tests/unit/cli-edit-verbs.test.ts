@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
-import { DocxParser, composeDocument } from '@attentionform/astra-engine';
+import { DocxParser, OperationEngine, composeDocument } from '@attentionform/astra-engine';
 import { listPlaceholders } from '../../packages/engine/src/placeholders';
 import { searchDocument } from '../../packages/engine/src/search';
 import { run } from '../../packages/cli/src/cli';
@@ -170,6 +170,17 @@ describe('astra fill', () => {
     fs.writeFileSync(file, DocxParser.createNewDocument('report').rezip());
     return file;
   };
+  /** A document whose three cells ask for the same label and have no name of their own, as a table of a user's own would. */
+  const twins = async (): Promise<string> => {
+    const parser = DocxParser.createNewDocument('blank');
+    const result = await new OperationEngine(await parser.getAST(), parser).executeBatch({
+      operations: [{ action: 'insert', type: 'table', anchor: 'end', id: 'grid', headers: ['A', 'B', 'C'], rows: [['[Value]', '[Value]', '[Value]']] }, { action: 'style', target: 'grid:r2c1', placeholder: true }, { action: 'style', target: 'grid:r2c2', placeholder: true }, { action: 'style', target: 'grid:r2c3', placeholder: true }] as never,
+    });
+    expect(result.success, JSON.stringify(result.errors)).toBe(true);
+    const file = path.join(dir, 't.docx');
+    fs.writeFileSync(file, parser.rezip());
+    return file;
+  };
   const left = async (file: string) => { const { parser, ast } = await load(file); return listPlaceholders(parser, ast).map((h) => h.text); };
 
   it('lists the placeholders when nothing is set', async () => {
@@ -217,17 +228,24 @@ describe('astra fill', () => {
   });
 
   it('fills one place of a repeated label with name@target', async () => {
-    const file = report();
+    const file = await twins();
     expect(await run(['fill', file, '--set', 'Value=10'])).not.toBe(0);
     const target = /(\S+:r\d+c\d+)/.exec(all())![1];
     const places = (await left(file)).filter((t) => t === '[Value]').length;
+    expect(places).toBe(3);
     expect(await run(['fill', file, '--set', `value@${target}=10`])).toBe(0);
     expect((await left(file)).filter((t) => t === '[Value]')).toHaveLength(places - 1);
     expect(await run(['fill', file, '--set', 'value@nowhere=10'])).not.toBe(0);
   });
 
-  it('asks for --all when a name stands for several places', async () => {
+  it('a template gives each of its places a name of its own, so no name asks for --all', async () => {
     const file = report();
+    expect(await run(['fill', file, '--set', 'value_2=10'])).toBe(0);
+    expect((await left(file)).filter((t) => t === '[Value]')).toHaveLength(2);
+  });
+
+  it('asks for --all when a name stands for several places', async () => {
+    const file = await twins();
     expect(await run(['fill', file, '--set', 'Value=10'])).not.toBe(0);
     expect(all()).toMatch(/--all/);
     expect(await run(['fill', file, '--set', 'Value=10', '--all'])).toBe(0);
