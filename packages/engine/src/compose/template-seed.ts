@@ -34,6 +34,8 @@ export type TemplateSeedPlan =
       /** The boundary bookmarks and the slot, for the cleanup after a successful compose. */
       boundaries: Element[];
       slot: { paragraph: Element; start: Element; end: Element; nodes: Node[] } | null;
+      /** The subtitle slot, when the template has one and it is untouched. */
+      subtitleSlot: { paragraph: Element; start: Element; end: Element; nodes: Node[] } | null;
     };
 
 export const MARKER_PART = 'docProps/custom.xml';
@@ -158,7 +160,13 @@ export function planTemplateSeed(parser: DocxParser, options?: { replaceEdited?:
     const found = findSlot(body, 'title');
     if (found && hashNodes(found.nodes, otherPartsText(parser)) === slotHash) slot = found;
   }
-  return { kind: 'replace', template, regionIds: ids, anchorId: ids[ids.length - 1], boundaries: [region.start, region.end], slot };
+  let subtitleSlot: ReturnType<typeof findSlot> = null;
+  const subtitleHash = pristine?.slots.subtitle;
+  if (subtitleHash !== undefined) {
+    const found = findSlot(body, 'subtitle');
+    if (found && hashNodes(found.nodes, otherPartsText(parser)) === subtitleHash) subtitleSlot = found;
+  }
+  return { kind: 'replace', template, regionIds: ids, anchorId: ids[ids.length - 1], boundaries: [region.start, region.end], slot, subtitleSlot };
 }
 
 /**
@@ -172,6 +180,18 @@ export function splitLeadingTitle(markdown: string): { title: string; rest: stri
   if (title === '' || /[*_`[\]<>\\|]/.test(title)) return null;
   // The compiler reads entities such as `&amp;` in a heading; the title slot must read them the same way.
   return { title: unescapeMarkedText(title), rest: markdown.slice(m[0].length) };
+}
+
+/**
+ * The italic-only line that stands alone under the title, with the Markdown that remains: the subtitle. Only one line of plain text in one
+ * pair of `*` or `_` qualifies, as in a document that is not a template (see compile.ts).
+ */
+export function splitLeadingSubtitle(markdown: string): { subtitle: string; rest: string } | null {
+  const m = /^(?:[ \t]*\r?\n)*(?:\*([^*\r\n]+)\*|_([^_\r\n]+)_)[ \t]*(?:\r?\n(?:[ \t]*\r?\n)+|\r?\n?$)/.exec(markdown);
+  if (!m) return null;
+  const subtitle = (m[1] ?? m[2]).trim();
+  if (subtitle === '' || /[`[\]<>\\|]/.test(subtitle)) return null;
+  return { subtitle: unescapeMarkedText(subtitle), rest: markdown.slice(m[0].length) };
 }
 
 /** Replaces the placeholder run(s) of the slot with plain text, keeping any direct run formatting such as bold. */

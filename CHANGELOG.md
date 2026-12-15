@@ -163,6 +163,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **The italic line under the title is the subtitle on every template.** On report, proposal and technical-spec it landed in the body as plain text; it now fills the template's `subtitle` place, and on the other templates it is a Subtitle paragraph under the title.
 - **A placeholder with a name of its own answers to that name alone.** Two places with the same label, such as `[Date]` for `date` and `[Date]` for `valid_until`, were both found by `date`, and a `fill` that set both was refused as naming one place twice.
 - **An empty header no longer draws a line in Word.** The rule under a header is in a style of its own (`Header Rule`), which a header with text uses; a document with a footer and no header, which Word gives an empty header, drew the rule of the `Header` style over the first line of every page.
 - **A header that shows the title follows it.** A `TITLE` field in a header or footer showed the title that was set when the header was written (empty in a new template), and Word does not refresh it unless the file asks for that; it now shows the title again each time the title of the document changes.

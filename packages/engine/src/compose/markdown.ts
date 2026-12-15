@@ -201,7 +201,7 @@ import { NumberingManipulator } from '../manipulators/numbering';
 import { inlineCodeFont } from './constants';
 import { loneEmptyParagraphIds } from './pristine-seed';
 import { joinHeadingList, opensWithChapterHeading, paragraphStyleOf, profileOf } from './template-profile';
-import { fillSlot, markTemplateComposed, planTemplateSeed, readTemplateMarker, removeBoundaries, splitLeadingTitle, type TemplateSeedPlan } from './template-seed';
+import { fillSlot, markTemplateComposed, planTemplateSeed, readTemplateMarker, removeBoundaries, splitLeadingSubtitle, splitLeadingTitle, type TemplateSeedPlan } from './template-seed';
 import { applyDocumentIdentity } from '../document-title';
 import { listPlaceholders, placeholderMarkOperations } from '../placeholders';
 import type { StyleGuideConfig } from '../style-guide/types';
@@ -627,12 +627,21 @@ export async function composeDocument(
   const templatePlan = seedPlan.kind === 'replace' ? seedPlan : null;
   let composeMarkdown = markdown;
   let slotTitle: string | null = null;
+  let slotSubtitle: string | null = null;
   // With a title in the front matter, a leading # stays a heading of the body.
   if (templatePlan?.slot && !front?.values.get('title')) {
     const split = splitLeadingTitle(markdown);
     if (split) {
       slotTitle = split.title;
       composeMarkdown = split.rest;
+      // The italic line under the title is the subtitle: the template's slot when it has one, else a Subtitle paragraph under the title.
+      if (templatePlan.subtitleSlot && !front?.values.get('subtitle')) {
+        const under = splitLeadingSubtitle(composeMarkdown);
+        if (under) {
+          slotSubtitle = under.subtitle;
+          composeMarkdown = under.rest;
+        }
+      }
     }
   }
   // A heading that is the whole input fills the title and leaves no body content: the placeholder body is removed and nothing
@@ -665,7 +674,7 @@ export async function composeDocument(
         ...(options?.dollarMath ? { dollarMath: true } : {}),
         ...(contentBox ? { contentBox } : {}),
         // The first # filled the title slot, so the next level down is the top of the body.
-        ...(slotTitle !== null ? { headingShift: 1 } : {}),
+        ...(slotTitle !== null ? { headingShift: 1, underSlotTitle: true } : {}),
         ...(profile.bodyStyle ? { bodyStyle: profile.bodyStyle } : {}),
       });
   if (!titleOnly && !onlyFields) validateComposedOperations(operations);
@@ -830,6 +839,7 @@ export async function composeDocument(
     // bookmarks and mark the template as composed so a second compose appends. A failure rewinds the whole compose.
     try {
       if (slotTitle !== null && templatePlan.slot) fillSlot(templatePlan.slot, slotTitle);
+      if (slotSubtitle !== null && templatePlan.subtitleSlot) fillSlot(templatePlan.subtitleSlot, slotSubtitle);
       if (profile.headingNumbering !== undefined) {
         // Composed Heading 1 and Heading 2 join the template's numbered heading list.
         for (const op of operations) {

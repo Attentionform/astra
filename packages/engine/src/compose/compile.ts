@@ -90,6 +90,8 @@ export interface CompileOptions {
   headingShift?: number;
   /** The paragraph style of body paragraphs, in place of Normal (a template whose design has its own body style). */
   bodyStyle?: string;
+  /** The Markdown follows a title that went into a slot of the template: an italic-only first line is the Subtitle, as under a written `#`. */
+  underSlotTitle?: boolean;
 }
 
 /**
@@ -800,7 +802,7 @@ export function compileMarkdownDetailed(
   };
 
   // True right after a level-1 heading that opens the document, so an italic-only line under it can become the Subtitle.
-  let underTitle = false;
+  let underTitle = options?.underSlotTitle === true;
 
   let lastBlockKind: 'none' | 'paragraph' | 'heading' | 'list' | 'table' | 'code' | 'image' | 'chart' | 'divider' | 'callout' | 'equation' | 'quote' = 'none';
   /**
@@ -1200,7 +1202,7 @@ export function compileMarkdownDetailed(
         // the document, is read this way. The `create` and `import` help and docs/cli-guide.md state the rule.
         const isSubtitle =
           underTitle &&
-          lastBlockKind === 'heading' &&
+          (lastBlockKind === 'heading' || (options?.underSlotTitle === true && lastBlockKind === 'none')) &&
           rawLines.length === 1 &&
           inlineTokens.length === 1 &&
           inlineTokens[0].type === 'em';

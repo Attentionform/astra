@@ -29,6 +29,8 @@ export function pristineHashes(template: string, page: PageSetup): PristineHashe
     const slots: Record<string, string> = {};
     const title = findSlot(body, 'title');
     if (title) slots.title = hashNodes(title.nodes);
+    const subtitle = findSlot(body, 'subtitle');
+    if (subtitle) slots.subtitle = hashNodes(subtitle.nodes);
     result = { region: hashNodes(region.nodes), slots };
   }
   cache.set(key, result);

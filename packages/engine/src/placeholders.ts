@@ -173,7 +173,11 @@ const unbracket = (text: string): string => (/^\[[^[\]]*\]$/.test(text) ? text.s
  */
 export function placeholderNames(hit: PlaceholderHit): { exact: string[]; short: string } {
   const label = unbracket(hit.text).trim().toLowerCase();
-  if (hit.slot) return { exact: [hit.slot.toLowerCase()], short: '' };
+  // A slot is written `recipient_name`; it is also called by its words, `recipient name`, as in front matter.
+  if (hit.slot) {
+    const slot = hit.slot.toLowerCase();
+    return { exact: [...new Set([slot, slot.replace(/[_-]+/g, ' ')])], short: '' };
+  }
   return { exact: [label], short: label.split(/[:,·]| or /)[0].trim() };
 }
 
