@@ -85,7 +85,7 @@ export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, par
   if (op.operation === 'apply') {
     const stray = (['kind', 'basedOn', 'next', 'properties'] as const).filter((key) => op[key] !== undefined);
     if (stray.length > 0) throw toError('E_VALIDATION', `namedStyle apply does not take ${stray.join(', ')}: they describe a style that is made or changed.`, "Use operation 'create' or 'modify' for them, and 'apply' with a target to put the style on paragraphs.");
-  } else if (op.target !== undefined || op.match !== undefined) {
+  } else if ((op.operation === 'create' || op.operation === 'modify') && (op.target !== undefined || op.match !== undefined)) {
     throw toError('E_VALIDATION', `namedStyle ${op.operation} changes the style sheet, so it takes no target or match.`, "Use operation 'apply' with a target to put a style on paragraphs.");
   }
   if (op.operation === 'apply') {
@@ -162,8 +162,10 @@ export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, par
       targetNode.metadata.namedStyle = styleId;
       targetNode.version += 1;
     }
-  } else {
+  } else if (op.operation === 'create' || op.operation === 'modify') {
     executeStyleEdit(op, parser);
+  } else {
+    throw new Error(`namedStyle.${String(op.operation)} is not supported yet`);
   }
 }
 

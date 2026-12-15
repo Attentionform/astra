@@ -263,8 +263,8 @@ describe('Engine transactional guarantees', () => {
       'equation.bogus-op is not supported yet': [
         { action: 'equation', operation: 'bogus-op' as any, anchor: P1, latex: 'E=mc^2' }
       ],
-      'namedStyle.create is not supported yet': [
-        { action: 'namedStyle', operation: 'create', styleName: 'Callout' }
+      'namedStyle.delete is not supported yet': [
+        { action: 'namedStyle', operation: 'delete' as any, styleName: 'Callout' }
       ],
       'image.unsupported is not supported yet': [
         { action: 'image', operation: 'unsupported' as any, target: 'img_x', width: 100 }
