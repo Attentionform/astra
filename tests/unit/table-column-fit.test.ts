@@ -79,11 +79,11 @@ describe('a table composed into a narrow section', () => {
     const parser = DocxParser.createNewDocument('newsletter');
     expect((await composeDocument(parser, MD)).success).toBe(true);
     const xml = parser.readDocumentXml();
-    const grid = [...xml.match(/<w:tblGrid>([^]*?)<\/w:tblGrid>/)![1].matchAll(/w:w="(\d+)"/g)].map((m) => Number(m[1]));
+    const grid = [...[...xml.matchAll(/<w:tblGrid>([^]*?)<\/w:tblGrid>/g)].pop()![1].matchAll(/w:w="(\d+)"/g)].map((m) => Number(m[1]));
     expect(grid).toHaveLength(4);
     expect(new Set(grid).size).toBeGreaterThan(1);
     // The words are whole at the size that the table has: each column holds its longest header word plus the cell margins.
-    const size = Number(/<w:sz w:val="(\d+)"/.exec(xml.slice(xml.indexOf('<w:tbl>')))?.[1] ?? 22);
+    const size = Number(/<w:sz w:val="(\d+)"/.exec(xml.slice(xml.lastIndexOf('<w:tbl>')))?.[1] ?? 22);
     ['Department', 'Headcount', 'Quarterly', 'Notes'].forEach((word, c) => expect(grid[c], word).toBeGreaterThanOrEqual(estimateTextWidth(word, true, size) + 120));
     // Narrow section: smaller side margins in the cells, so the words fit.
     expect(xml).toMatch(/<w:tblCellMar>[^]*?<w:left w:w="60"/);
@@ -93,7 +93,7 @@ describe('a table composed into a narrow section', () => {
     const md = '# News\n\n## Teams\n\n| Department | Headcount | Notes |\n| --- | --- | --- |\n| Infrastructure | 18 | Migration completed |\n| Customer Success | 45 | New onboarding program |\n';
     const parser = DocxParser.createNewDocument('newsletter');
     expect((await composeDocument(parser, md)).success).toBe(true);
-    const grid = [...parser.readDocumentXml().match(/<w:tblGrid>([^]*?)<\/w:tblGrid>/)![1].matchAll(/w:w="(\d+)"/g)].map((m) => Number(m[1]));
+    const grid = [...[...parser.readDocumentXml().matchAll(/<w:tblGrid>([^]*?)<\/w:tblGrid>/g)].pop()![1].matchAll(/w:w="(\d+)"/g)].map((m) => Number(m[1]));
     ['Infrastructure', 'Headcount', 'onboarding'].forEach((word, c) => expect(grid[c], word).toBeGreaterThanOrEqual(estimateTextWidth(word, c === 1) + 120));
   });
 
@@ -101,7 +101,7 @@ describe('a table composed into a narrow section', () => {
     const parser = DocxParser.createNewDocument('blank');
     expect((await composeDocument(parser, MD)).success).toBe(true);
     const xml = parser.readDocumentXml();
-    const grid = [...xml.match(/<w:tblGrid>([^]*?)<\/w:tblGrid>/)![1].matchAll(/w:w="(\d+)"/g)].map((m) => Number(m[1]));
+    const grid = [...[...xml.matchAll(/<w:tblGrid>([^]*?)<\/w:tblGrid>/g)].pop()![1].matchAll(/w:w="(\d+)"/g)].map((m) => Number(m[1]));
     expect(new Set(grid).size).toBe(1);
     expect(xml).toMatch(/<w:tblCellMar>[^]*?<w:left w:w="160"/);
   });
@@ -110,7 +110,8 @@ describe('a table composed into a narrow section', () => {
 describe('the text of a table that is made smaller', () => {
   const MD = '| Department | Headcount | Quarterly revenue | Notes |\n| --- | --- | --- | --- |\n'
     + ROWS.map((r) => `| ${r.join(' | ')} |`).join('\n') + '\n';
-  const sizes = (xml: string): string[] => [...xml.match(/<w:tbl>[^]*<\/w:tbl>/)![0].matchAll(/<w:sz w:val="(\d+)"/g)].map((m) => m[1]);
+  // The last table: a template may have a table of its own (the newsletter's masthead) before the composed one.
+  const sizes = (xml: string): string[] => [...xml.slice(xml.lastIndexOf('<w:tbl>')).match(/<w:tbl>[^]*<\/w:tbl>/)![0].matchAll(/<w:sz w:val="(\d+)"/g)].map((m) => m[1]);
 
   it('newsletter: every run of the table has the smaller size, and the result says so', async () => {
     const parser = DocxParser.createNewDocument('newsletter');

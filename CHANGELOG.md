@@ -82,6 +82,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **The `newsletter` template is redrawn.** A masthead with the publication name and an issue box on the accent colour over a heavy rule, then the stories in two columns; every place has its own name (`title`, `issue`, `date`, `lead_text_1`, `brief_1`, `event_1`, `contact_text`). Its design version is 2.
 - **The `research-paper` template is redrawn.** A centred title with the authors and affiliations, the abstract between two rules with its keywords, numbered sections (1 Introduction to 5 Conclusion), references and an appendix, with a named place for each (`authors`, `abstract`, `keywords`, `introduction_text`, `references_text`). Its design version is 2.
 - **The `technical-spec` template is redrawn.** A reference line with a bar of the accent colour, the title and subtitle, the control details (version, status, owner, last updated) between two rules, an endpoint line on a soft band, and every place has its own name (`spec_id`, `status`, `method`, `path`, `parameter_name`, `error_code`). Its design version is 2.
 - **The `proposal` template is redrawn.** The cover is the whole paper: white at the left with the title, the subtitle and who the proposal is for in a soft box, and the accent colour at the right with the logo place and who wrote it, the date and how long it is valid. Every place has its own name (`title`, `client_name`, `author`, `valid_until`, `phase_1`, `total`, `client_signature`). Its design version is 2.

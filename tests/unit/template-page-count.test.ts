@@ -1,5 +1,5 @@
 /**
- * The footer of the report and proposal templates reads "Page X of Y", with X restarting at 1 after the cover. Word and LibreOffice both
+ * The footer of every template but the novel reads "Page X of Y", with X restarting at 1 after the cover. Word and LibreOffice both
  * compute `PAGEREF` to a bookmark in the last paragraph, and that counts the pages the way the numbers run; `SECTIONPAGES` is computed
  * by Word only (LibreOffice printed "Page 2 of 1"). The bookmark `_AstraEnd` stays in the last paragraph of the body when content is added.
  */
@@ -20,7 +20,7 @@ function endBookmark(xml: string): { count: number; inLastParagraph: boolean } {
   return { count: holders.length, inLastParagraph: holders.length === 1 && paragraphs[paragraphs.length - 1] === holders[0] };
 }
 
-describe.each(['report', 'proposal', 'technical-spec'])('%s footer', (template) => {
+describe.each(['report', 'proposal', 'technical-spec', 'research-paper', 'newsletter', 'memo', 'invoice'])('%s footer', (template) => {
   it('counts the pages with PAGEREF to the end bookmark, not SECTIONPAGES', () => {
     const parser = DocxParser.createNewDocument(template as never);
     const footer = footerXml(parser.rezip());
@@ -40,10 +40,10 @@ describe.each(['report', 'proposal', 'technical-spec'])('%s footer', (template) 
   });
 });
 
-describe('other templates', () => {
-  it('keep NUMPAGES and need no end bookmark', () => {
-    const parser = DocxParser.createNewDocument('newsletter');
-    expect(footerXml(parser.rezip())).toContain('NUMPAGES');
+describe('the novel', () => {
+  it('has no page count, so no end bookmark and no NUMPAGES', () => {
+    const parser = DocxParser.createNewDocument('novel');
+    expect(footerXml(parser.rezip())).not.toContain('NUMPAGES');
     expect(endBookmark(parser.readDocumentXml()).count).toBe(0);
   });
 });
