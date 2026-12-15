@@ -66,7 +66,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   batch    <docx> [<ops.json|->] [--target-text <needle> --append <text>] [--append <text>] [--out <docx>] [--force] [--sequential|--no-sequential] [--no-validate] [--strict] [--no-history] [--schema [<action>]] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--dry-run] [--backup[=<path>]] [--matrix <vars.csv>] [--reproducible|--no-reproducible] [--author <name>] [--stream [--on-error abort|continue] [--max-errors <n>]] [--style-guide <name|path>]
   replace  <docx> "old text" "new text" [--all] [--track-changes] [--dry-run] [--out <docx>]
   append   <docx> "text" [--after "heading text"] [--track-changes] [--dry-run] [--out <docx>]
-  fill     <docx> [--set name=value ...] [--all] [--track-changes] [--dry-run] [--out <docx>]
+  fill     <docx> [--set name=value ...] [--set-image name=file ...] [--all] [--track-changes] [--dry-run] [--out <docx>]
   normalize <docx> [--out <docx>] [--dry-run] [--strict] [--no-history] [--backup[=<path>]]
   export   <docx> [--format html|markdown|md|pdf] [-o <outPath>] [--force] [--renderer auto|word|libreoffice] [--allow-network-references] [--show-markup] [--require-verified-toc]
   search   <docx> <query> [--regex] [--case-sensitive] [--section <heading>] [--scope body|comments|all] [--include-deleted] [--offset <n>] [--limit <n>]
@@ -75,7 +75,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   compose  <docx> <file.md|-> [--anchor <nodeId|start|end>] [--position before|after] [--replace-body] [--out <docx>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>] [--strict] [--no-history] [--backup[=<path>]]
   skill    install --agent <claude|codex|gemini|opencode|antigravity|all> [--scope user|project] [--dir <folder>] [--force] | list | print [<file>]
   guide    list | show <name|path> | init <file.md> [--force]
-  template list | preview <name> [--style-guide <name|path>] --out <page.png> [--force]
+  template list | preview <name> [--style-guide <name|path>] --out <page.png> [--force] | recipe <name>
   config   show
   doctor
   session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]
