@@ -61,7 +61,7 @@ function headerSection(operations: Operation[]): number {
   return bleed ? (bleed.sectionIndex ?? 1) + 1 : 1;
 }
 
-function logoOperations(operations: Operation[], look: TemplateLook | undefined, page: PageSetup): Operation[] {
+export function logoOperations(operations: Operation[], look: TemplateLook | undefined, page: PageSetup): Operation[] {
   if (look?.logo === undefined) return [];
   const hasPlace = operations.some((op) => op.action === 'image' && (op as { sample?: string }).sample === 'logo');
   return [

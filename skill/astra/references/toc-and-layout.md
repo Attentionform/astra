@@ -46,7 +46,7 @@ A section is a run of pages with its own page setup, columns, header and footer.
 
 `headerFooter` text accepts the tokens `{title}`, `{page}`, `{pages}` and `{date}`, and tabs for left, centre and right (`{title}\t\t{page}`). `pageType` is `default`, `first` or `even`.
 
-A cover that fills the paper (a table with `width:"page"` at the top): `{"action":"pageSetup","sectionIndex":1,"bleed":true}`, after the later sections have their own header and footer. Page numbers that start again (front matter, then body): `{"action":"pageSetup","sectionIndex":2,"pageNumberStart":1}` (`"continue"` undoes it). `{pages}` then counts the pages of the numbering it is in; `numberFormat` on `headerFooter` gives roman numbers.
+A cover page for a document that has none: `{"action":"coverPage","template":"report","title":"…","subtitle":"…","client":"…","author":"…","date":"…"}` (`template` is `report` or `proposal`; only `title` is needed; what is left out stays a place for `fill`). A document made from the report or proposal template has a cover already: fill its places. A cover that fills the paper (a table with `width:"page"` at the top): `{"action":"pageSetup","sectionIndex":1,"bleed":true}`, after the later sections have their own header and footer. Page numbers that start again (front matter, then body): `{"action":"pageSetup","sectionIndex":2,"pageNumberStart":1}` (`"continue"` undoes it). `{pages}` then counts the pages of the numbering it is in; `numberFormat` on `headerFooter` gives roman numbers.
 
 ## Design of a paragraph
 
@@ -62,4 +62,4 @@ A table or picture in a header or footer: `insert` (`type:"table"` or `"image"`)
 
 ## Other layout operations
 
-`pageBorder`, `watermark`, `coverPage`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.
+`pageBorder`, `watermark`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.

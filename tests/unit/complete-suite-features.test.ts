@@ -123,28 +123,28 @@ describe('Complete Suite Pillars Suite', () => {
     expect(docXml).toContain('w:sz="18"');
   });
 
-  it('inserts executive cover page and enables titlePg', async () => {
-    const buffer = createMinimalDocx();
-    const parser = new DocxParser(buffer);
+  it('inserts a cover page in a section of its own, before the first paragraph', async () => {
+    const parser = DocxParser.createNewDocument('blank');
     const ast = await parser.getAST();
     const engine = new OperationEngine(ast, parser);
 
     const coverOp: CoverPageOperation = {
       action: 'coverPage',
-      template: 'modern_minimalist',
+      template: 'report',
       title: '2026 AI Roadmap',
       subtitle: 'Confidential Executive Brief',
       author: 'ASTra Core Team'
     };
 
     const result = await engine.executeBatch({ operations: [coverOp] });
-    expect(result.success).toBe(true);
+    expect(result.success, JSON.stringify(result.errors)).toBe(true);
 
-    const doc = ast.sections[0].nodes[0].xml.ownerDocument;
-    const docXml = new XMLSerializer().serializeToString(doc!);
-    expect(docXml).toContain('w:titlePg');
+    const docXml = new XMLSerializer().serializeToString(parser.getDocumentDom());
     expect(docXml).toContain('2026 AI Roadmap');
     expect(docXml).toContain('Confidential Executive Brief');
+    expect(docXml).toContain('ASTra Core Team');
+    // The cover is the first section; the paragraphs of the document follow in the second.
+    expect(ast.sections.length).toBe(2);
   });
 
   it('inserts external hyperlink and bookmark anchors', async () => {

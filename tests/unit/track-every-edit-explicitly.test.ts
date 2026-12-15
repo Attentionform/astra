@@ -20,7 +20,7 @@ const table = `<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tbl
 
 async function open() {
   // No <w:trackRevisions/>: tracking is off in the file.
-  const parser = new DocxParser(makeDocx({ body: p('First paragraph.') + p('Second paragraph.') + table + p('Last paragraph.') }));
+  const parser = new DocxParser(makeDocx({ styles: '<w:docDefaults/>', body: p('First paragraph.') + p('Second paragraph.') + table + p('Last paragraph.') }));
   const ast = await parser.getAST();
   const engine = new OperationEngine(ast, parser);
   const ids = ast.sections.flatMap(s => s.nodes).map(n => ({ id: n.id, type: n.type, text: String((n as { metadata?: { text?: string } }).metadata?.text ?? '') }));
@@ -111,6 +111,7 @@ describe('trackChanges, author and date on every action Word can record', () => 
     expect(revisions.length).toBeGreaterThan(0);
     expect(revisions.some(r => r.author === 'A. Writer')).toBe(false);
     expect(s.xml()).toContain('A. Writer');
+    expect((await validateDocxBuffer(s.parser.rezip(s.ast))).ok).toBe(true);
   });
 
   // A new section copies the section properties, and with them a pending change of those properties. The copy is a

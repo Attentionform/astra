@@ -145,7 +145,8 @@ const steps: Step[] = [
       return s.ast.sections.length > 1 && first && isBreak(first) ? { action: 'delete', target: first.id } : null;
     },
   },
-  { name: 'cover page', op: () => ({ action: 'coverPage', title: 'Cover' }) },
+  // A cover is drawn with styles, so a file built by hand without a style sheet is refused (see cover-page.test.ts); the files with one take it.
+  { name: 'cover page', op: (s) => (s.parser.getStylesDom() ? { action: 'coverPage', title: 'Cover' } : null) },
 ];
 
 /** Runs one operation; returns whether it was applied. A refused batch must leave everything as it was. */

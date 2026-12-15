@@ -37,10 +37,9 @@ import { TrackedChangeOperation, executeTrackedChange } from './operations/track
 import { FootnoteOperation, EndnoteOperation, executeFootnote, executeEndnote } from './operations/footnote';
 import { WatermarkOperation, executeWatermark } from './operations/watermark';
 import { PageBorderOperation, executePageBorder } from './operations/pageBorder';
-import { CoverPageOperation, executeCoverPage } from './operations/coverPage';
+import { CoverPageOperation, coverPageOperations } from './operations/coverPage';
 import { anchoredByAlias, keepInAnchorSection } from './operations/after-point';
 import { applyGuideHeadingStyles, mentionsGuidedHeading } from './style-guide/apply-headings';
-import { redirectRemovedAnchor } from './operations/removed-anchors';
 import { runOnHeaderFooterParagraph } from './operations/part-paragraphs';
 import { anchorAliasOf } from './anchor-alias';
 import { resolveTableSelectors } from './table-selector';
@@ -49,6 +48,7 @@ import { MetadataOperation, executeMetadata } from './operations/metadata';
 import type { StyleGuideConfig } from './style-guide/types';
 import { rowCells, tableRows } from './ooxml/table-grid';
 import { ADDS_CONTENT, NOT_RECORDED_YET, revisionStampOf, trackingEntryOf, trackingKeyOf, trackingRequested, type NotTracked } from './tracking-policy';
+import { applyDocumentIdentity } from './document-title';
 import { trackPropertyChanges } from './ooxml/property-tracker';
 import { trackAddedContent, trackSectionBreak } from './ooxml/content-tracker';
 import { takeRevisionId } from './ooxml/revision-ids';
@@ -736,6 +736,9 @@ export class OperationEngine {
     let firstFailure: { code: NonNullable<ReturnType<typeof getEngineErrorCode>>; message: string; remedy: string } | null = null;
     try {
       let guidedHeadings = false;
+      let expandedSteps = 0;
+      // The notes of the steps that draw a cover (the text colour a dark band got) describe the design, not a choice of the caller's.
+      const coverSteps = new Set<BaseOperation>();
       for (let i = 0; i < sortedOps.length; i++) {
         const op = sortedOps[i];
         // The index the caller gave the operation: sequential: false runs them in another order.
@@ -743,6 +746,20 @@ export class OperationEngine {
         try {
           // 4.1 Layer 8 Validation
           this.validateOperation(op);
+          // A cover page is drawn by the public operations of the template's cover: they take its place in the list, and an error in one of them is
+          // reported at the cover page's own index.
+          if (this.resolveAction(op) === 'coverPage') {
+            const tracked = trackingRequested(op, this.ast.settings.trackChanges);
+            const steps = coverPageOperations(op as CoverPageOperation, this.ast, this.parser, this.activeGuide)
+              // Only what is inserted is tracked (also when the document tracks every edit): the look, the page and the words of that new content belong to it, and rejecting the insertion takes them away with it.
+              .map((step) => ({ ...step, trackChanges: step.action === 'insert' ? tracked : false }) as unknown as BaseOperation);
+            for (const step of steps) coverSteps.add(step);
+            sortedOps.splice(i, 1, ...steps);
+            runOrder.splice(i, 1, ...steps.map(() => callerIndex));
+            expandedSteps += steps.length - 1;
+            i--;
+            continue;
+          }
           // A heading of level 1 or 2 takes the guide's colour, weight and font: written once into the document's heading styles.
           if (this.activeGuide && this.guideHeadingStyles && !guidedHeadings && mentionsGuidedHeading(op)) {
             guidedHeadings = true;
@@ -750,9 +767,6 @@ export class OperationEngine {
             // The result says which styles the guide changed, so a person knows what else of the document is still its own.
             if (restyled.length > 0) result.warnings.push(`The guide changed these styles of the document: ${restyled.join(', ')}. Every other style stays as the file has it.`);
           }
-          // An anchor that names a placeholder an earlier operation removed (the paragraph under a new cover page) means where it was.
-          const redirected = redirectRemovedAnchor(this.ast, op);
-          if (redirected && !result.warnings.includes(redirected)) result.warnings.push(redirected);
           // Anchor 'start'/'end' resolves here — execution time, after prior
           // ops in this batch applied (order-sensitive by design).
           this.resolveAnchorAlias(op);
@@ -765,7 +779,7 @@ export class OperationEngine {
 
           // Route operation
           const routeOut: unknown = this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
-          for (const w of collectRouteWarnings(routeOut)) {
+          for (const w of coverSteps.has(op) ? [] : collectRouteWarnings(routeOut)) {
             if (!result.warnings.includes(w)) result.warnings.push(w);
           }
           if (op.action === 'trackedChange' && routeOut && typeof routeOut === 'object' && 'resolved' in routeOut) {
@@ -889,6 +903,11 @@ export class OperationEngine {
       if (firstFailure) throw toError(firstFailure.code, firstFailure.message, firstFailure.remedy);
 
       this.settleRevisionRefresh();
+      // A cover page counts once, however many operations draw it, and its title is the title of the document when the file had none of its own.
+      if (expandedSteps > 0) {
+        result.appliedCount = Math.max(0, result.appliedCount - expandedSteps);
+        applyDocumentIdentity(this.ast, this.parser);
+      }
       // Post-Batch structural validation
       // B-1 validate-on-batch gate: when a batch touches table/chart/drawing
       // content, run a cheap O(N) structural check BEFORE commit so
@@ -1617,14 +1636,7 @@ export class OperationEngine {
         const stamp = revisionStampOf(op, this.ast.settings.defaultAuthor);
         const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(this.ast) };
         const plain = () => this.routeOperationBody(op, allowedDir);
-        // A cover page also switches the first page to its own header and footer (a section property): that change is recorded too.
-        const sectionIds: number[] = [];
-        const run = trackingKeyOf(op) !== 'coverPage' ? plain : () => {
-          const scope = this.propertyScope({ action: 'pageSetup' } as unknown as BaseOperation) ?? [];
-          const tracked = trackPropertyChanges(scope, ctx, plain);
-          sectionIds.push(...tracked.ids);
-          return tracked.result;
-        };
+        const run = plain;
         const { result, ids: added } = trackingKeyOf(op) === 'section.split'
           ? trackSectionBreak(body as unknown as Element, ctx, run, (breakParagraph, after) => {
               // The break now ends its section in a paragraph of its own; list it after the paragraph that held it.
@@ -1636,7 +1648,7 @@ export class OperationEngine {
               }
             })
           : trackAddedContent([body as unknown as Element], ctx, run);
-        const ids = [...added, ...sectionIds];
+        const ids = added;
         if (!ids.length) return result;
         const base = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
         return { ...base, revisionIds: [...(Array.isArray(base.revisionIds) ? (base.revisionIds as number[]) : []), ...ids] };
@@ -1909,7 +1921,6 @@ export class OperationEngine {
       case 'endnote': return executeEndnote(op as EndnoteOperation, this.ast, this.parser);
       case 'watermark': return executeWatermark(op as WatermarkOperation, this.ast, this.parser);
       case 'pageBorder': return executePageBorder(op as PageBorderOperation, this.ast, this.parser);
-      case 'coverPage': return executeCoverPage(op as CoverPageOperation, this.ast, this.parser);
       case 'hyperlink':
       case 'bookmark': return executeHyperlink(op as HyperlinkOperation, this.ast, this.parser);
       case 'comment':

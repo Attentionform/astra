@@ -69,7 +69,7 @@ describe('the title is written from the content when it is still a placeholder',
   });
 
   it('a cover page sets the title from the cover', async () => {
-    const parser = DocxParser.createNewDocument('report');
+    const parser = DocxParser.createNewDocument('blank');
     const ast = await parser.getAST();
     await new OperationEngine(ast, parser).executeBatch({ operations: [{ action: 'coverPage', title: 'Annual Report 2026' }] as never });
     expect(dcTitle(parser)).toBe('Annual Report 2026');

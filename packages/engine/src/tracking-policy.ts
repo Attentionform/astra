@@ -120,7 +120,7 @@ const rec = (value: unknown): Record<string, unknown> | undefined =>
 /** The edits that only add content to the document; the router records what they added (ooxml/content-tracker.ts). */
 export const ADDS_CONTENT: ReadonlySet<string> = new Set([
   'hyperlink.insert', 'footnote.insert', 'endnote.insert', 'equation.insert', 'field.insertTOC', 'field.insertPageNumber',
-  'field.insertWordCount', 'callout', 'coverPage', 'image.insert', 'image.setCaption', 'image.delete', 'chart.insert', 'section.split',
+  'field.insertWordCount', 'callout', 'image.insert', 'image.setCaption', 'image.delete', 'chart.insert', 'section.split',
 ]);
 
 /**
@@ -177,14 +177,12 @@ export function trackingRequested(op: unknown, documentSetting: boolean | undefi
 
 /**
  * Who and when a tracked edit is attributed to: the operation's `author` and `date` (flat or in `params`), else the
- * document's default author and the current time. A cover page's `author` and `date` are the text of the cover, not
- * the reviser, so a tracked cover page is attributed to the default author.
+ * document's default author and the current time.
  */
 export function revisionStampOf(op: unknown, settingsAuthor: unknown): { author: string; date: string } {
   const o = rec(op);
   const params = rec(o?.params);
-  const own = o?.action !== 'coverPage';
-  return resolveRevisionStamp(own ? (o?.author ?? params?.author) : undefined, own ? (o?.date ?? params?.date) : undefined, settingsAuthor);
+  return resolveRevisionStamp(o?.author ?? params?.author, o?.date ?? params?.date, settingsAuthor);
 }
 
 /** One edit that was applied without a revision mark, with the reason. */

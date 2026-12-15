@@ -180,7 +180,7 @@ const EXAMPLES: Readonly<Record<string, Record<string, unknown>>> = {
   endnote_insert: { action: 'endnote', operation: 'insert', anchor: ID, text: 'Note text' },
   watermark: { action: 'watermark', text: 'DRAFT', color: 'C0C0C0', opacity: 0.5, rotation: 315 },
   pageBorder: { action: 'pageBorder', style: 'single', sz: 8, color: '1F2937', marginOffset: 'page' },
-  coverPage: { action: 'coverPage', title: 'Annual report', template: 'corporate_navy', subtitle: 'Fiscal year 2026', author: 'A. Writer', organization: 'Example Corp', date: '2026-11-02' },
+  coverPage: { action: 'coverPage', template: 'proposal', title: 'Annual report', subtitle: 'Fiscal year 2026', client: 'Example Corp', author: 'A. Writer', date: '2 November 2026' },
   hyperlink_insert: { action: 'hyperlink', operation: 'insert', target: ID, text: 'Project page', url: 'https://example.com' },
   bookmark_insert: { action: 'bookmark', operation: 'insert', target: ID, name: 'intro' },
   comment_insert: { action: 'comment', operation: 'insert', target: ID, text: 'Review note' },

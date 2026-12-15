@@ -482,6 +482,33 @@
         ["Heading1", "Notes"],
         ["PullQuote", "Acme says less is more."]
       ]
+    },
+    {
+      "name": "a cover page goes before the document, and the old designs are refused",
+      "markdown": "# Scope\n\nThe works cover the east quay.\n",
+      "steps": [
+        {
+          "do": "batch",
+          "operations": [
+            { "action": "coverPage", "template": "report", "title": "Harbour Redevelopment", "subtitle": "A plan for the east quay", "client": "Northwind Ltd", "author": "Ada Okafor", "date": "12 December 2026" }
+          ]
+        },
+        {
+          "do": "expect_error",
+          "operations": [
+            { "action": "coverPage", "template": "executive", "title": "Old design" }
+          ],
+          "code": "E_VALIDATION"
+        }
+      ],
+      "rows": [
+        ["table:2x1", "r1c1 ; r2c1 Harbour Redevelopment A plan for the east quay | [TBL] [BKMK]"],
+        ["body:L-1", ""],
+        ["table:2x3", "r1c1 Prepared for | r1c2 Prepared by | r1c3 Date ; r2c1 Northwind Ltd | r2c2 Ada Okafor | r2c3 12 December 2026 | [TBL] [BKMK]"],
+        ["body:L-1", ""],
+        ["Heading1", "Scope"],
+        ["body:L-1", "The works cover the east quay."]
+      ]
     }
   ]
 }

@@ -6,18 +6,14 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 |---|---|---|---|
 | `action` | "coverPage" | yes |  |
 | `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
-| `title` | string (1 to 1000 characters) | yes |  |
-| `template` | "modern_minimalist" \| "corporate_navy" \| "academic" \| "executive" | no |  |
+| `title` | string (1 to 1000 characters) | yes | The title of the cover. |
+| `template` | "report" \| "proposal" | no | The design: the cover of the report template (a band across the page, default) or of the proposal template (the accent colour at the right). |
 | `subtitle` | string (up to 1000 characters) | no |  |
-| `author` | string (up to 500 characters) | no |  |
-| `organization` | string (up to 500 characters) | no |  |
-| `org` | string (up to 500 characters) | no |  |
-| `date` | string (up to 100 characters) | no |  |
-| `topSpacingBefore` | integer | no |  |
-| `dividerSpacingAfter` | integer | no |  |
-| `metaSpacingAfter` | integer | no |  |
+| `client` | string (up to 1000 characters) | no | Who it is prepared for (the client name). |
+| `author` | string (up to 1000 characters) | no |  |
+| `date` | string (up to 100 characters) | no | Text such as "12 December 2026". Left out, the place stays for fill. |
 | `expectedVersion` | integer | no |  |
-| `params` | object { topSpacingBefore, dividerSpacingAfter, metaSpacingAfter } | no |  |
+| `params` | object { template, title, subtitle, client, author, date } | no |  |
 
 ## Examples
 
@@ -26,5 +22,5 @@ Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.
 coverPage:
 
 ```json
-{"action":"coverPage","title":"Annual report","template":"corporate_navy","subtitle":"Fiscal year 2026","author":"A. Writer","organization":"Example Corp","date":"2026-11-02"}
+{"action":"coverPage","template":"proposal","title":"Annual report","subtitle":"Fiscal year 2026","client":"Example Corp","author":"A. Writer","date":"2 November 2026"}
 ```

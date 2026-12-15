@@ -14,7 +14,6 @@ import {
   ZIP_FIXED_EPOCH_MS,
   isReproducibleEnv,
   resolveReproducibleMode,
-  resolveCoverDateText,
   setParserClockForTests,
   setParserRandomForTests,
   resetParserClockForTests,
@@ -359,7 +358,7 @@ describe('hash-stable artifacts', () => {
     }
   });
 
-  it('coverPage date is epoch-pinned when pinned and wall-clock on opt-out', async () => {
+  it('a cover page is the same bytes every time: no date is made up, so nothing depends on the clock', async () => {
     const { OperationEngine } = await import('@attentionform/astra-engine');
     const runCover = async (): Promise<string> => {
       const parser = new DocxParser(createBlankDocxBuffer('blank'));
@@ -368,21 +367,17 @@ describe('hash-stable artifacts', () => {
       const res = await engine.executeBatch({
         operations: [{ action: 'coverPage', title: 'Pinned Cover', subtitle: 'Sub' } as never],
       });
-      expect(res.success).toBe(true);
+      expect(res.success, JSON.stringify(res.errors)).toBe(true);
       const buf = parser.rezip();
-      return new AdmZip(buf).getEntry('word/document.xml')?.getData().toString('utf8') ?? '';
+      // The numbers of pictures and bookmarks are counted for the whole process, so a second document in one process starts higher.
+      return (new AdmZip(buf).getEntry('word/document.xml')?.getData().toString('utf8') ?? '').replace(/(<(?:wp:docPr|pic:cNvPr) id=")\d+"/g, '$11"').replace(/(<w:bookmark(?:Start|End) w:id=")\d+"/g, '$11"');
     };
-    const pinnedDate = resolveCoverDateText(undefined);
-    expect(pinnedDate).toBe(new Date(ZIP_FIXED_EPOCH_MS).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }));
     const a = await runCover();
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 1100));
     const b = await runCover();
     expect(a).toBe(b);
-    expect(a).toContain(pinnedDate);
-
-    process.env.ASTRA_NO_REPRODUCIBLE = '1';
-    expect(resolveCoverDateText(undefined)).not.toBe(pinnedDate);
-    delete process.env.ASTRA_NO_REPRODUCIBLE;
+    // A date that was not given stays a place to fill, not today's date.
+    expect(a).toContain('[Date]');
   });
 
   it('parser snapshot clock/seed injection is deterministic', () => {

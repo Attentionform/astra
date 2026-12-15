@@ -963,26 +963,26 @@ const pageBorderOp = z.object({
   expectedVersion,
 }).strict();
 
+const coverPageText = z.string().max(1_000);
 const coverPageParams = z.object({
-  topSpacingBefore: z.number().int().nonnegative().optional(),
-  dividerSpacingAfter: z.number().int().nonnegative().optional(),
-  metaSpacingAfter: z.number().int().nonnegative().optional(),
-}).catchall(z.unknown());
+  template: z.enum(['report', 'proposal']).optional(),
+  title: z.string().min(1).max(1_000).optional(),
+  subtitle: coverPageText.optional(),
+  client: coverPageText.optional(),
+  author: coverPageText.optional(),
+  date: z.string().max(100).optional(),
+}).strict();
 
 const coverPageOp = z.object({
   action: z.literal('coverPage'),
   // `author` and `date` below are the text of the cover page; a tracked cover page is attributed to the session's author.
   trackChanges,
-  title: z.string().min(1).max(1_000),
-  template: z.enum(['modern_minimalist', 'corporate_navy', 'academic', 'executive']).optional(),
-  subtitle: z.string().max(1_000).optional(),
-  author: z.string().max(500).optional(),
-  organization: z.string().max(500).optional(),
-  org: z.string().max(500).optional(),
-  date: z.string().max(100).optional(),
-  topSpacingBefore: z.number().int().nonnegative().optional(),
-  dividerSpacingAfter: z.number().int().nonnegative().optional(),
-  metaSpacingAfter: z.number().int().nonnegative().optional(),
+  title: z.string().min(1).max(1_000).describe('The title of the cover.'),
+  template: z.enum(['report', 'proposal']).describe("The design: the cover of the report template (a band across the page, default) or of the proposal template (the accent colour at the right).").optional(),
+  subtitle: coverPageText.optional(),
+  client: coverPageText.describe('Who it is prepared for (the client name).').optional(),
+  author: coverPageText.optional(),
+  date: z.string().max(100).describe('Text such as "12 December 2026". Left out, the place stays for fill.').optional(),
   expectedVersion,
   params: coverPageParams.optional(),
 }).strict();

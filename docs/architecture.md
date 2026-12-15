@@ -135,7 +135,7 @@ type Operation =
   | EndnoteOperation      // Manages endnotes and numbering
   | WatermarkOperation    // Applies diagonal/horizontal text watermarks
   | PageBorderOperation   // Configures artistic or line page borders
-  | CoverPageOperation    // Generates executive front-matter covers
+  | CoverPageOperation    // Draws the cover of the report or proposal template before the first paragraph
   | HyperlinkOperation    // Embeds external links and relationships
   | BookmarkOperation     // Creates anchor bookmarks for cross-refs
   | CommentOperation      // Adds review comments with author metadata

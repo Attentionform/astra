@@ -270,8 +270,10 @@ describe('every tracked edit is recorded, rejects to the original and accepts to
           const tocBookmark = (d: string): boolean => /_Toc\d+_\d+/.test(d);
           // A header's reference is named after a hash of its content, white space included, so it may change when the part is rebuilt.
           const sameHeaderName = (d: string): boolean => /w:headerReference: attributes|w:footerReference: attributes/.test(d);
+          // The body section of a document that got a cover says that it starts on a new page: the default, written out where the cover section was split off.
+          const startsOnNewPage = (d: string): boolean => key === 'coverPage' && /w:sectPr\[\d+\]: extra \{"n":"w:type","a":\{"val":"nextPage"\}\}/.test(d);
           const rejected = await resolve(edited.bytes, 'rejectAll');
-          expect(contentDifferences(original, rejected, { allowAddedDefinitions: true }).filter((d) => !sameHeaderName(d) && !tocBookmark(d))).toEqual([]);
+          expect(contentDifferences(original, rejected, { allowAddedDefinitions: true }).filter((d) => !sameHeaderName(d) && !tocBookmark(d) && !startsOnNewPage(d))).toEqual([]);
           if (key.startsWith('headerFooter')) {
             // What the header says and how it is laid out come back as they were.
             const parts = (b: Buffer) => new AdmZip(b).getEntries().filter((e) => /^word\/(header|footer)\d*\.xml$/.test(e.entryName)).map((e) => e.getData().toString('utf8').replace(/>\s+</g, '><').replace(/^[\s\S]*?<w:(hdr|ftr)[^>]*>/, '')).sort();
@@ -280,7 +282,7 @@ describe('every tracked edit is recorded, rejects to the original and accepts to
           const accepted = contentDifferences(untracked.bytes, await resolve(edited.bytes, 'acceptAll'), { allowAddedDefinitions: true });
           // Word marks a new section break as an inserted paragraph of its own, so accepting it leaves one empty paragraph more.
           // A picture is named by the time it was made. Word keeps the table as wide as it was when a deleted column is accepted; the untracked delete narrows it. A block merge that covers the whole table is accepted with its columns joined: the same layout.
-          const expected = (d: string): boolean => tocBookmark(d) || ((key === 'section.split' || key === 'section.merge') && /w:pPr|w:sectPr|w:p\[/.test(d)) || (key === 'table.deleteColumn' && /w:tblW: attributes/.test(d)) || (key === 'table.mergeCells' && /w:tblGrid\[0\]\/w:gridCol: attributes/.test(d)) || (key.startsWith('headerFooter') && /w:headerReference: attributes|w:footerReference: attributes/.test(d)) || /docPr: attributes \{"name":"Image_\d+"\}/.test(d);
+          const expected = (d: string): boolean => tocBookmark(d) || startsOnNewPage(d) || ((key === 'section.split' || key === 'section.merge') && /w:pPr|w:sectPr|w:p\[/.test(d)) || (key === 'table.deleteColumn' && /w:tblW: attributes/.test(d)) || (key === 'table.mergeCells' && /w:tblGrid\[0\]\/w:gridCol: attributes/.test(d)) || (key.startsWith('headerFooter') && /w:headerReference: attributes|w:footerReference: attributes/.test(d)) || /docPr: attributes \{"name":"Image_\d+"\}/.test(d);
           expect(accepted.filter((d) => !expected(d))).toEqual([]);
         });
       }
