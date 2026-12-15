@@ -15,6 +15,9 @@ import { markParagraphMark, trackDeletedBlock, trackInsertedBlock, type Revision
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W14_NS = 'http://schemas.microsoft.com/office/word/2010/wordml';
 import { revisionStampOf, trackingRequested } from '../tracking-policy';
+import { placeholderOf, preparePlaceholder, type PlaceholderMark } from './placeholder';
+import { markPlaceholder } from './style';
+import { visibleText } from '../ooxml/paragraph-text';
 
 /**
  * Set or remove the content of a header or a footer (`action: 'headerFooter'`). `targetType` picks which, and `pageType` picks the first page, even pages or all the others.
@@ -29,6 +32,9 @@ export interface HeaderFooterOperation extends BaseOperation {
   sectionIndex?: number;
   alignment?: 'left' | 'center' | 'right';
   numberFormat?: string;
+  /** The text of a header or footer that is a placeholder, so a person fills it: all of it, or the words of `match`. */
+  placeholder?: unknown;
+  match?: string;
 }
 
 export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST, parser?: DocxParser): { revisionIds: number[]; notTracked?: string } | void {
@@ -68,6 +74,11 @@ export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST,
         return { revisionIds: ids };
       }
     }
+    const mark = placeholderOf(op);
+    if (mark && !parser) throw toError('E_VALIDATION', 'a placeholder in a header or footer needs the whole document', 'open the document from a file or a buffer.');
+    if (mark && op.text === undefined) throw toError('E_VALIDATION', 'a placeholder in a header or footer needs text', 'give the text, with the words of the place in it, and match to name them.');
+    if (op.match !== undefined && !mark) throw toError('E_VALIDATION', 'match belongs to a placeholder', 'add placeholder: true, or placeholder: {"name": "surname"}.');
+    if (mark) preparePlaceholder(parser!, mark);
     const before = tracked ? snapshotParts(parser!) : null;
     const done = manipulator.setHeaderFooter({
       targetType: op.targetType,
@@ -78,8 +89,18 @@ export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST,
       alignment: op.alignment,
       numberFormat: op.numberFormat
     });
+    if (mark) markPartPlaceholder(parser!, ast, op, done, mark, ctx.next);
     if (before) return { revisionIds: trackPartChange(parser!, ast, op.targetType, done, before.get(done.partPath) ?? null, ctx) };
   }
+}
+
+/** Marks the words of `match`, or the whole text, in the paragraph that a `set` wrote as a placeholder. */
+function markPartPlaceholder(parser: DocxParser, ast: DocumentAST, op: HeaderFooterOperation, done: { rId: string; partPath: string }, mark: PlaceholderMark, nextId: () => number): void {
+  const dom = new DOMParser().parseFromString(parser.getZipAdapter().readText(done.partPath), 'text/xml');
+  const paragraph = Array.from(dom.getElementsByTagName('w:p')).find((p) => op.match === undefined || visibleText(p as unknown as Element).includes(op.match));
+  if (!paragraph) throw toError('E_VALIDATION', `the ${op.targetType} has no words "${String(op.match).slice(0, 60)}" to make a placeholder`, 'name words that the text has.');
+  markPlaceholder(paragraph as unknown as Element, `${op.targetType}`, mark, op.match === undefined ? {} : { match: op.match }, nextId);
+  writePart(parser, ast, op.targetType, done.rId, done.partPath, dom);
 }
 
 /** Sets the alignment of every paragraph of a part, recording the old properties. */

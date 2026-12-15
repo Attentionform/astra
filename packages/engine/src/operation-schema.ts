@@ -706,6 +706,8 @@ const headerFooterOp = z.object({
   sectionIndex: sectionNumber.optional(),
   alignment: z.enum(['left', 'center', 'right']).optional(),
   numberFormat: z.string().max(32).optional(),
+  placeholder: placeholderKey,
+  match: z.string().min(1).max(1_000).describe('With placeholder: the words of the text that are the placeholder (all of them when left out).').optional(),
   expectedVersion,
 }).strict();
 

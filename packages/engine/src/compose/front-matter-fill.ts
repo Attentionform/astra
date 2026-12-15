@@ -11,7 +11,7 @@ import type { DocxParser } from '../parser';
  */
 const COVER_FIELDS: readonly (readonly string[])[] = [
   ['client', 'client name', 'recipient', 'recipient name'],
-  ['author', 'author names', 'author name', 'sender', 'your name', 'your business name', 'business name', 'company name', 'owner'],
+  ['author', 'author names', 'author name', 'sender', 'your name', 'your business name', 'business name', 'company name', 'owner', 'byline'],
 ];
 
 /** The placeholders of a document that a front matter name, or a template variable, stands for. */

@@ -14,6 +14,8 @@ import type { Theme } from '../design';
 export interface RecipeContext {
   page: PageSetup;
   theme: Theme;
+  /** The look of a style guide, when there is one: a recipe that sets its own fonts and colours (the novel) starts from it. */
+  look?: TemplateLook;
   /** The id of the empty paragraph a blank document holds, which a recipe uses or removes. */
   blank: string;
 }
@@ -41,7 +43,7 @@ function open(name: string, page: PageSetup, look: TemplateLook | undefined): { 
   const theme = themed(DESIGN, look);
   const base = buildPackage({ theme, template: name, designVersion: designVersionFor(name), body: p('', { style: 'Normal' }), page });
   const parser = new (engine().DocxParser)(base);
-  return { parser, context: { page, theme, blank: parser.readAST().sections[0].nodes[0].id } };
+  return { parser, context: { page, theme, ...(look ? { look } : {}), blank: parser.readAST().sections[0].nodes[0].id } };
 }
 
 /** The operations of a recipe for a page, as they run on the blank document of that page. */

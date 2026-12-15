@@ -18,6 +18,8 @@ Needs `operation`, one of: `set`, `remove`.
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
 | `alignment` | "left" \| "center" \| "right" | no |  |
 | `numberFormat` | string (up to 32 characters) | no |  |
+| `placeholder` | true or object { name } | no | The words are a placeholder: true, or {"name"} for the name that fill takes (letters, digits, _). |
+| `match` | string (1 to 1000 characters) | no | With placeholder: the words of the text that are the placeholder (all of them when left out). |
 | `expectedVersion` | integer | no |  |
 
 ## Examples
@@ -28,6 +30,12 @@ headerFooter_set:
 
 ```json
 {"action":"headerFooter","operation":"set","targetType":"footer","text":"Confidential","alignment":"center"}
+```
+
+headerFooter_place:
+
+```json
+{"action":"headerFooter","operation":"set","targetType":"header","text":"Surname / {title} / {page}","alignment":"right","placeholder":{"name":"surname"},"match":"Surname"}
 ```
 
 headerFooter_remove:

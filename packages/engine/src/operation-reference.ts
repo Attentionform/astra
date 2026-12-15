@@ -162,6 +162,7 @@ const EXAMPLES: Readonly<Record<string, Record<string, unknown>>> = {
   list_changeLevel: { action: 'list', operation: 'changeLevel', target: ID, delta: 1 },
   list_remove: { action: 'list', operation: 'remove', target: ID },
   headerFooter_set: { action: 'headerFooter', operation: 'set', targetType: 'footer', text: 'Confidential', alignment: 'center' },
+  headerFooter_place: { action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Surname / {title} / {page}', alignment: 'right', placeholder: { name: 'surname' }, match: 'Surname' },
   headerFooter_remove: { action: 'headerFooter', operation: 'remove', targetType: 'header', pageType: 'default' },
   chart_insert: { action: 'chart', operation: 'insert', anchor: ID, chartType: 'column', title: 'Quarterly revenue', categories: ['Q1', 'Q2'], series: [{ name: 'Revenue', values: [10, 20] }] },
   chart_update: { action: 'chart', operation: 'update', target: '<chartNodeId>', title: 'Quarterly revenue (revised)', categories: ['Q1', 'Q2'], series: [{ name: 'Revenue', values: [12, 22] }] },
@@ -250,7 +251,7 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
     'values maps a placeholder name to its text: the slot, the whole label or its first words. name@<id> picks one place.',
     'A name in several places needs all:true. An unknown name is refused with the names there are, and then nothing is filled.',
   ],
-  headerFooter: ['{title}, {page}, {pages} and {date} in text become live fields.', 'A tab splits the text into left and right, or left, centre and right.'],
+  headerFooter: ['{title}, {page}, {pages} and {date} in text become live fields.', 'A tab splits the text into left and right, or left, centre and right.', 'placeholder (true, or {"name"}) with match makes those words of the text a place that fill takes; without match, all the text.'],
 };
 
 /** What `describe_operation` answers for one action: its operations and types, the JSON Schema of every field, and the examples. The MCP tool and the agent toolkit return this. */
