@@ -190,6 +190,40 @@ type BlockToken = Token & {
   align?: Array<'left' | 'center' | 'right' | null>;
 };
 
+const PAREN_FORMULA = /\\\([^\n]{1,500}?\\\)/g;
+const DOLLAR_FORMULA = /\$(?!\$)(?!\s)(?:\\\$|[^$\n]){1,500}?(?<![$\s\\])\$(?!\$)(?!\d)/g;
+
+/**
+ * A `|` inside a formula on a table row would end the cell there. Markdown cannot know it is part of the formula, so such a bar is written as
+ * the command that means the same (`|` as `\\vert`, `\\|` as `\\Vert`) before the table is read. Code, and lines that are not table rows, stay as written.
+ */
+function writeBarsInTableMath(src: string, dollarMath: boolean): string {
+  let fence: string | null = null;
+  // A space only before a letter: a `$...$` formula may not end in one.
+  const bars = (formula: string): string =>
+    formula.replace(/\\\\|\\\||\|/g, (found, at: number) => {
+      if (found === '\\\\') return found;
+      return `${found === '|' ? '\\vert' : '\\Vert'}${/[A-Za-z]/.test(formula[at + found.length] ?? '') ? ' ' : ''}`;
+    });
+  const inText = (text: string, change: (formula: string) => string): string => {
+    const parens = text.replace(PAREN_FORMULA, change);
+    return dollarMath ? parens.replace(DOLLAR_FORMULA, change) : parens;
+  };
+  return src.split('\n').map((line) => {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence !== null) {
+      if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length) fence = null;
+      return line;
+    }
+    if (mark !== undefined) { fence = mark; return line; }
+    if (!line.includes('|') || /^(?: {4}|\t)/.test(line)) return line;
+    const parts = line.split(/(`+[^`]*`+)/);
+    // A table row has a bar outside its formulas and code.
+    if (!parts.some((part, at) => at % 2 === 0 && inText(part, () => '').includes('|'))) return line;
+    return parts.map((part, at) => (at % 2 === 1 ? part : inText(part, bars))).join('');
+  }).join('\n');
+}
+
 /** The text of a table cell with every `$...$` that was read as a formula written as `\\(...\\)`. Code keeps its dollars. */
 function withParenMath(text: string, tokens: readonly InlineToken[] | undefined): string {
   const formulas: { raw: string; text: string }[] = [];
@@ -245,7 +279,7 @@ export function compileMarkdownDetailed(
       `split the manuscript into smaller parts under ${COMPOSE_MARKDOWN_MAX_BYTES} bytes or reduce content, then retry`
     );
   }
-  const src = markdown.replace(/\r\n|\r/g, '\n');
+  const src = writeBarsInTableMath(markdown.replace(/\r\n|\r/g, '\n'), options?.dollarMath === true);
   if (!/[^\s]/.test(src)) {
     fail(1, 'no content blocks found', 'pass at least one heading, paragraph, list, table, divider, or code block');
   }

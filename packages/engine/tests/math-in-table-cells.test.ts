@@ -37,6 +37,16 @@ describe('formulas in table cells', () => {
     expect((await validateBuffer(parser.rezip())).errors).toEqual([]);
   });
 
+  it('keeps a bar inside a formula in its cell, and a norm a norm', async () => {
+    const parser = DocxParser.createNewDocument('blank');
+    const composed = await composeDocument(parser, '| a | b |\n|---|---|\n| \\(|x|\\) | \\(\\|v\\|\\) |\n\\(p(x|y)\\) | $|z|$\n\n`\\(|\\)` stays code\n', { dollarMath: true });
+    expect(composed.success, JSON.stringify(composed.errors)).toBe(true);
+    const xml = parser.readDocumentXml();
+    expect(count(xml, 'm:oMath')).toBe(4);
+    expect(xml).toContain('m:val="‖"');
+    expect(await markdownOf(parser)).toContain('\\(|)');
+  });
+
   it('names every formula of the cells that cannot be converted, and writes nothing', async () => {
     const { parser, engine } = await blank();
     const before = parser.readDocumentXml();
