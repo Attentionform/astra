@@ -6,7 +6,7 @@
  * formatting, text that a tracked deletion removed is not matched, and a tracked edit marks only the characters that changed.
  */
 import type { DocumentAST, Node } from '../ast';
-import { replaceTextSpans, type RunEditOptions, type TextSpan } from '../ooxml/run-model';
+import { replaceTextSpans, textAroundMath, type RunEditOptions, type TextSpan } from '../ooxml/run-model';
 import { visibleText } from '../ooxml/paragraph-text';
 import { findNode, tableCellParagraphs } from './base';
 
@@ -35,6 +35,12 @@ interface Place {
   /** What to call the paragraph in a message. */
   label: string;
   text: string;
+  /** Where inline equations stand in `text`; a match there is not a match of the paragraph's words. */
+  math: { start: number; end: number }[];
+}
+
+function placeOf(paragraph: Element, owner: Node, label: string): Place {
+  return { paragraph, owner, label, math: [], text: visibleText(paragraph), ...textAroundMath(paragraph) };
 }
 
 const refuse = (message: string, remedy: string): never => {
@@ -47,12 +53,12 @@ function escapeRegExp(text: string): string {
 
 function placesOf(ast: DocumentAST, target: string): Place[] {
   const fromTable = (table: Node): Place[] =>
-    tableCellParagraphs(table).map((c) => ({ paragraph: c.paragraph, owner: table, label: c.address, text: visibleText(c.paragraph) }));
+    tableCellParagraphs(table).map((c) => placeOf(c.paragraph, table, c.address));
   if (target === DOCUMENT_TARGET) {
     return ast.sections.flatMap((s) => s.nodes).flatMap((node): Place[] => {
       const xml = node.xml as Element | undefined;
       if (node.type === 'table') return fromTable(node);
-      if (node.type === 'paragraph' && xml?.tagName === 'w:p') return [{ paragraph: xml, owner: node, label: node.id, text: visibleText(xml) }];
+      if (node.type === 'paragraph' && xml?.tagName === 'w:p') return [placeOf(xml, node, node.id)];
       return [];
     });
   }
@@ -68,7 +74,7 @@ function placesOf(ast: DocumentAST, target: string): Place[] {
   }
   const tableId = /^(.+):r\d+c\d+(?::p\d+)?$/.exec(node.id)?.[1];
   const owner = tableId ? findNode(ast, tableId) ?? node : node;
-  return [{ paragraph: xml, owner, label: node.id, text: visibleText(xml) }];
+  return [placeOf(xml, owner, node.id)];
 }
 
 /** Puts a paragraph back as it was, in place, so that the nodes that point at it stay valid. */
@@ -92,7 +98,11 @@ export function executeFindReplace(ast: DocumentAST, input: FindReplaceInput): F
 
   const places = placesOf(ast, input.target);
   const pattern = new RegExp(escapeRegExp(find), input.matchCase ? 'gu' : 'giu');
-  const found = places.map((place) => ({ place, hits: Array.from(place.text.matchAll(pattern), (m) => ({ start: m.index!, end: m.index! + m[0].length })) }));
+  const found = places.map((place) => ({
+    place,
+    hits: Array.from(place.text.matchAll(pattern), (m) => ({ start: m.index!, end: m.index! + m[0].length }))
+      .filter((hit) => !place.math.some((equation) => hit.start < equation.end && hit.end > equation.start)),
+  }));
   const total = found.reduce((n, f) => n + f.hits.length, 0);
   const where = input.target === DOCUMENT_TARGET ? 'in the document' : `in '${input.target}'`;
   if (total === 0) {
@@ -140,7 +150,7 @@ export function executeFindReplace(ast: DocumentAST, input: FindReplaceInput): F
       owner.version += 1;
     }
     const xml = owner.xml as Element | undefined;
-    owner.metadata.text = xml && xml.tagName === 'w:tbl' ? visibleText(xml) : visibleText(c.place.paragraph);
+    owner.metadata.text = xml && xml.tagName === 'w:tbl' ? visibleText(xml) : textAroundMath(c.place.paragraph)?.text ?? visibleText(c.place.paragraph);
     if (input.tracked && revisionIds.length) owner.metadata.hasTrackedChanges = true;
   }
 

@@ -114,6 +114,24 @@ export function markProperties(paragraph: Element): Element | null {
   return kids(copy).length ? copy : null;
 }
 
+function withoutMath(text: string, opaque: readonly Opaque[]): string {
+  return opaque.filter(item => item.kind === 'math').reduceRight((out, item) => out.slice(0, item.start) + out.slice(item.end), text);
+}
+
+/**
+ * The text of a paragraph that holds inline equations, in the coordinates an edit uses, and where each equation stands in it.
+ * Undefined for a paragraph without one, or one that no edit can map.
+ */
+export function textAroundMath(paragraph: Element): { text: string; math: { start: number; end: number }[] } | undefined {
+  if (paragraph.getElementsByTagName('m:oMath').length === 0) return undefined;
+  try {
+    const { text, opaque } = buildRunModel(paragraph);
+    return { text, math: opaque.filter(item => item.kind === 'math').map(({ start, end }) => ({ start, end })) };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Build a text coordinate map without mutating the document. */
 export function buildRunModel(paragraph: Element, expectedText?: string): RunModel {
   const segments: Segment[] = [];
@@ -179,8 +197,9 @@ export function buildRunModel(paragraph: Element, expectedText?: string): RunMod
         opaque.push({kind:tag === 'sdt' ? 'sdt' : 'field', start:text.length, end:text.length + value.length, elements:[child]});
         text += value;
       } else if (child.namespaceURI === 'http://schemas.openxmlformats.org/officeDocument/2006/math' && (tag === 'oMath' || tag === 'oMathPara')) {
-        const latex = ommlToLatex(child) ?? Array.from(child.getElementsByTagName('m:t')).map(t => t.textContent || '').join('');
-        const value = `\\(${latex}\\)`;
+        // A display equation is not part of the paragraph's text; an inline one reads as \(latex\).
+        const latex = tag === 'oMathPara' ? '' : ommlToLatex(child) ?? Array.from(child.getElementsByTagName('m:t')).map(t => t.textContent || '').join('');
+        const value = tag === 'oMathPara' ? '' : `\\(${latex}\\)`;
         opaque.push({kind:'math', start:text.length, end:text.length + value.length, elements:[child]});
         text += value;
       } else if (tag === 'hyperlink' || tag === 'smartTag' || tag === 'ins' || tag === 'bdo' || tag === 'dir' || tag === 'customXml') {
@@ -207,7 +226,8 @@ export function buildRunModel(paragraph: Element, expectedText?: string): RunMod
   }
   visit(paragraph);
   if (field) unsupported(FIELD_SPAN, null);
-  if (expectedText !== undefined && text !== expectedText) unsupported('the paragraph text and text map differ');
+  // A paragraph whose only words are in its equations is listed without them.
+  if (expectedText !== undefined && text !== expectedText && withoutMath(text, opaque) !== expectedText) unsupported('the paragraph text and text map differ');
   return {paragraph, segments, opaque, text, anchors, symbols};
 }
 
@@ -497,7 +517,8 @@ function checkChunks(model: RunModel, requested: DiffChunk[], options: RunEditOp
       const wholeField = chunk.type === 'delete' && item.kind === 'field' && chunk.at <= item.start && end >= item.end;
       if (item.kind === 'field' && !options.fields) refuseFieldEdit(model, item, wholeField);
       if (!wholeField) {
-        if (item.kind === 'math' || item.kind === 'sdt') unsupported(item.kind === 'math' ? 'paragraph contains math in the changed span' : 'the changed span cuts through sdt', INLINE_OBJECT_REMEDY);
+        if (item.kind === 'math') unsupported(`paragraph contains math in the changed span: the equation ${model.text.slice(item.start, item.end) || 'shown on its own line'} cannot be changed as text`, INLINE_OBJECT_REMEDY);
+        if (item.kind === 'sdt') unsupported('the changed span cuts through sdt', INLINE_OBJECT_REMEDY);
         unsupported(`the changed span cuts through ${item.kind}`, FIELD_CUT_REMEDY);
       }
       const simple = options.tracked ? item.elements.find(el => name(el) === 'fldSimple') : undefined;

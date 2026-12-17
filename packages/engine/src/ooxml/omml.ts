@@ -1045,7 +1045,9 @@ function elementKids(el: Element): Element[] {
 
 function onlyAttrs(el: Element, names: string[]): void {
   for (let i = 0; i < el.attributes.length; i++) {
-    if (!names.includes(el.attributes[i].name)) notConvertible();
+    // A namespace declaration is not part of the formula; saved files often carry one on m:oMath.
+    const attribute = el.attributes[i].name;
+    if (!attribute.startsWith('xmlns') && !names.includes(attribute)) notConvertible();
   }
 }
 

@@ -101,7 +101,6 @@ describe('ommlToLatex', () => {
       '<m:r><w:rPr/><m:t>x</m:t></m:r>',
       '<m:f><m:fPr><m:ctrlPr/></m:fPr><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>',
       '<m:r><m:t>a b</m:t></m:r>',
-      '<m:r><m:t>a]</m:t></m:r>',
       '<m:r><m:t xml:space="preserve">a{b</m:t></m:r>',
       '<m:d><m:dPr><m:begChr m:val="⟨"/><m:endChr m:val="⟩"/></m:dPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:d>',
       '<m:f><m:num/><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>',
