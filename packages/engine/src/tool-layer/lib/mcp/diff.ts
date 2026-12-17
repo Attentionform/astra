@@ -260,10 +260,12 @@ export async function createdIdsAsSaved(
   ops: Array<Record<string, unknown>>
 ): Promise<{ createdNodeIds: string[]; results: BatchOpCreatedIds[] } | undefined> {
   const live = collectAstIdTexts(ast).order;
+  const created = live.filter((id) => !idsBefore.has(id));
+  // The saved file is read again only when there is an id to find in it.
+  if (created.length === 0) return undefined;
   const saved = (await parseSavedIdTextsOrdered(savedBytes))?.order;
   if (saved === undefined || saved.length !== live.length) return undefined;
   const asSaved = new Map(live.map((id, at) => [id, saved[at]]));
-  const created = live.filter((id) => !idsBefore.has(id));
   const map = (ids: string[]): string[] => ids.map((id) => asSaved.get(id) as string);
   const results = attributeCreatedIds(actions, ops, created).map((r) => ({ ...r, createdNodeIds: map(r.createdNodeIds) }));
   return { createdNodeIds: map(created), results };

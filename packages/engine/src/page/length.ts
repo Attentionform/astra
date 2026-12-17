@@ -53,9 +53,9 @@ export function parseLength(input: unknown, what: string): number {
   if (!parts) {
     throw toError('E_VALIDATION', `${what} '${input}' is not a length`, `write a number followed by a unit (${LENGTH_UNITS.join(', ')}), for example "25mm" or "1in"`);
   }
-  // Zero is the same length in every unit.
-  if (parts.value === 0) return 0;
   if (parts.unit === '') {
+    // Zero is the same length in every unit.
+    if (parts.value === 0) return 0;
     throw toError('E_VALIDATION', `${what} '${input}' has no unit`, Math.abs(parts.value) > 30
       ? `write the unit: "${parts.value}tw" for twips, or the length such as "1in" or "25mm"`
       : `write the unit, for example "${parts.value}in" or "${parts.value}mm"`);
