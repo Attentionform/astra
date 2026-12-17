@@ -31,6 +31,7 @@ import { decodeImagePixels, fitImageEmus } from '../compose/assets';
 import { placeDrawingName, SAMPLE_LOGO_SIZE } from './picture-place';
 import { SAMPLE_LOGO } from './sample-logo';
 import { contentBoxOf, columnLayoutNote } from './chart-size';
+import { captionKindOf, numberCaption } from './reference';
 
 /**
  * How text flows around an image: `inline` puts it in the line of text, and the other values are the Word wrapping styles.
@@ -61,6 +62,8 @@ export interface ImageOperation extends BaseOperation {
   /** What x and y are measured from: inside the margins (the default) or the edge of the page. */
   relativeTo?: 'page' | 'margin';
   captionText?: string;
+  /** setCaption: makes the number of the caption a field, under this name, so that references can cite it. */
+  label?: string;
   /** setCaption: lets the new text replace a field of the old caption, such as its number, with plain text. */
   removeFields?: boolean;
   altText?: string;
@@ -457,7 +460,8 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       if (pPr) {
         const pStyle = pPr.getElementsByTagName('w:pStyle')[0];
         if (pStyle && (pStyle.getAttribute('w:val') === 'Caption' || pStyle.getAttribute('val') === 'Caption')) {
-          isCaptionSibling = true;
+          // A table's caption above the table that follows is not this picture's.
+          isCaptionSibling = captionKindOf(nextNode.xml as Element) !== 'tab';
         }
       }
     }
@@ -554,6 +558,12 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
 
     targetNode.version += 1;
     targetSection.version += 1;
+    if (op.label !== undefined && parser) {
+      const track = trackingRequested(op, ast.settings.trackChanges)
+        ? { ...revisionStampOf(op, ast.settings.defaultAuthor), next: () => takeRevisionId(ast) }
+        : undefined;
+      numberCaption(targetSection.nodes[targetIndex + 1], 'fig', op.label, ast, parser, track);
+    }
     return;
   }
 
@@ -1009,7 +1019,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     executeImage({ action: 'image', operation: 'setWrap', target: imgId, ...(op.wrapMode ? { wrapMode: op.wrapMode } : {}), x: op.x, y: op.y, relativeTo: op.relativeTo }, ast, parser);
   }
   if (op.captionText) {
-    executeImage({ action: 'image', operation: 'setCaption', target: imgId, captionText: op.captionText }, ast, parser);
+    executeImage({ action: 'image', operation: 'setCaption', target: imgId, captionText: op.captionText, label: op.label }, ast, parser);
   }
   const warnings: string[] = [];
   if (wGiven === undefined && hGiven === undefined) {

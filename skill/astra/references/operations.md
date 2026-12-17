@@ -16,7 +16,7 @@ One file for each `action`. Read only the one you need.
 | `section` | setColumns, split, merge | [operations/section.md](operations/section.md) |
 | `pageSetup` |  | [operations/pageSetup.md](operations/pageSetup.md) |
 | `namedStyle` | apply, create, modify | [operations/namedStyle.md](operations/namedStyle.md) |
-| `field` | insertTOC, insertPageNumber, insertWordCount, updateFields | [operations/field.md](operations/field.md) |
+| `field` | insertTOC, insertPageNumber, insertWordCount, insertRef, setLabel, setNumbering, updateFields | [operations/field.md](operations/field.md) |
 | `equation` | insert, replace | [operations/equation.md](operations/equation.md) |
 | `list` | create, continue, changeLevel, remove | [operations/list.md](operations/list.md) |
 | `headerFooter` | set, remove | [operations/headerFooter.md](operations/headerFooter.md) |

@@ -7,6 +7,8 @@ import { DocumentAST, Section, Node, HeadingNode } from './ast';
 import { hasListNumbering, isOrderedListItem } from './export/markdown';
 import { headingOfNode, ownParagraphStyleId } from './heading-style';
 import { readTableGrid } from './ooxml/table-grid';
+import { equationRows, isEquationTable } from './operations/equation-table';
+import { ommlToLatex } from './ooxml/omml';
 
 /**
  * How much detail each row of the outline carries. `outline` is the headings only, `compact` is every node with the minimal columns,
@@ -151,6 +153,7 @@ export const TOON_FLAG_LEGEND: Readonly<Record<string, string>> = {
   'CH:': 'chart type (e.g. [CH:column], [CH:bar3D])',
   'CH:?': 'chart type unknown (explicit; never fabricated)',
   'RID:': 'chart relationship id (e.g. [RID:rId5])',
+  'label:': 'a label that field insertRef can cite, as kind and name (e.g. [label:eq:softmax])',
   span: 'grid cell spans N logical columns (e.g. r2c1 Alpha(span2))',
   'hidden-cover': 'merge-cover cell, not directly editable (address the restart cell)',
   Image: 'image placeholder (drawing with no readable text)',
@@ -183,7 +186,7 @@ export function toonFlagLegendKey(token: string): string {
   const colon = t.indexOf(':');
   if (colon > 0) {
     const prefix = `${t.slice(0, colon)}:`;
-    if (prefix === 'C:' || prefix === 'SZ:' || prefix === 'RS:' || prefix === 'J:' || prefix === 'N:' || prefix === 'CH:' || prefix === 'RID:') {
+    if (prefix === 'C:' || prefix === 'SZ:' || prefix === 'RS:' || prefix === 'J:' || prefix === 'N:' || prefix === 'CH:' || prefix === 'RID:' || prefix === 'label:') {
       return prefix;
     }
   }
@@ -536,6 +539,12 @@ export function unwrapToonText(rendered: string): string {
     }
   }
   return logical.join('\n') + (endsNewline ? '\n' : '');
+}
+
+/** A numbered equation as a reader needs it: its number, the name it is cited by and the formula. */
+function equationText(table: Element): string {
+  return equationRows(table).map(({ math, number, labels }) =>
+    `${number}${labels.map((label) => ` eq:${label}`).join('')} ${ommlToLatex(math) ?? math.textContent ?? ''}`).join('\n');
 }
 
 /**
@@ -1100,7 +1109,7 @@ export class ToonGenerator {
             const xml = node.xml;
             if (xml && typeof xml.getElementsByTagName === 'function') {
               const grid = extractTableGrid(xml);
-              if (grid.cells.length > 0) rawText = renderTableGrid(grid);
+              if (grid.cells.length > 0) rawText = isEquationTable(xml) ? equationText(xml) : renderTableGrid(grid);
             }
           } catch {
             /* keep the metadata/placeholder fallback */
@@ -1407,6 +1416,7 @@ export class ToonGenerator {
       try {
         const xml = node.xml;
         if (xml && typeof xml.getElementsByTagName === 'function') {
+          if (isEquationTable(xml)) return 'equation';
           const grid = extractTableGrid(xml);
           if (grid.rows > 0 && grid.cols > 0) return `table:${grid.rows}x${grid.cols}`;
         }
@@ -1495,7 +1505,14 @@ export class ToonGenerator {
     else if (revision === 'inserted') flags.push('[INS]');
     else if (node.metadata.hasTrackedChanges) flags.push('[TRK]');
     if (node.metadata.hasHyperlink) flags.push('[LNK]');
-    if (node.metadata.hasBookmark) flags.push('[BKMK]');
+    if (node.metadata.hasBookmark) {
+      flags.push('[BKMK]');
+      // A labelled thing names itself, so that it can be cited.
+      for (const start of Array.from(node.xml?.getElementsByTagName?.('w:bookmarkStart') ?? [])) {
+        const label = /^_Ref_(eq|fig|tab|sec|fn|page)_(.+)$/.exec(start.getAttribute('w:name') ?? '');
+        if (label) flags.push(`[label:${label[1]}:${label[2]}]`);
+      }
+    }
     if (node.metadata.listLevel !== undefined) flags.push(`[L${node.metadata.listLevel + 1}]`);
     return flags.join(' ');
   }

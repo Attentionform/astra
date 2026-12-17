@@ -1,0 +1,100 @@
+/** Labels and references written in Markdown. */
+import { describe, it, expect } from 'vitest';
+import { validateBuffer } from '@attentionform/ooxml-validator';
+import { DocxParser } from '../src/parser';
+import { OperationEngine } from '../src/operation-engine';
+import { compileMarkdown } from '../src/compose/compile';
+import { convertAstToMarkdown } from '../src/export/markdown';
+import { ToonGenerator } from '../src/toon';
+import { fieldsIn } from '../src/operations/numbering';
+
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+async function compose(markdown: string) {
+  const parser = DocxParser.createNewDocument('blank');
+  const engine = new OperationEngine(await parser.getAST(), parser);
+  const result = await engine.executeBatch({ operations: compileMarkdown(markdown) as never });
+  expect(result.success, JSON.stringify(result.errors)).toBe(true);
+  const body = parser.getDocumentDom().getElementsByTagName('w:body')[0];
+  const fields = fieldsIn(body).map((f) => `${f.instruction.trim().split(/\s+/)[0]}=${f.texts.map((t) => t.textContent).join('')}`);
+  return { parser, body, fields, result, text: body.textContent ?? '' };
+}
+
+const PAPER = `# Model {#sec:model}
+
+Attention is in @eq:att, see also [@eq:second] and @tab:res, @fig:arch, @sec:model.
+
+$$
+a = b \\label{eq:att}
+$$
+
+$$
+c = d
+$$ {#eq:second}
+
+$$ e = f \\tag{A.1} $$
+
+![Architecture](${PNG}){#fig:arch}
+
+Table: Results {#tab:res}
+
+| Model | Score |
+| --- | --- |
+| Ours (@eq:att) | 1 |
+
+A claim.[^why] See note @fn:why on page @page:att.
+
+[^why]: Because.
+`;
+
+describe('Markdown labels and references', () => {
+  it('labels equations, figures, tables, headings and footnotes, and cites them, before or after', async () => {
+    const { fields, text, parser } = await compose(PAPER);
+    expect(fields.filter((f) => f.startsWith('SEQ'))).toEqual(['SEQ=1', 'SEQ=2', 'SEQ=1', 'SEQ=1']);
+    expect(fields.filter((f) => f.startsWith('REF'))).toEqual(['REF=1', 'REF=2', 'REF=1', 'REF=1', 'REF=Model', 'REF=1']);
+    expect(fields).toContain('NOTEREF=1');
+    expect(fields).toContain('PAGEREF=1');
+    expect(text).toContain('A.1');
+    expect(text).not.toMatch(/[-]|@eq|\{#|\\label|\\tag/);
+    expect((await validateBuffer(parser.rezip())).errors).toEqual([]);
+  });
+
+  it('leaves addresses, code and escaped @ alone', async () => {
+    const { fields, text } = await compose('Mail me@sec:x.org, run `@eq:x`, write \\@eq:x.');
+    expect(fields).toEqual([]);
+    expect(text).toContain('@eq:x');
+  });
+
+  it('refuses a reference to nothing, a label used twice and a label that labels nothing, with the line', () => {
+    expect(() => compileMarkdown('One.\n\nSee @eq:gone.')).toThrow(/line 3.*nothing is labelled 'eq:gone'/);
+    expect(() => compileMarkdown('# A {#sec:a}\n\n# B {#sec:A}')).toThrow(/line 3.*used twice/);
+    expect(() => compileMarkdown('Some text {#fig:x}')).toThrow(/line 1.*does not label anything/);
+  });
+});
+
+describe('numbered equations read back', () => {
+  it('as display math with their label in Markdown, and as equations in inspect', async () => {
+    const { parser } = await compose('$$ a = b $$ {#eq:one}\n\n$$ c \\tag{A.1} $$');
+    const ast = await parser.getAST();
+    const markdown = convertAstToMarkdown(ast, parser);
+    expect(markdown).toContain('{#eq:one}');
+    expect(markdown).toContain('\\tag{A.1}');
+    expect(markdown).not.toContain('|');
+    const generator = new ToonGenerator();
+    const inspected = generator.renderToonText(generator.toon(ast));
+    expect(inspected).toContain('(1) eq:one a=b');
+    expect(inspected).toContain('[label:eq:one]');
+  });
+});
+
+describe('captions', () => {
+  it('stay with their picture when a captioned table follows, and with their table when text follows', async () => {
+    const { body } = await compose(`![Picture](${PNG}){#fig:a}\n\nTable: Below {#tab:b}\n\n| A |\n| --- |\n| 1 |\n\n| C |\n| --- |\n| 2 |\n\nTable: Under {#tab:c}\n\nAfter.`);
+    const blocks = Array.from(body.childNodes).map((c) => {
+      const el = c as Element;
+      if (el.tagName === 'w:tbl') return 'table';
+      return el.getElementsByTagName?.('w:drawing').length ? 'picture' : Array.from(el.getElementsByTagName?.('w:t') ?? []).map((t) => t.textContent).join('');
+    }).filter((text) => text !== '');
+    expect(blocks).toEqual(['picture', 'Figure 1: Picture', 'Table 1: Below', 'table', 'table', 'Table 2: Under', 'After.']);
+  });
+});

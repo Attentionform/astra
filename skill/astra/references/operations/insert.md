@@ -49,6 +49,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `y` | integer or string (up to 32 characters) | no | Floating picture: top, center, bottom, EMU or "20mm". |
 | `relativeTo` | "page" \| "margin" | no | What x and y count from (default margin). |
 | `captionText` | string (up to 5000 characters) | no |  |
+| `label` | string (1 to 30 characters) | no | With captionText: numbers the caption with a field, citable by this name. |
 | `captionPosition` | "above" \| "below" | no |  |
 | `keepTogether` | boolean | no |  |
 | `headerBold` | boolean | no |  |

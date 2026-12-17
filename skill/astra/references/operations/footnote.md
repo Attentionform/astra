@@ -15,6 +15,7 @@ Needs `operation`, one of: `insert`.
 | `text` | string (1 to 50000 characters) | yes |  |
 | `id` | string (1 to 256 characters) | no |  |
 | `offset` | integer | no | Characters into the paragraph where the mark goes (default: its end). |
+| `label` | string (1 to 30 characters) | no | A name to cite the footnote by (field insertRef, kind fn). |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 ## Examples

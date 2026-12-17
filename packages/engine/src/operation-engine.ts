@@ -6,7 +6,7 @@ import { runDrawingInPart, runOnPartTable } from './operations/part-drawing';
 import { placeholderOf, preparePlaceholder } from './operations/placeholder';
 import { listPlaceholders, planFill, type PlaceholderHit } from './placeholders';
 import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
-import { DocumentAST, cloneAST } from './ast';
+import { DocumentAST, cloneAST, calculateNodeChecksumSync, type Node as DocumentNode } from './ast';
 import { refreshAstInPlace } from './ast-refresh';
 import { reconcileSections } from './parser/sections';
 import { DocxParser } from './parser';
@@ -53,6 +53,10 @@ import { listNewFonts, unlistedFonts } from './operations/font-table';
 import { trackPropertyChanges } from './ooxml/property-tracker';
 import { trackAddedContent, trackSectionBreak } from './ooxml/content-tracker';
 import { takeRevisionId } from './ooxml/revision-ids';
+import { brokenReferences, fieldValues, renumberFields, unlinkReference, type NumberingContext } from './operations/numbering';
+import { stylesFromDom } from './ooxml/heading-level';
+import { XMLSerializer } from '@xmldom/xmldom';
+import { textWithMath } from './ooxml/math-text';
 
 /**
  * Track-B engine quotas (single source of truth).
@@ -731,6 +735,8 @@ export class OperationEngine {
     const pkgSnap = this.parser?.capturePackageSnapshot();
     const headerFooterBefore = this.parser?.headerFooterReferenceIds();
     const drawingUseBefore = this.parser?.drawingUseSnapshot(this.ast);
+    const brokenBefore = new Set(this.parser ? brokenReferences(this.parser.getDocumentDom().getElementsByTagName('w:body')[0]).map(({ field }) => field.begin) : []);
+    const numbersBefore = this.parser && fieldValues(this.parser.getDocumentDom().getElementsByTagName('w:body')[0], this.numberingContext());
     const noteOrderBefore = this.parser && noteMarkOrder(this.parser);
     const unlistedBefore = this.parser && unlistedFonts(this.parser);
     // OX-06: rewind history[] on rollback — ops pushed before the failure
@@ -921,6 +927,8 @@ export class OperationEngine {
       if (firstFailure) throw toError(firstFailure.code, firstFailure.message, firstFailure.remedy);
 
       this.settleRevisionRefresh();
+      // Numbers and what cites them follow the edit; before the checks, so they check what will be saved.
+      if (numbersBefore) this.followNumbers(numbersBefore, brokenBefore, sortedOps);
       // A cover page counts once, however many operations draw it, and its title is the title of the document when the file had none of its own.
       if (expandedSteps > 0) {
         result.appliedCount = Math.max(0, result.appliedCount - expandedSteps);
@@ -1523,6 +1531,50 @@ export class OperationEngine {
   }
 
   /** Brings the model in line with the document after a run of accept or reject operations, and bumps the version of each block that changed. */
+  /** A batch that removes something cited says what becomes of the references, or it is refused. */
+  private settleBrokenReferences(broken: ReturnType<typeof brokenReferences>, operations: BaseOperation[]): void {
+    const asked = operations
+      .map((op) => ({ op: op as BaseOperation & { references?: unknown; params?: { references?: unknown }; trackChanges?: boolean } }))
+      .find(({ op }) => (op.references ?? op.params?.references) !== undefined)?.op;
+    if (!asked) {
+      const cited = [...new Set(broken.map(({ target }) => target.replace(/^_Ref_/i, '').replace('_', ':')))];
+      const places = [...new Set(broken.map(({ field }) => `"${textWithMath(field.paragraph as Element).slice(0, 60)}"`))].slice(0, 5);
+      throw toError('E_VALIDATION', `${cited.join(', ')} is still cited by ${broken.length} reference(s), in ${places.join(', ')}`,
+        "add references:'convert-to-text' or references:'remove' to the delete, or delete the references first.");
+    }
+    const mode = (asked.references ?? asked.params?.references) as 'convert-to-text' | 'remove';
+    const track = trackingRequested(asked, this.ast.settings.trackChanges)
+      ? { ...revisionStampOf(asked, this.ast.settings.defaultAuthor), next: () => takeRevisionId(this.ast) }
+      : undefined;
+    for (const { field } of broken) unlinkReference(field, mode, track);
+  }
+
+  private numberingContext(): NumberingContext {
+    return { styles: stylesFromDom(this.parser?.getStylesDom()), numbering: this.ast.numbering };
+  }
+
+  private followNumbers(before: Map<Element, string>, brokenBefore: Set<Element>, operations: BaseOperation[]): void {
+    const body = this.parser!.getDocumentDom().getElementsByTagName('w:body')[0];
+    const broken = brokenReferences(body).filter(({ field }) => !brokenBefore.has(field.begin));
+    if (broken.length > 0) this.settleBrokenReferences(broken, operations);
+    const changes = renumberFields(body, this.numberingContext(), before);
+    const paragraphs = [...changes.map((change) => change.paragraph), ...broken.flatMap(({ field }) => field.paragraph ?? [])];
+    if (paragraphs.length === 0) return;
+    const nodes = new Map(this.ast.sections.flatMap((section) => section.nodes).map((node): [Element, DocumentNode] => [node.xml as Element, node]));
+    const stale = new Set<DocumentNode>();
+    for (const paragraph of paragraphs) {
+      for (let el: Element | null = paragraph; el; el = el.parentNode as Element | null) {
+        const node = nodes.get(el);
+        if (node) { stale.add(node); break; }
+      }
+    }
+    for (const node of stale) {
+      const element = node.xml as Element;
+      node.metadata.text = node.type === 'equation' ? node.metadata.text : textWithMath(element);
+      node.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(element));
+    }
+  }
+
   private settleRevisionRefresh(): void {
     const before = this.owedRevisionRefresh;
     this.owedRevisionRefresh = null;
@@ -1926,7 +1978,7 @@ export class OperationEngine {
       }
       case 'delete': return executeDelete(op as DeleteOperation, this.ast, this.parser);
       case 'move': return executeMove(op as MoveOperation, this.ast, this.parser);
-      case 'table': return executeTable(op as TableOperation, this.ast, this.activeGuide);
+      case 'table': return executeTable(op as TableOperation, this.ast, this.activeGuide, this.parser);
       case 'section': return executeSection(op as SectionOperation, this.ast, this.parser);
       case 'pageSetup': return executePageSetup(op as PageSetupOperation, this.ast, this.parser);
       case 'namedStyle': return executeNamedStyle(op as NamedStyleOperation, this.ast, this.parser);

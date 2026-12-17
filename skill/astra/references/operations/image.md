@@ -26,6 +26,7 @@ Needs `operation`, one of: `insert`, `replace`, `resize`, `reposition`, `setWrap
 | `y` | integer or string (up to 32 characters) | no | Floating picture: top, center, bottom, EMU or "20mm". |
 | `relativeTo` | "page" \| "margin" | no | What x and y count from (default margin). |
 | `captionText` | string (up to 5000 characters) | no |  |
+| `label` | string (1 to 30 characters) | no | With captionText: numbers the caption with a field, citable by this name. |
 | `removeFields` | boolean | no |  |
 | `altText` | string (up to 5000 characters) | no |  |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |

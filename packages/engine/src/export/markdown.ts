@@ -5,6 +5,7 @@ import { DocxParser } from '../parser';
 import { DOMParser } from '../ooxml/dom-parser';
 import { assertNoXxe } from '../ooxml/xxe-guard';
 import { ommlToLatex } from '../ooxml/omml';
+import { equationRows, isEquationTable } from '../operations/equation-table';
 import { ownElements, readTableMerges } from './table-merges';
 import { createWordElement } from '../ooxml/ns';
 import { headingOfNode } from '../heading-style';
@@ -993,11 +994,22 @@ function mergedTableForMarkdown(xml: unknown, cellText: (tc: Element, header: bo
   return { headers: grid[0] ?? [], rows: grid.slice(1), note };
 }
 
+/** A numbered equation is a table only in Word: in Markdown it is display math with its label or its number. */
+function equationMarkdown(table: Element): string {
+  return equationRows(table).map(({ math, number, typed, labels }) => {
+    const tag = typed || labels.length === 0 ? ` \\tag{${number.replace(/[()[\]]/g, '')}}` : '';
+    const label = labels[0] ? ` {#eq:${labels[0]}}` : '';
+    return ['$$', `${mdMathLatex(math)}${tag}`, `$$${label}`].join('\n');
+  }).join('\n\n');
+}
+
 /**
  * L-3: Render table node to Markdown string, placing caption before or after table
  * based on node.metadata?.captionPosition ('above' | 'below').
  */
 export function renderTableMarkdown(node: MarkdownNodeLike): string {
+  const tableXml = node.xml as Element | undefined;
+  if (tableXml?.tagName === 'w:tbl' && isEquationTable(tableXml)) return equationMarkdown(tableXml);
   const metaRec = metaRecordOf(node);
   const captionRaw = node.caption || metaRec['caption'] || metaRec['captionText'];
   let caption: string | undefined = typeof captionRaw === 'string' ? captionRaw : undefined;
@@ -1293,6 +1305,10 @@ export function convertAstToMarkdown(
           lines.push(`> [Comment ${para.commentIds.join(', ')} on ${node.id}]\n`);
         }
       } else if (node.type === 'table') {
+        if (node.xml && isEquationTable(node.xml as Element)) {
+          lines.push(`${equationMarkdown(node.xml as Element)}\n`);
+          continue;
+        }
         if (node.metadata?.callout) {
           const calloutMeta = node.metadata.callout;
           // An explicit alert type always wins over theme/title inference.

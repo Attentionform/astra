@@ -12,6 +12,7 @@ import { allocateSafeHyperlinkRId } from '../manipulators/relationships';
 import { assertNoXxe } from '../ooxml/xxe-guard';
 import { SETTINGS_CHILD_ORDER } from '../ooxml/schema-order';
 import { relationshipsRoot, relationshipElements, createRelationshipElement } from '../ooxml/relationships-dom';
+import { labelNoteMark } from './reference';
 
 /** The text of a note after its mark: one plain run, or the runs of inline Markdown with links that belong to the notes part. */
 function appendNoteText(doc: Document, p: Element, op: FootnoteOperation | EndnoteOperation, part: 'footnotes' | 'endnotes', ast: DocumentAST, parser: DocxParser | undefined): void {
@@ -62,6 +63,8 @@ export interface FootnoteOperation extends BaseOperation {
   params?: { mdText?: boolean };
   id?: string;
   offset?: number;
+  /** A name that references can cite the footnote by. */
+  label?: string;
 }
 
 /**
@@ -931,6 +934,7 @@ export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?
   // All zip writes committed: now join the live DOM.
   ensureNoteStyles(parser, 'Footnote');
   insertRunAtOffset(targetNode.xml, run, op.offset, () => takeRevisionId(ast));
+  if (op.label !== undefined && parser) labelNoteMark(run, op.label, parser);
   targetNode.version += 1;
 }
 

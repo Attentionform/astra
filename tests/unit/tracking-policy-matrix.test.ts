@@ -162,6 +162,7 @@ const CASES: Record<string, Record<string, Ops>> = {
   'footnote.insert': { note: (i) => [{ action: 'footnote', anchor: i.p[1], text: 'Footnote text' }] },
   'endnote.insert': { note: (i) => [{ action: 'endnote', anchor: i.p[1], text: 'Endnote text' }] },
   'equation.insert': { latex: (i) => [{ action: 'equation', operation: 'insert', latex: 'x^2+y^2=z^2', anchor: i.p[1], position: 'after' }] },
+  'field.insertRef': { ref: (i) => [{ action: 'field', operation: 'insertRef', anchor: i.p[1], kind: 'eq', label: 'gone' }] },
   'field.insertTOC': { toc: (i) => [{ action: 'field', operation: 'insertTOC', anchor: i.p[0], position: 'before' }] },
   'field.insertPageNumber': { page: (i) => [{ action: 'field', operation: 'insertPageNumber', anchor: i.p[1], position: 'after' }] },
   'field.insertWordCount': { count: (i) => [{ action: 'field', operation: 'insertWordCount', anchor: i.p[1], position: 'after' }] },
@@ -296,6 +297,8 @@ describe('edits Word has no revision mark for are applied and reported as not tr
   const cases: Record<string, (i: Ids) => unknown[]> = {
     'bookmark.insert': (i) => [{ action: 'bookmark', operation: 'insert', target: i.p[0], name: 'mark1' }],
     'field.updateFields': () => [{ action: 'field', operation: 'updateFields' }],
+    'field.setLabel': (i) => [{ action: 'field', operation: 'setLabel', anchor: i.p[0], kind: 'sec', label: 'mine' }],
+    'field.setNumbering': () => [{ action: 'field', operation: 'setNumbering', equationFormat: '[{n}]' }],
     'comment.insert': (i) => [{ action: 'comment', operation: 'insert', target: i.p[0], text: 'A comment', author: 'Reviewer' }],
     'image.resize': (i) => [picture(i), { action: 'image', operation: 'resize', target: 'pic1', width: 600000, height: 600000 }],
     'image.reposition': (i) => [picture(i), { action: 'image', operation: 'reposition', target: 'pic1', wrapMode: 'square', offsetX: 100000, offsetY: 100000 }],

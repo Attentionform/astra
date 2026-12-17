@@ -21,6 +21,8 @@ export interface DeleteOperation extends BaseOperation {
   date?: string;
   /** When true, a missing target throws instead of landing in `skipped`. */
   strict?: boolean;
+  /** What to do with references to what is deleted; without it such a delete is refused. */
+  references?: 'convert-to-text' | 'remove';
   params?: Record<string, unknown>;
 }
 

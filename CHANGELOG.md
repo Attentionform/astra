@@ -8,6 +8,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **Numbered equations, captions and cross-references as Word fields.** `equation` takes `number` (`"auto"`, `"auto-sub"` for 3a and 3b, or your own such as `"A.1"`), `label` and `numberSide`; `setCaption` and `footnote` take `label`; `field` has `insertRef`, `setLabel` and `setNumbering` (formats such as `({chapter}.{n})`, restart at headings, the words of full references). In Markdown, `{#eq:name}`, `{#fig:name}`, `{#tab:name}`, `{#sec:name}` label and `@eq:name` cites. Numbers follow the document when a batch adds, moves or deletes what they count.
 - **`latexToOmml(latex)`** in the TypeScript library, and `latex_to_omml()` in Python, return the Word math of one formula without a document.
 - **Formulas in table cells and alerts.** `\(...\)` in a cell of an inserted or composed table, and in an alert, is a real Word equation; compose also reads `$...$` there with `dollarMath`.
 - **Equations take the LaTeX that papers use:** `\mathbb`, `\mathcal`, `\mathscr`, `\mathfrak`, bold `\mathbf` and `\boldsymbol`, norms (`\|v\|`, `\lvert x \rvert`), `\underbrace`, `\overbrace`, `\overset`, `\stackrel`, `\overline`, `\binom`, `aligned`, `gathered`, `cases`, and more delimiters and symbols. Nesting up to 32 levels converts; before, a formula with a fraction in an exponent could be refused.
@@ -96,6 +97,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **Deleting something that is cited is refused** unless the `delete` says `references: "convert-to-text"` or `"remove"`.
+- **`updateFields` computes** the numbers and references of the document; it asks Word to update on opening only when a field needs a layout (page numbers, table of contents).
+- **A table no longer adopts a figure’s caption**, or a picture a table’s, when the two stand next to each other.
 - **Lengths need their unit (zero does not).** A string without a unit (`"1440"`) and a fractional number (`720.5`) are no longer read as twips, and a page margin given as a number from 1 to 30 is refused.
 
 - **`coverPage` on a document that has a header or footer keeps them for the body.** A section without a header takes the one of the section before it, and the cover is now the first section, so the body would have shown the cover's empty header and lost its own. The body section now gets a copy of the first section's header and footer (every page type) and the cover drops them. A header or footer with a picture or a link cannot be copied this way and is refused with a remedy.

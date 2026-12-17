@@ -4,6 +4,7 @@
  */
 import type { DocumentAST, Node } from './ast';
 import { visibleText } from './ooxml/paragraph-text';
+import { isEquationTable } from './operations/equation-table';
 
 const SELECTOR = /^table:([1-9]\d*)(:r\d+c\d+(?::p\d+)?)?$/;
 
@@ -12,7 +13,8 @@ const ID_FIELDS = ['target', 'anchor', 'tableId', 'previousNodeId'] as const;
 
 /** The tables that have a number, in reading order: `inspect` shows the number of each. */
 export function numberedTables(ast: DocumentAST): Node[] {
-  return ast.sections.flatMap((s) => s.nodes).filter((n) => n.type === 'table' && (n.xml as Element | undefined)?.tagName === 'w:tbl');
+  // A numbered equation is a table only in the file.
+  return ast.sections.flatMap((s) => s.nodes).filter((n) => n.type === 'table' && (n.xml as Element | undefined)?.tagName === 'w:tbl' && !isEquationTable(n.xml as Element));
 }
 
 /** `Table 2 (t_001) "Item | Owner"`: the number, the id and the first row. */

@@ -22,6 +22,8 @@ import { deleteTableRow, mergeCellRange, setCellLayout, splitTableCell } from '.
 import { addGridColumn, deleteGridColumn, setGridColumnWidth, setGridColumnWidths } from './table-columns';
 import { cellCovering, readTableGrid, rowCells, tableRows } from '../ooxml/table-grid';
 import { BORDER_LINES, colourForms, requireBorderSize, requireColour, resolveColourInput } from './colour';
+import { captionKindOf, numberCaption } from './reference';
+import type { DocxParser } from '../parser';
 
 function isTableReproducible(): boolean {
   try {
@@ -338,6 +340,8 @@ export interface TableOperation extends BaseOperation {
   removeFields?: boolean;
   /** Caption text for setCaption (flat alias; also accepted nested in params). */
   captionText?: string;
+  /** setCaption: makes the number of the caption a field, under this name, so that references can cite it. */
+  label?: string;
   /** Caption placement for setCaption: 'above' (default) | 'below'. */
   captionPosition?: string;
   afterIndex?: number;
@@ -543,7 +547,7 @@ function shiftTableGridNumbers(op: TableOperation): TableOperation {
   return { ...flat, params } as unknown as TableOperation;
 }
 
-export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: StyleGuideConfig): TableOperationResult {
+export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: StyleGuideConfig, parser?: DocxParser): TableOperationResult {
   const op = shiftTableGridNumbers(opIn);
   const targetId = op.target || op.tableId || ((typeof op.params === 'object' && op.params !== null) ? ((op.params as Record<string, unknown>).target as string | undefined || (op.params as Record<string, unknown>).tableId as string | undefined) : undefined) || '';
   const raw = (op.params || {}) as Record<string, unknown>;
@@ -772,10 +776,12 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       // else move the opposite-side one, else mint a fresh paragraph.
       // This op never creates a second caption and never deletes one.
       let capNode: Node | undefined;
-      if (wantBefore && isCaptionParagraphNode(beforeNode)) capNode = beforeNode;
-      else if (!wantBefore && isCaptionParagraphNode(afterNode)) capNode = afterNode;
-      else if (wantBefore && isCaptionParagraphNode(afterNode)) capNode = afterNode;
-      else if (!wantBefore && isCaptionParagraphNode(beforeNode)) capNode = beforeNode;
+      // A picture's caption beside the table stays the picture's.
+      const ofTable = (node: Node | undefined): boolean => isCaptionParagraphNode(node) && captionKindOf(node!.xml as Element) !== 'fig';
+      if (wantBefore && ofTable(beforeNode)) capNode = beforeNode;
+      else if (!wantBefore && ofTable(afterNode)) capNode = afterNode;
+      else if (wantBefore && ofTable(afterNode)) capNode = afterNode;
+      else if (!wantBefore && ofTable(beforeNode)) capNode = beforeNode;
       if (!capNode) {
         const liveIds = new Set<string>();
         for (const s of ast.sections) for (const n of s.nodes) liveIds.add(n.id);
@@ -854,6 +860,8 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       capNode.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(capEl));
       (tableNode.metadata as unknown as Record<string, unknown>).captionPosition = captionPosition;
       tableNode.version += 1;
+      const label = pick('label', op.label);
+      if (label !== undefined && parser) revisionIds.push(...numberCaption(capNode, 'tab', String(label), ast, parser, capCtx ?? undefined));
       break;
     }
     case 'addRow': {

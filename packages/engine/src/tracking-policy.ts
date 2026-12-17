@@ -71,7 +71,10 @@ export const TRACKING_TABLE: Readonly<Record<string, TrackingEntry>> = {
   'field.insertTOC': content,
   'field.insertPageNumber': content,
   'field.insertWordCount': content,
-  'field.updateFields': not('updateFields only sets the document setting that makes Word recalculate fields when it opens the file, which has no revision mark in Word'),
+  'field.insertRef': content,
+  'field.setLabel': not('a label is a hidden bookmark, which has no revision mark in Word'),
+  'field.setNumbering': not('a numbering setting, and a number computed from it, has no revision mark in Word'),
+  'field.updateFields': not('updateFields writes the computed value of each field, which has no revision mark in Word'),
   'equation.insert': content,
   'equation.replace': content,
   'list.create': property,
@@ -120,7 +123,7 @@ const rec = (value: unknown): Record<string, unknown> | undefined =>
 /** The edits that only add content to the document; the router records what they added (ooxml/content-tracker.ts). */
 export const ADDS_CONTENT: ReadonlySet<string> = new Set([
   'hyperlink.insert', 'footnote.insert', 'endnote.insert', 'equation.insert', 'field.insertTOC', 'field.insertPageNumber',
-  'field.insertWordCount', 'callout', 'image.insert', 'image.setCaption', 'image.delete', 'chart.insert', 'section.split',
+  'field.insertWordCount', 'field.insertRef', 'callout', 'image.insert', 'image.setCaption', 'image.delete', 'chart.insert', 'section.split',
 ]);
 
 /**

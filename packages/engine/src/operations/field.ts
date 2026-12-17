@@ -16,6 +16,12 @@ import { bodySectPr, insertIntoSection, lastSection, ownerDocumentOf } from '../
 import { resolveReproducibleMode } from '../zip-hardening';
 import { appendElementsToHeaderFooter, resolveHeaderFooterTarget } from './headerFooter';
 import { toError } from '../errors';
+import { insertReference, setLabel, type ReferenceFormat } from './reference';
+import { formatParts, readNumberingSettings, writeNumberingSettings, type NumberingSettings } from './numbering-settings';
+import { isEquationTable, rewriteNumbers } from './equation-table';
+import { listLabels } from './list-labels';
+import { paragraphOutlineLevel } from '../ooxml/heading-level';
+import { fieldsIn, renumberFields, type ReferenceKind } from './numbering';
 
 function isFieldReproducible(): boolean {
   try {
@@ -46,12 +52,29 @@ function collectFieldLiveIds(ast: DocumentAST): Set<string> {
 }
 
 /**
- * Insert a table of contents, a table of figures, a page number or a word count, update fields, or remove one (`action: 'field'`). `target` and `pageType` choose where a page number goes.
+ * Insert a table of contents, a page number or a word count, label something and cite it, or update the fields (`action: 'field'`).
+ * `target` and `pageType` choose where a page number goes.
  */
 export interface FieldOperation extends BaseOperation {
   action: 'field';
-  operation: 'insertTOC' | 'insertTOF' | 'insertPageNumber' | 'insertWordCount' | 'updateFields' | 'removeField';
+  operation: 'insertTOC' | 'insertPageNumber' | 'insertWordCount' | 'insertRef' | 'setLabel' | 'setNumbering' | 'updateFields';
+  /** setNumbering: how equation numbers read, when they start again, and the words of `full` references. */
+  equationFormat?: string;
+  restart?: 'none' | 'heading1' | 'heading2';
+  prefixes?: Partial<NumberingSettings['prefixes']>;
   anchor?: string; // Required for inserts
+  /** insertRef: the character position in the paragraph where the reference goes; the end without it. */
+  offset?: number;
+  /** insertRef and setLabel: what is cited. */
+  kind?: ReferenceKind;
+  /** insertRef and setLabel: its name. */
+  label?: string;
+  /** insertRef: what is written. `number` by default, `mark` for a footnote. */
+  format?: ReferenceFormat;
+  /** insertRef: refuse a label that is not in the document, instead of writing `??`. */
+  strict?: boolean;
+  /** Set by compose: a character of the paragraph that the reference replaces. */
+  mark?: string;
   position?: 'before' | 'after';
   title?: string;
   levels?: number;
@@ -66,7 +89,7 @@ export interface FieldOperation extends BaseOperation {
   params?: Record<string, unknown>;
 }
 
-export function executeField(op: FieldOperation, ast: DocumentAST, parser?: DocxParser): void {
+export function executeField(op: FieldOperation, ast: DocumentAST, parser?: DocxParser): { warnings: string[] } | void {
   // OP-16: accept args nested under params:{} or flat (mirrors table.ts pick).
   const raw = (op.params || {}) as Record<string, unknown>;
   const pick = <T>(key: string, flat: T | undefined): T | undefined =>
@@ -85,8 +108,42 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
     pick('pageType', op.pageType),
     pick('sectionIndex', op.sectionIndex)
   );
+  if (resolvedOperation === 'insertRef' || resolvedOperation === 'setLabel') {
+    const kind = pick('kind', op.kind);
+    const label = pick('label', op.label);
+    if (!parser || !resolvedAnchor || !kind || !label) {
+      throw toError('E_VALIDATION', `field.${resolvedOperation} needs anchor, kind and label`, `pass { action:'field', operation:'${resolvedOperation}', anchor:'<id>', kind:'eq', label:'softmax' }.`);
+    }
+    if (resolvedOperation === 'setLabel') return setLabel(resolvedAnchor, kind, label, ast, parser);
+    return insertReference({ anchor: resolvedAnchor, kind, label, offset: pick('offset', op.offset), format: pick('format', op.format), strict: pick('strict', op.strict), mark: pick('mark', op.mark) }, ast, parser);
+  }
+  if (resolvedOperation === 'setNumbering') {
+    if (!parser) return;
+    const current = readNumberingSettings(parser);
+    const settings: NumberingSettings = {
+      equationFormat: pick('equationFormat', op.equationFormat) ?? current.equationFormat,
+      restart: pick('restart', op.restart) ?? current.restart,
+      prefixes: { ...current.prefixes, ...pick('prefixes', op.prefixes) },
+    };
+    const body = parser.getDocumentDom().getElementsByTagName('w:body')[0];
+    if (formatParts(settings.equationFormat).separator !== undefined) {
+      const styles = stylesFromDom(parser.getStylesDom());
+      const labels = listLabels(body, ast.numbering, styles);
+      if (![...labels.keys()].some((paragraph) => paragraphOutlineLevel(paragraph, styles) === 1)) {
+        throw toError('E_VALIDATION', 'a number with {chapter} needs numbered Heading 1 paragraphs', "number the headings first ({ action:'list', operation:'create', listType:'outline', target:[ids] }).");
+      }
+    }
+    writeNumberingSettings(parser, settings);
+    if (settings.equationFormat !== current.equationFormat || settings.restart !== current.restart) {
+      rewriteNumbers(body, settings);
+      for (const node of ast.sections.flatMap((section) => section.nodes)) {
+        if (isEquationTable(node.xml as Element)) node.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(node.xml as Element));
+      }
+    }
+    return;
+  }
   if (resolvedOperation === 'updateFields') {
-    TOCManipulator.enableWordAutoUpdateFields(parser);
+    if (parser) updateFields(ast, parser);
     return;
   }
 
@@ -271,6 +328,16 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
   }
 
   throw new Error(`field.${resolvedOperation} is not supported yet`);
+}
+
+/** Computes the numbers and references again, and asks Word to compute, on opening, what only a layout can know. */
+function updateFields(ast: DocumentAST, parser: DocxParser): void {
+  const body = parser.getDocumentDom().getElementsByTagName('w:body')[0];
+  renumberFields(body, { styles: stylesFromDom(parser.getStylesDom()), numbering: ast.numbering });
+  const exact = new Set(['SEQ', 'REF', 'NOTEREF', 'STYLEREF']);
+  const layout = fieldsIn(body).some((field) => !exact.has(field.instruction.trim().split(/\s+/)[0]?.toUpperCase()));
+  const marginal = [...Object.values(ast.headers ?? {}), ...Object.values(ast.footers ?? {})].some((part) => part.xml && fieldsIn(part.xml).length > 0);
+  if (layout || marginal) TOCManipulator.enableWordAutoUpdateFields(parser);
 }
 
 /**

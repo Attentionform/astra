@@ -350,6 +350,7 @@ const insertOp = z.object({
   wrapMode: insertWrapMode.optional(),
   ...picturePlace,
   captionText: z.string().max(5_000).optional(),
+  label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name.').optional(),
   // R-42: table caption placement ('above' default | 'below'). Accepted at
   // the gate so table inserts can request a below-table caption; honored by
   // the table caption path (operations/table.ts setCaption, adjacent to
@@ -405,6 +406,7 @@ const deleteOp = z.object({
   action: z.literal('delete'),
   target: nodeIdOrList,
   strict: z.boolean().optional(),
+  references: z.enum(['convert-to-text', 'remove']).describe('When something cited is deleted: keep its references as plain text, or remove them. Without this the delete is refused.').optional(),
   trackChanges: z.boolean().optional(),
   author: revisionAuthor,
   date: revisionDate,
@@ -569,6 +571,7 @@ const tableOp = z.object({
   // R-42: table caption args (setCaption, adjacent to updateCell).
   // captionPosition defaults to 'above' at the engine honor site.
   captionText: z.string().max(5_000).optional(),
+  label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name.').optional(),
   captionPosition: z.enum(['above', 'below']).optional(),
   expectedVersion,
 }).strict();
@@ -654,8 +657,17 @@ const namedStyleOp = z.object({
 const fieldOp = z.object({
   action: z.literal('field'),
   ...tracking,
-  operation: z.enum(['insertTOC', 'insertPageNumber', 'insertWordCount', 'updateFields']),
+  operation: z.enum(['insertTOC', 'insertPageNumber', 'insertWordCount', 'insertRef', 'setLabel', 'setNumbering', 'updateFields']),
+  equationFormat: z.string().min(3).max(34).describe("setNumbering: '({n})' (default), '[{n}]', '{n}' or '({chapter}.{n})'.").optional(),
+  restart: z.enum(['none', 'heading1', 'heading2']).describe('setNumbering: start equation numbers again after these headings.').optional(),
+  prefixes: z.object({ eq: z.string().max(30), fig: z.string().max(30), tab: z.string().max(30), sec: z.string().max(30) }).partial().strict().describe("setNumbering: the words of 'full' references.").optional(),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
+  offset: z.number().int().min(0).describe('insertRef: character position in the paragraph; the end without it.').optional(),
+  kind: z.enum(['eq', 'fig', 'tab', 'sec', 'fn', 'page']).describe('insertRef and setLabel: what is cited.').optional(),
+  label: z.string().min(1).max(30).describe('insertRef and setLabel: its name; letters, digits, _ - :.').optional(),
+  format: z.enum(['number', 'bracketed', 'mark', 'full', 'page']).describe("insertRef: '3', '(3)', a footnote mark, 'Figure 3' or the page number.").optional(),
+  strict: z.boolean().describe("insertRef: refuse an unknown label instead of writing '??'.").optional(),
+  mark: z.string().length(1).optional(),
   position: operationInsertPosition,
   title: z.string().max(1_000).optional(),
   levels: z.number().int().min(1).max(9).describe('Table of contents: heading levels to list, 1 to 9.').optional(),
@@ -679,6 +691,9 @@ const equationOp = z.object({
   target: z.string().min(1).max(256).optional(),
   id: z.string().min(1).max(256).optional(),
   mode: z.enum(['auto', 'latex', 'plain']).optional(),
+  number: z.string().min(1).max(20).describe("insert: 'auto' numbers the equation; 'auto-sub' letters each line (3a, 3b); other text is its number (A.1). Default 'none'.").optional(),
+  label: z.string().min(1).max(30).describe('insert: a name to cite it by; letters, digits, _ - :. A labelled equation is numbered.').optional(),
+  numberSide: z.enum(['left', 'right']).optional(),
   expectedVersion,
   params: nestedParams,
 }).strict();
@@ -890,6 +905,7 @@ const imageOp = z.object({
   wrapMode: z.enum(['inline', 'square', 'tight', 'through', 'topAndBottom', 'behindText', 'inFrontOfText']).optional(),
   ...picturePlace,
   captionText: z.string().max(5_000).optional(),
+  label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name.').optional(),
   removeFields: z.boolean().optional(),
   altText: z.string().max(5_000).optional(),
   expectedVersion,
@@ -916,6 +932,7 @@ const footnoteOp = z.object({
   text: z.string().min(1).max(50_000),
   id: z.string().min(1).max(256).optional(),
   offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end).').optional(),
+  label: z.string().min(1).max(30).describe('A name to cite the footnote by (field insertRef, kind fn).').optional(),
   expectedVersion,
 }).strict();
 

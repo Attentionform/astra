@@ -17,6 +17,9 @@ Needs `operation`, one of: `insert`, `replace`.
 | `target` | string (1 to 256 characters) | no |  |
 | `id` | string (1 to 256 characters) | no |  |
 | `mode` | "auto" \| "latex" \| "plain" | no |  |
+| `number` | string (1 to 20 characters) | no | insert: 'auto' numbers the equation; 'auto-sub' letters each line (3a, 3b); other text is its number (A.1). Default 'none'. |
+| `label` | string (1 to 30 characters) | no | insert: a name to cite it by; letters, digits, _ - :. A labelled equation is numbered. |
+| `numberSide` | "left" \| "right" | no |  |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 

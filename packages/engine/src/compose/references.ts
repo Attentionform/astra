@@ -1,0 +1,199 @@
+// Labels and cross-references in Markdown: `{#eq:name}`, `{#fig:name}`, `{#tab:name}` and `{#sec:name}` label something, and `@eq:name`
+// cites it. A reference becomes one private-use character before parsing, so that it travels through the text untouched; the field replaces
+// that character once everything it can cite exists.
+import type { Operation } from '../operation-schema';
+import type { ReferenceKind } from '../operations/numbering';
+import { toError } from '../errors';
+
+const NAME = '[A-Za-z0-9_](?:[A-Za-z0-9_:-]{0,28}[A-Za-z0-9_])?';
+/** A reference is not part of a word, an address or a path: `me@sec:x` and `/@tab:x` stay text. */
+const REFERENCE = new RegExp(`(\\[)?(?<![A-Za-z0-9_./\\\\-])@(eq|fig|tab|sec|fn|page):(${NAME})(\\])?`, 'g');
+const FIRST_MARK = 0xe100;
+const MARKS = /[-]/g;
+
+interface Citation {
+  kind: ReferenceKind;
+  label: string;
+  bracketed: boolean;
+  line: number;
+}
+
+export interface Labelled {
+  /** The Markdown with references replaced by marks, and labels taken out. */
+  source: string;
+  citations: Citation[];
+  /** By the line (from 1) of the image, of the table's first row and of the heading. */
+  figures: Map<number, string>;
+  tables: Map<number, { label: string; caption: string; position: 'above' | 'below' }>;
+  sections: Map<number, string>;
+  /** `kind:label` of everything this Markdown labels. */
+  defined: Set<string>;
+}
+
+function failAt(line: number, what: string, remedy: string): never {
+  throw toError('E_VALIDATION', `line ${line}: ${what}`, remedy);
+}
+
+/** Takes labels and references out of the Markdown. Code stays as written, and every line keeps its number. */
+export function readReferences(markdown: string): Labelled {
+  const lines = markdown.split('\n');
+  const out: Labelled = { source: '', citations: [], figures: new Map(), tables: new Map(), sections: new Map(), defined: new Set() };
+  const define = (kind: string, label: string, line: number): string => {
+    const key = `${kind}:${label.toLowerCase().replace(/[-:]/g, '_')}`;
+    if (out.defined.has(key)) failAt(line, `the label '${kind}:${label}' is used twice`, 'give each thing its own label; labels do not differ by case, and - and : count as _.');
+    out.defined.add(key);
+    return label;
+  };
+  const footnotes = new Set<string>();
+  const inCode: boolean[] = [];
+  let fence: string | null = null;
+  let math = false;
+  for (let i = 0; i < lines.length; i++) {
+    const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(lines[i])?.[1];
+    if (fence) {
+      inCode[i] = true;
+      if (marker && marker.startsWith(fence)) fence = null;
+      continue;
+    }
+    if (marker) {
+      fence = marker;
+      inCode[i] = true;
+      continue;
+    }
+    const note = /^\[\^([^\]]+)\]:/.exec(lines[i]);
+    if (note) footnotes.add(note[1]);
+  }
+
+  const labelsOfMath = (text: string, line: number): void => {
+    for (const [, name] of text.matchAll(/\\label\{(?:eq:)?([^}]*)\}/g)) define('eq', name, line);
+  };
+
+  // Labels.
+  let open: number | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    if (inCode[i]) continue;
+    const line = i + 1;
+    let text = lines[i];
+    // A block of math: `{#eq:name}` after its end goes inside it, as `\label{eq:name}`.
+    const oneLine = /^\s*(\$\$|\\\[)(.+?)(\$\$|\\\])\s*\{#eq:([^}]*)\}\s*$/.exec(text);
+    if (oneLine && !math) {
+      lines[i] = `${oneLine[1]}${oneLine[2]} \\label{eq:${oneLine[4]}}${oneLine[3]}`;
+      labelsOfMath(lines[i], line);
+      continue;
+    }
+    if (/^\s*(\$\$|\\\[)\s*$/.test(text) && !math) {
+      math = true;
+      open = i;
+      continue;
+    }
+    if (math) {
+      const end = /^\s*(\$\$|\\\])\s*(?:\{#eq:([^}]*)\})?\s*$/.exec(text);
+      if (end) {
+        math = false;
+        if (end[2] !== undefined && open !== null && i - 1 > open) {
+          lines[i - 1] += ` \\label{eq:${end[2]}}`;
+          lines[i] = end[1];
+          labelsOfMath(lines[i - 1].slice(lines[i - 1].lastIndexOf('\\label{')), line);
+        }
+      } else labelsOfMath(text, line);
+      continue;
+    }
+    if (/^\s*(\$\$.+\$\$|\\\[.+\\\])\s*$/.test(text)) {
+      labelsOfMath(text, line);
+      continue;
+    }
+    const heading = /^(\s{0,3}#{1,6}\s+.*?)\s*\{#sec:([^}]*)\}\s*(#*)\s*$/.exec(text);
+    if (heading) {
+      out.sections.set(line, define('sec', heading[2], line));
+      lines[i] = heading[1];
+      continue;
+    }
+    const figure = /^(\s{0,3}!\[[^\]]*\]\(.*\))\s*\{#fig:([^}]*)\}\s*$/.exec(text);
+    if (figure) {
+      out.figures.set(line, define('fig', figure[2], line));
+      lines[i] = figure[1];
+      continue;
+    }
+    const caption = /^Table:\s*(.*?)\s*\{#tab:([^}]*)\}\s*$/.exec(text);
+    if (caption) {
+      // The table is the next block, or the one before.
+      let at = i + 1;
+      while (at < lines.length && lines[at].trim() === '') at++;
+      let position: 'above' | 'below' = 'above';
+      if (!lines[at]?.trimStart().startsWith('|')) {
+        at = i - 1;
+        while (at >= 0 && lines[at].trim() === '') at--;
+        if (!lines[at]?.trimStart().startsWith('|')) failAt(line, 'there is no table next to this caption', 'write the Table: line just before or just after its table.');
+        while (at > 0 && lines[at - 1].trimStart().startsWith('|')) at--;
+        position = 'below';
+      }
+      out.tables.set(at + 1, { label: define('tab', caption[2], line), caption: caption[1], position });
+      lines[i] = '';
+      continue;
+    }
+    text = lines[i];
+    const stray = /\{#(eq|fig|tab|sec):[^}]*\}/.exec(text.replace(/`[^`]*`/g, ''));
+    if (stray) {
+      failAt(line, `'${stray[0]}' does not label anything here`, 'eq goes after a $$ block, fig after an image on its own line, tab in a "Table: text {#tab:name}" line, sec after a heading.');
+    }
+  }
+
+  // References, outside code.
+  for (let i = 0; i < lines.length; i++) {
+    if (inCode[i]) continue;
+    lines[i] = lines[i].split(/(`+[^`]*`+)/).map((part, n) => (n % 2 === 1 ? part : part.replace(REFERENCE, (all, open: string | undefined, kind: ReferenceKind, label: string, close: string | undefined) => {
+      // A citation of the same key keeps its meaning.
+      if (open && close && lines.some((other) => other.startsWith(`[@${kind}:${label}]:`))) return all;
+      const mark = String.fromCharCode(FIRST_MARK + out.citations.length);
+      out.citations.push({ kind, label, bracketed: !!(open && close), line: i + 1 });
+      return `${open && !close ? '[' : ''}${mark}${close && !open ? ']' : ''}`;
+    }))).join('');
+  }
+  for (const label of footnotes) if (new RegExp(`^${NAME}$`).test(label)) out.defined.add(`fn:${label.toLowerCase().replace(/[-:]/g, '_')}`);
+  out.source = lines.join('\n');
+  return out;
+}
+
+/** The kind of thing a `@page:` reference names: whatever carries the label. */
+function kindOfLabel(label: string, defined: Set<string>): ReferenceKind | undefined {
+  const key = label.toLowerCase().replace(/[-:]/g, '_');
+  return (['eq', 'fig', 'tab', 'sec', 'fn'] as const).find((kind) => defined.has(`${kind}:${key}`));
+}
+
+/** The `insertRef` operations for every mark that the compiled operations carry; they go after everything they can cite. */
+export function referenceOperations(operations: Operation[], read: Labelled): Operation[] {
+  if (read.citations.length === 0) return [];
+  const found = new Set<number>();
+  const out: Operation[] = [];
+  const cite = (anchor: string, value: unknown): void => {
+    for (const [mark] of JSON.stringify(value ?? '').matchAll(MARKS)) {
+      const index = mark.charCodeAt(0) - FIRST_MARK;
+      const citation = read.citations[index];
+      if (!citation || found.has(index)) continue;
+      const named = citation.kind === 'page' ? kindOfLabel(citation.label, read.defined) : citation.kind;
+      const key = `${named}:${citation.label.toLowerCase().replace(/[-:]/g, '_')}`;
+      if (!named || !read.defined.has(key)) {
+        const known = [...read.defined].slice(0, 12).join(', ') || 'none';
+        failAt(citation.line, `nothing is labelled '${citation.kind}:${citation.label}'`, `label it first; labels in this text: ${known}. Write \\@ for a plain @.`);
+      }
+      found.add(index);
+      const format = citation.kind === 'page' ? 'page' : citation.bracketed ? 'bracketed' : undefined;
+      out.push({ action: 'field', operation: 'insertRef', anchor, kind: named, label: citation.label, mark, ...(format ? { format } : {}) } as unknown as Operation);
+    }
+  };
+  for (const op of operations as unknown as Array<Record<string, unknown>>) {
+    if (op.action !== 'insert') continue;
+    if (op.type === 'table') {
+      const rows = [op.headers, ...((op.rows as unknown[][] | undefined) ?? [])] as unknown[][];
+      rows.forEach((row, r) => (row ?? []).forEach((cell, c) => cite(`${String(op.id)}:r${r + 1}c${c + 1}`, cell)));
+    } else if (op.type === 'paragraph') {
+      cite(String(op.id), [op.text, op.segments, op.runs]);
+    }
+  }
+  const lost = read.citations.findIndex((_, i) => !found.has(i));
+  if (lost >= 0) {
+    const citation = read.citations[lost];
+    failAt(citation.line, `'@${citation.kind}:${citation.label}' cannot go here`, 'cite from a paragraph, a heading, a list item or a table cell.');
+  }
+  return out;
+}

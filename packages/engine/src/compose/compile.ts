@@ -43,6 +43,7 @@ import type { CitationDef, InlineToken, SpanSegment } from './text-spans';
 import { QUOTE_INDENT_TWIPS } from '../ooxml/quote-style';
 import { failOnImageOrHtml, inlineTag, parseInlineTokens, plainJoin, segmentsNeedSplit, unescapeMarkedText, validateLinkUrl } from './text-spans';
 import { columnAlignments } from './table-alignment';
+import { readReferences, referenceOperations } from './references';
 
 interface FootnoteDef {
   label: string;
@@ -273,7 +274,8 @@ export function compileMarkdownDetailed(
       `split the manuscript into smaller parts under ${COMPOSE_MARKDOWN_MAX_BYTES} bytes or reduce content, then retry`
     );
   }
-  const src = writeBarsInTableMath(markdown.replace(/\r\n|\r/g, '\n'), options?.dollarMath === true);
+  const read = readReferences(markdown.replace(/\r\n|\r/g, '\n'));
+  const src = writeBarsInTableMath(read.source, options?.dollarMath === true);
   if (!/[^\s]/.test(src)) {
     fail(1, 'no content blocks found', 'pass at least one heading, paragraph, list, table, divider, or code block');
   }
@@ -1144,6 +1146,17 @@ export function compileMarkdownDetailed(
     return false;
   };
 
+  // Captions are written when every block stands: the next block is placed after the picture or the table, not after its caption.
+  const captions: Operation[] = [];
+
+  /** A picture with `{#fig:name}` gets its description as a numbered caption. */
+  const captionFigure = (picture: { id: string; kind: string }, alt: string, line: number): void => {
+    const label = read.figures.get(line);
+    if (label === undefined) return;
+    if (picture.kind !== 'image') fail(line, 'only a picture can be labelled as a figure', 'drop the {#fig:...}');
+    captions.push({ action: 'image', operation: 'setCaption', target: picture.id, captionText: alt, label } as unknown as Operation);
+  };
+
   for (const rawToken of tokens) {
     const token = rawToken as BlockToken;
     const line = lineOf.get(rawToken) ?? 1;
@@ -1173,6 +1186,8 @@ export function compileMarkdownDetailed(
         trackRefs(id, inline.footnoteEntries ?? inline.footnoteRefs, line);
         const styleName = `Heading${depth}`;
         ops.push({ action: 'namedStyle', operation: 'apply', styleName, target: id } as Operation);
+        const section = read.sections.get(line);
+        if (section !== undefined) ops.push({ action: 'field', operation: 'setLabel', anchor: id, kind: 'sec', label: section } as unknown as Operation);
         // The heading styles keep a heading with the next paragraph; a guide that turns this off says so on the heading itself.
         if (styleGuide?.layout?.preventOrphanHeadings === false) {
           ops.push({ action: 'style', target: id, keepWithNext: false } as Operation);
@@ -1222,6 +1237,7 @@ export function compileMarkdownDetailed(
         if (inlineTokens.length === 1 && inlineTokens[0].type === 'image') {
           const img = inlineTokens[0] as InlineToken & { href?: string };
           const imgRes = handleBlockImage(String(img.href ?? ''), String(img.text ?? ''), line);
+          captionFigure(imgRes, String(img.text ?? ''), line);
           const gapAfterPrevious = spaceAfterPreviousBlock();
           if (gapAfterPrevious !== undefined) {
             ops.push({ action: 'style', target: imgRes.id, spacingBefore: gapAfterPrevious } as Operation);
@@ -1335,6 +1351,8 @@ export function compileMarkdownDetailed(
           cellPadding: { top: 120, bottom: 120, ...(options?.contentBox && options.contentBox.widthEmu < NARROW_SECTION_EMU ? { left: 60, right: 60 } : { left: 160, right: 160 }) },
         } as Operation);
         lastInsertId = id;
+        const captioned = read.tables.get(line);
+        if (captioned) captions.push({ action: 'table', target: id, operation: 'setCaption', captionText: captioned.caption, captionPosition: captioned.position, label: captioned.label } as unknown as Operation);
         // Guided header fill (guide tables.headerFill; legacy D9D9D9
         // without a guide, byte-identical). Emitted directly: a bare table
         // insert leaves headers unshaded, so omitting the fill would lose
@@ -1366,7 +1384,14 @@ export function compileMarkdownDetailed(
       }
 
       case 'blockMath': {
-        const latex = String((token as { text?: unknown }).text ?? '').trim();
+        let latex = String((token as { text?: unknown }).text ?? '').trim();
+        // `\label{eq:name}` and `\tag{A.1}` number the equation.
+        let label: string | undefined;
+        let tag: string | undefined;
+        latex = latex
+          .replace(/\\label\{(?:eq:)?([^}]*)\}/, (_, name: string) => ((label = name), ''))
+          .replace(/\\tag\{([^}]*)\}/, (_, number: string) => ((tag = number), ''))
+          .trim();
         if (latex.length === 0) {
           fail(line, 'empty math block', 'write the LaTeX between the $$ lines');
         }
@@ -1380,6 +1405,8 @@ export function compileMarkdownDetailed(
           latex,
           mode: 'latex',
           id,
+          ...(tag !== undefined ? { number: tag } : {}),
+          ...(label !== undefined ? { label } : {}),
         } as Operation);
         lastInsertId = id;
         const gapAfterPrevious = spaceAfterPreviousBlock();
@@ -1444,6 +1471,7 @@ export function compileMarkdownDetailed(
         const href = String((img as { href?: unknown }).href ?? '');
         const alt = String(token.text ?? '');
         const imgRes = handleBlockImage(href, alt, line);
+        captionFigure(imgRes, alt, line);
         const gapAfterPrevious = spaceAfterPreviousBlock();
         if (gapAfterPrevious !== undefined) {
           ops.push({ action: 'style', target: imgRes.id, spacingBefore: gapAfterPrevious } as Operation);
@@ -1471,6 +1499,8 @@ export function compileMarkdownDetailed(
     }
   }
 
+  ops.push(...captions);
+
   for (const note of pendingNotes) {
     const def = defs.get(note.label);
     if (!def) {
@@ -1485,6 +1515,7 @@ export function compileMarkdownDetailed(
     if (note.offset !== undefined) {
       op.offset = note.offset;
     }
+    if (!note.endnote && read.citations.some((c) => c.label === note.label && (c.kind === 'fn' || c.kind === 'page'))) op.label = note.label;
     ops.push(op as Operation);
   }
 
@@ -1525,5 +1556,6 @@ export function compileMarkdownDetailed(
   if (ops.length === 0) {
     fail(1, 'no content blocks found', 'pass at least one heading, paragraph, list, table, divider, or code block');
   }
+  ops.push(...referenceOperations(ops, read));
   return { operations: ops, warnings };
 }

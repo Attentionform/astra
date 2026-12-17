@@ -23,7 +23,7 @@ const COL = ['colIndex', 'col', 'columnIndex'] as const;
  */
 export const TABLE_SUBOP_KEYS: Readonly<Record<string, readonly string[]>> = {
   updateCell: [...ROW, ...COL, 'text', 'removeFields'],
-  setCaption: ['captionText', 'captionPosition', 'removeFields'],
+  setCaption: ['captionText', 'captionPosition', 'label', 'removeFields'],
   addRow: ['afterIndex', 'cells'],
   deleteRow: ['index', ...ROW],
   addColumn: ['afterIndex', 'width'],

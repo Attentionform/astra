@@ -15,6 +15,11 @@ import { DocxParser } from '../parser';
 import { insertIntoSection } from '../parser/sections';
 import { resolveReproducibleMode } from '../zip-hardening';
 import { assertNoXxe } from '../ooxml/xxe-guard';
+import { buildEquationTable, isEquationTable, assertNewLabel, type EquationNumber } from './equation-table';
+import { bookmarkNameOf } from './numbering';
+import { readNumberingSettings } from './numbering-settings';
+import { textWidthTwipsOf } from './chart-size';
+import { stampMissingParaIds } from './insert';
 
 /**
  * Insert or replace an equation as native Word math (`action: 'equation'`). `latex` holds the equation and `mode` says how to read it.
@@ -38,6 +43,11 @@ export interface EquationOperation extends BaseOperation {
    * `plain`: keep the text exactly as written.
    */
   mode?: 'auto' | 'latex' | 'plain';
+  /** insert: `auto` numbers the equation, other text is written as its number (`A.1`), `none` (default) leaves it without one. */
+  number?: string;
+  /** insert: a name to cite the equation by (`softmax`). An equation with a label is numbered. */
+  label?: string;
+  numberSide?: 'left' | 'right';
   id?: string;
   params?: Record<string, unknown>;
 }
@@ -179,6 +189,49 @@ export function assertValidConvertedParagraph(p: Element): void {
   }
 }
 
+/** The number that an insert asks for, or undefined for an equation without one. */
+function numberingOf(number: string | undefined, label: string | undefined): EquationNumber | undefined {
+  const wanted = number ?? (label === undefined ? 'none' : 'auto');
+  if (wanted === 'none') {
+    if (label !== undefined) throw toError('E_VALIDATION', 'an equation without a number cannot have a label', "leave out number, or pass number:'auto'.");
+    return undefined;
+  }
+  if (!/^[^\s()[\]{}]{1,20}$/.test(wanted)) {
+    throw toError('E_VALIDATION', `'${wanted.slice(0, 40)}' is not an equation number`, "pass 'auto', 'none', or the number as it should read, without brackets (A.1).");
+  }
+  return { number: wanted, ...(label === undefined ? {} : { labels: [label] }) };
+}
+
+/** The lines of an `aligned` or `gathered` block, each as a formula of its own. */
+function alignedLines(latex: string): string[] {
+  const block = /^\s*\\begin\{(aligned|gathered|align\*?|split|gather)\}([\s\S]*)\\end\{\1\}\s*$/.exec(latex);
+  const lines = (block?.[2] ?? latex).split(/\\\\/).map((line) => line.replace(/(?<!\\)&/g, '').trim()).filter(Boolean);
+  if (lines.length < 2 || lines.length > 26 || lines.some((line) => /\\(begin|end)\{/.test(line))) {
+    throw toError('E_VALIDATION', "number:'auto-sub' needs 2 to 26 lines without blocks inside them", "write them as \\begin{aligned} a &= b \\\\ c &= d \\end{aligned}, or use number:'auto'.");
+  }
+  return lines;
+}
+
+/** Two tables with no paragraph between them are one table to Word; equation tables may join each other, never another table. */
+function separateFromTables(ast: DocumentAST, section: Section, table: Element, newId: string): void {
+  const doc = table.ownerDocument as Document;
+  for (const side of ['before', 'after'] as const) {
+    let neighbour = side === 'before' ? table.previousSibling : table.nextSibling;
+    while (neighbour && neighbour.nodeType !== 1) neighbour = side === 'before' ? neighbour.previousSibling : neighbour.nextSibling;
+    const other = neighbour as Element | null;
+    if (other?.tagName !== 'w:tbl' || isEquationTable(other)) continue;
+    const p = createWordElement(doc, 'w:p');
+    const id = `${newId}_${side}`;
+    p.setAttribute('data-astra-id', id);
+    table.parentNode?.insertBefore(p, side === 'before' ? table : table.nextSibling);
+    const index = section.nodes.findIndex((n) => n.id === newId);
+    insertIntoSection(ast.sections, section, side === 'before' ? index : index + 1, [{
+      id, type: 'paragraph', xml: p, version: 1, checksum: calculateNodeChecksumSync(new XMLSerializer().serializeToString(p)),
+      metadata: { text: '', hasCitation: false, hasComment: false, hasBookmark: false, hasTrackedChanges: false, hasEquation: false, hasField: false, hasImage: false, hasHyperlink: false },
+    }]);
+  }
+}
+
 function findNode(ast: DocumentAST, id: string): { section: Section; index: number; node: Node } | null {
   for (const section of ast.sections) {
     const index = section.nodes.findIndex(n => n.id === id);
@@ -280,7 +333,23 @@ export function executeEquation(
           return candidate;
         })()
       : `_eq_new_${Date.now()}_${++equationIdSeq}`);
-    const p = buildEquationParagraph(doc, newId, latex, resolvedMode);
+    const numbering = numberingOf(pick('number', op.number) as string | undefined, pick('label', op.label) as string | undefined);
+    const lines = numbering?.number === 'auto-sub' ? alignedLines(latex) : [latex];
+    const formulas = lines.map((line) => buildEquationParagraph(doc, newId, line, lines.length > 1 ? 'latex' : resolvedMode));
+    let p = formulas[0];
+    if (numbering) {
+      for (const label of numbering.labels ?? []) assertNewLabel(doc.getElementsByTagName('w:body')[0], bookmarkNameOf('eq', label), label);
+      const side = (pick('numberSide', op.numberSide) as 'left' | 'right' | undefined) ?? 'right';
+      const rows = formulas.map((formula, i) => ({
+        math: formula.firstChild as Element,
+        numbering: numbering.number !== 'auto-sub' ? numbering
+          : i === 0 ? { number: 'auto', labels: numbering.labels, part: 'first' as const } : { number: 'same', part: 'next' as const },
+      }));
+      const settings = readNumberingSettings(parser);
+      p = buildEquationTable(doc, rows, side, textWidthTwipsOf(found.section.pageSetup), settings);
+      p.setAttribute('data-astra-id', newId);
+      stampMissingParaIds(p, doc, `equation:${newId}`);
+    }
 
     // Same-anchor 'after' inserts preserve FIFO order via a per-anchor
     // chain (mirrors insert.ts): re-validated against live DOM/AST at use,
@@ -315,16 +384,16 @@ export function executeEquation(
     const xmlStr = new XMLSerializer().serializeToString(p);
     const newNode: Node = {
       id: newId,
-      type: 'equation',
+      type: numbering ? 'table' : 'equation',
       xml: p,
       metadata: {
         text: latex,
         hasCitation: false,
         hasComment: false,
-        hasBookmark: false,
+        hasBookmark: numbering !== undefined,
         hasTrackedChanges: false,
         hasEquation: true,
-        hasField: false,
+        hasField: numbering?.number === 'auto',
         hasImage: false,
         hasHyperlink: false,
       },
@@ -333,6 +402,7 @@ export function executeEquation(
     };
     const insertIndex = astInsertIndex;
     insertIntoSection(ast.sections, astSection, insertIndex, [newNode]);
+    if (numbering) separateFromTables(ast, astSection, p, newId);
     if (chainHost) rememberAfter(chainHost, [newNode], op);
     try {
       parser?.nodeMap?.set?.(newId, p);
@@ -360,7 +430,15 @@ export function executeEquation(
   const replacement = buildValidatedOMathPara(doc, latex, resolvedMode);
   probe.appendChild(replacement);
   assertValidConvertedParagraph(probe);
-  const targetEl = found.node.xml as Element;
+  let targetEl = found.node.xml as Element;
+  const numbered = isEquationTable(targetEl);
+  if (numbered) {
+    const formulas = Array.from(targetEl.getElementsByTagName('m:oMathPara'));
+    if (formulas.length !== 1) {
+      throw toError('E_VALIDATION', `'${resolvedTarget}' holds ${formulas.length} numbered formulas`, 'delete it and insert the equations again.');
+    }
+    targetEl = formulas[0].parentNode as Element;
+  }
   if (targetEl.tagName !== 'w:p') {
     throw toError(
       'E_VALIDATION',
@@ -397,7 +475,8 @@ export function executeEquation(
 
   found.node.metadata.text = latex;
   found.node.metadata.hasEquation = true;
-  found.node.type = 'equation';
+  if (numbered) found.node.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(found.node.xml));
+  else found.node.type = 'equation';
   found.node.version += 1;
   return tracked ? { id: found.node.id, revisionIds } : { id: found.node.id };
 }
