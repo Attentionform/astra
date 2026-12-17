@@ -271,7 +271,8 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
           const latex = params['latex'];
           send({ type: 'response', id, ok: true, result: { omml: latexToOmml(typeof latex === 'string' ? latex : '', { display: params['display'] === true }) } });
         } catch (err) {
-          fail(id, { code: 'E_VALIDATION', message: err instanceof Error ? err.message : String(err), remedy: 'Simplify the formula; the message names the part with no Word form.' });
+          const why = err instanceof Error ? err.message : String(err);
+          fail(id, { code: 'E_VALIDATION', message: why.replace(/^E_VALIDATION:\s*/, ''), remedy: 'Simplify the formula; the message names the part with no Word form.' });
         }
         return;
       }

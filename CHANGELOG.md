@@ -188,6 +188,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 - **`pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix` and `Vmatrix` keep their brackets.** They were written as a bare matrix.
 - **Markdown export keeps a `|` in inline code as it is** outside tables; it wrote `\|`, which came back as a backslash in the code.
+- **`inspect` shows the formulas of table cells;** a cell that held only a formula looked empty.
 - **Markdown export braces a script of more than one character** (`PE_{(pos,2i)}`, `x^{10}`); without braces other LaTeX readers took only the first.
 - **Function names are upright.** `\sin`, `\log`, `\max` and `\operatorname{...}` came out in italics in Word.
 - **`\mathbf`, `\boldsymbol` and `\mathrm` keep their face.** They were accepted and then dropped, so bold vectors and upright words came out as plain italics.

@@ -1078,7 +1078,7 @@ function parseCommand(
   ) {
     return [runNode(doc, name)];
   }
-  return ommlFail(`unsupported macro '\\${name}'`, bs, 'this LaTeX command has no OMML mapping in the E4 subset');
+  return ommlFail(`unsupported macro '\\${name}'`, bs, 'Word has no form for this command');
 }
 
 /**

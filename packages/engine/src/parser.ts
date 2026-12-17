@@ -17,7 +17,7 @@ import { appendRunText, characterInTree, hasWords, visibleText } from './ooxml/p
 import { collectAuthoredMarkup, declareIgnorableExtensions, withoutSessionIds } from './ooxml/preserve';
 import { crc32 } from 'node:zlib';
 import { createWordElement } from './ooxml/ns';
-import { ommlToLatex } from './ooxml/omml';
+import { textWithMath } from './ooxml/math-text';
 import { validateDocxBuffer, ValidationResult, type OfficeVersion } from './ooxml/validator-gate';
 import { NumberingManipulator, NUMBERING_REL_TYPE } from './manipulators/numbering';
 import { RelationshipsManipulator } from './manipulators/relationships';
@@ -1551,7 +1551,7 @@ export class DocxParser {
         if (firstTrTcs) {
           for (let c = 0; c < firstTrTcs.length; c++) {
             const tc = firstTrTcs[c];
-            headers.push(visibleText(tc).trim());
+            headers.push(textWithMath(tc).trim());
           }
         }
 
@@ -1908,19 +1908,7 @@ export class DocxParser {
       const inlineMath = Array.from(element.getElementsByTagName('m:oMath')).filter(
         (m) => !hasAncestorTag(m as Element, 'm:oMathPara')
       ) as Element[];
-      if (inlineMath.length > 0 && hasWords(runText)) {
-        text = '';
-        const all = element.getElementsByTagName('*');
-        for (let i = 0; i < all.length; i++) {
-          const el = all[i] as Element;
-          const character = characterInTree(el);
-          if (character && !hasAncestorTag(el, 'm:oMath')) text += character;
-          else if (el.tagName === 'm:oMath' && !hasAncestorTag(el, 'm:oMathPara')) {
-            const latex = ommlToLatex(el) ?? Array.from(el.getElementsByTagName('m:t')).map((t) => t.textContent || '').join('');
-            text += `\\(${latex}\\)`;
-          }
-        }
-      }
+      if (inlineMath.length > 0 && hasWords(runText)) text = textWithMath(element);
       
       // The paragraph's own style only: a table, or a paragraph that holds a textbox, has none of its own to report.
       const namedStyle = ownParagraphStyleId(element);

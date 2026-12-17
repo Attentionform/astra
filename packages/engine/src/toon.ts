@@ -1,4 +1,5 @@
 import { textWithRevisions, visibleText } from './ooxml/paragraph-text';
+import { textWithMath } from './ooxml/math-text';
 import { numberedTables } from './table-selector';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { toError } from './errors';
@@ -449,7 +450,7 @@ function cellTextOf(tc: Element, withDeleted = false): string {
   try {
     const paras = directKids(tc, 'w:p');
     for (const p of paras) {
-      const text = withDeleted ? textWithRevisions(p).text : visibleText(p);
+      const text = withDeleted ? textWithRevisions(p).text : textWithMath(p);
       if (text.trim().length > 0) parts.push(text);
     }
   } catch {

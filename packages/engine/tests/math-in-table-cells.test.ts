@@ -6,6 +6,7 @@ import { OperationEngine } from '../src/operation-engine';
 import { composeDocument } from '../src/compose/markdown';
 import { compileMarkdown } from '../src/compose/compile';
 import { convertAstToMarkdown } from '../src/export/markdown';
+import { ToonGenerator } from '../src/toon';
 
 const count = (xml: string, tag: string): number => xml.match(new RegExp(`<${tag}[\\s>]`, 'g'))?.length ?? 0;
 
@@ -71,5 +72,16 @@ describe('formulas in table cells', () => {
     await engine.executeBatch({ operations: [{ action: 'insert', type: 'table', anchor: 'end', headers: ['x', 'name'], rows: [['\\(\\mathrm{a}_{\\mathrm{b}}\\)', 'a longer plain name here']] }] as never });
     const widths = [...parser.readDocumentXml().matchAll(/<w:gridCol w:w="(\d+)"/g)].map((m) => Number(m[1]));
     expect(widths[0]).toBeLessThanOrEqual(widths[1]);
+  });
+});
+
+describe('what a reader sees of a cell', () => {
+  it('shows its formulas, also in a cell that holds nothing else', async () => {
+    const { parser, engine } = await blank();
+    await engine.executeBatch({ operations: [{ action: 'insert', type: 'table', anchor: 'end', headers: ['\\(\\theta\\)', 'n'], rows: [['\\(\\frac{1}{2}\\)', 'all \\(x^2\\) here']] }] as never });
+    const generator = new ToonGenerator();
+    // The outline writes a backslash doubled.
+    const toon = generator.renderToonText(generator.toon(await parser.getAST(), { fidelity: 'standard' })).replace(/\\\\/g, '\\');
+    for (const formula of ['\\(\\theta\\)', '\\(\\frac{1}{2}\\)', 'all \\(x^2\\) here']) expect(toon).toContain(formula);
   });
 });
