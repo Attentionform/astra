@@ -236,7 +236,7 @@ describe('E1 loud failures (E_VALIDATION + remedy, nothing emitted)', () => {
     ['over-depth nesting', '\\frac{a}{\\frac{b}{\\frac{c}{\\frac{d}{\\frac{e}{\\frac{f}{\\frac{g}{h}}}}}}}', /nest|depth/i],
     ['unbalanced input', '\\frac{a}{b', /brace/i],
     ['accent macro without an m:acc mapping', '\\overrightarrow{x}', /\\overrightarrow/],
-    ['stray bracket', '\\alpha]', /bracket/],
+    ['root degree left open', '\\sqrt[3{x}', /sqrt|degree/i],
   ])('%s fails loudly', async (_name, latex, namesConstruct) => {
     const { parser, ast, anchor } = await fresh();
     const before = ast.sections[0].nodes.length;

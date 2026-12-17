@@ -396,11 +396,15 @@ function parseContent(
         ommlFail(`unbalanced brace '}'`, tok.pos, `unexpected '}' with no matching '{'`);
         break;
       case 'rbracket':
+        // ']' closes a root degree; anywhere else it is a character, as '[' is.
         if (stop.bracket) { flush(); return 'bracket'; }
-        ommlFail(`unbalanced bracket ']'`, tok.pos, `unexpected ']' with no matching '[' (did you mean '\\sqrt[degree]{...}'?)`);
-        break;
+        buf += ']';
+        ctx.i++;
+        continue;
       case 'bar':
         if (stop.bar) { flush(); return 'bar'; }
+        // A bar with no partner ('p(x|y)', '{a|b}', 'f|_{0}') is a character.
+        if (!barHasPartner(ctx, ctx.i)) { buf += '|'; ctx.i++; continue; }
         flush();
         ctx.i++;
         appendSuffixed(doc, ctx, [parseBar(doc, ctx, depth)], depth, parent);
@@ -481,7 +485,7 @@ function parseBase(doc: Document, ctx: Ctx, depth: number): Element[] {
       return parseGroup(doc, ctx, depth);
     case 'bar':
       ctx.i++;
-      return [parseBar(doc, ctx, depth)];
+      return [barHasPartner(ctx, ctx.i - 1) ? parseBar(doc, ctx, depth) : runNode(doc, '|')];
     case 'cmd': {
       const cmd = tok;
       ctx.i++;
@@ -587,6 +591,7 @@ function parseOperand(doc: Document, ctx: Ctx, depth: number, takeSuffixes: bool
   // tokens with gap=true belonged to a separate source run — stop there.
   let w = '';
   let started = false;
+  let open = 0;
   for (;;) {
     const u = peek(ctx);
     if (!u) break;
@@ -600,6 +605,11 @@ function parseOperand(doc: Document, ctx: Ctx, depth: number, takeSuffixes: bool
       w += '[';
       ctx.i++;
       started = true;
+      open++;
+    } else if (u.t === 'rbracket' && open > 0) {
+      w += ']';
+      ctx.i++;
+      open--;
     } else break;
   }
   const base = [runNode(doc, w)];
@@ -626,6 +636,40 @@ function parseSuffixes(doc: Document, ctx: Ctx, base: Element[], depth: number):
   }
   if (!sub && !sup) return base;
   return [wrapSubSup(doc, base, sub, sup)];
+}
+
+/**
+ * Whether the bar at `at` opens a `|..|` delimiter: another bar follows in the same group, and what stands between them has its
+ * brackets in balance. Otherwise the bar is a character, as in `p(x|y)`, `\{a|b\}` or `f(x)|_{0}`.
+ */
+function barHasPartner(ctx: Ctx, at: number): boolean {
+  let nested = 0;
+  let open = 0;
+  for (let i = at + 1; i < ctx.toks.length; i++) {
+    const t = ctx.toks[i] as Tok;
+    if (t.t === 'lbrace' || t.t === 'begin') nested++;
+    else if (t.t === 'rbrace' || t.t === 'end') { if (nested-- === 0) return false; }
+    else if (t.t === 'cmd' && (t.name === 'left' || t.name === 'right')) {
+      if (t.name === 'left') nested++;
+      else if (nested-- === 0) return false;
+      i++; // the delimiter after \left or \right may itself be a bar
+    } else if (nested > 0) continue;
+    else if (t.t === 'bar') return open === 0 && i > at + 1;
+    else if (t.t === 'amp' || (t.t === 'cmd' && t.name === '\\')) return false;
+    else if (t.t === 'lbracket') open++;
+    else if (t.t === 'rbracket') open--;
+    else if (t.t === 'cmd' && t.name === '{') open++;
+    else if (t.t === 'cmd' && t.name === '}') open--;
+    else if (t.t === 'lit') {
+      for (const c of t.text) {
+        if (c === '(') open++;
+        else if (c === ')') open--;
+        if (open < 0) return false;
+      }
+    }
+    if (open < 0) return false;
+  }
+  return false;
 }
 
 function parseBar(doc: Document, ctx: Ctx, depth: number): Element {
@@ -1045,21 +1089,24 @@ function runPiece(r: Element, guard = false): LatexPiece {
     if (/[{}]/.test(text)) notConvertible();
     return piece(`\\text{${text}}`);
   }
-  // A bare run never holds whitespace or structural characters (the converter drops or splits them).
-  if (/[\s\\|\]]/.test(text)) notConvertible();
+  // A bare run never holds whitespace or a backslash (the converter drops or splits them). A bar in it is checked by reading the result back.
+  if (/[\s\\]/.test(text)) notConvertible();
   const chars = Array.from(text);
   if (chars.length === 1) {
     const c = chars[0];
     if ('%#$&_^{}'.includes(c)) return piece('\\' + c);
     if (NARY_NAME_BY_CHR[c]) return { ...piece('\\' + NARY_NAME_BY_CHR[c], false, false, true), endsNary: true };
     if (SYMBOL_NAME_BY_CHAR[c]) return piece('\\' + SYMBOL_NAME_BY_CHAR[c], false, false, true);
-    return piece(guard ? `{${c}}` : c, true, true);
+    return piece(guard || (fenceBars && c === '|') ? `{${c}}` : c, true, true);
   }
   // Several characters stay one run, written as typed. Plain-text math (a formula with no backslash) is stored this
   // way, so `E=mc^2` exports as `E=mc^2`; only the characters that would break the LaTeX are escaped.
   const raw = chars.map((c) => ('&{}'.includes(c) ? '\\' + c : c)).join('');
-  return piece(guard ? `{${raw}}` : raw, true, true);
+  return piece(guard || (fenceBars && text.includes('|')) ? `{${raw}}` : raw, true, true);
 }
+
+/** While set, a run that holds a bar is written in braces, so its bar cannot pair with one outside the run. */
+let fenceBars = false;
 
 /**
  * `safeEnd` is false in a matrix cell, where the parser looks for an operand after a trailing sum, product
@@ -1143,7 +1190,10 @@ function latexPiece(el: Element, depth: number, guard = false): LatexPiece {
       const hv = hide.getAttribute('m:val');
       const hasDegree = elementKids(deg).length > 0;
       if (hv === '1' && !hasDegree) return piece(`\\sqrt{${latexSlot(e, depth)}}`);
-      if (hv === '0' && hasDegree) return piece(`\\sqrt[${latexSlot(deg, depth)}]{${latexSlot(e, depth)}}`);
+      if (hv === '0' && hasDegree) {
+        const degree = latexSlot(deg, depth);
+        return piece(`\\sqrt[${degree.includes(']') ? `{${degree}}` : degree}]{${latexSlot(e, depth)}}`);
+      }
       return notConvertible();
     }
     case 'm:acc': {
@@ -1240,6 +1290,18 @@ function latexPiece(el: Element, depth: number, guard = false): LatexPiece {
  * Converts an `m:oMath` element back to LaTeX, or returns null when it holds anything
  * latexToOmml does not emit (callers then fall back to the flat `m:t` text).
  */
+/** Tags, values and text of a formula, without namespace declarations: enough to tell two readings apart. */
+function mathShape(el: Element): string {
+  const attributes = Array.from(el.attributes ?? [])
+    .filter((a) => !a.name.startsWith('xmlns'))
+    .map((a) => `${a.name}=${a.value}`)
+    .sort()
+    .join(' ');
+  const children = Array.from(el.childNodes as unknown as ArrayLike<Node>);
+  const inner = children.map((n) => (n.nodeType === 1 ? mathShape(n as Element) : n.nodeValue ?? '')).join('');
+  return `<${el.tagName} ${attributes}>${inner}</>`;
+}
+
 export function ommlToLatex(el: Element): string | null {
   try {
     if (!el || el.tagName !== 'm:oMath') return null;
@@ -1247,11 +1309,20 @@ export function ommlToLatex(el: Element): string | null {
     const kids = elementKids(el);
     if (kids.length === 0) return null;
     const out = latexSeq(kids, 0);
-    return out === '' ? null : out;
+    if (out === '') return null;
+    // A bar that stood alone as a character must not come back as a delimiter.
+    if (!out.includes('|') || readsBackAs(el, out)) return out;
+    fenceBars = true;
+    const fenced = latexSeq(kids, 0);
+    return readsBackAs(el, fenced) ? fenced : null;
   } catch {
     return null;
+  } finally {
+    fenceBars = false;
   }
 }
+
+const readsBackAs = (el: Element, latex: string): boolean => mathShape(latexToOmml(el.ownerDocument as Document, latex)) === mathShape(el);
 
 // ── OMML → MathML (HTML export, display equations) ──────────────────────────
 // Native MathML (MathML Core-compatible: no mfenced), well-formed by
