@@ -329,7 +329,7 @@ export async function handleExecuteBatch(
         }
         const message = sanitizeMcpClientMessage(rawMessage);
         const hint = first && first.hint ? String(first.hint) : '';
-        // The remedy that the operation's own error carries comes before any advice made up here.
+        // Without a self-correction hint, the remedy that the operation's own error carries comes before any advice made up here.
         const own = sanitizeMcpClientMessage(String(first?.remedy ?? '')).replace(/[.]+$/, '');
         // Prefer the engine's own remedy when the failure text carries one
         // (e.g. jail names on sandbox refusals fall back here when no
@@ -354,7 +354,7 @@ export async function handleExecuteBatch(
             ...(e.remedy ? { remedy: sanitizeMcpClientMessage(String(e.remedy)) } : {}),
             ...(e.hint ? { hint: String(e.hint) } : {}),
           })),
-          remedy: own !== '' ? own : hint !== '' ? hint : engineRemedy !== '' ? engineRemedy : 'Re-read ids via inspect_document and retry the batch sequentially.',
+          remedy: hint !== '' ? hint : own !== '' ? own : engineRemedy !== '' ? engineRemedy : 'Re-read ids via inspect_document and retry the batch sequentially.',
         });
       }
       if (parsed.data.dryRun === true) {

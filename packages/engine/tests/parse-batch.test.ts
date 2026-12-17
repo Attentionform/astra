@@ -64,8 +64,8 @@ describe('parseBatch: invalid input lists every problem with the operation index
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.errors[0]).toMatchObject({ operationIndex: 0 });
   });
-  it("rejects an insert 'style' field, which the engine would ignore", () => {
-    const res = parseBatch([{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'T', style: 'Heading1' }]);
+  it("rejects an insert 'styleName' field, which the engine would ignore", () => {
+    const res = parseBatch([{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'T', styleName: 'Heading1' }]);
     expect(res.ok).toBe(false);
   });
   it("rejects insert type 'heading'", () => {

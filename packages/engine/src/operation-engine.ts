@@ -887,8 +887,7 @@ export class OperationEngine {
           const stack = errorText(err, msg);
           result.success = false;
           // 4.2 Self-Correction Hint Generation
-          const ownRemedy = (err as { remedy?: unknown } | null | undefined)?.remedy;
-          const hint = this.generateHint(op, msg, (typeof ownRemedy === 'string' && ownRemedy.trim() !== '') || msg.includes('Remedy:'));
+          const hint = this.generateHint(op, msg);
           // Authored remedies ride on the op error (e.g. chart refusals); keep
           // them on the recorded failure so consumers do not have to parse the
           // rollback envelope or fall back to a generic hint.
@@ -1407,7 +1406,7 @@ export class OperationEngine {
     });
   }
 
-  private generateHint(op: BaseOperation, errorMessage: string, hasRemedy = false): string | undefined {
+  private generateHint(op: BaseOperation, errorMessage: string): string | undefined {
     // A missing id that looks like one compose_document minted: say what that id is and how to recover,
     // without claiming the cause (a reopen, a typo and a deleted node all end here).
     // The id is read from the failure itself, so the hint is about the node that was actually missing and
@@ -1423,8 +1422,8 @@ export class OperationEngine {
     // Stale node-id hint for every "not found" EXCEPT the word-level match
     // miss ("text ... not found in node ...", operations/style.ts), which
     // carries its own inspect-and-retry remedy that must not be overwritten.
-    // An error that says what to do keeps its own advice: words that a `find` misses are not a missing node.
-    if (errorMessage.includes("not found") && !errorMessage.includes("not found in node") && !hasRemedy) {
+    // Words that a `find` misses are not a missing node either: that error keeps its own advice.
+    if (errorMessage.includes("not found") && !errorMessage.includes("not found in node") && !/The text .* was not found/s.test(errorMessage)) {
       return `Check if the target node ID is correct. Node ids are session-scoped and go stale after reopen/edit; re-read ids via inspect_document; locate current text with search_content, or append without an id via anchor:end.`;
     }
     if (errorMessage.includes("Version mismatch")) {
