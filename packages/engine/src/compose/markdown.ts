@@ -187,6 +187,7 @@ import { readFrontMatter } from './front-matter';
 import { frontMatterFill, placeholdersForField } from './front-matter-fill';
 import { ensurePlaceholderStyle } from '../ooxml/placeholder-text';
 import { latexToOmml } from '../ooxml/omml';
+import { equationOf, equationProblem, type EquationOperation } from '../operations/equation';
 import { assertSafeLatex, assertValidConvertedParagraph } from '../operations/equation';
 import { insertRunAtOffset } from '../operations/footnote';
 import { takeRevisionId } from '../ooxml/revision-ids';
@@ -268,6 +269,31 @@ export function nextComposeIdPrefix(ast: { sections: Array<{ nodes: Array<{ id: 
   };
   if (!used('md')) return 'md';
   for (let n = 2; ; n++) if (!used(`md${n}`)) return `md${n}`;
+}
+
+/** Names every formula of the input that cannot be converted, when there is more than one, before anything is written. */
+function refuseUnconvertibleMath(doc: Document, operations: readonly Operation[]): void {
+  const problems: string[] = [];
+  const spansIn = (value: unknown): void => {
+    if (Array.isArray(value)) { for (const item of value) spansIn(item); return; }
+    if (value === null || typeof value !== 'object') return;
+    const span = value as { math?: unknown; text?: unknown; line?: number };
+    if (span.math && typeof span.text === 'string') {
+      const problem = equationProblem(doc, span.text, 'latex');
+      if (problem) problems.push(`line ${span.line ?? 1}: ${problem}`);
+      return;
+    }
+    for (const item of Object.values(value)) spansIn(item);
+  };
+  for (const op of operations) {
+    const equation = op.action === 'equation' ? equationOf(op as unknown as EquationOperation) : undefined;
+    if (equation) {
+      const problem = equationProblem(doc, equation.latex, equation.mode);
+      if (problem) problems.push(`equation '${equation.latex.slice(0, 60)}': ${problem}`);
+    }
+    spansIn((op as { params?: unknown }).params);
+  }
+  if (problems.length > 1) throw new Error(`E_VALIDATION: ${problems.length} formulas cannot be converted. ${problems.join(' | ')}`);
 }
 
 function applyInlineSpans(
@@ -678,6 +704,7 @@ export async function composeDocument(
         ...(profile.bodyStyle ? { bodyStyle: profile.bodyStyle } : {}),
       });
   if (!titleOnly && !onlyFields) validateComposedOperations(operations);
+  refuseUnconvertibleMath(parser.getDocumentDom(), operations);
   // A quote is written in the Quote paragraph style; an opened document that lacks the style gets it first.
   if (operations.some((op) => op.action === 'namedStyle' && (op as { styleName?: string }).styleName === QUOTE_STYLE_ID)) {
     ensureQuoteStyle(parser.getStylesDom());

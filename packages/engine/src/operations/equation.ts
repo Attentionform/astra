@@ -186,6 +186,24 @@ function findNode(ast: DocumentAST, id: string): { section: Section; index: numb
   return null;
 }
 
+/** Why this LaTeX cannot be written as an equation, or undefined when it can. Nothing in the document changes. */
+export function equationProblem(doc: Document, latex: string, mode?: EquationOperation['mode']): string | undefined {
+  try {
+    assertSafeLatex(latex);
+    buildValidatedOMathPara(doc, latex, mode);
+    return undefined;
+  } catch (err) {
+    return (err instanceof Error ? err.message : String(err)).replace(/^\[?E_VALIDATION\]?:?\s*/, '');
+  }
+}
+
+/** The equation an operation writes, from the flat fields or `params`. Undefined when it names none. */
+export function equationOf(op: EquationOperation): { latex: string; mode?: EquationOperation['mode'] } | undefined {
+  const raw = (op.params || {}) as Record<string, unknown>;
+  const latex = raw.latex ?? op.latex;
+  return typeof latex === 'string' && latex.trim() !== '' ? { latex, mode: (raw.mode ?? op.mode) as EquationOperation['mode'] } : undefined;
+}
+
 export function executeEquation(
   op: EquationOperation,
   ast: DocumentAST,

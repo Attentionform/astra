@@ -24,7 +24,7 @@ import { SectionOperation, executeSection, sectionBreakNode } from './operations
 import { PageSetupOperation, executePageSetup } from './operations/pageSetup';
 import { NamedStyleOperation, executeNamedStyle } from './operations/namedStyle';
 import { FieldOperation, executeField } from './operations/field';
-import { EquationOperation, executeEquation } from './operations/equation';
+import { EquationOperation, executeEquation, equationOf, equationProblem } from './operations/equation';
 import { ListOperation, executeList } from './operations/list';
 import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange } from './operations/headerFooter';
 import { ChartOperation, executeChart, type ChartStaleBodyRef, type ChartUpdateReport } from './operations/chart';
@@ -697,6 +697,17 @@ export class OperationEngine {
       }
       pendingCustomIds.add(customId);
       liveIdSet.add(customId);
+    }
+
+    // Equations that cannot be converted are named together, so that one retry can mend them all.
+    const unconvertible = this.unconvertibleEquations(batch.operations);
+    if (unconvertible.length > 1) {
+      result.success = false;
+      const all = unconvertible.map((u) => `operation ${u.index}: ${u.problem}`).join(' | ');
+      result.errors.push({ operationIndex: unconvertible[0].index, error: `[E_VALIDATION] ${unconvertible.length} equations cannot be converted. ${all}` });
+      for (const u of unconvertible.slice(1)) result.errors.push({ operationIndex: u.index, error: `[E_VALIDATION] ${u.problem}` });
+      applyRevisionReport(result, this.countPendingRevisions(), undefined);
+      return result;
     }
 
     // Sort operations safely (stage 4.3) unless sequential (the default).
@@ -1383,6 +1394,16 @@ export class OperationEngine {
         'add action, e.g. { action: \'replace\', target, text } or { action: \'insert\', type, anchor, position }. Re-read ids via inspect_document.'
       );
     }
+  }
+
+  private unconvertibleEquations(operations: BatchPayload['operations']): { index: number; problem: string }[] {
+    const doc = this.parser?.getDocumentDom();
+    if (!doc) return [];
+    return operations.flatMap((op, index) => {
+      const equation = this.resolveAction(op as BaseOperation) === 'equation' ? equationOf(op as unknown as EquationOperation) : undefined;
+      const problem = equation && equationProblem(doc, equation.latex, equation.mode);
+      return problem ? [{ index, problem }] : [];
+    });
   }
 
   private generateHint(op: BaseOperation, errorMessage: string): string | undefined {

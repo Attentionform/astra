@@ -172,6 +172,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **All formulas that cannot be converted are named at once.** A batch or a Markdown input with several of them reported only the first, one per retry.
+
 - **`style` on a whole table reaches every cell.** A paragraph key (spacing, indent, alignment, border, fill) went to the first cell only, or was written on the table itself and refused by the validator. It now goes to each paragraph of each cell, empty ones too, and percent indents follow each cell’s width. A table inside a cell keeps its own look, for text keys as well.
 - **Footnote and endnote numbers follow the text.** A note added before an earlier one kept a higher id and stood last in the note part, so LibreOffice showed another note’s text under its mark. When a batch changes the order of the marks, the ids and the note part are put in that order.
 - **`replace` works around equations.** `find` refused a paragraph composed from Markdown with inline math ("the paragraph text and text map differ"), and `inspect` showed such math as bare letters (`1dk` for `\(\frac{1}{\sqrt{d_k}}\)`) after a reload. A match inside an equation is not counted, and an edit that would change one names it.
