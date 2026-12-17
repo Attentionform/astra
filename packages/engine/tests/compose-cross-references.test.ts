@@ -2,6 +2,9 @@
 import { describe, it, expect } from 'vitest';
 import { validateBuffer } from '@attentionform/ooxml-validator';
 import { DocxParser } from '../src/parser';
+import { Document } from '../src/index';
+import AdmZip from 'adm-zip';
+import { DOMParser } from '@xmldom/xmldom';
 import { OperationEngine } from '../src/operation-engine';
 import { compileMarkdown } from '../src/compose/compile';
 import { convertAstToMarkdown } from '../src/export/markdown';
@@ -103,5 +106,26 @@ describe('captions', () => {
       return el.getElementsByTagName?.('w:drawing').length ? 'picture' : Array.from(el.getElementsByTagName?.('w:t') ?? []).map((t) => t.textContent).join('');
     }).filter((text) => text !== '');
     expect(blocks).toEqual(['picture', 'Figure 1: Picture', 'Table 1: Below', 'table', 'table', 'Table 2: Under', 'After.']);
+  });
+});
+
+describe('composed through the checked path', () => {
+  it('passes the operation check that compose_document and Document.compose run', async () => {
+    const doc = await Document.create();
+    await doc.compose(PAPER);
+    expect(await doc.toMarkdown()).toContain('{#eq:att}');
+  });
+});
+
+describe('references in formatted paragraphs', () => {
+  it('survive bold, math and a footnote in the same paragraph or heading', async () => {
+    const doc = await Document.create();
+    await doc.compose('# A **bold** model {#sec:m}\n\nSee **Eq.** @eq:a with \\(x_i\\), @sec:m and[^n] later @fn:n.\n\n$$ a $$ {#eq:a}\n\n[^n]: Note.');
+    const xml = new AdmZip(await doc.toBuffer()).readAsText('word/document.xml');
+    const body = new DOMParser().parseFromString(xml, 'text/xml').getElementsByTagName('w:body')[0] as unknown as Element;
+    const fields = fieldsIn(body).map((f) => `${f.instruction.trim().split(/\s+/)[0]}=${f.texts.map((t) => t.textContent).join('')}`);
+    expect(fields).toEqual(['REF=1', 'REF=A bold model', 'NOTEREF=1', 'SEQ=1']);
+    expect(Array.from(body.getElementsByTagName('w:bookmarkStart')).map((b) => b.getAttribute('w:name'))).toEqual(
+      expect.arrayContaining(['_Ref_sec_m', '_Ref_fn_n', '_Ref_eq_a']));
   });
 });

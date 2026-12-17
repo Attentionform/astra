@@ -73,8 +73,6 @@ export interface FieldOperation extends BaseOperation {
   format?: ReferenceFormat;
   /** insertRef: refuse a label that is not in the document, instead of writing `??`. */
   strict?: boolean;
-  /** Set by compose: a character of the paragraph that the reference replaces. */
-  mark?: string;
   position?: 'before' | 'after';
   title?: string;
   levels?: number;
@@ -115,7 +113,7 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
       throw toError('E_VALIDATION', `field.${resolvedOperation} needs anchor, kind and label`, `pass { action:'field', operation:'${resolvedOperation}', anchor:'<id>', kind:'eq', label:'softmax' }.`);
     }
     if (resolvedOperation === 'setLabel') return setLabel(resolvedAnchor, kind, label, ast, parser);
-    return insertReference({ anchor: resolvedAnchor, kind, label, offset: pick('offset', op.offset), format: pick('format', op.format), strict: pick('strict', op.strict), mark: pick('mark', op.mark) }, ast, parser);
+    return insertReference({ anchor: resolvedAnchor, kind, label, offset: pick('offset', op.offset), format: pick('format', op.format), strict: pick('strict', op.strict), mark: raw.mdMark as string | undefined }, ast, parser);
   }
   if (resolvedOperation === 'setNumbering') {
     if (!parser) return;

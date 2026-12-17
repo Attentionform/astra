@@ -368,6 +368,19 @@ function applyInlineSpans(
     const keptFootRefs: Element[] = [];
     let keptBox: Element | undefined;
     const kids = Array.from(para.childNodes);
+    // A bookmark around a note mark (its label) goes where the mark goes.
+    const marksAround = new Map<Node, { before: Element[]; after: Element[] }>();
+    const bookmarks = (from: Node, step: 'previousSibling' | 'nextSibling', tag: string): Element[] => {
+      const found: Element[] = [];
+      for (let n = from[step]; n && (n as Element).tagName === tag; n = n[step]) found.push(n as Element);
+      return found;
+    };
+    for (const kid of kids) {
+      const el = kid as Element;
+      if (el.nodeType === 1 && el.getElementsByTagName('w:footnoteReference').length > 0) {
+        marksAround.set(el, { before: bookmarks(el, 'previousSibling', 'w:bookmarkStart').reverse(), after: bookmarks(el, 'nextSibling', 'w:bookmarkEnd') });
+      }
+    }
     for (const kid of kids) {
       if (kid.nodeType !== 1) {
         if (kid.nodeType === 3 && kid.nodeValue && kid.nodeValue.trim().length === 0) {
@@ -526,6 +539,9 @@ function applyInlineSpans(
       const refEl = refSibs[i];
       const op = noteOps[i] as { offset?: number } | undefined;
       insertRunAtOffset(para, refEl, op?.offset, () => takeRevisionId(ast as unknown as { nextChangeId: number }));
+      const around = marksAround.get(refEl);
+      for (const start of around?.before ?? []) refEl.parentNode?.insertBefore(start, refEl);
+      for (const end of [...(around?.after ?? [])].reverse()) refEl.parentNode?.insertBefore(end, refEl.nextSibling);
     }
     node.version += 1;
   }
@@ -570,13 +586,14 @@ export function validateComposedOperations(operations: Operation[]): void {
     operations.map((op) => {
       const rec = op as unknown as Record<string, unknown>;
       const params = rec['params'] as Record<string, unknown> | undefined;
-      if (!params || (rec['action'] !== 'callout' && !('mdListIndent' in params) && !('mdCells' in params) && !('mdText' in params))) return op;
-      const { mdTitleSpans: _t, mdBodySpans: _b, mdListIndent: _i, mdCells: _c, mdText: _m, ...publicParams } = params;
+      if (!params || (rec['action'] !== 'callout' && !('mdListIndent' in params) && !('mdCells' in params) && !('mdText' in params) && !('mdMark' in params))) return op;
+      const { mdTitleSpans: _t, mdBodySpans: _b, mdListIndent: _i, mdCells: _c, mdText: _m, mdMark: _k, ...publicParams } = params;
       void _t;
       void _b;
       void _i;
       void _c;
       void _m;
+      void _k;
       const { params: _p, ...rest } = rec;
       void _p;
       return (Object.keys(publicParams).length > 0 ? { ...rest, params: publicParams } : rest) as unknown as Operation;
@@ -752,9 +769,13 @@ export async function composeDocument(
     ...(seedPlan.kind === 'ordinary' ? {} : { sampleBody: seedPlan.kind === 'replace' ? ('replaced' as const) : ('appended' as const) }),
   };
 
+  // Labels and references wait until the runs are written from their spans below, which would drop a field or a bookmark made before.
+  const waits = (op: Operation): boolean => op.action === 'field' && ['insertRef', 'setLabel'].includes(String((op as { operation?: unknown }).operation));
+  const later = operations.filter(waits);
+  const now = operations.filter((op) => !waits(op));
   let base = 0;
-  for (let start = 0; start < operations.length; start += chunkSize) {
-    const chunk = operations.slice(start, start + chunkSize);
+  for (let start = 0; start < now.length; start += chunkSize) {
+    const chunk = now.slice(start, start + chunkSize);
     const result = await engine.executeBatch({ operations: chunk, sequential: true });
     aggregate.appliedCount += result.appliedCount;
     for (const entry of result.errors) {
@@ -906,6 +927,12 @@ export async function composeDocument(
   try {
     applyInlineSpans(parser, ast as never, operations, inlineCodeFont(styleGuide));
     applyListIndents(ast as unknown as DocumentAST, operations);
+    for (let start = 0; start < later.length; start += chunkSize) {
+      const result = await engine.executeBatch({ operations: later.slice(start, start + chunkSize), sequential: true });
+      if (!result.success) throw new Error(result.errors.find((entry) => entry.operationIndex >= 0)?.error ?? 'a reference could not be written');
+      aggregate.appliedCount += result.appliedCount;
+      for (const warning of result.warnings) if (!aggregate.warnings.includes(warning)) aggregate.warnings.push(warning);
+    }
   } catch (err: unknown) {
     try {
       if (preBatchSnapshot !== null) {

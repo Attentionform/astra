@@ -183,7 +183,7 @@ export function referenceOperations(operations: Operation[], read: Labelled): Op
       }
       found.add(mark);
       const format = citation.kind === 'page' ? 'page' : citation.bracketed ? 'bracketed' : undefined;
-      out.push({ action: 'field', operation: 'insertRef', anchor, kind: named, label: citation.label, mark, ...(format ? { format } : {}) } as unknown as Operation);
+      out.push({ action: 'field', operation: 'insertRef', anchor, kind: named, label: citation.label, params: { mdMark: mark }, ...(format ? { format } : {}) } as unknown as Operation);
     }
   };
   for (const op of operations as unknown as Array<Record<string, unknown>>) {

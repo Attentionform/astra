@@ -20,7 +20,6 @@ Needs `operation`, one of: `insertTOC`, `insertPageNumber`, `insertWordCount`, `
 | `label` | string (1 to 30 characters) | no | insertRef and setLabel: its name; letters, digits, _ - :. |
 | `format` | "number" \| "bracketed" \| "mark" \| "full" \| "page" | no | insertRef: '3', '(3)', a footnote mark, 'Figure 3' or the page number. |
 | `strict` | boolean | no | insertRef: refuse an unknown label instead of writing '??'. |
-| `mark` | string (1 to 1 characters) | no |  |
 | `position` | "before" \| "after" | no |  |
 | `title` | string (up to 1000 characters) | no |  |
 | `levels` | integer (1 to 9) | no | Table of contents: heading levels to list, 1 to 9. |

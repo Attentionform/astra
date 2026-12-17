@@ -667,7 +667,6 @@ const fieldOp = z.object({
   label: z.string().min(1).max(30).describe('insertRef and setLabel: its name; letters, digits, _ - :.').optional(),
   format: z.enum(['number', 'bracketed', 'mark', 'full', 'page']).describe("insertRef: '3', '(3)', a footnote mark, 'Figure 3' or the page number.").optional(),
   strict: z.boolean().describe("insertRef: refuse an unknown label instead of writing '??'.").optional(),
-  mark: z.string().length(1).optional(),
   position: operationInsertPosition,
   title: z.string().max(1_000).optional(),
   levels: z.number().int().min(1).max(9).describe('Table of contents: heading levels to list, 1 to 9.').optional(),
