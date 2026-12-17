@@ -1324,7 +1324,13 @@ export function ommlToLatex(el: Element): string | null {
   }
 }
 
-const readsBackAs = (el: Element, latex: string): boolean => mathShape(latexToOmml(el.ownerDocument as Document, latex)) === mathShape(el);
+function readsBackAs(el: Element, latex: string): boolean {
+  try {
+    return mathShape(latexToOmml(el.ownerDocument as Document, latex)) === mathShape(el);
+  } catch {
+    return false;
+  }
+}
 
 // ── OMML → MathML (HTML export, display equations) ──────────────────────────
 // Native MathML (MathML Core-compatible: no mfenced), well-formed by

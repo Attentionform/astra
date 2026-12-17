@@ -82,6 +82,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **Lengths need their unit.** A string without a unit (`"1440"`) and a fractional number (`720.5`) are no longer read as twips, and a page margin given as a number from 1 to 30 is refused.
+
 - **`coverPage` on a document that has a header or footer keeps them for the body.** A section without a header takes the one of the section before it, and the cover is now the first section, so the body would have shown the cover's empty header and lost its own. The body section now gets a copy of the first section's header and footer (every page type) and the cover drops them. A header or footer with a picture or a link cannot be copied this way and is refused with a remedy.
 - **`author:` in the front matter fills the authors of the `research-paper` template.** Its place is called `authors`, which the author names did not include, so the line was reported as unused.
 - **Composing after a cover on a new blank document starts on the first line of the body.** The empty paragraph that a new document holds stayed under the cover, so the text began one line down. `compose` without an anchor now replaces it, as it does in a document without a cover; a paragraph with anything in it (a bookmark, a field, its own formatting) stays.

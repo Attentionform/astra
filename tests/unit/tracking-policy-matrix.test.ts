@@ -138,7 +138,7 @@ const CASES: Record<string, Record<string, Ops>> = {
   'list.remove': { remove: (i) => [{ action: 'list', operation: 'create', target: [i.p[0], i.p[1]], listType: 'bullet' }, { action: 'list', operation: 'remove', target: i.p[1] }] },
   pageSetup: {
     orientation: () => [{ action: 'pageSetup', orientation: 'landscape' }],
-    margins: () => [{ action: 'pageSetup', margins: { top: 1, bottom: 1, left: 1, right: 1 } }],
+    margins: () => [{ action: 'pageSetup', margins: { top: 720, bottom: 720, left: 720, right: 720 } }],
   },
   'section.setColumns': { columns: () => [{ action: 'section', operation: 'setColumns', columns: 2 }] },
   pageBorder: { box: () => [{ action: 'pageBorder', style: 'single', sz: 8, color: '000000' }] },

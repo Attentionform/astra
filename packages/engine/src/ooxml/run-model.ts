@@ -29,7 +29,9 @@ export interface RunEditOptions { tracked: boolean; author: string; date: string
   /** New text takes no run formatting. */
   plain?: boolean;
   /** Receives advice for the caller about what the edit could not keep in place. */
-  notes?: string[] }
+  notes?: string[];
+  /** The pieces of the old text the caller asked to replace, when it named them. */
+  asked?: readonly { start: number; end: number }[] }
 
 const kids = (el: Element): Element[] => Array.from(el.childNodes).filter((n): n is Element => n.nodeType === 1);
 const name = (el: Element): string => el.localName || el.tagName.split(':').pop() || '';
@@ -542,10 +544,11 @@ export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEd
 }
 
 /**
- * The placeholders of the paragraph that are still prompts after the edit: a word of theirs stays. A placeholder is all the
- * neighbouring runs in a placeholder style.
+ * The placeholders of the paragraph that are still prompts after the edit. A placeholder is all the neighbouring runs in a
+ * placeholder style. It is filled when the caller asked for all of it to be replaced, when a bracketed one loses a bracket,
+ * or when no word of it stays.
  */
-function promptsLeft(model: RunModel, positions: readonly { type: DiffChunk['type']; text: string; at: number }[]): { start: number; end: number }[] {
+function promptsLeft(model: RunModel, positions: readonly { type: DiffChunk['type']; text: string; at: number }[], asked: RunEditOptions['asked']): { start: number; end: number }[] {
   const spans: { start: number; end: number }[] = [];
   for (const segment of model.segments) {
     if (!hasPlaceholderStyle(propertiesOf(segment.run))) continue;
@@ -553,15 +556,20 @@ function promptsLeft(model: RunModel, positions: readonly { type: DiffChunk['typ
     if (last && last.end === segment.start) last.end = segment.end;
     else spans.push({ start: segment.start, end: segment.end });
   }
-  return spans.filter(span => positions.some(chunk => chunk.type === 'equal' &&
-    /[\p{L}\p{N}]/u.test(chunk.text.slice(Math.max(0, span.start - chunk.at), Math.max(0, span.end - chunk.at)))));
+  const removed = (at: number): boolean => positions.some(chunk => chunk.type === 'delete' && chunk.at <= at && at < chunk.at + chunk.text.length);
+  return spans.filter(span => {
+    if (asked?.some(piece => piece.start <= span.start && piece.end >= span.end)) return false;
+    if (/^\[[^\]]*\]$/.test(model.text.slice(span.start, span.end)) && (removed(span.start) || removed(span.end - 1))) return false;
+    return positions.some(chunk => chunk.type === 'equal' &&
+      /[\p{L}\p{N}]/u.test(chunk.text.slice(Math.max(0, span.start - chunk.at), Math.max(0, span.end - chunk.at))));
+  });
 }
 
 function applyChunksRaw(model: RunModel, chunks: DiffChunk[], options: RunEditOptions): number[] {
   const { positions, toConvert } = checkChunks(model, chunks, options);
   if (!positions.some(chunk => chunk.type !== 'equal' && (chunk.text.length || (chunk.type === 'delete' && options.includeEmptyFields && model.opaque.some(item => item.kind === 'field' && item.start === item.end))))) return [];
   for (const item of toConvert) item.elements = expandSimpleField(item.elements.find(el => name(el) === 'fldSimple')!);
-  const prompts = promptsLeft(model, positions);
+  const prompts = promptsLeft(model, positions, options.asked);
   // A paragraph whose visible text is entirely in one plain text run can be
   // edited in place. This keeps its surrounding anchors and existing run
   // structure without fragmenting a replacement into separate word runs.
@@ -814,7 +822,7 @@ export function replaceTextSpans(paragraph: Element, spans: readonly TextSpan[],
     at = span.end;
   }
   if (at < model.text.length) push({ type: 'equal', text: model.text.slice(at) });
-  return applyChunks(model, chunks, options);
+  return applyChunks(model, chunks, { ...options, asked: spans });
 }
 
 /** Gives a table cell the new text: it goes in the cell's first paragraph, and the text of the others is removed. */

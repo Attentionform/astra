@@ -70,6 +70,14 @@ describe('a placeholder beside other text', () => {
     expect(after.find(([text]) => text.includes('hello'))![1]).toBe(false);
   });
 
+  it.each([
+    [{ find: '[Client name]', text: 'Client Services' }],
+    [{ text: 'Dear Client Services, welcome.' }],
+  ])('is filled by %j although the value shares a word with the prompt', async (operation) => {
+    const after = await apply(body, operation);
+    expect(after.filter(([text]) => /Services/.test(text)).map(([, prompt]) => prompt)).toEqual([false]);
+  });
+
   it('does not take in text added after it', async () => {
     const after = await apply(body, { text: 'Dear [Client name] and team, welcome.' });
     expect(after.find(([text]) => text.includes('team'))![1]).toBe(false);

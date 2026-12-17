@@ -92,7 +92,7 @@ const PAGE_MARGINS: readonly MarginName[] = ['top', 'bottom', 'left', 'right'];
 function pageMargin(input: unknown, what: string): number {
   const twips = parseLength(input, what);
   if (typeof input === 'number' && twips >= 1 && twips <= 30) {
-    throw toError('E_VALIDATION', `${what} ${input} is ${input} twips, which is under 0.03 in`, `a number is twips: for ${input} inch${input === 1 ? '' : 'es'} pass "${input}in" or ${input * 1440}`);
+    throw toError('E_VALIDATION', `${what} is ${input} twip${input === 1 ? '' : 's'}, less than a thirtieth of an inch`, `a number is twips: for ${input} inch${input === 1 ? '' : 'es'} pass "${input}in" or ${input * 1440}`);
   }
   return twips;
 }
