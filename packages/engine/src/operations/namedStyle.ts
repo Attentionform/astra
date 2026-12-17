@@ -41,6 +41,18 @@ export function requireCharacterStyle(parser: StyleSheet | undefined, name: stri
   throw toError('E_VALIDATION', `'${name}' is not a character style of this document.`, `Name one of its character styles: ${ids.filter(Boolean).join(', ')}.`);
 }
 
+/** The id of the paragraph style that `name` means, for a paragraph that is being written. A heading level is defined when missing. */
+export function requireParagraphStyle(parser: StyleSheet | undefined, name: string): string {
+  const styles = parser?.getStylesDom() ?? null;
+  ensureHeadingStyle(styles, name);
+  const { id } = findStyle(parser, name);
+  const all: Element[] = Array.from(styles?.getElementsByTagName('w:style') ?? []);
+  // A document without a style sheet has nothing to check against.
+  if (all.length === 0 || all.some((el) => el.getAttribute('w:styleId') === id && (el.getAttribute('w:type') ?? 'paragraph') === 'paragraph')) return id;
+  const ids = all.filter((el) => (el.getAttribute('w:type') ?? 'paragraph') === 'paragraph').map((el) => el.getAttribute('w:styleId'));
+  throw toError('E_VALIDATION', `'${name}' is not a paragraph style of this document.`, `Name one of its paragraph styles: ${ids.filter(Boolean).join(', ')}.`);
+}
+
 function findStyle(parser: StyleSheet | undefined, name: string): { id: string; type: string } {
   const compact = name.replace(/\s+/g, '');
   const declared = parser ? parser.getStyleIds() : [];

@@ -313,6 +313,7 @@ const insertOp = z.object({
   cellPadding: z.union([z.number().int().nonnegative(), tableCellPadding]).optional(),
   tableStyle: z.string().max(128).describe('Table: a table style of the document (default TableGrid).').optional(),
   characterStyle: z.string().min(1).max(128).describe('Paragraph: a character style for the new text, such as Strong.').optional(),
+  style: z.string().min(1).max(128).describe('Paragraph: its paragraph style, such as "Heading 1".').optional(),
   widths: z.union([z.array(z.number().int().positive()).max(100), z.array(z.string().max(16)).max(100)]).describe('Table: column widths, one each: twips, or shares such as "30%".').optional(),
   columnWidths: z.union([z.array(z.number().int().positive()).max(100), z.array(z.string().max(16)).max(100)]).optional(),
   indent: z.union([z.number().int(), z.string().max(32)]).describe('Table: distance from the left margin, twips or "10mm".').optional(),

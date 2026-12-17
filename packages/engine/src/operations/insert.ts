@@ -8,7 +8,7 @@ import { marked } from 'marked';
 import { DocumentAST, Node, Section, calculateNodeChecksumSync } from '../ast';
 import { linkColourOf } from './link-colour';
 import { BaseOperation, createTextElement, validateVersion } from './base';
-import { requireCharacterStyle } from './namedStyle';
+import { requireCharacterStyle, requireParagraphStyle } from './namedStyle';
 import { applyCharacterStyle, markPlaceholder } from './style';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -66,6 +66,7 @@ export interface InsertOperation extends BaseOperation {
   keepTogether?: boolean;
   /** Paragraph inserts only: a character style of the document for all of the new text. */
   characterStyle?: string;
+  style?: string;
   /** Table inserts only. Make the text of the header row bold. An explicit value wins (`params` over the top level), then the guide's `tables.headerBold`, and then bold. */
   headerBold?: boolean;
   trackChanges?: boolean;
@@ -918,6 +919,9 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
   if (placeholderOf(op) && insertType !== 'paragraph') {
     throw new InsertValidationError(`placeholder marks the words of a paragraph, not an insert of type '${insertType}'`, "Use type 'paragraph', or style with placeholder on the block afterwards.");
   }
+  if (op.style !== undefined && insertType !== 'paragraph') {
+    throw new InsertValidationError(`style is the paragraph style of an insert of type 'paragraph', not of '${insertType}'`, "For a table pass tableStyle; for a line pass lineStyle.");
+  }
   if (characterStyle !== undefined && insertType !== 'paragraph') {
     throw new InsertValidationError(`characterStyle goes on the text of a paragraph, not on an insert of type '${insertType}'`, "Use type 'paragraph', or namedStyle apply on the block afterwards.");
   }
@@ -976,17 +980,12 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
     }
     // A paragraph style for the new paragraph (a heading is a paragraph with a heading style). The style is part of
     // the insertion, so a tracked insert needs no separate formatting change and Reject All removes the paragraph whole.
-    const styleParam = codeBag.style;
+    const styleParam = codeBag.style ?? op.style;
     if (styleParam !== undefined) {
       if (typeof styleParam !== 'string' || !styleParam.trim()) {
-        throw new Error(`E_VALIDATION: insert params.style must be a style name or id such as 'Heading 1' (got ${JSON.stringify(styleParam)}). Remedy: pass a non-empty string or omit it.`);
+        throw new Error(`E_VALIDATION: insert style must be a style name or id such as 'Heading 1' (got ${JSON.stringify(styleParam)}). Remedy: pass a non-empty string or omit it.`);
       }
-      const declared = parser ? parser.getStyleIds() : [];
-      const compact = styleParam.replace(/\s+/g, '');
-      const styleId =
-        declared.find((id) => id === styleParam) ??
-        declared.find((id) => String(id || '').replace(/\s+/g, '').toLowerCase() === compact.toLowerCase()) ??
-        compact;
+      const styleId = requireParagraphStyle(parser, styleParam);
       let pPr = newNodeXml.getElementsByTagName('w:pPr')[0] as Element | undefined;
       if (!pPr) {
         pPr = createWordElement(doc, 'w:pPr');

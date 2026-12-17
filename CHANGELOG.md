@@ -8,6 +8,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **`insert` takes `style` for a paragraph,** its paragraph style (`"Heading 1"`). A style the document does not have is refused with the list of its paragraph styles, also through `params.style`, which wrote a dangling style name before.
+
 - **`pageSetup` takes `bleed: true`:** the section reaches every edge of the paper (every margin 0, and a header and footer one point high, because Word keeps room for an empty header line otherwise). It is what a full-width cover band needs.
 - **`astra template recipe <name>`** prints the operations that draw a built-in template on a blank document, for your page and guide (`recipeOf()` in the library, `template_recipe()` in Python). Applying them to `create --template blank` gives the same document as `create --template <name>`; change them to make a template of your own. `memo`, `letter` and `invoice` are the first templates made this way; the others follow.
 - **Markdown export keeps the marks of table cells** (bold, italic, code, links, sub and sup, line breaks, footnote references), strikethrough in cells and paragraphs, and the marks and links of footnotes and endnotes. A tilde in text is written so that it comes back as a tilde.
