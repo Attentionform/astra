@@ -64,6 +64,10 @@ describe('formulas of real papers', () => {
     for (const latex of ['\\sin x', '\\log_2 x', '\\operatorname{softmax}(x)']) expect(xml(latex), latex).toContain('<m:lit/><m:sty m:val="p"/>');
   });
 
+  it('writes a script of more than one character in braces', () => {
+    expect(ommlToLatex(latexToOmmlElement(doc(), 'PE_{(pos,2i)} = x^{10} + y_1'))).toBe('PE_{(pos,2i)}={x}^{10}+y_1');
+  });
+
   it('writes a command with an argument in braces as a script', () => {
     expect(ommlToLatex(latexToOmmlElement(doc(), 'd_{\\mathrm{model}}^{\\mathbb{R}}'))).toBe('d_{\\mathrm{model}}^{\\mathbb{R}}');
   });

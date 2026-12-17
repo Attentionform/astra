@@ -1434,8 +1434,8 @@ function environmentInside(open: string, close: string, e: Element, depth: numbe
 }
 
 /**
- * A sub- or superscript operand. One run that is a whole operand (`2`, `n`, `10`, `\\alpha`) is written bare, which
- * keeps the converter's nesting depth equal to the original; anything else goes in braces.
+ * A sub- or superscript operand. One character or one command (`2`, `n`, `\\alpha`) is written bare, as LaTeX reads it;
+ * anything longer goes in braces.
  */
 function latexLimit(el: Element, depth: number): LatexPiece {
   const kids = elementKids(el);
@@ -1444,7 +1444,8 @@ function latexLimit(el: Element, depth: number): LatexPiece {
     const p = runPiece(kids[0]);
     const text = kids[0].textContent ?? '';
     const wholeOperand = p.startsWord
-      ? p.s === text && !text.includes('[') && operandPrefixLength(text) === text.length
+      // Only one character: LaTeX takes no more than that without braces (`x^10` is x to the 1, then 0).
+      ? p.s === text && text !== '[' && Array.from(text).length === 1
       // A command with an argument (`\\mathrm{..}`) goes in braces, as other LaTeX readers expect.
       : !p.endsNary && !/^\\[A-Za-z]+\{/.test(p.s);
     if (wholeOperand) return p;
