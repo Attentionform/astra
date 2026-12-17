@@ -761,6 +761,9 @@ function setTextSize(doc: Document, el: Element, size: number): void {
   }
 }
 
+/** Keys of the style operation that an insert does not read. */
+const FORMATTING_KEYS: ReadonlySet<string> = new Set(['bold', 'italic', 'underline', 'strikethrough', 'fontFamily', 'fontSize', 'color', 'highlight', 'alignment', 'lineSpacing', 'indentLeft', 'indentRight', 'indentFirstLine', 'indentHanging']);
+
 /** The size of the text of a table cell, in half points: of the default paragraph style, of the table style, or of the document. */
 function tableTextSize(parser: DocxParser | undefined, tableStyleId: string): number {
   const styles = parser?.getStyleElements();
@@ -919,6 +922,11 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
   if (placeholderOf(op) && insertType !== 'paragraph') {
     throw new InsertValidationError(`placeholder marks the words of a paragraph, not an insert of type '${insertType}'`, "Use type 'paragraph', or style with placeholder on the block afterwards.");
   }
+  // Formatting written inside `params` was dropped without a word, so the text came out unformatted.
+  const unread = Object.keys(op.params ?? {}).filter((key) => FORMATTING_KEYS.has(key));
+  if (unread.length > 0) {
+    throw new InsertValidationError(`insert does not format the text: params.${unread.join(', params.')} would be ignored`, "Give the insert an \"id\" and add a style operation on it: {\"action\":\"style\",\"target\":\"<id>\",\"bold\":true}.");
+  }
   if (op.style !== undefined && insertType !== 'paragraph') {
     throw new InsertValidationError(`style is the paragraph style of an insert of type 'paragraph', not of '${insertType}'`, "For a table pass tableStyle; for a line pass lineStyle.");
   }
@@ -983,7 +991,7 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
     const styleParam = codeBag.style ?? op.style;
     if (styleParam !== undefined) {
       if (typeof styleParam !== 'string' || !styleParam.trim()) {
-        throw new Error(`E_VALIDATION: insert style must be a style name or id such as 'Heading 1' (got ${JSON.stringify(styleParam)}). Remedy: pass a non-empty string or omit it.`);
+        throw new Error(`E_VALIDATION: insert style (or params.style) must be a style name or id such as 'Heading 1' (got ${JSON.stringify(styleParam)}). Remedy: pass a non-empty string or omit it.`);
       }
       const styleId = requireParagraphStyle(parser, styleParam);
       let pPr = newNodeXml.getElementsByTagName('w:pPr')[0] as Element | undefined;

@@ -250,7 +250,13 @@ function hintFor(operations: unknown, issue: OperationIssue): string | undefined
     const parts: string[] = [];
     for (const key of issue.keys) {
       if (shape.action === 'insert' && STYLE_KEYS.has(squash(key))) {
-        parts.push(`${label}: "${key}" is not a key of "insert". To give the new paragraph a style, set an "id" on the insert and add {"action":"namedStyle","operation":"apply","styleName":"Heading 1","target":"<that id>"} after it.`);
+        parts.push(`${label}: "${key}" is not a key of "insert". The paragraph style of a new paragraph is "style".`);
+        continue;
+      }
+      // A key of the style operation (bold, fontFamily, ...) written on an insert.
+      const meant = KEY_WORDS[squash(key)] ?? shapes.find((s) => s.action === 'style')?.keys.find((k) => squash(k) === squash(key));
+      if (shape.action === 'insert' && meant !== undefined && !shape.keys.includes(meant) && shapes.find((s) => s.action === 'style')?.keys.includes(meant)) {
+        parts.push(`${label}: "${key}" is not a key of "insert". To format the new text, set an "id" on the insert and add {"action":"style","target":"<that id>","${meant}":...}.`);
         continue;
       }
       const near = closestNames(key, shape.keys, KEY_WORDS);

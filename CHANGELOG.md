@@ -180,6 +180,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **An error keeps its own advice.** A `find` that matched nothing was answered with advice about stale node ids, and the Python client wrote the remedy twice.
+- **Formatting written in `params` of an `insert` is refused,** not dropped without a word; `bold`, `fontFamily` and the like on an insert now name the `style` operation.
+
 - **All formulas that cannot be converted are named at once.** A batch or a Markdown input with several of them reported only the first, one per retry.
 
 - **`style` on a whole table reaches every cell.** A paragraph key (spacing, indent, alignment, border, fill) went to the first cell only, or was written on the table itself and refused by the validator. It now goes to each paragraph of each cell, empty ones too, and percent indents follow each cell’s width. A table inside a cell keeps its own look, for text keys as well.

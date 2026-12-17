@@ -23,7 +23,8 @@ class AstraError(Exception):
         #: For a timeout, a cancel or a crash: ``True`` when the work had started and may still have been done.
         self.maybe_applied = maybe_applied
         text = f"[{code}] {message}"
-        if remedy:
+        # The engine writes its remedy into some messages already.
+        if remedy and "Remedy:" not in message:
             text += f" Remedy: {remedy}"
         super().__init__(text)
 
