@@ -8,6 +8,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **Every numeric key says its unit** (twips, half-points, eighths of a point, EMU, 240ths of a line) or what it counts, in the schema that the CLI, MCP and the libraries show.
+
 - **The CLI `batch` reply lists what it added** (`createdNodeIds`, and `results` per operation), under the ids the saved file has, so the next command can edit them without an `inspect`.
 
 - **A picture’s `height` takes a length** (`"20mm"`, `"2in"`) as its `width` does, on insert and resize. A share of the page stays a width only.

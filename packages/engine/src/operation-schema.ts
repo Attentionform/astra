@@ -21,7 +21,7 @@ import { SUPPORTED_CHART_2D_AND_3D_TYPES } from './chart-types';
 
 const nodeId = z.string().min(1).max(256);
 const nodeIdOrList = z.union([nodeId, z.array(nodeId).min(1).max(100)]);
-const expectedVersion = z.number().int().nonnegative().optional();
+const expectedVersion = z.number().int().nonnegative().describe('The version of the node that the caller read; the edit is refused when the node has changed since.').optional();
 const nestedParams = z.record(z.string(), z.unknown()).optional();
 const sectionNumber = z.number().int().positive('sections count from 1 (1 is the first section)').describe('Section number, counting from 1 (1 is the first section).');
 const position = z.enum(['before', 'after']);
@@ -174,9 +174,9 @@ const paragraphFlag = z.boolean().nullable().describe('true on, false off, null 
 /** One instance, so that the published catalog holds the border once. */
 const paragraphBorder = z.object({
   style: z.enum(BORDER_LINES).optional(),
-  sz: z.number().int().min(BORDER_WIDTH_MIN).max(BORDER_WIDTH_MAX).optional(),
+  sz: z.number().int().min(BORDER_WIDTH_MIN).max(BORDER_WIDTH_MAX).describe('Width in eighths of a point (8 is 1 pt).').optional(),
   color: colourField({ allowAuto: true }).optional(),
-  space: z.number().int().min(0).max(BORDER_SPACE_MAX).optional(),
+  space: z.number().int().min(0).max(BORDER_SPACE_MAX).describe('Space to the text, in points.').optional(),
 }).strict().describe('Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1).').optional();
 const paragraphBorders = { borderTop: paragraphBorder, borderBottom: paragraphBorder, borderLeft: paragraphBorder, borderRight: paragraphBorder, borderBox: paragraphBorder };
 const placeholderKey = z.union([z.literal(true), z.object({ name: z.string().min(1).max(29).optional() }).strict()])
@@ -192,7 +192,7 @@ const designKeys = {
   smallCaps: z.boolean().optional(),
   letterSpacing: signedLength.describe('Space between letters, twips or "1pt"; negative is tighter.').optional(),
   tabStops: z.array(z.object({
-    position: signedLength,
+    position: signedLength.describe('Twips, or a length such as "12pt".'),
     align: z.enum(['left', 'center', 'right', 'decimal', 'bar', 'clear']).optional(),
     leader: z.enum(['none', 'dot', 'hyphen', 'underscore', 'middleDot']).optional(),
   }).strict()).max(64).describe('Tab stops from the left margin; replaces those of the paragraph.').optional(),
@@ -217,7 +217,7 @@ const styleProperties = z.object({
   sz: fontSizeOrSzSchema.optional(),
   fontFamily: z.string().max(128).optional(),
   highlight: z.enum(HIGHLIGHT_COLOURS).optional(),
-  lineSpacing: z.number().optional(),
+  lineSpacing: z.number().describe('240ths of a line: 240 is single spacing, 360 is one and a half, 480 is double.').optional(),
   spacingBefore: twipsOrPoints.optional(),
   spacingAfter: twipsOrPoints.optional(),
   indentLeft: styleIndent.optional(),
@@ -245,24 +245,24 @@ const picturePlace = {
 /** Shared image/chart compat shapes for insert rewriting (M3 backward-compat). */
 const insertChartSeries = z.object({
   name: z.string().max(500),
-  values: z.array(z.number()).max(1_000),
+  values: z.array(z.number()).max(1_000).describe('The numbers of the series, in the data\'s own units.'),
   color: seriesColorField,
 }).catchall(z.unknown());
 
 const insertWrapMode = z.enum(['inline', 'square', 'tight', 'through', 'topAndBottom', 'behindText', 'inFrontOfText']);
 
 const tableCellPadding = z.object({
-  top: z.number().int().nonnegative().optional(),
-  left: z.number().int().nonnegative().optional(),
-  bottom: z.number().int().nonnegative().optional(),
-  right: z.number().int().nonnegative().optional(),
+  top: z.number().int().nonnegative().describe('Twips.').optional(),
+  left: z.number().int().nonnegative().describe('Twips.').optional(),
+  bottom: z.number().int().nonnegative().describe('Twips.').optional(),
+  right: z.number().int().nonnegative().describe('Twips.').optional(),
 }).strict().refine(
   (obj) => obj.top !== undefined || obj.left !== undefined || obj.bottom !== undefined || obj.right !== undefined,
   { message: 'cellPadding object must contain at least one valid side (top, bottom, left, right)' }
 );
 
 const insertParams = z.object({
-  cellPadding: z.union([z.number().int().nonnegative(), tableCellPadding]).optional(),
+  cellPadding: z.union([z.number().int().nonnegative(), tableCellPadding]).describe('Space inside each cell, in twips: one number for all sides, or {top, left, bottom, right}.').optional(),
 }).catchall(z.unknown());
 
 /**
@@ -311,17 +311,17 @@ const insertOp = z.object({
   placeholder: placeholderKey,
   headers: z.array(cellContent).max(100).optional().describe('Table header row (repeats on each page). With rows and no headers the table has no header row.'),
   rows: z.array(z.array(cellContent).max(100)).max(1_000).optional().describe('Table body rows; every row has as many cells as headers and as every other row. A cell is a text, or a list of texts for several paragraphs.'),
-  cellPadding: z.union([z.number().int().nonnegative(), tableCellPadding]).optional(),
+  cellPadding: z.union([z.number().int().nonnegative(), tableCellPadding]).describe('Space inside each cell, in twips: one number for all sides, or {top, left, bottom, right}.').optional(),
   tableStyle: z.string().max(128).describe('Table: a table style of the document (default TableGrid).').optional(),
   characterStyle: z.string().min(1).max(128).describe('Paragraph: a character style for the new text, such as Strong.').optional(),
   style: z.string().min(1).max(128).describe('Paragraph: its paragraph style, such as "Heading 1".').optional(),
   widths: z.union([z.array(z.number().int().positive()).max(100), z.array(z.string().max(16)).max(100)]).describe('Table: column widths, one each: twips, or shares such as "30%".').optional(),
-  columnWidths: z.union([z.array(z.number().int().positive()).max(100), z.array(z.string().max(16)).max(100)]).optional(),
+  columnWidths: z.union([z.array(z.number().int().positive()).max(100), z.array(z.string().max(16)).max(100)]).describe('Table: column widths, one each: twips, or shares such as "30%".').optional(),
   indent: z.union([z.number().int(), z.string().max(32)]).describe('Table: distance from the left margin, twips or "10mm".').optional(),
   columnAlign: z.array(z.enum(['left', 'center', 'right'])).max(100).describe('Table: the alignment of each column.').optional(),
   borders: z.enum(['all', 'none']).describe("Table: 'none' for a table without lines.").optional(),
   color: colourField({ allowAuto: true }).optional(),
-  thickness: z.number().optional(),
+  thickness: z.number().describe('Divider: thickness in eighths of a point (8 is 1 pt; default 12).').optional(),
   lineStyle: z.string().max(32).optional(),
   spacingBefore: twipsOrPoints.optional(),
   spacingAfter: twipsOrPoints.optional(),
@@ -332,16 +332,16 @@ const insertOp = z.object({
   sample: sampleKey,
   width: pageWidth,
   height: pictureHeightField,
-  widthEmu: z.number().int().positive().max(100_000_000).optional(),
-  heightEmu: z.number().int().positive().max(100_000_000).optional(),
+  widthEmu: z.number().int().positive().max(100_000_000).describe('Width in EMU (914400 per inch).').optional(),
+  heightEmu: z.number().int().positive().max(100_000_000).describe('Height in EMU (914400 per inch).').optional(),
   // Chart size in inches (0.1 to 22; the engine checks the range and refuses with a remedy). Give either the Emu or
   // the In form of a dimension, not both.
-  widthIn: z.number().optional(),
-  heightIn: z.number().optional(),
+  widthIn: z.number().describe('Chart width in inches.').optional(),
+  heightIn: z.number().describe('Chart height in inches.').optional(),
   // Chart types: 2D default ('column' when omitted) + opt-in 3D, enumerated
   // from the engine's single source of truth.
   chartType: z.enum(SUPPORTED_CHART_2D_AND_3D_TYPES).optional(),
-  holeSize: z.number().int().min(1).max(90).optional(),
+  holeSize: z.number().int().min(1).max(90).describe('Doughnut hole, in percent of the diameter (1 to 90).').optional(),
   title: z.string().max(1_000).optional(),
   categories: z.array(z.string().max(500)).max(1_000).optional(),
   series: z.array(insertChartSeries).max(100).optional(),
@@ -437,7 +437,7 @@ const styleOp = z.object({
   sz: fontSizeOrSzSchema.optional(),
   fontFamily: z.string().max(128).optional(),
   highlight: z.enum(HIGHLIGHT_COLOURS).optional(),
-  lineSpacing: z.number().optional(),
+  lineSpacing: z.number().describe('240ths of a line: 240 is single spacing, 360 is one and a half, 480 is double.').optional(),
   spacingBefore: twipsOrPoints.optional(),
   spacingAfter: twipsOrPoints.optional(),
   indentLeft: styleIndent.optional(),
@@ -540,20 +540,20 @@ const tableOp = z.object({
   // Explicit header/single-cell text color for setShading/setCellShading
   // (flat or params-nested; wins over the guide per the precedence invariant).
   textColor: colourField({}, 32).optional(),
-  widths: z.array(z.number()).max(100).optional(),
-  columnWidths: z.array(z.number()).max(100).optional(),
+  widths: z.array(z.number()).max(100).describe('Column widths in twips (1440 per inch), one for each column.').optional(),
+  columnWidths: z.array(z.number()).max(100).describe('Column widths in twips (1440 per inch), one for each column.').optional(),
   width: pageWidth,
   indent: z.union([z.number().int(), z.string().max(32)]).describe('setTableAlignment: distance from the left margin.').optional(),
-  height: z.number().int().positive().optional(),
+  height: z.number().int().positive().describe('setRowHeight: twips (1440 per inch).').optional(),
   rule: z.enum(['atLeast', 'exact', 'auto']).optional(),
   // 0.5.3 whole-table layout. Ranges are checked by the engine with a remedy.
   widthIn: z.number().describe('setTableWidth: inches; give one of widthIn, widthPercent, widthTwips.').optional(),
   widthPercent: z.number().describe('setTableWidth: 1 to 100, of the text width.').optional(),
-  widthTwips: z.number().int().optional(),
+  widthTwips: z.number().int().describe('setTableWidth: twips (1440 per inch).').optional(),
   columns: z.union([z.enum(['scale', 'keep']), z.number().int().min(1).max(63)]).describe('setTableWidth: scale (default) or keep. splitCell: how many columns.').optional(),
   rows: z.number().int().min(1).max(63).describe('splitCell: how many rows (a divisor of the rows a merged cell covers).').optional(),
   heightIn: z.number().describe('setRowHeights: inches; or heightTwips; none with rule auto.').optional(),
-  heightTwips: z.number().int().optional(),
+  heightTwips: z.number().int().describe('setRowHeights: twips (1440 per inch); or heightIn.').optional(),
   border: z.string().max(32).optional(),
   val: z.string().max(16).describe('setBorder: the line style (default single); none or nil removes.').optional(),
   color: colourField({ allowAuto: true }).optional(),
@@ -561,7 +561,7 @@ const tableOp = z.object({
   vAlign: z.string().max(16).optional(),
   align: tableAlignmentSchema.optional(),
   alignment: tableAlignmentSchema.optional(),
-  padding: z.union([z.number().int().nonnegative(), tableCellPadding]).optional(),
+  padding: z.union([z.number().int().nonnegative(), tableCellPadding]).describe('Space inside each cell, in twips: one number for all sides, or {top, left, bottom, right}.').optional(),
   fromRow: z.number().int().describe('mergeCells: first row of the range.').optional(),
   fromCol: z.number().int().describe('mergeCells: first column of the range.').optional(),
   toRow: z.number().int().describe('mergeCells: last row (default fromRow).').optional(),
@@ -579,8 +579,8 @@ const sectionOp = z.object({
   operation: z.enum(['setColumns', 'split', 'merge']),
   target: z.string().min(1).max(256).optional(),
   sectionIndex: sectionNumber.optional(),
-  columns: z.number().int().min(1).max(12).optional(),
-  spacing: z.number().optional(),
+  columns: z.number().int().min(1).max(12).describe('Number of columns (1 to 12).').optional(),
+  spacing: z.number().describe('Space between columns, in twips (default 720, half an inch).').optional(),
   separator: z.boolean().optional(),
   fitMedia: z.boolean().optional(),
   expectedVersion,
@@ -620,7 +620,7 @@ const pageSetupFields = {
   margins: pageMarginsField.optional(),
   gutterPosition: z.enum(['left', 'top']).optional(),
   mirrorMargins: z.boolean().optional(),
-  columns: z.number().int().min(1).max(12).optional(),
+  columns: z.number().int().min(1).max(12).describe('Number of columns (1 to 12).').optional(),
   pageNumberStart: z.union([z.number().int().min(0).max(32767), z.literal('continue')]).describe("The section's first page number; {pages} counts from here.").optional(),
   sectionIndex: sectionNumber.optional(),
   target: z.string().min(1).max(256).optional(),
@@ -658,7 +658,7 @@ const fieldOp = z.object({
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
   position: operationInsertPosition,
   title: z.string().max(1_000).optional(),
-  levels: z.number().int().min(1).max(9).optional(),
+  levels: z.number().int().min(1).max(9).describe('Table of contents: heading levels to list, 1 to 9.').optional(),
   placeholderText: z.string().min(1).max(1_000).describe('insertTOC: show this text until Word builds the entries; no heading is needed.').optional(),
   // Destination store for header/footer routing, honored by the field path
   // (flat or params-nested; bad values fail closed here with E_VALIDATION).
@@ -729,7 +729,7 @@ export function chartHoleSizeSchemaRemedy(detail: string): string | undefined {
 
 const chartSeries = z.object({
   name: z.string().max(500),
-  values: z.array(z.number()).max(1_000),
+  values: z.array(z.number()).max(1_000).describe('The numbers of the series, in the data\'s own units.'),
   color: seriesColorField,
   chartType: z.enum(['column', 'line']).optional(),
   axis: z.enum(['primary', 'secondary']).optional(),
@@ -752,8 +752,8 @@ const chartDataLabelStyle = z.object({
 }).strict();
 
 const chartAxisLabelFields = {
-  labelSizePt: z.number().min(1).max(400).optional(),
-  labelRotationDeg: z.number().min(-90).max(90).optional(),
+  labelSizePt: z.number().min(1).max(400).describe('Label size in points.').optional(),
+  labelRotationDeg: z.number().min(-90).max(90).describe('Label rotation in degrees.').optional(),
   showAxisLine: z.boolean().optional(),
 };
 
@@ -771,8 +771,8 @@ const chartValueAxisStyle = z.object({
   title: z.string().min(1).max(1_000).optional(),
   gridlineColor: colourField().optional(),
   hidden: z.boolean().optional(),
-  min: z.number().finite().optional(),
-  max: z.number().finite().optional(),
+  min: z.number().finite().describe('Lower end of the axis, in the data\'s own units.').optional(),
+  max: z.number().finite().describe('Upper end of the axis, in the data\'s own units.').optional(),
   numberFormat: z.string().min(1).max(255).optional(),
   majorGridlines: z.boolean().optional(),
   tickLabelPosition: z.enum(['nextTo', 'high', 'low', 'none']).optional(),
@@ -781,8 +781,8 @@ const chartValueAxisStyle = z.object({
 const chartTrendlineStyle = z.object({
   type: z.enum(['linear', 'exponential', 'logarithmic', 'movingAvg', 'polynomial', 'power', 'none']),
   seriesNumbers: z.array(z.number().int().positive('series numbers count from 1 (1 is the first series)').describe('Series number, counting from 1 in the order the series appear')).min(1).max(100).optional(),
-  order: z.number().int().min(2).max(6).optional(),
-  period: z.number().int().min(2).max(255).optional(),
+  order: z.number().int().min(2).max(6).describe('Degree of a polynomial trendline (2 to 6).').optional(),
+  period: z.number().int().min(2).max(255).describe('Points averaged by a moving-average trendline.').optional(),
   displayEquation: z.boolean().optional(),
   displayRSquared: z.boolean().optional(),
 }).strict();
@@ -795,7 +795,7 @@ const chartFloatingStyle = z.object({
 }).strict();
 
 const chartTitleFormat = z.object({
-  sizePt: z.number().min(1).max(400).optional(),
+  sizePt: z.number().min(1).max(400).describe('Font size in points.').optional(),
   bold: z.boolean().optional(),
   color: colourField().optional(),
 }).strict();
@@ -816,15 +816,15 @@ const chartAreaStyle = z.object({
 const chartStyle = z.object({
   chartFont: z.object({
     family: z.string().min(1).max(100).optional(),
-    sizePt: z.number().min(1).max(400).optional(),
+    sizePt: z.number().min(1).max(400).describe('Font size in points.').optional(),
     color: colourField().optional(),
   }).strict().optional().describe('Chart-wide font; size skips the title'),
   bars: z.object({
-    gapPercent: z.number().min(0).max(500).optional(),
-    overlapPercent: z.number().min(-100).max(100).optional(),
+    gapPercent: z.number().min(0).max(500).describe('Gap between bar groups, in percent of a bar.').optional(),
+    overlapPercent: z.number().min(-100).max(100).describe('Overlap of bars, in percent (negative leaves a gap).').optional(),
   }).strict().optional(),
   lines: z.object({
-    widthPt: z.number().min(0.25).max(20).optional(),
+    widthPt: z.number().min(0.25).max(20).describe('Line width in points.').optional(),
     smooth: z.boolean().optional(),
     showMarkers: z.boolean().optional(),
   }).strict().optional(),
@@ -851,7 +851,7 @@ const chartOp = z.object({
   // from the engine's single source of truth (dispatch validates the same
   // list and still carries the remedy for untyped callers).
   chartType: z.enum(SUPPORTED_CHART_2D_AND_3D_TYPES).optional(),
-  holeSize: z.number().int().min(1).max(90).optional(),
+  holeSize: z.number().int().min(1).max(90).describe('Doughnut hole, in percent of the diameter (1 to 90).').optional(),
   removeTitle: z.literal(true).optional().describe('Update only. Removes the chart title and its text; not with title or titleFormat.'),
   allowRebuild: z.boolean().optional().describe('Update only. Allows a data change to replace a workbook ASTra did not generate, or copy a shared one. Default false: refused.'),
   removeSeries: z.array(z.union([z.string().min(1).max(500), z.number().int().min(1)])).min(1).max(100).optional().describe('Update only. Series to remove: exact name or one-based position.'),
@@ -863,8 +863,8 @@ const chartOp = z.object({
   style: chartStyle.optional(),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
   id: z.string().min(1).max(256).optional(),
-  widthEmu: z.number().positive().max(100_000_000).optional(),
-  heightEmu: z.number().positive().max(100_000_000).optional(),
+  widthEmu: z.number().positive().max(100_000_000).describe('Width in EMU (914400 per inch).').optional(),
+  heightEmu: z.number().positive().max(100_000_000).describe('Height in EMU (914400 per inch).').optional(),
   widthIn: z.number().optional().describe('Inches, 0.1 to 22 (or widthEmu, not both).'),
   heightIn: z.number().optional().describe('Inches, 0.1 to 22 (or heightEmu, not both).'),
   altText: z.string().max(5_000).optional().describe('Alt text; update with "" clears it.'),
@@ -915,7 +915,7 @@ const footnoteOp = z.object({
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT),
   text: z.string().min(1).max(50_000),
   id: z.string().min(1).max(256).optional(),
-  offset: z.number().int().nonnegative().optional(),
+  offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end).').optional(),
   expectedVersion,
 }).strict();
 
@@ -926,7 +926,7 @@ const endnoteOp = z.object({
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT),
   text: z.string().min(1).max(50_000),
   id: z.string().min(1).max(256).optional(),
-  offset: z.number().int().nonnegative().optional(),
+  offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end).').optional(),
   expectedVersion,
 }).strict();
 
@@ -945,10 +945,10 @@ const watermarkOp = z.object({
   ...tracking,
   text: z.string().max(500).optional(),
   color: z.string().max(16).describe('Watermark colour: 6 hex digits, optionally with #, or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple. Any other value falls back to D1D5DB.').optional(),
-  fontSize: watermarkSizeSchema.optional(),
-  sz: watermarkSizeSchema.optional(),
-  opacity: z.number().min(0).max(1).optional(),
-  rotation: z.number().optional(),
+  fontSize: watermarkSizeSchema.describe('Text size in points (default 60).').optional(),
+  sz: watermarkSizeSchema.describe('Alias of fontSize: points.').optional(),
+  opacity: z.number().min(0).max(1).describe('0 (clear) to 1 (solid); default 0.3.').optional(),
+  rotation: z.number().describe('Degrees clockwise; default 315 (diagonal).').optional(),
   expectedVersion,
 }).strict();
 
@@ -1025,10 +1025,10 @@ const commentOp = z.object({
 const trackedChangeOp = z.object({
   action: z.literal('trackedChange'),
   operation: z.enum(['acceptAll', 'rejectAll', 'accept', 'reject', 'insert', 'delete']),
-  ids: z.array(z.number().int().nonnegative()).min(1).optional(),
+  ids: z.array(z.number().int().nonnegative()).min(1).describe('Ids of the changes, as inspect lists them.').optional(),
   target: z.string().min(1).optional(),
   text: z.string().optional(),
-  occurrence: z.number().int().min(1).optional(),
+  occurrence: z.number().int().min(1).describe('With target: which change of the node, from 1.').optional(),
   author: revisionAuthor,
   date: revisionDate,
   expectedVersion,
