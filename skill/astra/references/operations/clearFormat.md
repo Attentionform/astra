@@ -9,7 +9,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
 | `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
 ## Examples

@@ -38,7 +38,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `sz` | number (0 to 3276) or string | no | Font size: a number of half-points (24 is 12 pt) or a string in points such as "12pt"; at most 1638 pt. |
 | `fontFamily` | string (up to 128 characters) | no |  |
 | `highlight` | "yellow" \| "green" \| "cyan" \| "magenta" \| "blue" \| "red" \| "darkBlue" \| "darkCyan" \| "darkGreen" \| "darkMagenta" \| "darkRed" \| "darkYellow" \| "darkGray" \| "lightGray" \| "black" \| "white" \| "none" | no |  |
-| `lineSpacing` | number | no |  |
+| `lineSpacing` | number | no | 240ths of a line: 240 is single spacing, 360 is one and a half, 480 is double. |
 | `spacingBefore` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
 | `spacingAfter` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
 | `indentLeft` | number or string | no | Twips, "12pt", "10%" of the text width, or "margin" (left and right). |
@@ -48,7 +48,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `match` | string (1 to 1000 characters) | no | Word-level span: style only this literal substring (run splitting); an absent match fails with E_NOT_FOUND. |
 | `matchAll` | boolean | no | Style every occurrence of match (default false: first occurrence only). |
 | `matchCase` | boolean | no | Case-sensitive match (default true: pass false for case-insensitive). |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 **`color`**: A colour: 6 hex digits such as FF0000 (optionally with #), "auto", a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
 

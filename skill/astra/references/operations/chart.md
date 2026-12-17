@@ -13,7 +13,7 @@ Needs `operation`, one of: `insert`, `update`, `updateView3D`.
 | `operation` | "insert" \| "update" \| "updateView3D" | no |  |
 | `target` | string (1 to 256 characters) | no |  |
 | `chartType` | "column" \| "bar" \| "line" \| "pie" \| "doughnut" \| "area" \| "scatter" \| "combo" \| "columnStacked" \| "barStacked" \| "columnPercentStacked" \| "barPercentStacked" \| "bar3D" \| "line3D" \| "pie3D" \| "column3D" | no |  |
-| `holeSize` | integer (1 to 90) | no |  |
+| `holeSize` | integer (1 to 90) | no | Doughnut hole, in percent of the diameter (1 to 90). |
 | `removeTitle` | true | no | Update only. Removes the chart title and its text; not with title or titleFormat. |
 | `allowRebuild` | boolean | no | Update only. Allows a data change to replace a workbook ASTra did not generate, or copy a shared one. Default false: refused. |
 | `removeSeries` | array of string (1 to 500 characters) or integer (at least 1) (1 to 100 items) | no | Update only. Series to remove: exact name or one-based position. |
@@ -25,12 +25,12 @@ Needs `operation`, one of: `insert`, `update`, `updateView3D`.
 | `style` | object { chartFont, bars, lines, chartArea, plotArea, titleFormat, series, legend, dataLabels, axes, trendline, floating } | no |  |
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
 | `id` | string (1 to 256 characters) | no |  |
-| `widthEmu` | number (up to 100000000) | no |  |
-| `heightEmu` | number (up to 100000000) | no |  |
+| `widthEmu` | number (up to 100000000) | no | Width in EMU (914400 per inch). |
+| `heightEmu` | number (up to 100000000) | no | Height in EMU (914400 per inch). |
 | `widthIn` | number | no | Inches, 0.1 to 22 (or widthEmu, not both). |
 | `heightIn` | number | no | Inches, 0.1 to 22 (or heightEmu, not both). |
 | `altText` | string (up to 5000 characters) | no | Alt text; update with "" clears it. |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
 ## Examples

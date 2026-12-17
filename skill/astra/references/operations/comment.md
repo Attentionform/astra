@@ -12,7 +12,7 @@ Needs `operation`, one of: `insert`, `reply`, `resolve`, `unresolve`, `delete`.
 | `text` | string (1 to 50000 characters) | no |  |
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 ## Examples
 

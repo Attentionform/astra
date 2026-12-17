@@ -15,7 +15,7 @@ Needs `operation`, one of: `insert`.
 | `text` | string (up to 5000 characters) | no |  |
 | `url` | string (up to 2000 characters) | no |  |
 | `bookmarkName` | string (up to 256 characters) | no |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 ## Examples
 

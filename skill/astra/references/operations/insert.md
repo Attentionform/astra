@@ -14,16 +14,17 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `placeholder` | true or object { name } | no | The words are a placeholder: true, or {"name"} for the name that fill takes (letters, digits, _). |
 | `headers` | array of string (up to 10000 characters) or array of string (up to 10000 characters) (1 to 100 items) (up to 100 items) | no | Table header row (repeats on each page). With rows and no headers the table has no header row. |
 | `rows` | array of array of string (up to 10000 characters) or array of string (up to 10000 characters) (1 to 100 items) (up to 100 items) (up to 1000 items) | no | Table body rows; every row has as many cells as headers and as every other row. A cell is a text, or a list of texts for several paragraphs. |
-| `cellPadding` | integer or object { top, left, bottom, right } | no |  |
+| `cellPadding` | integer or object { top, left, bottom, right } | no | Space inside each cell, in twips: one number for all sides, or {top, left, bottom, right}. |
 | `tableStyle` | string (up to 128 characters) | no | Table: a table style of the document (default TableGrid). |
 | `characterStyle` | string (1 to 128 characters) | no | Paragraph: a character style for the new text, such as Strong. |
+| `style` | string (1 to 128 characters) | no | Paragraph: its paragraph style, such as "Heading 1". |
 | `widths` | array of integer (at least 1) (up to 100 items) or array of string (up to 16 characters) (up to 100 items) | no | Table: column widths, one each: twips, or shares such as "30%". |
-| `columnWidths` | array of integer (at least 1) (up to 100 items) or array of string (up to 16 characters) (up to 100 items) | no |  |
+| `columnWidths` | array of integer (at least 1) (up to 100 items) or array of string (up to 16 characters) (up to 100 items) | no | Table: column widths, one each: twips, or shares such as "30%". |
 | `indent` | integer or string (up to 32 characters) | no | Table: distance from the left margin, twips or "10mm". |
 | `columnAlign` | array of "left" \| "center" \| "right" (up to 100 items) | no | Table: the alignment of each column. |
 | `borders` | "all" \| "none" | no | Table: 'none' for a table without lines. |
 | `color` | string (up to 32 characters) | no | (see below) |
-| `thickness` | number | no |  |
+| `thickness` | number | no | Divider: thickness in eighths of a point (8 is 1 pt; default 12). |
 | `lineStyle` | string (up to 32 characters) | no |  |
 | `spacingBefore` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
 | `spacingAfter` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
@@ -31,13 +32,13 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `fileData` | string (up to 20000000 characters) | no |  |
 | `sample` | "logo" | no | Instead of filePath or fileData: a sample logo, and the picture place 'logo' unless placeholder names another. |
 | `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm". |
-| `height` | integer (1 to 100000000) | no |  |
-| `widthEmu` | integer (1 to 100000000) | no |  |
-| `heightEmu` | integer (1 to 100000000) | no |  |
-| `widthIn` | number | no |  |
-| `heightIn` | number | no |  |
+| `height` | integer (1 to 100000000) or string (up to 32 characters) | no | A picture's height: EMU, or "20mm". |
+| `widthEmu` | integer (1 to 100000000) | no | Width in EMU (914400 per inch). |
+| `heightEmu` | integer (1 to 100000000) | no | Height in EMU (914400 per inch). |
+| `widthIn` | number | no | Chart width in inches. |
+| `heightIn` | number | no | Chart height in inches. |
 | `chartType` | "column" \| "bar" \| "line" \| "pie" \| "doughnut" \| "area" \| "scatter" \| "combo" \| "columnStacked" \| "barStacked" \| "columnPercentStacked" \| "barPercentStacked" \| "bar3D" \| "line3D" \| "pie3D" \| "column3D" | no |  |
-| `holeSize` | integer (1 to 90) | no |  |
+| `holeSize` | integer (1 to 90) | no | Doughnut hole, in percent of the diameter (1 to 90). |
 | `title` | string (up to 1000 characters) | no |  |
 | `categories` | array of string (up to 500 characters) (up to 1000 items) | no |  |
 | `series` | array of object { name, values, color } (up to 100 items) | no |  |
@@ -60,7 +61,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `target` | "body" \| "header" \| "footer" | no |  |
 | `pageType` | "default" \| "first" \| "even" | no |  |
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object { cellPadding } | no |  |
 
 **`anchor`**: A node id from inspect_document, or 'start' / 'end' for the first / last block of the document (no inspect needed; '@start' and '@end' work too). With 'start', position defaults to 'before'; with 'end', to 'after'.

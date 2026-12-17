@@ -20,7 +20,7 @@ Needs `operation`, one of: `apply`, `create`, `modify`.
 | `match` | string (1 to 1000 characters) | no | With a character style: the words that take it |
 | `matchAll` | boolean | no |  |
 | `matchCase` | boolean | no |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 **`properties`**: create, modify: the formatting, with the keys of the style operation (bold, color, fontSize, fontFamily, alignment, spacingBefore, indentFirstLine, borderBottom, fill, tabStops, keepWithNext, caps ...).
 

@@ -10,7 +10,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `trackChanges` | boolean | no |  |
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
 ## Examples

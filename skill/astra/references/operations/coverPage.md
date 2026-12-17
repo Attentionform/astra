@@ -12,7 +12,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `client` | string (up to 1000 characters) | no | Who it is prepared for (the client name). |
 | `author` | string (up to 1000 characters) | no |  |
 | `date` | string (up to 100 characters) | no | Text such as "12 December 2026". Left out, the place stays for fill. |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object { template, title, subtitle, client, author, date } | no |  |
 
 ## Examples

@@ -14,7 +14,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `title` | string (up to 1000 characters) | no |  |
 | `theme` | string (up to 32 characters) | no |  |
 | `position` | "before" \| "after" | no |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
 ## Examples

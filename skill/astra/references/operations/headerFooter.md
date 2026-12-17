@@ -20,7 +20,7 @@ Needs `operation`, one of: `set`, `remove`.
 | `numberFormat` | string (up to 32 characters) | no |  |
 | `placeholder` | true or object { name } | no | The words are a placeholder: true, or {"name"} for the name that fill takes (letters, digits, _). |
 | `match` | string (1 to 1000 characters) | no | With placeholder: the words of the text that are the placeholder (all of them when left out). |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 ## Examples
 

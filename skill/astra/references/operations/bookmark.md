@@ -14,7 +14,7 @@ Needs `operation`, one of: `insert`.
 | `bookmarkName` | string (up to 256 characters) | no |  |
 | `name` | string (up to 256 characters) | no |  |
 | `at` | "start" \| "end" | no | Mark the start or end of the block instead of holding its text. |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 ## Examples
 

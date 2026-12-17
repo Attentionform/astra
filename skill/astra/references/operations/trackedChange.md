@@ -8,13 +8,13 @@ Needs `operation`, one of: `acceptAll`, `rejectAll`, `accept`, `reject`, `insert
 |---|---|---|---|
 | `action` | "trackedChange" | yes |  |
 | `operation` | "acceptAll" \| "rejectAll" \| "accept" \| "reject" \| "insert" \| "delete" | yes |  |
-| `ids` | array of integer (at least 1 items) | no |  |
+| `ids` | array of integer (at least 1 items) | no | Ids of the changes, as inspect lists them. |
 | `target` | string (at least 1 characters) | no |  |
 | `text` | string | no |  |
-| `occurrence` | integer (at least 1) | no |  |
+| `occurrence` | integer (at least 1) | no | With target: which change of the node, from 1. |
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 ## Examples
 

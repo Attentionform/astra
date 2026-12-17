@@ -14,13 +14,13 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `margins` | any or object { top, bottom, left, right, header, footer, gutter } | no |  |
 | `gutterPosition` | "left" \| "top" | no |  |
 | `mirrorMargins` | boolean | no |  |
-| `columns` | integer (1 to 12) | no |  |
+| `columns` | integer (1 to 12) | no | Number of columns (1 to 12). |
 | `pageNumberStart` | integer (0 to 32767) or "continue" | no | The section's first page number; {pages} counts from here. |
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
 | `target` | string (1 to 256 characters) | no |  |
 | `fitMedia` | boolean | no |  |
 | `bleed` | true | no | The section reaches every edge of the paper, for a cover: all margins are 0 and the section keeps no room for a header or footer, in Word too. Not with margins. |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 ## Examples
 

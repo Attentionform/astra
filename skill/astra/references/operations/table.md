@@ -29,19 +29,19 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `headerFill` | string (up to 32 characters) | no | (see below) |
 | `zebra` | boolean | no |  |
 | `textColor` | string (up to 32 characters) | no | (see below) |
-| `widths` | array of number (up to 100 items) | no |  |
-| `columnWidths` | array of number (up to 100 items) | no |  |
+| `widths` | array of number (up to 100 items) | no | Column widths in twips (1440 per inch), one for each column. |
+| `columnWidths` | array of number (up to 100 items) | no | Column widths in twips (1440 per inch), one for each column. |
 | `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm". |
 | `indent` | integer or string (up to 32 characters) | no | setTableAlignment: distance from the left margin. |
-| `height` | integer (at least 1) | no |  |
+| `height` | integer (at least 1) | no | setRowHeight: twips (1440 per inch). |
 | `rule` | "atLeast" \| "exact" \| "auto" | no |  |
 | `widthIn` | number | no | setTableWidth: inches; give one of widthIn, widthPercent, widthTwips. |
 | `widthPercent` | number | no | setTableWidth: 1 to 100, of the text width. |
-| `widthTwips` | integer | no |  |
+| `widthTwips` | integer | no | setTableWidth: twips (1440 per inch). |
 | `columns` | "scale" \| "keep" or integer (1 to 63) | no | setTableWidth: scale (default) or keep. splitCell: how many columns. |
 | `rows` | integer (1 to 63) | no | splitCell: how many rows (a divisor of the rows a merged cell covers). |
 | `heightIn` | number | no | setRowHeights: inches; or heightTwips; none with rule auto. |
-| `heightTwips` | integer | no |  |
+| `heightTwips` | integer | no | setRowHeights: twips (1440 per inch); or heightIn. |
 | `border` | string (up to 32 characters) | no |  |
 | `val` | string (up to 16 characters) | no | setBorder: the line style (default single); none or nil removes. |
 | `color` | string (up to 32 characters) | no | (see below) |
@@ -49,14 +49,14 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `vAlign` | string (up to 16 characters) | no |  |
 | `align` | "left" \| "center" \| "right" | no |  |
 | `alignment` | "left" \| "center" \| "right" | no |  |
-| `padding` | integer or object { top, left, bottom, right } | no |  |
+| `padding` | integer or object { top, left, bottom, right } | no | Space inside each cell, in twips: one number for all sides, or {top, left, bottom, right}. |
 | `fromRow` | integer | no | mergeCells: first row of the range. |
 | `fromCol` | integer | no | mergeCells: first column of the range. |
 | `toRow` | integer | no | mergeCells: last row (default fromRow). |
 | `toCol` | integer | no | mergeCells: last column (default fromCol). |
 | `captionText` | string (up to 5000 characters) | no |  |
 | `captionPosition` | "above" \| "below" | no |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 **`operation`**: Parameters each operation reads (row and col count from 1): updateCell(row,col,text,removeFields); setCaption(captionText,captionPosition,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col,columns,rows); setBorder(row,col,border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,width,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment,indent); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.
 

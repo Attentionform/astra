@@ -11,7 +11,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
 | `anchor` | string (1 to 256 characters) | yes | A node id, or 'start' / 'end' for the first / last block. |
 | `position` | "before" \| "after" | yes |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
 ## Examples

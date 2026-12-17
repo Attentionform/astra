@@ -20,7 +20,7 @@ Needs `operation`, one of: `insert`, `replace`, `resize`, `reposition`, `setWrap
 | `sample` | "logo" | no | Instead of filePath or fileData: a sample logo, and the picture place 'logo' unless placeholder names another. |
 | `placeholder` | true or object { name } | no | The words are a placeholder: true, or {"name"} for the name that fill takes (letters, digits, _). |
 | `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm". |
-| `height` | integer (1 to 100000000) | no |  |
+| `height` | integer (1 to 100000000) or string (up to 32 characters) | no | A picture's height: EMU, or "20mm". |
 | `wrapMode` | "inline" \| "square" \| "tight" \| "through" \| "topAndBottom" \| "behindText" \| "inFrontOfText" | no |  |
 | `x` | integer or string (up to 32 characters) | no | Floating picture: left, center, right, EMU or "20mm". |
 | `y` | integer or string (up to 32 characters) | no | Floating picture: top, center, bottom, EMU or "20mm". |
@@ -28,7 +28,7 @@ Needs `operation`, one of: `insert`, `replace`, `resize`, `reposition`, `setWrap
 | `captionText` | string (up to 5000 characters) | no |  |
 | `removeFields` | boolean | no |  |
 | `altText` | string (up to 5000 characters) | no |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 ## Examples
 

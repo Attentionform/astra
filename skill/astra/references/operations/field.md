@@ -14,12 +14,12 @@ Needs `operation`, one of: `insertTOC`, `insertPageNumber`, `insertWordCount`, `
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
 | `position` | "before" \| "after" | no |  |
 | `title` | string (up to 1000 characters) | no |  |
-| `levels` | integer (1 to 9) | no |  |
+| `levels` | integer (1 to 9) | no | Table of contents: heading levels to list, 1 to 9. |
 | `placeholderText` | string (1 to 1000 characters) | no | insertTOC: show this text until Word builds the entries; no heading is needed. |
 | `target` | "body" \| "header" \| "footer" | no |  |
 | `pageType` | "default" \| "first" \| "even" | no |  |
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
 ## Examples

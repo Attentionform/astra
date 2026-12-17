@@ -17,7 +17,7 @@ Needs `operation`, one of: `insert`, `replace`.
 | `target` | string (1 to 256 characters) | no |  |
 | `id` | string (1 to 256 characters) | no |  |
 | `mode` | "auto" \| "latex" \| "plain" | no |  |
-| `expectedVersion` | integer | no |  |
+| `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
 ## Examples
