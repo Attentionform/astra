@@ -24,7 +24,7 @@ import { SectionOperation, executeSection, sectionBreakNode } from './operations
 import { PageSetupOperation, executePageSetup } from './operations/pageSetup';
 import { NamedStyleOperation, executeNamedStyle } from './operations/namedStyle';
 import { FieldOperation, executeField } from './operations/field';
-import { EquationOperation, executeEquation, equationOf, equationProblem } from './operations/equation';
+import { EquationOperation, executeEquation, cellFormulas, equationOf, equationProblem } from './operations/equation';
 import { ListOperation, executeList } from './operations/list';
 import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange } from './operations/headerFooter';
 import { ChartOperation, executeChart, type ChartStaleBodyRef, type ChartUpdateReport } from './operations/chart';
@@ -1400,9 +1400,13 @@ export class OperationEngine {
     const doc = this.parser?.getDocumentDom();
     if (!doc) return [];
     return operations.flatMap((op, index) => {
-      const equation = this.resolveAction(op as BaseOperation) === 'equation' ? equationOf(op as unknown as EquationOperation) : undefined;
-      const problem = equation && equationProblem(doc, equation.latex, equation.mode);
-      return problem ? [{ index, problem }] : [];
+      const action = this.resolveAction(op as BaseOperation);
+      const equation = action === 'equation' ? equationOf(op as unknown as EquationOperation) : undefined;
+      const found = [
+        equation && equationProblem(doc, equation.latex, equation.mode),
+        ...cellFormulas({ ...(op as unknown as Record<string, unknown>), action }).map((latex) => equationProblem(doc, latex, 'latex')),
+      ].filter((problem): problem is string => !!problem);
+      return found.map((problem) => ({ index, problem }));
     });
   }
 

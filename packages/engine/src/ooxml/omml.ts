@@ -1445,7 +1445,8 @@ function latexLimit(el: Element, depth: number): LatexPiece {
     const text = kids[0].textContent ?? '';
     const wholeOperand = p.startsWord
       ? p.s === text && !text.includes('[') && operandPrefixLength(text) === text.length
-      : !p.endsNary && !p.s.startsWith('\\text') && !p.s.startsWith('\\operatorname{');
+      // A command with an argument (`\\mathrm{..}`) goes in braces, as other LaTeX readers expect.
+      : !p.endsNary && !/^\\[A-Za-z]+\{/.test(p.s);
     if (wholeOperand) return p;
   }
   return piece(`{${latexSeq(kids, depth)}}`);

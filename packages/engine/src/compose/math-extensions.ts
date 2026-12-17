@@ -1,4 +1,4 @@
-import { Marked } from 'marked';
+import { Lexer, Marked } from 'marked';
 
 // Block math: "$$" fence lines, a one-line "$$ x $$", or a "\[" / "\]" fence.
 // The token text is the untouched LaTeX; code fences are left alone, and a
@@ -79,4 +79,9 @@ const instanceDollar = new Marked({ extensions: [blockMath, parenMath, dollarMat
 export function lexMarkdown(src: string, opts: { dollarMath?: boolean } = {}) {
   const inst = opts.dollarMath ? instanceDollar : instanceDefault;
   return inst.lexer(src, { ...inst.defaults, gfm: true, breaks: false });
+}
+
+/** Lexes the inline Markdown of a table cell, where `\\(...\\)` is a formula. */
+export function lexInlineMarkdown(src: string) {
+  return Lexer.lexInline(src, { ...instanceDefault.defaults, gfm: true, breaks: false });
 }

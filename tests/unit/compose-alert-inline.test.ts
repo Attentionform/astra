@@ -69,10 +69,9 @@ describe('inline formatting inside alert callouts', () => {
     expect(tbl).toContain('Second part cites [1].');
   });
 
-  it('still refuses images, raw HTML, inline math and note markers', () => {
+  it('still refuses images, raw HTML and note markers', () => {
     expect(() => compileMarkdown('> [!NOTE]\n> see ![a](x.png)\n')).toThrow(/images are out of scope/);
     expect(() => compileMarkdown('> [!NOTE]\n> a <b>x</b> b\n')).toThrow(/raw HTML/);
-    expect(() => compileMarkdown('> [!NOTE]\n> solve \\(x+1\\) now\n')).toThrow(/inline math inside alerts/);
     expect(() => compileMarkdown('> [!NOTE]\n> note[^a]\n\n[^a]: body\n')).toThrow(/footnote markers inside alerts/);
   });
 

@@ -188,6 +188,13 @@ function findNode(ast: DocumentAST, id: string): { section: Section; index: numb
 }
 
 /** Why this LaTeX cannot be written as an equation, or undefined when it can. Nothing in the document changes. */
+/** The formulas of the cells of a table that is inserted. */
+export function cellFormulas(op: { action?: string; type?: unknown; headers?: unknown; rows?: unknown }): string[] {
+  if (op.action !== 'insert' || op.type !== 'table') return [];
+  const text = [op.headers, op.rows].flat(3).filter((cell): cell is string => typeof cell === 'string');
+  return text.flatMap((cell) => Array.from(cell.matchAll(/\\\(([^\n]{1,500}?)\\\)/g), (match) => match[1]));
+}
+
 export function equationProblem(doc: Document, latex: string, mode?: EquationOperation['mode']): string | undefined {
   try {
     assertSafeLatex(latex);

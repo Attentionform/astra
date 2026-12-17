@@ -190,6 +190,33 @@ type BlockToken = Token & {
   align?: Array<'left' | 'center' | 'right' | null>;
 };
 
+/** The text of a table cell with every `$...$` that was read as a formula written as `\\(...\\)`. Code keeps its dollars. */
+function withParenMath(text: string, tokens: readonly InlineToken[] | undefined): string {
+  const formulas: { raw: string; text: string }[] = [];
+  const find = (list: readonly InlineToken[]): void => {
+    for (const token of list) {
+      const t = token as { type?: string; raw?: string; text?: string; tokens?: InlineToken[] };
+      if (t.type === 'dollarMath') formulas.push({ raw: t.raw ?? '', text: t.text ?? '' });
+      else if (Array.isArray(t.tokens)) find(t.tokens);
+    }
+  };
+  find(tokens ?? []);
+  if (formulas.length === 0) return text;
+  let next = 0;
+  return text.split(/(`+[^`]*`+)/).map((part, at) => {
+    if (at % 2 === 1) return part;
+    let out = '';
+    let rest = part;
+    for (; next < formulas.length; next++) {
+      const found = rest.indexOf(formulas[next].raw);
+      if (found < 0) break;
+      out += `${rest.slice(0, found)}\\(${formulas[next].text}\\)`;
+      rest = rest.slice(found + formulas[next].raw.length);
+    }
+    return out + rest;
+  }).join('');
+}
+
 /**
  * Compiles Markdown to validated engine ops (pure except asset reads: no
  * session IO, deterministic ids). Throws `E_VALIDATION` with a 1-based line
@@ -488,8 +515,8 @@ export function compileMarkdownDetailed(
             else if (!open.delete(tag.name)) fail(line, `</${tag.name}> closes nothing in a table cell`, `write <${tag.name}> before the text in the same cell`);
           }
         }
-        if (t.type === 'parenMath' || t.type === 'dollarMath') {
-          fail(line, 'inline math inside tables is out of scope', 'move the math into a body paragraph');
+        if ((t.type === 'parenMath' || t.type === 'dollarMath') && insideLink) {
+          fail(line, 'inline math inside a link is out of scope', 'move the math outside the link text');
         }
         const nested = (t as { tokens?: InlineToken[] }).tokens;
         if (Array.isArray(nested) && nested.length > 0) walkCell(nested, insideLink);
@@ -632,9 +659,6 @@ export function compileMarkdownDetailed(
         if (t.type === 'html' && !inlineTag((t as { raw?: string }).raw ?? '')) {
           fail(line, 'raw HTML is out of scope in an alert', 'use plain Markdown blocks instead of HTML tags');
         }
-        if (t.type === 'parenMath' || t.type === 'dollarMath') {
-          fail(line, 'inline math inside alerts is out of scope', 'move the math into a body paragraph');
-        }
         const nested = (t as { tokens?: InlineToken[] }).tokens;
         if (Array.isArray(nested) && nested.length > 0) walkAlert(nested);
       }
@@ -648,7 +672,7 @@ export function compileMarkdownDetailed(
    * italic, strikethrough, inline code and links in the title and body are
    * kept: the callout op carries a compile-time `id` plus the span segments
    * in `params`, and `applyInlineSpans` rebuilds the runs after the batch.
-   * Images, raw HTML, inline math and note markers still fail instead of
+   * Images, raw HTML and note markers still fail instead of
    * dropping content, and citation keys resolve to `[n]` text. An optional
    * bold-only first line becomes the callout title. Footnote markers fail:
    * a note anchors on a paragraph and the callout body is a table cell
@@ -1256,8 +1280,11 @@ export function compileMarkdownDetailed(
         const rowCells = (token.rows ?? []) as Array<Array<{ text: string; tokens?: InlineToken[] }>>;
         for (const cell of headerCells) failOnSpanTokensInCell(cell.tokens, line);
         for (const row of rowCells) for (const cell of row) failOnSpanTokensInCell(cell.tokens, line + 2);
-        const cleanHeaders = header.map((h) => replaceCitationsInPlainCell(h, line));
-        const cleanRows = rows.map((row) => row.map((cell) => replaceCitationsInPlainCell(cell, line)));
+        // A cell is Markdown text to the table, which reads `\(...\)` as a formula: dollars that were read as one are written so.
+        const inCell = (text: string, cell: { tokens?: InlineToken[] } | undefined, at: number): string =>
+          replaceCitationsInPlainCell(withParenMath(text, cell?.tokens), at);
+        const cleanHeaders = header.map((h, c) => inCell(h, headerCells[c], line));
+        const cleanRows = rows.map((row, r) => row.map((cell, c) => inCell(cell, rowCells[r]?.[c], line)));
         for (const h of cleanHeaders) {
           if (FOOTNOTE_REF_PATTERN.test(h)) {
             FOOTNOTE_REF_PATTERN.lastIndex = 0;

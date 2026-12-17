@@ -146,18 +146,11 @@ describe('inline math in a document', () => {
 });
 
 describe('inline math errors name the line and change nothing', () => {
-  it('refuses math inside a link, a table cell and an alert', () => {
+  it('refuses math inside a link', () => {
     const link = compileError('x\n\n[see \\(x\\)](https://example.com)\n');
     expect(link).toContain('E_VALIDATION');
     expect(link).toContain('line 3');
     expect(link).toContain('inline math inside a link');
-    const cell = compileError('| a | b |\n|---|---|\n| \\(x\\) | 2 |\n');
-    expect(cell).toContain('inline math inside tables');
-    const cellDollar = compileError('| a | b |\n|---|---|\n| $x$ | 2 |\n', true);
-    expect(cellDollar).toContain('inline math inside tables');
-    const alert = compileError('> [!NOTE]\n> See \\(x_1\\) here\n');
-    expect(alert).toContain('inline math inside alerts');
-    expect(alert).toContain('line 2');
   });
 
   it('reports converter failures with the Markdown line and leaves the document unchanged', async () => {

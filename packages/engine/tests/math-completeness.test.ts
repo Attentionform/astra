@@ -64,6 +64,10 @@ describe('formulas of real papers', () => {
     for (const latex of ['\\sin x', '\\log_2 x', '\\operatorname{softmax}(x)']) expect(xml(latex), latex).toContain('<m:lit/><m:sty m:val="p"/>');
   });
 
+  it('writes a command with an argument in braces as a script', () => {
+    expect(ommlToLatex(latexToOmml(doc(), 'd_{\\mathrm{model}}^{\\mathbb{R}}'))).toBe('d_{\\mathrm{model}}^{\\mathbb{R}}');
+  });
+
   it('keeps the delimiters of a delimited matrix', () => {
     expect(xml('\\begin{pmatrix} a \\end{pmatrix}')).toMatch(/<m:begChr m:val="\("\/><m:endChr m:val="\)"\/>.*<m:m>/);
     expect(xml('\\begin{cases} a & b \\end{cases}')).toMatch(/<m:begChr m:val="\{"\/><m:endChr m:val=""\/>/);

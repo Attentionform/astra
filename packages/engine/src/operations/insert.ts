@@ -37,6 +37,9 @@ import { trackInsertedBlock } from '../ooxml/tracked-marks';
 import { trackingRequested } from '../tracking-policy';
 import { requireColour } from './colour';
 import { relationshipsRoot, createRelationshipElement } from '../ooxml/relationships-dom';
+import { lexInlineMarkdown } from '../compose/math-extensions';
+import { latexToOmml } from '../ooxml/omml';
+import { assertSafeLatex } from './equation';
 
 /**
  * Add a paragraph, a table, a divider, a page break, a section break or raw XML before or after a node (`action: 'insert'`). `anchor` is the node and `position` says on which side.
@@ -125,7 +128,10 @@ export type CellContent = string | string[];
 const paragraphsIn = (cell: CellContent): string[] => (Array.isArray(cell) ? cell.map(String) : [String(cell)]);
 const cellWords = (cell: CellContent): string => paragraphsIn(cell).join(' ');
 /** The longest paragraph of a cell, which the column widths are fitted to. */
-const longestLine = (cell: CellContent): string => paragraphsIn(cell).reduce((a, b) => (b.length > a.length ? b : a), '');
+const longestLine = (cell: CellContent): string => paragraphsIn(cell).map(asShown).reduce((a, b) => (b.length > a.length ? b : a), '');
+/** A cell's text with each formula cut down to about what it shows, so its source does not widen the column. */
+const asShown = (text: string): string =>
+  text.replace(/\\\((.*?)\\\)/g, (_whole, latex: string) => latex.replace(/\\(?:mathrm|mathbf|mathit|mathsf|mathbb|mathcal|mathfrak|boldsymbol|text|operatorname|left|right|begin\{[^}]*\}|end\{[^}]*\})/g, '').replace(/\\[A-Za-z]+/g, 'x').replace(/[{}_^\\ ]/g, ''));
 
 function deriveInsertSeed(op: InsertOperation): string {
   if (op.id) return op.id;
@@ -486,6 +492,8 @@ function scanUsedParaIds(doc: Document): Set<string> {
 
 interface CellRunSegment {
   text: string;
+  /** `text` is the LaTeX of an inline formula. */
+  math?: boolean;
   bold?: boolean;
   italic?: boolean;
   strike?: boolean;
@@ -540,6 +548,13 @@ function extractCellInlineSegments(
         segments.push(...extractCellInlineSegments(token.tokens ?? [], { ...flags, linkUrl: href }, open));
         break;
       }
+      case 'parenMath': {
+        if (flags.linkUrl !== undefined) {
+          throw new Error('E_VALIDATION: inline math inside a link is out of scope. Remedy: move the math outside the link text.');
+        }
+        segments.push({ text: String(token.text ?? ''), ...flags, math: true });
+        break;
+      }
       case 'br':
         segments.push({ text: ' ', ...flags });
         break;
@@ -586,7 +601,7 @@ export function appendMarkdownRuns(
   doc: Document,
   p: Element,
   cellText: string,
-  options: { defaultBold?: boolean; ast?: DocumentAST; parser?: DocxParser; guide?: StyleGuideConfig; markdown?: boolean; addLink?: (url: string) => string }
+  options: { defaultBold?: boolean; ast?: DocumentAST; parser?: DocxParser; guide?: StyleGuideConfig; markdown?: boolean; math?: boolean; addLink?: (url: string) => string }
 ): void {
   const { defaultBold = false, ast, parser, guide } = options;
   if (cellText.length === 0) {
@@ -602,7 +617,8 @@ export function appendMarkdownRuns(
   }
 
   // Fast path for cells with zero markdown syntax markers
-  if (!options.markdown && !/[*_`~[]|<(?:br|\/?(?:sub|sup|u))[\s/>]/i.test(cellText)) {
+  const math = options.math === true && cellText.includes('\\(');
+  if (!options.markdown && !math && !/[*_`~[]|<(?:br|\/?(?:sub|sup|u))[\s/>]/i.test(cellText)) {
     const r = createWordElement(doc, 'w:r');
     if (defaultBold) {
       const rPr = createWordElement(doc, 'w:rPr');
@@ -614,7 +630,7 @@ export function appendMarkdownRuns(
     return;
   }
 
-  const tokens = marked.Lexer.lexInline(cellText);
+  const tokens = math ? lexInlineMarkdown(cellText) : marked.Lexer.lexInline(cellText);
   const segments = extractCellInlineSegments(tokens);
 
   if (segments.length === 0) {
@@ -632,7 +648,11 @@ export function appendMarkdownRuns(
   let i = 0;
   while (i < segments.length) {
     const seg = segments[i];
-    if (!seg.linkUrl) {
+    if (seg.math) {
+      assertSafeLatex(seg.text);
+      p.appendChild(latexToOmml(doc, seg.text));
+      i++;
+    } else if (!seg.linkUrl) {
       const r = createWordElement(doc, 'w:r');
       const isBold = defaultBold || !!seg.bold;
       const needsRPr = isBold || seg.italic || seg.strike || seg.code || seg.underline || seg.vertAlign;
@@ -1329,7 +1349,7 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
         const tc = newCell(column);
         for (const words of paragraphsIn(h)) {
           const p = createWordElement(doc, 'w:p');
-          appendMarkdownRuns(doc, p, words, { defaultBold: headerBold, ast, parser, guide, markdown: mdCells });
+          appendMarkdownRuns(doc, p, words, { defaultBold: headerBold, ast, parser, guide, markdown: mdCells, math: true });
           tc.appendChild(p);
         }
         headerTr.appendChild(tc);
@@ -1347,7 +1367,7 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
         const tc = newCell(column);
         for (const words of paragraphsIn(cellText)) {
           const p = createWordElement(doc, 'w:p');
-          appendMarkdownRuns(doc, p, words, { defaultBold: false, ast, parser, guide, markdown: mdCells });
+          appendMarkdownRuns(doc, p, words, { defaultBold: false, ast, parser, guide, markdown: mdCells, math: true });
           tc.appendChild(p);
         }
         tr.appendChild(tc);

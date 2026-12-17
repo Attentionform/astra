@@ -1021,7 +1021,6 @@ describe('compose alert blockquotes', () => {
     expectLineError(() => compileMarkdown('> [!NOTE]\n> - item\n'), 1, 'list blocks');
     expectLineError(() => compileMarkdown('> [!NOTE]\n> see ![alt](x.png)\n'), 2, 'images are out of scope');
     expectLineError(() => compileMarkdown('> [!NOTE]\n> a <b>x</b> b\n'), 2, 'raw HTML');
-    expectLineError(() => compileMarkdown('> [!NOTE]\n> solve \\(x+1\\) now\n'), 2, 'inline math inside alerts');
     expectLineError(() => compileMarkdown('> [!NOTE]\n> note[^a]\n\n[^a]: body\n'), 2, 'footnote markers inside alerts');
   });
 

@@ -163,14 +163,14 @@ describe('Table Cell Rich Text and Hyperlinks (AS-03)', () => {
     expect(() => compileMarkdown(md)).toThrow(/raw HTML is out of scope in a table/);
   });
 
-  it('rejects inline math inside table cells', () => {
+  it('passes a formula in a table cell on as \\(...\\)', () => {
     const md = [
       '| Col 1 | Col 2 |',
       '| --- | --- |',
       '| $E = mc^2$ | Data |',
     ].join('\n');
 
-    expect(() => compileMarkdown(md, { dollarMath: true })).toThrow(/inline math inside tables is out of scope/);
+    expect(JSON.stringify(compileMarkdown(md, { dollarMath: true }))).toContain('\\\\(E = mc^2\\\\)');
   });
 
   it('rejects disallowed link schemes inside table cells', () => {

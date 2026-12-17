@@ -8,6 +8,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **Formulas in table cells and alerts.** `\(...\)` in a cell of an inserted or composed table, and in an alert, is a real Word equation; compose also reads `$...$` there with `dollarMath`.
 - **Equations take the LaTeX that papers use:** `\mathbb`, `\mathcal`, `\mathscr`, `\mathfrak`, bold `\mathbf` and `\boldsymbol`, norms (`\|v\|`, `\lvert x \rvert`), `\underbrace`, `\overbrace`, `\overset`, `\stackrel`, `\overline`, `\binom`, `aligned`, `gathered`, `cases`, and more delimiters and symbols. Nesting up to 32 levels converts; before, a formula with a fraction in an exponent could be refused.
 
 - **`astra help <operation>`** (or `help batch <operation>`) shows the keys of a batch operation with their units, an example of each form, and how cells, tables and sections are addressed.

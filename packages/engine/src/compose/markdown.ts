@@ -127,7 +127,7 @@
  * matching TIP, IMPORTANT, WARNING, CAUTION tags) compile to real `callout`
  * containers (an optional bold-only first line becomes the callout title;
  * bold, italic, code and links in the title and body are kept, while images,
- * raw HTML, inline math and note markers fail closed so no content is
+ * raw HTML and note markers fail closed so no content is
  * silently dropped). Any other `>` quote compiles to paragraphs in the
  * `Quote` style (see `compileQuote` in compile.ts). Alert tags carry no
  * explicit theme syntax, so a guided compose skins them with the guide
