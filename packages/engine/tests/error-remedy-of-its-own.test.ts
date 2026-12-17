@@ -4,6 +4,9 @@
 import { describe, it, expect } from 'vitest';
 import { DocxParser } from '../src/parser';
 import { OperationEngine } from '../src/operation-engine';
+import { createMcpSessionStore } from '../src/tool-layer/lib/session-store';
+import { handleExecuteBatch } from '../src/tool-layer/lib/mcp/handlers/search-batch';
+import { handleNewDocument } from '../src/tool-layer/tools/new-document';
 
 async function fail(op: (id: string) => unknown) {
   const parser = DocxParser.createNewDocument('blank');
@@ -25,5 +28,18 @@ describe('the remedy of a failed operation', () => {
   it('is the stale id advice when the node is not there', async () => {
     const result = await fail(() => ({ action: 'replace', target: 'gone', text: 'delta' }));
     expect(result.errors[0].hint).toContain('Check if the target node ID is correct');
+  });
+});
+
+describe('the remedy that the MCP tool answers with', () => {
+  it('is that of the error, for the call and for each operation', async () => {
+    const store = createMcpSessionStore();
+    const opened = (await handleNewDocument(store, {})) as { sessionId: string };
+    const failed = (await handleExecuteBatch(store, { sessionId: opened.sessionId, operations: [{ action: 'replace', target: 'document', find: 'gamma', text: 'delta' }] })) as unknown as {
+      remedy?: string;
+      operationErrors?: { remedy?: string }[];
+    };
+    expect(failed.remedy).toContain('Check the exact text');
+    expect(failed.operationErrors?.[0].remedy).toContain('Check the exact text');
   });
 });

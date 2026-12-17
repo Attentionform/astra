@@ -182,7 +182,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
-- **An error keeps its own advice.** A `find` that matched nothing was answered with advice about stale node ids, and the Python client wrote the remedy twice.
+- **An error keeps its own advice.** A `find` that matched nothing was answered with advice about stale node ids, the MCP server replaced the remedy of an error with a general one, and the Python client wrote the remedy twice.
 - **Formatting written in `params` of an `insert` is refused,** not dropped without a word; `bold`, `fontFamily` and the like on an insert now name the `style` operation.
 
 - **All formulas that cannot be converted are named at once.** A batch or a Markdown input with several of them reported only the first, one per retry.
