@@ -49,6 +49,7 @@ import { rowCells, tableRows } from './ooxml/table-grid';
 import { ADDS_CONTENT, NOT_RECORDED_YET, revisionStampOf, trackingEntryOf, trackingKeyOf, trackingRequested, type NotTracked } from './tracking-policy';
 import { applyDocumentIdentity } from './document-title';
 import { noteMarkOrder, orderNotesAfter } from './operations/note-order';
+import { listNewFonts, unlistedFonts } from './operations/font-table';
 import { trackPropertyChanges } from './ooxml/property-tracker';
 import { trackAddedContent, trackSectionBreak } from './ooxml/content-tracker';
 import { takeRevisionId } from './ooxml/revision-ids';
@@ -569,6 +570,7 @@ export class OperationEngine {
     const headerFooterBefore = this.parser?.headerFooterReferenceIds();
     const drawingUseBefore = this.parser?.drawingUseSnapshot(this.ast);
     const noteOrderBefore = this.parser && noteMarkOrder(this.parser);
+    const unlistedBefore = this.parser && unlistedFonts(this.parser);
     // OX-06: failed op must not stay pushed — capture the base so the catch
     // path can truncate even if a future edit pushes before routing.
     const historyBase = this.history.length;
@@ -583,6 +585,7 @@ export class OperationEngine {
       if (sectionNote) warnings.push(sectionNote);
       keepPageCounts(this.ast, this.parser);
       if (noteOrderBefore) orderNotesAfter(this.parser!, noteOrderBefore);
+      if (unlistedBefore) listNewFonts(this.parser!, unlistedBefore);
       this.pruneOrphanedHeaderFooters(headerFooterBefore);
       const drawingPrune = this.pruneUnusedDrawingParts(drawingUseBefore);
       if (drawingPrune?.skipped) warnings.push(`cleanupSkipped: ${drawingPrune.skipped}`);
@@ -718,6 +721,7 @@ export class OperationEngine {
     const headerFooterBefore = this.parser?.headerFooterReferenceIds();
     const drawingUseBefore = this.parser?.drawingUseSnapshot(this.ast);
     const noteOrderBefore = this.parser && noteMarkOrder(this.parser);
+    const unlistedBefore = this.parser && unlistedFonts(this.parser);
     // OX-06: rewind history[] on rollback — ops pushed before the failure
     // must not survive the rewind (they describe DOM state that no longer
     // exists). Manager snapshot/redo stacks need no engine-side pop: the
@@ -928,6 +932,7 @@ export class OperationEngine {
       if (sectionNote && !result.warnings.includes(sectionNote)) result.warnings.push(sectionNote);
       keepPageCounts(this.ast, this.parser);
       if (noteOrderBefore) orderNotesAfter(this.parser!, noteOrderBefore);
+      if (unlistedBefore) listNewFonts(this.parser!, unlistedBefore);
       this.pruneOrphanedHeaderFooters(headerFooterBefore);
       const drawingPrune = this.pruneUnusedDrawingParts(drawingUseBefore);
       if (drawingPrune) {
