@@ -1,5 +1,5 @@
 import { ommlToLatex } from './omml';
-import { closedBlockControl, dropPlaceholderStyle, isEditableTextControl, placeholderControlsOf, settleFilledControls } from './placeholder-text';
+import { closedBlockControl, dropPlaceholderStyle, hasPlaceholderStyle, isEditableTextControl, placeholderControlsOf, settleFilledControls } from './placeholder-text';
 import { settleNestedRevisions } from './revision-nesting';
 import { cellParagraphs } from './cell-paragraphs';
 import { WORD_NS, createWordElement, stampRevision } from './ns';
@@ -61,13 +61,13 @@ export function renumberSplitRuns(parts: Element[], nextId: () => number): void 
 }
 
 /** Copy of a run's properties for new text: the new text was not reformatted by a reviewer, so no formatting change is carried over. */
-function propertiesForNewText(properties: Element): Element {
+function propertiesForNewText(properties: Element, stillPrompt = false): Element {
   const copy = properties.cloneNode(true) as Element;
   for (const change of Array.from(copy.childNodes)) {
     if (change.nodeType === 1 && name(change as Element) === 'rPrChange') copy.removeChild(change);
   }
-  // Text that takes the place of a placeholder is ordinary text, not placeholder text.
-  dropPlaceholderStyle(copy);
+  // Text that takes the place of a placeholder is ordinary text; text that changes part of one leaves a prompt to fill.
+  if (!stillPrompt) dropPlaceholderStyle(copy);
   return copy;
 }
 
@@ -541,10 +541,27 @@ export function applyChunks(model: RunModel, chunks: DiffChunk[], options: RunEd
   return options.tracked && ids.length ? settleNestedRevisions(model.paragraph, options.author, ids, options.nextId, options.date) : ids;
 }
 
+/**
+ * The placeholders of the paragraph that are still prompts after the edit: a word of theirs stays. A placeholder is all the
+ * neighbouring runs in a placeholder style.
+ */
+function promptsLeft(model: RunModel, positions: readonly { type: DiffChunk['type']; text: string; at: number }[]): { start: number; end: number }[] {
+  const spans: { start: number; end: number }[] = [];
+  for (const segment of model.segments) {
+    if (!hasPlaceholderStyle(propertiesOf(segment.run))) continue;
+    const last = spans[spans.length - 1];
+    if (last && last.end === segment.start) last.end = segment.end;
+    else spans.push({ start: segment.start, end: segment.end });
+  }
+  return spans.filter(span => positions.some(chunk => chunk.type === 'equal' &&
+    /[\p{L}\p{N}]/u.test(chunk.text.slice(Math.max(0, span.start - chunk.at), Math.max(0, span.end - chunk.at)))));
+}
+
 function applyChunksRaw(model: RunModel, chunks: DiffChunk[], options: RunEditOptions): number[] {
   const { positions, toConvert } = checkChunks(model, chunks, options);
   if (!positions.some(chunk => chunk.type !== 'equal' && (chunk.text.length || (chunk.type === 'delete' && options.includeEmptyFields && model.opaque.some(item => item.kind === 'field' && item.start === item.end))))) return [];
   for (const item of toConvert) item.elements = expandSimpleField(item.elements.find(el => name(el) === 'fldSimple')!);
+  const prompts = promptsLeft(model, positions);
   // A paragraph whose visible text is entirely in one plain text run can be
   // edited in place. This keeps its surrounding anchors and existing run
   // structure without fragmenting a replacement into separate word runs.
@@ -555,7 +572,7 @@ function applyChunksRaw(model: RunModel, chunks: DiffChunk[], options: RunEditOp
     if (contents.length === 1 && name(contents[0]) === 't' && isPlainText(value)) {
       contents[0].textContent = value;
       const properties = propertiesOf(run);
-      if (properties) dropPlaceholderStyle(properties);
+      if (properties && !prompts.length) dropPlaceholderStyle(properties);
       if (/^\s|\s$/.test(value)) contents[0].setAttribute('xml:space', 'preserve');
       else contents[0].removeAttribute('xml:space');
       return [];
@@ -614,7 +631,10 @@ function applyChunksRaw(model: RunModel, chunks: DiffChunk[], options: RunEditOp
     const ref = edit.remove ? first ?? previous : previous ?? first;
     const run = createWordElement(doc, 'w:r');
     const properties = options.plain ? null : ref ? propertiesOf(ref.run) : segments.length === 0 ? markProperties(model.paragraph) : null;
-    if (properties) run.appendChild(propertiesForNewText(properties));
+    const stillPrompt = prompts.some(prompt => edit.remove
+      ? edit.at < prompt.end && edit.end > prompt.start
+      : edit.at > prompt.start && edit.at < prompt.end);
+    if (properties) run.appendChild(propertiesForNewText(properties, stillPrompt));
     appendRunText(run, chunk.text, model.symbols);
     let inserted: Element = run;
     if (options.tracked) {
