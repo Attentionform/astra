@@ -156,7 +156,7 @@ const EXAMPLES: Readonly<Record<string, Record<string, unknown>>> = {
   field_insertWordCount: { action: 'field', operation: 'insertWordCount', anchor: ID, position: 'after' },
   field_insertRef: { action: 'field', operation: 'insertRef', anchor: ID, kind: 'eq', label: 'softmax', format: 'bracketed' },
   field_setLabel: { action: 'field', operation: 'setLabel', anchor: ID, kind: 'sec', label: 'model' },
-  field_setNumbering: { action: 'field', operation: 'setNumbering', equationFormat: '({chapter}.{n})', restart: 'heading1' },
+  field_setNumbering: { action: 'field', operation: 'setNumbering', equationFormat: '[{n}]' },
   field_updateFields: { action: 'field', operation: 'updateFields' },
   equation_insert: { action: 'equation', operation: 'insert', anchor: ID, position: 'after', latex: 'E = mc^2' },
   equation_replace: { action: 'equation', operation: 'replace', target: '<equationNodeId>', latex: 'a^2 + b^2 = c^2' },

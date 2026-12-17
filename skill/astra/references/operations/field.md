@@ -67,7 +67,7 @@ field_setLabel:
 field_setNumbering:
 
 ```json
-{"action":"field","operation":"setNumbering","equationFormat":"({chapter}.{n})","restart":"heading1"}
+{"action":"field","operation":"setNumbering","equationFormat":"[{n}]"}
 ```
 
 field_updateFields:
