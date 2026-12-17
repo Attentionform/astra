@@ -52,7 +52,7 @@ export interface ImageOperation extends BaseOperation {
   /** insert: makes the picture a place that `fill` gives another picture. */
   placeholder?: true | { name?: string };
   width?: number; // In EMUs (914400 = 1 inch)
-  height?: number; // In EMUs
+  height?: number | string; // EMU, or a length such as "20mm"
   wrapMode?: ImageWrapMode;
   /** Where a floating picture goes: left, center, right, a number of EMU or a length such as "20mm". */
   x?: number | string;
@@ -159,6 +159,17 @@ export function declareImageType(zip: TextParts, ext: string, contentType: strin
 function pictureWidth(width: number | string | undefined, pageSetup: Parameters<typeof widthOnPage>[1]): number | undefined {
   if (typeof width === 'string') return widthOnPage(width, pageSetup, 'image width') * 635;
   return typeof width === 'number' && width > 0 ? width : undefined;
+}
+
+/** A picture's height in EMU: a number is EMU already, a string is a length. It takes no share of the page, as a width can. */
+function pictureHeight(height: number | string | undefined): number | undefined {
+  if (typeof height === 'string') {
+    if (!/^\s*(\d+(\.\d*)?|\.\d+)\s*[a-z"]*\s*$/i.test(height)) {
+      throw toError('E_VALIDATION', `image height '${height}' is not a length`, 'give a number of EMU or a length such as "20mm" or "2in"; only a width can be "text", "page" or a percentage.');
+    }
+    return parseLength(height, 'image height') * 635;
+  }
+  return typeof height === 'number' && height > 0 ? height : undefined;
 }
 
 /** Where a picture is to go: each axis an offset in EMU or a side, measured from the page or from inside the margins. */
@@ -365,7 +376,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     const extents = Array.from(xmlNode.getElementsByTagName('wp:extent')) as Element[];
 
     let widthEmu = pictureWidth(op.width, section.pageSetup);
-    let heightEmu = op.height;
+    let heightEmu = pictureHeight(op.height);
     if (widthEmu === undefined || heightEmu === undefined) {
       const curW = Number(extents[0]?.getAttribute('cx'));
       const curH = Number(extents[0]?.getAttribute('cy'));
@@ -797,9 +808,8 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
   // A standalone insert fits the text area of the section that it goes into.
   const targetSection = op.anchor !== undefined ? locateNode(ast.sections, op.anchor)?.section : undefined;
   const intrinsic = fitImageEmus(px, (targetSection ?? lastSection(ast.sections))?.pageSetup ? contentBoxOf((targetSection ?? lastSection(ast.sections))!.pageSetup!) : undefined);
-  const given = (v: unknown): number | undefined => (typeof v === 'number' && v > 0 ? v : undefined);
   const wGiven = pictureWidth(op.width, (targetSection ?? lastSection(ast.sections))?.pageSetup);
-  const hGiven = given(op.height);
+  const hGiven = pictureHeight(op.height);
   for (const [label, v] of [['width', wGiven], ['height', hGiven]] as const) {
     if (v !== undefined && v < 9525) {
       throw toError('E_VALIDATION', `image insert ${label} ${v} EMU is smaller than one pixel (9525 EMU)`, 'sizes are integers in EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi); pass for example width:2743200 for 3 inches');

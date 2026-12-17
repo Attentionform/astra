@@ -8,6 +8,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **A picture’s `height` takes a length** (`"20mm"`, `"2in"`) as its `width` does, on insert and resize. A share of the page stays a width only.
+
 - **`insert` takes `style` for a paragraph,** its paragraph style (`"Heading 1"`). A style the document does not have is refused with the list of its paragraph styles, also through `params.style`, which wrote a dangling style name before.
 
 - **`pageSetup` takes `bleed: true`:** the section reaches every edge of the paper (every margin 0, and a header and footer one point high, because Word keeps room for an empty header line otherwise). It is what a full-width cover band needs.

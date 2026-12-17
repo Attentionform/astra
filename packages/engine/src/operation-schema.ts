@@ -166,6 +166,7 @@ function colourField(options: ColourOptions = {}, max = 32) {
 
 /** A width that may follow the page. A number keeps the unit of its operation. */
 const pageWidth = z.union([z.number().int().positive().max(100_000_000), z.string().max(32)]).describe('A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm".').optional();
+const pictureHeightField = z.union([z.number().int().positive().max(100_000_000), z.string().max(32)]).describe('A picture\'s height: EMU, or "20mm".').optional();
 
 /** Paragraph flag: true on, false explicitly off, null back to the paragraph style's setting. */
 const paragraphFlag = z.boolean().nullable().describe('true on, false off, null back to the style.');
@@ -330,7 +331,7 @@ const insertOp = z.object({
   fileData: z.string().max(20_000_000).optional(),
   sample: sampleKey,
   width: pageWidth,
-  height: z.number().int().positive().max(100_000_000).optional(),
+  height: pictureHeightField,
   widthEmu: z.number().int().positive().max(100_000_000).optional(),
   heightEmu: z.number().int().positive().max(100_000_000).optional(),
   // Chart size in inches (0.1 to 22; the engine checks the range and refuses with a remedy). Give either the Emu or
@@ -885,7 +886,7 @@ const imageOp = z.object({
   sample: sampleKey,
   placeholder: placeholderKey,
   width: pageWidth,
-  height: z.number().int().positive().max(100_000_000).optional(),
+  height: pictureHeightField,
   wrapMode: z.enum(['inline', 'square', 'tight', 'through', 'topAndBottom', 'behindText', 'inFrontOfText']).optional(),
   ...picturePlace,
   captionText: z.string().max(5_000).optional(),
