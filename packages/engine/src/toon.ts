@@ -1,4 +1,4 @@
-import { textWithRevisions, visibleText } from './ooxml/paragraph-text';
+import { textWithRevisions } from './ooxml/paragraph-text';
 import { textWithMath } from './ooxml/math-text';
 import { numberedTables } from './table-selector';
 import { XMLSerializer } from '@xmldom/xmldom';

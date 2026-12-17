@@ -13,7 +13,7 @@ import { DOMParser } from './ooxml/dom-parser';
 import { DocumentAST, Node as AstNode, calculateNodeChecksumSync } from './ast';
 import { canonicalizeDocumentDom, canonicalizePartXml, generateValidParaId } from './ooxml/schema-order';
 import { normalizeDocumentDom, normalizePartXml, previewDocumentDom } from './ooxml/normalize';
-import { appendRunText, characterInTree, hasWords, visibleText } from './ooxml/paragraph-text';
+import { appendRunText, hasWords, visibleText } from './ooxml/paragraph-text';
 import { collectAuthoredMarkup, declareIgnorableExtensions, withoutSessionIds } from './ooxml/preserve';
 import { crc32 } from 'node:zlib';
 import { createWordElement } from './ooxml/ns';
