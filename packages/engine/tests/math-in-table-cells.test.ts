@@ -44,7 +44,12 @@ describe('formulas in table cells', () => {
     const xml = parser.readDocumentXml();
     expect(count(xml, 'm:oMath')).toBe(4);
     expect(xml).toContain('m:val="‖"');
-    expect(await markdownOf(parser)).toContain('\\(|)');
+    const markdown = await markdownOf(parser);
+    expect(markdown).toContain('\\(\\left\\Vert v\\right\\Vert\\)');
+    // Exported and read back, every formula is the same and the code is still code.
+    const again = DocxParser.createNewDocument('blank');
+    expect((await composeDocument(again, markdown)).success).toBe(true);
+    expect(await markdownOf(again)).toBe(markdown);
   });
 
   it('names every formula of the cells that cannot be converted, and writes nothing', async () => {

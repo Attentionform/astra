@@ -1,5 +1,5 @@
 import type { Token } from 'marked';
-import { lexMarkdown, MAX_BLOCK_MATH } from './math-extensions';
+import { barsAsCommands, lexMarkdown, MAX_BLOCK_MATH } from './math-extensions';
 import type { Operation } from '../operation-schema';
 import { toError } from '../errors';
 import type { StyleGuideCalloutTag, StyleGuideConfig } from '../style-guide/types';
@@ -199,12 +199,6 @@ const DOLLAR_FORMULA = /\$(?!\$)(?!\s)(?:\\\$|[^$\n]){1,500}?(?<![$\s\\])\$(?!\$
  */
 function writeBarsInTableMath(src: string, dollarMath: boolean): string {
   let fence: string | null = null;
-  // A space only before a letter: a `$...$` formula may not end in one.
-  const bars = (formula: string): string =>
-    formula.replace(/\\\\|\\\||\|/g, (found, at: number) => {
-      if (found === '\\\\') return found;
-      return `${found === '|' ? '\\vert' : '\\Vert'}${/[A-Za-z]/.test(formula[at + found.length] ?? '') ? ' ' : ''}`;
-    });
   const inText = (text: string, change: (formula: string) => string): string => {
     const parens = text.replace(PAREN_FORMULA, change);
     return dollarMath ? parens.replace(DOLLAR_FORMULA, change) : parens;
@@ -220,7 +214,7 @@ function writeBarsInTableMath(src: string, dollarMath: boolean): string {
     const parts = line.split(/(`+[^`]*`+)/);
     // A table row has a bar outside its formulas and code.
     if (!parts.some((part, at) => at % 2 === 0 && inText(part, () => '').includes('|'))) return line;
-    return parts.map((part, at) => (at % 2 === 1 ? part : inText(part, bars))).join('');
+    return parts.map((part, at) => (at % 2 === 1 ? part : inText(part, barsAsCommands))).join('');
   }).join('\n');
 }
 

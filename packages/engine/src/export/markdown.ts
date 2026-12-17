@@ -9,6 +9,7 @@ import { ownElements, readTableMerges } from './table-merges';
 import { createWordElement } from '../ooxml/ns';
 import { headingOfNode } from '../heading-style';
 import { effectiveRunBold, effectiveRunItalic, useStylesForExport } from './style-italic';
+import { barsAsCommands } from '../compose/math-extensions';
 
 /** Loose node view for exporters (mirrors html.ts ExportNodeLike; tolerates
  * partial/test-built nodes such as `{ xml }` passed for callout bodies). */
@@ -548,15 +549,14 @@ function mdEscapePipes(s: string): string {
   return s.replace(/\|/g, '\\|');
 }
 
-/** Wrap literal text as a GFM code span, escaping pipes and neutralizing
- * internal backticks by lengthening the fence (`` `x` `` style). */
+/** Wrap literal text as a GFM code span, neutralizing internal backticks by lengthening the fence (`` `x` `` style). A table cell escapes its
+ * pipes afterwards; outside a table a backslash in front of one would become part of the code. */
 function mdCodeSpan(s: string): string {
-  const escaped = s.replace(/\|/g, '\\|');
-  if (!escaped.includes('`')) return `\`${escaped}\``;
-  const runs = escaped.match(/`+/g) || [];
+  if (!s.includes('`')) return `\`${s}\``;
+  const runs = s.match(/`+/g) || [];
   const longest = Math.max(...runs.map(r => r.length));
   const fence = '`'.repeat(longest + 1);
-  return `${fence} ${escaped} ${fence}`;
+  return `${fence} ${s} ${fence}`;
 }
 
 /** Wrap multi-line code content as a fenced block. Pipes stay literal
@@ -958,6 +958,8 @@ function mdCellText(tc: Element, header: boolean, footnoteIds: string[], ast: Do
     .join('<br>')
     .replace(/[ \t]*\n/g, '<br>')
     .replace(/\t/g, ' ')
+    // A bar in a formula is written as a command, so that no formula needs an escaped pipe.
+    .replace(/(?<!\\)\\\(.*?\\\)/g, barsAsCommands)
     .replace(/(?<!\\)\|/g, '\\|');
 }
 

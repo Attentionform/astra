@@ -525,7 +525,7 @@ describe('Wave 1D Fidelity Tests: Footnotes, Redline HTML, GFM Alerts, Dividers,
       expect(md).toBe('Keep this sentence\n\n---\n');
     });
 
-    it('escapes backticks and pipes inside monospace code spans', () => {
+    it('fences backticks and keeps pipes as they are inside monospace code spans', () => {
       const pXml = parseXml(`
         <w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
           <w:r><w:t>Run </w:t></w:r>
@@ -547,8 +547,8 @@ describe('Wave 1D Fidelity Tests: Footnotes, Redline HTML, GFM Alerts, Dividers,
         },
       ]);
       const md = convertAstToMarkdown(ast);
-      // Pipe escaped so GFM tables cannot split; backtick fence lengthened.
-      expect(md).toContain('\\|');
+      // Outside a table a backslash would become part of the code, so the pipe stays bare; the backtick fence is lengthened.
+      expect(md).toContain('a|b');
       expect(md).toContain('``');
       expect(md).not.toContain('`cmd `tick` a|b`');
     });

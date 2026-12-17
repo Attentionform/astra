@@ -85,3 +85,14 @@ export function lexMarkdown(src: string, opts: { dollarMath?: boolean } = {}) {
 export function lexInlineMarkdown(src: string) {
   return Lexer.lexInline(src, { ...instanceDefault.defaults, gfm: true, breaks: false });
 }
+
+/**
+ * The bars of a formula written as commands (`|` as `\\vert`, `\\|` as `\\Vert`), for a Markdown table cell, where a `|` ends the cell and `\\|` means a
+ * plain bar. A space only before a letter: a `$...$` formula may not end in one.
+ */
+export function barsAsCommands(formula: string): string {
+  return formula.replace(/\\\\|\\\||\|/g, (found, at: number) => {
+    if (found === '\\\\') return found;
+    return `${found === '|' ? '\\vert' : '\\Vert'}${/[A-Za-z]/.test(formula[at + found.length] ?? '') ? ' ' : ''}`;
+  });
+}
