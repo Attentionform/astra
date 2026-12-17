@@ -94,20 +94,19 @@ export interface DocumentIdentityResult {
 }
 
 /**
- * A saved document should never carry a placeholder title (the template's own name, in a file ASTra made), and a document made under a configured
- * author (--author, ASTRA_AUTHOR, or the session's author) should name that author. Both changes are
+ * A document ASTra made should not be saved with a placeholder title (none, or the template's own name), and a document made under a
+ * configured author (--author, ASTRA_AUTHOR, or the session's author) should name that author. Both changes are
  * made only when the current value is the tool's own default: a title or creator that the caller or
- * the file already had is never touched. Returns what it changed so the caller can report it.
+ * the file already had is never touched. A file from another application keeps its title, also an empty one, because a TITLE field
+ * in its header would show a title written here. Returns what it changed so the caller can report it.
  */
 export function applyDocumentIdentity(ast: DocumentAST, parser: DocxParser | undefined): DocumentIdentityResult {
   const result: DocumentIdentityResult = {};
   const patch: { title?: string; creator?: string; lastModifiedBy?: string } = {};
 
   // The name of a template ("Report", "Memo") is a placeholder only in a file ASTra made from that template; in a file
-  // from another application it is a title somebody chose. A missing or empty title is replaceable either way.
-  const title = ast.metadata?.title;
-  const emptyTitle = typeof title !== 'string' || title.trim() === '';
-  if (emptyTitle || (isPlaceholderTitle(title) && createdByAstra(parser))) {
+  // from another application it is a title somebody chose.
+  if (isPlaceholderTitle(ast.metadata?.title) && createdByAstra(parser)) {
     const derived = deriveTitleFromContent(ast);
     if (derived) {
       patch.title = derived.title;

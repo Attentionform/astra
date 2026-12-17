@@ -211,9 +211,23 @@ describe('a title the file already has is kept unless ASTra wrote it as a placeh
     expect(dcTitle(parser)).toBe('Quarterly Review');
   });
 
-  it('an imported document with no title at all is still given one from its content', async () => {
+  it('an imported document with no title stays without one', async () => {
     const { parser, ast } = await importedWith('Microsoft Office Word', '');
-    expect(applyDocumentIdentity(ast, parser).titleSetFrom).toBe('Heading 1');
-    expect(dcTitle(parser)).toBe('Quarterly Review');
+    expect(applyDocumentIdentity(ast, parser).titleSetFrom).toBeUndefined();
+    expect(dcTitle(parser) ?? '').toBe('');
+  });
+
+  it('an edit of another application\'s file leaves its title and its application name, also after a second save', async () => {
+    const { parser, ast } = await importedWith('Microsoft Office Word', '');
+    let current = parser;
+    let tree = ast;
+    for (const text of ['Summary of changes', 'More']) {
+      await new OperationEngine(tree, current).executeBatch({ operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', text }] as never });
+      applyDocumentIdentity(tree, current);
+      current = new DocxParser(current.rezip(tree));
+      tree = await current.getAST();
+    }
+    expect(dcTitle(current) ?? '').toBe('');
+    expect(current.getZipAdapter().readText('docProps/app.xml')).toContain('Microsoft Office Word');
   });
 });
