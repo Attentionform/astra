@@ -248,6 +248,28 @@ export function collectAstIdTexts(ast: {
 }
 
 /**
+ * The nodes a batch created, under the ids they have when the saved file is opened again. An id of the running session
+ * (`_bk_new_...`, or one the caller chose) is not in the file; the node is found by its place in the document. An empty
+ * result when the saved file does not hold the same nodes as the session, so that no wrong id is ever given.
+ */
+export async function createdIdsAsSaved(
+  idsBefore: ReadonlySet<string>,
+  ast: Parameters<typeof collectAstIdTexts>[0],
+  savedBytes: Buffer,
+  actions: string[],
+  ops: Array<Record<string, unknown>>
+): Promise<{ createdNodeIds: string[]; results: BatchOpCreatedIds[] } | undefined> {
+  const live = collectAstIdTexts(ast).order;
+  const saved = (await parseSavedIdTextsOrdered(savedBytes))?.order;
+  if (saved === undefined || saved.length !== live.length) return undefined;
+  const asSaved = new Map(live.map((id, at) => [id, saved[at]]));
+  const created = live.filter((id) => !idsBefore.has(id));
+  const map = (ids: string[]): string[] => ids.map((id) => asSaved.get(id) as string);
+  const results = attributeCreatedIds(actions, ops, created).map((r) => ({ ...r, createdNodeIds: map(r.createdNodeIds) }));
+  return { createdNodeIds: map(created), results };
+}
+
+/**
  * Best-effort parse of saved .docx bytes into id->text (for the dirty diff).
  * Returns null when the bytes cannot be parsed — callers fall back to a
  * live-only summary and MUST NOT fail the revert on this probe.

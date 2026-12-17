@@ -224,3 +224,4 @@ export * from './compose/markdown-template-file';
 export * from './style-guide/describe';
 export * from './templates/catalog';
 export { closestNames } from './closest-names';
+export { collectAstIdTexts, createdIdsAsSaved } from './tool-layer/lib/mcp/diff';
