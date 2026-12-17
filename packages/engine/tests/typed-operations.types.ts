@@ -53,8 +53,8 @@ export async function typedBatchContract(): Promise<void> {
   });
   await engine.executeBatch({
     operations: [
-      // @ts-expect-error insert has no `style` field (the engine used to ignore it without a word)
-      { action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'Title', style: 'Heading1' },
+      // @ts-expect-error the paragraph style of an insert is `style`, not `styleName`
+      { action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'Title', styleName: 'Heading1' },
     ],
   });
   await engine.executeBatch({
