@@ -1,5 +1,6 @@
 import { CLI_NAME, EXIT_OK, EXIT_USAGE, type GlobalOpts, formatCliOutput, printStderr, stringifyJsonPayload } from './output';
 import { cleanCliMessage, rewriteMcpRemedies } from './errors';
+import { operationActions, operationHelp } from '@attentionform/astra-engine/internal';
 
 export function printUsage(out: GlobalOpts): number {
   const text = [
@@ -32,6 +33,7 @@ export function printUsage(out: GlobalOpts): number {
     '  preview-revert <docx> [--steps <n>]',
     '  revert   <docx> [--steps <n>]',
     '  redo     <docx>',
+    '  help     <command>, or help <operation> for the keys and an example of a batch operation (insert, table, style, pageSetup and so on)',
     '  mcp      [--allowed-dir <dir>] [options of astra-mcp-server]  (serve the tools to an agent on standard input and output)',
     '  serve    --http [--host <addr>] [--port <n>] [--token-file <file>] [limits]  (the tools over HTTP for a web or mobile client; see docs/server-mode.md)',
     '  --stdio-worker [--allowed-dir <dir>] [--max-documents <n>] [--max-memory-mb <n>] [--show-paths]  (a JSON-lines worker on standard input and output; see docs/worker-protocol.md)',
@@ -98,6 +100,7 @@ export function usage(out: GlobalOpts, message?: string): number {
       '  preview-revert <docx> [--steps <n>]',
       '  revert   <docx> [--steps <n>]',
       '  redo     <docx>',
+      '  help     <command>, or help <operation> for the keys and an example of a batch operation (insert, table, style, pageSetup and so on)',
       '  mcp      [--allowed-dir <dir>] [options of astra-mcp-server]  (serve the tools to an agent on standard input and output)',
       '  serve    --http [--host <addr>] [--port <n>] [--token-file <file>] [limits]  (the tools over HTTP for a web or mobile client; see docs/server-mode.md)',
       '  --stdio-worker [--allowed-dir <dir>] [--max-documents <n>] [--max-memory-mb <n>] [--show-paths]  (a JSON-lines worker on standard input and output; see docs/worker-protocol.md)',
@@ -638,10 +641,20 @@ export function commandHelpText(cmd: string): string | undefined {
   return helps[cmd];
 }
 
+/** The keys and examples of one batch operation. */
+export function printOperationHelp(out: GlobalOpts, action: string): number {
+  const text = operationHelp(action);
+  if (text === undefined) return usage(out, `unknown operation "${action}". Operations: ${operationActions().join(', ')}.`);
+  if (out.json) console.log(stringifyJsonPayload({ ok: true, help: true, operation: action, text }));
+  else console.log(formatCliOutput(rewriteMcpRemedies(text), 'stdout'));
+  return EXIT_OK;
+}
+
 export function printCommandHelp(out: GlobalOpts, cmd: string): number {
   const text = commandHelpText(cmd);
   if (text === undefined) return usage(out, `unknown help topic "${cmd}"`);
-  if (!out.json) console.log(formatCliOutput(text, 'stdout'));
+  const asOperation = operationActions().includes(cmd) ? `\n\nAs an operation of \`batch\`: ${CLI_NAME} help batch ${cmd}` : '';
+  if (!out.json) console.log(formatCliOutput(text + asOperation, 'stdout'));
   if (out.json) console.log(stringifyJsonPayload({ ok: true, help: true, command: cmd }));
   return EXIT_OK;
 }

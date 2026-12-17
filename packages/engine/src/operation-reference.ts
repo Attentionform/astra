@@ -269,3 +269,81 @@ export function describeOperation(action: string): Record<string, unknown> {
     examples,
   };
 }
+
+interface FieldSchema {
+  $ref?: string;
+  type?: string | string[];
+  const?: unknown;
+  enum?: unknown[];
+  description?: string;
+  anyOf?: FieldSchema[];
+  allOf?: FieldSchema[];
+  items?: FieldSchema;
+  properties?: Record<string, FieldSchema>;
+  required?: string[];
+  definitions?: Record<string, FieldSchema>;
+}
+
+/** The kind of value a field takes, in words, and the first description found on the way to it. */
+function fieldKind(node: FieldSchema, definitions: Record<string, FieldSchema>, depth = 0): { kind: string; description?: string } {
+  if (depth > 12) return { kind: 'value' };
+  if (node.$ref) return fieldKind(definitions[node.$ref.split('/').pop() as string] ?? {}, definitions, depth + 1);
+  if (node.allOf?.length) {
+    const inner = fieldKind(node.allOf[0], definitions, depth + 1);
+    return { kind: inner.kind, description: node.description ?? inner.description };
+  }
+  if (node.enum) return { kind: node.enum.map((v) => String(v)).join(' | '), description: node.description };
+  if (node.const !== undefined) return { kind: String(node.const), description: node.description };
+  if (node.anyOf) {
+    const choices = node.anyOf.map((choice) => fieldKind(choice, definitions, depth + 1));
+    return { kind: [...new Set(choices.map((c) => c.kind))].join(' | '), description: node.description ?? choices.find((c) => c.description)?.description };
+  }
+  if (node.type === 'array') {
+    const item = fieldKind(node.items ?? {}, definitions, depth + 1).kind;
+    return { kind: `list of ${item.includes(' | ') ? `(${item})` : item}`, description: node.description };
+  }
+  if (node.type === 'object' && node.properties) return { kind: `{${Object.keys(node.properties).join(', ')}}`, description: node.description };
+  const kinds: Record<string, string> = { string: 'text', integer: 'whole number', number: 'number', boolean: 'true | false', object: 'object' };
+  return { kind: [node.type ?? []].flat().map((type) => kinds[type] ?? 'value').join(' | ') || 'value', description: node.description };
+}
+
+const ADDRESSES = [
+  "  end, start          the last or first block of the document (anchor of an insert)",
+  '  <nodeId>            a paragraph, table or picture, as inspect lists it',
+  '  <tableId>:r2c3      the cell in row 2, column 3 (rows and columns count from 1)',
+  '  <tableId>:r2c3:p2   the second paragraph of that cell',
+  '  table:2             the second table of the body; header.table:1 and footer.table:1 in a header or footer',
+  '  sectionIndex        sections count from 1',
+];
+
+/**
+ * What a person reads about one action: its keys, an example of each of its operations, and how things are addressed. It is made from the
+ * schema that checks the operations. `undefined` when there is no such action.
+ */
+export function operationHelp(action: string): string | undefined {
+  const schema = operationJsonSchema(action) as FieldSchema | undefined;
+  if (!schema?.properties) return undefined;
+  const required = new Set(schema.required ?? []);
+  const keys = Object.entries(schema.properties).filter(([key]) => key !== 'action' && key !== 'params' && key !== 'op');
+  const width = Math.max(...keys.map(([key]) => key.length)) + 2;
+  const lines = keys.map(([key, field]) => {
+    const { kind, description } = fieldKind(field, schema.definitions ?? {});
+    // A description that lists what each operation reads is one entry to a line.
+    const said = description?.replace(/:? (?=\w+\([a-zA-Z,]+\))/, `:\n${' '.repeat(width + 4)}`).replace(/\); (?=\w)/g, `)\n${' '.repeat(width + 4)}`);
+    return `  ${key.padEnd(width)}${required.has(key) ? '(required) ' : ''}${kind}${said ? `. ${said}` : ''}`;
+  });
+  const examples = Object.entries(operationExamples()).filter(([key]) => key === action || key.startsWith(`${action}_`));
+  return [
+    `Operation "${action}"`,
+    ...(ACTION_NOTES[action] ? ['', ...ACTION_NOTES[action].map((note) => `  ${note}`)] : []),
+    '',
+    'Keys:',
+    ...lines,
+    '',
+    'Examples (each is one item of {"operations":[...]}):',
+    ...examples.map(([, example]) => `  ${JSON.stringify(example)}`),
+    '',
+    'Addresses (an id in angle brackets stands for a real one):',
+    ...ADDRESSES,
+  ].join('\n');
+}
