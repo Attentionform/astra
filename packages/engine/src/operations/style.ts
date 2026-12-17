@@ -735,6 +735,22 @@ const isWithin = (el: Element, holder: Element): boolean => {
   return false;
 };
 
+/**
+ * The paragraphs a style on `target` reaches: the target itself, or each paragraph it holds. For a table these are the paragraphs of its
+ * own cells, also the empty ones; a table inside a cell keeps its own look.
+ */
+function paragraphsOf(target: Element): Element[] {
+  if (target.tagName === 'w:p') return [target];
+  const own = target.tagName === 'w:tbl' ? 1 : 0;
+  return (Array.from(target.getElementsByTagName('w:p')) as unknown as Element[]).filter((paragraph) => {
+    let tables = 0;
+    for (let node = paragraph.parentNode as Element | null; node && node !== target; node = node.parentNode as Element | null) {
+      if (node.tagName === 'w:tbl') tables++;
+    }
+    return tables + own <= 1;
+  });
+}
+
 /** For a paragraph in a table cell: the cell's side margins and the width left for text, in twips. */
 function cellRoomOf(paragraph: Element): { left: number; right: number; width?: number } | undefined {
   let tc = paragraph.parentNode as Element | null;
@@ -1031,36 +1047,35 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
       props.tabStops !== undefined ||
       FLAG_KEYS.some((k) => props[k] !== undefined);
 
-    if (hasPPr) {
-      let pPr = targetNode.xml.getElementsByTagName('w:pPr')[0];
-      if (!pPr) {
-        pPr = createWordElement(doc, 'w:pPr');
-        targetNode.xml.insertBefore(pPr, targetNode.xml.firstChild);
-      }
+    // A table (or another holder of paragraphs) has no paragraph properties of its own: they go to the paragraphs in it.
+    const paragraphs = paragraphsOf(targetNode.xml as unknown as Element);
 
-      const room = (): ((name: string, value: unknown, margin?: 'left' | 'right') => string) => {
-        const page = ast.sections.find((section) => section.nodes.some((node) => isWithin(targetNode.xml as unknown as Element, node.xml as unknown as Element)))?.pageSetup;
-        const cell = cellRoomOf(targetNode.xml as unknown as Element);
-        const indent = (name: string, value: unknown, margin?: 'left' | 'right'): string => {
+    if (hasPPr) {
+      const page = ast.sections.find((section) => section.nodes.some((node) => isWithin(targetNode.xml as unknown as Element, node.xml as unknown as Element)))?.pageSetup;
+      for (const paragraph of paragraphs) {
+        let pPr = childNamed(paragraph, 'w:pPr');
+        if (!pPr) {
+          pPr = createWordElement(doc, 'w:pPr');
+          paragraph.insertBefore(pPr, paragraph.firstChild);
+        }
+        // Percent and 'margin' indents depend on where this paragraph stands: the page, or its own cell.
+        const cell = cellRoomOf(paragraph);
+        applyParagraphProps(doc, pPr, props, (name, value, margin) => {
           // In a cell the text already stands the cell's own margin in, so that much less takes it to the page margin.
           if (value === 'margin' && margin) return String(Math.max(0, sidesOf(page)[margin] - (cell?.[margin] ?? 0)));
           const share = percentOf(value, name);
           return String(share === undefined ? requireTwips(name, value) : Math.round(((cell?.width ?? textWidthTwipsOf(page)) * share) / 100));
-        };
-        return indent;
-      };
-      applyParagraphProps(doc, pPr, props, room());
-      sortChildrenBySchema(pPr, PPR_CHILD_ORDER);
-      if (!pPr.firstChild) pPr.parentNode?.removeChild(pPr);
+        });
+        if (!pPr.firstChild) paragraph.removeChild(pPr);
+      }
     }
 
     // Apply Run Properties (Bold, Italic, Underline, Strikethrough, Color, FontSize, FontFamily, Highlight, VertAlign)
     if (matchOpts.match !== undefined) {
       applySpanStyle(doc, targetNode.xml, targetNode.id, props, matchOpts.match, matchOpts.matchAll, matchOpts.matchCase, hasRunProps, () => takeRevisionId(ast));
     } else if (hasRunProps) {
-      const runs = targetNode.xml.getElementsByTagName('w:r');
-      for (let i = 0; i < runs.length; i++) {
-        applyRunProps(doc, runs[i] as unknown as Element, props);
+      for (const paragraph of paragraphs) {
+        for (const run of Array.from(paragraph.getElementsByTagName('w:r'))) applyRunProps(doc, run as unknown as Element, props);
       }
     }
 
