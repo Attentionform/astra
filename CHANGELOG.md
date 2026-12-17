@@ -8,6 +8,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **`astra help <operation>`** (or `help batch <operation>`) shows the keys of a batch operation with their units, an example of each form, and how cells, tables and sections are addressed.
+
 - **Every numeric key says its unit** (twips, half-points, eighths of a point, EMU, 240ths of a line) or what it counts, in the schema that the CLI, MCP and the libraries show.
 
 - **The CLI `batch` reply lists what it added** (`createdNodeIds`, and `results` per operation), under the ids the saved file has, so the next command can edit them without an `inspect`.
@@ -90,7 +92,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
-- **Lengths need their unit.** A string without a unit (`"1440"`) and a fractional number (`720.5`) are no longer read as twips, and a page margin given as a number from 1 to 30 is refused.
+- **Lengths need their unit (zero does not).** A string without a unit (`"1440"`) and a fractional number (`720.5`) are no longer read as twips, and a page margin given as a number from 1 to 30 is refused.
 
 - **`coverPage` on a document that has a header or footer keeps them for the body.** A section without a header takes the one of the section before it, and the cover is now the first section, so the body would have shown the cover's empty header and lost its own. The body section now gets a copy of the first section's header and footer (every page type) and the cover drops them. A header or footer with a picture or a link cannot be copied this way and is refused with a remedy.
 - **`author:` in the front matter fills the authors of the `research-paper` template.** Its place is called `authors`, which the author names did not include, so the line was reported as unused.
