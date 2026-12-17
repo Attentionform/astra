@@ -26,8 +26,9 @@ export interface EquationOperation extends BaseOperation {
   position?: 'before' | 'after';
   target?: string;
   /**
-   * The equation, as a subset of LaTeX or as plain math text. LaTeX is converted to a Word equation. Supported: fractions, roots, subscripts and superscripts, sums and integrals,
-   * brackets, matrices, symbols and named functions. Text without a backslash is stored as written. A construct that is not supported, such as aligned equations or nesting deeper than 6 levels,
+   * The equation, as a subset of LaTeX or as plain math text. LaTeX is converted to a Word equation. Supported: fractions, binomials, roots, subscripts and
+   * superscripts, sums and integrals, brackets and norms, matrices, `cases`, `aligned`, braces and lines over and under, the math alphabets (`\mathbb`, `\mathcal`,
+   * `\mathfrak`), bold and upright letters, symbols and named functions. Text without a backslash is stored as written. A construct that is not supported
    * throws `E_VALIDATION`.
    */
   latex: string;
@@ -95,9 +96,9 @@ export function assertSafeLatex(latex: string): void {
  * (stored verbatim, unchanged). Backslash-bearing input runs through the
  * E4 converter (symbol table → Unicode, \frac→m:f, \sqrt→m:rad,
  * ^/_→m:sSup/m:sSub/m:sSubSup, \sum/\int→m:nary, \left..\right/|..|→m:d,
- * matrix-family \begin{...}→m:m, \text/\mbox→literal runs, recursive to
- * depth 6); anything the converter cannot handle (alignment environments,
- * exotic macros, over-depth nesting) throws E_VALIDATION naming the
+ * matrix-family \begin{...}→m:m, aligned→m:eqArr, \text/\mbox→literal runs);
+ * anything the converter cannot handle (unknown environments, exotic macros,
+ * nesting far beyond real formulas) throws E_VALIDATION naming the
  * construct + position + remedy, and converter output is re-validated
  * through the real validator path (sanitizeXml XXE/script gates + strict
  * re-parse + m:oMath presence) so half-converted XML is never emitted.
@@ -115,7 +116,7 @@ function buildEquationParagraph(doc: Document, id: string, latex: string, mode?:
 }
 
 // ── E4 converter: LaTeX subset → structural OMML (packages/engine/src/ooxml/omml.ts) ──
-// Tokenizer + recursive DOM builder (OMML_MAX_DEPTH = 6, loud beyond).
+// Tokenizer + recursive DOM builder (OMML_MAX_DEPTH bounds the recursion, loud beyond).
 // Strict superset of the retired E1 mini-converter: every E1-mapped macro
 // maps identically, plus matrix environments (m:m), a larger symbol table,
 // \det, \quad/\qquad spacing, and \begin{array}{lcr}.

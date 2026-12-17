@@ -8,6 +8,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **Equations take the LaTeX that papers use:** `\mathbb`, `\mathcal`, `\mathscr`, `\mathfrak`, bold `\mathbf` and `\boldsymbol`, norms (`\|v\|`, `\lvert x \rvert`), `\underbrace`, `\overbrace`, `\overset`, `\stackrel`, `\overline`, `\binom`, `aligned`, `gathered`, `cases`, and more delimiters and symbols. Nesting up to 32 levels converts; before, a formula with a fraction in an exponent could be refused.
+
 - **`astra help <operation>`** (or `help batch <operation>`) shows the keys of a batch operation with their units, an example of each form, and how cells, tables and sections are addressed.
 
 - **Every numeric key says its unit** (twips, half-points, eighths of a point, EMU, 240ths of a line) or what it counts, in the schema that the CLI, MCP and the libraries show.
@@ -181,6 +183,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - A new table of contents is written the way Word writes one: the field is marked dirty, so Word builds it on opening and prints its own page numbers; the whole table sits in the "Table of Contents" gallery content control, so Word offers Update Table; the paragraph properties of every entry are in schema order (tab stops before the indent); and the `TOCHeading` and `TOC1` to `TOC9` styles are added when the document lacks them (a style the document has keeps its own definition). Rejecting a tracked table of contents removes the content control with it.
 
 ### Fixed
+
+- **`pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix` and `Vmatrix` keep their brackets.** They were written as a bare matrix.
+- **`\mathbf`, `\boldsymbol` and `\mathrm` keep their face.** They were accepted and then dropped, so bold vectors and upright words came out as plain italics.
 
 - **An error keeps its own advice.** A `find` that matched nothing was answered with advice about stale node ids, the MCP server replaced the remedy of an error with a general one, and the Python client wrote the remedy twice.
 - **Formatting written in `params` of an `insert` is refused,** not dropped without a word; `bold`, `fontFamily` and the like on an insert now name the `style` operation.

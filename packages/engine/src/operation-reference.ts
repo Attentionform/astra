@@ -231,7 +231,7 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
   ],
   comment: ['resolve, unresolve and delete take the comment id as 3 or comment:3.'],
   insert: ['A client `id` is accepted (insert, equation, footnote and chart accept it; other operations reject it).', 'A table from type:"table" repeats its header row across pages.', 'A cell of headers or rows may be a list of texts, one paragraph each. anchor may be a cell address (tableId:r1c2) to add a paragraph or a table inside that cell.', 'Table look: tableStyle, widths, columnAlign (one per column) and borders:"none".'],
-  equation: ['A client `id` is accepted.', 'mode "plain" keeps the text as written; "auto" and "latex" read it as LaTeX.'],
+  equation: ['A client `id` is accepted.', 'mode "plain" keeps the text as written; "auto" and "latex" read it as LaTeX.', 'LaTeX covers what papers use: \\frac, \\binom, \\sqrt, sums, \\left..\\right and norms, matrices, cases, aligned, \\underbrace, \\mathbb, \\mathcal, \\mathbf. A construct with no Word form is refused by name.'],
   footnote: ['A client `id` is accepted.'],
   chart: ['A client `id` is accepted.'],
   style: ['fill is the paragraph background; caps, smallCaps and letterSpacing apply to letters; tabStops replaces the tab stops of the paragraph.', 'With `match` the style applies to that text only (a word-level span; runs are split). matchAll styles every occurrence and matchCase:false ignores case. A match that is not there fails with E_NOT_FOUND.', 'placeholder: true, or {"name":"client"}, makes the words of match (or the paragraph) a placeholder that fill replaces.'],

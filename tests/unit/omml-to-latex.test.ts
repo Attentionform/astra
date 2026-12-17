@@ -96,13 +96,13 @@ describe('ommlToLatex', () => {
     const cases = [
       '<m:acc><m:e><m:r><m:t>x</m:t></m:r></m:e></m:acc>',
       '<m:bar><m:e><m:r><m:t>x</m:t></m:r></m:e></m:bar>',
-      '<m:eqArr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:eqArr>',
-      '<m:limLow><m:e><m:r><m:t>x</m:t></m:r></m:e><m:lim><m:r><m:t>y</m:t></m:r></m:lim></m:limLow>',
+      '<m:eqArr><m:eqArrPr/><m:e><m:r><m:t>x</m:t></m:r></m:e></m:eqArr>',
+      '<m:sPre><m:sub><m:r><m:t>a</m:t></m:r></m:sub><m:sup><m:r><m:t>b</m:t></m:r></m:sup><m:e><m:r><m:t>x</m:t></m:r></m:e></m:sPre>',
       '<m:r><w:rPr/><m:t>x</m:t></m:r>',
       '<m:f><m:fPr><m:ctrlPr/></m:fPr><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>',
       '<m:r><m:t>a b</m:t></m:r>',
       '<m:r><m:t xml:space="preserve">a{b</m:t></m:r>',
-      '<m:d><m:dPr><m:begChr m:val="⟨"/><m:endChr m:val="⟩"/></m:dPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:d>',
+      '<m:d><m:dPr><m:begChr m:val="〚"/><m:endChr m:val="〛"/></m:dPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:d>',
       '<m:f><m:num/><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>',
       '',
     ];

@@ -30,8 +30,8 @@
 
 import { createMathElement } from './ns';
 
-/** E4 bound: structural nesting deeper than this fails loudly. */
-export const OMML_MAX_DEPTH = 6;
+/** Structural nesting deeper than this fails loudly. Word sets no limit of its own; this one only bounds the recursion. */
+export const OMML_MAX_DEPTH = 32;
 
 const REMEDY =
   'simplify the expression, split it into smaller equations, or insert pre-built OMML instead of LaTeX.';
@@ -84,6 +84,11 @@ const SYMBOLS: Record<string, string> = {
   // E4: misc:
   deg: '°', prime: '′', ldots: '…', dots: '…', cdots: '⋯', vdots: '⋮', ddots: '⋱',
   aleph: 'ℵ', hbar: 'ℏ',
+  // Delimiters that \left and \right take too:
+  langle: '⟨', rangle: '⟩', lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉',
+  // Further relations and signs:
+  ne: '≠', implies: '⟹', iff: '⟺', gets: '←', triangleq: '≜', coloneqq: '≔', lesssim: '≲', gtrsim: '≳', leqslant: '⩽', geqslant: '⩾',
+  odot: '⊙', star: '⋆', dagger: '†', ddagger: '‡', top: '⊤', checkmark: '✓', angle: '∠', triangle: '△', square: '□', blacksquare: '■',
 };
 
 // Named functions render as roman ("literal") runs per ECMA-376 §22.1.
@@ -102,19 +107,54 @@ const ACCENTS: Record<string, string> = {
   bar: '\u0304',
   vec: '\u20D7',
   tilde: '\u0303',
+  widehat: '\u0302',
+  widetilde: '\u0303',
 };
-const WRAPPERS = new Set(['mathbf', 'mathrm', 'mathit', 'boldsymbol', 'mathsf']);
+/** `m:sty` of the wrappers that change the face; `\mathit` is what math already is. */
+const STYLE_OF: Record<string, string> = { mathrm: 'p', mathbf: 'b', boldsymbol: 'bi', bm: 'bi', mathsf: 'p', mathit: '' };
+
+/** A Unicode math alphabet: the code points of its A, a and 0, and the letters that Unicode had elsewhere already. */
+interface Alphabet { upper: number; lower: number; digit?: number; other: Record<string, string> }
+const SCRIPT: Alphabet = { upper: 0x1d49c, lower: 0x1d4b6, other: { B: 'ℬ', E: 'ℰ', F: 'ℱ', H: 'ℋ', I: 'ℐ', L: 'ℒ', M: 'ℳ', R: 'ℛ', e: 'ℯ', g: 'ℊ', o: 'ℴ' } };
+const ALPHABETS: Record<string, Alphabet> = {
+  mathbb: { upper: 0x1d538, lower: 0x1d552, digit: 0x1d7d8, other: { C: 'ℂ', H: 'ℍ', N: 'ℕ', P: 'ℙ', Q: 'ℚ', R: 'ℝ', Z: 'ℤ' } },
+  mathcal: SCRIPT,
+  mathscr: SCRIPT,
+  mathfrak: { upper: 0x1d504, lower: 0x1d51e, other: { C: 'ℭ', H: 'ℌ', I: 'ℑ', R: 'ℜ', Z: 'ℨ' } },
+};
+function alphabetLetter(c: string, alphabet: Alphabet): string {
+  if (alphabet.other[c]) return alphabet.other[c];
+  if (c >= 'A' && c <= 'Z') return String.fromCodePoint(alphabet.upper + c.charCodeAt(0) - 65);
+  if (c >= 'a' && c <= 'z') return String.fromCodePoint(alphabet.lower + c.charCodeAt(0) - 97);
+  if (c >= '0' && c <= '9' && alphabet.digit !== undefined) return String.fromCodePoint(alphabet.digit + c.charCodeAt(0) - 48);
+  return c;
+}
+/** For each letter of an alphabet, the command and the plain letter. */
+const ALPHABET_OF: Map<string, [string, string]> = (() => {
+  const out = new Map<string, [string, string]>();
+  for (const name of ['mathbb', 'mathcal', 'mathfrak']) {
+    for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') {
+      const letter = alphabetLetter(c, ALPHABETS[name]);
+      if (letter !== c && !out.has(letter)) out.set(letter, [name, c]);
+    }
+  }
+  return out;
+})();
 // N-ary operators: sum-like take undOvr limits, integrals take subSup.
 const NARY: Record<string, { chr: string; limLoc: string }> = {
   sum: { chr: '∑', limLoc: 'undOvr' },
   prod: { chr: '∏', limLoc: 'undOvr' },
   int: { chr: '∫', limLoc: 'subSup' },
 };
-// Matrix environments → bare m:m (NOT delimiter-wrapped, per E4 spec).
-const MATRIX_ENVS = new Set([
-  'matrix', 'pmatrix', 'bmatrix', 'Bmatrix', 'vmatrix', 'Vmatrix',
-  'smallmatrix', 'array',
-]);
+// Matrix environments → m:m, inside m:d with the delimiters of the environment when it has them.
+const MATRIX_ENVS: Record<string, [string, string] | null> = {
+  matrix: null, smallmatrix: null, array: null,
+  pmatrix: ['(', ')'], bmatrix: ['[', ']'], Bmatrix: ['{', '}'], vmatrix: ['|', '|'], Vmatrix: ['‖', '‖'], cases: ['{', ''],
+};
+/** Lines under each other (m:eqArr); `&` marks where they line up. */
+const LINE_ENVS = new Set(['aligned', 'align', 'align*', 'split', 'gathered', 'gather', 'gather*']);
+/** Commands that only size or place what follows, which OMML does by itself. */
+const IGNORED = new Set(['displaystyle', 'textstyle', 'limits', 'nolimits', 'big', 'Big', 'bigg', 'Bigg', 'bigl', 'bigr', 'Bigl', 'Bigr', 'biggl', 'biggr', 'Biggl', 'Biggr', 'nonumber', 'notag']);
 
 // ── Tokenizer ───────────────────────────────────────────────────────────────
 
@@ -128,10 +168,10 @@ type Tok =
   | { t: 'sup'; pos: number }
   | { t: 'sub'; pos: number }
   | { t: 'amp'; pos: number }
-  | { t: 'bar'; pos: number }
+  | { t: 'bar'; pos: number; chr: '|' | '‖' }
   | { t: 'begin'; env: string; colspec: string | null; pos: number }
   | { t: 'end'; env: string | null; pos: number }
-  | { t: 'textlit'; text: string; pos: number; roman?: boolean };
+  | { t: 'textlit'; text: string; pos: number; roman?: boolean; sty?: string };
 
 function isAlpha(c: string): boolean {
   return /^[a-zA-Z]$/.test(c);
@@ -169,7 +209,7 @@ function tokenize(s: string): Tok[] {
     if (c === '^') { toks.push({ t: 'sup', pos: i }); gap = false; i++; continue; }
     if (c === '_') { toks.push({ t: 'sub', pos: i }); gap = false; i++; continue; }
     if (c === '&') { toks.push({ t: 'amp', pos: i }); gap = false; i++; continue; }
-    if (c === '|') { toks.push({ t: 'bar', pos: i }); gap = false; i++; continue; }
+    if (c === '|') { toks.push({ t: 'bar', chr: '|', pos: i }); gap = false; i++; continue; }
     if (c === '\\') {
       const bs = i;
       i++;
@@ -183,6 +223,8 @@ function tokenize(s: string): Tok[] {
         name = s[i];
         i++;
       }
+      if (name === 'vert' || name === 'lvert' || name === 'rvert') { toks.push({ t: 'bar', chr: '|', pos: bs }); gap = false; continue; }
+      if (name === '|' || name === 'Vert' || name === 'lVert' || name === 'rVert') { toks.push({ t: 'bar', chr: '‖', pos: bs }); gap = false; continue; }
       if (name === 'begin' || name === 'end') {
         let j = i;
         while (j < n && /\s/.test(s[j])) j++;
@@ -218,7 +260,8 @@ function tokenize(s: string): Tok[] {
         toks.push({ t: 'begin', env, colspec, pos: bs });
         continue;
       }
-      if (name === 'text' || name === 'mbox' || name === 'operatorname') {
+      if (name === 'text' || name === 'mbox' || name === 'operatorname' || name === 'textrm' || name === 'textbf' || name === 'textit') {
+        if (name === 'operatorname' && s[i] === '*') i++;
         // Space-preserving raw group (E1-identical semantics + messages).
         let j = i;
         while (j < n && /\s/.test(s[j])) j++;
@@ -247,7 +290,7 @@ function tokenize(s: string): Tok[] {
         if (name === 'operatorname' && !/^[A-Za-z]+$/.test(out)) {
           ommlFail(`'\\operatorname'`, bs, 'only letters are supported inside \\operatorname{...}');
         }
-        toks.push({ t: 'textlit', text: out, pos: bs, roman: name === 'operatorname' });
+        toks.push({ t: 'textlit', text: out, pos: bs, roman: name === 'operatorname', sty: name === 'textbf' ? 'b' : name === 'textit' ? 'i' : undefined });
         continue;
       }
       toks.push({ t: 'cmd', name, pos: bs });
@@ -276,7 +319,7 @@ interface Ctx {
 interface Stop {
   brace: boolean;
   right: boolean;
-  bar: boolean;
+  bar: '|' | '‖' | null;
   bracket: boolean;
   cell: boolean; // matrix cell: stop at & | \\ | \end
 }
@@ -284,7 +327,7 @@ interface Stop {
 type StopReason = 'end' | 'brace' | 'right' | 'bar' | 'bracket' | 'amp' | 'row' | 'endenv';
 
 const NO_STOP: Stop = {
-  brace: false, right: false, bar: false, bracket: false, cell: false,
+  brace: false, right: false, bar: null, bracket: false, cell: false,
 };
 
 function nest(depth: number, pos: number): number {
@@ -361,7 +404,7 @@ function tokLabel(t: Tok): string {
     case 'sup': return `'^'`;
     case 'sub': return `'_'`;
     case 'amp': return `'&'`;
-    case 'bar': return `'|'`;
+    case 'bar': return `'${t.chr}'`;
     case 'begin': return `'\\begin{${t.env}}'`;
     case 'end': return t.env === null ? `'\\end'` : `'\\end{${t.env}}'`;
     case 'textlit': return 'text';
@@ -402,9 +445,9 @@ function parseContent(
         ctx.i++;
         continue;
       case 'bar':
-        if (stop.bar) { flush(); return 'bar'; }
+        if (stop.bar === tok.chr) { flush(); return 'bar'; }
         // A bar with no partner ('p(x|y)', '{a|b}', 'f|_{0}') is a character.
-        if (!barHasPartner(ctx, ctx.i)) { buf += '|'; ctx.i++; continue; }
+        if (!barHasPartner(ctx, ctx.i)) { buf += tok.chr; ctx.i++; continue; }
         flush();
         ctx.i++;
         appendSuffixed(doc, ctx, [parseBar(doc, ctx, depth)], depth, parent);
@@ -485,7 +528,7 @@ function parseBase(doc: Document, ctx: Ctx, depth: number): Element[] {
       return parseGroup(doc, ctx, depth);
     case 'bar':
       ctx.i++;
-      return [barHasPartner(ctx, ctx.i - 1) ? parseBar(doc, ctx, depth) : runNode(doc, '|')];
+      return [barHasPartner(ctx, ctx.i - 1) ? parseBar(doc, ctx, depth) : runNode(doc, tok.chr)];
     case 'cmd': {
       const cmd = tok;
       ctx.i++;
@@ -498,7 +541,7 @@ function parseBase(doc: Document, ctx: Ctx, depth: number): Element[] {
     }
     case 'textlit':
       ctx.i++;
-      return [tok.roman ? litRun(doc, tok.text) : textlitRun(doc, tok.text)];
+      return [tok.roman ? litRun(doc, tok.text) : styled(doc, [textlitRun(doc, tok.text)], tok.sty)[0]];
     default:
       return ommlFail(`unexpected ${tokLabel(tok)}`, tok.pos, 'internal converter error');
   }
@@ -550,7 +593,7 @@ function operandPrefixLength(text: string): number {
   // TeX takes one token: a single letter, or (as a practical reading of x^10) a whole number.
   const m = /^(?:[0-9]+(?:\.[0-9]+)?|[A-Za-z])/.exec(text.slice(i));
   if (m) return i + m[0].length;
-  return i > 0 ? i : 1;
+  return i > 0 ? i : String.fromCodePoint(text.codePointAt(0) as number).length;
 }
 
 /**
@@ -632,6 +675,11 @@ function parseSuffixes(doc: Document, ctx: Ctx, base: Element[], depth: number):
     if (!isSub && sup) ommlFail('duplicate superscript', tok.pos, 'a base takes at most one superscript (use groups for the rest)');
     ctx.i++;
     const arg = parseOperand(doc, ctx, nest(depth, tok.pos), false);
+    const brace = base.length === 1 && (base[0] as Element).tagName === 'm:groupChr' ? (base[0] as Element).getElementsByTagName('m:pos')[0]?.getAttribute('m:val') : undefined;
+    if (!sub && !sup && brace === (isSub ? 'bot' : 'top')) {
+      base = [mathEl(doc, isSub ? 'm:limLow' : 'm:limUpp', [mathEl(doc, 'm:e', base as Element[]), mathEl(doc, 'm:lim', arg)])];
+      continue;
+    }
     if (isSub) sub = arg; else sup = arg;
   }
   if (!sub && !sup) return base;
@@ -643,6 +691,7 @@ function parseSuffixes(doc: Document, ctx: Ctx, base: Element[], depth: number):
  * brackets in balance. Otherwise the bar is a character, as in `p(x|y)`, `\{a|b\}` or `f(x)|_{0}`.
  */
 function barHasPartner(ctx: Ctx, at: number): boolean {
+  const chr = (ctx.toks[at] as { chr?: string }).chr;
   let nested = 0;
   let open = 0;
   for (let i = at + 1; i < ctx.toks.length; i++) {
@@ -654,7 +703,7 @@ function barHasPartner(ctx: Ctx, at: number): boolean {
       else if (nested-- === 0) return false;
       i++; // the delimiter after \left or \right may itself be a bar
     } else if (nested > 0) continue;
-    else if (t.t === 'bar') return open === 0 && i > at + 1;
+    else if (t.t === 'bar' && t.chr === chr) return open === 0 && i > at + 1;
     else if (t.t === 'amp' || (t.t === 'cmd' && t.name === '\\')) return false;
     else if (t.t === 'lbracket') open++;
     else if (t.t === 'rbracket') open--;
@@ -673,30 +722,66 @@ function barHasPartner(ctx: Ctx, at: number): boolean {
 }
 
 function parseBar(doc: Document, ctx: Ctx, depth: number): Element {
-  const open = (ctx.toks[ctx.i - 1] as Tok).pos;
-  const nested = nest(depth, open);
+  const opening = ctx.toks[ctx.i - 1] as { pos: number; chr: '|' | '‖' };
+  const nested = nest(depth, opening.pos);
   const frag = doc.createDocumentFragment();
-  const r = parseContent(doc, ctx, frag, nested, { ...NO_STOP, bar: true });
-  if (r !== 'bar') ommlFail(`unmatched '|' delimiter`, open, `missing closing '|'`);
-  ctx.i++; // consume closing '|'
+  const r = parseContent(doc, ctx, frag, nested, { ...NO_STOP, bar: opening.chr });
+  if (r !== 'bar') ommlFail(`unmatched '${opening.chr}' delimiter`, opening.pos, `missing closing '${opening.chr}'`);
+  ctx.i++; // consume the closing bar
   const kids = fragKids(frag);
-  if (kids.length === 0) ommlFail(`empty '|..|' delimiter`, open, 'delimited content must be convertible');
-  const d = createMathElement(doc, 'm:d');
-  const dPr = createMathElement(doc, 'm:dPr');
-  const beg = createMathElement(doc, 'm:begChr');
-  beg.setAttribute('m:val', '|');
-  const end = createMathElement(doc, 'm:endChr');
-  end.setAttribute('m:val', '|');
-  dPr.appendChild(beg);
-  dPr.appendChild(end);
-  d.appendChild(dPr);
-  const e = createMathElement(doc, 'm:e');
-  for (const nd of kids) e.appendChild(nd);
-  d.appendChild(e);
-  return d;
+  if (kids.length === 0) ommlFail(`empty '${opening.chr}..${opening.chr}' delimiter`, opening.pos, 'delimited content must be convertible');
+  return delimited(doc, opening.chr, opening.chr, kids);
 }
 
-const LEFT_DELIMS = '()[]{}|.';
+/** `m:d`: its characters are always written, since a missing one means a parenthesis; an empty one shows nothing. */
+function delimited(doc: Document, open: string, close: string, kids: Element[]): Element {
+  const pr = mathEl(doc, 'm:dPr', [mathVal(doc, 'm:begChr', open), mathVal(doc, 'm:endChr', close)]);
+  return mathEl(doc, 'm:d', [pr, mathEl(doc, 'm:e', kids)]);
+}
+
+function mathEl(doc: Document, tag: string, kids: Element[] = []): Element {
+  const el = createMathElement(doc, tag);
+  for (const kid of kids) el.appendChild(kid);
+  return el;
+}
+
+function mathVal(doc: Document, tag: string, val: string): Element {
+  const el = createMathElement(doc, tag);
+  el.setAttribute('m:val', val);
+  return el;
+}
+
+/** Gives every run of the nodes a face (`m:sty`, `m:scr`), unless a wrapper further in has given it one. */
+function styled(doc: Document, nodes: Element[], sty?: string, scr?: string): Element[] {
+  if (!sty && !scr) return nodes;
+  for (const node of nodes) {
+    const runs = node.tagName === 'm:r' ? [node] : Array.from(node.getElementsByTagName('m:r'));
+    for (const run of runs) {
+      let rPr = run.firstChild as Element | null;
+      if (!rPr || rPr.tagName !== 'm:rPr') rPr = run.insertBefore(createMathElement(doc, 'm:rPr'), run.firstChild) as Element;
+      if (rPr.getElementsByTagName('m:sty').length > 0 || rPr.getElementsByTagName('m:scr').length > 0) continue;
+      if (scr) rPr.appendChild(mathVal(doc, 'm:scr', scr));
+      if (sty) rPr.appendChild(mathVal(doc, 'm:sty', sty));
+    }
+  }
+  return nodes;
+}
+
+/** The argument of a letter command: a group, or without braces the next single character (`\\mathbb R`) or command. */
+function letterArg(doc: Document, ctx: Ctx, depth: number, cmd: string): Element[] {
+  const tok = peek(ctx);
+  if (tok && tok.t === 'lit') {
+    const first = String.fromCodePoint(tok.text.codePointAt(0) as number);
+    if (first === tok.text) ctx.i++;
+    else toksReplaceHead(ctx, { t: 'lit', text: tok.text.slice(first.length), pos: tok.pos + first.length, gap: false });
+    return [runNode(doc, first)];
+  }
+  if (tok && tok.t === 'cmd') { ctx.i++; return parseCommand(doc, ctx, depth, tok); }
+  return parseBraceArg(doc, ctx, depth, cmd, '{argument}');
+}
+
+const LEFT_DELIMS = '()[]{}|.‖⟨⟩⌊⌋⌈⌉';
+const DELIMITER_COMMANDS = new Set(['langle', 'rangle', 'lfloor', 'rfloor', 'lceil', 'rceil']);
 
 function parseLeft(doc: Document, ctx: Ctx, depth: number, bs: number): Element {
   const takeDelim = (which: 'left' | 'right'): string => {
@@ -707,12 +792,14 @@ function parseLeft(doc: Document, ctx: Ctx, depth: number, bs: number): Element 
     if (t.t === 'rbrace') { ctx.i++; return '}'; }
     if (t.t === 'lbracket') { ctx.i++; return '['; }
     if (t.t === 'rbracket') { ctx.i++; return ']'; }
-    if (t.t === 'bar') { ctx.i++; return '|'; }
-    // Escaped delimiters: \{ \} \| tokenize as cmd tokens named '{' '}' '|'.
-    if (t.t === 'cmd' && (t.name === '{' || t.name === '}' || t.name === '|')) {
+    if (t.t === 'bar') { ctx.i++; return t.chr; }
+    // Escaped braces \{ \} tokenize as cmd tokens named '{' '}'.
+    if (t.t === 'cmd' && (t.name === '{' || t.name === '}')) {
       ctx.i++;
       return t.name;
     }
+    if (t.t === 'cmd' && (t.name === 'lbrace' || t.name === 'rbrace')) { ctx.i++; return t.name === 'lbrace' ? '{' : '}'; }
+    if (t.t === 'cmd' && DELIMITER_COMMANDS.has(t.name)) { ctx.i++; return SYMBOLS[t.name]; }
     if (t.t === 'lit' && t.text.length > 0 && LEFT_DELIMS.includes(t.text[0])) {
       const d = t.text[0];
       if (t.text.length === 1) ctx.i++;
@@ -733,23 +820,7 @@ function parseLeft(doc: Document, ctx: Ctx, depth: number, bs: number): Element 
   const d1 = takeDelim('right');
   const kids = fragKids(frag);
   if (kids.length === 0) ommlFail(`'\\left..\\right'`, bs, 'delimited content must be convertible');
-  const d = createMathElement(doc, 'm:d');
-  // Always emit dPr with explicit begChr/endChr: a missing begChr/endChr
-  // defaults to "(" / ")" per ECMA-376 (CT_DelimiterPr defaults), so Word
-  // would render a parenthesis for an invisible '.' side. m:val="" is
-  // schema-legal (optional ST_Xstring) and renders invisibly.
-  const dPr = createMathElement(doc, 'm:dPr');
-  const beg = createMathElement(doc, 'm:begChr');
-  beg.setAttribute('m:val', d0 === '.' ? '' : d0);
-  dPr.appendChild(beg);
-  const end = createMathElement(doc, 'm:endChr');
-  end.setAttribute('m:val', d1 === '.' ? '' : d1);
-  dPr.appendChild(end);
-  d.appendChild(dPr);
-  const e = createMathElement(doc, 'm:e');
-  for (const nd of kids) e.appendChild(nd);
-  d.appendChild(e);
-  return d;
+  return delimited(doc, d0 === '.' ? '' : d0, d1 === '.' ? '' : d1, kids);
 }
 
 /** Replace the head token (used to split one delimiter char off a literal run). */
@@ -765,6 +836,7 @@ function parseNary(doc: Document, ctx: Ctx, depth: number, name: string): Elemen
     const tok = peek(ctx);
     if (tok && tok.t === 'sub' && !sub) { ctx.i++; sub = parseOperand(doc, ctx, nest(depth, tok.pos), false); }
     else if (tok && tok.t === 'sup' && !sup) { ctx.i++; sup = parseOperand(doc, ctx, nest(depth, tok.pos), false); }
+    else if (tok && tok.t === 'cmd' && (tok.name === 'limits' || tok.name === 'nolimits')) ctx.i++;
     else break;
   }
   const chrRun = [runNode(doc, info.chr)];
@@ -808,46 +880,48 @@ function parseBeginEnv(
   doc: Document, ctx: Ctx, depth: number,
   b: { env: string; colspec: string | null; pos: number }
 ): Element {
-  if (!MATRIX_ENVS.has(b.env)) {
-    ommlFail(
-      `'\\begin{${b.env}}' environment`, b.pos,
-      'matrices, cell alignment and multi-line environments are not supported'
-    );
+  const matrix = Object.prototype.hasOwnProperty.call(MATRIX_ENVS, b.env);
+  if (!matrix && !LINE_ENVS.has(b.env)) {
+    ommlFail(`'\\begin{${b.env}}' environment`, b.pos, 'it is not one of the matrix, cases or aligned environments');
   }
-  return parseMatrix(doc, ctx, depth, b.env, b.pos);
+  const rows = parseRows(doc, ctx, nest(depth, b.pos), b.env, b.pos);
+  if (!matrix) {
+    // One `m:e` to a line, with a run `&` where the lines are to line up.
+    return mathEl(doc, 'm:eqArr', rows.map((cells) => mathEl(doc, 'm:e', cells.flatMap((cell, at) => (at === 0 ? cell : [runNode(doc, '&'), ...cell])))));
+  }
+  if (rows.some((cells) => cells.some((cell) => cell.length === 0))) {
+    ommlFail('empty matrix cell', b.pos, `every cell in '\\begin{${b.env}}' must contain convertible content (use 0 or \\cdot, never leave a cell empty)`);
+  }
+  const m = mathEl(doc, 'm:m');
+  const columns = Math.max(...rows.map((cells) => cells.length));
+  const aligns = b.env === 'cases' ? 'l'.repeat(columns) : (b.colspec ?? '').replace(/[^lcr]/g, '');
+  if (aligns !== '') m.appendChild(columnProperties(doc, aligns));
+  for (const cells of rows) m.appendChild(mathEl(doc, 'm:mr', cells.map((cell) => mathEl(doc, 'm:e', cell))));
+  const delimiters = MATRIX_ENVS[b.env];
+  return delimiters ? delimited(doc, delimiters[0], delimiters[1], [m]) : m;
 }
 
-/**
- * Matrix-family environment → bare m:m (m:mr rows of m:e cells), ECMA-376
- * §22.1 CT_M. Delimited variants (pmatrix/bmatrix/…) are NOT wrapped in m:d
- * (E4 spec): the delimiter characters are not preserved.
- */
-function parseMatrix(doc: Document, ctx: Ctx, depth: number, env: string, bs: number): Element {
-  const nested = nest(depth, bs);
+const COLUMN_JC: Record<string, string> = { l: 'left', c: 'center', r: 'right' };
+
+/** `m:mPr` with the alignment of the columns, one `m:mc` for each run of columns that align alike. */
+function columnProperties(doc: Document, aligns: string): Element {
+  const groups = aligns.match(/(.)\1*/g) ?? [];
+  return mathEl(doc, 'm:mPr', [mathEl(doc, 'm:mcs', groups.map((group) =>
+    mathEl(doc, 'm:mc', [mathEl(doc, 'm:mcPr', [mathVal(doc, 'm:count', String(group.length)), mathVal(doc, 'm:mcJc', COLUMN_JC[group[0]])])])))]);
+}
+
+/** The rows and cells of an environment, up to and with its `\end`. */
+function parseRows(doc: Document, ctx: Ctx, depth: number, env: string, bs: number): Element[][][] {
   const rows: Element[][][] = [];
   let cells: Element[][] = [];
   for (;;) {
     const frag = doc.createDocumentFragment();
-    const r = parseContent(doc, ctx, frag, nested, { ...NO_STOP, cell: true });
+    const r = parseContent(doc, ctx, frag, depth, { ...NO_STOP, cell: true });
     const kids = fragKids(frag);
-    if (r === 'end') {
-      ommlFail(`'\\begin{${env}}'`, bs, `missing '\\end{${env}}'`);
-    }
-    if (kids.length === 0) {
-      const at = nextPos(ctx);
-      ommlFail('empty matrix cell', at, `every cell in '\\begin{${env}}' must contain convertible content (use 0 or \\cdot, never leave a cell empty)`);
-    }
+    if (r === 'end') ommlFail(`'\\begin{${env}}'`, bs, `missing '\\end{${env}}'`);
     cells.push(kids);
-    if (r === 'amp') {
-      ctx.i++; // consume '&'
-      continue;
-    }
-    if (r === 'row') {
-      ctx.i++; // consume '\\'
-      rows.push(cells);
-      cells = [];
-      continue;
-    }
+    if (r === 'amp') { ctx.i++; continue; }
+    if (r === 'row') { ctx.i++; rows.push(cells); cells = []; continue; }
     // r === 'endenv'
     const endTok = peek(ctx);
     ctx.i++; // consume '\end{...}'
@@ -857,23 +931,14 @@ function parseMatrix(doc: Document, ctx: Ctx, depth: number, env: string, bs: nu
         `expected '\\end{${env}}' to close '\\begin{${env}}'`
       );
     }
-    rows.push(cells);
+    // A `\\` in front of `\end` ends the last line; it does not start another.
+    if (cells.length > 1 || cells[0].length > 0 || rows.length === 0) rows.push(cells);
     break;
   }
-  if (rows.length === 0) {
-    ommlFail(`'\\begin{${env}}'`, bs, 'matrix environments must contain at least one row');
+  if (rows.every((row) => row.every((cell) => cell.length === 0))) {
+    ommlFail(`'\\begin{${env}}'`, bs, 'an environment must contain at least one row');
   }
-  const m = createMathElement(doc, 'm:m');
-  for (const row of rows) {
-    const mr = createMathElement(doc, 'm:mr');
-    for (const cell of row) {
-      const e = createMathElement(doc, 'm:e');
-      for (const nd of cell) e.appendChild(nd);
-      mr.appendChild(e);
-    }
-    m.appendChild(mr);
-  }
-  return m;
+  return rows;
 }
 
 function parseCommand(
@@ -882,7 +947,7 @@ function parseCommand(
   const bs = tok.pos;
   const name = tok.name;
 
-  if (name === 'frac') {
+  if (name === 'frac' || name === 'dfrac' || name === 'tfrac' || name === 'cfrac') {
     const num = parseBraceArg(doc, ctx, depth, '\\frac', '{numerator}{denominator}');
     const den = parseBraceArg(doc, ctx, depth, '\\frac', '{numerator}{denominator}');
     const f = createMathElement(doc, 'm:f');
@@ -936,6 +1001,38 @@ function parseCommand(
   if (name === 'hline' || name === 'cr') {
     ommlFail(`unsupported '\\${name}'`, bs, 'table rules and row breaks (matrices, alignment) are not supported');
   }
+  if (name === 'binom' || name === 'dbinom' || name === 'tbinom') {
+    const num = parseBraceArg(doc, ctx, depth, `\\${name}`, '{n}{k}');
+    const den = parseBraceArg(doc, ctx, depth, `\\${name}`, '{n}{k}');
+    const stack = mathEl(doc, 'm:f', [mathEl(doc, 'm:fPr', [mathVal(doc, 'm:type', 'noBar')]), mathEl(doc, 'm:num', num), mathEl(doc, 'm:den', den)]);
+    return [delimited(doc, '(', ')', [stack])];
+  }
+  if (name === 'underbrace' || name === 'overbrace') {
+    const over = name === 'overbrace';
+    const arg = parseBraceArg(doc, ctx, depth, `\\${name}`, '{argument}');
+    const pr = mathEl(doc, 'm:groupChrPr', [mathVal(doc, 'm:chr', over ? '⏞' : '⏟'), mathVal(doc, 'm:pos', over ? 'top' : 'bot'), mathVal(doc, 'm:vertJc', over ? 'bot' : 'top')]);
+    return [mathEl(doc, 'm:groupChr', [pr, mathEl(doc, 'm:e', arg)])];
+  }
+  if (name === 'overset' || name === 'stackrel' || name === 'underset') {
+    const mark = parseBraceArg(doc, ctx, depth, `\\${name}`, '{mark}{base}');
+    const base = parseBraceArg(doc, ctx, depth, `\\${name}`, '{mark}{base}');
+    return [mathEl(doc, name === 'underset' ? 'm:limLow' : 'm:limUpp', [mathEl(doc, 'm:e', base), mathEl(doc, 'm:lim', mark)])];
+  }
+  if (name === 'overline' || name === 'underline') {
+    const arg = parseBraceArg(doc, ctx, depth, `\\${name}`, '{argument}');
+    return [mathEl(doc, 'm:bar', [mathEl(doc, 'm:barPr', [mathVal(doc, 'm:pos', name === 'overline' ? 'top' : 'bot')]), mathEl(doc, 'm:e', arg)])];
+  }
+  if (Object.prototype.hasOwnProperty.call(ALPHABETS, name)) {
+    const nodes = letterArg(doc, ctx, depth, `\\${name}`);
+    for (const node of nodes) {
+      for (const t of node.tagName === 'm:r' ? [node.lastChild as Element] : Array.from(node.getElementsByTagName('m:t'))) {
+        t.textContent = Array.from(t.textContent ?? '', (c) => alphabetLetter(c, ALPHABETS[name])).join('');
+      }
+    }
+    return nodes;
+  }
+  if (name === 'lbrace' || name === 'rbrace') return [runNode(doc, name === 'lbrace' ? '{' : '}')];
+  if (IGNORED.has(name)) return [];
   if (Object.prototype.hasOwnProperty.call(SYMBOLS, name)) return [runNode(doc, SYMBOLS[name])];
   if (FUNCS.has(name)) return [litRun(doc, name)];
   if (name === 'text' || name === 'mbox') {
@@ -955,8 +1052,8 @@ function parseCommand(
     acc.appendChild(eEl);
     return [acc];
   }
-  if (WRAPPERS.has(name)) {
-    return parseBraceArg(doc, ctx, depth, `\\${name}`, '{argument}');
+  if (Object.prototype.hasOwnProperty.call(STYLE_OF, name)) {
+    return styled(doc, letterArg(doc, ctx, depth, `\\${name}`), STYLE_OF[name], name === 'mathsf' ? 'sans-serif' : undefined);
   }
   // Cosmetic spacing commands normalize to nothing (math spacing is implicit).
   if (
@@ -984,14 +1081,14 @@ function parseCommand(
  * Loud (E_VALIDATION) on anything unsupported — never silent.
  */
 /** A bar, or a square bracket whose partner is not in the same run. */
-const ALONE = /^[|[\]]$/;
+const ALONE = /^[|‖[\]]$/;
 
 /** Where in a run a character stands that LibreOffice would read as math syntax and draw as a broken glyph. */
 function aloneAt(text: string): Set<number> {
   const alone = new Set<number>();
   const open: number[] = [];
   for (let i = 0; i < text.length; i++) {
-    if (text[i] === '|') alone.add(i);
+    if (text[i] === '|' || text[i] === '‖') alone.add(i);
     else if (text[i] === '[') open.push(i);
     else if (text[i] === ']' && open.pop() === undefined) alone.add(i);
   }
@@ -1086,7 +1183,7 @@ const SYMBOL_NAME_BY_CHAR: Record<string, string> = (() => {
   return inv;
 })();
 const NARY_NAME_BY_CHR: Record<string, string> = { '∑': 'sum', '∏': 'prod', '∫': 'int' };
-const LATEX_MAX_DEPTH = 48;
+const LATEX_MAX_DEPTH = 96;
 
 class NotConvertible extends Error {}
 function notConvertible(): never {
@@ -1137,18 +1234,33 @@ function exactKids(el: Element, tags: string[]): Element[] {
   return kids;
 }
 
+/** The command that gives a run its face; '' for the face that math has anyway. */
+function faceCommand(sty: string, scr: string): string {
+  if (scr === 'sans-serif' && sty === 'p') return 'mathsf';
+  if (scr !== '') return notConvertible();
+  if (sty === '') return '';
+  const found = ({ p: 'mathrm', b: 'mathbf', bi: 'boldsymbol', i: 'textit' } as Record<string, string>)[sty];
+  return found ?? notConvertible();
+}
+
 function runPiece(r: Element, guard = false): LatexPiece {
   onlyAttrs(r, []);
   let text: string | null = null;
   let preserve = false;
   let lit = false;
+  let sty = '';
+  let scr = '';
   for (const k of elementKids(r)) {
     if (k.tagName === 'm:rPr') {
       onlyAttrs(k, []);
-      const pk = elementKids(k);
-      if (pk.length !== 1 || pk[0].tagName !== 'm:lit') notConvertible();
-      onlyAttrs(pk[0], []);
-      lit = true;
+      for (const property of elementKids(k)) {
+        if (property.tagName === 'm:lit') { onlyAttrs(property, []); lit = true; }
+        else if (property.tagName === 'm:sty' || property.tagName === 'm:scr') {
+          onlyAttrs(property, ['m:val']);
+          const value = property.getAttribute('m:val') ?? notConvertible();
+          if (property.tagName === 'm:sty') sty = value; else scr = value;
+        } else notConvertible();
+      }
     } else if (k.tagName === 'm:t') {
       if (text !== null) notConvertible();
       onlyAttrs(k, ['xml:space']);
@@ -1160,6 +1272,15 @@ function runPiece(r: Element, guard = false): LatexPiece {
     } else notConvertible();
   }
   if (text === null || text === '') return notConvertible();
+  const face = faceCommand(sty, scr);
+  if (preserve && !lit && (sty === 'b' || sty === 'i') && !/[{}]/.test(text)) return piece(`\\text${sty === 'b' ? 'bf' : 'it'}{${text}}`);
+  if (face === '') return barePiece(text, preserve, lit, guard);
+  if (face === 'textit') return notConvertible();
+  return piece(`\\${face}{${barePiece(text, preserve, lit, false).s}}`);
+}
+
+/** A run without regard to its face. */
+function barePiece(text: string, preserve: boolean, lit: boolean, guard: boolean): LatexPiece {
   if (lit) {
     if (preserve) notConvertible();
     if (ALONE.test(text)) return piece(guard || (fenceBars && text === '|') ? `{${text}}` : text, true, true);
@@ -1174,6 +1295,11 @@ function runPiece(r: Element, guard = false): LatexPiece {
   // A bare run never holds whitespace or a backslash (the converter drops or splits them). A bar in it is checked by reading the result back.
   if (/[\s\\]/.test(text)) notConvertible();
   const chars = Array.from(text);
+  // A run of one math alphabet is written with its command and plain letters.
+  const alphabet = ALPHABET_OF.get(chars[0])?.[0];
+  if (alphabet && chars.every((c) => ALPHABET_OF.get(c)?.[0] === alphabet)) {
+    return piece(`\\${alphabet}{${chars.map((c) => (ALPHABET_OF.get(c) as [string, string])[1]).join('')}}`);
+  }
   if (chars.length === 1) {
     const c = chars[0];
     if ('%#$&_^{}'.includes(c)) return piece('\\' + c);
@@ -1233,7 +1359,71 @@ function delimiterText(el: Element): string {
   if (v === '{') return '\\{';
   if (v === '}') return '\\}';
   if ('()[]|'.includes(v) && v.length === 1) return v;
-  return notConvertible();
+  if (v === '‖') return '\\|';
+  const named = [...DELIMITER_COMMANDS].find((name) => SYMBOLS[name] === v);
+  return named ? `\\${named}` : notConvertible();
+}
+
+/** An element of math properties that holds exactly these values, in order. */
+function propertyValues(pr: Element, tags: string[]): string[] {
+  onlyAttrs(pr, []);
+  return exactKids(pr, tags).map((value) => {
+    onlyAttrs(value, ['m:val']);
+    return value.getAttribute('m:val') ?? notConvertible();
+  });
+}
+
+/** The column letters of a matrix (`m:mPr`), one per column. */
+function columnLetters(pr: Element): string {
+  onlyAttrs(pr, []);
+  const [mcs] = exactKids(pr, ['m:mcs']);
+  return elementKids(mcs).map((mc) => {
+    const [mcPr] = exactKids(mc, ['m:mcPr']);
+    const [count, jc] = propertyValues(mcPr, ['m:count', 'm:mcJc']);
+    const letter = Object.keys(COLUMN_JC).find((key) => COLUMN_JC[key] === jc) ?? notConvertible();
+    return letter.repeat(Number(count));
+  }).join('');
+}
+
+function matrixText(el: Element, depth: number): { columns: string; widest: number; body: string } {
+  onlyAttrs(el, []);
+  let rows = elementKids(el);
+  let columns = '';
+  if (rows[0]?.tagName === 'm:mPr') { columns = columnLetters(rows[0]); rows = rows.slice(1); }
+  if (rows.length === 0) notConvertible();
+  let widest = 0;
+  const lines = rows.map((mr) => {
+    if (mr.tagName !== 'm:mr') notConvertible();
+    onlyAttrs(mr, []);
+    const cells = elementKids(mr);
+    if (cells.length === 0) notConvertible();
+    widest = Math.max(widest, cells.length);
+    return cells.map((c) => {
+      if (c.tagName !== 'm:e') notConvertible();
+      onlyAttrs(c, []);
+      return latexCell(c, depth);
+    }).join(' & ');
+  });
+  return { columns, widest, body: lines.join(' \\\\ ') };
+}
+
+/** `m:d` holding one thing that has an environment of its own: a matrix, cases or a binomial. Null when it does not. */
+function environmentInside(open: string, close: string, e: Element, depth: number): string | null {
+  const kids = elementKids(e);
+  if (kids.length !== 1) return null;
+  const only = kids[0];
+  if (only.tagName === 'm:m') {
+    const { columns, widest, body } = matrixText(only, depth);
+    if (open === '{' && close === '' && columns === 'l'.repeat(widest)) return `\\begin{cases}${body}\\end{cases}`;
+    const env = Object.keys(MATRIX_ENVS).find((name) => name !== 'cases' && MATRIX_ENVS[name]?.[0] === open && MATRIX_ENVS[name]?.[1] === close);
+    return env && columns === '' ? `\\begin{${env}}${body}\\end{${env}}` : null;
+  }
+  if (only.tagName === 'm:f' && open === '(' && close === ')' && elementKids(only)[0]?.tagName === 'm:fPr') {
+    const [pr, num, den] = exactKids(only, ['m:fPr', 'm:num', 'm:den']);
+    if (propertyValues(pr, ['m:type'])[0] !== 'noBar') return null;
+    return `\\binom{${latexSlot(num, depth)}}{${latexSlot(den, depth)}}`;
+  }
+  return null;
 }
 
 /**
@@ -1248,7 +1438,7 @@ function latexLimit(el: Element, depth: number): LatexPiece {
     const text = kids[0].textContent ?? '';
     const wholeOperand = p.startsWord
       ? p.s === text && !text.includes('[') && operandPrefixLength(text) === text.length
-      : !p.endsNary && !p.s.startsWith('\\text{') && !p.s.startsWith('\\operatorname{');
+      : !p.endsNary && !p.s.startsWith('\\text') && !p.s.startsWith('\\operatorname{');
     if (wholeOperand) return p;
   }
   return piece(`{${latexSeq(kids, depth)}}`);
@@ -1344,24 +1534,61 @@ function latexPiece(el: Element, depth: number, guard = false): LatexPiece {
       const [pr, e] = exactKids(el, ['m:dPr', 'm:e']);
       onlyAttrs(pr, []);
       const [beg, end] = exactKids(pr, ['m:begChr', 'm:endChr']);
-      return piece(`\\left${delimiterText(beg)}${latexSlot(e, depth)}\\right${delimiterText(end)}`);
+      const inside = environmentInside(beg.getAttribute('m:val') ?? notConvertible(), end.getAttribute('m:val') ?? notConvertible(), e, depth);
+      if (inside !== null) return piece(inside);
+      const open = delimiterText(beg);
+      const close = delimiterText(end);
+      const content = latexSlot(e, depth);
+      // A delimiter written as a word (`\lceil`) would run into a letter that follows it.
+      const gap = /[A-Za-z]$/.test(open) && /^[A-Za-z]/.test(content) ? ' ' : '';
+      return piece(`\\left${open}${gap}${content}\\right${close}`, false, false, /[A-Za-z]$/.test(close));
     }
     case 'm:m': {
+      const { columns, body } = matrixText(el, depth);
+      const env = columns === '' ? 'matrix' : `array`;
+      return piece(`\\begin{${env}}${columns === '' ? '' : `{${columns}}`}${body}\\end{${env}}`);
+    }
+    case 'm:eqArr': {
       onlyAttrs(el, []);
-      const rows = elementKids(el);
-      if (rows.length === 0) notConvertible();
-      const lines = rows.map((mr) => {
-        if (mr.tagName !== 'm:mr') notConvertible();
-        onlyAttrs(mr, []);
-        const cells = elementKids(mr);
-        if (cells.length === 0) notConvertible();
-        return cells.map((c) => {
-          if (c.tagName !== 'm:e') notConvertible();
-          onlyAttrs(c, []);
-          return latexCell(c, depth);
-        }).join(' & ');
+      let aligned = false;
+      const lines = elementKids(el).map((line) => {
+        if (line.tagName !== 'm:e') notConvertible();
+        onlyAttrs(line, []);
+        const cells: Element[][] = [[]];
+        for (const kid of elementKids(line)) {
+          if (kid.tagName === 'm:r' && kid.textContent === '&' && elementKids(kid).length === 1) { cells.push([]); aligned = true; }
+          else cells[cells.length - 1].push(kid);
+        }
+        return cells.map((cell) => latexSeq(cell, depth, false)).join(' & ');
       });
-      return piece(`\\begin{matrix}${lines.join(' \\\\ ')}\\end{matrix}`);
+      if (lines.every((line) => line === '')) notConvertible();
+      const env = aligned ? 'aligned' : 'gathered';
+      return piece(`\\begin{${env}}${lines.join(' \\\\ ')}\\end{${env}}`);
+    }
+    case 'm:groupChr': {
+      onlyAttrs(el, []);
+      const [pr, e] = exactKids(el, ['m:groupChrPr', 'm:e']);
+      const [chr, pos, vertJc] = propertyValues(pr, ['m:chr', 'm:pos', 'm:vertJc']);
+      const brace = chr === '⏞' && pos === 'top' && vertJc === 'bot' ? 'overbrace' : chr === '⏟' && pos === 'bot' && vertJc === 'top' ? 'underbrace' : notConvertible();
+      return piece(`\\${brace}{${latexSlot(e, depth)}}`);
+    }
+    case 'm:limLow':
+    case 'm:limUpp': {
+      onlyAttrs(el, []);
+      const under = el.tagName === 'm:limLow';
+      const [e, lim] = exactKids(el, ['m:e', 'm:lim']);
+      onlyAttrs(e, []);
+      onlyAttrs(lim, []);
+      const base = elementKids(e);
+      const brace = base.length === 1 && base[0].tagName === 'm:groupChr' && base[0].getElementsByTagName('m:pos')[0]?.getAttribute('m:val') === (under ? 'bot' : 'top');
+      if (brace) return piece(`${latexPiece(base[0], depth + 1).s}${under ? '_' : '^'}{${latexSlot(lim, depth)}}`);
+      return piece(`\\${under ? 'underset' : 'overset'}{${latexSlot(lim, depth)}}{${latexSlot(e, depth)}}`);
+    }
+    case 'm:bar': {
+      onlyAttrs(el, []);
+      const [pr, e] = exactKids(el, ['m:barPr', 'm:e']);
+      const [pos] = propertyValues(pr, ['m:pos']);
+      return piece(`\\${pos === 'top' ? 'overline' : pos === 'bot' ? 'underline' : notConvertible()}{${latexSlot(e, depth)}}`);
     }
     default:
       return notConvertible();
@@ -1457,6 +1684,7 @@ function mathRun(r: Element): string {
   let text = '';
   let lit = false;
   let textMode = false;
+  let face = '';
   for (let i = 0; i < r.childNodes.length; i++) {
     const ch = r.childNodes[i] as Element;
     if (!ch || (ch as unknown as Node).nodeType !== 1) continue;
@@ -1467,12 +1695,15 @@ function mathRun(r: Element): string {
       for (let k = 0; k < ch.childNodes.length; k++) {
         const g = ch.childNodes[k] as Element;
         if (g && (g as unknown as Node).nodeType === 1 && (g as Element).tagName === 'm:lit') lit = true;
+        if (g && (g as unknown as Node).nodeType === 1 && (g as Element).tagName === 'm:sty') face = attrVal(g, 'val');
       }
     }
   }
   if (text === '') return '';
   const esc = escXml(text);
-  if (textMode) return `<mtext>${esc}</mtext>`;
+  // MathML Core knows only `mathvariant="normal"`; the other faces are CSS.
+  const look = face === 'p' ? ' mathvariant="normal"' : face === 'b' ? ' style="font-weight:bold"' : face === 'bi' ? ' style="font-weight:bold;font-style:italic"' : '';
+  if (textMode) return `<mtext${face === 'p' ? '' : look}>${esc}</mtext>`;
   if (lit) return /^[|[\]]$/.test(text) ? `<mo>${esc}</mo>` : `<mi>${esc}</mi>`;
   if (/^[0-9.,]+$/.test(text)) return `<mn>${esc}</mn>`;
   // Split into letter runs (mi), number runs (mn), operator chars (mo).
@@ -1482,11 +1713,11 @@ function mathRun(r: Element): string {
   const push = (): void => {
     if (cur === '') return;
     const tag = curKind === 'num' ? 'mn' : curKind === 'id' ? 'mi' : 'mo';
-    out += `<${tag}>${escXml(cur)}</${tag}>`;
+    out += `<${tag}${tag === 'mo' ? '' : look}>${escXml(cur)}</${tag}>`;
     cur = '';
   };
   for (const ch of text) {
-    const kind = /[0-9.]/.test(ch) ? 'num' : /[a-zA-Zα-ωΑ-Ωϵϑϖϱςϕℓ∂∇∞∈μ]/.test(ch) ? 'id' : 'op';
+    const kind = /[0-9.]/.test(ch) ? 'num' : /[\p{L}\p{Nd}∂∇∞∈]/u.test(ch) ? 'id' : 'op';
     if (kind !== curKind) push();
     curKind = kind;
     cur += ch;
@@ -1511,7 +1742,8 @@ function mathNode(el: Element): string {
     case 'm:f': {
       const num = firstChildEl(el, 'm:num');
       const den = firstChildEl(el, 'm:den');
-      return `<mfrac><mrow>${num ? mathKids(num) : ''}</mrow><mrow>${den ? mathKids(den) : ''}</mrow></mfrac>`;
+      const bare = el.getElementsByTagName('m:type')[0]?.parentNode === firstChildEl(el, 'm:fPr') && firstChildEl(el, 'm:fPr') !== null;
+      return `<mfrac${bare ? ' linethickness="0"' : ''}><mrow>${num ? mathKids(num) : ''}</mrow><mrow>${den ? mathKids(den) : ''}</mrow></mfrac>`;
     }
     case 'm:rad': {
       const deg = firstChildEl(el, 'm:deg');
@@ -1582,6 +1814,38 @@ function mathNode(el: Element): string {
       }
       return `<mtable>${rows}</mtable>`;
     }
+    case 'm:eqArr': {
+      const lines = Array.from(el.childNodes as unknown as ArrayLike<Element>).filter((child) => child.tagName === 'm:e');
+      const rows = lines.map((line) => {
+        const cells = [''];
+        for (const child of Array.from(line.childNodes as unknown as ArrayLike<Element>)) {
+          if (child.nodeType !== 1) continue;
+          if (child.tagName === 'm:r' && child.textContent === '&') cells.push('');
+          else cells[cells.length - 1] += mathNode(child);
+        }
+        return `<mtr>${cells.map((cell, at) => `<mtd style="text-align:${cells.length === 1 ? 'center' : at % 2 === 0 ? 'right' : 'left'}">${cell}</mtd>`).join('')}</mtr>`;
+      });
+      return `<mtable displaystyle="true">${rows.join('')}</mtable>`;
+    }
+    case 'm:groupChr': {
+      const chr = el.getElementsByTagName('m:chr')[0];
+      const top = el.getElementsByTagName('m:pos')[0]?.getAttribute('m:val') === 'top';
+      const e = firstChildEl(el, 'm:e');
+      const mark = `<mo stretchy="true">${escXml(chr ? attrVal(chr, 'val') : '⏟')}</mo>`;
+      return `<${top ? 'mover' : 'munder'}><mrow>${e ? mathKids(e) : ''}</mrow>${mark}</${top ? 'mover' : 'munder'}>`;
+    }
+    case 'm:bar': {
+      const top = el.getElementsByTagName('m:pos')[0]?.getAttribute('m:val') === 'top';
+      const e = firstChildEl(el, 'm:e');
+      return `<${top ? 'mover' : 'munder'}><mrow>${e ? mathKids(e) : ''}</mrow><mo stretchy="true">${top ? '‾' : '_'}</mo></${top ? 'mover' : 'munder'}>`;
+    }
+    case 'm:limLow':
+    case 'm:limUpp': {
+      const tagName = tag === 'm:limLow' ? 'munder' : 'mover';
+      const e = firstChildEl(el, 'm:e');
+      const lim = firstChildEl(el, 'm:lim');
+      return `<${tagName}><mrow>${e ? mathKids(e) : ''}</mrow><mrow>${lim ? mathKids(lim) : ''}</mrow></${tagName}>`;
+    }
     case 'm:r':
       return mathRun(el);
     case 'm:t':
@@ -1591,6 +1855,10 @@ function mathNode(el: Element): string {
     case 'm:dPr':
     case 'm:radPr':
     case 'm:mPr':
+    case 'm:fPr':
+    case 'm:barPr':
+    case 'm:groupChrPr':
+    case 'm:eqArrPr':
     case 'm:chr':
     case 'm:limLoc':
     case 'm:begChr':

@@ -1,10 +1,10 @@
 /**
  * Phase E4 — LaTeX→OMML converter (ooxml/omml.ts) + export upgrades.
  *
- * - matrices (matrix/pmatrix/bmatrix/array → bare m:m, NOT delimiter-wrapped)
+ * - matrices (matrix/array → bare m:m; pmatrix, bmatrix, vmatrix → m:m inside their m:d delimiters)
  *   convert structurally and validate through the real OOXML validator;
  * - new symbol coverage (full Greek, arrows, sets/logic) + \det lit runs;
- * - nesting depth bound is 6 (5- and 6-deep pass, 7-deep fails loudly);
+ * - nesting as deep as real formulas passes; only far deeper input fails loudly;
  * - retired loud cases stay loud (\vec, \oint, align envs, stray &/\\);
  * - HTML export renders display equations as native MathML <math display>
  *   (well-formed by strict re-parse), inline math stays a span;
@@ -61,7 +61,7 @@ async function insertEq(
   return out.id;
 }
 
-describe('E4 matrices (bare m:m, ECMA-376 §22.1)', () => {
+describe('E4 matrices (m:m, ECMA-376 §22.1)', () => {
   const cases: Array<{ name: string; latex: string; rows: number; cells: number }> = [
     { name: 'pmatrix 2x2', latex: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}', rows: 2, cells: 4 },
     { name: 'matrix 1x3', latex: '\\begin{matrix} a & b & c \\end{matrix}', rows: 1, cells: 3 },
@@ -76,9 +76,10 @@ describe('E4 matrices (bare m:m, ECMA-376 §22.1)', () => {
     const xml = xmlOf(parser, id);
     expect(count(xml, 'm:m')).toBe(1);
     expect(count(xml, 'm:mr')).toBe(c.rows);
-    expect(count(xml, 'm:e')).toBe(c.cells);
-    // NOT delimiter-wrapped: pure matrix equations emit no m:d.
-    expect(count(xml, 'm:d')).toBe(0);
+    // A delimited environment wraps the matrix in one m:d, which has its own m:e; matrix and array do not.
+    const delimited = /[pbBvV]matrix/.test(c.latex) ? 1 : 0;
+    expect(count(xml, 'm:d')).toBe(delimited);
+    expect(count(xml, 'm:e')).toBe(c.cells + delimited);
     expect(allRunText(xml)).not.toContain('\\');
     expect(allRunText(xml)).not.toContain('begin');
   });
@@ -163,19 +164,15 @@ describe('E4 symbols + det + depth bound', () => {
     expect(allRunText(xml)).toContain('det');
   });
 
-  it('depth 5 and 6 pass, depth 7 fails loudly', async () => {
+  it('nesting as deep as real formulas passes, far deeper fails loudly', async () => {
     const { parser, ast, anchor } = await fresh();
-    const d5 = '\\frac{a}{\\frac{b}{\\frac{c}{\\frac{d}{\\frac{e}{f}}}}}';
-    const d6 = '\\frac{a}{\\frac{b}{\\frac{c}{\\frac{d}{\\frac{e}{\\frac{f}{g}}}}}}';
-    const d7 = '\\frac{a}{\\frac{b}{\\frac{c}{\\frac{d}{\\frac{e}{\\frac{f}{\\frac{g}{h}}}}}}}';
-    const id5 = await insertEq(parser, ast, anchor, d5);
-    expect(count(xmlOf(parser, id5), 'm:f')).toBe(5);
-    const id6 = await insertEq(parser, ast, anchor, d6);
-    expect(count(xmlOf(parser, id6), 'm:f')).toBe(6);
+    const nestedFractions = (depth: number) => '\\frac{a}{'.repeat(depth) + 'b' + '}'.repeat(depth);
+    const id = await insertEq(parser, ast, anchor, nestedFractions(12));
+    expect(count(xmlOf(parser, id), 'm:f')).toBe(12);
     const before = ast.sections[0].nodes.length;
     try {
-      await executeEquation({ action: 'equation', operation: 'insert', anchor, latex: d7 } as never, ast, parser);
-      expect.unreachable('depth-7 input must fail');
+      await executeEquation({ action: 'equation', operation: 'insert', anchor, latex: nestedFractions(40) } as never, ast, parser);
+      expect.unreachable('a formula nested 40 deep must fail');
     } catch (e) {
       expect((e as Error).message).toMatch(/E_VALIDATION/);
       expect((e as Error).message).toMatch(/nest|depth/i);
@@ -188,7 +185,7 @@ describe('E4 symbols + det + depth bound', () => {
     const bad: Array<[string, string, RegExp]> = [
       ['arrow-accent macro', '\\overrightarrow{x}', /\\overrightarrow/],
       ['exotic macro', '\\oint_{C} x dx', /\\oint/],
-      ['alignment env', '\\begin{aligned} x \\end{aligned}', /aligned/],
+      ['unknown environment', '\\begin{eqnarray} x \\end{eqnarray}', /eqnarray/],
       ['stray alignment tab', '\\alpha & \\beta', /&/],
     ];
     for (const [, latex, namesConstruct] of bad) {

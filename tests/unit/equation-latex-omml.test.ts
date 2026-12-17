@@ -4,10 +4,10 @@
  * Graduated LaTeX→OMML conversion in the equation op path:
  *  - converted showcase set (frac/sqrt/sup/sub/nary/delimiters/symbols incl
  *    the item-8 Maxwell case) renders structurally + validates;
- *  - loud-failure cases (align, exotic macro, over-depth nesting) throw
+ *  - loud-failure cases (unknown environment, exotic macro, over-depth nesting) throw
  *    E_VALIDATION naming the construct + remedy, emitting nothing;
  *    (E4 update: matrix environments now CONVERT (see equation-omml-e4);
- *    the depth bound is now 6, so the over-depth breaker is 7-deep.)
+ *    the depth bound only guards the recursion, far above real formulas.)
  *  - plain-text math (no backslashes) keeps verbatim behavior unchanged;
  *  - every conversion passes the validator gate (invalid output never emitted).
  */
@@ -231,9 +231,9 @@ describe('E1 converted showcase set (structural OMML, validates)', () => {
 
 describe('E1 loud failures (E_VALIDATION + remedy, nothing emitted)', () => {
   it.each([
-    ['alignment environment', '\\begin{align} x \\\\ y \\end{align}', /align/],
+    ['environment with no OMML form', '\\begin{tikzcd} x \\end{tikzcd}', /tikzcd/],
     ['exotic macro', '\\oint_{C} x dx', /\\oint/],
-    ['over-depth nesting', '\\frac{a}{\\frac{b}{\\frac{c}{\\frac{d}{\\frac{e}{\\frac{f}{\\frac{g}{h}}}}}}}', /nest|depth/i],
+    ['over-depth nesting', '\\sqrt{'.repeat(40) + 'x' + '}'.repeat(40), /nest|depth/i],
     ['unbalanced input', '\\frac{a}{b', /brace/i],
     ['accent macro without an m:acc mapping', '\\overrightarrow{x}', /\\overrightarrow/],
     ['root degree left open', '\\sqrt[3{x}', /sqrt|degree/i],
@@ -270,7 +270,7 @@ describe('E1 loud failures (E_VALIDATION + remedy, nothing emitted)', () => {
     const before = xmlOf(parser, target);
     expect(
       () => executeEquation(
-        { action: 'equation', operation: 'replace', target, latex: '\\begin{align} x \\end{align}' } as never,
+        { action: 'equation', operation: 'replace', target, latex: '\\begin{tikzcd} x \\end{tikzcd}' } as never,
         ast,
         parser
       )
