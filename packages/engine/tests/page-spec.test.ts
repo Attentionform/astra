@@ -8,14 +8,15 @@ describe('lengths', () => {
     expect(parseLength('2.54cm', 'x')).toBe(1440);
     expect(parseLength('72pt', 'x')).toBe(1440);
     expect(parseLength('1440tw', 'x')).toBe(1440);
-    expect(parseLength('1440', 'x')).toBe(1440);
+    expect(() => parseLength('1440', 'x')).toThrow(/x '1440' has no unit/);
+    expect(parseLength('1440tw', 'x')).toBe(1440);
     expect(parseLength(1440, 'x')).toBe(1440);
     expect(parseLength(' 0.5 IN ', 'x')).toBe(720);
     expect(parseLength('.5in', 'x')).toBe(720);
     expect(parseLength('210mm', 'x')).toBe(11906);
   });
   it('rounds to the nearest twip, so a file never holds a fraction', () => {
-    expect(parseLength(720.5, 'x')).toBe(721);
+    expect(() => parseLength(720.5, 'x')).toThrow(/x 720.5 is not a whole number of twips/);
     expect(parseLength('10.3pt', 'x')).toBe(206);
     expect(Number.isInteger(parseLength('12.345678mm', 'x'))).toBe(true);
   });

@@ -101,10 +101,17 @@ describe('margins', () => {
     const { parser } = await run('blank', [{ action: 'pageSetup', margins: '1in', params: { margins: { left: '2in' } } }]);
     expect(attr(sectPrs(parser)[0], 'w:pgMar', 'w:left')).toBe('2880');
   });
-  it('a fraction never reaches the file: 720.5 twips rounds, and the file validates', async () => {
-    const { parser, res } = await run('blank', [{ action: 'pageSetup', margins: { top: 720.5 } }]);
-    expect(res.success).toBe(true);
-    expect(attr(sectPrs(parser)[0], 'w:pgMar', 'w:top')).toBe('721');
+  it.each([0.7, 720.5, '0.7', '1440', { left: 1 }, { top: '1' }, 30])('refuses the margin %j, which looks like a length without its unit', async (margins) => {
+    const { parser, res } = await run('blank', [{ action: 'pageSetup', margins }]);
+    expect(res.success).toBe(false);
+    expect(String(res.errors![0].error)).toContain('E_VALIDATION');
+    expect(attr(sectPrs(parser)[0], 'w:pgMar', 'w:left')).toBe('1440');
+  });
+
+  it('takes 0, a unit however small, and small header distances', async () => {
+    const { parser, res } = await run('blank', [{ action: 'pageSetup', margins: { top: 0, left: '20tw', header: 1, gutter: 20 } }]);
+    expect(res.success, JSON.stringify(res.errors)).toBe(true);
+    expect(attr(sectPrs(parser)[0], 'w:pgMar', 'w:left')).toBe('20');
     await valid(parser);
   });
   it('is read back with header, footer and gutter', async () => {
@@ -296,8 +303,8 @@ describe('any request that succeeds produces a file the validator accepts', () =
   it('300 random pages and margins in mixed units, up to 30 in so that some are refused for size', async () => {
     let seed = 20261121;
     const rnd = (): number => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const units = ['mm', 'cm', 'in', 'pt', ''];
-    const len = (min: number, max: number): string => { const u = units[Math.floor(rnd() * units.length)]; const base = min + rnd() * (max - min); return u === '' ? String(Math.round(base * 1440)) : `${(u === 'mm' ? base * 25.4 : u === 'cm' ? base * 2.54 : u === 'pt' ? base * 72 : base).toFixed(2)}${u}`; };
+    const units = ['mm', 'cm', 'in', 'pt', 'tw'];
+    const len = (min: number, max: number): string => { const u = units[Math.floor(rnd() * units.length)]; const base = min + rnd() * (max - min); return u === 'tw' ? `${Math.round(base * 1440)}tw` : `${(u === 'mm' ? base * 25.4 : u === 'cm' ? base * 2.54 : u === 'pt' ? base * 72 : base).toFixed(2)}${u}`; };
     const parser = DocxParser.createNewDocument('blank');
     const engine = new OperationEngine(await parser.getAST(), parser);
     let accepted = 0;

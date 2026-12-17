@@ -52,7 +52,7 @@ A custom 6 x 9 in page with its own margins, a header 0.4 in from the top edge a
 [{ "action": "pageSetup", "paperSize": "6x9in", "margins": { "top": "0.9in", "bottom": "0.9in", "left": "0.8in", "right": "0.8in", "header": "0.4in", "footer": "0.4in", "gutter": "0.25in" } }]
 ```
 
-**Lengths** are a number of twips (1440 to an inch) or a string with a unit: `"25mm"`, `"2.5cm"`, `"1in"`, `"72pt"`, `"1440tw"`. A bare number is twips.
+**Lengths** are a whole number of twips (1440 to an inch) or a string with a unit: `"25mm"`, `"2.5cm"`, `"1in"`, `"72pt"`, `"1440tw"`. A fraction (`0.7`) or a string without a unit (`"1440"`) is refused, and so is a page margin given as a number from 1 to 30, which is under 0.03 in and nearly always a length in inches (write `"1in"`). On the command line every length needs its unit; in `6x9in` the unit covers both numbers.
 
 **`paperSize`** is a paper name, a size written `"WxH[unit]"` (`"148x210mm"`, `"6x9in"`), or `{ "width": "150mm", "height": "200mm" }`. The names are Letter, Legal, Tabloid, Executive, Statement, Folio, A3, A4, A5, A6, B4, B5 and B6. A page whose size matches a name within one twip reads back as that name; any other size reads back as `Custom`. A new document of a named paper gets that paper's usual margins (1 in on Letter, 25 mm at the sides on A4, 20 mm on A5, 15 mm on A6); you can set every one of them.
 

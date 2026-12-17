@@ -86,6 +86,17 @@ export function resolvePageSize(input: unknown, what = 'paperSize'): ResolvedPag
   return { width, height, paper: detectPaper(width, height), named: false };
 }
 
+/** The page margins, where a number of a few twips is a length in inches that was written without its unit. */
+const PAGE_MARGINS: readonly MarginName[] = ['top', 'bottom', 'left', 'right'];
+
+function pageMargin(input: unknown, what: string): number {
+  const twips = parseLength(input, what);
+  if (typeof input === 'number' && twips >= 1 && twips <= 30) {
+    throw toError('E_VALIDATION', `${what} ${input} is ${input} twips, which is under 0.03 in`, `a number is twips: for ${input} inch${input === 1 ? '' : 'es'} pass "${input}in" or ${input * 1440}`);
+  }
+  return twips;
+}
+
 /**
  * Resolves margins to whole twips. One length means the four page margins. An object holds any of the seven fields. A field
  * that is not given is absent from the result, so that a caller can leave it as the document has it.
@@ -93,7 +104,7 @@ export function resolvePageSize(input: unknown, what = 'paperSize'): ResolvedPag
 export function resolveMargins(input: unknown, what = 'margins'): Partial<Record<MarginName, number>> {
   if (input === undefined) return {};
   if (typeof input === 'number' || typeof input === 'string') {
-    const all = parseLength(input, what);
+    const all = pageMargin(input, what);
     return { top: all, bottom: all, left: all, right: all };
   }
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
@@ -105,7 +116,7 @@ export function resolveMargins(input: unknown, what = 'margins'): Partial<Record
     throw toError('E_VALIDATION', `${what} has an unknown field: ${unknown.join(', ')}`, `use ${MARGIN_NAMES.join(', ')}`);
   }
   const out: Partial<Record<MarginName, number>> = {};
-  for (const key of MARGIN_NAMES) if (o[key] !== undefined) out[key] = parseLength(o[key], `${what}.${key}`);
+  for (const key of MARGIN_NAMES) if (o[key] !== undefined) out[key] = (PAGE_MARGINS.includes(key) ? pageMargin : parseLength)(o[key], `${what}.${key}`);
   return out;
 }
 
