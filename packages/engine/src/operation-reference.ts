@@ -238,7 +238,7 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
   replace: ['With `find` (plus occurrence or all) only that text changes. The target may be a cell, a table id or "document".'],
   image: [
     'insert takes fileData (base64) or filePath (read from allowedDir, else the folder of the open document).',
-    'width and height are integers in EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi); give one and the other follows the aspect ratio.',
+    'width and height are EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi) or a length such as "20mm"; width also takes "text", "page" or a percentage. Give one and the other follows the aspect ratio.',
   ],
   callout: ['theme is one of indigo, emerald, amber, slate, rose.'],
   section: ['setColumns takes columns (1-12), spacing and separator; split and merge take no more.'],

@@ -12,7 +12,7 @@ import { resolveNamedGuide } from './named-files';
 import { projectDefaults } from './config-cmd';
 
 /** Where to see an example of every action; added to the hints for an operation that the schema gate refused. */
-const BATCH_SCHEMA_POINTER = `Run \`${CLI_NAME} batch --schema\` for an example of each action.`;
+const BATCH_SCHEMA_POINTER = `Run \`${CLI_NAME} batch --schema\` for an example of each action, or \`${CLI_NAME} help batch <action>\` for one action.`;
 
 /**
  * The examples of `batch --schema`: one for each variant of each operation, from the engine's operation reference, and the two that only the

@@ -29,9 +29,9 @@ describe('hints for a wrong operation', () => {
     expect(failed).toContain('Batch failed at operation 1');
   });
 
-  it.each(['style', 'styleName', 'styleId'])('says how to give an inserted paragraph a style, for the key %s', async (key) => {
+  it.each(['styleName', 'styleId', 'paragraphStyle'])('says how to give an inserted paragraph a style, for the key %s', async (key) => {
     const said = await refusal({ action: 'insert', type: 'paragraph', anchor: 'end', text: 'Scope', [key]: 'Heading1' });
-    expect(said).toContain('"action":"namedStyle","operation":"apply"');
+    expect(said).toContain('The paragraph style of a new paragraph is "style".');
     expect(said).not.toContain('Did you mean "type"');
   });
 });
