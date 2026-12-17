@@ -185,6 +185,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 ### Fixed
 
 - **`pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix` and `Vmatrix` keep their brackets.** They were written as a bare matrix.
+- **Function names are upright.** `\sin`, `\log`, `\max` and `\operatorname{...}` came out in italics in Word.
 - **`\mathbf`, `\boldsymbol` and `\mathrm` keep their face.** They were accepted and then dropped, so bold vectors and upright words came out as plain italics.
 
 - **An error keeps its own advice.** A `find` that matched nothing was answered with advice about stale node ids, the MCP server replaced the remedy of an error with a general one, and the Python client wrote the remedy twice.

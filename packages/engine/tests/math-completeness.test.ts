@@ -60,6 +60,10 @@ describe('formulas of real papers', () => {
     expect(xml('\\mathit{a}')).not.toContain('m:sty');
   });
 
+  it('sets the names of functions upright', () => {
+    for (const latex of ['\\sin x', '\\log_2 x', '\\operatorname{softmax}(x)']) expect(xml(latex), latex).toContain('<m:lit/><m:sty m:val="p"/>');
+  });
+
   it('keeps the delimiters of a delimited matrix', () => {
     expect(xml('\\begin{pmatrix} a \\end{pmatrix}')).toMatch(/<m:begChr m:val="\("\/><m:endChr m:val="\)"\/>.*<m:m>/);
     expect(xml('\\begin{cases} a & b \\end{cases}')).toMatch(/<m:begChr m:val="\{"\/><m:endChr m:val=""\/>/);

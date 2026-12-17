@@ -361,6 +361,11 @@ function litRun(doc: Document, text: string): Element {
   return r;
 }
 
+/** The name of a function (`sin`, `\\operatorname{softmax}`): upright, as LaTeX sets it. `m:lit` alone leaves it italic. */
+function functionName(doc: Document, name: string): Element {
+  return styled(doc, [litRun(doc, name)], 'p')[0];
+}
+
 function textlitRun(doc: Document, text: string): Element {
   const r = createMathElement(doc, 'm:r');
   const t = createMathElement(doc, 'm:t');
@@ -541,7 +546,7 @@ function parseBase(doc: Document, ctx: Ctx, depth: number): Element[] {
     }
     case 'textlit':
       ctx.i++;
-      return [tok.roman ? litRun(doc, tok.text) : styled(doc, [textlitRun(doc, tok.text)], tok.sty)[0]];
+      return [tok.roman ? functionName(doc, tok.text) : styled(doc, [textlitRun(doc, tok.text)], tok.sty)[0]];
     default:
       return ommlFail(`unexpected ${tokLabel(tok)}`, tok.pos, 'internal converter error');
   }
@@ -1034,7 +1039,7 @@ function parseCommand(
   if (name === 'lbrace' || name === 'rbrace') return [runNode(doc, name === 'lbrace' ? '{' : '}')];
   if (IGNORED.has(name)) return [];
   if (Object.prototype.hasOwnProperty.call(SYMBOLS, name)) return [runNode(doc, SYMBOLS[name])];
-  if (FUNCS.has(name)) return [litRun(doc, name)];
+  if (FUNCS.has(name)) return [functionName(doc, name)];
   if (name === 'text' || name === 'mbox') {
     // Tokenizer only reaches here when no {argument} followed (E1-identical).
     ommlFail(`'\\${name}'`, nextPos(ctx), `expected {argument}`);
@@ -1272,6 +1277,8 @@ function runPiece(r: Element, guard = false): LatexPiece {
     } else notConvertible();
   }
   if (text === null || text === '') return notConvertible();
+  // A function name is upright by itself, without a command around it.
+  if (lit && sty === 'p' && scr === '' && /^[A-Za-z]+$/.test(text)) return barePiece(text, preserve, lit, guard);
   const face = faceCommand(sty, scr);
   if (preserve && !lit && (sty === 'b' || sty === 'i') && !/[{}]/.test(text)) return piece(`\\text${sty === 'b' ? 'bf' : 'it'}{${text}}`);
   if (face === '') return barePiece(text, preserve, lit, guard);
