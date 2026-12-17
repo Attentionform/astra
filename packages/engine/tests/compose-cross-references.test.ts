@@ -65,6 +65,13 @@ describe('Markdown labels and references', () => {
     expect(text).toContain('@eq:x');
   });
 
+  it('keeps a private-use character of the text apart from the reference marks', async () => {
+    const icon = String.fromCharCode(0xe100);
+    const { text, fields } = await compose(`Icon ${icon} and @eq:a.\n\n$$ a $$ {#eq:a}`);
+    expect(text).toContain(`Icon ${icon} and `);
+    expect(fields).toEqual(['REF=1', 'SEQ=1']);
+  });
+
   it('refuses a reference to nothing, a label used twice and a label that labels nothing, with the line', () => {
     expect(() => compileMarkdown('One.\n\nSee @eq:gone.')).toThrow(/line 3.*nothing is labelled 'eq:gone'/);
     expect(() => compileMarkdown('# A {#sec:a}\n\n# B {#sec:A}')).toThrow(/line 3.*used twice/);

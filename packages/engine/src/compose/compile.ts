@@ -1515,7 +1515,7 @@ export function compileMarkdownDetailed(
     if (note.offset !== undefined) {
       op.offset = note.offset;
     }
-    if (!note.endnote && read.citations.some((c) => c.label === note.label && (c.kind === 'fn' || c.kind === 'page'))) op.label = note.label;
+    if (!note.endnote && [...read.citations.values()].some((c) => c.label === note.label && (c.kind === 'fn' || c.kind === 'page'))) op.label = note.label;
     ops.push(op as Operation);
   }
 

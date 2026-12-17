@@ -164,7 +164,10 @@ function formatted(n: number, format: string | undefined): string {
   return String(n);
 }
 
-/** The text between a bookmark's start and its end, as it stands with every change accepted. Null when the bookmark is not there. */
+/**
+ * The text between a bookmark's start and its end, as it stands with every change accepted. Null when the bookmark is not there, or covers
+ * more than one paragraph: what a reference to such a passage shows is left to Word.
+ */
 function bookmarkText(root: Element, name: string, values: Map<Element, string>): string | null {
   let id: string | null = null;
   let text = '';
@@ -175,6 +178,8 @@ function bookmarkText(root: Element, name: string, values: Map<Element, string>)
       if (el.tagName === 'w:bookmarkStart' && el.getAttribute('w:name')?.toLowerCase() === name.toLowerCase()) id = el.getAttribute('w:id');
     } else if (el.tagName === 'w:bookmarkEnd' && el.getAttribute('w:id') === id) {
       return text;
+    } else if (el.tagName === 'w:p' && text !== '') {
+      return null;
     } else if (el.tagName !== 'w:instrText' && !isDeleted(el)) {
       // The text of a field counts as it will read, not as it was last written.
       text += values.get(el) ?? characterInTree(el) ?? '';

@@ -21,7 +21,8 @@ interface Citation {
 export interface Labelled {
   /** The Markdown with references replaced by marks, and labels taken out. */
   source: string;
-  citations: Citation[];
+  /** By the mark that stands for each. */
+  citations: Map<string, Citation>;
   /** By the line (from 1) of the image, of the table's first row and of the heading. */
   figures: Map<number, string>;
   tables: Map<number, { label: string; caption: string; position: 'above' | 'below' }>;
@@ -37,7 +38,7 @@ function failAt(line: number, what: string, remedy: string): never {
 /** Takes labels and references out of the Markdown. Code stays as written, and every line keeps its number. */
 export function readReferences(markdown: string): Labelled {
   const lines = markdown.split('\n');
-  const out: Labelled = { source: '', citations: [], figures: new Map(), tables: new Map(), sections: new Map(), defined: new Set() };
+  const out: Labelled = { source: '', citations: new Map(), figures: new Map(), tables: new Map(), sections: new Map(), defined: new Set() };
   const define = (kind: string, label: string, line: number): string => {
     const key = `${kind}:${label.toLowerCase().replace(/[-:]/g, '_')}`;
     if (out.defined.has(key)) failAt(line, `the label '${kind}:${label}' is used twice`, 'give each thing its own label; labels do not differ by case, and - and : count as _.');
@@ -138,14 +139,19 @@ export function readReferences(markdown: string): Labelled {
     }
   }
 
-  // References, outside code.
+  // References, outside code. A mark is a private-use character that the text does not use already (icon fonts do use them).
+  let code = FIRST_MARK;
+  const nextMark = (): string => {
+    while (markdown.includes(String.fromCharCode(code))) code++;
+    return String.fromCharCode(code++);
+  };
   for (let i = 0; i < lines.length; i++) {
     if (inCode[i]) continue;
     lines[i] = lines[i].split(/(`+[^`]*`+)/).map((part, n) => (n % 2 === 1 ? part : part.replace(REFERENCE, (all, open: string | undefined, kind: ReferenceKind, label: string, close: string | undefined) => {
       // A citation of the same key keeps its meaning.
       if (open && close && lines.some((other) => other.startsWith(`[@${kind}:${label}]:`))) return all;
-      const mark = String.fromCharCode(FIRST_MARK + out.citations.length);
-      out.citations.push({ kind, label, bracketed: !!(open && close), line: i + 1 });
+      const mark = nextMark();
+      out.citations.set(mark, { kind, label, bracketed: !!(open && close), line: i + 1 });
       return `${open && !close ? '[' : ''}${mark}${close && !open ? ']' : ''}`;
     }))).join('');
   }
@@ -162,21 +168,20 @@ function kindOfLabel(label: string, defined: Set<string>): ReferenceKind | undef
 
 /** The `insertRef` operations for every mark that the compiled operations carry; they go after everything they can cite. */
 export function referenceOperations(operations: Operation[], read: Labelled): Operation[] {
-  if (read.citations.length === 0) return [];
-  const found = new Set<number>();
+  if (read.citations.size === 0) return [];
+  const found = new Set<string>();
   const out: Operation[] = [];
   const cite = (anchor: string, value: unknown): void => {
     for (const [mark] of JSON.stringify(value ?? '').matchAll(MARKS)) {
-      const index = mark.charCodeAt(0) - FIRST_MARK;
-      const citation = read.citations[index];
-      if (!citation || found.has(index)) continue;
+      const citation = read.citations.get(mark);
+      if (!citation || found.has(mark)) continue;
       const named = citation.kind === 'page' ? kindOfLabel(citation.label, read.defined) : citation.kind;
       const key = `${named}:${citation.label.toLowerCase().replace(/[-:]/g, '_')}`;
       if (!named || !read.defined.has(key)) {
         const known = [...read.defined].slice(0, 12).join(', ') || 'none';
         failAt(citation.line, `nothing is labelled '${citation.kind}:${citation.label}'`, `label it first; labels in this text: ${known}. Write \\@ for a plain @.`);
       }
-      found.add(index);
+      found.add(mark);
       const format = citation.kind === 'page' ? 'page' : citation.bracketed ? 'bracketed' : undefined;
       out.push({ action: 'field', operation: 'insertRef', anchor, kind: named, label: citation.label, mark, ...(format ? { format } : {}) } as unknown as Operation);
     }
@@ -190,9 +195,9 @@ export function referenceOperations(operations: Operation[], read: Labelled): Op
       cite(String(op.id), [op.text, op.segments, op.runs]);
     }
   }
-  const lost = read.citations.findIndex((_, i) => !found.has(i));
-  if (lost >= 0) {
-    const citation = read.citations[lost];
+  const lost = [...read.citations].find(([mark]) => !found.has(mark));
+  if (lost) {
+    const [, citation] = lost;
     failAt(citation.line, `'@${citation.kind}:${citation.label}' cannot go here`, 'cite from a paragraph, a heading, a list item or a table cell.');
   }
   return out;
