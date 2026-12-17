@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DocxParser, OperationEngine, createBlankDocxBuffer, latexToOmml } from '@attentionform/astra-engine';
+import { DocxParser, OperationEngine, createBlankDocxBuffer, latexToOmmlElement } from '@attentionform/astra-engine';
 import AdmZip from 'adm-zip';
 import { useReproducibleOutput } from '../helpers/reproducible';
 
@@ -29,7 +29,7 @@ function textRun(doc: Document, text: string): Element {
 describe('replace and style on a paragraph with inline math', () => {
   const sentence = (p: Element, doc: Document) => {
     p.appendChild(textRun(doc, 'Let '));
-    p.appendChild(latexToOmml(doc, '\\frac{a}{b}'));
+    p.appendChild(latexToOmmlElement(doc, '\\frac{a}{b}'));
     p.appendChild(textRun(doc, ' be it.'));
   };
   const mathCount = (parser: DocxParser) => (new AdmZip(parser.rezip()).readAsText('word/document.xml').match(/<m:oMath[ >]/g) ?? []).length;

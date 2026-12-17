@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DocxParser, latexToOmml } from '@attentionform/astra-engine';
+import { DocxParser, latexToOmmlElement } from '@attentionform/astra-engine';
 import { DOMParser } from '@xmldom/xmldom';
 import { seededBlank } from '../helpers/seeded-blank';
 
@@ -30,7 +30,7 @@ describe('paragraphs with inline math after a reload', () => {
   it('a sentence with a formula is a paragraph whose text shows the formula as \\(latex\\)', async () => {
     const { node } = await reloadWith((p, doc) => {
       p.appendChild(textRun(doc, 'Let '));
-      p.appendChild(latexToOmml(doc, '\\frac{a}{b}'));
+      p.appendChild(latexToOmmlElement(doc, '\\frac{a}{b}'));
       p.appendChild(textRun(doc, ' be it.'));
     });
     expect(node.type).toBe('paragraph');
@@ -40,9 +40,9 @@ describe('paragraphs with inline math after a reload', () => {
 
   it('keeps document order with several formulas and plain symbols', async () => {
     const { node } = await reloadWith((p, doc) => {
-      p.appendChild(latexToOmml(doc, 'd_k'));
+      p.appendChild(latexToOmmlElement(doc, 'd_k'));
       p.appendChild(textRun(doc, ' and '));
-      p.appendChild(latexToOmml(doc, '\\alpha x'));
+      p.appendChild(latexToOmmlElement(doc, '\\alpha x'));
       p.appendChild(textRun(doc, '.'));
     });
     expect(node.type).toBe('paragraph');
@@ -50,7 +50,7 @@ describe('paragraphs with inline math after a reload', () => {
   });
 
   it('a paragraph that holds only an inline formula stays an equation node', async () => {
-    const { node } = await reloadWith((p, doc) => { p.appendChild(latexToOmml(doc, '\\frac{a}{b}')); });
+    const { node } = await reloadWith((p, doc) => { p.appendChild(latexToOmmlElement(doc, '\\frac{a}{b}')); });
     expect(node.type).toBe('equation');
     expect(node.metadata.text).toBe('');
   });
@@ -58,7 +58,7 @@ describe('paragraphs with inline math after a reload', () => {
   it('a display equation stays an equation node and keeps its empty text', async () => {
     const { node } = await reloadWith((p, doc) => {
       const para = doc.createElement('m:oMathPara');
-      para.appendChild(latexToOmml(doc, '\\frac{a}{b}'));
+      para.appendChild(latexToOmmlElement(doc, '\\frac{a}{b}'));
       p.appendChild(para);
     });
     expect(node.type).toBe('equation');
@@ -79,7 +79,7 @@ describe('paragraphs with inline math after a reload', () => {
   it('search finds the formula text', async () => {
     const { parser, ast, node } = await reloadWith((p, doc) => {
       p.appendChild(textRun(doc, 'Let '));
-      p.appendChild(latexToOmml(doc, '\\frac{a}{b}'));
+      p.appendChild(latexToOmmlElement(doc, '\\frac{a}{b}'));
       p.appendChild(textRun(doc, ' be it.'));
     });
     expect(parser.searchNodesInAST(ast, 'frac').map((n) => n.id)).toContain(node.id);
@@ -88,7 +88,7 @@ describe('paragraphs with inline math after a reload', () => {
   it('text followed by a formula at the end is a paragraph', async () => {
     const { node } = await reloadWith((p, doc) => {
       p.appendChild(textRun(doc, 'x '));
-      p.appendChild(latexToOmml(doc, 'y'));
+      p.appendChild(latexToOmmlElement(doc, 'y'));
     });
     expect(node.type).toBe('paragraph');
   });

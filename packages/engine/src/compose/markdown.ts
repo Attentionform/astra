@@ -186,7 +186,7 @@ import { createWordElement } from '../ooxml/ns';
 import { readFrontMatter } from './front-matter';
 import { frontMatterFill, placeholdersForField } from './front-matter-fill';
 import { ensurePlaceholderStyle } from '../ooxml/placeholder-text';
-import { latexToOmml } from '../ooxml/omml';
+import { latexToOmmlElement } from '../ooxml/omml';
 import { equationOf, equationProblem, type EquationOperation } from '../operations/equation';
 import { assertSafeLatex, assertValidConvertedParagraph } from '../operations/equation';
 import { insertRunAtOffset } from '../operations/footnote';
@@ -450,7 +450,7 @@ function applyInlineSpans(
       if (seg.math) {
         try {
           assertSafeLatex(seg.text);
-          const math = latexToOmml(doc, seg.text);
+          const math = latexToOmmlElement(doc, seg.text);
           const probe = createWordElement(doc, 'w:p');
           probe.appendChild(math.cloneNode(true));
           assertValidConvertedParagraph(probe);

@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { Readable, Writable } from 'stream';
+import { latexToOmml } from '@attentionform/astra-engine';
 import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { showHostPathsInErrors } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
@@ -264,6 +265,16 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
         options.input.pause?.();
         finishInput();
         return;
+      // For the Python SDK's `latex_to_omml`. Not a tool: no agent sees it.
+      case 'latex_to_omml': {
+        try {
+          const latex = params['latex'];
+          send({ type: 'response', id, ok: true, result: { omml: latexToOmml(typeof latex === 'string' ? latex : '', { display: params['display'] === true }) } });
+        } catch (err) {
+          fail(id, { code: 'E_VALIDATION', message: err instanceof Error ? err.message : String(err), remedy: 'Simplify the formula; the message names the part with no Word form.' });
+        }
+        return;
+      }
       default:
     }
     const tool = tools[method];

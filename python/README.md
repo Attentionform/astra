@@ -34,6 +34,10 @@ for block in response.content:
 
 `tools.openai()` gives the schemas for the OpenAI API, and `tools.call_json(name, arguments_text)` runs a call whose arguments are text. The schemas are those of the MCP server, the same that the TypeScript package serves. A relative path from the model is taken from the first root that holds it, and a path outside the roots (or in the private scratch folder) is refused. The model never sees where the roots are: paths in results are relative, and absolute paths in errors are redacted.
 
+## Word math from LaTeX
+
+`astra.latex_to_omml(r"\frac{a}{b}")` returns the OMML of one formula as XML text, with no document; `display=True` gives an `m:oMathPara`. To put a formula into a document, use the `equation` operation.
+
 ## Install
 
 `pip install attentionform-astra` installs the wheel for your system (Linux, macOS and Windows; x64 and arm64) with the program inside. To use a program that you installed yourself, set `ASTRA_BIN` to it, or pass `Astra(command=[...])`.

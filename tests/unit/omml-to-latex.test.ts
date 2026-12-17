@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
-import { latexToOmml, ommlToLatex } from '../../packages/engine/src/ooxml/omml';
+import { latexToOmmlElement, ommlToLatex } from '../../packages/engine/src/ooxml/omml';
 
 const NS = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const doc = new DOMParser().parseFromString(`<w:p ${NS}/>`, 'text/xml') as unknown as Document;
@@ -8,10 +8,10 @@ const ser = (el: Element): string => new XMLSerializer().serializeToString(el as
 
 /** latex -> omml1 -> latex2 -> omml2: the two OMML trees must serialize the same. */
 function roundTrip(latex: string): { latex2: string | null; same: boolean } {
-  const omml1 = latexToOmml(doc, latex);
+  const omml1 = latexToOmmlElement(doc, latex);
   const latex2 = ommlToLatex(omml1);
   if (latex2 === null) return { latex2, same: false };
-  return { latex2, same: ser(omml1) === ser(latexToOmml(doc, latex2)) };
+  return { latex2, same: ser(omml1) === ser(latexToOmmlElement(doc, latex2)) };
 }
 
 const FORMULAS = [
@@ -65,7 +65,7 @@ describe('ommlToLatex', () => {
   });
 
   it('writes the common constructs as readable LaTeX', () => {
-    const l = (s: string) => ommlToLatex(latexToOmml(doc, s));
+    const l = (s: string) => ommlToLatex(latexToOmmlElement(doc, s));
     expect(l('\\frac{a}{b}')).toBe('\\frac{a}{b}');
     expect(l('\\alpha x')).toBe('\\alpha x');
     expect(l('\\sin x')).toBe('\\sin x');
@@ -163,11 +163,11 @@ describe('ommlToLatex on generated formulas', () => {
       const count = 1 + Math.floor(r() * 4);
       const latex = Array.from({ length: count }, () => gen(r, 0)).join(r() < 0.5 ? ' ' : '');
       let omml1: Element;
-      try { omml1 = latexToOmml(doc, latex); } catch { continue; }
+      try { omml1 = latexToOmmlElement(doc, latex); } catch { continue; }
       accepted++;
       const latex2 = ommlToLatex(omml1);
       let ok = latex2 !== null;
-      if (ok) { try { ok = ser(omml1) === ser(latexToOmml(doc, latex2 as string)); } catch { ok = false; } }
+      if (ok) { try { ok = ser(omml1) === ser(latexToOmmlElement(doc, latex2 as string)); } catch { ok = false; } }
       if (!ok) failures.push(`${latex}  =>  ${latex2}`);
     }
     expect(accepted).toBeGreaterThan(1500);

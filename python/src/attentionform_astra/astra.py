@@ -203,6 +203,14 @@ document closes the oldest one that has no unsaved edits (its session id then gi
             raise error_from_body(result)
         return result
 
+    def latex_to_omml(self, latex: str, *, display: bool = False) -> str:
+        """The Word math (OMML, as XML text) of a LaTeX formula, without a document: an ``m:oMath``, or an ``m:oMathPara`` with ``display``.
+
+        To put a formula into a document use the ``equation`` operation; this is for code that writes OOXML of its own.
+        """
+        result = self._next_worker().call("latex_to_omml", {"latex": latex, "display": display}, timeout=self.timeout)
+        return result["omml"]
+
     def agent_tools(self, profile: str = "edit") -> "AgentTools":
         """The tools for an AI agent: JSON schemas for Anthropic and OpenAI, and a dispatcher that runs a call. See :class:`AgentTools`."""
         from .agent import AgentTools

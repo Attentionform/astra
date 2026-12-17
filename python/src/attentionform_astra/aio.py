@@ -223,6 +223,10 @@ class AsyncAstra:
     async def describe_operation(self, action: str) -> Dict[str, Any]:
         return await asyncio.get_running_loop().run_in_executor(None, self._astra.describe_operation, action)
 
+    async def latex_to_omml(self, latex: str, *, display: bool = False) -> str:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, functools.partial(self._astra.latex_to_omml, latex, display=display))
+
     async def close(self) -> None:
         await asyncio.get_running_loop().run_in_executor(None, self._astra.close)
 

@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
-import { latexToOmml, ommlToLatex } from '../../packages/engine/src/ooxml/omml';
+import { latexToOmmlElement, ommlToLatex } from '../../packages/engine/src/ooxml/omml';
 
 const NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 function conv(latex: string): { xml: string; el: Element } {
   const doc = new DOMParser().parseFromString(`<root xmlns:m="${NS}"/>`, 'text/xml');
-  const el = latexToOmml(doc as unknown as Document, latex);
+  const el = latexToOmmlElement(doc as unknown as Document, latex);
   return { xml: new XMLSerializer().serializeToString(el as unknown as Node), el: el as unknown as Element };
 }
 const run = (t: string) => `<m:r><m:t>${t}</m:t></m:r>`;

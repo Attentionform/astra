@@ -53,6 +53,7 @@ export * from './ooxml/guideline-bank';
 export * from './ooxml/track-changes-emitter';
 export * from './ooxml/comments';
 export * from './ooxml/omml';
+export * from './latex-to-omml';
 
 // Manipulators
 export * from './manipulators/chart3d';

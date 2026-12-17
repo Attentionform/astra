@@ -38,7 +38,7 @@ import { trackingRequested } from '../tracking-policy';
 import { requireColour } from './colour';
 import { relationshipsRoot, createRelationshipElement } from '../ooxml/relationships-dom';
 import { lexInlineMarkdown } from '../compose/math-extensions';
-import { latexToOmml } from '../ooxml/omml';
+import { latexToOmmlElement } from '../ooxml/omml';
 import { assertSafeLatex } from './equation';
 
 /**
@@ -650,7 +650,7 @@ export function appendMarkdownRuns(
     const seg = segments[i];
     if (seg.math) {
       assertSafeLatex(seg.text);
-      p.appendChild(latexToOmml(doc, seg.text));
+      p.appendChild(latexToOmmlElement(doc, seg.text));
       i++;
     } else if (!seg.linkUrl) {
       const r = createWordElement(doc, 'w:r');

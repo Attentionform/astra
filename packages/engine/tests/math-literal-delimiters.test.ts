@@ -3,10 +3,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { DOMParser } from '@xmldom/xmldom';
-import { latexToOmml, ommlToLatex } from '../src/ooxml/omml';
+import { latexToOmmlElement, ommlToLatex } from '../src/ooxml/omml';
 
 const doc = () => new DOMParser().parseFromString('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"/>', 'text/xml') as unknown as Document;
-const convert = (latex: string) => latexToOmml(doc(), latex);
+const convert = (latex: string) => latexToOmmlElement(doc(), latex);
 const text = (el: Element) => Array.from(el.getElementsByTagName('m:t')).map((t) => t.textContent).join('');
 const delimiters = (el: Element) => Array.from(el.getElementsByTagName('m:begChr')).map((d) => d.getAttribute('m:val'));
 

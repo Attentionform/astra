@@ -3,7 +3,7 @@ import { takeRevisionId } from '../ooxml/revision-ids';
 import { trackDeletedContent, trackInsertedRuns } from '../ooxml/tracked-marks';
 import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { toError } from '../errors';
-import { latexToOmml } from '../ooxml/omml';
+import { latexToOmmlElement } from '../ooxml/omml';
 import { DocumentAST, Node, Section, calculateNodeChecksumSync } from '../ast';
 import { appendPoint, rememberAfter } from './after-point';
 import { BaseOperation } from './base';
@@ -92,7 +92,7 @@ export function assertSafeLatex(latex: string): void {
  * threw `equation.* is not supported yet`.
  *
  * E4 (convert-then-error, graduated): `latex` is a LaTeX SUBSET (converted to
- * structural OMML by latexToOmml in ooxml/omml.ts) or plain math text
+ * structural OMML by latexToOmmlElement in ooxml/omml.ts) or plain math text
  * (stored verbatim, unchanged). Backslash-bearing input runs through the
  * E4 converter (symbol table → Unicode, \frac→m:f, \sqrt→m:rad,
  * ^/_→m:sSup/m:sSub/m:sSubSup, \sum/\int→m:nary, \left..\right/|..|→m:d,
@@ -128,7 +128,7 @@ function buildValidatedOMathPara(doc: Document, latex: string, mode?: EquationOp
   const treatAsLatex = mode === 'latex' || (mode !== 'plain' && /[\\^_]/.test(latex));
   if (treatAsLatex) {
     try {
-      oMathPara.appendChild(latexToOmml(doc, latex));
+      oMathPara.appendChild(latexToOmmlElement(doc, latex));
       return oMathPara;
     } catch (err) {
       // auto mode only: text without a backslash that the converter rejects (for

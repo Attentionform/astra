@@ -894,3 +894,12 @@ def test_a_template_recipe_is_a_list_of_operations(command):
     assert all(isinstance(operation, dict) and "action" in operation for operation in operations)
     with pytest.raises(ValidationError):
         template_recipe("blank", command=command)
+
+
+def test_latex_to_omml_needs_no_document(astra):
+    omml = astra.latex_to_omml(r"\frac{a}{b}")
+    assert omml.startswith("<m:oMath ") and "<m:f>" in omml
+    assert astra.latex_to_omml("x^2", display=True).startswith("<m:oMathPara ")
+    with pytest.raises(AstraError) as caught:
+        astra.latex_to_omml(r"\oint x")
+    assert "oint" in str(caught.value)

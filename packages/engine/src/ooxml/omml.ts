@@ -1163,7 +1163,7 @@ function joinLiteralDelimiters(el: Element): void {
   }
 }
 
-export function latexToOmml(doc: Document, latex: string): Element {
+export function latexToOmmlElement(doc: Document, latex: string): Element {
   const ctx: Ctx = { s: latex, toks: tokenize(latex), i: 0 };
   const oMath = createMathElement(doc, 'm:oMath');
   parseContent(doc, ctx, oMath, 0, NO_STOP);
@@ -1175,9 +1175,9 @@ export function latexToOmml(doc: Document, latex: string): Element {
 }
 
 // ── OMML → LaTeX ────────────────────────────────────────────────────────────
-// The inverse of latexToOmml for the structures it emits. Contract: for every
-// LaTeX string L that latexToOmml accepts, latexToOmml(ommlToLatex(latexToOmml(L)))
-// is the same XML as latexToOmml(L). Anything the converter does not emit (Word
+// The inverse of latexToOmmlElement for the structures it emits. Contract: for every
+// LaTeX string L that latexToOmmlElement accepts, latexToOmmlElement(ommlToLatex(latexToOmmlElement(L)))
+// is the same XML as latexToOmmlElement(L). Anything the converter does not emit (Word
 // accents, bars, equation arrays, control properties, unknown attributes) makes the
 // whole call return null, never partial or wrong LaTeX, and the function never throws.
 
@@ -1605,7 +1605,7 @@ function latexPiece(el: Element, depth: number, guard = false): LatexPiece {
 
 /**
  * Converts an `m:oMath` element back to LaTeX, or returns null when it holds anything
- * latexToOmml does not emit (callers then fall back to the flat `m:t` text).
+ * latexToOmmlElement does not emit (callers then fall back to the flat `m:t` text).
  */
 /** Tags, values and text of a formula, without namespace declarations: enough to tell two readings apart. */
 function mathShape(el: Element): string {
@@ -1643,7 +1643,7 @@ export function ommlToLatex(el: Element): string | null {
 
 function readsBackAs(el: Element, latex: string): boolean {
   try {
-    return mathShape(latexToOmml(el.ownerDocument as Document, latex)) === mathShape(el);
+    return mathShape(latexToOmmlElement(el.ownerDocument as Document, latex)) === mathShape(el);
   } catch {
     return false;
   }

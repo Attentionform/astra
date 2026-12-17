@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DOMParser } from '@xmldom/xmldom';
-import { DocxParser, latexToOmml } from '@attentionform/astra-engine';
+import { DocxParser, latexToOmmlElement } from '@attentionform/astra-engine';
 import { convertAstToMarkdown } from '../../packages/engine/src/export/markdown';
 import { seededBlank } from '../helpers/seeded-blank';
 
@@ -30,7 +30,7 @@ describe('Markdown export of math', () => {
   it('a sentence with a formula exports as \\(latex\\)', async () => {
     const md = await exportWith((p, doc) => {
       p.appendChild(textRun(doc, 'Let '));
-      p.appendChild(latexToOmml(doc, '\\frac{a}{b}'));
+      p.appendChild(latexToOmmlElement(doc, '\\frac{a}{b}'));
       p.appendChild(textRun(doc, ' be it.'));
     });
     expect(md).toContain('Let \\(\\frac{a}{b}\\) be it.');
@@ -39,7 +39,7 @@ describe('Markdown export of math', () => {
   it('a reloaded display equation exports as $$ LaTeX $$, not the flattened text', async () => {
     const md = await exportWith((p, doc) => {
       const para = doc.createElement('m:oMathPara');
-      para.appendChild(latexToOmml(doc, '\\frac{a}{b}'));
+      para.appendChild(latexToOmmlElement(doc, '\\frac{a}{b}'));
       p.appendChild(para);
     });
     expect(md).toContain('$$\n\\frac{a}{b}\n$$');
@@ -47,7 +47,7 @@ describe('Markdown export of math', () => {
   });
 
   it('a paragraph that is only an inline formula exports as a display equation with LaTeX', async () => {
-    const md = await exportWith((p, doc) => { p.appendChild(latexToOmml(doc, 'x_i^2')); });
+    const md = await exportWith((p, doc) => { p.appendChild(latexToOmmlElement(doc, 'x_i^2')); });
     expect(md).toContain('$$\nx_i^2\n$$');
   });
 
@@ -64,8 +64,8 @@ describe('Markdown export of math', () => {
   it('two formulas in one display paragraph keep all their text', async () => {
     const md = await exportWith((p, doc) => {
       const para = doc.createElement('m:oMathPara');
-      para.appendChild(latexToOmml(doc, 'a'));
-      para.appendChild(latexToOmml(doc, 'b'));
+      para.appendChild(latexToOmmlElement(doc, 'a'));
+      para.appendChild(latexToOmmlElement(doc, 'b'));
       p.appendChild(para);
     });
     expect(md).toContain('ab');

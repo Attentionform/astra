@@ -6,13 +6,13 @@ import { describe, it, expect } from 'vitest';
 import { validateBuffer } from '@attentionform/ooxml-validator';
 import { DOMParser } from '../src/ooxml/dom-parser';
 import { XMLSerializer } from '@xmldom/xmldom';
-import { latexToOmml, ommlToLatex } from '../src/ooxml/omml';
+import { latexToOmmlElement, ommlToLatex } from '../src/ooxml/omml';
 import { DocxParser } from '../src/parser';
 import { OperationEngine } from '../src/operation-engine';
 
 const NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 const doc = () => new DOMParser().parseFromString(`<r xmlns:m="${NS}"/>`, 'application/xml') as unknown as Document;
-const xml = (latex: string): string => new XMLSerializer().serializeToString(latexToOmml(doc(), latex) as never).replace(/ xmlns:\w+="[^"]*"/g, '');
+const xml = (latex: string): string => new XMLSerializer().serializeToString(latexToOmmlElement(doc(), latex) as never).replace(/ xmlns:\w+="[^"]*"/g, '');
 const text = (latex: string): string => (xml(latex).match(/<m:t[^>]*>[^<]*<\/m:t>/g) ?? []).map((t) => t.replace(/<[^>]*>/g, '')).join('');
 
 const POSITIONAL = 'PE_{(pos,2i)} = \\sin\\left(\\frac{pos}{10000^{2i/d_{\\mathrm{model}}}}\\right)';
@@ -40,7 +40,7 @@ const FORMULAS = [
 describe('formulas of real papers', () => {
   it.each(FORMULAS)('%s converts and reads back to the same structure', (latex) => {
     const first = xml(latex);
-    const back = ommlToLatex(latexToOmml(doc(), latex));
+    const back = ommlToLatex(latexToOmmlElement(doc(), latex));
     expect(back).not.toBeNull();
     expect(xml(back!)).toBe(first);
   });
@@ -65,7 +65,7 @@ describe('formulas of real papers', () => {
   });
 
   it('writes a command with an argument in braces as a script', () => {
-    expect(ommlToLatex(latexToOmml(doc(), 'd_{\\mathrm{model}}^{\\mathbb{R}}'))).toBe('d_{\\mathrm{model}}^{\\mathbb{R}}');
+    expect(ommlToLatex(latexToOmmlElement(doc(), 'd_{\\mathrm{model}}^{\\mathbb{R}}'))).toBe('d_{\\mathrm{model}}^{\\mathbb{R}}');
   });
 
   it('keeps the delimiters of a delimited matrix', () => {

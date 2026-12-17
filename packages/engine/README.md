@@ -155,7 +155,7 @@ The package has five supported entry points and one internal entry point.
 
 | Import | What it holds | Promise |
 |--------|---------------|---------|
-| `@attentionform/astra-engine` | 66 functions, classes and constants, and 186 types: create and open documents, edit with operations, compose Markdown, export and render, validate, sanitize, history and original recovery, style guides, read a document, errors | Documented, semantic versioning |
+| `@attentionform/astra-engine` | 67 functions, classes and constants, and 187 types: create and open documents, edit with operations, compose Markdown, export and render, validate, sanitize, history and original recovery, style guides, read a document, errors | Documented, semantic versioning |
 | `@attentionform/astra-engine/agent` | `createAgentToolkit`: tools for an AI agent that edits Word files, with no transport. Three profiles (`read`, `edit`, `full`), JSON Schema for each tool, one `call(name, args)` that never throws, and a folder sandbox for paths (3 functions and classes, 4 types) | Documented, semantic versioning |
 | `@attentionform/astra-engine/history` | The recorded history of a document: start it, record a state, list states, read a state back (14 functions and constants, 3 types) | Documented, semantic versioning |
 | `@attentionform/astra-engine/ooxml` | `normalizePackage` and `previewNormalizations`: fix the structure of a package that another producer wrote | Documented, semantic versioning |
@@ -173,6 +173,10 @@ Test hooks (`testHooks` on the render options) are not part of the public types.
 
 `@attentionform/astra-engine/internal` is reachable because the package map has to give the command-line tool and the MCP server a way in. That is
 not a promise that it is safe to use: if a name you need is only in `/internal`, open an issue so that it can be documented and supported.
+
+### Word math from LaTeX
+
+`latexToOmml(latex, { display })` returns the OMML of one formula as XML text, with no document: the conversion that the `equation` operation and Markdown use. To put a formula into a document, use the `equation` operation or Markdown; this is for code that writes OOXML of its own.
 
 ### Which renderer is installed
 

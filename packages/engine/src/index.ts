@@ -87,6 +87,8 @@ export { describeStyleGuide, listStyleGuides } from './style-guide/describe';
 export type { BundledStyleGuide, StyleGuideDescription, StyleGuideSetting } from './style-guide/describe';
 export { listTemplates, previewTemplate, recipeOf } from './templates/catalog';
 export type { TemplatePreviewOptions, TemplateRecipeOptions, TemplateSummary } from './templates/catalog';
+export { latexToOmml } from './latex-to-omml';
+export type { LatexToOmmlOptions } from './latex-to-omml';
 export type { StyleGuideCalloutTag, StyleGuideCalloutTheme, StyleGuideCallouts, StyleGuideCharts, StyleGuideCodeBlocks, StyleGuideConfig, StyleGuideHeading, StyleGuideHeaderFooter, StyleGuideLayout, StyleGuideMargin, StyleGuidePalette, StyleGuideParseResult, StyleGuideTables, StyleGuideTypography, StyleGuideWarning } from './style-guide/types';
 export { ToonGenerator } from './toon';
 export type { ToonDiffOptions, ToonFidelity, ToonGenerateOptions, ToonRenderOptions, ToonRequest, ToonRow, ToonTable } from './toon';
