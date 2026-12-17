@@ -15,7 +15,7 @@
  *    — bare m:m per ECMA-376 §22.1, NOT delimiter-wrapped (pmatrix-style
  *    delimiters are not preserved; documented, not silent: the env name is
  *    part of the converted structure only as rows/cells).
- *  - m:r runs, m:rPr/m:lit roman runs for named functions.
+ *  - m:r runs, m:rPr/m:lit roman runs for named functions and for a bar or a bracket that stands alone.
  *
  * Children are emitted in ECMA schema order in every branch
  * (f: num,den · rad: radPr,deg,e · sSubSup: e,sub,sup · nary: naryPr,sub,sup,e
@@ -983,6 +983,84 @@ function parseCommand(
  * Converts backslash-bearing latex into a structural m:oMath element.
  * Loud (E_VALIDATION) on anything unsupported — never silent.
  */
+/** A bar, or a square bracket whose partner is not in the same run. */
+const ALONE = /^[|[\]]$/;
+
+/** Where in a run a character stands that LibreOffice would read as math syntax and draw as a broken glyph. */
+function aloneAt(text: string): Set<number> {
+  const alone = new Set<number>();
+  const open: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '|') alone.add(i);
+    else if (text[i] === '[') open.push(i);
+    else if (text[i] === ']' && open.pop() === undefined) alone.add(i);
+  }
+  for (const i of open) alone.add(i);
+  return alone;
+}
+
+/** Writes each such character as a literal run of its own (`m:lit`), which Word and LibreOffice both show as typed. */
+function markAloneDelimiters(doc: Document, oMath: Element): void {
+  for (const run of Array.from(oMath.getElementsByTagName('m:r'))) {
+    const t = run.firstChild as Element | null;
+    if (!t || t.tagName !== 'm:t' || t.getAttribute('xml:space')) continue;
+    const text = t.textContent ?? '';
+    const alone = aloneAt(text);
+    if (alone.size === 0) continue;
+    let plain = '';
+    const flush = (): void => {
+      if (plain) run.parentNode!.insertBefore(runNode(doc, plain), run);
+      plain = '';
+    };
+    for (let i = 0; i < text.length; i++) {
+      if (!alone.has(i)) { plain += text[i]; continue; }
+      flush();
+      run.parentNode!.insertBefore(litRun(doc, text[i]), run);
+    }
+    flush();
+    run.parentNode!.removeChild(run);
+  }
+}
+
+/** A run of ordinary characters, or one bar or bracket written literally; undefined for any other element. */
+function delimiterPiece(el: Element): { text: string; literal: boolean } | undefined {
+  if (el.tagName !== 'm:r' || el.attributes.length > 0) return undefined;
+  const kids = Array.from(el.childNodes as unknown as ArrayLike<Element>);
+  const t = kids[kids.length - 1];
+  if (!t || t.tagName !== 'm:t' || t.getAttribute('xml:space') || kids.length > 2) return undefined;
+  const text = t.textContent ?? '';
+  // Characters that LaTeX writes as they are; a symbol or an escaped character stays a run of its own.
+  if (kids.length === 1) return /^[A-Za-z0-9+\-=<>().,;:!'*/]+$/.test(text) ? { text, literal: false } : undefined;
+  const only = kids[0].firstChild as Element | null;
+  return kids[0].tagName === 'm:rPr' && only?.tagName === 'm:lit' && !only.nextSibling && ALONE.test(text) ? { text, literal: true } : undefined;
+}
+
+/** Puts back the run that was split around literal delimiters, where converting it again splits it the same way. */
+function joinLiteralDelimiters(el: Element): void {
+  let kids = Array.from(el.childNodes as unknown as ArrayLike<Element>).filter((n) => (n as unknown as Node).nodeType === 1);
+  for (const kid of kids) joinLiteralDelimiters(kid);
+  while (kids.length > 0) {
+    const chain: { el: Element; text: string; literal: boolean }[] = [];
+    for (const kid of kids) {
+      const piece = delimiterPiece(kid);
+      // Two plain runs beside each other were never one.
+      if (!piece || (chain.length > 0 && !piece.literal && !chain[chain.length - 1].literal)) break;
+      chain.push({ el: kid, ...piece });
+    }
+    kids = kids.slice(Math.max(1, chain.length));
+    if (chain.length < 2 || !chain.some((piece) => piece.literal)) continue;
+    let text = '';
+    const literal: number[] = [];
+    for (const piece of chain) {
+      if (piece.literal) literal.push(text.length);
+      text += piece.text;
+    }
+    if ([...aloneAt(text)].sort((a, b) => a - b).join() !== literal.join()) continue;
+    el.insertBefore(runNode(el.ownerDocument as Document, text), chain[0].el);
+    for (const piece of chain) el.removeChild(piece.el);
+  }
+}
+
 export function latexToOmml(doc: Document, latex: string): Element {
   const ctx: Ctx = { s: latex, toks: tokenize(latex), i: 0 };
   const oMath = createMathElement(doc, 'm:oMath');
@@ -990,6 +1068,7 @@ export function latexToOmml(doc: Document, latex: string): Element {
   if (oMath.childNodes.length === 0) {
     ommlFail('empty equation', 0, 'the expression produced no convertible content');
   }
+  markAloneDelimiters(doc, oMath);
   return oMath;
 }
 
@@ -1083,6 +1162,7 @@ function runPiece(r: Element, guard = false): LatexPiece {
   if (text === null || text === '') return notConvertible();
   if (lit) {
     if (preserve) notConvertible();
+    if (ALONE.test(text)) return piece(guard || (fenceBars && text === '|') ? `{${text}}` : text, true, true);
     if (FUNCS.has(text)) return piece('\\' + text, false, false, true);
     if (/^[A-Za-z]+$/.test(text)) return piece(`\\operatorname{${text}}`);
     return notConvertible();
@@ -1308,7 +1388,9 @@ export function ommlToLatex(el: Element): string | null {
   try {
     if (!el || el.tagName !== 'm:oMath') return null;
     onlyAttrs(el, []);
-    const kids = elementKids(el);
+    const joined = el.cloneNode(true) as Element;
+    joinLiteralDelimiters(joined);
+    const kids = elementKids(joined);
     if (kids.length === 0) return null;
     const out = latexSeq(kids, 0);
     if (out === '') return null;
@@ -1391,7 +1473,7 @@ function mathRun(r: Element): string {
   if (text === '') return '';
   const esc = escXml(text);
   if (textMode) return `<mtext>${esc}</mtext>`;
-  if (lit) return `<mi>${esc}</mi>`;
+  if (lit) return /^[|[\]]$/.test(text) ? `<mo>${esc}</mo>` : `<mi>${esc}</mi>`;
   if (/^[0-9.,]+$/.test(text)) return `<mn>${esc}</mn>`;
   // Split into letter runs (mi), number runs (mn), operator chars (mo).
   let out = '';

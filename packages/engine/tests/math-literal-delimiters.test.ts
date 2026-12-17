@@ -36,6 +36,21 @@ describe('brackets and bars in math', () => {
     expect(delimiters(convert(latex))).toContain('|');
   });
 
+  /** The runs that hold a bar or a square bracket, as [text, written literally]. */
+  const marks = (math: Element) => Array.from(math.getElementsByTagName('m:r'))
+    .map((r): [string, boolean] => [r.textContent ?? '', r.getElementsByTagName('m:lit').length > 0])
+    .filter(([run]) => /[|[\]]/.test(run));
+
+  it.each(['p(x|y)', 'x]', '(a, b]', '\\{a|b\\}', 'f(x)|_{x=0}', '[x_1, x_2]'])('writes the lone delimiters of %s literally, as LibreOffice needs', (latex) => {
+    const found = marks(convert(latex));
+    expect(found.length).toBeGreaterThan(0);
+    for (const [run, literal] of found) expect([run.length, literal]).toEqual([1, true]);
+  });
+
+  it.each(['[0, 1]', 'X = [x]'])('leaves the pair of %s in one run', (latex) => {
+    expect(marks(convert(latex)).map(([, literal]) => literal)).toEqual([false]);
+  });
+
   it('takes a bracketed group as one operand', () => {
     const math = convert('x_[0]');
     expect(math.getElementsByTagName('m:sub')[0].textContent).toBe('[0]');
