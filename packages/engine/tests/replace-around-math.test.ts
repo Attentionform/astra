@@ -60,7 +60,7 @@ describe('replace around inline math', () => {
     const before = equations(doc.parser);
     const result = await apply(doc, { find: 'k', text: 'K' });
     expect(result.success).toBe(false);
-    expect(String(result.errors![0].error)).toContain('was not found');
+    expect(String(result.errors![0].error)).toContain('only inside an equation');
     expect(equations(doc.parser)).toEqual(before);
   });
 

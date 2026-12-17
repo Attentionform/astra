@@ -106,6 +106,12 @@ export function executeFindReplace(ast: DocumentAST, input: FindReplaceInput): F
   const total = found.reduce((n, f) => n + f.hits.length, 0);
   const where = input.target === DOCUMENT_TARGET ? 'in the document' : `in '${input.target}'`;
   if (total === 0) {
+    if (places.some((place) => place.math.some((equation) => place.text.slice(equation.start, equation.end).match(pattern)))) {
+      refuse(
+        `The text '${find}' stands only inside an equation ${where}, which replace does not change.`,
+        "Change the equation with action 'equation' operation 'replace', or look for words outside it.",
+      );
+    }
     refuse(
       `The text '${find}' was not found ${where}${input.matchCase ? ' (the match is case-sensitive)' : ''}.`,
       "Check the exact text with search_content or inspect_document. Pass matchCase: false to ignore capitals. Text that a tracked deletion removed is not matched.",
