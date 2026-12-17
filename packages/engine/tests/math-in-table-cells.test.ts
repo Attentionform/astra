@@ -63,6 +63,13 @@ describe('formulas in table cells', () => {
     expect(parser.readDocumentXml()).toBe(before);
   });
 
+  it('does not read a formula out of a code span', async () => {
+    const { parser, engine } = await blank();
+    const result = await engine.executeBatch({ operations: [{ action: 'insert', type: 'table', anchor: 'end', headers: ['a'], rows: [['`\\(\\oint\\) \\(\\bad\\)`']] }] as never });
+    expect(result.success, JSON.stringify(result.errors)).toBe(true);
+    expect(count(parser.readDocumentXml(), 'm:oMath')).toBe(0);
+  });
+
   it('keeps refusing a formula inside a link', () => {
     expect(() => compileMarkdown('| a |\n|---|\n| [\\(x\\)](https://example.com) |\n')).toThrow(/inside a link/);
   });

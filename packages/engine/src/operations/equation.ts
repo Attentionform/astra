@@ -192,7 +192,8 @@ function findNode(ast: DocumentAST, id: string): { section: Section; index: numb
 export function cellFormulas(op: { action?: string; type?: unknown; headers?: unknown; rows?: unknown }): string[] {
   if (op.action !== 'insert' || op.type !== 'table') return [];
   const text = [op.headers, op.rows].flat(3).filter((cell): cell is string => typeof cell === 'string');
-  return text.flatMap((cell) => Array.from(cell.matchAll(/\\\(([^\n]{1,500}?)\\\)/g), (match) => match[1]));
+  // What stands in a code span is code.
+  return text.flatMap((cell) => Array.from(cell.replace(/`+[^`]*`+/g, '').matchAll(/\\\(([^\n]{1,500}?)\\\)/g), (match) => match[1]));
 }
 
 export function equationProblem(doc: Document, latex: string, mode?: EquationOperation['mode']): string | undefined {
