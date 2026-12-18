@@ -996,5 +996,8 @@ export async function composeDocument(
   // What the Markdown did not fill: the cover fields of a template, or a content control without a value. The caller fills them with replace.
   const remaining = listPlaceholders(parser, ast);
   if (remaining.length > 0) aggregate.placeholdersRemaining = remaining;
+  // A list definition that compose made or completed lives in the tree only. A document session reads the package again after compose, so
+  // write the tree's parts into it here.
+  parser.rezip(ast);
   return aggregate;
 }
