@@ -25,6 +25,8 @@ export interface Labelled {
   citations: Map<string, Citation>;
   /** By the line (from 1) of the image, of the table's first row and of the heading. */
   figures: Map<number, string>;
+  /** The width written after a picture, `{width=4in}`, by the line of the picture. */
+  widths: Map<number, string>;
   tables: Map<number, { label: string; caption: string; position: 'above' | 'below' }>;
   sections: Map<number, string>;
   /** `kind:label` of everything this Markdown labels. */
@@ -38,7 +40,7 @@ function failAt(line: number, what: string, remedy: string): never {
 /** Takes labels and references out of the Markdown. Code stays as written, and every line keeps its number. */
 export function readReferences(markdown: string): Labelled {
   const lines = markdown.split('\n');
-  const out: Labelled = { source: '', citations: new Map(), figures: new Map(), tables: new Map(), sections: new Map(), defined: new Set() };
+  const out: Labelled = { source: '', citations: new Map(), figures: new Map(), widths: new Map(), tables: new Map(), sections: new Map(), defined: new Set() };
   const define = (kind: string, label: string, line: number): string => {
     const key = `${kind}:${label.toLowerCase().replace(/[-:]/g, '_')}`;
     if (out.defined.has(key)) failAt(line, `the label '${kind}:${label}' is used twice`, 'give each thing its own label; labels do not differ by case, and - and : count as _.');
@@ -109,17 +111,17 @@ export function readReferences(markdown: string): Labelled {
       lines[i] = heading[1];
       continue;
     }
-    const figure = /^(\s{0,3}!\[[^\]]*\]\(.*\))\s*\{#fig:([^}]*)\}\s*$/.exec(text);
-    if (figure) {
-      out.figures.set(line, define('fig', figure[2], line));
-      lines[i] = figure[1];
-      continue;
-    }
-    // The label may also stand alone on the line below its image.
-    const below = /^\s{0,3}\{#fig:([^}]*)\}\s*$/.exec(text);
-    if (below && /^\s{0,3}!\[[^\]]*\]\(.*\)\s*$/.test(lines[i - 1] ?? '')) {
-      out.figures.set(line - 1, define('fig', below[1], line));
-      lines[i] = '';
+    // What stands in braces after a picture, or alone on the line below it: `{#fig:name width=4in}`.
+    const after = /^(\s{0,3}!\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(.*\))\s*\{((?:#fig:|width=)[^{}]*)\}\s*$/.exec(text);
+    const below = /^\s{0,3}\{((?:#fig:|width=)[^{}]*)\}\s*$/.exec(text);
+    const picture = after ? i : below && /^\s{0,3}!\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(.*\)\s*$/.test(lines[i - 1] ?? '') ? i - 1 : undefined;
+    if (picture !== undefined) {
+      for (const part of (after ? after[2] : below![1]).trim().split(/\s+/)) {
+        if (part.startsWith('#fig:')) out.figures.set(picture + 1, define('fig', part.slice('#fig:'.length), line));
+        else if (part.startsWith('width=') && part.length > 'width='.length) out.widths.set(picture + 1, part.slice('width='.length));
+        else failAt(line, `'${part}' is not something a picture takes`, 'write {#fig:name}, {width=4in} (a length, a percentage, text or page) or both.');
+      }
+      lines[i] = after ? after[1] : '';
       continue;
     }
     const caption = /^Table:\s*(.*?)\s*\{#tab:([^}]*)\}\s*$/.exec(text);

@@ -623,7 +623,7 @@ export function compileMarkdownDetailed(
         position: inlineAnchor.position,
         id: inlineId,
         fileData: `data:${inlineMime};base64,${inlineBuf.toString('base64')}`,
-        ...(inlineFitted ? { width: inlineFitted.width, height: inlineFitted.height } : {}),
+        ...(read.widths.has(line) ? { width: read.widths.get(line) } : inlineFitted ? { width: inlineFitted.width, height: inlineFitted.height } : {}),
         ...(alt.trim().length > 0 ? { altText: alt.trim() } : {}),
       } as Operation);
       lastInsertId = inlineId;
@@ -668,6 +668,7 @@ export function compileMarkdownDetailed(
     }
     const asset = readImageAsset(absPath, line, allowedDir, options?.contentBox);
     const anchor = insertAnchor();
+    const asked = read.widths.get(line);
     ops.push({
       action: 'insert',
       type: 'image',
@@ -675,7 +676,8 @@ export function compileMarkdownDetailed(
       position: anchor.position,
       id,
       fileData: asset.dataUrl,
-      ...(asset.width !== undefined && asset.height !== undefined ? { width: asset.width, height: asset.height } : {}),
+      // A width that was written decides; the height follows it.
+      ...(asked !== undefined ? { width: asked } : asset.width !== undefined && asset.height !== undefined ? { width: asset.width, height: asset.height } : {}),
       ...(alt.trim().length > 0 ? { altText: alt.trim() } : {}),
     } as Operation);
     lastInsertId = id;

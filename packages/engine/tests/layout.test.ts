@@ -105,3 +105,28 @@ describe('a box in an export', () => {
     expect(await doc.toHtml()).not.toContain('<hr');
   });
 });
+
+describe('a picture in Markdown with a width', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGP8z8AARwzUcAAAyu0D/9wKjJsAAAAASUVORK5CYII=';
+  const extent = async (markdown: string): Promise<string[]> => {
+    const doc = await Document.create();
+    await doc.compose(markdown);
+    const xml = new AdmZip(await doc.toBuffer()).readAsText('word/document.xml');
+    const [, cx, cy] = /<wp:extent cx="(\d+)" cy="(\d+)"/.exec(xml) ?? [];
+    return [cx, cy];
+  };
+
+  it.each([
+    [`![two](${png}){width=2in}\n`],
+    [`![two](${png})\n{width=2in}\n`],
+    [`![two](${png}){#fig:a width=2in}\n\nSee @fig:a.\n`],
+    [`![Figure of [7] and [8].](${png}){#fig:a width=2in}\n`],
+  ])('takes it, and keeps the shape of the picture', async (markdown) => {
+    expect(await extent(markdown)).toEqual(['1828800', '914400']);
+  });
+
+  it('refuses what a picture does not take', async () => {
+    const doc = await Document.create();
+    await expect(doc.compose(`![two](${png}){width=2in height=1in}\n`)).rejects.toThrow(/not something a picture takes/);
+  });
+});
