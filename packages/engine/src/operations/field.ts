@@ -113,7 +113,7 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
     if (!parser || !resolvedAnchor || !kind || !label) {
       throw toError('E_VALIDATION', `field.${resolvedOperation} needs anchor, kind and label`, `pass { action:'field', operation:'${resolvedOperation}', anchor:'<id>', kind:'eq', label:'softmax' }.`);
     }
-    if (resolvedOperation === 'setLabel') return setLabel(resolvedAnchor, kind, label, ast, parser);
+    if (resolvedOperation === 'setLabel') return setLabel(resolvedAnchor, kind, label, ast, parser, pick('offset', op.offset) as number | undefined);
     return insertReference({ anchor: resolvedAnchor, kind, label, offset: pick('offset', op.offset), format: pick('format', op.format), strict: pick('strict', op.strict), mark: raw.mdMark as string | undefined }, ast, parser);
   }
   if (resolvedOperation === 'setNumbering') {
@@ -132,7 +132,7 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
         throw toError('E_VALIDATION', 'a number with {chapter} needs numbered Heading 1 paragraphs', "number the headings first ({ action:'list', operation:'create', listType:'outline', target:[ids] }).");
       }
     }
-    writeNumberingSettings(parser, settings);
+    writeNumberingSettings(parser, settings, ast);
     if (settings.equationFormat !== current.equationFormat || settings.restart !== current.restart) {
       rewriteNumbers(body, settings);
       for (const node of ast.sections.flatMap((section) => section.nodes)) {

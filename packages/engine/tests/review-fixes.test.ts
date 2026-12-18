@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest';
+import AdmZip from 'adm-zip';
+import { Document } from '../src/index';
+
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+const xml = async (doc: Document, part = 'word/document.xml'): Promise<string> => new AdmZip(await doc.toBuffer()).readAsText(part);
+/** The id of the first block whose style or text matches. */
+const idOf = async (doc: Document, pattern: RegExp): Promise<string> =>
+  (await doc.inspect()).split('\n').map((l) => l.split(' | ')).find((c) => /^\d+$/.test(c[1] ?? '') && pattern.test(c.slice(4).join('|')))![0];
+
+async function withTable(markdown = '| a | b |\n|---|---|\n| one | two |'): Promise<[Document, string]> {
+  const doc = await Document.create({ markdown });
+  return [doc, await idOf(doc, /table/i)];
+}
+
+/** The document again, with its body changed by hand. */
+async function edited(doc: Document, change: (body: string) => string): Promise<Document> {
+  const zip = new AdmZip(await doc.toBuffer());
+  zip.updateFile('word/document.xml', Buffer.from(change(zip.readAsText('word/document.xml'))));
+  return Document.open(zip.toBuffer());
+}
+
+async function withPicture(): Promise<[Document, string]> {
+  const doc = await Document.create({ markdown: 'Before.\n\nAfter.' });
+  await doc.batch([{ action: 'image', operation: 'insert', anchor: await idOf(doc, /Before/), fileData: PNG, width: '2in' }]);
+  return [doc, await idOf(doc, /image|\[Image\]/i)];
+}
+
+const captionOf = (body: string, word: string): string => [...body.matchAll(/<w:p\b(?:(?!<\/w:p>).)*<\/w:p>/gs)].map((m) => m[0]).find((p) => p.includes(word))!;
+
+describe('a table style keeps the colour an author chose', () => {
+  it('removes only a light text colour that a removed dark shading carried', async () => {
+    const [start] = await withTable('| a | b |\n|---|---|\n| one | two |');
+    const shade = (body: string, word: string, fill: string, colour: string): string =>
+      body.replace(new RegExp(`<w:tc>(?:(?!</w:tc>).)*>${word}</w:t>.*?</w:tc>`, 's'), (cell) =>
+        cell.replace('</w:tcPr>', `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/></w:tcPr>`).replace(/<w:r>(?:<w:rPr>.*?<\/w:rPr>)?(<w:t[^>]*>)/, `<w:r><w:rPr><w:color w:val="${colour}"/></w:rPr>$1`));
+    const doc = await edited(start, (body) => shade(shade(body, 'one', 'FFF2CC', 'C00000'), 'two', '1F3A5F', 'FFFFFF'));
+    await doc.batch([{ action: 'namedStyle', operation: 'apply', target: await idOf(doc, /table/i), styleName: 'Booktabs' }]);
+    const body = await xml(doc);
+    expect(body).toContain('w:val="C00000"');
+    expect(body).not.toContain('w:color w:val="FFFFFF"');
+  });
+});
+
+describe('marked text in a table cell', () => {
+  it('can be changed twice as a tracked edit', async () => {
+    const [doc, table] = await withTable();
+    for (const text of ['**bold**', '\\(x^2\\)', '*again*']) {
+      await doc.batch([{ action: 'table', operation: 'updateCell', target: table, row: 2, col: 1, text, trackChanges: true }]);
+    }
+    expect((await doc.validate()).valid).toBe(true);
+    expect(await doc.toMarkdown()).toContain('again');
+  });
+
+  it('leaves no empty paragraph behind in a cell that had two', async () => {
+    const [start] = await withTable();
+    const doc = await edited(start, (body) => body.replace(/(>one<\/w:t><\/w:r><\/w:p>)/, '$1<w:p><w:r><w:t>second</w:t></w:r></w:p>'));
+    await doc.batch([{ action: 'table', operation: 'updateCell', target: await idOf(doc, /table/i), row: 2, col: 1, text: '**x**' }]);
+    const cell = [...(await xml(doc)).matchAll(/<w:tc>.*?<\/w:tc>/gs)][2][0];
+    expect(cell.match(/<w:p[ >/]/g)).toHaveLength(1);
+  });
+
+  it('leaves no empty paragraph once a tracked change to such a cell is accepted', async () => {
+    const [start] = await withTable();
+    const doc = await edited(start, (body) => body.replace(/(>one<\/w:t><\/w:r><\/w:p>)/, '$1<w:p><w:r><w:t>second</w:t></w:r></w:p>'));
+    await doc.batch([{ action: 'table', operation: 'updateCell', target: await idOf(doc, /table/i), row: 2, col: 1, text: '**x**', trackChanges: true }]);
+    await doc.batch([{ action: 'trackedChange', operation: 'acceptAll' }]);
+    const cell = [...(await xml(doc)).matchAll(/<w:tc>.*?<\/w:tc>/gs)][2][0];
+    expect(cell.match(/<w:p[ >/]/g)).toHaveLength(1);
+    expect(cell).not.toContain('second');
+  });
+});
+
+describe('the words of a caption', () => {
+  it('reads marks in a tracked change of a picture caption and of a table caption', async () => {
+    const [doc, picture] = await withPicture();
+    await doc.batch([{ action: 'image', operation: 'setCaption', target: picture, captionText: 'Figure 1: Old' }]);
+    const changed = await doc.batch([{ action: 'image', operation: 'setCaption', target: picture, captionText: 'Figure 1: **New**', trackChanges: true }]);
+    const caption = captionOf(await xml(doc), 'New');
+    expect(caption).not.toContain('**');
+    expect(caption).toMatch(/<w:ins [^>]*>(?:(?!<\/w:ins>).)*<w:b\/>(?:(?!<\/w:ins>).)*New/s);
+    expect(changed.revisionIds?.length).toBeGreaterThan(0);
+    const [second, table] = await withTable();
+    await second.batch([{ action: 'table', operation: 'setCaption', target: table, captionText: 'Table 1: Old' }]);
+    await second.batch([{ action: 'table', operation: 'setCaption', target: table, captionText: 'Table 1: **New**', trackChanges: true }]);
+    expect(captionOf(await xml(second), 'New')).not.toContain('**');
+  });
+
+  it('writes a link given to a caption that exists', async () => {
+    const [doc, picture] = await withPicture();
+    await doc.batch([{ action: 'image', operation: 'setCaption', target: picture, captionText: 'Figure 1: Old' }]);
+    await doc.batch([{ action: 'image', operation: 'setCaption', target: picture, captionText: 'Figure 1: see [the site](https://example.com)' }]);
+    const body = await xml(doc);
+    expect(body).toContain('<w:hyperlink');
+    expect(body).not.toContain('](https');
+  });
+
+  for (const kind of ['image', 'table'] as const) {
+    it(`adds a new labelled ${kind} caption as one tracked insertion that rejecting removes whole`, async () => {
+      const [doc, target] = kind === 'image' ? await withPicture() : await withTable();
+      const word = kind === 'image' ? 'Figure' : 'Table';
+      await doc.batch([{ action: kind, operation: 'setCaption', target, captionText: `${word} 1: Fresh`, label: 'x', trackChanges: true }]);
+      const caption = captionOf(await xml(doc), 'Fresh');
+      expect(caption).not.toContain('<w:del ');
+      expect(caption).toContain(' SEQ ');
+      expect((await doc.validate()).valid).toBe(true);
+      await doc.batch([{ action: 'trackedChange', operation: 'rejectAll' }]);
+      expect(await doc.toMarkdown()).not.toMatch(/Fresh|^\s*1\s*$/m);
+    });
+  }
+
+  it('rewrites a tracked new numbered caption without a second number', async () => {
+    const [doc, table] = await withTable();
+    await doc.batch([{ action: 'table', operation: 'setCaption', target: table, captionText: 'Table 1: First', label: 'x', trackChanges: true }]);
+    await doc.batch([{ action: 'table', operation: 'setCaption', target: table, captionText: 'Table 1: **Second**', trackChanges: true }]);
+    await doc.batch([{ action: 'trackedChange', operation: 'acceptAll' }]);
+    const caption = captionOf(await xml(doc), 'Second');
+    expect(caption.match(/ SEQ /g)).toHaveLength(1);
+    expect(caption).not.toContain('First');
+    expect((await doc.validate()).valid).toBe(true);
+  });
+
+  it('numbers an existing caption with a label as a tracked change', async () => {
+    const [doc, table] = await withTable();
+    await doc.batch([{ action: 'table', operation: 'setCaption', target: table, captionText: 'Scores' }]);
+    await doc.batch([{ action: 'table', operation: 'setCaption', target: table, captionText: 'Scores', label: 'tab:s', trackChanges: true }]);
+    expect(captionOf(await xml(doc), 'Scores')).toContain(' SEQ ');
+  });
+});
+
+describe('labels in composed Markdown', () => {
+  it('refuses two footnote labels that are one name, with the line', async () => {
+    const doc = await Document.create();
+    await expect(doc.compose('A[^Note] B[^note]. See @fn:Note.\n\n[^Note]: first\n\n[^note]: second')).rejects.toThrow(/line 5.*used twice/s);
+  });
+
+  it('reads an indented citation definition as a citation', async () => {
+    const doc = await Document.create();
+    await doc.compose('As shown [@fig:x].\n\n  [@fig:x]: Smith 2020.');
+    expect(await doc.toMarkdown()).toContain('Smith 2020');
+  });
+});
+
+describe('a numbered equation follows its column', () => {
+  it('is no wider than the column after the section gets two', async () => {
+    const doc = await Document.create({ markdown: 'Text.\n\n$$\nx=1\n$$ {#eq:a}' });
+    await doc.batch([{ action: 'section', operation: 'setColumns', sectionIndex: 1, columns: 2 }]);
+    const widths = async (): Promise<number[]> => [...(await xml(doc)).matchAll(/<w:gridCol w:w="(\d+)"/g)].map((m) => Number(m[1]));
+    const narrow = await widths();
+    expect(narrow.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(4320);
+    expect([narrow[0], narrow[2]]).toEqual([900, 900]);
+    await doc.batch([{ action: 'section', operation: 'setColumns', sectionIndex: 1, columns: 1 }]);
+    expect((await widths()).reduce((a, b) => a + b, 0)).toBe(9360);
+  });
+});
+
+describe('field.setLabel on a footnote', () => {
+  const two = async (): Promise<[Document, string]> => {
+    const doc = await Document.create({ markdown: 'One two.' });
+    const id = await idOf(doc, /One two/);
+    await doc.batch([{ action: 'footnote', operation: 'insert', anchor: id, text: 'first', offset: 3 }, { action: 'footnote', operation: 'insert', anchor: id, text: 'second', offset: 7 }]);
+    return [doc, id];
+  };
+
+  it('labels the mark that the offset names', async () => {
+    const [doc, id] = await two();
+    await doc.batch([{ action: 'field', operation: 'setLabel', anchor: id, kind: 'fn', label: 'b', offset: 7 }]);
+    expect(await xml(doc)).toMatch(/_Ref_fn_b"\/><w:r>(?:(?!<\/w:r>).)*<w:footnoteReference w:id="2"/s);
+  });
+
+  it('asks which one when there are two and no offset', async () => {
+    const [doc, id] = await two();
+    await expect(doc.batch([{ action: 'field', operation: 'setLabel', anchor: id, kind: 'fn', label: 'b' }])).rejects.toThrow(/offset/);
+  });
+});
+
+describe('the settings part that numbering settings need', () => {
+  it('is registered when the file had none', async () => {
+    const zip = new AdmZip(await (await Document.create({ markdown: 'Text.' })).toBuffer());
+    zip.deleteFile('word/settings.xml');
+    zip.updateFile('word/_rels/document.xml.rels', Buffer.from(zip.readAsText('word/_rels/document.xml.rels').replace(/<Relationship [^>]*Target="settings\.xml"\/>/, '')));
+    zip.updateFile('[Content_Types].xml', Buffer.from(zip.readAsText('[Content_Types].xml').replace(/<Override PartName="\/word\/settings\.xml"[^>]*\/>/, '')));
+    const doc = await Document.open(zip.toBuffer());
+    await doc.batch([{ action: 'field', operation: 'setNumbering', restart: 'heading1' }]);
+    expect(await xml(doc, 'word/_rels/document.xml.rels')).toContain('settings.xml');
+    expect(await xml(doc, '[Content_Types].xml')).toContain('/word/settings.xml');
+  });
+});

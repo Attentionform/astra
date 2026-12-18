@@ -208,6 +208,36 @@ export function trackInsertedRuns(elements: Element[], ctx: RevisionContext): nu
 }
 
 /**
+ * Mark runs and equations that are next to each other as deleted; a link or another run container keeps its place and
+ * its runs are wrapped. Text that is still a pending insertion gets the deletion inside the insertion.
+ */
+export function trackDeletedRuns(elements: Element[], ctx: RevisionContext): number[] {
+  const ids: number[] = [];
+  let group: Element | null = null;
+  const marked: Element[] = [];
+  for (const el of elements) {
+    const name = nameOf(el);
+    const wrappable = (isW(el) && name === 'r') || (el.namespaceURI === M_NS && (name === 'oMath' || name === 'oMathPara'));
+    if (!wrappable) {
+      group = null;
+      if (isW(el) && (RUN_CONTAINERS.has(name) || name === 'ins')) {
+        wrapRunsInInsertion(el, ctx, ids, 'del');
+        marked.push(el);
+      }
+      continue;
+    }
+    if (!group) {
+      group = newMark(el.ownerDocument!, 'del', ctx, ids);
+      el.parentNode!.insertBefore(group, el);
+      marked.push(group);
+    }
+    group.appendChild(el);
+  }
+  for (const el of marked) toDeletedText(el);
+  return ids;
+}
+
+/**
  * Record the deletion of one drawing as Word does: the drawing gets a run of its own and that run goes inside
  * w:del; the drawing stays in the run. Returns the revision id.
  */

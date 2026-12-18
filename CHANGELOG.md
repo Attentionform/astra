@@ -16,6 +16,12 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **Python `inspect()` returns the whole document.** It returned the first 50 rows of a longer document and did not say so.
 - **A caption no longer splits across two pages.** The `Caption` style of new documents keeps its lines together.
 - **Captions read marks and formulas** (`setCaption`, and the captions compose writes), as table cells do. A caption below a picture now stays on the picture's page instead of keeping with what follows.
+- **A table style keeps the text colour you chose.** Applying one removes only the light text that went with a removed dark shading.
+- **A cell or caption with marks can be edited again with Track Changes.** A second tracked edit of a marked cell was refused, a tracked caption showed `**` and a link stayed literal, and a new numbered caption could not be tracked. A cell that held several paragraphs no longer keeps empty ones.
+- **A numbered equation is resized with its column** when a section changes to two columns or back.
+- **Composing refuses two footnote labels that are one name** (`[^Note]` and `[^note]`), and reads an indented citation definition. The MCP `compose_document` reads `dollarMath` in its first check too.
+- **`field.setLabel` takes `offset`** to pick one of several footnotes in a paragraph; without it, such a paragraph is refused.
+- **`field.setNumbering` registers the settings part** it needs in a file that lacked it.
 - **A picture in Markdown takes a width:** `![alt](file.png){width=4in}`, with or without `#fig:name`.
 - **Note marks of your own:** `footnote` and `endnote` take `mark` (`"*"`, `"†"`), which stands in place of the number, in the text and before the note. LibreOffice prints such a mark twice before every note after the first; Word shows it once.
 - **`table` `updateCell` and `addRow` read the inline marks of `insert table`** (bold, italic, `<sup>`, links, `\(formula\)`); before, they were written as typed.

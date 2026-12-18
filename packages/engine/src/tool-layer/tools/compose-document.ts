@@ -380,6 +380,7 @@ export async function handleComposeDocument(
   try {
     operations = compileMarkdown(parsed.data.markdown, {
       ...(canonicalAllowedDir !== undefined ? { allowedDir: canonicalAllowedDir } : {}),
+      ...(parsed.data.dollarMath ? { dollarMath: true } : {}),
     });
   } catch (err: unknown) {
     return composeErrorFrom(

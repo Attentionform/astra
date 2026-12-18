@@ -7,7 +7,7 @@ import { visibleText } from '../ooxml/paragraph-text';
 import { dropPlaceholderStyle, hasPlaceholderStyle } from '../ooxml/placeholder-text';
 import { markProperties, writeCellText, type RunEditOptions } from '../ooxml/run-model';
 import { RPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
-import { trackDeletedContent, trackInsertedRuns } from '../ooxml/tracked-marks';
+import { markParagraphMark, trackDeletedContent, trackInsertedRuns, type RevisionContext } from '../ooxml/tracked-marks';
 import { appendMarkdownRuns, readCellMarks } from './insert';
 
 /** Where the relationship of a link in a cell is written. */
@@ -63,8 +63,8 @@ export function appendCellRuns(doc: Document, paragraph: Element, text: string, 
 
 /** What marked-up text may take the place of. Anything else in the cell would be lost without being asked for. */
 function assertReplaceable(paragraphs: readonly Element[], removeFields: boolean): void {
-  const runContent = new Set(['w:rPr', 'w:t', 'w:tab', 'w:br', 'w:cr', 'w:noBreakHyphen', 'w:softHyphen', 'w:sym', 'w:lastRenderedPageBreak', ...(removeFields ? ['w:fldChar', 'w:instrText'] : [])]);
-  const inParagraph = new Set(['w:pPr', 'w:r', 'w:hyperlink', 'm:oMath', 'm:oMathPara', 'w:proofErr', 'w:bookmarkStart', 'w:bookmarkEnd', 'w:del', ...(removeFields ? ['w:fldSimple'] : [])]);
+  const runContent = new Set(['w:rPr', 'w:t', 'w:delText', 'w:tab', 'w:br', 'w:cr', 'w:noBreakHyphen', 'w:softHyphen', 'w:sym', 'w:lastRenderedPageBreak', ...(removeFields ? ['w:fldChar', 'w:instrText', 'w:delInstrText'] : [])]);
+  const inParagraph = new Set(['w:pPr', 'w:r', 'w:hyperlink', 'm:oMath', 'm:oMathPara', 'w:proofErr', 'w:bookmarkStart', 'w:bookmarkEnd', 'w:ins', 'w:del', ...(removeFields ? ['w:fldSimple'] : [])]);
   const refuse = (el: Element): never => {
     throw new Error(
       `E_VALIDATION: the cell holds ${el.tagName}, which marked-up text or a formula cannot replace. ` +
@@ -75,6 +75,25 @@ function assertReplaceable(paragraphs: readonly Element[], removeFields: boolean
     for (const child of elementsOf(paragraph)) if (!inParagraph.has(child.tagName)) refuse(child);
     for (const run of Array.from(paragraph.getElementsByTagName('w:r'))) for (const child of elementsOf(run)) if (!runContent.has(child.tagName)) refuse(child);
   }
+}
+
+/** The new text is one paragraph, so the others go: removed, or for a tracked edit their paragraph marks deleted. */
+function dropExtraParagraphs(cell: Element, paragraphs: readonly Element[], tracked?: RevisionContext): number[] {
+  // Only neighbours directly in the cell: a table or a content control between them needs its paragraphs.
+  const children = elementsOf(cell);
+  if (paragraphs.length < 2 || paragraphs.some((p, i) => p.parentNode !== cell || (i > 0 && children.indexOf(p) !== children.indexOf(paragraphs[i - 1]) + 1))) return [];
+  if (tracked) {
+    return paragraphs.slice(0, -1).map((paragraph) => {
+      const id = tracked.next();
+      markParagraphMark(paragraph, 'del', id, tracked.author, tracked.date);
+      return id;
+    });
+  }
+  for (const paragraph of paragraphs.slice(1)) {
+    for (const bookmark of elementsOf(paragraph).filter((el) => el.tagName === 'w:bookmarkStart' || el.tagName === 'w:bookmarkEnd')) paragraphs[0].appendChild(bookmark);
+    cell.removeChild(paragraph);
+  }
+  return [];
 }
 
 /** Sets the text of a cell. Returns the revision ids of a tracked edit. */
@@ -100,5 +119,6 @@ export function setCellText(cell: Element, text: string, options: RunEditOptions
   }
   const added = appendCellRuns(cell.ownerDocument!, paragraphs[0], text, look, target);
   if (options.tracked) ids.push(...trackInsertedRuns(added, context));
+  ids.push(...dropExtraParagraphs(cell, paragraphs, options.tracked ? context : undefined));
   return ids;
 }

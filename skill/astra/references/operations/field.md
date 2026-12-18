@@ -15,7 +15,7 @@ Needs `operation`, one of: `insertTOC`, `insertPageNumber`, `insertWordCount`, `
 | `restart` | "none" \| "heading1" \| "heading2" | no | setNumbering: start equation numbers again after these headings. |
 | `prefixes` | object { eq, fig, tab, sec } | no | setNumbering: the words of 'full' references. |
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
-| `offset` | integer | no | insertRef: character position in the paragraph; the end without it. A formula counts as no characters. |
+| `offset` | integer | no | insertRef: character position in the paragraph; the end without it. setLabel on a footnote: the mark at or after it. A formula counts as no characters. |
 | `kind` | "eq" \| "fig" \| "tab" \| "sec" \| "fn" \| "page" | no | insertRef and setLabel: what is cited. |
 | `label` | string (1 to 30 characters) | no | insertRef and setLabel: its name; letters, digits, _ - :. |
 | `format` | "number" \| "bracketed" \| "mark" \| "full" \| "page" | no | insertRef: '3', '(3)', a footnote mark, 'Figure 3' or the page number. |

@@ -675,7 +675,7 @@ const fieldOp = z.object({
   restart: z.enum(['none', 'heading1', 'heading2']).describe('setNumbering: start equation numbers again after these headings.').optional(),
   prefixes: z.object({ eq: z.string().max(30), fig: z.string().max(30), tab: z.string().max(30), sec: z.string().max(30) }).partial().strict().describe("setNumbering: the words of 'full' references.").optional(),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
-  offset: z.number().int().min(0).describe('insertRef: character position in the paragraph; the end without it. A formula counts as no characters.').optional(),
+  offset: z.number().int().min(0).describe('insertRef: character position in the paragraph; the end without it. setLabel on a footnote: the mark at or after it. A formula counts as no characters.').optional(),
   kind: z.enum(['eq', 'fig', 'tab', 'sec', 'fn', 'page']).describe('insertRef and setLabel: what is cited.').optional(),
   label: z.string().min(1).max(30).describe('insertRef and setLabel: its name; letters, digits, _ - :.').optional(),
   format: z.enum(['number', 'bracketed', 'mark', 'full', 'page']).describe("insertRef: '3', '(3)', a footnote mark, 'Figure 3' or the page number.").optional(),

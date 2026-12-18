@@ -6,7 +6,8 @@
  * page, is made smaller with the same proportions. Nothing is made larger. Each one that changed is reported.
  */
 import type { DocumentAST } from '../ast';
-import { EMU_PER_INCH, contentBoxOf } from './chart-size';
+import { EMU_PER_INCH, contentBoxOf, textWidthTwipsOf } from './chart-size';
+import { fitEquationTable, isEquationTable } from './equation-table';
 
 const TWIPS_TO_EMU = EMU_PER_INCH / 1440;
 /** The default left and right cell margin of Word, 0.075 in each side, in twips. */
@@ -59,6 +60,10 @@ function fitMediaToSection(ast: DocumentAST, sectionIndex: number, blocks: Reado
   for (const node of section.nodes) {
     const el = node.xml as Element | undefined;
     if (!el || !blocks.has(el) || typeof el.getElementsByTagName !== 'function') continue;
+    if (el.tagName === 'w:tbl' && isEquationTable(el)) {
+      if (fitEquationTable(el, textWidthTwipsOf(section.pageSetup))) node.version += 1;
+      continue;
+    }
     let touched = false;
     for (const inline of Array.from(el.getElementsByTagName('wp:inline'))) {
       const extent = inline.getElementsByTagName('wp:extent')[0];

@@ -890,7 +890,8 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       const capCtx = trackedCaption ? rowContext() : null;
       // A new caption, or one whose formulas and marks are to show, is written as a table cell is.
       let ids: number[] = [];
-      if (fresh || (!trackedCaption && captionHasMarks(captionText))) writeMarkedCaption(capEl, captionText, ast, parser);
+      if (fresh) writeMarkedCaption(capEl, captionText, ast, parser);
+      else if (captionHasMarks(captionText)) ids = writeMarkedCaption(capEl, captionText, ast, parser, capCtx ?? undefined);
       else ids = writeParagraphText(capEl, captionText, {
         tracked: trackedCaption, author: capCtx?.author ?? '', date: capCtx?.date ?? '', nextId: () => takeRevisionId(ast),
         fields: pick('removeFields', op.removeFields) === true ? 'replace' : undefined,
@@ -898,8 +899,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       // A caption below its table does not drag along what follows.
       if (!wantBefore) keepWithNext(capEl, false);
       if (trackedCaption && capCtx) {
-        // A new caption is an inserted paragraph; the text of one that exists changes as a tracked edit.
-        revisionIds.push(...(fresh ? trackInsertedBlock(capEl, capCtx) : ids));
+        if (!fresh) revisionIds.push(...ids);
         if (!fresh && sideBefore !== wantBefore) notTracked = 'ASTra does not record the move of a caption to the other side of the table as a tracked change';
         tableNode.metadata.hasTrackedChanges = true;
       }
@@ -926,7 +926,12 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       const label = pick('label', op.label);
       // A caption that calls itself a figure, as over pictures laid out side by side, is counted with the figures.
       const kind = /^\s*(figure|fig\.)/i.test(captionText) ? 'fig' : 'tab';
-      if (label !== undefined && parser) revisionIds.push(...numberCaption(capNode, kind, String(label), ast, parser, capCtx ?? undefined, (text) => warnings.push(text)));
+      if (label !== undefined && parser) revisionIds.push(...numberCaption(capNode, kind, String(label), ast, parser, fresh ? undefined : capCtx ?? undefined, (text) => warnings.push(text)));
+      // A new caption is an inserted paragraph, its number with it, so it is marked once it is whole.
+      if (fresh && capCtx) {
+        revisionIds.push(...trackInsertedBlock(capEl, capCtx));
+        capNode.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(capEl));
+      }
       break;
     }
     case 'addRow': {

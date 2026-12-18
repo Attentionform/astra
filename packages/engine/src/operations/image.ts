@@ -290,7 +290,7 @@ function resolveImageTarget(
   );
 }
 
-export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: DocxParser, allowedDir?: string, pictureSlot?: { mark: string; bookmarkId: number }): { warnings: string[] } | { revisionIds: number[] } | void {
+export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: DocxParser, allowedDir?: string, pictureSlot?: { mark: string; bookmarkId: number }): { warnings?: string[]; revisionIds?: number[] } | void {
   if (op.sample !== undefined) {
     if (op.fileData || op.filePath) throw toError('E_VALIDATION', 'sample stands instead of filePath and fileData', 'pass exactly one of the three.');
     const sized = op.width !== undefined || op.height !== undefined;
@@ -327,7 +327,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     if (tracked && !mixed) {
       if (!parser) throw toError('E_STATE', 'A tracked picture delete needs the open document.', 'open the document and retry');
       const out = executeTrackedChange({ action: 'trackedChange', operation: 'delete', target: op.target, author: (op as { author?: string }).author, date: (op as { date?: string }).date, expectedVersion: op.expectedVersion } as never, ast, parser);
-      const ids = out && 'revisionIds' in out ? [...out.revisionIds] : [];
+      const ids = out && 'revisionIds' in out ? [...(out.revisionIds ?? [])] : [];
       // The paragraph mark is marked; the picture itself goes inside w:del too, or accepting would leave it behind.
       const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
       for (const drawing of Array.from((node.xml as Element).getElementsByTagName('w:drawing'))) {
@@ -455,6 +455,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
 
     const { node: targetNode, section: targetSection, index: targetIndex } = resolveImageTarget(ast, op.target, 'setCaption');
     validateVersion(targetNode, op.expectedVersion);
+    const revisionIds: number[] = [];
 
     // Check if the target node's next sibling in AST and DOM is already a caption paragraph
     const nextNode = targetSection.nodes[targetIndex + 1];
@@ -474,11 +475,13 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       // Only what differs changes, so a numbering field or a bookmark in the caption stays where it is.
       const captionTracked = trackingRequested(op, ast.settings.trackChanges);
       const captionStamp = revisionStampOf(op, ast.settings.defaultAuthor);
-      if (!captionTracked && captionHasMarks(op.captionText)) writeMarkedCaption(nextNode.xml as Element, op.captionText, ast, parser);
-      else writeParagraphText(nextNode.xml as Element, op.captionText, {
+      if (captionHasMarks(op.captionText)) {
+        const context = captionTracked ? { author: captionStamp.author, date: captionStamp.date, next: () => takeRevisionId(ast) } : undefined;
+        revisionIds.push(...writeMarkedCaption(nextNode.xml as Element, op.captionText, ast, parser, context));
+      } else revisionIds.push(...writeParagraphText(nextNode.xml as Element, op.captionText, {
         tracked: captionTracked, author: captionStamp.author, date: captionStamp.date, nextId: () => takeRevisionId(ast),
         fields: op.removeFields === true ? 'replace' : undefined,
-      });
+      }));
       nextNode.metadata = {
         ...nextNode.metadata,
         text: textWithMath(nextNode.xml as Element),
@@ -567,15 +570,15 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
 
     targetNode.version += 1;
     targetSection.version += 1;
+    const notes: string[] = [];
     if (op.label !== undefined && parser) {
-      const track = trackingRequested(op, ast.settings.trackChanges)
+      // A new caption is tracked as one inserted paragraph, its number with it.
+      const track = isCaptionSibling && trackingRequested(op, ast.settings.trackChanges)
         ? { ...revisionStampOf(op, ast.settings.defaultAuthor), next: () => takeRevisionId(ast) }
         : undefined;
-      const notes: string[] = [];
-      numberCaption(targetSection.nodes[targetIndex + 1], 'fig', op.label, ast, parser, track, (text) => notes.push(text));
-      if (notes.length > 0) return { warnings: notes };
+      revisionIds.push(...numberCaption(targetSection.nodes[targetIndex + 1], 'fig', op.label, ast, parser, track, (text) => notes.push(text)));
     }
-    return;
+    return { ...(notes.length ? { warnings: notes } : {}), ...(revisionIds.length ? { revisionIds } : {}) };
   }
 
   // 5. REPOSITION / SET WRAP Operation

@@ -115,6 +115,16 @@ export function ensureBooktabs(styles: Document): string {
   return 'Booktabs';
 }
 
+/** A colour at least this light has a contrast under 3 to 1 against white paper. */
+const LIGHT = 0.3;
+
+/** The relative luminance of a `w:fill` or `w:color` value, or nothing for `auto` and a missing value. */
+function luminanceOf(value: string | null): number | undefined {
+  if (!value || !/^[0-9a-f]{6}$/i.test(value)) return undefined;
+  const [r, g, b] = [0, 2, 4].map((at) => parseInt(value.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 /**
  * Puts a table style on a table. Lines and shading set on the table or its cells would hide what the style draws, so they go, and with a
  * cell's shading the text colour that was chosen for it.
@@ -133,15 +143,20 @@ export function putTableStyle(tbl: Element, styleId: string): void {
     for (const cell of elementsOf(row).filter((el) => el.tagName === 'w:tc')) {
       const tcPr = elementsOf(cell).find((el) => el.tagName === 'w:tcPr');
       if (!tcPr) continue;
-      let shaded = false;
+      let dark = false;
       for (const el of elementsOf(tcPr)) {
         if (el.tagName === 'w:tcBorders') tcPr.removeChild(el);
         else if (el.tagName === 'w:shd') {
-          shaded = true;
+          const fill = luminanceOf(el.getAttribute('w:fill'));
+          dark ||= fill !== undefined && fill < LIGHT;
           tcPr.removeChild(el);
         }
       }
-      if (shaded) for (const colour of Array.from(cell.getElementsByTagName('w:color'))) colour.parentNode?.removeChild(colour);
+      if (!dark) continue;
+      // Light text was chosen for the dark shading and cannot be read without it. Any other colour is the author's and stays.
+      for (const colour of Array.from(cell.getElementsByTagName('w:color'))) {
+        if ((luminanceOf(colour.getAttribute('w:val')) ?? 0) >= LIGHT) colour.parentNode?.removeChild(colour);
+      }
     }
   }
 }

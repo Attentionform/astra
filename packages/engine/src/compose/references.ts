@@ -47,7 +47,7 @@ export function readReferences(markdown: string): Labelled {
     out.defined.add(key);
     return label;
   };
-  const footnotes = new Set<string>();
+  const footnotes = new Map<string, number>();
   const inCode: boolean[] = [];
   let fence: string | null = null;
   let math = false;
@@ -64,7 +64,7 @@ export function readReferences(markdown: string): Labelled {
       continue;
     }
     const note = /^\[\^([^\]]+)\]:/.exec(lines[i]);
-    if (note) footnotes.add(note[1]);
+    if (note && !footnotes.has(note[1])) footnotes.set(note[1], i + 1);
   }
 
   const labelsOfMath = (text: string, line: number): void => {
@@ -158,13 +158,13 @@ export function readReferences(markdown: string): Labelled {
     if (inCode[i]) continue;
     lines[i] = lines[i].split(/(`+[^`]*`+)/).map((part, n) => (n % 2 === 1 ? part : part.replace(REFERENCE, (all, open: string | undefined, kind: ReferenceKind, label: string, close: string | undefined) => {
       // A citation of the same key keeps its meaning.
-      if (open && close && lines.some((other) => other.startsWith(`[@${kind}:${label}]:`))) return all;
+      if (open && close && lines.some((other) => other.replace(/^ {1,3}/, '').startsWith(`[@${kind}:${label}]:`))) return all;
       const mark = nextMark();
       out.citations.set(mark, { kind, label, bracketed: !!(open && close), line: i + 1 });
       return `${open && !close ? '[' : ''}${mark}${close && !open ? ']' : ''}`;
     }))).join('');
   }
-  for (const label of footnotes) if (new RegExp(`^${NAME}$`).test(label)) out.defined.add(`fn:${label.toLowerCase().replace(/[-:]/g, '_')}`);
+  for (const [label, line] of footnotes) if (new RegExp(`^${NAME}$`).test(label)) define('fn', label, line);
   out.source = lines.join('\n');
   return out;
 }

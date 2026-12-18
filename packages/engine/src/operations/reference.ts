@@ -232,6 +232,7 @@ export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, as
   const sequences = kind === 'fig' ? ['figure', 'fig'] : ['table'];
   const ids: number[] = [];
   let span = sequenceSpan(paragraph, sequences);
+  let added: Element[] | undefined;
   if (!span) {
     const written = textWithMath(paragraph);
     const match = (kind === 'fig' ? /^\s*(figure|fig\.)\s*(\d*(?:\.\d+)*)/i : /^\s*(table)\s*(\d*(?:\.\d+)*)/i).exec(written);
@@ -251,11 +252,13 @@ export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, as
     if (typed !== undefined && next > 0 && typed !== next) {
       warn?.(`The caption was typed with number ${typed} and shows ${next}: a labelled caption is numbered by a field, in the order of the document. To keep a number of your own, leave label out.`);
     }
-    if (track) ids.push(...trackInsertedRuns(field, track));
+    added = field;
     span = sequenceSpan(paragraph, sequences);
   }
   if (!span) throw toError('E_VALIDATION', `the caption of '${node.id}' cannot be numbered`, 'write the caption again with setCaption.');
   wrap(body, span[0], span[1], paragraph, name);
+  // Marked as inserted only now: the field is found and labelled while its runs are still in the paragraph.
+  if (track && added) ids.push(...trackInsertedRuns(added, track));
   node.metadata.hasField = true;
   node.metadata.hasBookmark = true;
   refresh(node);
@@ -263,7 +266,7 @@ export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, as
 }
 
 /** Gives the thing at `anchor` a label that references can name. */
-export function setLabel(anchor: string, kind: ReferenceKind, label: string, ast: DocumentAST, parser: DocxParser): void {
+export function setLabel(anchor: string, kind: ReferenceKind, label: string, ast: DocumentAST, parser: DocxParser, offset?: number): void {
   const node = findNode(ast, anchor);
   if (!node) throw toError('E_VALIDATION', `there is no node '${anchor}' to label`, 'take an id from inspect_document.');
   const body = bodyOf(parser);
@@ -285,9 +288,17 @@ export function setLabel(anchor: string, kind: ReferenceKind, label: string, ast
     if (!found?.span) refuse(`has no numbered ${NOUN[kind]} caption`, 'add the caption with setCaption and a label; that numbers it.');
     wrap(body, found!.span![0], found!.span![1], found!.paragraph, name);
   } else if (kind === 'fn') {
-    const mark = element.getElementsByTagName('w:footnoteReference')[0];
-    const run = mark?.parentNode as Element | undefined;
-    if (!run) refuse('has no footnote mark', 'anchor on the paragraph that holds the footnote.');
+    // Each mark with the number of characters before it, which is what `offset` of footnote.insert counts.
+    const marks: { run: Element; at: number }[] = [];
+    let at = 0;
+    for (const each of Array.from(element.getElementsByTagName('w:r'))) {
+      if (each.getElementsByTagName('w:footnoteReference').length > 0) marks.push({ run: each, at });
+      else at += visibleText(each).length;
+    }
+    if (marks.length === 0) refuse('has no footnote mark', 'anchor on the paragraph that holds the footnote.');
+    if (marks.length > 1 && offset === undefined) refuse(`has ${marks.length} footnote marks`, `pass offset, the number of characters before the mark you mean: ${marks.map((m) => m.at).join(' or ')}.`);
+    const run = offset === undefined ? marks[0].run : marks.find((m) => m.at >= offset)?.run;
+    if (!run) refuse(`has no footnote mark at or after offset ${offset}`, `its marks are at ${marks.map((m) => m.at).join(', ')}.`);
     wrap(body, run!, run!, run!.parentNode as Element, name);
   } else {
     if (element.tagName !== 'w:p') refuse('is not a paragraph', 'label a heading or a paragraph.');

@@ -143,6 +143,17 @@ export function rewriteNumbers(body: Element, settings: NumberingSettings): void
   }
 }
 
+/** Makes a numbered equation table as wide as its column: the number cells keep their width and the formula takes the rest. */
+export function fitEquationTable(table: Element, textWidth: number): boolean {
+  const middle = Math.max(textWidth - 2 * NUMBER_WIDTH, NUMBER_WIDTH);
+  const column = table.getElementsByTagName('w:gridCol')[1];
+  if (!column || column.getAttribute('w:w') === String(middle)) return false;
+  column.setAttribute('w:w', String(middle));
+  table.getElementsByTagName('w:tblW')[0]?.setAttribute('w:w', String(middle + 2 * NUMBER_WIDTH));
+  for (const row of Array.from(table.getElementsByTagName('w:tr'))) row.getElementsByTagName('w:tcW')[1]?.setAttribute('w:w', String(middle));
+  return true;
+}
+
 /** The table of one or more formulas (`m:oMathPara` elements), each with its number. */
 export function buildEquationTable(doc: Document, rows: { math: Element; numbering: EquationNumber }[], side: 'left' | 'right', textWidth: number, settings: NumberingSettings): Element {
   const middle = Math.max(textWidth - 2 * NUMBER_WIDTH, NUMBER_WIDTH);

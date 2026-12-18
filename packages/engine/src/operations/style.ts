@@ -778,7 +778,9 @@ function applySpanStyle(
   matchCase: boolean,
   regex: boolean,
   hasRunProps: boolean,
-  nextId: () => number
+  nextId: () => number,
+  /** The spans when the caller has matched this paragraph already: styling changes no text. */
+  known?: MatchSpan[]
 ): void {
   if (!pEl || (pEl as Element).tagName !== 'w:p') {
     throw toError(
@@ -788,7 +790,7 @@ function applySpanStyle(
     );
   }
   const first = buildRunMap(pEl);
-  const spans = findMatchSpans(first.text, match, matchCase, matchAll, regex);
+  const spans = known ?? findMatchSpans(first.text, match, matchCase, matchAll, regex);
   if (spans.length === 0) throw notFoundError(match, nodeId, regex);
   assertSurrogateSafe(first.text, match, spans, nodeId);
   for (const s of spans) spanRuns(first.runs, s, nodeId, match);
@@ -1123,18 +1125,23 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
   // refusal leaves zero bytes touched. Success paths re-enter the same
   // checks inside applySpanStyle and behave identically.
   const spots = targets.map((target) => spotOf(ast, target, op.expectedVersion));
+  // Each paragraph is matched once: a regular expression runs apart with a time limit, which costs something each time.
+  const matches = new Map<Element, MatchSpan[]>();
   if (matchOpts.match !== undefined) {
     const { match, matchAll, matchCase, regex } = matchOpts;
     for (const spot of spots) {
       const doc = spot.xml.ownerDocument;
       if (!doc) continue;
-      const found = spot.paragraphs.filter((p) => findMatchSpans(buildRunMap(p).text, match, matchCase, matchAll, regex).length > 0);
+      const found = spot.paragraphs.filter((p) => {
+        if (!matches.has(p)) matches.set(p, findMatchSpans(buildRunMap(p).text, match, matchCase, matchAll, regex));
+        return matches.get(p)!.length > 0;
+      });
       // Without matchAll the first occurrence of the target is styled, not the first of each paragraph in it.
       spot.matched = matchAll ? found : found.slice(0, 1);
       if (spot.matched.length === 0) throw notFoundError(match, spot.target, regex);
       for (const paragraph of spot.matched) {
         const map = buildRunMap(paragraph);
-        const spans = findMatchSpans(map.text, match, matchCase, matchAll, regex);
+        const spans = matches.get(paragraph)!;
         assertSurrogateSafe(map.text, match, spans, spot.target);
         for (const s of spans) spanRuns(map.runs, s, spot.target, match);
         if (mark?.name !== undefined && (spans.length > 1 || spot.matched.length > 1)) throw oneNamedPlace(mark.name);
@@ -1195,7 +1202,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
     // Apply Run Properties (Bold, Italic, Underline, Strikethrough, Color, FontSize, FontFamily, Highlight, VertAlign)
     if (matchOpts.match !== undefined) {
       for (const paragraph of spot.matched) {
-        applySpanStyle(doc, paragraph, spot.target, { ...props, ...runLook }, matchOpts.match, matchOpts.matchAll, matchOpts.matchCase, matchOpts.regex, hasRunProps || runLook !== undefined, () => takeRevisionId(ast));
+        applySpanStyle(doc, paragraph, spot.target, { ...props, ...runLook }, matchOpts.match, matchOpts.matchAll, matchOpts.matchCase, matchOpts.regex, hasRunProps || runLook !== undefined, () => takeRevisionId(ast), matches.get(paragraph));
       }
     } else if (hasRunProps) {
       for (const paragraph of paragraphs) {
