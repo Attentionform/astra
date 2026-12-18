@@ -70,11 +70,11 @@ describe('cross-references', () => {
     expect(fields()).toEqual(['NOTEREF=2']);
   });
 
-  it('cites a page, and asks Word to compute it', async () => {
+  it('cites a page by its estimate, without asking Word to update on open', async () => {
     const { parser, run, fields } = await blank();
     await run(para('a', 'Target'), { action: 'field', operation: 'setLabel', anchor: 'a', kind: 'page', label: 't' }, para('c', 'On page '), cite('c', 'page', 't'));
     expect(fields()).toEqual(['PAGEREF=1']);
-    expect(parser.getZipAdapter().readText('word/settings.xml')).toContain('updateFields');
+    expect(parser.getZipAdapter().readText('word/settings.xml')).not.toContain('updateFields');
     expect((await validateBuffer(parser.rezip())).errors).toEqual([]);
   });
 });

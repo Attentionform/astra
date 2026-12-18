@@ -150,3 +150,29 @@ describe('a composed table caption', () => {
     }
   });
 });
+
+describe('found by a first-time user', () => {
+  const xml = async (doc: Document, part = 'word/document.xml') => new AdmZip(await doc.toBuffer()).readAsText(part);
+
+  it('keeps a footnote mark where it was written after inline math', async () => {
+    const doc = await Document.create();
+    await doc.compose('Aaa \\(\\frac{a}{b}\\) bbb.[^1] ccc.\n\n[^1]: note');
+    expect(await doc.toMarkdown()).toContain('bbb.[^1] ccc.');
+  });
+
+  it('drops the note whose only mark was deleted with its paragraph', async () => {
+    const doc = await Document.create();
+    await doc.compose('Keep.\n\nGone.[^1]\n\n[^1]: SecretNoteText');
+    const id = /^(\S+) \|.*Gone/m.exec(await doc.inspect())![1];
+    await doc.batch([{ action: 'delete', target: id }]);
+    expect(await xml(doc, 'word/footnotes.xml')).not.toContain('SecretNoteText');
+  });
+
+  it('does not ask Word to update page references on open, and warns about an unnumbered section', async () => {
+    const doc = await Document.create();
+    const composed = await doc.compose('# Plain {#sec:a}\n\nSee @sec:a on page @page:a.\n');
+    expect(composed.warnings.join(' ')).toContain('no heading number');
+    expect(await xml(doc, 'word/settings.xml')).not.toContain('updateFields');
+    await expect(doc.batch([{ action: 'insert', type: 'paragraph', anchor: 'end', id: 'p', text: 'ab' }, { action: 'field', operation: 'insertRef', anchor: 'p', kind: 'sec', label: 'a', offset: 99 }])).rejects.toThrow(/past the end/);
+  });
+});

@@ -458,6 +458,8 @@ function applyInlineSpans(
       return run;
     };
     const contentEls: Element[] = [];
+    // A formula stands as its source until the note marks are placed, so that their offsets, counted with the source, fit.
+    const formulas: Array<[Element, Element]> = [];
     for (const seg of spans) {
       if (seg.text.length === 0) continue;
       if (seg.math) {
@@ -467,7 +469,10 @@ function applyInlineSpans(
           const probe = createWordElement(doc, 'w:p');
           probe.appendChild(math.cloneNode(true));
           assertValidConvertedParagraph(probe);
-          contentEls.push(math);
+          const source = createWordElement(doc, 'w:r');
+          appendRunText(source, `\\(${seg.text}\\)`);
+          formulas.push([source, math]);
+          contentEls.push(source);
         } catch (err) {
           const raw = err instanceof Error ? err.message : String(err);
           const msg = raw.replace(/^\[?E_VALIDATION\]?:?\s*/, '');
@@ -543,6 +548,7 @@ function applyInlineSpans(
       for (const start of around?.before ?? []) refEl.parentNode?.insertBefore(start, refEl);
       for (const end of [...(around?.after ?? [])].reverse()) refEl.parentNode?.insertBefore(end, refEl.nextSibling);
     }
+    for (const [source, math] of formulas) source.parentNode?.replaceChild(math, source);
     node.version += 1;
   }
 }

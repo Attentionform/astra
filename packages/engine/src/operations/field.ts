@@ -332,7 +332,7 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
 function updateFields(ast: DocumentAST, parser: DocxParser): void {
   const body = parser.getDocumentDom().getElementsByTagName('w:body')[0];
   renumberFields(body, { styles: stylesFromDom(parser.getStylesDom()), numbering: ast.numbering });
-  const exact = new Set(['SEQ', 'REF', 'NOTEREF', 'STYLEREF']);
+  const exact = new Set(['SEQ', 'REF', 'NOTEREF', 'STYLEREF', 'PAGEREF']);
   const layout = fieldsIn(body).some((field) => !exact.has(field.instruction.trim().split(/\s+/)[0]?.toUpperCase()));
   const marginal = [...Object.values(ast.headers ?? {}), ...Object.values(ast.footers ?? {})].some((part) => part.xml && fieldsIn(part.xml).length > 0);
   if (layout || marginal) TOCManipulator.enableWordAutoUpdateFields(parser);

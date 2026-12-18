@@ -6,9 +6,8 @@ import { createWordElement } from '../ooxml/ns';
 import { stylesFromDom } from '../ooxml/heading-level';
 import { textWithMath } from '../ooxml/math-text';
 import { allocateNextBookmarkId } from '../manipulators/relationships';
-import { TOCManipulator } from '../manipulators/toc';
 import { takeRevisionId } from '../ooxml/revision-ids';
-import { appendRunText } from '../ooxml/paragraph-text';
+import { appendRunText, visibleText } from '../ooxml/paragraph-text';
 import { writeParagraphText } from '../ooxml/run-model';
 import { trackInsertedRuns, type RevisionContext } from '../ooxml/tracked-marks';
 import { toError } from '../errors';
@@ -110,6 +109,9 @@ export function insertReference(request: ReferenceRequest, ast: DocumentAST, par
     if (paged) instruction = `PAGEREF ${name} \\h`;
     else if (numberedSection) instruction = `REF ${name} \\r \\h`;
     else if (kind === 'fn') instruction = format === 'mark' ? `NOTEREF ${name} \\f \\h` : `NOTEREF ${name} \\h`;
+    if (kind === 'sec' && !paged && !numberedSection && format !== 'full') {
+      warnings.push(`sec:${label} has no heading number, so the reference shows the heading's text. For a number, number the headings first (list create, listType 'outline').`);
+    }
     let shown = '?';
     if (paged) {
       const summary = parser.getStructuralSummary?.();
@@ -118,7 +120,7 @@ export function insertReference(request: ReferenceRequest, ast: DocumentAST, par
       while (block && block.parentNode !== body) block = block.parentNode;
       const host = ast.sections.flatMap((section) => section.nodes).find((n) => (n.xml as unknown) === block);
       shown = String((host && summary?.nodePages?.[host.id]) || 1);
-      TOCManipulator.enableWordAutoUpdateFields(parser);
+      // Word is not asked to update on open: it does so before it has laid out the pages, and every page number then reads 1.
     }
     if (kind === 'fn' && format === 'mark' && !paged) {
       const vert = createWordElement(doc, 'w:vertAlign');
@@ -136,7 +138,11 @@ export function insertReference(request: ReferenceRequest, ast: DocumentAST, par
   }
   const place = createWordElement(doc, 'w:r');
   if (request.mark !== undefined) putAtMark(paragraph, request.mark, place);
-  else insertRunAtOffset(paragraph, place, offset, () => takeRevisionId(ast));
+  else {
+    const length = visibleText(paragraph).length;
+    if (offset !== undefined && offset > length) throw toError('E_VALIDATION', `offset ${offset} is past the end of the paragraph, which has ${length} characters (a formula counts none)`, 'leave offset out to place the reference at the end.');
+    insertRunAtOffset(paragraph, place, offset, () => takeRevisionId(ast));
+  }
   for (const run of runs) place.parentNode?.insertBefore(run, place);
   place.parentNode?.removeChild(place);
   node.metadata.hasField = node.metadata.hasField || !!start;

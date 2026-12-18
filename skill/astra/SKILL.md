@@ -46,6 +46,9 @@ Read only the file for your job.
 | Write operations, batches, Markdown | `references/editing-and-batches.md` |
 | Tracked changes and comments | `references/review.md` |
 | Tables and charts | `references/tables-and-charts.md` |
+| Equations and their numbers | `references/operations/equation.md` |
+| Footnotes and endnotes | `references/operations/footnote.md` |
+| Cross-references, captions, numbering | `references/operations/field.md`, or `{#eq:x}` and `@eq:x` in Markdown (`astra help field`) |
 | Table of contents, sections, headers, page setup | `references/toc-and-layout.md` |
 | Style guides, units, colours | `references/styles-and-units.md` |
 | Look at a page as an image | `references/visual-check.md` |
