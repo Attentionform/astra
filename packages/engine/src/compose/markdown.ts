@@ -168,12 +168,13 @@
 
 import { linkColourOf } from '../operations/link-colour';
 import { findContentsPlaceholder, fillContentsOperations } from './template-contents';
-import { appendRunText } from '../ooxml/paragraph-text';
+import { anchorLoneFormula, appendRunText } from '../ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import {
   type ExecutionResult,
   ENGINE_MAX_OPS,
+  LITERAL_FORMULA_WARNING,
   OperationEngine,
 } from '../operation-engine';
 import { type Operation, validateOperationsStrict } from '../operation-schema';
@@ -549,6 +550,7 @@ function applyInlineSpans(
       for (const end of [...(around?.after ?? [])].reverse()) refEl.parentNode?.insertBefore(end, refEl.nextSibling);
     }
     for (const [source, math] of formulas) source.parentNode?.replaceChild(math, source);
+    if (formulas.length > 0) anchorLoneFormula(node.xml as Element);
     node.version += 1;
   }
 }
@@ -791,7 +793,8 @@ export async function composeDocument(
       });
     }
     for (const warning of result.warnings) {
-      if (!aggregate.warnings.includes(warning)) aggregate.warnings.push(warning);
+      // The text of a composed paragraph is Markdown that is turned into runs and formulas after the batch.
+      if (!aggregate.warnings.includes(warning) && !warning.includes(LITERAL_FORMULA_WARNING)) aggregate.warnings.push(warning);
     }
     for (const id of result.skippedIds) {
       if (!aggregate.skippedIds.includes(id)) aggregate.skippedIds.push(id);
@@ -937,7 +940,7 @@ export async function composeDocument(
       const result = await engine.executeBatch({ operations: later.slice(start, start + chunkSize), sequential: true });
       if (!result.success) throw new Error(result.errors.find((entry) => entry.operationIndex >= 0)?.error ?? 'a reference could not be written');
       aggregate.appliedCount += result.appliedCount;
-      for (const warning of result.warnings) if (!aggregate.warnings.includes(warning)) aggregate.warnings.push(warning);
+      for (const warning of result.warnings) if (!aggregate.warnings.includes(warning) && !warning.includes(LITERAL_FORMULA_WARNING)) aggregate.warnings.push(warning);
     }
   } catch (err: unknown) {
     try {

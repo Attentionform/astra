@@ -917,7 +917,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       (tableNode.metadata as unknown as Record<string, unknown>).captionPosition = captionPosition;
       tableNode.version += 1;
       const label = pick('label', op.label);
-      if (label !== undefined && parser) revisionIds.push(...numberCaption(capNode, 'tab', String(label), ast, parser, capCtx ?? undefined));
+      if (label !== undefined && parser) revisionIds.push(...numberCaption(capNode, 'tab', String(label), ast, parser, capCtx ?? undefined, (text) => warnings.push(text)));
       break;
     }
     case 'addRow': {

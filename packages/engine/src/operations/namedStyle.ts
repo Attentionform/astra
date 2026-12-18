@@ -116,7 +116,8 @@ export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, par
         if (sheet && compactOf(String(op.styleName)).toLowerCase() === 'booktabs') ensureBooktabs(sheet);
         const found = sheet ? lookupStyle(sheet, String(op.styleName || '')) : undefined;
         if (found?.getAttribute('w:type') !== 'table') {
-          throw toError('E_VALIDATION', `'${op.styleName}' is not a table style of this document.`, `Name one of its table styles (${sheet ? namesOf(sheet, 'table') : 'none'}), or Booktabs.`);
+          const names = sheet ? namesOf(sheet, 'table') : '';
+          throw toError('E_VALIDATION', `'${op.styleName}' is not a table style of this document, and a table takes a table style.`, names ? `Name one of its table styles (${names}), or Booktabs.` : 'Name Booktabs, or make a table style with namedStyle create and kind "table".');
         }
         putTableStyle(targetNode.xml as Element, found.getAttribute('w:styleId') as string);
         targetNode.version += 1;
@@ -202,7 +203,7 @@ export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, par
 /** Keys that format a run: a character style takes these only. */
 const RUN_KEYS = ['bold', 'italic', 'underline', 'strikethrough', 'doubleStrikethrough', 'vertAlign', 'color', 'fontSize', 'sz', 'fontFamily', 'highlight', 'caps', 'smallCaps', 'letterSpacing'];
 /** Keys that format a paragraph. */
-const PARAGRAPH_KEYS = ['alignment', 'lineSpacing', 'spacingBefore', 'spacingAfter', 'indentLeft', 'indentRight', 'indentFirstLine', 'indentHanging', 'borderBottom', 'borderTop', 'borderLeft', 'borderRight', 'borderBox', 'fill', 'tabStops', 'keepWithNext', 'keepLines', 'pageBreakBefore', 'contextualSpacing'];
+const PARAGRAPH_KEYS = ['alignment', 'lineSpacing', 'lineRule', 'spacingBefore', 'spacingAfter', 'indentLeft', 'indentRight', 'indentFirstLine', 'indentHanging', 'borderBottom', 'borderTop', 'borderLeft', 'borderRight', 'borderBox', 'fill', 'tabStops', 'keepWithNext', 'keepLines', 'pageBreakBefore', 'contextualSpacing'];
 /** What a style may name after it, in the order of the schema, before its formatting. */
 const BEFORE_FORMATTING = ['w:rPr', 'w:tblPr', 'w:trPr', 'w:tcPr', 'w:tblStylePr'];
 

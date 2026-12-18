@@ -564,7 +564,9 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       const track = trackingRequested(op, ast.settings.trackChanges)
         ? { ...revisionStampOf(op, ast.settings.defaultAuthor), next: () => takeRevisionId(ast) }
         : undefined;
-      numberCaption(targetSection.nodes[targetIndex + 1], 'fig', op.label, ast, parser, track);
+      const notes: string[] = [];
+      numberCaption(targetSection.nodes[targetIndex + 1], 'fig', op.label, ast, parser, track, (text) => notes.push(text));
+      if (notes.length > 0) return { warnings: notes };
     }
     return;
   }

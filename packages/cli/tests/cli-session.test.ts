@@ -118,6 +118,14 @@ describe('astra session', () => {
     expect(run(['session', 'stop', '--force']).status).toBe(0);
   });
 
+  it('session call new_document starts the daemon when none runs', () => {
+    expect(run(['session', 'status']).stdout).toContain('not running');
+    const made = run(['session', 'call', 'new_document', '{}']);
+    expect(made.stderr).toBe('');
+    expect(made.status).toBe(0);
+    expect(run(['session', 'stop', '--force']).status).toBe(0);
+  });
+
   it('after a crash the next command says the unsaved edits are gone, and open starts again', () => {
     const id = sessionOf(run(['session', 'open', doc]).stdout);
     const state = JSON.parse(fs.readFileSync(path.join(env.ASTRA_SESSION_DIR as string, 'state.json'), 'utf8')) as { pid: number };

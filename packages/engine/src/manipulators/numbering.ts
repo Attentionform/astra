@@ -300,7 +300,7 @@ export class NumberingManipulator {
     const numId = String(Math.max(0, ...Object.keys(concrete).map((k) => parseInt(k, 10)).filter((n) => !Number.isNaN(n))) + 1);
     const num = createWordElement(doc, 'w:num');
     num.setAttribute('w:numId', numId);
-    num.appendChild(reference.cloneNode(true));
+    num.appendChild(this.startingAt(reference, starts));
     for (let ilvl = 0; ilvl < LIST_LEVEL_COUNT; ilvl++) {
       const override = createWordElement(doc, 'w:lvlOverride');
       override.setAttribute('w:ilvl', String(ilvl));
@@ -311,6 +311,32 @@ export class NumberingManipulator {
     }
     concrete[numId] = num;
     return numId;
+  }
+
+  /**
+   * The reference of a new list to its definition. A start override counts only from the first item of its level, and Word shows a level
+   * that has no item of its own, the 6 of "6.3", as the definition starts it: a list with such levels takes a copy of the definition that
+   * starts them there.
+   */
+  private startingAt(reference: Element, starts: ReadonlyMap<number, number>): Node {
+    const deepest = Math.max(...starts.keys());
+    const upper = [...starts].filter(([ilvl, start]) => ilvl < deepest && start !== 1);
+    const abstract = (this.ast.numbering?.abstractNum ?? {}) as Record<string, Element>;
+    const definition = abstract[reference.getAttribute('w:val') ?? ''];
+    if (upper.length === 0 || !definition) return reference.cloneNode(true);
+    const id = String(Math.max(0, ...Object.keys(abstract).map((k) => parseInt(k, 10)).filter((n) => !Number.isNaN(n))) + 1);
+    const copy = definition.cloneNode(true) as Element;
+    copy.setAttribute('w:abstractNumId', id);
+    // Word takes two definitions with one `w:nsid` for the same list.
+    for (const nsid of directChildren(copy, 'w:nsid')) copy.removeChild(nsid);
+    for (const [ilvl, start] of upper) {
+      const level = directChildren(copy, 'w:lvl').find((l) => l.getAttribute('w:ilvl') === String(ilvl));
+      if (level) directChildren(level, 'w:start')[0]?.setAttribute('w:val', String(start));
+    }
+    abstract[id] = copy;
+    const changed = reference.cloneNode(true) as Element;
+    changed.setAttribute('w:val', id);
+    return changed;
   }
 
   /**

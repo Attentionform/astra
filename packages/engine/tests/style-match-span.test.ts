@@ -315,18 +315,16 @@ describe('fail-closed gates', () => {
     expect(paraText(para)).toBe('see click here now');
   });
 
-  it('rejects match on a non-paragraph node', async () => {
+  it('match on a table styles the words in its cells, and a paragraph key goes to the paragraphs that hold them', async () => {
     const { parser, ast } = await freshDoc();
     const engine = new OperationEngine(ast, parser);
     const anchor = lastNode(ast).id;
     await engine.execute({ action: 'insert', type: 'table', position: 'after', anchor, headers: ['A'], rows: [['x']] } as never);
-    const table = ast.sections[0].nodes.find((n) => n.type === 'table');
-    expect(table).toBeDefined();
+    const table = ast.sections[0].nodes.find((n) => n.type === 'table') as Node;
 
-    const err = await engine.execute({ action: 'style', target: (table as Node).id, match: 'x', bold: true } as never)
-      .then(() => null, (e: unknown) => e);
-    expect(err).not.toBe(null);
-    expect(codeOf(err)).toBe('E_VALIDATION');
+    await engine.execute({ action: 'style', target: table.id, match: 'x', bold: true, alignment: 'center' } as never);
+    const paragraphs = xmlOf(table).match(/<w:p[ >].*?<\/w:p>/g) ?? [];
+    expect(paragraphs.map((p) => /<w:jc /.test(p))).toEqual([false, true]);
   });
 
   it('rejects an empty match at the schema gate', () => {
@@ -425,7 +423,7 @@ describe('failure atomicity (KILL-1)', () => {
     expect(p2.version).toBe(v2);
   });
 
-  it('match on a non-paragraph node with para-props leaves zero bytes touched', async () => {
+  it('match that a table does not hold leaves zero bytes touched, with paragraph keys too', async () => {
     const { ast } = await freshDoc();
     const engine = new OperationEngine(ast, undefined);
     const anchor = lastNode(ast).id;
@@ -435,10 +433,9 @@ describe('failure atomicity (KILL-1)', () => {
     const beforeVersion = table.version;
 
     const err = await Promise.resolve()
-      .then(() => executeStyle({ action: 'style', target: table.id, match: 'x', alignment: 'center', bold: true } as never, ast))
+      .then(() => executeStyle({ action: 'style', target: table.id, match: 'z', alignment: 'center', bold: true } as never, ast))
       .then(() => null, (e: unknown) => e);
-    expect(err).not.toBe(null);
-    expect(codeOf(err)).toBe('E_VALIDATION');
+    expect(codeOf(err)).toBe('E_NOT_FOUND');
     expect(xmlOf(table)).toBe(before);
     expect(table.version).toBe(beforeVersion);
   });

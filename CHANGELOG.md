@@ -8,7 +8,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **Note marks of your own:** `footnote` and `endnote` take `mark` (`"*"`, `"†"`), which stands in place of the number, in the text and before the note. LibreOffice prints such a mark twice before every note after the first; Word shows it once.
 - **`table` `updateCell` and `addRow` read the inline marks of `insert table`** (bold, italic, `<sup>`, links, `\(formula\)`); before, they were written as typed.
+- **`setCellShading` with only `rowIndex` or only `colIndex`** shades the whole row or column; before, it was refused.
 - **Rows, columns and blocks of cells as targets** (`t_001:r2`, `t_001:c3`, `t_001:r2c1-r5c3`) for `style` and the cell operations of `table`; `style` `match` works on a table, and takes a regular expression with `regex: true`. The cell operations take `match` too, and then change only the cells whose text holds it.
 - **Table styles in `namedStyle`**: `kind: "table"` with `tableBorders`, `headerRow` and `bandFill`, `apply` on a table, and a built-in `Booktabs` style.
 - **`mergeCells` warns** when the merged cell stacks the text of several cells.
@@ -195,7 +197,14 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Hyphenation**: `pageSetup` takes `hyphenation: true`, so the word processor breaks long words at line ends.
+- **Exact line spacing**: `lineSpacing` takes a height such as `"12pt"`, and `lineRule` says `exact` or `atLeast`, in `style` and `namedStyle`.
 - **A function name and its argument are Word's function object**, so `\log p` is set with the space LaTeX gives it; before, it showed as "logp".
+- **`insert` of a paragraph or table refuses `color`, `spacingBefore` and `spacingAfter`** (the keys of a divider), which it dropped without a word; `\(…\)` in the text of `insert`, `replace` or a note is written as typed and now warns.
+- **`style` with `match` puts `borderBox` and `fill` on the words**, not around the whole paragraph, and its paragraph keys reach the paragraphs that hold the words.
+- **A heading list that starts at "6.3" shows 6.3 in Word**, not 1.3, and a heading that `list continue` adds takes its heading level.
+- **A caption number that the number field changes** is said in a warning.
+- **`session call new_document` starts the daemon**, and messages for `table:N` in the batch that made the table, a regular expression with no match and a wrong `visual` flag name the way through.
 - **Note marks in the cells of a Markdown table** are composed; before, `compose` refused them, so Markdown that `export` wrote could not be read back.
 - **`footnote` and `endnote` in tables**: a cell address is accepted as the anchor, and a table (or `anchor: "end"` after one) is refused by name; before, the batch failed on an invalid file.
 - **An `offset` past the end of a paragraph** (footnote, endnote, `insertRef`) is refused; before, the mark went to the end without a word.

@@ -79,6 +79,7 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 - addRow gives each new cell the look of the cell above it (bold, colour, size).
 - mergeCells keeps the text of every cell, one paragraph each, and warns; run updateCell on the first cell to show one text.
 - setTableWidth width "text" or "column" is the width of the text column the table stands in.
+- setCaption with label numbers the caption by a field, in document order: a number typed in captionText is replaced.
 
 ## Examples
 

@@ -16,7 +16,7 @@ import { findNode } from './base';
 import { insertRunAtOffset } from './footnote';
 import { isEquationTable, assertNewLabel, numberBookmarks, numberParagraphs } from './equation-table';
 import { readNumberingSettings } from './numbering-settings';
-import { bookmarkNameOf, fieldRuns, fieldsIn, fieldSpan, type ReferenceKind } from './numbering';
+import { bookmarkNameOf, fieldRuns, fieldsIn, fieldSpan, fieldValues, type ReferenceKind } from './numbering';
 import { listLabels } from './list-labels';
 
 export type ReferenceFormat = 'number' | 'bracketed' | 'mark' | 'full' | 'page';
@@ -219,9 +219,10 @@ function sequenceSpan(paragraph: Element, sequences: string[]): [Element, Elemen
 
 /**
  * Turns the number of a caption into a `SEQ` field and gives it a label. A number that was typed ("Table 3: Results") is replaced, and a
- * text without one ("Results") gets the word and the number in front. A caption that has its field keeps it.
+ * text without one ("Results") gets the word and the number in front. A caption that has its field keeps it. A typed number that the
+ * replacement changes is said in `warn`.
  */
-export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, ast: DocumentAST, parser: DocxParser, track?: RevisionContext): number[] {
+export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, ast: DocumentAST, parser: DocxParser, track?: RevisionContext, warn?: (text: string) => void): number[] {
   const body = bodyOf(parser);
   const name = bookmarkNameOf(kind, label);
   const paragraph = node.xml as Element;
@@ -233,7 +234,7 @@ export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, as
   let span = sequenceSpan(paragraph, sequences);
   if (!span) {
     const written = textWithMath(paragraph);
-    const match = (kind === 'fig' ? /^\s*(figure|fig\.)\s*\d*(?:\.\d+)*/i : /^\s*(table)\s*\d*(?:\.\d+)*/i).exec(written);
+    const match = (kind === 'fig' ? /^\s*(figure|fig\.)\s*(\d*(?:\.\d+)*)/i : /^\s*(table)\s*(\d*(?:\.\d+)*)/i).exec(written);
     const word = match ? match[1] : kind === 'fig' ? 'Figure' : 'Table';
     let rest = match ? written.slice(match[0].length) : written;
     if (!match && rest.trim()) rest = `: ${rest}`;
@@ -244,6 +245,12 @@ export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, as
     insertRunAtOffset(paragraph, place, word.length + 1, () => takeRevisionId(ast));
     for (const run of field) place.parentNode?.insertBefore(run, place);
     place.parentNode?.removeChild(place);
+    const typed = /^\d+$/.test(match?.[2] ?? '') ? Number(match![2]) : undefined;
+    const begin = field.map((run) => run.getElementsByTagName('w:fldChar')[0]).find((mark) => mark?.getAttribute('w:fldCharType') === 'begin');
+    const next = Number(begin && fieldValues(body).get(begin));
+    if (typed !== undefined && next > 0 && typed !== next) {
+      warn?.(`The caption was typed with number ${typed} and shows ${next}: a labelled caption is numbered by a field, in the order of the document. To keep a number of your own, leave label out.`);
+    }
     if (track) ids.push(...trackInsertedRuns(field, track));
     span = sequenceSpan(paragraph, sequences);
   }

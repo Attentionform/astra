@@ -189,7 +189,7 @@ function bookmarkText(root: Element, name: string, values: Map<Element, string>)
 }
 
 /** The number of the footnote whose mark a bookmark encloses, counting the marks that take a number, in document order. */
-function footnoteNumber(root: Element, name: string): number | null {
+function footnoteNumber(root: Element, name: string): number | string | null {
   let id: string | null = null;
   let count = 0;
   const all = root.getElementsByTagName('*');
@@ -199,6 +199,9 @@ function footnoteNumber(root: Element, name: string): number | null {
     else if (el.tagName === 'w:footnoteReference' && !el.getAttribute('w:customMarkFollows') && !isDeleted(el)) {
       count++;
       if (id !== null) return count;
+    } else if (el.tagName === 'w:footnoteReference' && !isDeleted(el) && id !== null) {
+      // A mark of the author's own stands beside the reference, and a citation shows it.
+      return (el.parentNode as Element).getElementsByTagName('w:t')[0]?.textContent ?? null;
     } else if (id !== null && el.tagName === 'w:bookmarkEnd' && el.getAttribute('w:id') === id) return null;
   }
   return null;

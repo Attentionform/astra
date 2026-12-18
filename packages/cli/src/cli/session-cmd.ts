@@ -470,7 +470,8 @@ export async function cmdSession(out: GlobalOpts, args: string[]): Promise<numbe
 }
 
 async function callTool(out: GlobalOpts, label: string, tool: string, params: Record<string, unknown>, allowDir: string[]): Promise<number> {
-  const state = await daemon(false);
+  // A tool that needs no open document starts the daemon, as `session open` does.
+  const state = await daemon(NO_SESSION_TOOLS.has(tool));
   if (!state) {
     const lost = lostMessage();
     return failWithCode(out, lost.message, 'E_NOT_FOUND', undefined, lost.remedy);

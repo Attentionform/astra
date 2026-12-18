@@ -14,6 +14,8 @@ Options for both: `--format png|jpeg`, `--dpi <72-300>`, `--jpeg-quality <1-100>
 astra visual report.docx --page 3 --out page3.png --dpi 110
 ```
 
+- Without an output path the image goes to the `ASTra/visual` folder of the system temporary folder; the reply names the file.
+- A pagination mismatch warning means the renderer and ASTra's page map count differently. The image shows the renderer's pages; open the file in Word to know Word's.
 - The image is of the saved file. Save (or run the batch) before you render.
 - Page numbers in a table of contents are right only after a LibreOffice render fills them in. `toc.status` in the reply says `verified` or why not.
 - A render with `--show-markup` shows author names, deleted text and comments. Do not share it by accident.

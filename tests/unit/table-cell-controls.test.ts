@@ -397,20 +397,10 @@ describe('E3 row/col aliases + required coordinates (no silent 0,0)', () => {
 
   it('missing coordinates are loud E_VALIDATION (never silent 0,0)', async () => {
     const { ast, tableId } = await freshTable();
-    // setCellShading: no coords anywhere.
+    // setCellShading: no coords anywhere. One of the two alone is the whole row or column.
     expect(() => executeTable({
       action: 'table', target: tableId,
       params: { op: 'setCellShading', fill: 'FF0000' },
-    } as any, ast)).toThrow(/E_VALIDATION.*(rowIndex|row)/);
-    // Missing col only.
-    expect(() => executeTable({
-      action: 'table', target: tableId,
-      params: { op: 'setCellShading', rowIndex: 1, fill: 'FF0000' },
-    } as any, ast)).toThrow(/E_VALIDATION.*(colIndex|col)/);
-    // Missing row only.
-    expect(() => executeTable({
-      action: 'table', target: tableId,
-      params: { op: 'setCellShading', colIndex: 1, fill: 'FF0000' },
     } as any, ast)).toThrow(/E_VALIDATION.*(rowIndex|row)/);
     // setRowHeight: no row anywhere.
     expect(() => executeTable({

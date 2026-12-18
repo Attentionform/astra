@@ -34,12 +34,11 @@ describe('percentage table width follows the real page of an imported section', 
     expect((await s.run([full])).success).toBe(true);
     expect(s.gridSum()).toBe(9360);
   });
-  it('several text columns: widthPercent is refused, as for a section set through pageSetup', async () => {
+  it('several text columns: widthPercent is a share of one column, as for a section set through pageSetup', async () => {
     const s = await importWith(sectPrOf('<w:pgSz w:w="12240" w:h="15840"/>', '<w:cols w:num="2" w:space="720"/>'));
     expect(s.ast.sections[0].pageSetup.columns).toBe(2);
-    const res = await s.run([full]);
-    expect(res.success).toBe(false);
-    expect(JSON.stringify(res)).toMatch(/several text columns/);
+    expect((await s.run([full])).success).toBe(true);
+    expect(s.gridSum()).toBe((9360 - 720) / 2);
   });
   it('columns given as a list of w:col are counted', async () => {
     const s = await importWith(sectPrOf('<w:pgSz w:w="12240" w:h="15840"/>', '<w:cols w:equalWidth="0"><w:col w:w="3000" w:space="720"/><w:col w:w="5000"/></w:cols>'));

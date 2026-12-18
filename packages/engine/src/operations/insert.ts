@@ -1,4 +1,4 @@
-import { appendRunText } from '../ooxml/paragraph-text';
+import { anchorLoneFormula, appendRunText } from '../ooxml/paragraph-text';
 import { placeholderOf } from './placeholder';
 import { prependCheckbox } from './checkbox';
 import { readInsertTableLook, tableSizeOn } from './insert-table-look';
@@ -761,6 +761,7 @@ export function appendMarkdownRuns(
       p.appendChild(linkEl);
     }
   }
+  if (math) anchorLoneFormula(p);
 }
 
 /** Light grey used for table borders when no style guide colour applies (Word draws `auto` black). */
@@ -794,7 +795,7 @@ function setTextSize(doc: Document, el: Element, size: number): void {
 }
 
 /** Keys of the style operation that an insert does not read. */
-const FORMATTING_KEYS: ReadonlySet<string> = new Set(['bold', 'italic', 'underline', 'strikethrough', 'fontFamily', 'fontSize', 'color', 'highlight', 'alignment', 'lineSpacing', 'indentLeft', 'indentRight', 'indentFirstLine', 'indentHanging']);
+const FORMATTING_KEYS: ReadonlySet<string> = new Set(['bold', 'italic', 'underline', 'strikethrough', 'fontFamily', 'fontSize', 'color', 'highlight', 'alignment', 'lineSpacing', 'lineRule', 'indentLeft', 'indentRight', 'indentFirstLine', 'indentHanging']);
 
 /** The size of the text of a table cell, in half points: of the default paragraph style, of the table style, or of the document. */
 function tableTextSize(parser: DocxParser | undefined, tableStyleId: string): number {
@@ -958,6 +959,12 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
   const unread = Object.keys(op.params ?? {}).filter((key) => FORMATTING_KEYS.has(key));
   if (unread.length > 0) {
     throw new InsertValidationError(`insert does not format the text: params.${unread.join(', params.')} would be ignored`, "Give the insert an \"id\" and add a style operation on it: {\"action\":\"style\",\"target\":\"<id>\",\"bold\":true}.");
+  }
+  // The look of a drawn line was dropped without a word on every other insert.
+  const lineOnly = insertType === 'divider' || insertType === 'horizontalRule' || insertType === 'image' || insertType === 'chart'
+    ? [] : (['color', 'thickness', 'lineStyle', 'spacingBefore', 'spacingAfter'] as const).filter((key) => (op as unknown as Record<string, unknown>)[key] !== undefined);
+  if (lineOnly.length > 0) {
+    throw new InsertValidationError(`insert of type '${insertType}' does not read ${lineOnly.join(', ')}: these set the look of a divider`, "Give the insert an \"id\" and add a style operation on it: {\"action\":\"style\",\"target\":\"<id>\",\"color\":\"FF0000\",\"spacingBefore\":240}.");
   }
   if (op.style !== undefined && insertType !== 'paragraph') {
     throw new InsertValidationError(`style is the paragraph style of an insert of type 'paragraph', not of '${insertType}'`, "For a table pass tableStyle; for a line pass lineStyle.");

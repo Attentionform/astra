@@ -138,7 +138,7 @@ export async function cmdVisual(out: GlobalOpts, args: string[]): Promise<number
     const a = args[i];
     const rf = readRenderFlag('visual', args, i, renderFlags, { pdfToImage: true });
     if (rf.matched) {
-      if ('error' in rf) return usage(out, rf.error);
+      if ('error' in rf) return usage(out, `${rf.error} (see "astra help visual")`, true);
       i = rf.next;
       continue;
     }

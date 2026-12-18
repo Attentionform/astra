@@ -36,6 +36,8 @@ Ids in the examples are placeholders. Take real ids from `inspect` or `search`.
 
 `compose_document` (MCP) and `astra compose` (CLI) add Markdown to the document at a place you choose. Headings, paragraphs, lists, tables, code, footnotes, callouts (`> [!NOTE]`) and images are read.
 
+For the look of a printed paper: `lineSpacing` takes a length (`"12pt"`) with `lineRule` `exact` or `atLeast`, or a number of lines; `pageSetup` takes `hyphenation: true`; `footnote` and `endnote` take `mark` (`"*"`, `"†"`) in place of the number.
+
 ```bash
 astra compose report.docx new-section.md --anchor 3F2A9C10 --position after
 ```
@@ -60,7 +62,7 @@ To make a placeholder, put `"placeholder":{"name":"client"}` (or `true`) on a `s
 ## After an edit
 
 - A reply lists `warnings`, `revisionsPending` (tracked changes still open) and `normalized` (repairs ASTra made). Read them.
-- The ids of blocks you just added come back in the reply. Tables are numbered by position (`t_001`), so read the ids again after you add or remove a table.
+- The ids of blocks you just added come back in the reply. A table of an opened file has an id such as `t_001`, and `table:N` names the Nth table. A table that a batch added has no number inside that batch: give its insert an `id` and target that.
 
 ## Many steps on one document from the command line
 

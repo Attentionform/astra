@@ -19,7 +19,7 @@ Needs `operation`, one of: `apply`, `create`, `modify`.
 | `bandFill` | string (up to 32 characters) | no | Table style: the fill of every other row. |
 | `basedOn` | string (1 to 128 characters) | no | create, modify: the style this one builds on (default Normal, or DefaultParagraphFont for a character style). |
 | `next` | string (1 to 128 characters) | no | create, modify: the paragraph style that follows when a person presses Enter. |
-| `properties` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, fill, caps, smallCaps, letterSpacing, tabStops, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging } | no | (see below) |
+| `properties` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, fill, caps, smallCaps, letterSpacing, tabStops, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, lineRule, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging } | no | (see below) |
 | `match` | string (1 to 1000 characters) | no | With a character style: the words that take it |
 | `matchAll` | boolean | no |  |
 | `matchCase` | boolean | no |  |

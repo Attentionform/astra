@@ -267,7 +267,7 @@ describe('container width: nested table and sections', () => {
     expect(Array.from(doc.getElementsByTagName('w:gridCol')).slice(0, 2).map((c) => c.getAttribute('w:w'))).toEqual(['3000', '5000']);
   });
 
-  it('is refused when the container cannot be determined (parent grid missing, several text columns)', () => {
+  it('is refused when the container cannot be determined (parent grid missing), and takes one of several text columns', () => {
     const noGrid = parse(`<w:tbl><w:tblPr/><w:tr><w:tc><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/></w:tc></w:tr></w:tbl>`);
     const inner = noGrid.getElementsByTagName('w:tbl')[1];
     expect(containerWidth(inner, null).twips).toBeNull();
@@ -275,7 +275,7 @@ describe('container width: nested table and sections', () => {
     // widthIn still works there
     expect(() => applyTableWidth(inner, Array.from(inner.getElementsByTagName('w:tr')), { spec: { kind: 'dxa', twips: 900 }, columns: 'scale' }, null)).not.toThrow();
     const body = parse(`<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>`).getElementsByTagName('w:tbl')[0];
-    expect(containerWidth(body, { columns: 2 }).twips).toBeNull();
+    expect(containerWidth(body, { columns: 2 }).label).toBe('the width of a text column');
     expect(containerWidth(body, { orientation: 'landscape', paperSize: 'Letter' }).twips).toBe(12960);
   });
 

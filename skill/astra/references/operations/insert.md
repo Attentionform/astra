@@ -78,8 +78,9 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 - A client `id` is accepted (insert, equation, footnote, chart and image accept it; other operations reject it).
 - A table from type:"table" repeats its header row across pages.
 - A cell of headers or rows may be a list of texts, one paragraph each. anchor may be a cell address (tableId:r1c2) to add a paragraph or a table inside that cell.
-- Table look: tableStyle, widths, columnAlign (one per column) and borders:"none".
-- In a cell \\(...\\) is a formula (LaTeX); $...$ stays text.
+- Table look: tableStyle, widths, columnAlign (one per column) and borders:"none". The header row is bold unless headerBold is false.
+- In a cell \\(...\\) is a formula (LaTeX); $...$ stays text. A paragraph insert and replace write those signs as typed: for a formula in a sentence use compose_document.
+- color and spacingBefore/After set the look of a divider only; format a paragraph with a style operation on its id.
 
 ## Examples
 

@@ -140,11 +140,17 @@ describe('namedStyle modify', () => {
   it.each([
     ['a style that is not in the sheet', { styleName: 'Nothing Like It', properties: { bold: true } }, /has no style named "Nothing Like It"/],
     ['nothing to change', { styleName: 'Heading 1' }, /sets nothing/],
-    ['a table style', { styleName: 'Table Grid', properties: { bold: true } }, /table style, which namedStyle modify does not change/],
     ['a kind that does not match', { styleName: 'Heading 1', kind: 'character', properties: { bold: true } }, /is a paragraph style, not a character style/],
   ])('refuses %s', async (_name, fields, message) => {
     const doc = await Document.create();
     expect(await refusal(doc, [{ action: 'namedStyle', operation: 'modify', ...fields }])).toMatch(message);
+  });
+
+  it('changes a table style too', async () => {
+    const doc = await Document.create();
+    await doc.batch([{ action: 'namedStyle', operation: 'modify', styleName: 'Table Grid', properties: { bold: true } }]);
+    const styles = new AdmZip(await doc.toBuffer()).readAsText('word/styles.xml');
+    expect(styles.match(/<w:style [^>]*w:styleId="TableGrid"[\s\S]*?<\/w:style>/)![0]).toContain('<w:b/>');
   });
 
   it('removes a paragraph flag with null and a border with its own style', async () => {

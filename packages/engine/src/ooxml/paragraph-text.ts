@@ -12,8 +12,70 @@ export const SOFT_HYPHEN = '­';
 /** Characters that are written as their own element, never as text inside w:t. */
 const SPECIAL = /([\t\n\f\v‑­])/;
 
+/**
+ * A footnote or endnote mark that the author chose, such as *: the text beside a reference that takes its own mark, and the same mark
+ * at the start of the note. Like a numbered mark it is not a character of the text.
+ */
+export function isNoteMarkText(child: Element): boolean {
+  const run = child.parentNode as Element | null;
+  if (run?.tagName !== 'w:r' || (child.tagName !== 'w:t' && child.tagName !== 'w:sym')) return false;
+  let styled = false;
+  for (let part = run.firstChild as Element | null; part; part = part.nextSibling as Element | null) {
+    if ((part.tagName === 'w:footnoteReference' || part.tagName === 'w:endnoteReference') && part.getAttribute('w:customMarkFollows')) return true;
+    if (part.tagName === 'w:rPr') {
+      const style = (part as Element).getElementsByTagName('w:rStyle')[0]?.getAttribute('w:val');
+      styled = style === 'FootnoteReference' || style === 'EndnoteReference';
+    }
+  }
+  if (!styled) return false;
+  for (let holder = run.parentNode as Element | null; holder?.tagName; holder = holder.parentNode as Element | null) {
+    if (holder.tagName === 'w:footnote' || holder.tagName === 'w:endnote') return true;
+  }
+  return false;
+}
+
+/** What stands beside a formula that is alone in its paragraph: a zero width space, which is no character of the text. */
+const FORMULA_ANCHOR = '\u200B';
+
+/**
+ * Word shows a formula that is alone in its paragraph as a centred display, whatever the alignment of the paragraph says, unless text
+ * stands with it. A formula written in a line, as `\(…\)` in a table cell, gets the anchor, so that it follows its column.
+ */
+export function anchorLoneFormula(paragraph: Element): void {
+  let formulas = 0;
+  for (let part = paragraph.firstChild as Element | null; part; part = part.nextSibling as Element | null) {
+    if (part.nodeType !== 1 || part.tagName === 'w:pPr' || part.tagName === 'w:bookmarkStart' || part.tagName === 'w:bookmarkEnd') continue;
+    if (part.tagName !== 'm:oMath') return;
+    formulas += 1;
+  }
+  if (formulas === 0) return;
+  const run = createWordElement(paragraph.ownerDocument as Document, 'w:r');
+  const text = createWordElement(paragraph.ownerDocument as Document, 'w:t');
+  text.textContent = FORMULA_ANCHOR;
+  run.appendChild(text);
+  paragraph.appendChild(run);
+}
+
+function isFormulaAnchor(child: Element): boolean {
+  if (child.tagName !== 'w:t' || child.textContent !== FORMULA_ANCHOR) return false;
+  const paragraph = (child.parentNode as Element | null)?.parentNode;
+  for (let part = paragraph?.firstChild as Element | null | undefined; part; part = part.nextSibling as Element | null) {
+    if (part.tagName === 'm:oMath') return true;
+  }
+  return false;
+}
+
+/** Whether a formula of this paragraph was written in a line, though nothing but the anchor stands with it. */
+export function hasFormulaAnchor(paragraph: Element): boolean {
+  return Array.from(paragraph.getElementsByTagName('w:t')).some((text) => isFormulaAnchor(text as Element));
+}
+
+/** Text in a run that is a sign of the file and not of the reader's text: a note mark of one's own, or the anchor of a formula. */
+const isUnreadText = (child: Element): boolean => isNoteMarkText(child) || isFormulaAnchor(child);
+
 /** The characters a child of a run stands for, or null when it is not part of the text. */
 export function characterOf(child: Element): string | null {
+  if (isUnreadText(child)) return null;
   switch (child.tagName) {
     case 'w:t':
       return child.textContent ?? '';
@@ -61,7 +123,7 @@ export function isRemoved(el: Element): boolean {
 
 /** What one element of a tree walk adds to the visible text: nothing, unless it is text, a tab or a break. */
 export function characterInTree(el: Element): string {
-  if (el.tagName === 'w:t') return isRemoved(el) ? '' : el.textContent ?? '';
+  if (el.tagName === 'w:t') return isRemoved(el) || isUnreadText(el) ? '' : el.textContent ?? '';
   if ((el.parentNode as Element | null)?.tagName !== 'w:r') return '';
   const character = characterOf(el);
   return character !== null && !isRemoved(el) ? character : '';

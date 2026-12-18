@@ -62,7 +62,7 @@ const firstError = (res: any): string => String(res.errors?.[0]?.error ?? '');
 describe('paragraph-only operations refuse table nodes', () => {
   const cases: Array<[string, (id: string) => Record<string, unknown>, string]> = [
     ['list.create', (id) => ({ action: 'list', operation: 'create', target: [id], listType: 'bullet' }), 'applies to paragraphs'],
-    ['namedStyle.apply', (id) => ({ action: 'namedStyle', operation: 'apply', styleName: 'Heading1', target: id }), 'applies a paragraph style'],
+    ['namedStyle.apply', (id) => ({ action: 'namedStyle', operation: 'apply', styleName: 'Heading1', target: id }), 'a table takes a table style'],
     ['hyperlink', (id) => ({ action: 'hyperlink', target: id, url: 'https://example.com' }), 'applies to paragraph text'],
   ];
   it.each(cases)('%s on a table gives E_VALIDATION and changes nothing', async (_name, build, wording) => {

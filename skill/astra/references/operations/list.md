@@ -20,6 +20,11 @@ Needs `operation`, one of: `create`, `continue`, `changeLevel`, `remove`.
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
+## Notes
+
+- start is the number of the first item ("6.3" for a heading inside chapter 6). As in Word, that level starts there again after a new level above it.
+- continue on a heading list puts a heading at its own heading level.
+
 ## Examples
 
 Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.

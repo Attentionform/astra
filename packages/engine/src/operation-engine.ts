@@ -328,6 +328,24 @@ function errorText(err: unknown, message: string): string {
   return process.env.ASTRA_DEBUG && err instanceof Error && err.stack ? err.stack : message;
 }
 
+/** The words by which compose, which writes the formulas itself afterwards, knows the warning about formula signs. */
+export const LITERAL_FORMULA_WARNING = 'wrote the formula signs as typed';
+
+/**
+ * Says that `\(…\)` and `$$…$$` in the text of a paragraph or a note were written as typed: table cells and Markdown read them as formulas,
+ * so a caller who expects the same here gets a page with the signs on it.
+ */
+function literalFormulaWarnings(op: BaseOperation): string[] {
+  const action = op.action as string;
+  const fields = op as unknown as { type?: unknown; text?: unknown; params?: { text?: unknown; mdText?: boolean } };
+  // Markdown from compose is read as Markdown, formulas with it.
+  if (fields.params?.mdText) return [];
+  const writesText = action === 'replace' || action === 'footnote' || action === 'endnote' || (action === 'insert' && fields.type === 'paragraph');
+  const text = fields.text ?? fields.params?.text;
+  if (!writesText || typeof text !== 'string' || !/\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$/s.test(text)) return [];
+  return [`${action} ${LITERAL_FORMULA_WARNING}: it does not read \\(…\\) or $$…$$. For a formula in a sentence write the paragraph with compose_document (Markdown); for one on its own line use action equation.`];
+}
+
 /** Extracts advisory warnings from a routed op result (table/callout ops). */
 function collectRouteWarnings(routeOut: unknown): string[] {
   const raw: unknown = (routeOut as Record<string, unknown> | null | undefined)?.['warnings'];
@@ -581,7 +599,7 @@ export class OperationEngine {
     try {
       const routeOut: unknown = this.routeOperation(op, this.engineAllowedDir);
       this.settleRevisionRefresh();
-      const warnings = collectRouteWarnings(routeOut);
+      const warnings = [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op)];
       // A delete of an id that is not there succeeds, as in a batch (which lists it in `skippedIds`); it is said here.
       const skipped = (routeOut as { skipped?: unknown } | null | undefined)?.skipped;
       if (Array.isArray(skipped) && skipped.length > 0) warnings.push(`nothing to delete: there is no ${skipped.join(', ')} in the document`);
@@ -803,7 +821,7 @@ export class OperationEngine {
 
           // Route operation
           const routeOut: unknown = this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
-          for (const w of coverSteps.has(op) ? [] : collectRouteWarnings(routeOut)) {
+          for (const w of coverSteps.has(op) ? [] : [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op)]) {
             if (!result.warnings.includes(w)) result.warnings.push(w);
           }
           if (op.action === 'trackedChange' && routeOut && typeof routeOut === 'object' && 'resolved' in routeOut) {

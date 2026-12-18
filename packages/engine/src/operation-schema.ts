@@ -217,7 +217,8 @@ const styleProperties = z.object({
   sz: fontSizeOrSzSchema.optional(),
   fontFamily: z.string().max(128).optional(),
   highlight: z.enum(HIGHLIGHT_COLOURS).optional(),
-  lineSpacing: z.number().describe('240ths of a line: 240 is single spacing, 360 is one and a half, 480 is double.').optional(),
+  lineSpacing: z.union([z.number().positive(), z.string().regex(/^\d+(\.\d+)?pt$/)]).describe('240ths of a line (240 single, 360 one and a half, 480 double), or a fixed height such as "12pt".').optional(),
+  lineRule: z.enum(['auto', 'exact', 'atLeast']).describe('With lineSpacing: exact or atLeast read it as a height ("12pt", or twips); "12pt" alone is exact.').optional(),
   spacingBefore: twipsOrPoints.optional(),
   spacingAfter: twipsOrPoints.optional(),
   indentLeft: styleIndent.optional(),
@@ -440,7 +441,8 @@ const styleOp = z.object({
   sz: fontSizeOrSzSchema.optional(),
   fontFamily: z.string().max(128).optional(),
   highlight: z.enum(HIGHLIGHT_COLOURS).optional(),
-  lineSpacing: z.number().describe('240ths of a line: 240 is single spacing, 360 is one and a half, 480 is double.').optional(),
+  lineSpacing: z.union([z.number().positive(), z.string().regex(/^\d+(\.\d+)?pt$/)]).describe('240ths of a line (240 single, 360 one and a half, 480 double), or a fixed height such as "12pt".').optional(),
+  lineRule: z.enum(['auto', 'exact', 'atLeast']).describe('With lineSpacing: exact or atLeast read it as a height ("12pt", or twips); "12pt" alone is exact.').optional(),
   spacingBefore: twipsOrPoints.optional(),
   spacingAfter: twipsOrPoints.optional(),
   indentLeft: styleIndent.optional(),
@@ -628,6 +630,7 @@ const pageSetupFields = {
   margins: pageMarginsField.optional(),
   gutterPosition: z.enum(['left', 'top']).optional(),
   mirrorMargins: z.boolean().optional(),
+  hyphenation: z.boolean().describe('Break long words at line ends, in the whole document.').optional(),
   columns: z.number().int().min(1).max(12).describe('Number of columns (1 to 12).').optional(),
   pageNumberStart: z.union([z.number().int().min(0).max(32767), z.literal('continue')]).describe("The section's first page number; {pages} counts from here.").optional(),
   sectionIndex: sectionNumber.optional(),
@@ -943,6 +946,7 @@ const footnoteOp = z.object({
   id: z.string().min(1).max(256).optional(),
   offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end). A formula counts as no characters.').optional(),
   label: z.string().min(1).max(30).describe('A name to cite the footnote by (field insertRef, kind fn).').optional(),
+  mark: z.string().min(1).max(10).describe('Your own mark instead of the next number, such as * or †. Numbered notes do not count it.').optional(),
   expectedVersion,
 }).strict();
 
@@ -954,6 +958,7 @@ const endnoteOp = z.object({
   text: z.string().min(1).max(50_000),
   id: z.string().min(1).max(256).optional(),
   offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end). A formula counts as no characters.').optional(),
+  mark: z.string().min(1).max(10).describe('Your own mark instead of the next number, such as * or †.').optional(),
   expectedVersion,
 }).strict();
 

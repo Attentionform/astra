@@ -161,6 +161,8 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
   let numId = '1';
   let joinedListStyle: 'bullet' | 'numbered' | undefined;
   let joinedLevel: number | undefined;
+  // A list continued from a heading is a heading numbering: a heading that joins it sits at its own heading level.
+  let joinedHeading = false;
   if (resolvedOperation === 'create') {
     const start = pick('start', op.start) as number | string | undefined;
     if (start !== undefined) {
@@ -209,7 +211,7 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
     joinedListStyle = resolveListStyle(ast, numId);
     for (const section of ast.sections) {
       const prev = section.nodes.find(n => n.id === prevId);
-      if (prev) { joinedLevel = readNodeListLevel(prev.xml); break; }
+      if (prev) { joinedLevel = readNodeListLevel(prev.xml); joinedHeading = headingOfNode(prev) !== null; break; }
     }
   }
   // A list reused from an older file may stop short of the level an item is
@@ -310,7 +312,7 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
         ilvlNode = createWordElement(doc, 'w:ilvl');
       }
       // In an outline, a heading sits at the level of its heading style.
-      const headingLevel = resolvedOperation === 'create' && resolvedListType === 'outline' ? headingOfNode(targetNode)?.level : undefined;
+      const headingLevel = (resolvedOperation === 'create' && resolvedListType === 'outline') || joinedHeading ? headingOfNode(targetNode)?.level : undefined;
       const level = typedLevel !== undefined
         ? typedLevel - 1
         : headingLevel !== undefined

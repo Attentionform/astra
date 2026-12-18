@@ -30,6 +30,8 @@ export type PageSetupFields = {
   gutterPosition?: 'left' | 'top';
   /** Mirror the inner and outer margins for facing pages. The setting is for the whole document, as Word keeps it. */
   mirrorMargins?: boolean;
+  /** Let the word processor break words at line ends. The setting is for the whole document. */
+  hyphenation?: boolean;
   columns?: number;
   /** The number of the section's first page, or 'continue' to run on from the section before. */
   pageNumberStart?: number | 'continue';
@@ -70,11 +72,11 @@ function settingsFlag(settingsXml: string | null, tag: string): boolean {
 }
 
 /** Switches the document-wide margin settings. Needs the settings part, which every Word document has. */
-function writeSettings(parser: DocxParser, changes: { mirrorMargins?: boolean; gutterAtTop?: boolean }): void {
+function writeSettings(parser: DocxParser, changes: { mirrorMargins?: boolean; gutterAtTop?: boolean; hyphenation?: boolean }): void {
   const zip = parser.getZipAdapter();
   const raw = zip.readTextOrNull(SETTINGS_PART);
   if (raw === null || raw.trim() === '') {
-    throw toError('E_VALIDATION', 'pageSetup cannot set mirrorMargins or gutterPosition: the document has no word/settings.xml', 'open the file in Word and save it again, or compose into a document made by ASTra');
+    throw toError('E_VALIDATION', 'pageSetup cannot set mirrorMargins, gutterPosition or hyphenation: the document has no word/settings.xml', 'open the file in Word and save it again, or compose into a document made by ASTra');
   }
   assertNoXxe(raw, SETTINGS_PART);
   const doc = new DOMParser().parseFromString(raw, 'text/xml') as unknown as Document;
@@ -89,6 +91,7 @@ function writeSettings(parser: DocxParser, changes: { mirrorMargins?: boolean; g
   };
   if (changes.mirrorMargins !== undefined) set('w:mirrorMargins', changes.mirrorMargins);
   if (changes.gutterAtTop !== undefined) set('w:gutterAtTop', changes.gutterAtTop);
+  if (changes.hyphenation !== undefined) set('w:autoHyphenation', changes.hyphenation);
   sortChildrenBySchema(root, SETTINGS_CHILD_ORDER);
   zip.writeText(SETTINGS_PART, new XMLSerializer().serializeToString(doc as never));
 }
@@ -104,7 +107,7 @@ interface SectionPlan {
 }
 
 /** The names of the fields a page setup takes. */
-const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'pageNumberStart', 'sectionIndex', 'target', 'fitMedia', 'bleed'] as const;
+const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'hyphenation', 'columns', 'pageNumberStart', 'sectionIndex', 'target', 'fitMedia', 'bleed'] as const;
 
 /** Names that an earlier version took, and what replaces each. They are refused, never ignored. */
 const REPLACED: Record<string, string> = {
@@ -165,7 +168,7 @@ const GUTTER_AT_TOP_CONFLICTS: Array<[string, string]> = [
  * section metadata in sync so readers see the change. Every section that the request affects is checked before any is changed,
  * so a refusal changes nothing. A setting that is for the whole document (the gutter edge) is checked against every section.
  */
-const SETTINGS = ['orientation', 'paperSize', 'margins', 'gutterPosition', 'mirrorMargins', 'columns', 'pageNumberStart', 'fitMedia', 'bleed'] as const;
+const SETTINGS = ['orientation', 'paperSize', 'margins', 'gutterPosition', 'mirrorMargins', 'hyphenation', 'columns', 'pageNumberStart', 'fitMedia', 'bleed'] as const;
 
 export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parser?: DocxParser): PageSetupResult {
   const sectPrs = parser?.getSectPrElements() ?? [];
@@ -187,6 +190,9 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
   }
   const given = resolveMargins(f.bleed === true ? { top: 0, bottom: 0, left: 0, right: 0, header: 0, footer: 0, gutter: 0 } : f.margins);
   const givenNames = Object.keys(given) as MarginName[];
+  if (f.hyphenation !== undefined && typeof f.hyphenation !== 'boolean') {
+    throw toError('E_VALIDATION', `hyphenation must be true or false, got ${String(f.hyphenation)}`, 'use true or false');
+  }
   const columns = f.columns;
   const numbered = sectionPosition('pageSetup', f.sectionIndex, sectPrs.length, 'omit it to change every section');
   const sectionIndex = sectionIndexOfTarget(ast, 'pageSetup', (op.params as Record<string, unknown> | undefined)?.target ?? op.target, numbered);
@@ -345,8 +351,9 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
     }
   }
 
-  if (f.mirrorMargins !== undefined || f.gutterPosition !== undefined) {
+  if (f.mirrorMargins !== undefined || f.gutterPosition !== undefined || f.hyphenation !== undefined) {
     writeSettings(parser, {
+      ...(f.hyphenation !== undefined ? { hyphenation: f.hyphenation } : {}),
       ...(f.mirrorMargins !== undefined ? { mirrorMargins: f.mirrorMargins === true } : {}),
       ...(f.gutterPosition !== undefined ? { gutterAtTop: f.gutterPosition === 'top' } : {}),
     });

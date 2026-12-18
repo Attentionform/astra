@@ -51,7 +51,8 @@ export interface StyleProperties {
   sz?: number | string;          // half-points (w:sz units); points only via "Npt" strings
   fontFamily?: string;  // e.g. 'Arial', 'Times New Roman'
   highlight?: string;   // OOXML highlight colors: 'yellow', 'green', 'cyan', 'magenta', 'blue', 'red', 'darkBlue', 'darkCyan', 'darkGreen', 'darkMagenta', 'darkRed', 'darkYellow', 'darkGray', 'lightGray', 'black', 'none'
-  lineSpacing?: number; // in 240ths of a line: 240 = 1.0x, 276 = 1.15x, 360 = 1.5x, 480 = 2.0x
+  lineSpacing?: number | string; // in 240ths of a line (240 = 1.0x, 480 = 2.0x), or a height such as "12pt"
+  lineRule?: 'auto' | 'exact' | 'atLeast';
   spacingBefore?: number | string; // in DXA (20 DXA = 1pt, 240 DXA = 12pt)
   spacingAfter?: number | string;  // in DXA (20 DXA = 1pt, 120 DXA = 6pt)
   indentLeft?: number | string;    // in DXA
@@ -63,6 +64,9 @@ export interface StyleProperties {
   borderLeft?: ParagraphBorder;
   borderRight?: ParagraphBorder;
   borderBox?: ParagraphBorder;
+  /** Set inside the operation only: with `match`, a box and a background go on the words, as Word puts them on selected text. */
+  runBox?: ParagraphBorder;
+  runFill?: string;
   /** The background of the paragraph, a colour, or 'none' to remove it. */
   fill?: string;
   /** Show the letters as capitals. false turns it off, over the style too. */
@@ -104,6 +108,20 @@ export interface StyleOperation extends BaseOperation, StyleProperties {
  * word-level span path. Statement-for-statement identical to the former
  * inline loop body, so match-omitted output bytes cannot drift.
  */
+/** `w:line` and `w:lineRule` for a line spacing: a multiple of a line, or a height in twips. */
+function lineHeight(props: StyleProperties): { line: number; rule: 'auto' | 'exact' | 'atLeast' } {
+  const points = typeof props.lineSpacing === 'string' ? /^(\d+(?:\.\d+)?)pt$/.exec(props.lineSpacing)?.[1] : undefined;
+  const line = points !== undefined ? Math.round(Number(points) * 20) : Number(props.lineSpacing);
+  const rule = props.lineRule ?? (points !== undefined ? 'exact' : 'auto');
+  if (!Number.isFinite(line) || line <= 0) {
+    throw toError('E_VALIDATION', `lineSpacing ${JSON.stringify(props.lineSpacing)} is not a line spacing`, 'give 240ths of a line (240 is single) or a height such as "12pt".');
+  }
+  if (points !== undefined && rule === 'auto') {
+    throw toError('E_VALIDATION', 'lineRule "auto" counts in lines, and a height in points was given', 'leave lineRule out, or use exact or atLeast.');
+  }
+  return { line: Math.round(line), rule };
+}
+
 /**
  * The size, colour and highlight of the letters of a formula, which a change to the paragraph's text reaches as it does in Word. Weight,
  * slant and font are the formula's own.
@@ -249,6 +267,29 @@ export function applyRunProps(doc: Document, run: Element, props: StylePropertie
     }
   }
 
+  if (props.runBox !== undefined) {
+    const old = childNamed(rPr, 'w:bdr');
+    if (old) rPr.removeChild(old);
+    const bdr = createWordElement(doc, 'w:bdr');
+    bdr.setAttribute('w:val', requireBorderLine('box border style', props.runBox.style));
+    bdr.setAttribute('w:sz', String(requireBorderSize('box border sz', props.runBox.sz, 4)));
+    bdr.setAttribute('w:space', String(requireBorderSpace('box border space', props.runBox.space, 0)));
+    bdr.setAttribute('w:color', props.runBox.color ? requireColour('color', props.runBox.color, { allowAuto: true }) : 'CBD5E1');
+    rPr.appendChild(bdr);
+  }
+
+  if (props.runFill !== undefined) {
+    const old = childNamed(rPr, 'w:shd');
+    if (old) rPr.removeChild(old);
+    if (props.runFill !== 'none') {
+      const shd = createWordElement(doc, 'w:shd');
+      shd.setAttribute('w:val', 'clear');
+      shd.setAttribute('w:color', 'auto');
+      shd.setAttribute('w:fill', requireColour('fill', props.runFill, { allowAuto: true }));
+      rPr.appendChild(shd);
+    }
+  }
+
   sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
 }
 
@@ -295,7 +336,7 @@ const READ_STYLE_KEYS = new Set<string>([
   'placeholder',
   'bold', 'italic', 'underline', 'strikethrough', 'doubleStrikethrough',
   'vertAlign', 'color', 'fontSize', 'sz', 'fontFamily', 'highlight',
-  'alignment', 'lineSpacing', 'spacingBefore', 'spacingAfter',
+  'alignment', 'lineSpacing', 'lineRule', 'spacingBefore', 'spacingAfter',
   'indentLeft', 'indentRight', 'indentFirstLine', 'indentHanging',
   'borderBottom', 'borderTop', 'borderLeft', 'borderRight', 'borderBox',
   'fill', 'caps', 'smallCaps', 'letterSpacing', 'tabStops',
@@ -465,11 +506,13 @@ export function findMatchSpans(text: string, match: string, matchCase: boolean, 
   return out;
 }
 
-function notFoundError(match: string, nodeId: string) {
+function notFoundError(match: string, nodeId: string, regex = false) {
   return toError(
     'E_NOT_FOUND',
     `text "${match}" not found in node "${nodeId}".`,
-    'check the paragraph text via inspect_document and retry with an exact matching substring.'
+    regex
+      ? 'check the pattern against the text in inspect_document; ( ) [ ] . * + ? are signs of the pattern, and a literal one takes a backslash.'
+      : 'check the paragraph text via inspect_document and retry with an exact matching substring.'
   );
 }
 
@@ -739,7 +782,7 @@ function applySpanStyle(
   }
   const first = buildRunMap(pEl);
   const spans = findMatchSpans(first.text, match, matchCase, matchAll, regex);
-  if (spans.length === 0) throw notFoundError(match, nodeId);
+  if (spans.length === 0) throw notFoundError(match, nodeId, regex);
   assertSurrogateSafe(first.text, match, spans, nodeId);
   for (const s of spans) spanRuns(first.runs, s, nodeId, match);
   if (!hasRunProps) return;
@@ -839,7 +882,11 @@ export function applyParagraphProps(
     jc.setAttribute('w:val', alignVal);
   }
 
-  // Paragraph Spacing (<w:spacing w:line="..." w:lineRule="auto" w:before="..." w:after="..."/>)
+  if (props.lineRule !== undefined && props.lineSpacing === undefined) {
+    throw toError('E_VALIDATION', 'lineRule says how to read lineSpacing, which is not given', 'give lineSpacing too.');
+  }
+
+  // Paragraph Spacing (<w:spacing w:line="..." w:lineRule="..." w:before="..." w:after="..."/>)
   if (props.lineSpacing !== undefined || props.spacingBefore !== undefined || props.spacingAfter !== undefined) {
     let sp = childNamed(pPr, 'w:spacing');
     if (!sp) {
@@ -847,8 +894,9 @@ export function applyParagraphProps(
       appendInSchemaOrder(pPr, sp, PPR_CHILD_ORDER);
     }
     if (props.lineSpacing !== undefined) {
-      sp.setAttribute('w:line', String(props.lineSpacing));
-      sp.setAttribute('w:lineRule', 'auto');
+      const { line, rule } = lineHeight(props);
+      sp.setAttribute('w:line', String(line));
+      sp.setAttribute('w:lineRule', rule);
     }
     if (props.spacingBefore !== undefined) {
       sp.setAttribute('w:before', String(requireTwips('spacingBefore', props.spacingBefore)));
@@ -1050,6 +1098,15 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
     props.smallCaps !== undefined ||
     props.letterSpacing !== undefined;
 
+  // With `match` a box and a background are the words' own, as when Word has them selected. The other paragraph keys, one side of a
+  // border among them, have no such form and go to the paragraph.
+  let runLook: StyleProperties | undefined;
+  if (matchOpts.match !== undefined && (props.borderBox !== undefined || props.fill !== undefined)) {
+    runLook = { runBox: props.borderBox, runFill: props.fill };
+    props.borderBox = undefined;
+    props.fill = undefined;
+  }
+
   const mark = placeholderOf(op);
   if (mark?.name !== undefined && targets.length > 1) throw oneNamedPlace(mark.name);
 
@@ -1067,7 +1124,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
       const found = spot.paragraphs.filter((p) => findMatchSpans(buildRunMap(p).text, match, matchCase, matchAll, regex).length > 0);
       // Without matchAll the first occurrence of the target is styled, not the first of each paragraph in it.
       spot.matched = matchAll ? found : found.slice(0, 1);
-      if (spot.matched.length === 0) throw notFoundError(match, spot.target);
+      if (spot.matched.length === 0) throw notFoundError(match, spot.target, regex);
       for (const paragraph of spot.matched) {
         const map = buildRunMap(paragraph);
         const spans = findMatchSpans(map.text, match, matchCase, matchAll, regex);
@@ -1092,6 +1149,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
 
     const hasPPr = props.alignment ||
       props.lineSpacing !== undefined ||
+      props.lineRule !== undefined ||
       props.spacingBefore !== undefined ||
       props.spacingAfter !== undefined ||
       props.indentLeft !== undefined ||
@@ -1103,8 +1161,9 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
       props.tabStops !== undefined ||
       FLAG_KEYS.some((k) => props[k] !== undefined);
 
-    // A table (or another holder of paragraphs) has no paragraph properties of its own: they go to the paragraphs in it.
-    const paragraphs = spot.paragraphs;
+    // A table (or another holder of paragraphs) has no paragraph properties of its own: they go to the paragraphs in it,
+    // and with `match` to those that hold the words.
+    const paragraphs = matchOpts.match !== undefined ? spot.matched : spot.paragraphs;
 
     if (hasPPr) {
       const page = ast.sections.find((section) => section.nodes.some((node) => isWithin(spot.xml, node.xml as unknown as Element)))?.pageSetup;
@@ -1129,7 +1188,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
     // Apply Run Properties (Bold, Italic, Underline, Strikethrough, Color, FontSize, FontFamily, Highlight, VertAlign)
     if (matchOpts.match !== undefined) {
       for (const paragraph of spot.matched) {
-        applySpanStyle(doc, paragraph, spot.target, props, matchOpts.match, matchOpts.matchAll, matchOpts.matchCase, matchOpts.regex, hasRunProps, () => takeRevisionId(ast));
+        applySpanStyle(doc, paragraph, spot.target, { ...props, ...runLook }, matchOpts.match, matchOpts.matchAll, matchOpts.matchCase, matchOpts.regex, hasRunProps || runLook !== undefined, () => takeRevisionId(ast));
       }
     } else if (hasRunProps) {
       for (const paragraph of paragraphs) {

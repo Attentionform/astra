@@ -1,4 +1,4 @@
-import { blockText, exportBlockText, exportCharacter } from '../ooxml/paragraph-text';
+import { blockText, exportBlockText, exportCharacter, hasFormulaAnchor } from '../ooxml/paragraph-text';
 import { MarkdownLists } from './markdown-lists';
 import { DocumentAST, Node, NodeMetadata } from '../ast';
 import { DocxParser } from '../parser';
@@ -1504,7 +1504,8 @@ export function convertAstToMarkdown(
       } else if (nodeType === 'equation') {
         // E4: standalone equation node — display `$$` block (verbatim latex source).
         const latex = (node.metadata?.text || mdEquationLatex(node.xml as Element) || '').trim();
-        lines.push(latex ? `$$\n${latex}\n$$` : `[Equation]\n`);
+        // A formula that was written in a line stays in one, as `\(…\)`.
+        lines.push(!latex ? `[Equation]\n` : hasFormulaAnchor(node.xml as Element) ? `\\(${latex}\\)` : `$$\n${latex}\n$$`);
       } else if (nodeType === 'field') {
         // OX-07: field node — display text only, codes omitted.
         const para = mdParagraph(node, ast);

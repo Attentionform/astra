@@ -67,6 +67,8 @@ export interface FootnoteOperation extends BaseOperation {
   offset?: number;
   /** A name that references can cite the footnote by. */
   label?: string;
+  /** A mark of your own instead of the next number, such as *, † or a. */
+  mark?: string;
 }
 
 /**
@@ -81,6 +83,8 @@ export interface EndnoteOperation extends BaseOperation {
   params?: { mdText?: boolean };
   id?: string;
   offset?: number;
+  /** A mark of your own instead of the next number. */
+  mark?: string;
 }
 
 const SETTINGS_PART = 'word/settings.xml';
@@ -695,6 +699,27 @@ export function insertRunAtOffset(pEl: Element, runEl: Element, offset: number |
 }
 
 /** The paragraph a note mark goes in: a paragraph of the body or of a table cell. */
+/** The mark an author gave, or undefined for a numbered note. */
+function ownMark(mark: unknown): string | undefined {
+  if (mark === undefined || mark === null) return undefined;
+  if (typeof mark !== 'string' || mark.trim() === '' || mark.length > 10 || /\s/.test(mark)) {
+    throw toError('E_VALIDATION', `mark ${JSON.stringify(mark)} is not a note mark`, 'give up to 10 characters without spaces, such as "*" or "†", or leave mark out for a number.');
+  }
+  return mark;
+}
+
+function markText(doc: Document, mark: string): Element {
+  const text = createWordElement(doc, 'w:t');
+  text.textContent = mark;
+  return text;
+}
+
+/** Makes a reference show `mark`, which stands after it in the same run. */
+function takeMark(reference: Element, mark: string): void {
+  reference.setAttribute('w:customMarkFollows', '1');
+  reference.parentNode!.appendChild(markText(reference.ownerDocument as Document, mark));
+}
+
 function markParagraph(ast: DocumentAST, anchor: string, kind: 'footnote' | 'endnote'): Node {
   const node = findNode(ast, anchor);
   if (!node) throw new Error(`Anchor node '${anchor}' not found for ${kind} insertion`);
@@ -764,6 +789,8 @@ export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?
   const footnoteRef = createWordElement(doc, 'w:footnoteReference');
   footnoteRef.setAttribute('w:id', String(nextFootnoteId));
   run.appendChild(footnoteRef);
+  const mark = ownMark(op.mark);
+  if (mark !== undefined) takeMark(footnoteRef, mark);
 
   // No package sync without a parser: in-memory DOM append only.
   if (!parser) {
@@ -817,8 +844,7 @@ export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?
   refRPr.appendChild(refStyle);
   refRPr.appendChild(refVert);
   refRun.appendChild(refRPr);
-  const fnRefElem = createWordElement(footnotesDoc, 'w:footnoteRef');
-  refRun.appendChild(fnRefElem);
+  refRun.appendChild(mark === undefined ? createWordElement(footnotesDoc, 'w:footnoteRef') : markText(footnotesDoc, mark));
   p.appendChild(refRun);
 
   appendNoteText(footnotesDoc, p, op, 'footnotes', ast, parser);
@@ -1005,6 +1031,8 @@ export function executeEndnote(op: EndnoteOperation, ast: DocumentAST, parser?: 
   const endnoteRef = createWordElement(doc, 'w:endnoteReference');
   endnoteRef.setAttribute('w:id', String(nextEndnoteId));
   run.appendChild(endnoteRef);
+  const mark = ownMark(op.mark);
+  if (mark !== undefined) takeMark(endnoteRef, mark);
 
   // No package sync without a parser: in-memory DOM append only.
   if (!parser) {
@@ -1058,8 +1086,7 @@ export function executeEndnote(op: EndnoteOperation, ast: DocumentAST, parser?: 
   refRPr.appendChild(refStyle);
   refRPr.appendChild(refVert);
   refRun.appendChild(refRPr);
-  const enRefElem = createWordElement(endnotesDoc, 'w:endnoteRef');
-  refRun.appendChild(enRefElem);
+  refRun.appendChild(mark === undefined ? createWordElement(endnotesDoc, 'w:endnoteRef') : markText(endnotesDoc, mark));
   p.appendChild(refRun);
 
   appendNoteText(endnotesDoc, p, op, 'endnotes', ast, parser);
