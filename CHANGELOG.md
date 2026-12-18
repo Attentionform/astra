@@ -11,6 +11,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **`insert sectionBreak` takes `columns` and `spacing`** for the section that starts after the break, so a two-column part is one operation. Pictures and charts that no longer fit are resized.
 - **A link follows the `Hyperlink` style for its underline** as it does for its colour, and a table caption that begins with "Figure" is numbered with the figures.
 - **A layout changed in steps no longer shrinks pictures on the way.** Pictures and charts are fitted to the columns and page they end in when the batch is done.
+- **A caption no longer splits across two pages.** The `Caption` style of new documents keeps its lines together.
 - **Captions read marks and formulas** (`setCaption`, and the captions compose writes), as table cells do. A caption below a picture now stays on the picture's page instead of keeping with what follows.
 - **A picture in Markdown takes a width:** `![alt](file.png){width=4in}`, with or without `#fig:name`.
 - **Note marks of your own:** `footnote` and `endnote` take `mark` (`"*"`, `"†"`), which stands in place of the number, in the text and before the note. LibreOffice prints such a mark twice before every note after the first; Word shows it once.

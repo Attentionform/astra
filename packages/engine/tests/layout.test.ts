@@ -160,6 +160,12 @@ describe('captions', () => {
     expect(await doc.toMarkdown()).toContain('Table 1: Sizes \\(d_k\\).');
   });
 
+  it('keeps the lines of a caption on one page', async () => {
+    const doc = await Document.create();
+    const styles = new AdmZip(await doc.toBuffer()).readAsText('word/styles.xml');
+    expect(/<w:style [^>]*w:styleId="Caption">.*?<\/w:style>/s.exec(styles)![0]).toContain('<w:keepLines/>');
+  });
+
   it('keeps a picture with the caption below it, and lets go of what follows', async () => {
     const doc = await Document.create();
     await doc.compose(`![Figure 1: One.](${png}){#fig:a}\n\nAfter.\n`);

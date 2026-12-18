@@ -274,7 +274,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       next: 'BodyText',
       uiPriority: 35,
       qFormat: true,
-      pPr: `<w:keepNext/><w:spacing w:before="120" w:after="80" w:line="240" w:lineRule="auto"/>`,
+      pPr: `<w:keepNext/><w:keepLines/><w:spacing w:before="120" w:after="80" w:line="240" w:lineRule="auto"/>`,
       rPr: `<w:b/><w:color w:val="${c.muted}"/><w:sz w:val="${s.small}"/><w:szCs w:val="${s.small}"/>`,
     }),
     paraStyle({
