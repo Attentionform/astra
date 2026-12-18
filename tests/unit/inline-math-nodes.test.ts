@@ -52,17 +52,17 @@ describe('paragraphs with inline math after a reload', () => {
   it('a paragraph that holds only an inline formula stays an equation node', async () => {
     const { node } = await reloadWith((p, doc) => { p.appendChild(latexToOmmlElement(doc, '\\frac{a}{b}')); });
     expect(node.type).toBe('equation');
-    expect(node.metadata.text).toBe('');
+    expect(node.metadata.text).toBe('\\frac{a}{b}');
   });
 
-  it('a display equation stays an equation node and keeps its empty text', async () => {
+  it('a display equation stays an equation node and reads as its LaTeX', async () => {
     const { node } = await reloadWith((p, doc) => {
       const para = doc.createElement('m:oMathPara');
       para.appendChild(latexToOmmlElement(doc, '\\frac{a}{b}'));
       p.appendChild(para);
     });
     expect(node.type).toBe('equation');
-    expect(node.metadata.text).toBe('');
+    expect(node.metadata.text).toBe('\\frac{a}{b}');
   });
 
   it('a formula the converter never emits falls back to its flat text', async () => {

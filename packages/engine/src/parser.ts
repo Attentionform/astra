@@ -1,5 +1,6 @@
 import { END_BOOKMARK, keepEndBookmark } from './ooxml/end-bookmark';
 import { stampWordIds, stampWordIdsInXml } from './ooxml/word-ids';
+import { blockFacts } from './parser/block-facts';
 import { numberingRuns, runBookmark } from './ooxml/page-runs';
 import { writeParagraphText } from './ooxml/run-model';
 import { headingLevelOfStyle, headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
@@ -148,14 +149,6 @@ export { hasLiveNumberingForSync } from './parser/numbering';
  * DocxParser value, and importing it there created an ESM value cycle
  * parser <-> factory. Defined here they use the local class directly).
  */
-/** True when `el` sits inside an element called `tag` (the element itself does not count). */
-function hasAncestorTag(el: Element, tag: string): boolean {
-  for (let n = el.parentNode; n; n = n.parentNode) {
-    if ((n as Element).tagName === tag) return true;
-  }
-  return false;
-}
-
 export function createEmptyDocument(templateType: string = 'blank', options?: { page?: NewPageOptions }): DocxParser {
   return DocxParser.createNewDocument(templateType, options);
 }
@@ -1918,19 +1911,7 @@ export class DocxParser {
       const xmlStr = this.serializer.serializeToString(element);
       const checksum = calculateNodeChecksumSync(xmlStr);
       
-      // Extract text content cleanly
       const runText = visibleText(element);
-      // Inline math (an m:oMath outside an m:oMathPara) reads as \(latex\) in the text of a paragraph that also has
-      // run text, in document order with the runs around it. A paragraph that is only math (an equation node) keeps
-      // its empty text, like a display equation, because exports read that text as the whole formula.
-      let text = runText;
-      const inlineMath = Array.from(element.getElementsByTagName('m:oMath')).filter(
-        (m) => !hasAncestorTag(m as Element, 'm:oMathPara')
-      ) as Element[];
-      if (inlineMath.length > 0 && hasWords(runText)) text = textWithMath(element);
-      
-      // The paragraph's own style only: a table, or a paragraph that holds a textbox, has none of its own to report.
-      const namedStyle = ownParagraphStyleId(element);
 
       let nodeType: 'paragraph' | 'table' | 'chart' | 'chart3d' | 'image' | 'equation' | 'field' | 'list' = element.tagName === 'w:p' ? 'paragraph' : 'table';
       let chartData: { title?: string; categories?: string[]; series?: { name: string; values: number[]; xValues?: number[]; unpairedX?: number; unpairedY?: number }[]; chartType?: string; holeSize?: number; style?: ChartStyle; synthetic?: boolean } | undefined = undefined;
@@ -2140,25 +2121,16 @@ export class DocxParser {
         type: nodeType,
         xml: element,
         metadata: {
-          text: persistedCallout ? persistedCallout.text : text,
+          ...blockFacts(element, xmlStr),
           ...(persistedCallout
             ? { callout: { theme: persistedCallout.theme, title: persistedCallout.title } }
             : {}),
-          namedStyle,
           chartData,
           categories: chartData?.categories,
           series: chartData?.series,
           // Provenance: no 'column' default. Unknown stays undefined so TOON
           // renders explicit-unknown ([CH:?]) instead of a fabricated type.
           chartType: chartData?.chartType ?? detectedChart?.chartType,
-          hasCitation: xmlStr.includes('w:fldSimple') && xmlStr.includes('CITE'),
-          hasComment: xmlStr.includes('w:commentReference'),
-          hasBookmark: xmlStr.includes('w:bookmarkStart'),
-          hasTrackedChanges: nodeHasTrackedChanges(element),
-          hasEquation: xmlStr.includes('m:oMath'),
-          hasField: xmlStr.includes('w:instrText') || xmlStr.includes('w:fldSimple'),
-          hasImage: xmlStr.includes('w:drawing'),
-          hasHyperlink: xmlStr.includes('w:hyperlink')
         },
         version: 1,
         checksum

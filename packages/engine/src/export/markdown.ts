@@ -4,7 +4,7 @@ import { DocumentAST, Node, NodeMetadata } from '../ast';
 import { DocxParser } from '../parser';
 import { DOMParser } from '../ooxml/dom-parser';
 import { assertNoXxe } from '../ooxml/xxe-guard';
-import { ommlToLatex } from '../ooxml/omml';
+import { formulaLatex } from '../ooxml/math-text';
 import { equationRows, isEquationTable } from '../operations/equation-table';
 import { ownElements, readTableMerges } from './table-merges';
 import { createWordElement } from '../ooxml/ns';
@@ -380,7 +380,7 @@ function mdChildText(
           const about = c.getElementsByTagName('wp:docPr')[0];
           parts.push(`[Image: ${(about?.getAttribute('descr') || about?.getAttribute('title') || 'Image').replace(/[[\]|]/g, '')}]`);
         } else if ((c as Element).tagName === 'm:oMath' || (c as Element).tagName === 'm:oMathPara') {
-          const latex = mdMathLatex(c as Element);
+          const latex = formulaLatex(c as Element);
           if (!latex) parts.push('[Equation]');
           else if ((c as Element).tagName === 'm:oMathPara') parts.push(`\n$$\n${latex}\n$$\n`);
           else parts.push(`\\(${latex}\\)`);
@@ -411,11 +411,11 @@ function mdChildText(
   if (tag === 'w:fldChar' || tag === 'w:instrText') return '';
   if (tag === 'w:fldSimple') return mdChildrenText(el, ctx, ast, raw);
   if (tag === 'm:oMathPara') {
-    const latex = mdMathLatex(el);
+    const latex = formulaLatex(el);
     return latex ? `\n$$\n${latex}\n$$\n` : '[Equation]';
   }
   if (tag === 'm:oMath') {
-    const latex = mdMathLatex(el);
+    const latex = formulaLatex(el);
     return latex ? `\\(${latex}\\)` : '[Equation]';
   }
   if (tag === 'w:hyperlink') {
@@ -448,21 +448,10 @@ function mdChildText(
  * LaTeX for one formula: an m:oMath, or an element that holds exactly one. Several formulas in one element, or a
  * formula the converter does not emit, keep the flat m:t text (the former behavior), so nothing is dropped.
  */
-function mdMathLatex(el: Element): string {
-  try {
-    const maths = el.tagName === 'm:oMath' ? [el] : Array.from(el.getElementsByTagName('m:oMath')) as Element[];
-    if (maths.length === 1) {
-      const latex = ommlToLatex(maths[0]);
-      if (latex !== null) return latex;
-    }
-  } catch { /* fall back to the flat text */ }
-  return Array.from(el.getElementsByTagName('m:t')).map(t => (t as Element).textContent || '').join('');
-}
-
 function mdEquationLatex(xml: Element | null | undefined): string {
   if (!xml || typeof (xml as unknown as Element).getElementsByTagName !== 'function') return '';
   try {
-    if ((xml as Element).getElementsByTagName('m:t').length > 0) return mdMathLatex(xml as Element);
+    if ((xml as Element).getElementsByTagName('m:t').length > 0) return formulaLatex(xml as Element);
   } catch { /* ignore */ }
   return '';
 }
@@ -1005,7 +994,7 @@ function equationMarkdown(table: Element): string {
   return equationRows(table).map(({ math, number, typed, labels }) => {
     const tag = typed || labels.length === 0 ? ` \\tag{${number.replace(/[()[\]]/g, '')}}` : '';
     const label = labels[0] ? ` {#eq:${labels[0]}}` : '';
-    return ['$$', `${mdMathLatex(math)}${tag}`, `$$${label}`].join('\n');
+    return ['$$', `${formulaLatex(math)}${tag}`, `$$${label}`].join('\n');
   }).join('\n\n');
 }
 

@@ -49,6 +49,7 @@ import type { StyleGuideConfig } from './style-guide/types';
 import { rowCells, tableRows } from './ooxml/table-grid';
 import { ADDS_CONTENT, NOT_RECORDED_YET, revisionStampOf, trackingEntryOf, trackingKeyOf, trackingRequested, type NotTracked } from './tracking-policy';
 import { applyDocumentIdentity, syncTitleStyleFields } from './document-title';
+import { blockFacts } from './parser/block-facts';
 import { noteMarkOrder, orderNotesAfter } from './operations/note-order';
 import { listNewFonts, unlistedFonts } from './operations/font-table';
 import { trackPropertyChanges } from './ooxml/property-tracker';
@@ -587,6 +588,7 @@ export class OperationEngine {
     // Track-B: single ops share the batch byte quota (fail-closed, no OOM).
     measureBatchBytes([op]);
     const snapshot = cloneAST(this.ast);
+    const versionsBefore = this.blockVersions();
     // OP-01: mirror the batch path — capture the full package so a failed
     // single op rewinds media/rels/styles, not just the AST.
     const pkgSnap = this.parser?.capturePackageSnapshot();
@@ -616,6 +618,7 @@ export class OperationEngine {
       this.pruneOrphanedHeaderFooters(headerFooterBefore);
       const drawingPrune = this.pruneUnusedDrawingParts(drawingUseBefore);
       if (drawingPrune?.skipped) warnings.push(`cleanupSkipped: ${drawingPrune.skipped}`);
+      this.readEditedBlocks(versionsBefore);
       this.validateASTIntegrity();
       this.history.push(op);
       return { warnings };
@@ -753,6 +756,7 @@ export class OperationEngine {
 
     // 4.4 Atomic Rollback: Deep clone the AST and its DOM nodes
     const snapshot = cloneAST(this.ast);
+    const versionsBefore = this.blockVersions();
     // Transactional safety net: clone every zip entry so a failed batch can be
     // rewound byte-for-byte, not just at the AST level.
     const pkgSnap = this.parser?.capturePackageSnapshot();
@@ -989,6 +993,7 @@ export class OperationEngine {
           result.existingDefects = drawingPrune.existingDefects;
         }
       }
+      this.readEditedBlocks(versionsBefore);
       this.validateASTIntegrity();
       batch.onProgress?.(result.appliedCount, sortedOps.length, 'completed');
       // R-1: remaining w:ins + w:del in the doc (batch-created + pre-existing).
@@ -1108,6 +1113,26 @@ export class OperationEngine {
       // returned string carries the dropped warn text (same text preserved).
       this.rollback(snapshot);
       return 'OperationEngine: no parser attached — using legacy AST-only rollback; the live document DOM cannot be rewound.';
+    }
+  }
+
+  private blockVersions(): Map<DocumentNode, number> {
+    return new Map(this.ast.sections.flatMap((section) => section.nodes.map((node) => [node, node.version] as const)));
+  }
+
+  /**
+   * The text and flags of every block that the operations added or changed, read from the document as a reader of the saved file reads
+   * them. An operation does not work them out itself. Blocks that no operation touched are not read again.
+   */
+  private readEditedBlocks(before: Map<DocumentNode, number>): void {
+    for (const section of this.ast.sections) {
+      for (const node of section.nodes) {
+        const element = node.xml as Element | undefined;
+        if (!element || before.get(node) === node.version) continue;
+        Object.assign(node.metadata, blockFacts(element, new XMLSerializer().serializeToString(element)));
+        // A level the operation noted is read from the numbering by everything else, as it is after reopening.
+        if (element.getElementsByTagName('w:numPr').length > 0) delete node.metadata.listLevel;
+      }
     }
   }
 

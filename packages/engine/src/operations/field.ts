@@ -8,6 +8,7 @@ import { BaseOperation } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
 import * as crypto from 'crypto';
 import { TOCManipulator } from '../manipulators/toc';
+import { computeDocStats } from '../stats';
 import { stylesFromDom } from '../ooxml/heading-level';
 import { ensureTocStyles } from '../ooxml/toc-styles';
 import { blockPlacementAnchor, tocWrapper } from '../ooxml/toc-wrapper';
@@ -250,6 +251,7 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
       // (repeating per page) instead of the body (rendering once). Uses the
       // house complex-field shape (fldChar begin/instrText/end) so renderers
       // evaluate it like manipulator-built footers.
+      // The result Word shows until it updates the field: what this engine counts or estimates.
       if (hfTarget.target === 'header' || hfTarget.target === 'footer') {
         const ownerDoc = targetSection.nodes[0]?.xml?.ownerDocument
           || ownerDocumentOf(ast.sections);
@@ -257,7 +259,8 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
         const partPara = buildHeaderFooterFieldParagraph(
           ownerDoc,
           hfTarget.target,
-          resolvedOperation === 'insertPageNumber' ? 'pageNumber' : 'wordCount'
+          resolvedOperation === 'insertPageNumber' ? 'pageNumber' : 'wordCount',
+          computeDocStats(ast).words
         );
         // Batch-time preflight: header/footer parts persist verbatim (the
         // save path strips session ids from document.xml only), so a
@@ -273,15 +276,21 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
         return;
       }
 
+      const shown = resolvedOperation === 'insertPageNumber'
+        ? estimatedPage(ast, parser, doc, anchorNode?.id)
+        : String(computeDocStats(ast).words);
+
       const p = createWordElement(doc, 'w:p');
       p.setAttribute('data-astra-id', fieldId);
 
       // Valid hierarchy: w:p -> w:fldSimple -> w:r -> w:t
       const fldSimple = createWordElement(doc, 'w:fldSimple');
       fldSimple.setAttribute('w:instr', instr);
+      // Word keeps a stored result until the field is updated; dirty makes it update when the file is opened.
+      fldSimple.setAttribute('w:dirty', 'true');
       const r = createWordElement(doc, 'w:r');
       const t = createWordElement(doc, 'w:t');
-      t.textContent = instr;
+      t.textContent = shown;
       r.appendChild(t);
       fldSimple.appendChild(r);
       p.appendChild(fldSimple);
@@ -291,7 +300,7 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
         type: 'paragraph',
         xml: p,
         metadata: {
-          text: resolvedOperation === 'insertPageNumber' ? '[Page Number]' : '[Word Count]',
+          text: shown,
           hasCitation: false,
           hasComment: false,
           hasBookmark: false,
@@ -369,6 +378,15 @@ function assertHeaderFooterParagraphClean(
   }
 }
 
+/** The page the anchor is on, or the last page, as the section there numbers it: the estimate a table of contents uses. */
+function estimatedPage(ast: DocumentAST, parser: DocxParser | undefined, doc: Document, anchor: string | undefined): string {
+  const pages = parser?.getStructuralSummary().nodePages;
+  const id = anchor ?? lastSection(ast.sections)?.nodes.slice(-1)[0]?.id;
+  const physical = id === undefined ? undefined : pages?.[id];
+  if (id === undefined || physical === undefined) return String(computeDocStats(ast).pages);
+  return String(printedPageEstimator(doc.getElementsByTagName('w:body')[0], pages)(id, physical));
+}
+
 /**
  * Builds a centered (footer) / right-aligned (header) paragraph carrying a
  * page-number ("Page X of Y") or word-count ("Words: N") complex field. The
@@ -380,7 +398,8 @@ function assertHeaderFooterParagraphClean(
 function buildHeaderFooterFieldParagraph(
   doc: Document,
   targetType: 'header' | 'footer',
-  kind: 'pageNumber' | 'wordCount'
+  kind: 'pageNumber' | 'wordCount',
+  words: number
 ): Element {
   const p = createWordElement(doc, 'w:p');
   const pPr = createWordElement(doc, 'w:pPr');
@@ -394,10 +413,13 @@ function buildHeaderFooterFieldParagraph(
     appendRunText(r, text);
     p.appendChild(r);
   };
-  const addField = (instr: string): void => {
+  // Every field carries the text to show. A page field in a header is worked out by Word as it lays the pages out; a word count is
+  // not, so it is marked for an update when the file is opened.
+  const addField = (instr: string, result: string, dirty = false): void => {
     const begin = createWordElement(doc, 'w:r');
     const beginChar = createWordElement(doc, 'w:fldChar');
     beginChar.setAttribute('w:fldCharType', 'begin');
+    if (dirty) beginChar.setAttribute('w:dirty', 'true');
     begin.appendChild(beginChar);
     p.appendChild(begin);
     const instrRun = createWordElement(doc, 'w:r');
@@ -406,6 +428,12 @@ function buildHeaderFooterFieldParagraph(
     instrText.textContent = ` ${instr} `;
     instrRun.appendChild(instrText);
     p.appendChild(instrRun);
+    const separate = createWordElement(doc, 'w:r');
+    const separateChar = createWordElement(doc, 'w:fldChar');
+    separateChar.setAttribute('w:fldCharType', 'separate');
+    separate.appendChild(separateChar);
+    p.appendChild(separate);
+    addTextRun(result);
     const end = createWordElement(doc, 'w:r');
     const endChar = createWordElement(doc, 'w:fldChar');
     endChar.setAttribute('w:fldCharType', 'end');
@@ -415,13 +443,13 @@ function buildHeaderFooterFieldParagraph(
 
   if (kind === 'pageNumber') {
     addTextRun('Page ');
-    addField('PAGE');
+    addField('PAGE', '1');
     addTextRun(' of ');
     // As the token {pages} does: the number of the last page of this numbering, which NUMPAGES (the count of sheets) is not once a section starts at 4.
-    addField(`PAGEREF ${END_BOOKMARK} \\h`);
+    addField(`PAGEREF ${END_BOOKMARK} \\h`, '1');
   } else {
     addTextRun('Words: ');
-    addField('NUMWORDS');
+    addField('NUMWORDS', String(words), true);
   }
   return p;
 }

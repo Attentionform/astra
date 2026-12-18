@@ -249,6 +249,8 @@ export class TOCManipulator {
                 const bmStart = createWordElement(doc, 'w:bookmarkStart');
                 bmStart.setAttribute('w:id', freshId);
                 bmStart.setAttribute('w:name', bookmarkName);
+                // The block is not otherwise edited, so its flag is set here.
+                node.metadata.hasBookmark = true;
 
                 const bmEnd = createWordElement(doc, 'w:bookmarkEnd');
                 bmEnd.setAttribute('w:id', freshId);

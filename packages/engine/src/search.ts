@@ -236,8 +236,8 @@ function chartTexts(node: Node): string[] {
     if (typeof v === 'string' && v.length > 0) out.push(v);
     else if (typeof v === 'number' && Number.isFinite(v)) out.push(String(v));
   };
-  push(chartData?.['title']);
-  push(md['title']);
+  // An edit can note the title in both places; it is one title of the chart.
+  push(chartData?.['title'] ?? md['title']);
   const categories = chartData && Array.isArray(chartData['categories']) && (chartData['categories'] as unknown[]).length > 0 ? chartData['categories'] : md['categories'];
   if (Array.isArray(categories)) for (const c of categories) push(c);
   const series = chartData && Array.isArray(chartData['series']) && (chartData['series'] as unknown[]).length > 0 ? chartData['series'] : md['series'];

@@ -192,6 +192,8 @@ export function computeDocStats(ast: { sections: Array<{ nodes: Array<{ type: st
       }
       if (node.type === 'image') images += 1;
       pageBreaks += countExplicitPageBreaks(node);
+      // The LaTeX of a formula that stands alone is not words of the text.
+      if (node.type === 'equation') continue;
       let text = node.metadata?.text ?? '';
       // Table nodes carry concatenated cell text in metadata.text (no cell
       // boundaries), which fuses edge words. Re-space via w:tc/w:p so the
