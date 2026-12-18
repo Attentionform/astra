@@ -1,7 +1,12 @@
 import { createWordElement } from '../ooxml/ns';
 import { toError } from '../errors';
 import { headingOfNode } from '../heading-style';
-import { PPR_CHILD_ORDER, appendInSchemaOrder } from '../ooxml/schema-order';
+import { PPR_CHILD_ORDER, RPR_CHILD_ORDER, appendInSchemaOrder } from '../ooxml/schema-order';
+import { parseFontSize } from '../operation-schema';
+import { requireColour } from './colour';
+import { listOf } from './list-labels';
+import { stylesFromDom } from '../ooxml/heading-level';
+import type { DocxParser } from '../parser';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation } from './base';
 import { NumberingManipulator } from '../manipulators/numbering';
@@ -11,7 +16,7 @@ import { NumberingManipulator } from '../manipulators/numbering';
  */
 export interface ListOperation extends BaseOperation {
   action: 'list';
-  operation: 'create' | 'continue' | 'changeLevel' | 'remove';
+  operation: 'create' | 'continue' | 'changeLevel' | 'remove' | 'setMarker';
   target: string | string[]; // Paragraph nodes to convert to/from list items
   /** For create. `outline` numbers 1, 1.1, 1.1.1, for headings and clauses; a heading takes the level of its heading style. */
   listType?: 'bullet' | 'numbered' | 'outline';
@@ -20,6 +25,10 @@ export interface ListOperation extends BaseOperation {
   delta?: number; // For changeLevel: relative level shift (cur + delta)
   /** For create of a numbered list: the number of the first item. The list then has numbers of its own and does not go on from an earlier one. */
   start?: number | string;
+  /** For create and setMarker: the colour of the bullets or numbers. 'auto' lets a marker take the colour of its paragraph. */
+  markerColor?: string;
+  /** For create and setMarker: the size of the bullets or numbers, in half-points or as '12pt'. */
+  markerSize?: number | string;
   /** Node id of an existing list item to continue from (for continue; nested params.previousNodeId also honored). */
   previousNodeId?: string;
   params?: Record<string, unknown>;
@@ -132,7 +141,68 @@ function readNodeListLevel(xml: Element): number {
   return 0;
 }
 
-export function executeList(op: ListOperation, ast: DocumentAST): void {
+interface Marker {
+  /** Hex colour, or 'auto' for none of its own. */
+  color?: string;
+  halfPoints?: number;
+}
+
+function markerOf(color: unknown, size: unknown): Marker | undefined {
+  if (color === undefined && size === undefined) return undefined;
+  const marker: Marker = {};
+  if (color !== undefined) marker.color = requireColour('markerColor', color, { allowAuto: true }).replace(/^#/, '');
+  if (size !== undefined) {
+    const halfPoints = parseFontSize(size as number | string);
+    if (halfPoints === undefined || !(halfPoints > 0) || halfPoints > 3276) {
+      throw toError('E_VALIDATION', `markerSize must be a number of half-points or a size such as '12pt', got ${String(size)}`, "pass markerSize: '12pt'.");
+    }
+    marker.halfPoints = Math.round(halfPoints);
+  }
+  return marker;
+}
+
+/** Writes the marker look into the run properties of a list level, which format the bullet or number only. */
+function writeMarker(level: Element, marker: Marker): void {
+  const doc = level.ownerDocument as Document;
+  let rPr = Array.from(level.childNodes).find((n): n is Element => (n as Element).tagName === 'w:rPr');
+  if (!rPr) rPr = level.appendChild(createWordElement(doc, 'w:rPr')) as Element;
+  const set = (tag: string, value: string | null): void => {
+    for (const el of Array.from(rPr.getElementsByTagName(tag))) rPr.removeChild(el);
+    if (value === null) return;
+    const el = createWordElement(doc, tag);
+    el.setAttribute('w:val', value);
+    appendInSchemaOrder(rPr, el, RPR_CHILD_ORDER);
+  };
+  if (marker.color !== undefined) set('w:color', marker.color === 'auto' ? null : marker.color);
+  if (marker.halfPoints !== undefined) {
+    set('w:sz', String(marker.halfPoints));
+    set('w:szCs', String(marker.halfPoints));
+  }
+}
+
+/** Restyles the markers of the lists that the targets belong to, in every item of those lists, as Word does. */
+function setMarkers(ast: DocumentAST, targets: string[], marker: Marker, level: number | undefined, parser: DocxParser | undefined): void {
+  // A paragraph can take its list from its style, and the style sheet of the file holds styles that were added in this session.
+  const styles = parser ? stylesFromDom(parser.getStylesDom()) : ast.styles;
+  const numbering = new NumberingManipulator(ast);
+  const lists = new Set<string>();
+  const nodes = targets.map((target) => {
+    const node = ast.sections.flatMap((section) => section.nodes).find((n) => n.id === target);
+    if (!node) throw toError('E_NOT_FOUND', `Node ${target} not found for list operation 'setMarker'`, 'retry with ids from inspect_document.');
+    const list = (node.xml as Element).tagName === 'w:p' ? listOf(node.xml as Element, styles) : null;
+    if (!list) throw toError('E_VALIDATION', `'${target}' is not in a list`, 'target a list item, or make the list first with operation create.');
+    lists.add(list.numId);
+    return node;
+  });
+  for (const numId of lists) {
+    numbering.ensureLevels(numId);
+    const levels = numbering.levelsOf(numId).filter((lvl) => level === undefined || lvl.getAttribute('w:ilvl') === String(level - 1));
+    for (const lvl of levels) writeMarker(lvl, marker);
+  }
+  for (const node of nodes) node.version += 1;
+}
+
+export function executeList(op: ListOperation, ast: DocumentAST, parser?: DocxParser): void {
   // OP-16: accept args nested under params:{} or flat (mirrors table.ts pick).
   const raw = (op.params || {}) as Record<string, unknown>;
   const pick = <T>(key: string, flat: T | undefined): T | undefined =>
@@ -148,15 +218,27 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
   if (targets.length === 0) throw new Error("List operation requires target(s)");
 
   if (resolvedOperation !== 'create' && resolvedOperation !== 'continue' &&
-      resolvedOperation !== 'changeLevel' && resolvedOperation !== 'remove') {
+      resolvedOperation !== 'changeLevel' && resolvedOperation !== 'remove' && resolvedOperation !== 'setMarker') {
     throw new Error(
-      `Unknown list operation '${resolvedOperation}'. Expected 'create', 'continue', 'changeLevel', or 'remove'. ` +
+      `Unknown list operation '${resolvedOperation}'. Expected 'create', 'continue', 'changeLevel', 'remove', or 'setMarker'. ` +
         `Re-read the document with inspect_document and retry with a valid list operation.`
     );
   }
   const typedLevel = resolvedOperation !== 'remove' && rawLevel !== undefined && rawLevel !== null
     ? listLevelNumber(resolvedOperation, rawLevel)
     : undefined;
+
+  const marker = markerOf(pick('markerColor', op.markerColor), pick('markerSize', op.markerSize));
+  if (marker && resolvedOperation !== 'create' && resolvedOperation !== 'setMarker') {
+    throw toError('E_VALIDATION', `list.${resolvedOperation} does not style markers`, "use { action:'list', operation:'setMarker', target, markerColor, markerSize }.");
+  }
+  if (resolvedOperation === 'setMarker') {
+    const extra = ['listType', 'start', 'delta', 'previousNodeId'].filter((key) => pick(key, (op as unknown as Record<string, unknown>)[key]) !== undefined);
+    if (extra.length > 0) throw toError('E_VALIDATION', `list.setMarker takes no ${extra.join(', ')}`, 'pass target, markerColor, markerSize and level.');
+    if (!marker) throw toError('E_VALIDATION', 'list.setMarker has nothing to set', 'pass markerColor, markerSize or both.');
+    setMarkers(ast, targets, marker, typedLevel, parser);
+    return;
+  }
 
   let numId = '1';
   let joinedListStyle: 'bullet' | 'numbered' | undefined;
@@ -179,6 +261,12 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
       }
       numId = numManipulator.newNumberedList(new Map(parts.map((n, i): [number, number] => [at + i, n])), resolvedListType);
     } else numId = numManipulator.getOrCreateList(resolvedListType || 'bullet');
+    // Markers that look different make a list of its own: the lists that share the definition keep theirs.
+    if (marker) {
+      numId = numManipulator.copyList(numId);
+      numManipulator.ensureLevels(numId);
+      for (const lvl of numManipulator.levelsOf(numId)) writeMarker(lvl, marker);
+    }
     joinedListStyle = resolvedListType === 'outline' ? 'numbered' : resolvedListType || 'bullet';
   } else if (resolvedOperation === 'continue') {
     // Join the caller's list instead of forking a new sequence: an explicit

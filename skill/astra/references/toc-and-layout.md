@@ -62,7 +62,7 @@ A table or picture in a header or footer: `insert` (`type:"table"` or `"image"`)
 
 ## Other layout operations
 
-`pageBorder`, `watermark`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.
+`pageBorder`, `watermark`, `list` (`create`, `continue`, `changeLevel`, `remove`, `setMarker`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`. To change the colour or size of bullets and numbers, use `list` `setMarker` with `markerColor` and `markerSize`: a `style` or `namedStyle` change formats the words, not the markers.
 
 ## The layout of a printed paper, without text boxes
 

@@ -331,6 +331,47 @@ export class NumberingManipulator {
     return numId;
   }
 
+  /** The levels that the list `numId` shows: those of its definition and those that the list itself overrides. */
+  public levelsOf(numId: string): Element[] {
+    const num = (this.ast.numbering?.concreteNum as Record<string, Element> | undefined)?.[numId];
+    const abstract = (this.ast.numbering?.abstractNum ?? {}) as Record<string, Element>;
+    if (!num) return [];
+    const absId = directChildren(num, 'w:abstractNumId')[0]?.getAttribute('w:val') ?? '';
+    let definition: Element | undefined = abstract[absId];
+    // A list bound to a list style keeps its levels in the definition that carries the style.
+    const linked = definition ? directChildren(definition, 'w:numStyleLink')[0]?.getAttribute('w:val') : undefined;
+    if (linked) definition = Object.values(abstract).find((other) => directChildren(other, 'w:styleLink')[0]?.getAttribute('w:val') === linked);
+    const own = definition ? directChildren(definition, 'w:lvl') : [];
+    const overrides = directChildren(num, 'w:lvlOverride').flatMap((override) => directChildren(override, 'w:lvl'));
+    return [...own, ...overrides];
+  }
+
+  /**
+   * A list like `numId` on a definition of its own, so that what changes in its levels changes no other list. Returns its numId; the
+   * numbering of the new list starts anew.
+   */
+  public copyList(numId: string): string {
+    const concrete = (this.ast.numbering?.concreteNum ?? {}) as Record<string, Element>;
+    const abstract = (this.ast.numbering?.abstractNum ?? {}) as Record<string, Element>;
+    const source = concrete[numId];
+    const definition = source ? abstract[directChildren(source, 'w:abstractNumId')[0]?.getAttribute('w:val') ?? ''] : undefined;
+    if (!source || !definition) return numId;
+    const nextId = (map: Record<string, Element>): string => String(Math.max(0, ...Object.keys(map).map((k) => parseInt(k, 10)).filter((n) => !Number.isNaN(n))) + 1);
+    const absId = nextId(abstract);
+    const copy = definition.cloneNode(true) as Element;
+    copy.setAttribute('w:abstractNumId', absId);
+    // The ids and links of the original would tie the copy to it again.
+    for (const tag of ['w:nsid', 'w:tmpl', 'w:styleLink']) for (const el of directChildren(copy, tag)) copy.removeChild(el);
+    for (const lvl of directChildren(copy, 'w:lvl')) for (const el of directChildren(lvl, 'w:pStyle')) lvl.removeChild(el);
+    abstract[absId] = copy;
+    const listId = nextId(concrete);
+    const num = source.cloneNode(true) as Element;
+    num.setAttribute('w:numId', listId);
+    directChildren(num, 'w:abstractNumId')[0].setAttribute('w:val', absId);
+    concrete[listId] = num;
+    return listId;
+  }
+
   /**
    * The reference of a new list to its definition. A start override counts only from the first item of its level, and Word shows a level
    * that has no item of its own, the 6 of "6.3", as the definition starts it: a list with such levels takes a copy of the definition that

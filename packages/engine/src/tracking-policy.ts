@@ -80,6 +80,7 @@ export const TRACKING_TABLE: Readonly<Record<string, TrackingEntry>> = {
   'list.create': property,
   'list.continue': property,
   'list.changeLevel': property,
+  'list.setMarker': not('Word writes no revision mark when the definition of a list changes'),
   'list.remove': property,
   'headerFooter.set': content,
   'headerFooter.remove': content,

@@ -39,7 +39,7 @@ const PRELUDE: Record<string, Example[]> = {
 function preludeFor(name: string): Example[] {
   if (name.startsWith('image_') && name !== 'image_insert') return PRELUDE.image;
   if (name === 'chart_update' || name === 'chart_updateView3D') return PRELUDE.chart;
-  if (name === 'list_changeLevel' || name === 'list_remove') return PRELUDE.list;
+  if (name === 'list_changeLevel' || name === 'list_remove' || name === 'list_setMarker') return PRELUDE.list;
   return PRELUDE[name] ?? [];
 }
 

@@ -163,6 +163,7 @@ const EXAMPLES: Readonly<Record<string, Record<string, unknown>>> = {
   list_create: { action: 'list', operation: 'create', target: ID, listType: 'bullet' },
   list_continue: { action: 'list', operation: 'continue', target: ID, previousNodeId: '<listNodeId>' },
   list_changeLevel: { action: 'list', operation: 'changeLevel', target: ID, delta: 1 },
+  list_setMarker: { action: 'list', operation: 'setMarker', target: ID, markerColor: '000000', markerSize: '12pt' },
   list_remove: { action: 'list', operation: 'remove', target: ID },
   headerFooter_set: { action: 'headerFooter', operation: 'set', targetType: 'footer', text: 'Confidential', alignment: 'center' },
   headerFooter_place: { action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Surname / {title} / {page}', alignment: 'right', placeholder: { name: 'surname' }, match: 'Surname' },

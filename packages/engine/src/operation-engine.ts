@@ -2013,7 +2013,7 @@ export class OperationEngine {
         this.spaceBlocksAfterTable(known);
         return inserted;
       }
-      case 'list': return executeList(op as ListOperation, this.ast);
+      case 'list': return executeList(op as ListOperation, this.ast, this.parser);
       case 'headerFooter': return executeHeaderFooter(op as HeaderFooterOperation, this.ast, this.parser);
       case 'chart': return executeChart(op as ChartOperation, this.ast, this.parser, this.activeGuide);
       case 'image': {

@@ -8,7 +8,7 @@ function child(el: Element | null | undefined, tag: string): Element | null {
 const value = (el: Element | null | undefined, tag: string): string | undefined => child(el, tag)?.getAttribute('w:val') ?? undefined;
 
 /** The list and level of a paragraph, from its own properties or from its style chain. */
-function listOf(paragraph: Element, styles: StylesMap | undefined): { numId: string; level: number } | null {
+export function listOf(paragraph: Element, styles: StylesMap | undefined): { numId: string; level: number } | null {
   const pPr = child(paragraph, 'w:pPr');
   let numPr = child(pPr, 'w:numPr');
   let numId = value(numPr, 'w:numId');

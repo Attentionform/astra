@@ -18,7 +18,7 @@ One file for each `action`. Read only the one you need.
 | `namedStyle` | apply, create, modify | [operations/namedStyle.md](operations/namedStyle.md) |
 | `field` | insertTOC, insertPageNumber, insertWordCount, insertRef, setLabel, setNumbering, updateFields | [operations/field.md](operations/field.md) |
 | `equation` | insert, replace | [operations/equation.md](operations/equation.md) |
-| `list` | create, continue, changeLevel, remove | [operations/list.md](operations/list.md) |
+| `list` | create, continue, changeLevel, remove, setMarker | [operations/list.md](operations/list.md) |
 | `headerFooter` | set, remove | [operations/headerFooter.md](operations/headerFooter.md) |
 | `chart` | insert, update, updateView3D | [operations/chart.md](operations/chart.md) |
 | `image` | insert, replace, resize, reposition, setWrap, setCaption, delete, setAltText | [operations/image.md](operations/image.md) |

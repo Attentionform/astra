@@ -718,8 +718,10 @@ const equationOp = z.object({
 const listOp = z.object({
   action: z.literal('list'),
   ...tracking,
-  operation: z.enum(['create', 'continue', 'changeLevel', 'remove']),
+  operation: z.enum(['create', 'continue', 'changeLevel', 'remove', 'setMarker']).describe('setMarker: the colour and size of the bullets or numbers of the list that target is in, for all its items (with level, of that level only).'),
   target: nodeIdOrList,
+  markerColor: colourField({ allowAuto: true }).describe("create, setMarker: the colour of the bullets or numbers; 'auto' follows the text. With create the list is a list of its own.").optional(),
+  markerSize: fontSizeOrSzSchema.describe("create, setMarker: their size, in half-points or as '12pt'.").optional(),
   listType: z.enum(['bullet', 'numbered', 'outline']).describe('outline: 1, 1.1, 1.1.1; a heading takes its heading level.').optional(),
   previousNodeId: z.string().min(1).max(256).optional(),
   start: z.union([z.number().int().min(0).max(32767), z.string().max(60).regex(/^\d{1,5}(\.\d{1,5}){0,8}$/)]).describe("create, numbered or outline: the number of the first item; the list does not go on from an earlier one. '3.2.1' gives a number for each level, from level 1.").optional(),

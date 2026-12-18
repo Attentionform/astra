@@ -447,3 +447,59 @@ describe('a start number', () => {
     expect((await doc.validate()).valid).toBe(true);
   });
 });
+
+describe('the colour and size of list markers', () => {
+  const made = () => Document.create({ markdown: '- one\n- two\n\nBetween.\n\nPlain.' });
+  const ids = async (doc: Document, pattern: RegExp) => (await doc.inspect()).split('\n').map((l) => l.split(' | ')).filter((c) => /^\d+$/.test(c[1] ?? '') && pattern.test(c.slice(4).join('|'))).map((c) => c[0]);
+  /** The first level of the definition that a paragraph with these words uses. */
+  const level = async (doc: Document, words: string, index = 0) => {
+    const zip = new AdmZip(await doc.toBuffer());
+    const paragraph = zip.readAsText('word/document.xml').split('<w:p ').find((p) => p.includes(`>${words}<`))!;
+    const numId = /<w:numId w:val="(\d+)"/.exec(paragraph)![1];
+    const numbering = zip.readAsText('word/numbering.xml');
+    const abstractId = new RegExp(`<w:num\\s[^>]*w:numId="${numId}"[^>]*>\\s*<w:abstractNumId w:val="(\\d+)"`).exec(numbering)![1];
+    const abstract = numbering.split(`w:abstractNumId="${abstractId}"`)[1].split('</w:abstractNum>')[0];
+    return abstract.split('<w:lvl ')[index + 1];
+  };
+
+  it('restyles the markers of an existing list', async () => {
+    const doc = await made();
+    await doc.batch([{ action: 'list', operation: 'setMarker', target: (await ids(doc, /one/))[0], markerColor: 'FF0000', markerSize: '14pt' }]);
+    for (const index of [0, 1]) expect(await level(doc, 'two', index)).toMatch(/<w:color w:val="FF0000"\/><w:sz w:val="28"\/><w:szCs w:val="28"\/>/);
+    expect((await doc.validate()).valid).toBe(true);
+  });
+
+  it('restyles one level, and lets a marker follow the text', async () => {
+    const doc = await made();
+    await doc.batch([{ action: 'list', operation: 'setMarker', target: (await ids(doc, /one/))[0], level: 1, markerColor: 'auto' }]);
+    expect(await level(doc, 'one', 0)).not.toContain('<w:color');
+    expect(await level(doc, 'one', 1)).toContain('<w:color');
+  });
+
+  it('gives a new list markers of its own, and leaves the others as they were', async () => {
+    const doc = await made();
+    await doc.batch([{ action: 'list', operation: 'create', listType: 'bullet', target: (await ids(doc, /Plain/))[0], markerColor: '00FF00' }]);
+    expect(await level(doc, 'Plain.')).toContain('00FF00');
+    expect(await level(doc, 'one')).not.toContain('00FF00');
+    await doc.batch([{ action: 'list', operation: 'create', listType: 'numbered', start: 3, target: (await ids(doc, /Between/))[0], markerSize: 30 }]);
+    expect(await level(doc, 'Between.')).toContain('<w:sz w:val="30"/>');
+    expect((await doc.validate()).valid).toBe(true);
+  });
+
+  it('restyles the list that a paragraph takes from its style', async () => {
+    const doc = await Document.create({ markdown: 'Plain.' });
+    await doc.batch([{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'Styled item', style: 'List Bullet' }]);
+    const target = (await doc.inspect()).split('\n').map((l) => l.split(' | ')).filter((c) => /^\d+$/.test(c[1] ?? '') || c[0].startsWith('_bk_')).at(-1)![0];
+    await doc.batch([{ action: 'list', operation: 'setMarker', target, markerColor: '000000' }]);
+    expect(await xml(doc, 'word/numbering.xml')).toContain('<w:color w:val="000000"/>');
+  });
+
+  it('refuses what it would not do', async () => {
+    const doc = await made();
+    const one = (await ids(doc, /one/))[0];
+    await expect(doc.batch([{ action: 'list', operation: 'setMarker', target: one }])).rejects.toThrow(/markerColor/);
+    await expect(doc.batch([{ action: 'list', operation: 'setMarker', target: (await ids(doc, /Plain/))[0], markerColor: 'FF0000' }])).rejects.toThrow(/not in a list/);
+    await expect(doc.batch([{ action: 'list', operation: 'remove', target: one, markerColor: 'FF0000' }])).rejects.toThrow(/setMarker/);
+    await expect(doc.batch([{ action: 'list', operation: 'setMarker', target: one, markerColor: 'FF0000', listType: 'numbered' }])).rejects.toThrow(/listType/);
+  });
+});
