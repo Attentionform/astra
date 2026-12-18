@@ -1,10 +1,28 @@
 // The text of a paragraph as a reader of the document sees it, formulas included.
-import { characterInTree } from './paragraph-text';
+import { characterInTree, isRemoved } from './paragraph-text';
 import { ommlToLatex } from './omml';
 
 function inside(el: Element, tag: string): boolean {
   for (let n = el.parentNode; n; n = n.parentNode) if ((n as Element).tagName === tag) return true;
   return false;
+}
+
+/** True when a math run or text is deleted by a tracked change: inside a `w:del`, or a run whose properties carry a `w:del` mark. */
+export function isDeletedMath(el: Element): boolean {
+  if (isRemoved(el)) return true;
+  for (let node: globalThis.Node | null = el; node && node.nodeType === 1; node = node.parentNode) {
+    if ((node as Element).tagName !== 'm:r') continue;
+    const rPr = Array.from(node.childNodes).find((c): c is Element => c.nodeType === 1 && (c as Element).tagName === 'w:rPr');
+    if (rPr && Array.from(rPr.childNodes).some((c) => c.nodeType === 1 && (c as Element).tagName === 'w:del')) return true;
+  }
+  return false;
+}
+
+/** A formula with every run deleted: inside a deletion, or each of its runs marked. */
+function isDeletedFormula(math: Element): boolean {
+  if (isDeletedMath(math)) return true;
+  const runs = Array.from(math.getElementsByTagName('m:r'));
+  return runs.length > 0 && runs.every((run) => isDeletedMath(run));
 }
 
 /** The text of an element with each inline formula as `\\(latex\\)`, in document order with the runs around it. */
@@ -15,7 +33,7 @@ export function textWithMath(element: Element): string {
     const el = all[i] as Element;
     const character = characterInTree(el);
     if (character && !inside(el, 'm:oMath')) text += character;
-    else if (el.tagName === 'm:oMath' && !inside(el, 'm:oMathPara')) {
+    else if (el.tagName === 'm:oMath' && !inside(el, 'm:oMathPara') && !isDeletedFormula(el)) {
       const latex = ommlToLatex(el) ?? Array.from(el.getElementsByTagName('m:t')).map((t) => t.textContent || '').join('');
       text += `\\(${latex}\\)`;
     }

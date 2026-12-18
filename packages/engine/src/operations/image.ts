@@ -31,7 +31,7 @@ import { placeDrawingName, SAMPLE_LOGO_SIZE } from './picture-place';
 import { SAMPLE_LOGO } from './sample-logo';
 import { contentBoxOf, columnLayoutNote } from './chart-size';
 import { captionKindOf, numberCaption } from './reference';
-import { captionHasMarks, keepWithNext, writeMarkedCaption } from './caption-text';
+import { captionIsRewritten, keepWithNext, writeMarkedCaption } from './caption-text';
 import { textWithMath } from '../ooxml/math-text';
 import { trackPropertyChanges } from '../ooxml/property-tracker';
 
@@ -475,7 +475,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       // Only what differs changes, so a numbering field or a bookmark in the caption stays where it is.
       const captionTracked = trackingRequested(op, ast.settings.trackChanges);
       const captionStamp = revisionStampOf(op, ast.settings.defaultAuthor);
-      if (captionHasMarks(op.captionText)) {
+      if (captionIsRewritten(nextNode.xml as Element, op.captionText)) {
         const context = captionTracked ? { author: captionStamp.author, date: captionStamp.date, next: () => takeRevisionId(ast) } : undefined;
         revisionIds.push(...writeMarkedCaption(nextNode.xml as Element, op.captionText, ast, parser, context));
       } else revisionIds.push(...writeParagraphText(nextNode.xml as Element, op.captionText, {

@@ -26,7 +26,7 @@ import { addGridColumn, deleteGridColumn, setGridColumnWidth, setGridColumnWidth
 import { cellCovering, readTableGrid, rowCells, tableRows } from '../ooxml/table-grid';
 import { BORDER_LINES, colourForms, requireBorderSize, requireColour, resolveColourInput } from './colour';
 import { captionKindOf, numberCaption } from './reference';
-import { captionHasMarks, keepWithNext, writeMarkedCaption } from './caption-text';
+import { captionIsRewritten, keepWithNext, writeMarkedCaption } from './caption-text';
 import { textWithMath } from '../ooxml/math-text';
 import type { DocxParser } from '../parser';
 
@@ -891,7 +891,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       // A new caption, or one whose formulas and marks are to show, is written as a table cell is.
       let ids: number[] = [];
       if (fresh) writeMarkedCaption(capEl, captionText, ast, parser);
-      else if (captionHasMarks(captionText)) ids = writeMarkedCaption(capEl, captionText, ast, parser, capCtx ?? undefined);
+      else if (captionIsRewritten(capEl, captionText)) ids = writeMarkedCaption(capEl, captionText, ast, parser, capCtx ?? undefined);
       else ids = writeParagraphText(capEl, captionText, {
         tracked: trackedCaption, author: capCtx?.author ?? '', date: capCtx?.date ?? '', nextId: () => takeRevisionId(ast),
         fields: pick('removeFields', op.removeFields) === true ? 'replace' : undefined,

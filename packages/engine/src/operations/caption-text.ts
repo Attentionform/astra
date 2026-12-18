@@ -25,6 +25,11 @@ function endOfField(span: [Element, Element]): Element {
   return last;
 }
 
+/** Whether the caption is written anew: its new text has marks, or it holds a formula, which no edit of text can change. */
+export function captionIsRewritten(paragraph: Element, text: string): boolean {
+  return captionHasMarks(text) || paragraph.getElementsByTagName('m:oMath').length > 0;
+}
+
 /** What follows `last` in the paragraph, inside whatever holds it, without the ends of bookmarks. */
 function following(paragraph: Element, last: Element): Element[] {
   const found: Element[] = [];

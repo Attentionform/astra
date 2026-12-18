@@ -187,3 +187,16 @@ describe('the settings part that numbering settings need', () => {
     expect(await xml(doc, '[Content_Types].xml')).toContain('/word/settings.xml');
   });
 });
+
+describe('a formula deleted as a tracked change', () => {
+  it('is not read as text of its paragraph any more', async () => {
+    const [doc, table] = await withTable();
+    await doc.batch([{ action: 'table', operation: 'setCaption', target: table, captionText: 'Table 1: Old \\(y_1\\)' }]);
+    await doc.batch([{ action: 'table', operation: 'setCaption', target: table, captionText: 'Table 1: New', trackChanges: true }]);
+    await doc.batch([{ action: 'table', operation: 'updateCell', target: table, row: 2, col: 1, text: '\\(z^3\\)', trackChanges: true }]);
+    await doc.batch([{ action: 'table', operation: 'updateCell', target: table, row: 2, col: 1, text: '*three*', trackChanges: true }]);
+    const read = await doc.inspect();
+    expect(read).not.toContain('y_1');
+    expect(read).not.toContain('z^3');
+  });
+});

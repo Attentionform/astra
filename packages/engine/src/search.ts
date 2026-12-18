@@ -8,7 +8,8 @@ import type { DocumentAST, Node } from './ast';
 import type { DocxParser } from './parser';
 import { toError } from './errors';
 import { DOMParser } from './ooxml/dom-parser';
-import { isRemoved, textWithRevisions, visibleText } from './ooxml/paragraph-text';
+import { textWithRevisions, visibleText } from './ooxml/paragraph-text';
+import { isDeletedMath } from './ooxml/math-text';
 import { tableCellParagraphs } from './operations/base';
 import { headingOfNode } from './heading-style';
 
@@ -150,17 +151,6 @@ function paragraphUnit(source: Element, part: string, base: Omit<SearchUnit, 'te
 
 /** What a paragraph holds besides its text, as units of their own: its equations and the charts that it carries. */
 type Extras = { relationshipsOf: (part: string) => Record<string, string> | undefined; parser: DocxParser };
-
-/** True when a math run or text is deleted by a tracked change: inside a `w:del`, or a run whose properties carry a `w:del` mark. */
-function isDeletedMath(el: Element): boolean {
-  if (isRemoved(el)) return true;
-  for (let node: globalThis.Node | null = el; node && node.nodeType === 1; node = node.parentNode) {
-    if ((node as Element).tagName !== 'm:r') continue;
-    const rPr = Array.from(node.childNodes).find((c): c is Element => c.nodeType === 1 && (c as Element).tagName === 'w:rPr');
-    if (rPr && Array.from(rPr.childNodes).some((c) => c.nodeType === 1 && (c as Element).tagName === 'w:del')) return true;
-  }
-  return false;
-}
 
 function equationUnits(p: Element, part: string, base: Omit<SearchUnit, 'text' | 'part' | 'revision' | 'kind'>, includeDeleted: boolean): SearchUnit[] {
   const out: SearchUnit[] = [];
