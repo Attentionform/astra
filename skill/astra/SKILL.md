@@ -30,7 +30,7 @@ Both give the same results: the same operations, the same node ids, the same che
 - A reply that says `nextOffset` has more rows. A reply that says `truncated` cut rows at your limit.
 - To add several paragraphs, headings, lists or tables, write them as Markdown and use `compose_document` or `astra compose <file> part.md --anchor <id>`. It is shorter than one operation for each block.
 - To fill a cover (title, subtitle, client, author, date) or any placeholder while composing, start the Markdown with `name: value` lines between two `---` lines.
-- A `.md` file that is used again and again can be a template: `astra create out.docx --template ./file.md --var name=value` (see the CLI guide).
+- A `.md` file that is used again and again can be a template: `astra create out.docx --template ./file.md --var name=value` (see `astra help create`).
 - When page images or PDF fail: `astra doctor` says what to install.
 - To choose a template: `astra template list`, `astra template preview <name> --out page.png`. To see how one is built, or to make your own from it: `astra template recipe <name> [--page-size A4] [--style-guide <name>]` prints its operations for your page.
 - To choose or write a style guide: `astra guide list`, `astra guide show <name>`, `astra guide init brand.md`.

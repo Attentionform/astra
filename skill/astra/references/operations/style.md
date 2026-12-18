@@ -8,7 +8,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `trackChanges` | boolean | no | Record this edit as a tracked change (true) or not (false), whatever the document setting is. |
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
-| `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
+| `target` | string (1 to 256 characters) or array of string (1 to 100 items) | yes |  |
 | `properties` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, fill, caps, smallCaps, letterSpacing, tabStops, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase, regex } | no |  |
 | `params` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, fill, caps, smallCaps, letterSpacing, tabStops, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase, regex } | no |  |
 | `borderTop` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
@@ -52,6 +52,14 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 **`color`**: A colour: 6 hex digits such as FF0000 (optionally with #), "auto", a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
+
+## Notes
+
+- target may be a table, or a row, column or block of its cells: t_001:r2, t_001:c3, t_001:r2c1-r5c3 (table:2:r1 by number).
+- With regex:true, match is a regular expression; with a table or cells as target it is looked for in every cell (matchAll for every occurrence).
+- fill is the paragraph background; caps, smallCaps and letterSpacing apply to letters; tabStops replaces the tab stops of the paragraph.
+- With `match` the style applies to that text only (a word-level span; runs are split). matchAll styles every occurrence and matchCase:false ignores case. A match that is not there fails with E_NOT_FOUND.
+- placeholder: true, or {"name":"client"}, makes the words of match (or the paragraph) a placeholder that fill replaces.
 
 ## Examples
 

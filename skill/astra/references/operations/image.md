@@ -14,6 +14,7 @@ Needs `operation`, one of: `insert`, `replace`, `resize`, `reposition`, `setWrap
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
 | `position` | "before" \| "after" | no |  |
 | `target` | string (1 to 256 characters) | no |  |
+| `id` | string (1 to 256 characters) | no | insert: an id of your own for the new paragraph. |
 | `pageType` | "default" \| "first" \| "even" | no |  |
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
 | `fileData` | string (up to 20000000 characters) | no |  |
@@ -28,9 +29,14 @@ Needs `operation`, one of: `insert`, `replace`, `resize`, `reposition`, `setWrap
 | `relativeTo` | "page" \| "margin" | no | What x and y count from (default margin). |
 | `captionText` | string (up to 5000 characters) | no |  |
 | `label` | string (1 to 30 characters) | no | With captionText: numbers the caption with a field, citable by this name. |
-| `removeFields` | boolean | no |  |
+| `removeFields` | boolean | no | As in replace: allows a change that turns a field into plain text or takes it away. |
 | `altText` | string (up to 5000 characters) | no |  |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
+
+## Notes
+
+- insert takes fileData (base64) or filePath (read from allowedDir, else the folder of the open document).
+- width and height are EMU (914400 per inch, 12700 per point, 9525 per pixel at 96 dpi) or a length such as "20mm"; width also takes "text", "page" or a percentage. Give one and the other follows the aspect ratio.
 
 ## Examples
 

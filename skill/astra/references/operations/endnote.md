@@ -14,7 +14,7 @@ Needs `operation`, one of: `insert`.
 | `anchor` | string (1 to 256 characters) | yes | A node id, or 'start' / 'end' for the first / last block. |
 | `text` | string (1 to 50000 characters) | yes |  |
 | `id` | string (1 to 256 characters) | no |  |
-| `offset` | integer | no | Characters into the paragraph where the mark goes (default: its end). |
+| `offset` | integer | no | Characters into the paragraph where the mark goes (default: its end). A formula counts as no characters. |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 ## Examples

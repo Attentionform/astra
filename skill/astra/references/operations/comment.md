@@ -14,6 +14,10 @@ Needs `operation`, one of: `insert`, `reply`, `resolve`, `unresolve`, `delete`.
 | `date` | string | no |  |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
+## Notes
+
+- resolve, unresolve and delete take the comment id as 3 or comment:3.
+
 ## Examples
 
 Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.

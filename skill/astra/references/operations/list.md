@@ -11,7 +11,7 @@ Needs `operation`, one of: `create`, `continue`, `changeLevel`, `remove`.
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
 | `operation` | "create" \| "continue" \| "changeLevel" \| "remove" | yes |  |
-| `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
+| `target` | string (1 to 256 characters) or array of string (1 to 100 items) | yes |  |
 | `listType` | "bullet" \| "numbered" \| "outline" | no | outline: 1, 1.1, 1.1.1; a heading takes its heading level. |
 | `previousNodeId` | string (1 to 256 characters) | no |  |
 | `start` | integer (0 to 32767) or string (up to 60 characters) | no | create, numbered or outline: the number of the first item; the list does not go on from an earlier one. '3.2.1' gives a number for each level, from level 1. |

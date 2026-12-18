@@ -20,6 +20,10 @@ Needs `operation`, one of: `setColumns`, `split`, `merge`.
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
+## Notes
+
+- setColumns takes columns (1-12), spacing and separator; split and merge take no more.
+
 ## Examples
 
 Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.

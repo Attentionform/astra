@@ -12,7 +12,7 @@ Needs `operation`, one of: `apply`, `create`, `modify`.
 | `date` | string | no |  |
 | `operation` | "apply" \| "create" \| "modify" | yes | apply: put the style on target. create: make a style named styleName. modify: change the formatting of the style that styleName names. |
 | `styleName` | string (1 to 128 characters) | yes |  |
-| `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | no | apply: the paragraph ids that take the style. |
+| `target` | string (1 to 256 characters) or array of string (1 to 100 items) | no | apply: the paragraph ids that take the style. |
 | `kind` | "paragraph" \| "character" \| "table" | no | create: a paragraph style (default), a character style, which formats words, or a table style. |
 | `tableBorders` | object { top, bottom, left, right, insideH, insideV } | no | Table style: its lines around the table and between rows (insideH) and columns (insideV). |
 | `headerRow` | object { bold, color, fill, borderBottom } | no | Table style: the look of the header row. |
@@ -26,6 +26,11 @@ Needs `operation`, one of: `apply`, `create`, `modify`.
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 **`properties`**: create, modify: the formatting, with the keys of the style operation (bold, color, fontSize, fontFamily, alignment, spacingBefore, indentFirstLine, borderBottom, fill, tabStops, keepWithNext, caps ...).
+
+## Notes
+
+- apply on a table id puts a table style on it and clears lines and shading set on its cells, so the style shows. Booktabs is built in (a heavy line above and below, a light one under the header row); insert table takes it as tableStyle too.
+- create with kind "table" takes properties for the text, tableBorders, headerRow and bandFill.
 
 ## Examples
 

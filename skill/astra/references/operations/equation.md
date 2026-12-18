@@ -23,6 +23,13 @@ Needs `operation`, one of: `insert`, `replace`.
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
+## Notes
+
+- A client `id` is accepted.
+- mode "plain" keeps the text as written; "auto" and "latex" read it as LaTeX.
+- LaTeX covers what papers use: \frac, \binom, \sqrt, sums, \left..\right and norms, matrices, cases, aligned, \underbrace, \mathbb, \mathcal, \mathbf. A construct with no Word form is refused by name.
+- number: "auto" numbers the equation as a Word field, "auto-sub" letters the lines of an aligned block (3a, 3b), other text is the number as written (A.1). label names it for field insertRef and also numbers it. numberSide puts the number left or right (default).
+
 ## Examples
 
 Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.

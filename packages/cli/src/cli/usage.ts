@@ -62,14 +62,15 @@ export function printUsage(out: GlobalOpts): number {
 export const USAGE_CODE = 'E_USAGE';
 export const USAGE_REMEDY = 'check arguments with `astra --help` (or `astra <command> --help`), then retry';
 
-export function usage(out: GlobalOpts, message?: string): number {
+/** `brief`: the command was typed correctly, so the message stands alone without the list of commands. */
+export function usage(out: GlobalOpts, message?: string, brief = false): number {
   const cleaned = message !== undefined ? cleanCliMessage(rewriteMcpRemedies(message)) : undefined;
   const humanMsg = cleaned;
   // Under --json stdout must stay pure machine JSON: stderr goes quiet
   // unless --verbose keeps the human dump as an escape hatch.
   if (!out.json || out.verbose) {
     if (humanMsg) printStderr(`${CLI_NAME}: usage error: ${humanMsg}`);
-    printStderr(
+    if (!brief) printStderr(
     [
       `Usage: ${CLI_NAME} [--json] [--verbose] [--office-version <version>] [--version] [--help] <command> [args]`,
       '  --office-version <version>  Office schema version every validation runs against: Office2007, Office2010, Office2013, Office2016, Office2019, Office2021 or Microsoft365 (default Office2019; also ASTRA_OFFICE_VERSION)',

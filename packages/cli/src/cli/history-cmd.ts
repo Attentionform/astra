@@ -76,6 +76,7 @@ function sidecarGate(out: GlobalOpts, cmd: string, file: string): number | null 
     `${cmd}: no history sidecar exists for "${file}" — nothing has been recorded yet. ` +
       `Remedy: create it explicitly with \`${CLI_NAME} history <docx> --init\` (alias --track; ` +
       `opt-in checkpointing — ordinary commands never create it), then retry`,
+    true,
   );
 }
 

@@ -10,7 +10,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { operationActions, operationJsonSchema, operationExamples } from '../packages/engine/src/internal';
+import { describeOperation, operationActions, operationJsonSchema, operationExamples } from '../packages/engine/src/internal';
 
 export const REPO_ROOT = path.resolve(__dirname, '..');
 export const SKILL_DIR = path.join(REPO_ROOT, 'skill', 'astra');
@@ -48,7 +48,7 @@ function range(min: unknown, max: unknown, unit: string): string {
 }
 
 /** A short, exact description of the type of a field. */
-function typeOf(raw: Schema, defs: Record<string, Schema>): string {
+function typeOf(raw: Schema, defs: Record<string, Schema>, inArray = false): string {
   const s = resolveRef(raw, defs);
   if (Array.isArray(s.enum)) {
     const values = (s.enum as unknown[]).map((v) => JSON.stringify(v));
@@ -57,11 +57,12 @@ function typeOf(raw: Schema, defs: Record<string, Schema>): string {
   if ('const' in s) return JSON.stringify(s.const);
   for (const key of ['anyOf', 'oneOf'] as const) {
     const options = s[key];
-    if (Array.isArray(options)) return [...new Set((options as Schema[]).map((o) => typeOf(o, defs)))].join(' or ');
+    if (Array.isArray(options)) return [...new Set((options as Schema[]).map((o) => typeOf(o, defs, inArray)))].join(' or ');
   }
   switch (s.type) {
     case 'string':
-      return `string${range(s.minLength, s.maxLength, ' characters')}`;
+      // Inside a list the length of one text is noise that hides the shape.
+      return inArray ? 'string' : `string${range(s.minLength, s.maxLength, ' characters')}`;
     case 'integer':
       return `integer${range(typeof s.exclusiveMinimum === 'number' ? s.exclusiveMinimum + 1 : s.minimum, s.maximum, '')}`;
     case 'number':
@@ -69,8 +70,8 @@ function typeOf(raw: Schema, defs: Record<string, Schema>): string {
     case 'boolean':
       return 'boolean';
     case 'array': {
-      const items = s.items ? typeOf(s.items as Schema, defs) : 'any';
-      return `array of ${items}${range(s.minItems, s.maxItems, ' items')}`;
+      const items = s.items ? typeOf(s.items as Schema, defs, true) : 'any';
+      return `array of ${items.includes(' or ') ? `(${items})` : items}${inArray ? '' : range(s.minItems, s.maxItems, ' items')}`;
     }
     case 'object':
       return s.properties ? `object { ${Object.keys(s.properties as object).join(', ')} }` : 'object';
@@ -102,6 +103,8 @@ function renderAction(action: string): string {
     lines.push(`| \`${name}\` | ${typeOf(prop, defs)} | ${required.has(name) ? 'yes' : 'no'} | ${inline} |`);
   }
   for (const [name, note] of long) lines.push('', `**\`${name}\`**: ${note}`);
+  const notes = (describeOperation(action) as { notes?: readonly string[] }).notes;
+  if (notes) lines.push('', '## Notes', '', ...notes.map((note) => `- ${note}`));
   const examples = Object.entries(operationExamples()).filter(([key]) => key === action || key.startsWith(`${action}_`));
   if (examples.length > 0) {
     lines.push('', '## Examples', '', 'Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.', '');

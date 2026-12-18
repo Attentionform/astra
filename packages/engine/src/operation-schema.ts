@@ -670,7 +670,7 @@ const fieldOp = z.object({
   restart: z.enum(['none', 'heading1', 'heading2']).describe('setNumbering: start equation numbers again after these headings.').optional(),
   prefixes: z.object({ eq: z.string().max(30), fig: z.string().max(30), tab: z.string().max(30), sec: z.string().max(30) }).partial().strict().describe("setNumbering: the words of 'full' references.").optional(),
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
-  offset: z.number().int().min(0).describe('insertRef: character position in the paragraph; the end without it.').optional(),
+  offset: z.number().int().min(0).describe('insertRef: character position in the paragraph; the end without it. A formula counts as no characters.').optional(),
   kind: z.enum(['eq', 'fig', 'tab', 'sec', 'fn', 'page']).describe('insertRef and setLabel: what is cited.').optional(),
   label: z.string().min(1).max(30).describe('insertRef and setLabel: its name; letters, digits, _ - :.').optional(),
   format: z.enum(['number', 'bracketed', 'mark', 'full', 'page']).describe("insertRef: '3', '(3)', a footnote mark, 'Figure 3' or the page number.").optional(),
@@ -902,6 +902,7 @@ const imageOp = z.object({
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
   position: operationInsertPosition,
   target: z.string().min(1).max(256).optional(),
+  id: z.string().min(1).max(256).describe('insert: an id of your own for the new paragraph.').optional(),
   // insert with target 'header' or 'footer':
   pageType: z.enum(['default', 'first', 'even']).optional(),
   sectionIndex: sectionNumber.optional(),
@@ -915,7 +916,7 @@ const imageOp = z.object({
   ...picturePlace,
   captionText: z.string().max(5_000).optional(),
   label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name.').optional(),
-  removeFields: z.boolean().optional(),
+  removeFields: z.boolean().describe('As in replace: allows a change that turns a field into plain text or takes it away.').optional(),
   altText: z.string().max(5_000).optional(),
   expectedVersion,
 }).strict();
@@ -940,7 +941,7 @@ const footnoteOp = z.object({
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT),
   text: z.string().min(1).max(50_000),
   id: z.string().min(1).max(256).optional(),
-  offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end).').optional(),
+  offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end). A formula counts as no characters.').optional(),
   label: z.string().min(1).max(30).describe('A name to cite the footnote by (field insertRef, kind fn).').optional(),
   expectedVersion,
 }).strict();
@@ -952,7 +953,7 @@ const endnoteOp = z.object({
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT),
   text: z.string().min(1).max(50_000),
   id: z.string().min(1).max(256).optional(),
-  offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end).').optional(),
+  offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end). A formula counts as no characters.').optional(),
   expectedVersion,
 }).strict();
 

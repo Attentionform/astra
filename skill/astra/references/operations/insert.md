@@ -12,14 +12,14 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `xml` | string (up to 500000 characters) | no |  |
 | `id` | string (1 to 256 characters) | no |  |
 | `placeholder` | true or object { name } | no | The words are a placeholder: true, or {"name"} for the name that fill takes (letters, digits, _). |
-| `headers` | array of string (up to 10000 characters) or array of string (up to 10000 characters) (1 to 100 items) (up to 100 items) | no | Table header row (repeats on each page). With rows and no headers the table has no header row. |
-| `rows` | array of array of string (up to 10000 characters) or array of string (up to 10000 characters) (1 to 100 items) (up to 100 items) (up to 1000 items) | no | Table body rows; every row has as many cells as headers and as every other row. A cell is a text, or a list of texts for several paragraphs. |
+| `headers` | array of (string or array of string) (up to 100 items) | no | Table header row (repeats on each page). With rows and no headers the table has no header row. |
+| `rows` | array of (array of (string or array of string)) (up to 1000 items) | no | Table body rows; every row has as many cells as headers and as every other row. A cell is a text, or a list of texts for several paragraphs. |
 | `cellPadding` | integer or object { top, left, bottom, right } | no | Space inside each cell, in twips: one number for all sides, or {top, left, bottom, right}. |
 | `tableStyle` | string (up to 128 characters) | no | Table: a table style of the document (default TableGrid). |
 | `characterStyle` | string (1 to 128 characters) | no | Paragraph: a character style for the new text, such as Strong. |
 | `style` | string (1 to 128 characters) | no | Paragraph: its paragraph style, such as "Heading 1". |
-| `widths` | array of integer (at least 1) (up to 100 items) or array of string (up to 16 characters) (up to 100 items) | no | Table: column widths, one each: twips, or shares such as "30%". |
-| `columnWidths` | array of integer (at least 1) (up to 100 items) or array of string (up to 16 characters) (up to 100 items) | no | Table: column widths, one each: twips, or shares such as "30%". |
+| `widths` | array of integer (at least 1) (up to 100 items) or array of string (up to 100 items) | no | Table: column widths, one each: twips, or shares such as "30%". |
+| `columnWidths` | array of integer (at least 1) (up to 100 items) or array of string (up to 100 items) | no | Table: column widths, one each: twips, or shares such as "30%". |
 | `indent` | integer or string (up to 32 characters) | no | Table: distance from the left margin, twips or "10mm". |
 | `columnAlign` | array of "left" \| "center" \| "right" (up to 100 items) | no | Table: the alignment of each column. |
 | `borders` | "all" \| "none" | no | Table: 'none' for a table without lines. |
@@ -40,7 +40,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `chartType` | "column" \| "bar" \| "line" \| "pie" \| "doughnut" \| "area" \| "scatter" \| "combo" \| "columnStacked" \| "barStacked" \| "columnPercentStacked" \| "barPercentStacked" \| "bar3D" \| "line3D" \| "pie3D" \| "column3D" | no |  |
 | `holeSize` | integer (1 to 90) | no | Doughnut hole, in percent of the diameter (1 to 90). |
 | `title` | string (up to 1000 characters) | no |  |
-| `categories` | array of string (up to 500 characters) (up to 1000 items) | no |  |
+| `categories` | array of string (up to 1000 items) | no |  |
 | `series` | array of object { name, values, color } (up to 100 items) | no |  |
 | `view3D` | object | no |  |
 | `shape` | string (up to 32 characters) | no |  |
@@ -72,6 +72,14 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 **`headerFill`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
 
 **`zebraFill`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
+
+## Notes
+
+- A client `id` is accepted (insert, equation, footnote, chart and image accept it; other operations reject it).
+- A table from type:"table" repeats its header row across pages.
+- A cell of headers or rows may be a list of texts, one paragraph each. anchor may be a cell address (tableId:r1c2) to add a paragraph or a table inside that cell.
+- Table look: tableStyle, widths, columnAlign (one per column) and borders:"none".
+- In a cell \\(...\\) is a formula (LaTeX); $...$ stays text.
 
 ## Examples
 

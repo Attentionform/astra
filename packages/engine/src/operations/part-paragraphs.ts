@@ -135,6 +135,16 @@ function runOnCellParagraph(action: string, ast: DocumentAST, ids: string[], exe
   return { warnings: [...(outcome?.warnings ?? [])], ...(outcome?.revisionIds?.length ? { revisionIds: outcome.revisionIds } : {}) };
 }
 
+/** Says why an operation that cannot reach into a note does not, where it would say that the paragraph is not found. */
+function refuseNoteParagraph(op: BaseOperation & Record<string, unknown>, action: string, ast: DocumentAST, parser: DocxParser): void {
+  const params = (op['params'] ?? {}) as Record<string, unknown>;
+  const named = [op['anchor'], op['target'], params['anchor'], params['target']].flat().filter((x): x is string => typeof x === 'string' && x.length > 0);
+  if (named.length === 0 || named.every((id) => findNode(ast, id) !== undefined)) return;
+  if (parser.getNoteParagraphIds().some((p) => named.some((id) => p.ids.includes(id)))) {
+    throw new Error(`E_VALIDATION: '${action}' does not act on a footnote or endnote paragraph. Remedy: name a paragraph of the body; the text of a note is changed with replace, style, namedStyle or clearFormat.`);
+  }
+}
+
 /**
  * Runs a paragraph operation on a header or footer paragraph, when its id names one. Returns null when it does not: a body paragraph, or an id
  * that nothing has, goes the usual way.
@@ -146,8 +156,12 @@ export function runOnHeaderFooterParagraph(
   parser: DocxParser | undefined,
   execute: (view: DocumentAST) => unknown,
 ): PartRoute | null {
-  if (!parser || !PART_ACTIONS.has(action)) return null;
+  if (!parser) return null;
   const fields = op as BaseOperation & Record<string, unknown>;
+  if (!PART_ACTIONS.has(action)) {
+    refuseNoteParagraph(fields, action, ast, parser);
+    return null;
+  }
   if (action === 'namedStyle' && fields['operation'] !== 'apply') return null;
   if (action === 'insert' && fields['type'] !== undefined && fields['type'] !== 'paragraph') return null;
   const named = namedIds(fields, action);

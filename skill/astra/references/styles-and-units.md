@@ -47,4 +47,4 @@ A style guide gives tables, callouts, code blocks and charts a house look. Bundl
 - `validate` with a guide lists the places where the document differs from it.
 - Guide notes (a bad colour, an unknown key) come back as `styleWarnings`.
 
-For the layout of a guide file, see the style guide section of the ASTra CLI guide (`docs/cli-guide.md`, "Style Guides").
+`astra guide init brand.md` writes a guide file with every key, each explained in a comment. Edit it and check it with `astra guide show brand.md`.

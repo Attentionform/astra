@@ -22,6 +22,12 @@ Needs `operation`, one of: `set`, `remove`.
 | `match` | string (1 to 1000 characters) | no | With placeholder: the words of the text that are the placeholder (all of them when left out). |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
+## Notes
+
+- {title}, {page}, {pages} and {date} in text become live fields.
+- A tab splits the text into left and right, or left, centre and right.
+- placeholder (true, or {"name"}) with match makes those words of the text a place that fill takes; without match, all the text.
+
 ## Examples
 
 Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.

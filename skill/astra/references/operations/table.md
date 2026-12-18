@@ -25,7 +25,7 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `regex` | boolean | no | With match: it is a regular expression. |
 | `text` | string (up to 100000 characters) | no |  |
 | `removeFields` | boolean | no | updateCell, setCaption: as in replace. |
-| `cells` | array of string (up to 100000 characters) (up to 100 items) | no | addRow: the text of the new cells, from the first column. |
+| `cells` | array of string (up to 100 items) | no | addRow: the text of the new cells, from the first column. |
 | `afterIndex` | integer | no | addRow: insert after this row number; addColumn: after this column number (counting from 1; default the last). |
 | `index` | integer | no | deleteRow, deleteColumn: the number to remove. |
 | `fill` | string (up to 32 characters) | no | (see below) |
@@ -71,6 +71,13 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 **`textColor`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
 
 **`color`**: A colour: 6 hex digits such as FF0000 (optionally with #), "auto", a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
+
+## Notes
+
+- updateCell and addRow read the inline marks of insert table: **bold**, *italic*, ~~strike~~, `code`, links, <sup>, <sub>, <u> and \(formula\). Write \* or \_ for the character itself. Text without marks keeps the formatting of the text that stays.
+- setCellShading, setCellTextColor, setCellAlignment and setVerticalAlign also take a row, a column or a block of cells as the target: t_001:r2, t_001:c3 or t_001:r2c1-r5c3. With match (and regex) they change only the cells whose text holds it.
+- mergeCells keeps the text of every cell, one paragraph each, and warns; run updateCell on the first cell to show one text.
+- setTableWidth width "text" or "column" is the width of the text column the table stands in.
 
 ## Examples
 

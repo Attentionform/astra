@@ -21,6 +21,10 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
+## Notes
+
+- With `find` (plus occurrence or all) only that text changes. The target may be a cell, a table id or "document".
+
 ## Examples
 
 Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.

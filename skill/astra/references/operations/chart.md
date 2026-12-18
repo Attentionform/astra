@@ -16,11 +16,11 @@ Needs `operation`, one of: `insert`, `update`, `updateView3D`.
 | `holeSize` | integer (1 to 90) | no | Doughnut hole, in percent of the diameter (1 to 90). |
 | `removeTitle` | true | no | Update only. Removes the chart title and its text; not with title or titleFormat. |
 | `allowRebuild` | boolean | no | Update only. Allows a data change to replace a workbook ASTra did not generate, or copy a shared one. Default false: refused. |
-| `removeSeries` | array of string (1 to 500 characters) or integer (at least 1) (1 to 100 items) | no | Update only. Series to remove: exact name or one-based position. |
+| `removeSeries` | array of (string or integer (at least 1)) (1 to 100 items) | no | Update only. Series to remove: exact name or one-based position. |
 | `title` | string (up to 1000 characters) | no |  |
 | `view3D` | object | no |  |
 | `shape` | string (up to 32 characters) | no |  |
-| `categories` | array of string (up to 500 characters) (up to 1000 items) | no |  |
+| `categories` | array of string (up to 1000 items) | no |  |
 | `series` | array of object { name, values, color, chartType, axis } (up to 100 items) | no |  |
 | `style` | object { chartFont, bars, lines, chartArea, plotArea, titleFormat, series, legend, dataLabels, axes, trendline, floating } | no |  |
 | `position` | "before" \| "after" | no |  |
@@ -33,6 +33,10 @@ Needs `operation`, one of: `insert`, `update`, `updateView3D`.
 | `altText` | string (up to 5000 characters) | no | Alt text; update with "" clears it. |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
+
+## Notes
+
+- A client `id` is accepted.
 
 ## Examples
 

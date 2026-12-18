@@ -63,7 +63,7 @@ async function validatorCheck(): Promise<DoctorCheck> {
 function historyCheck(env: NodeJS.ProcessEnv = process.env): DoctorCheck {
   const name = 'Version history';
   const folder = env.ASTRA_HISTORY_DIR?.trim();
-  if (!folder) return { name, state: 'ok', detail: 'kept in a .astra folder beside each document' };
+  if (!folder) return { name, state: 'ok', detail: 'off for a document until `astra history <file> --init`; then kept in a .astra folder beside it' };
   const at = path.resolve(folder);
   try {
     // Only looked at: a folder that is not there yet is made on first use, below the nearest folder that is.

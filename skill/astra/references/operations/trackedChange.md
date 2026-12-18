@@ -16,6 +16,11 @@ Needs `operation`, one of: `acceptAll`, `rejectAll`, `accept`, `reject`, `insert
 | `date` | string | no |  |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
+## Notes
+
+- accept and reject select by ids (any id of a change selects the whole change, as Word does), by author, or by target (only the revisions inside that node).
+- The result reports revisionResolution, and revisionsUnresolved with revisionsRemedy when some remain.
+
 ## Examples
 
 Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.

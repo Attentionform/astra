@@ -195,6 +195,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **An `offset` past the end of a paragraph** (footnote, endnote, `insertRef`) is refused; before, the mark went to the end without a word.
+- **`equation`, `footnote`, `field` and other operations on a note paragraph** say that they do not act there; before, "not found".
+- **`image` `insert` takes a client `id`**, as the other operations that make a block do.
+- **The skill's operation pages carry the notes of `astra help`**, and the skill no longer points to a guide that it does not include.
 - **`style` size, colour and highlight reach the formulas of a paragraph**; before, a formula kept its size in smaller text.
 - **A link in a table of a header or footer** is written to that part's relationships; before, the file was refused as invalid.
 - **`_` and `^` in a formula stand on what Word and LaTeX give them**: the last letter or symbol, or a whole number, function name or bracketed group. Before, everything written just ahead was the base (`[x_1,x_2]` set the first script on `[x`).

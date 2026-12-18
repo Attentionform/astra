@@ -1,4 +1,5 @@
 import { characterOf, runText } from '../ooxml/paragraph-text';
+import { toError } from '../errors';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { renumberSplitRuns } from '../ooxml/run-model';
 import { createWordElement } from '../ooxml/ns';
@@ -649,7 +650,10 @@ export function insertRunAtOffset(pEl: Element, runEl: Element, offset: number |
   const runs = collectLeafRuns(pEl);
   const totalLen = runs.length > 0 ? runs[runs.length - 1].end : 0;
 
-  if (runs.length === 0 || offset >= totalLen) {
+  if (offset > totalLen) {
+    throw toError('E_VALIDATION', `offset ${offset} is past the end of the paragraph, which has ${totalLen} characters (a formula counts as none)`, 'give an offset inside the paragraph, or leave it out for the end.');
+  }
+  if (runs.length === 0 || offset === totalLen) {
     pEl.appendChild(runEl);
     return;
   }

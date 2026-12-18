@@ -17,6 +17,10 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 | `params` | object | no |  |
 
+## Notes
+
+- theme is one of indigo, emerald, amber, slate, rose.
+
 ## Examples
 
 Replace `<...Id>` with ids that `astra inspect` or `inspect_document` gave you.

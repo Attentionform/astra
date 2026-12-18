@@ -5,7 +5,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | Field | Type | Required | Note |
 |---|---|---|---|
 | `action` | "delete" | yes |  |
-| `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
+| `target` | string (1 to 256 characters) or array of string (1 to 100 items) | yes |  |
 | `strict` | boolean | no |  |
 | `references` | "convert-to-text" \| "remove" | no | When something cited is deleted: keep its references as plain text, or remove them. Without this the delete is refused. |
 | `trackChanges` | boolean | no |  |
