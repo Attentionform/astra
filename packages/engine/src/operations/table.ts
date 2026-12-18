@@ -26,6 +26,8 @@ import { addGridColumn, deleteGridColumn, setGridColumnWidth, setGridColumnWidth
 import { cellCovering, readTableGrid, rowCells, tableRows } from '../ooxml/table-grid';
 import { BORDER_LINES, colourForms, requireBorderSize, requireColour, resolveColourInput } from './colour';
 import { captionKindOf, numberCaption } from './reference';
+import { captionHasMarks, keepWithNext, writeMarkedCaption } from './caption-text';
+import { textWithMath } from '../ooxml/math-text';
 import type { DocxParser } from '../parser';
 
 function isTableReproducible(): boolean {
@@ -886,10 +888,15 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       const sideBefore = capEl.parentNode ? (capEl.nextSibling === tblEl || capSection.nodes.findIndex((n) => n.id === capNode!.id) < capSection.nodes.findIndex((n) => n.id === tableNode.id)) : wantBefore;
       const trackedCaption = rowTracking();
       const capCtx = trackedCaption ? rowContext() : null;
-      const ids = writeParagraphText(capEl, captionText, {
-        tracked: trackedCaption && !fresh, author: capCtx?.author ?? '', date: capCtx?.date ?? '', nextId: () => takeRevisionId(ast),
+      // A new caption, or one whose formulas and marks are to show, is written as a table cell is.
+      let ids: number[] = [];
+      if (fresh || (!trackedCaption && captionHasMarks(captionText))) writeMarkedCaption(capEl, captionText, ast, parser);
+      else ids = writeParagraphText(capEl, captionText, {
+        tracked: trackedCaption, author: capCtx?.author ?? '', date: capCtx?.date ?? '', nextId: () => takeRevisionId(ast),
         fields: pick('removeFields', op.removeFields) === true ? 'replace' : undefined,
       });
+      // A caption below its table does not drag along what follows.
+      if (!wantBefore) keepWithNext(capEl, false);
       if (trackedCaption && capCtx) {
         // A new caption is an inserted paragraph; the text of one that exists changes as a tracked edit.
         revisionIds.push(...(fresh ? trackInsertedBlock(capEl, capCtx) : ids));
@@ -910,7 +917,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
         capSection.nodes.splice(tIdx + 1, 0, capNode);
       }
       if (fresh) parser?.registerBlock(capNode.id, capEl);
-      capNode.metadata.text = captionText;
+      capNode.metadata.text = textWithMath(capEl);
       capNode.metadata.namedStyle = 'Caption';
       capNode.version += 1;
       capNode.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(capEl));

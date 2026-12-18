@@ -130,3 +130,42 @@ describe('a picture in Markdown with a width', () => {
     await expect(doc.compose(`![two](${png}){width=2in height=1in}\n`)).rejects.toThrow(/not something a picture takes/);
   });
 });
+
+describe('captions', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGP8z8AARwzUcAAAyu0D/9wKjJsAAAAASUVORK5CYII=';
+  const paragraphs = async (doc: Awaited<ReturnType<typeof Document.create>>): Promise<string[]> =>
+    new AdmZip(await doc.toBuffer()).readAsText('word/document.xml').match(/<w:p[ >].*?<\/w:p>/gs) ?? [];
+  const captionOf = (all: string[], word: string): string => all.find((p) => p.includes('w:val="Caption"') && p.includes(word))!;
+
+  it('reads marks and formulas in the caption of a table and of a figure', async () => {
+    const doc = await Document.create();
+    await doc.compose(`![Rate \\(n^2\\) of *each* codec.](${png}){#fig:a}\n\nTable: Sizes \\(d_k\\) of *all* layers. {#tab:t}\n\n| a |\n|---|\n| 1 |\n`);
+    const all = await paragraphs(doc);
+    for (const caption of [captionOf(all, 'SEQ Figure'), captionOf(all, 'SEQ Table')]) {
+      expect(caption).toContain('<m:oMath');
+      expect(caption).toContain('<w:i/>');
+      expect(caption).not.toContain('\\(');
+      expect(caption.replace(/<w:instrText[^>]*>[^<]*<\/w:instrText>/g, '')).not.toContain('*');
+    }
+  });
+
+  it('writes a formula set again in a caption, and keeps its number', async () => {
+    const doc = await Document.create();
+    await doc.compose('Table: Sizes. {#tab:t}\n\n| a |\n|---|\n| 1 |\n');
+    await doc.batch([{ action: 'table', operation: 'setCaption', target: 'table:1', captionText: 'Table 1: Sizes \\(d_k\\).' }]);
+    const caption = captionOf(await paragraphs(doc), 'SEQ Table');
+    expect(caption).toContain('<m:oMath');
+    expect(caption).toContain('w:name="_Ref_tab_t"');
+    expect(caption).not.toContain('\\(');
+    expect(await doc.toMarkdown()).toContain('Table 1: Sizes \\(d_k\\).');
+  });
+
+  it('keeps a picture with the caption below it, and lets go of what follows', async () => {
+    const doc = await Document.create();
+    await doc.compose(`![Figure 1: One.](${png}){#fig:a}\n\nAfter.\n`);
+    const all = await paragraphs(doc);
+    const picture = all.find((p) => p.includes('<w:drawing'))!;
+    expect(picture).toContain('<w:keepNext/>');
+    expect(captionOf(all, 'One.')).toContain('<w:keepNext w:val="0"/>');
+  });
+});

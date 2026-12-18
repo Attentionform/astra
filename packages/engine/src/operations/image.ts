@@ -1,4 +1,3 @@
-import { appendRunText } from '../ooxml/paragraph-text';
 import { widthOnPage } from '../page/size';
 import { parseLength } from '../page/length';
 import { assertInsertTarget } from './insert-target';
@@ -32,6 +31,9 @@ import { placeDrawingName, SAMPLE_LOGO_SIZE } from './picture-place';
 import { SAMPLE_LOGO } from './sample-logo';
 import { contentBoxOf, columnLayoutNote } from './chart-size';
 import { captionKindOf, numberCaption } from './reference';
+import { captionHasMarks, keepWithNext, writeMarkedCaption } from './caption-text';
+import { textWithMath } from '../ooxml/math-text';
+import { trackPropertyChanges } from '../ooxml/property-tracker';
 
 /**
  * How text flows around an image: `inline` puts it in the line of text, and the other values are the Word wrapping styles.
@@ -472,13 +474,14 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       // Only what differs changes, so a numbering field or a bookmark in the caption stays where it is.
       const captionTracked = trackingRequested(op, ast.settings.trackChanges);
       const captionStamp = revisionStampOf(op, ast.settings.defaultAuthor);
-      writeParagraphText(nextNode.xml as Element, op.captionText, {
+      if (!captionTracked && captionHasMarks(op.captionText)) writeMarkedCaption(nextNode.xml as Element, op.captionText, ast, parser);
+      else writeParagraphText(nextNode.xml as Element, op.captionText, {
         tracked: captionTracked, author: captionStamp.author, date: captionStamp.date, nextId: () => takeRevisionId(ast),
         fields: op.removeFields === true ? 'replace' : undefined,
       });
       nextNode.metadata = {
         ...nextNode.metadata,
-        text: op.captionText,
+        text: textWithMath(nextNode.xml as Element),
         namedStyle: 'Caption',
       };
       nextNode.version += 1;
@@ -522,9 +525,13 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       pPr.appendChild(pStyle);
       p.appendChild(pPr);
 
-      const r = createWordElement(doc, 'w:r');
-      appendRunText(r, op.captionText);
-      p.appendChild(r);
+      // The picture keeps with its caption below it, and the caption does not drag along what follows.
+      const keep = (): void => keepWithNext(targetNode.xml as Element, true);
+      if (trackingRequested(op, ast.settings.trackChanges)) {
+        trackPropertyChanges([targetNode.xml as Element], { ...revisionStampOf(op, ast.settings.defaultAuthor), next: () => takeRevisionId(ast) }, keep);
+      } else keep();
+      keepWithNext(p, false);
+      writeMarkedCaption(p, op.captionText, ast, parser);
 
       targetNode.xml.parentNode.insertBefore(p, targetNode.xml.nextSibling);
 
@@ -540,7 +547,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
         type: 'paragraph',
         xml: p,
         metadata: {
-          text: op.captionText,
+          text: textWithMath(p),
           namedStyle: 'Caption',
           hasImage: false,
           hasCitation: false,

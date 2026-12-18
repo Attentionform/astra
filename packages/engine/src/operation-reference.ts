@@ -243,7 +243,7 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
   footnote: ['A client `id` is accepted.', 'anchor is a paragraph or a table cell (t_001:r2c1).', 'text is written as it is given. For a formula or bold words in a note, write the note with compose ([^1] and [^1]: ...).', 'To change the text of a note later, search for words of it: replace, style, namedStyle and clearFormat take the [paragraph: <id>] that search prints.'],
   chart: ['A client `id` is accepted.'],
   table: [
-    'updateCell and addRow read the inline marks of insert table: **bold**, *italic*, ~~strike~~, `code`, links, <sup>, <sub>, <u> and \\(formula\\). Write \\* or \\_ for the character itself. Text without marks keeps the formatting of the text that stays.',
+    'updateCell, addRow and setCaption read the inline marks of insert table: **bold**, *italic*, ~~strike~~, `code`, links, <sup>, <sub>, <u> and \\(formula\\). Write \\* or \\_ for the character itself. Text without marks keeps the formatting of the text that stays.',
     'setCellShading, setCellTextColor, setCellAlignment and setVerticalAlign also take a row, a column or a block of cells as the target: t_001:r2, t_001:c3 or t_001:r2c1-r5c3. With match (and regex) they change only the cells whose text holds it.',
     'addRow gives each new cell the look of the cell above it (bold, colour, size).',
     'mergeCells keeps the text of every cell, one paragraph each, and warns; run updateCell on the first cell to show one text.',

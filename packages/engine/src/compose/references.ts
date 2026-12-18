@@ -112,9 +112,9 @@ export function readReferences(markdown: string): Labelled {
       continue;
     }
     // What stands in braces after a picture, or alone on the line below it: `{#fig:name width=4in}`.
-    const after = /^(\s{0,3}!\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(.*\))\s*\{((?:#fig:|width=)[^{}]*)\}\s*$/.exec(text);
+    const after = /^(\s{0,3}!\[(?:[^[\]]|\[[^[\]]*\])*\]\(.*\))\s*\{((?:#fig:|width=)[^{}]*)\}\s*$/.exec(text);
     const below = /^\s{0,3}\{((?:#fig:|width=)[^{}]*)\}\s*$/.exec(text);
-    const picture = after ? i : below && /^\s{0,3}!\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(.*\)\s*$/.test(lines[i - 1] ?? '') ? i - 1 : undefined;
+    const picture = after ? i : below && /^\s{0,3}!\[(?:[^[\]]|\[[^[\]]*\])*\]\(.*\)\s*$/.test(lines[i - 1] ?? '') ? i - 1 : undefined;
     if (picture !== undefined) {
       for (const part of (after ? after[2] : below![1]).trim().split(/\s+/)) {
         if (part.startsWith('#fig:')) out.figures.set(picture + 1, define('fig', part.slice('#fig:'.length), line));

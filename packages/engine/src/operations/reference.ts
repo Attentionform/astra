@@ -8,7 +8,7 @@ import { textWithMath } from '../ooxml/math-text';
 import { allocateNextBookmarkId } from '../manipulators/relationships';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { appendRunText, visibleText } from '../ooxml/paragraph-text';
-import { writeParagraphText } from '../ooxml/run-model';
+import { replaceTextSpans } from '../ooxml/run-model';
 import { trackInsertedRuns, type RevisionContext } from '../ooxml/tracked-marks';
 import { toError } from '../errors';
 import { DocxParser } from '../parser';
@@ -207,7 +207,7 @@ export function labelNoteMark(run: Element, label: string, parser: DocxParser): 
 }
 
 /** The first and last child of `paragraph` that make up its first `SEQ` field of one of these sequences. */
-function sequenceSpan(paragraph: Element, sequences: string[]): [Element, Element] | null {
+export function sequenceSpan(paragraph: Element, sequences: string[]): [Element, Element] | null {
   const field = fieldsIn(paragraph).find((f) => {
     const [type, name] = f.instruction.trim().split(/\s+/);
     return type?.toUpperCase() === 'SEQ' && sequences.includes((name ?? '').toLowerCase());
@@ -236,9 +236,9 @@ export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, as
     const written = textWithMath(paragraph);
     const match = (kind === 'fig' ? /^\s*(figure|fig\.)\s*(\d*(?:\.\d+)*)/i : /^\s*(table)\s*(\d*(?:\.\d+)*)/i).exec(written);
     const word = match ? match[1] : kind === 'fig' ? 'Figure' : 'Table';
-    let rest = match ? written.slice(match[0].length) : written;
-    if (!match && rest.trim()) rest = `: ${rest}`;
-    ids.push(...writeParagraphText(paragraph, `${word} ${rest}`, { tracked: !!track, author: track?.author ?? '', date: track?.date ?? '', nextId: () => takeRevisionId(ast) }));
+    // Only the start of the caption is written, so its formulas and formatting stay.
+    const start = match ? { start: 0, end: match[0].length, text: `${word} ` } : { start: 0, end: 0, text: written.trim() ? `${word} : ` : `${word} ` };
+    ids.push(...replaceTextSpans(paragraph, [start], { tracked: !!track, author: track?.author ?? '', date: track?.date ?? '', nextId: () => takeRevisionId(ast) }));
     const doc = paragraph.ownerDocument as Document;
     const field = fieldRuns(doc, `SEQ ${kind === 'fig' ? 'Figure' : 'Table'} \\* ARABIC`, '0');
     const place = createWordElement(doc, 'w:r');
