@@ -55,7 +55,7 @@
  *   insert path. Any label starting with `en-` is an endnote; all other
  *   labels are footnotes. Rules match footnotes: use-before-define is fine,
  *   markers strip from text, undefined references, unused definitions, and
- *   empty bodies fail, notes inside notes fail, markers inside tables fail.
+ *   empty bodies fail, notes inside notes fail.
  * - Citation keys `[@key]` with `[@key]: entry` definitions. Keys hold
  *   letters, digits, and `:`, `_`, `-` (must start with a letter or digit).
  *   Each in-text key becomes `[n]` where `n` follows first appearance order,

@@ -240,11 +240,12 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
   insert: ['A client `id` is accepted (insert, equation, footnote, chart and image accept it; other operations reject it).', 'A table from type:"table" repeats its header row across pages.', 'A cell of headers or rows may be a list of texts, one paragraph each. anchor may be a cell address (tableId:r1c2) to add a paragraph or a table inside that cell.', 'Table look: tableStyle, widths, columnAlign (one per column) and borders:"none".', 'In a cell \\\\(...\\\\) is a formula (LaTeX); $...$ stays text.'],
   equation: ['A client `id` is accepted.', 'mode "plain" keeps the text as written; "auto" and "latex" read it as LaTeX.', 'LaTeX covers what papers use: \\frac, \\binom, \\sqrt, sums, \\left..\\right and norms, matrices, cases, aligned, \\underbrace, \\mathbb, \\mathcal, \\mathbf. A construct with no Word form is refused by name.', 'number: "auto" numbers the equation as a Word field, "auto-sub" letters the lines of an aligned block (3a, 3b), other text is the number as written (A.1). label names it for field insertRef and also numbers it. numberSide puts the number left or right (default).'],
   field: ['insertPageNumber in a header or footer writes "Page X of Y"; in the body it writes the number alone. For other words use headerFooter with {page} and {pages}.', 'setLabel names a heading (kind sec), a paragraph (page), a footnote mark (fn), a numbered caption (fig, tab) or a numbered equation (eq). Equations, captions (setCaption) and footnote inserts also take label.', 'insertRef writes a Word cross-reference to a label (a section without a heading number shows the heading text): format number (default), bracketed, full ("Figure 2"), page, or mark (footnotes, their default). offset places it in the paragraph; a table cell address is a paragraph too.', 'Numbers and references follow the document: they are computed again when a batch adds, moves or deletes what they count. Deleting something cited is refused unless the delete says references: "convert-to-text" or "remove".', 'setNumbering: equationFormat such as ({n}), [{n}] or ({chapter}.{n}) (needs numbered Heading 1), restart, and prefixes for full references. Page numbers are estimates until Word updates fields (F9, or printing).'],
-  footnote: ['A client `id` is accepted.', 'To change the text of a note later, search for words of it: replace, style, namedStyle and clearFormat take the [paragraph: <id>] that search prints.'],
+  footnote: ['A client `id` is accepted.', 'anchor is a paragraph or a table cell (t_001:r2c1).', 'text is written as it is given. For a formula or bold words in a note, write the note with compose ([^1] and [^1]: ...).', 'To change the text of a note later, search for words of it: replace, style, namedStyle and clearFormat take the [paragraph: <id>] that search prints.'],
   chart: ['A client `id` is accepted.'],
   table: [
     'updateCell and addRow read the inline marks of insert table: **bold**, *italic*, ~~strike~~, `code`, links, <sup>, <sub>, <u> and \\(formula\\). Write \\* or \\_ for the character itself. Text without marks keeps the formatting of the text that stays.',
     'setCellShading, setCellTextColor, setCellAlignment and setVerticalAlign also take a row, a column or a block of cells as the target: t_001:r2, t_001:c3 or t_001:r2c1-r5c3. With match (and regex) they change only the cells whose text holds it.',
+    'addRow gives each new cell the look of the cell above it (bold, colour, size).',
     'mergeCells keeps the text of every cell, one paragraph each, and warns; run updateCell on the first cell to show one text.',
     'setTableWidth width "text" or "column" is the width of the text column the table stands in.',
   ],
@@ -326,6 +327,7 @@ const ADDRESSES = [
   '  <nodeId>            a paragraph, table or picture, as inspect lists it',
   '  <tableId>:r2c3      the cell in row 2, column 3 (rows and columns count from 1)',
   '  <tableId>:r2c3:p2   the second paragraph of that cell',
+  '  <tableId>:r2  :c3  :r2c1-r5c3   a row, a column or a block of cells (style, and the cell look operations of table)',
   '  table:2             the second table of the body; header.table:1 and footer.table:1 in a header or footer',
   '  sectionIndex        sections count from 1',
 ];

@@ -68,6 +68,8 @@ export const CELL_ADDRESS_ACTIONS: ReadonlySet<string> = new Set([
   'hyperlink',
   'bookmark',
   'insert',
+  'footnote',
+  'endnote',
 ]);
 
 export interface CellAddress {

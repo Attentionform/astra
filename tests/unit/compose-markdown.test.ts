@@ -255,7 +255,6 @@ describe('compose rejects out-of-scope input', () => {
     ['blockquote table', '> | a | b |\n> | - | - |\n> | 1 | 2 |\n', 1, 'tables inside a quote'],
     ['container fence', '::: note\ntext\n:::\n', 1, 'container fences'],
     ['heading attribute', '# Title {#custom}\n', 1, 'custom heading attributes'],
-    ['table cell note', '| a |\n|---|\n| x[^1] |\n\n[^1]: body\n', 3, 'inside tables'],
   ];
   for (const [name, source, line, fragment] of cases) {
     it(`fails ${name} with a line number`, () => {

@@ -1,5 +1,5 @@
 import type { Token } from 'marked';
-import { barsAsCommands, lexMarkdown, MAX_BLOCK_MATH } from './math-extensions';
+import { barsAsCommands, lexMarkdown, MAX_BLOCK_MATH, lexInlineMarkdown } from './math-extensions';
 import type { Operation } from '../operation-schema';
 import { toError } from '../errors';
 import type { StyleGuideCalloutTag, StyleGuideConfig } from '../style-guide/types';
@@ -497,6 +497,15 @@ export function compileMarkdownDetailed(
     }
     FOOTNOTE_REF_PATTERN.lastIndex = 0;
   };
+
+  const hasNoteMark = (text: string): boolean => {
+    const found = FOOTNOTE_REF_PATTERN.test(text);
+    FOOTNOTE_REF_PATTERN.lastIndex = 0;
+    return found;
+  };
+  /** The text without the marks of these notes. A code span keeps its characters. */
+  const withoutNoteMarks = (text: string, labels: ReadonlySet<string>): string =>
+    text.split(/(`+[^`]*`+)/).map((part, i) => (i % 2 ? part : part.replace(FOOTNOTE_REF_PATTERN, (whole, label: string) => (labels.has(label) ? '' : whole)))).join('');
 
   const replaceCitationsInPlainCell = (cellText: string, line: number): string => {
     return cellText.replace(CITATION_REF_PATTERN, (_whole, rawKey: string) => {
@@ -1311,13 +1320,6 @@ export function compileMarkdownDetailed(
               'give every row exactly as many cells as the header'
             );
           }
-          for (const cell of cells) {
-            if (FOOTNOTE_REF_PATTERN.test(cell)) {
-              FOOTNOTE_REF_PATTERN.lastIndex = 0;
-              fail(line + 2 + r, 'footnote markers inside tables are out of scope', 'move the note reference into a body paragraph');
-            }
-            FOOTNOTE_REF_PATTERN.lastIndex = 0;
-          }
         }
         failOnImageOrHtml(token.raw, line, 'a table');
         const headerCells = (token.header ?? []) as Array<{ text: string; tokens?: InlineToken[] }>;
@@ -1327,16 +1329,26 @@ export function compileMarkdownDetailed(
         // A cell is Markdown text to the table, which reads `\(...\)` as a formula: dollars that were read as one are written so.
         const inCell = (text: string, cell: { tokens?: InlineToken[] } | undefined, at: number): string =>
           replaceCitationsInPlainCell(withParenMath(text, cell?.tokens), at);
-        const cleanHeaders = header.map((h, c) => inCell(h, headerCells[c], line));
-        const cleanRows = rows.map((row, r) => row.map((cell, c) => inCell(cell, rowCells[r]?.[c], line)));
-        for (const h of cleanHeaders) {
-          if (FOOTNOTE_REF_PATTERN.test(h)) {
-            FOOTNOTE_REF_PATTERN.lastIndex = 0;
-            fail(line, 'footnote markers inside tables are out of scope', 'move the note reference into a body paragraph');
+        // The note marks of the cells: taken out of the text, and placed by address once the table is there.
+        const cellNotes: Array<{ row: number; col: number; line: number; refs: Array<{ label: string; offset?: number }> }> = [];
+        const noted = (cooked: string, row: number, col: number, at: number): string => {
+          if (!hasNoteMark(cooked)) return cooked;
+          // Read as the table reads it, so that a mark is placed by the characters that will be there.
+          // A formula is no character of the finished cell. One sign stands for it while the text is read, and is taken off the offsets again.
+          const read = cooked.split(/(`+[^`]*`+)/).map((part, i) => (i % 2 ? part : part.replace(/\\\(.*?\\\)/g, '\uE001'))).join('');
+          const inline = parseInlineTokens(lexInlineMarkdown(read) as unknown as InlineToken[], at, 'a table cell', citationDefs, citationOrder, citationNum, usedCitations);
+          const before = (offset: number): number => offset - (inline.plainText.slice(0, offset).split('\uE001').length - 1);
+          for (const label of inline.footnoteRefs) {
+            if (!defs.has(label)) fail(at, `undefined footnote reference [^${label}]`, 'add a matching [^label]: body definition');
           }
-          FOOTNOTE_REF_PATTERN.lastIndex = 0;
-        }
-            const id = nextId();
+          if (inline.footnoteRefs.length === 0) return cooked;
+          const refs = inline.footnoteEntries?.map(({ label, offset }) => ({ label, offset: offset === undefined ? undefined : before(offset) })) ?? inline.footnoteRefs.map((label) => ({ label }));
+          cellNotes.push({ row, col, line: at, refs });
+          return withoutNoteMarks(cooked, new Set(inline.footnoteRefs));
+        };
+        const cleanHeaders = header.map((h, c) => noted(inCell(h, headerCells[c], line), 1, c + 1, line));
+        const cleanRows = rows.map((row, r) => row.map((cell, c) => noted(inCell(cell, rowCells[r]?.[c], line), r + 2, c + 1, line + 2 + r)));
+        const id = nextId();
         const anchor = insertAnchor();
         ops.push({
           action: 'insert',
@@ -1351,6 +1363,7 @@ export function compileMarkdownDetailed(
           cellPadding: { top: 120, bottom: 120, ...(options?.contentBox && options.contentBox.widthEmu < NARROW_SECTION_EMU ? { left: 60, right: 60 } : { left: 160, right: 160 }) },
         } as Operation);
         lastInsertId = id;
+        for (const cell of cellNotes) trackRefs(`${id}:r${cell.row}c${cell.col}`, cell.refs, cell.line);
         const captioned = read.tables.get(line);
         if (captioned) captions.push({ action: 'table', target: id, operation: 'setCaption', captionText: captioned.caption, captionPosition: captioned.position, label: captioned.label } as unknown as Operation);
         // Guided header fill (guide tables.headerFill; legacy D9D9D9

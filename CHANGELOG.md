@@ -195,6 +195,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Note marks in the cells of a Markdown table** are composed; before, `compose` refused them, so Markdown that `export` wrote could not be read back.
+- **`footnote` and `endnote` in tables**: a cell address is accepted as the anchor, and a table (or `anchor: "end"` after one) is refused by name; before, the batch failed on an invalid file.
 - **An `offset` past the end of a paragraph** (footnote, endnote, `insertRef`) is refused; before, the mark went to the end without a word.
 - **`equation`, `footnote`, `field` and other operations on a note paragraph** say that they do not act there; before, "not found".
 - **`image` `insert` takes a client `id`**, as the other operations that make a block do.

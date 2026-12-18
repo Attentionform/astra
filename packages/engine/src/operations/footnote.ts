@@ -6,7 +6,7 @@ import { createWordElement } from '../ooxml/ns';
 import { appendMarkdownRuns } from './insert';
 import { DocumentAST, Node } from '../ast';
 import { DocxParser, DocxZipAdapter } from '../parser';
-import { BaseOperation } from './base';
+import { BaseOperation, findNode } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import { allocateSafeHyperlinkRId } from '../manipulators/relationships';
@@ -694,16 +694,18 @@ export function insertRunAtOffset(pEl: Element, runEl: Element, offset: number |
   }
 }
 
-export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?: DocxParser): void {
-  let targetNode: Node | undefined;
-  for (const section of ast.sections) {
-    targetNode = section.nodes.find(n => n.id === op.anchor);
-    if (targetNode) break;
+/** The paragraph a note mark goes in: a paragraph of the body or of a table cell. */
+function markParagraph(ast: DocumentAST, anchor: string, kind: 'footnote' | 'endnote'): Node {
+  const node = findNode(ast, anchor);
+  if (!node) throw new Error(`Anchor node '${anchor}' not found for ${kind} insertion`);
+  if ((node.xml as Element).tagName === 'w:tbl') {
+    throw toError('E_VALIDATION', `'${anchor}' is a table, and a ${kind} mark goes in a paragraph`, `anchor on a paragraph, or on a cell such as ${anchor}:r2c1.`);
   }
+  return node;
+}
 
-  if (!targetNode) {
-    throw new Error(`Anchor node '${op.anchor}' not found for footnote insertion`);
-  }
+export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?: DocxParser): void {
+  const targetNode = markParagraph(ast, op.anchor, 'footnote');
 
   const doc = targetNode.xml.ownerDocument;
   if (!doc) throw new Error("Document not found on anchor node");
@@ -944,15 +946,7 @@ export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?
 }
 
 export function executeEndnote(op: EndnoteOperation, ast: DocumentAST, parser?: DocxParser): void {
-  let targetNode: Node | undefined;
-  for (const section of ast.sections) {
-    targetNode = section.nodes.find(n => n.id === op.anchor);
-    if (targetNode) break;
-  }
-
-  if (!targetNode) {
-    throw new Error(`Anchor node '${op.anchor}' not found for endnote insertion`);
-  }
+  const targetNode = markParagraph(ast, op.anchor, 'endnote');
 
   const doc = targetNode.xml.ownerDocument;
   if (!doc) throw new Error("Document not found on anchor node");
