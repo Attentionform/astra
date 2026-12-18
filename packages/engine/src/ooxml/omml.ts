@@ -1510,8 +1510,9 @@ function latexSeq(kids: Element[], depth: number, safeEnd = true): string {
   let out = '';
   let prev: LatexPiece | null = null;
   kids.forEach((k, index) => {
-    // A bare run right after a bare run would fuse into one run: the piece fences its own text.
-    const guard = prev !== null && prev.endsWord;
+    // A bare run right after a bare run would fuse into one run: the piece fences its own text. What a function is of ends
+    // with its word, so a sign that follows it, as the bracket of `O(n \\log n)`, needs no braces.
+    const guard = prev !== null && prev.endsWord && !(kids[index - 1].tagName === 'm:func' && k.tagName === 'm:r' && !/^[\p{L}\p{N}\p{M}'.]/u.test(runText(k)));
     // A sum or integral takes the whole word after it as its operand, so nothing may join that.
     const p = latexPiece(k, depth + 1, guard, !guard ? '' : kids[index - 1].tagName === 'm:nary' ? null : (prev as LatexPiece).s);
     let s = p.s;

@@ -59,3 +59,12 @@ describe('function names', () => {
     expect(ommlToMathmlDisplay(paragraph)).toContain('<mo>&#x2061;</mo>');
   });
 });
+
+describe('a bracket after what a function is of', () => {
+  it.each(['O(n\\log n)', '(n\\log n)', 'f(\\sin x)+1', '(\\log n,\\log m)'])('%s is read back without braces', async (latex) => {
+    const { Document } = await import('../src/index');
+    const doc = await Document.create();
+    await doc.compose(`x \\(${latex}\\) y`);
+    expect(await doc.toMarkdown()).toContain(`\\(${latex}\\)`);
+  });
+});
