@@ -1,4 +1,5 @@
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
+import { fitAskedMedia, forgetMediaFit } from './operations/media-fit';
 import { withPalette } from './operations/colour';
 import { keepPageCounts } from './operations/page-counts';
 import { runInsertInCell } from './operations/cell-insert';
@@ -596,6 +597,7 @@ export class OperationEngine {
     // OX-06: failed op must not stay pushed — capture the base so the catch
     // path can truncate even if a future edit pushes before routing.
     const historyBase = this.history.length;
+    forgetMediaFit(this.ast);
     try {
       const routeOut: unknown = this.routeOperation(op, this.engineAllowedDir);
       this.settleRevisionRefresh();
@@ -605,6 +607,7 @@ export class OperationEngine {
       if (Array.isArray(skipped) && skipped.length > 0) warnings.push(`nothing to delete: there is no ${skipped.join(', ')} in the document`);
       const sectionNote = this.reconcileSections();
       if (sectionNote) warnings.push(sectionNote);
+      warnings.push(...fitAskedMedia(this.ast));
       keepPageCounts(this.ast, this.parser);
       if (noteOrderBefore) orderNotesAfter(this.parser!, noteOrderBefore);
       if (unlistedBefore) listNewFonts(this.parser!, unlistedBefore);
@@ -773,6 +776,7 @@ export class OperationEngine {
     // B-1: faults the document already has do not refuse this batch; only faults it adds do.
     const structuralBaseline = this.structuralBaselineFor(sortedOps);
     this.owedRevisionRefresh = null;
+    forgetMediaFit(this.ast);
 
     // With sequential: false every operation runs and every failure is reported; the batch is then rolled back as a whole (below the loop).
     let firstFailure: { code: NonNullable<ReturnType<typeof getEngineErrorCode>>; message: string; remedy: string } | null = null;
@@ -967,6 +971,8 @@ export class OperationEngine {
       // where the file's sections end: bring the model's sections in line.
       const sectionNote = this.reconcileSections();
       if (sectionNote && !result.warnings.includes(sectionNote)) result.warnings.push(sectionNote);
+      // Pictures and charts that were sized for a wider text area are made to fit the columns and page they end in.
+      result.warnings.push(...fitAskedMedia(this.ast));
       keepPageCounts(this.ast, this.parser);
       if (noteOrderBefore) orderNotesAfter(this.parser!, noteOrderBefore);
       if (unlistedBefore) listNewFonts(this.parser!, unlistedBefore);

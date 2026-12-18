@@ -1,5 +1,5 @@
 import { describeSections, sectionIndexOfTarget } from './section-target';
-import { fitMediaToSection } from './media-fit';
+import { askMediaFit } from './media-fit';
 import { createWordElement } from '../ooxml/ns';
 import { markParagraphMark } from '../ooxml/tracked-marks';
 import { REVISION_TAGS, takeRevisionId } from '../ooxml/revision-ids';
@@ -138,9 +138,8 @@ export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: 
 
     targetSection.version += 1;
     // Pictures and charts that were sized for the wider text area are made to fit the columns.
-    const fitMedia = pick('fitMedia', op.fitMedia) !== false;
-    const notes = fitMedia ? fitMediaToSection(ast, namedIndex) : [];
-    return notes.length > 0 ? { revisionIds: [], warnings: notes } : undefined;
+    if (pick('fitMedia', op.fitMedia) !== false) askMediaFit(ast, namedIndex);
+    return undefined;
   }
 
   if (resolvedOperation === 'split') {

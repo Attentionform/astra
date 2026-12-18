@@ -25,17 +25,40 @@ function cellLimitEmu(drawing: Element): number | undefined {
   return undefined;
 }
 
+// The blocks whose layout an operation of the running batch changed. A batch may change columns in steps, so they are judged at its end.
+const asked = new WeakMap<DocumentAST, Set<Element>>();
+
+/** Notes that the pictures and charts of a section must fit the layout the batch leaves them in. */
+export function askMediaFit(ast: DocumentAST, sectionIndex: number): void {
+  const blocks = asked.get(ast) ?? new Set<Element>();
+  for (const node of ast.sections[sectionIndex]?.nodes ?? []) if (node.xml) blocks.add(node.xml as Element);
+  asked.set(ast, blocks);
+}
+
+/** Forgets what was asked, at the start of a batch. */
+export function forgetMediaFit(ast: DocumentAST): void {
+  asked.delete(ast);
+}
+
+/** Fits everything that was asked for, each in the section it is in now. Returns one note for each one that was made smaller. */
+export function fitAskedMedia(ast: DocumentAST): string[] {
+  const blocks = asked.get(ast);
+  if (!blocks) return [];
+  asked.delete(ast);
+  return ast.sections.flatMap((_, i) => fitMediaToSection(ast, i, blocks));
+}
+
 /**
  * Makes the pictures and charts of one section fit its column and page. Returns one note for each one that was made smaller.
  */
-export function fitMediaToSection(ast: DocumentAST, sectionIndex: number): string[] {
+function fitMediaToSection(ast: DocumentAST, sectionIndex: number, blocks: ReadonlySet<Element>): string[] {
   const section = ast.sections[sectionIndex];
   if (!section) return [];
   const box = contentBoxOf(section.pageSetup);
   const notes: string[] = [];
   for (const node of section.nodes) {
     const el = node.xml as Element | undefined;
-    if (!el || typeof el.getElementsByTagName !== 'function') continue;
+    if (!el || !blocks.has(el) || typeof el.getElementsByTagName !== 'function') continue;
     let touched = false;
     for (const inline of Array.from(el.getElementsByTagName('wp:inline'))) {
       const extent = inline.getElementsByTagName('wp:extent')[0];

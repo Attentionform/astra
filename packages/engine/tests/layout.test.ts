@@ -169,3 +169,35 @@ describe('captions', () => {
     expect(captionOf(all, 'One.')).toContain('<w:keepNext w:val="0"/>');
   });
 });
+
+describe('pictures and a layout that changes within one batch', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGP8z8AARwzUcAAAyu0D/9wKjJsAAAAASUVORK5CYII=';
+  const width = async (doc: Awaited<ReturnType<typeof Document.create>>): Promise<string> =>
+    /<wp:extent cx="(\d+)"/.exec(new AdmZip(await doc.toBuffer()).readAsText('word/document.xml'))![1];
+  const build = async (): Promise<{ doc: Awaited<ReturnType<typeof Document.create>>; picture: string; after: string }> => {
+    const doc = await Document.create();
+    await doc.batch([{ action: 'pageSetup', columns: 2 }]);
+    await doc.compose(`Before.\n\n![wide](${png}){width=6in}\n\nAfter.\n`);
+    const ids = (await doc.inspect()).split('\n').map((line) => line.split(' | ')).filter((cells) => /^\s*\d+\s*$/.test(cells[1] ?? '')).map((cells) => cells[0].trim());
+    return { doc, picture: ids[1], after: ids[2] };
+  };
+
+  it('judges a picture by the columns it ends in, not by a step on the way', async () => {
+    const { doc, picture, after } = await build();
+    const result = await doc.batch([
+      { action: 'insert', type: 'sectionBreak', anchor: picture, position: 'before', breakType: 'continuous', columns: 2 },
+      { action: 'section', operation: 'setColumns', sectionIndex: 1, columns: 1 },
+      { action: 'insert', type: 'sectionBreak', anchor: picture, position: 'before', breakType: 'continuous', columns: 1 },
+      { action: 'insert', type: 'sectionBreak', anchor: after, position: 'before', breakType: 'continuous', columns: 2 },
+    ]);
+    expect(await width(doc)).toBe('5486400');
+    expect((result.warnings ?? []).join(' ')).not.toContain('Resized');
+  });
+
+  it('still makes a picture fit the columns it is left in, and says so', async () => {
+    const { doc } = await build();
+    const result = await doc.batch([{ action: 'section', operation: 'setColumns', sectionIndex: 1, columns: 2 }]);
+    expect(Number(await width(doc))).toBeLessThan(3000000);
+    expect((result.warnings ?? []).join(' ')).toContain('to fit the column');
+  });
+});

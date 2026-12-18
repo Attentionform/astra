@@ -4,7 +4,7 @@ import { BaseOperation } from './base';
 import { DocxParser, upsertSectPrChild } from '../parser';
 import { sectionPosition } from './section-number';
 import { describeSections, sectionIndexOfTarget } from './section-target';
-import { fitMediaToSection } from './media-fit';
+import { askMediaFit } from './media-fit';
 import { orientPageDimensions, readPageDimensions, readPageOrientation } from '../ooxml/page-size';
 import { pageSetupFromSectPr } from '../parser/sections';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -376,7 +376,7 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
   // Pictures and charts that were sized for the old text area are made to fit the new one.
   if (f.fitMedia !== false && (changesPage || columns !== undefined || f.gutterPosition !== undefined)) {
     ast.sections.forEach((_, i) => {
-      if (sectionIndex === undefined || changesAllSections || sectionIndex === i) warnings.push(...fitMediaToSection(ast, i));
+      if (sectionIndex === undefined || changesAllSections || sectionIndex === i) askMediaFit(ast, i);
     });
   }
   return { warnings };
