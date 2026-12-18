@@ -1,6 +1,6 @@
 /**
  * The tokens of header and footer text, as live fields: `{title}`, `{page}`, `{pages}` and `{date}`. Every other text is written as it is.
- * `{title}` is the document title; a document that has none yet but has a paragraph in the Title style (a new one from a template) gets a
+ * `{title}` is the document title; a document that has none yet but has a paragraph in the Document Title style (a new one from a template) gets a
  * field that shows that paragraph.
  * `{pages}` is a `PAGEREF` to the end bookmark, which Word and LibreOffice both compute and which follows the numbering as it runs (see
  * end-bookmark.ts), and `{date}` is the date the document was made, which does not change each time the document is opened.
@@ -32,7 +32,7 @@ const fieldXml = (instr: string, cached: string): string =>
   '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
 
 const fieldOf = (token: HeaderToken, values: TokenValues, numbers: string | undefined): string => {
-  if (token === 'title') return fieldXml(values.titleFromStyle ? 'STYLEREF "Title"' : 'TITLE', values.title);
+  if (token === 'title') return fieldXml(values.titleFromStyle ? 'STYLEREF "Document Title"' : 'TITLE', values.title);
   if (token === 'page') return fieldXml(numbers ? `PAGE \\* ${numbers}` : 'PAGE', '1');
   if (token === 'pages') return fieldXml(`PAGEREF ${END_BOOKMARK} \\* ${numbers ?? 'ARABIC'}`, '1');
   return fieldXml('CREATEDATE \\@ "d MMMM yyyy"', `${values.date.getUTCDate()} ${MONTHS[values.date.getUTCMonth()]} ${values.date.getUTCFullYear()}`);

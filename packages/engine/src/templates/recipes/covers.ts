@@ -64,7 +64,7 @@ export function reportCover({ theme, page }: RecipeContext, placement: CoverPlac
     { action: 'table', operation: 'setVerticalAlign', target: 'band', rowIndex: 2, colIndex: 1, vAlign: 'bottom' },
     { action: 'image', operation: 'insert', anchor: 'band:r1c1', sample: 'logo' },
     { action: 'style', target: 'band:r1c1', properties: { alignment: 'left', indentLeft: margin, spacingBefore: 0, spacingAfter: 0 } },
-    { action: 'namedStyle', operation: 'apply', styleName: 'Title', target: 'band:r2c1:p1' },
+    { action: 'namedStyle', operation: 'apply', styleName: 'DocumentTitle', target: 'band:r2c1:p1' },
     { action: 'namedStyle', operation: 'apply', styleName: 'Subtitle', target: 'band:r2c1:p2' },
     { action: 'style', target: 'band:r2c1:p1', properties: { color: 'FFFFFF', indentLeft: margin, indentRight: margin, spacingBefore: 0, spacingAfter: '4pt' }, placeholder: { name: 'title' } },
     { action: 'style', target: 'band:r2c1:p2', properties: { color: 'FFFFFF', indentLeft: margin, indentRight: margin, spacingBefore: 0, spacingAfter: '28pt' }, placeholder: { name: 'subtitle' } },
@@ -133,7 +133,7 @@ export function proposalCover({ theme, page }: RecipeContext, placement: CoverPl
 
     // The left side: the word, the title and subtitle, and who the proposal is for in a box of the soft colour.
     { action: 'namedStyle', operation: 'apply', styleName: 'CoverLabel', target: left(1) },
-    { action: 'namedStyle', operation: 'apply', styleName: 'Title', target: left(2) },
+    { action: 'namedStyle', operation: 'apply', styleName: 'DocumentTitle', target: left(2) },
     { action: 'namedStyle', operation: 'apply', styleName: 'Subtitle', target: left(3) },
     cell(left(1), { indentLeft: leftIndent, indentRight: rightIndent, spacingBefore: points(Math.round(page.height * 0.22)), spacingAfter: '12pt', color: theme.colors.accent, letterSpacing: '4pt' }),
     cell(left(2), { indentLeft: leftIndent, indentRight: rightIndent, spacingBefore: 0, spacingAfter: '6pt' }, { placeholder: { name: 'title' } }),

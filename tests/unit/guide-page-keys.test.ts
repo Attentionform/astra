@@ -71,7 +71,7 @@ describe('header and footer keys of a style guide', () => {
     expect(textOf(footers[0])).toContain('Confidential');
     expect(textOf(footers[0])).not.toContain('Page ');
     // The header that the guide says nothing about stays.
-    expect(parts(parser, 'header').map(fieldsOf).filter((f) => f.length > 0)).toEqual([['STYLEREF "Title"']]);
+    expect(parts(parser, 'header').map(fieldsOf).filter((f) => f.length > 0)).toEqual([['STYLEREF "Document Title"']]);
     const body = new AdmZip(parser.rezip()).readAsText('word/document.xml');
     const cover = /<w:sectPr>.*?<\/w:sectPr>/s.exec(body)![0];
     // The cover keeps its own empty parts: the guide's footer is not on it.

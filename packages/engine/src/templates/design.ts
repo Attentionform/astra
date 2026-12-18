@@ -131,6 +131,15 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       qFormat: true,
       pPr: ms ? `<w:spacing w:after="0" w:line="${line(480)}" w:lineRule="auto"/><w:ind w:firstLine="720"/>` : `<w:spacing w:after="160" w:line="${line(288)}" w:lineRule="auto"/>`,
     }),
+    // The title of a built-in template. A header shows it with STYLEREF "Document Title": a custom name, which no language of Word translates.
+    paraStyle({
+      id: 'DocumentTitle',
+      name: 'Document Title',
+      basedOn: 'Title',
+      next: 'Subtitle',
+      uiPriority: 10,
+      qFormat: true,
+    }),
     paraStyle({
       id: 'Title',
       name: 'Title',

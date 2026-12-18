@@ -8,7 +8,7 @@ import { ommlToLatex } from '../ooxml/omml';
 import { equationRows, isEquationTable } from '../operations/equation-table';
 import { ownElements, readTableMerges } from './table-merges';
 import { createWordElement } from '../ooxml/ns';
-import { headingOfNode } from '../heading-style';
+import { headingOfNode, isTitleStyle } from '../heading-style';
 import { effectiveRunBold, effectiveRunItalic, useStylesForExport } from './style-italic';
 import { barsAsCommands } from '../compose/math-extensions';
 
@@ -805,7 +805,7 @@ function getAlertKind(style: string, meta?: NodeMetadata): { isAlert: boolean; a
     return { isAlert: true, alertType: 'NOTE' };
   }
   const s = style.toLowerCase();
-  if (s.startsWith('heading') || s.startsWith('h1') || s.startsWith('h2') || s.startsWith('h3') || s === 'title' || s === 'tocheading') {
+  if (s.startsWith('heading') || s.startsWith('h1') || s.startsWith('h2') || s.startsWith('h3') || isTitleStyle(s) || s === 'tocheading') {
     return { isAlert: false, alertType: null };
   }
   if (s.includes('warning')) return { isAlert: true, alertType: 'WARNING' };
@@ -1234,7 +1234,7 @@ export function convertAstToMarkdown(
           const match = style.match(/\d+/);
           const level = match ? Math.min(parseInt(match[0], 10), 6) : 1;
           if (text) lines.push(`${'#'.repeat(level)} ${text}\n`);
-        } else if (style === 'title' || style === 'tocheading') {
+        } else if (isTitleStyle(style) || style === 'tocheading') {
           if (text) lines.push(`# ${text}\n`);
         } else {
           const alert = getAlertKind(style, node.metadata);

@@ -26,7 +26,7 @@ export const technicalSpec: Recipe = ({ theme, blank }) => {
     // The reference line, with a bar of the accent colour at its left.
     ...paragraph('reference', '[SPEC-000]', 'NoSpacing', { placeholder: { name: 'spec_id' } }),
     cell('reference', { fontSize: '9pt', color: theme.colors.accent, borderLeft: { style: 'single', sz: 48, space: 6, color: theme.colors.accent }, indentLeft: '8pt', spacingAfter: '6pt' }),
-    ...paragraph('title', '[Service name]', 'Title', { placeholder: { name: 'title' } }),
+    ...paragraph('title', '[Service name]', 'DocumentTitle', { placeholder: { name: 'title' } }),
     ...paragraph('subtitle', '[Subtitle: what this specification covers]', 'Subtitle', { placeholder: { name: 'subtitle' } }),
     {
       action: 'insert', type: 'table', anchor: 'end', id: 'control', widths: ['15%', '33%', '19%', '33%'], borders: 'none',

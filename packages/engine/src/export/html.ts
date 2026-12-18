@@ -1,4 +1,5 @@
 import { blockText, exportBlockText, exportCharacter, visibleText } from '../ooxml/paragraph-text';
+import { isTitleStyle } from '../heading-style';
 import { DocumentAST } from '../ast';
 import type { DocxParser } from '../parser';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -1036,7 +1037,7 @@ export function convertAstToHtml(
           const level = match ? Math.min(parseInt(match[0], 10), 6) : 1;
           const tag = `h${level}`;
           bodyContent += `<${tag} class="heading"${alignStyle}>${innerContent}</${tag}>\n`;
-        } else if (style === 'title' || style === 'tocheading') {
+        } else if (isTitleStyle(style) || style === 'tocheading') {
           bodyContent += `<h1 class="doc-title"${alignStyle}>${innerContent}</h1>\n`;
         } else if (isCodeBlockParagraph(node)) {
           // Multi-line code only: single-line code keeps its normal <p>.

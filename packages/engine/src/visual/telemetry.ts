@@ -6,6 +6,7 @@
  * numbering helpers), so the wireframe and the outline never disagree.
  */
 
+import { isTitleStyle } from '../heading-style';
 import type { DocumentAST } from '../ast';
 import { extractTableGrid, type ToonGrid } from '../toon';
 import { isCalloutTable } from '../stats';
@@ -131,7 +132,7 @@ function nodeStyle(node: { metadata?: { namedStyle?: unknown } }): string {
 
 function isHeadingNode(node: { type?: unknown; metadata?: { namedStyle?: unknown; text?: unknown } }): boolean {
   const style = nodeStyle(node as { metadata?: { namedStyle?: unknown } });
-  if (style.startsWith('heading') || style === 'title') return true;
+  if (style.startsWith('heading') || isTitleStyle(style)) return true;
   if (style.startsWith('h1') || style.startsWith('h2') || style.startsWith('h3')) return true;
   return false;
 }

@@ -56,7 +56,7 @@ describe('the novel recipe', () => {
     expect(await names(made)).toEqual(['author_name', 'street_address', 'city', 'email_phone', 'title', 'byline_name', 'word_count', 'opening_line', 'chapter_text', 'surname']);
     const header = part(made, 'word/header2.xml') + part(made, 'word/header1.xml');
     expect(header).toContain('astra_slot_surname');
-    expect(header).toMatch(/ STYLEREF "Title" /);
+    expect(header).toMatch(/ STYLEREF "Document Title" /);
     expect(header).toMatch(/PAGE/);
     expect(part(made, 'word/document.xml')).toMatch(/<w:titlePg\/>/);
   });

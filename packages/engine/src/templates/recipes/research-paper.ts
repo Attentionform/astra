@@ -36,7 +36,7 @@ const paper = (columns: 1 | 2): Recipe => ({ page, theme, blank }) => {
   const rule = { style: 'single', sz: 6, space: 8, color: theme.colors.ink };
   return [
     ...(columns === 2 ? TWO_COLUMN_STYLES : []),
-    ...paragraph('title', '[Paper title]', 'Title', { placeholder: { name: 'title' } }),
+    ...paragraph('title', '[Paper title]', 'DocumentTitle', { placeholder: { name: 'title' } }),
     style('title', { alignment: 'center', spacingAfter: '10pt' }),
     ...paragraph('authors', '[Author names]', 'Normal', { placeholder: { name: 'authors' } }),
     style('authors', { alignment: 'center', fontSize: '12pt', spacingAfter: '2pt' }),

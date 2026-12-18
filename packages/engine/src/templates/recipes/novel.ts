@@ -46,7 +46,7 @@ export const novel: Recipe = ({ blank, look }) => {
     ...hint('street_address', '[Street address]', 'NoSpacing'),
     ...hint('city', '[City, region, postal code]', 'NoSpacing'),
     ...hint('email_phone', '[Email address · Phone]', 'NoSpacing'),
-    ...hint('title', '[Title]', 'Title'),
+    ...hint('title', '[Title]', 'DocumentTitle'),
     // The title sits about a third of the way down the page.
     { action: 'style', target: 'title', properties: { spacingBefore: '140pt' } },
     ...paragraph('byline', 'by [Author name]', 'Subtitle'),

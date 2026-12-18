@@ -668,9 +668,9 @@ export function refreshTitleFields(adapter: CorePropsZipAdapter, title: string, 
   }
 }
 
-/** A `STYLEREF "Title"` field in a header or footer shows the words of the Title paragraph as they were; this brings them up to date. */
+/** A `STYLEREF "Document Title"` field in a header or footer shows the words of that paragraph as they were; this brings them up to date. */
 export function refreshTitleStyleFields(adapter: CorePropsZipAdapter, heading: string): void {
-  refreshTitleFields(adapter, heading, 'STYLEREF\\s+(?:"|&quot;)Title(?:"|&quot;)');
+  refreshTitleFields(adapter, heading, 'STYLEREF\\s+(?:"|&quot;)Document Title(?:"|&quot;)');
 }
 
 export class CorePropertiesManipulator {

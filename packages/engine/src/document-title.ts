@@ -80,15 +80,18 @@ export function deriveTitleFromContent(ast: DocumentAST): DerivedTitle | null {
   return (
     pick((c) => c.id.startsWith('cover_title_'), 'cover page') ??
     pick((c) => Array.from(c.xml.getElementsByTagName('w:bookmarkStart')).some((b) => b.getAttribute('w:name') === 'astra_slot_title'), 'title place') ??
-    pick((c) => styleOf(c) === 'Title', 'Title') ??
+    pick((c) => styleOf(c) === 'Title' || styleOf(c) === TITLE_STYLE_ID, 'Title') ??
     pick((c) => styleOf(c) === 'Heading1', 'Heading 1')
   );
 }
 
-/** The words of the first paragraph in the Title style, or an empty string: what a `STYLEREF "Title"` field shows. */
+/** The paragraph style of the title in the built-in templates. */
+const TITLE_STYLE_ID = 'DocumentTitle';
+
+/** The words of the first paragraph in the Document Title style, or an empty string: what a `STYLEREF "Document Title"` field shows. */
 export function titleParagraphText(dom: Document): string {
   for (const paragraph of Array.from(dom.getElementsByTagName('w:p'))) {
-    if (paragraph.getElementsByTagName('w:pStyle')[0]?.getAttribute('w:val') !== 'Title') continue;
+    if (paragraph.getElementsByTagName('w:pStyle')[0]?.getAttribute('w:val') !== TITLE_STYLE_ID) continue;
     const text = cleanTitle(visibleText(paragraph as unknown as Element));
     if (text !== '') return text;
   }
@@ -96,7 +99,7 @@ export function titleParagraphText(dom: Document): string {
 }
 
 /**
- * Brings the words that a `STYLEREF "Title"` field shows up to date with the Title paragraph. Word and LibreOffice compute the field themselves;
+ * Brings the words that a `STYLEREF "Document Title"` field shows up to date with that paragraph. Word and LibreOffice compute the field themselves;
  * this keeps the stored words true for everything that reads them. Only a file ASTra made is touched.
  */
 export function syncTitleStyleFields(parser: DocxParser | undefined): void {

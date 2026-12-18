@@ -10,6 +10,7 @@
  * Guaranteed schema-valid via sortChildrenBySchema and 100% transparent/opt-out.
  */
 
+import { isTitleStyle } from '../heading-style';
 import { createWordElement } from './ns';
 import { sortChildrenBySchema, PPR_CHILD_ORDER, TRPR_CHILD_ORDER } from './schema-order';
 
@@ -90,7 +91,7 @@ export function lintAndFixTypography(doc: Document, options?: TypographyOptions)
       const pStyle = pPr.getElementsByTagName('w:pStyle')[0];
       if (pStyle) {
         const val = pStyle.getAttribute('w:val') || '';
-        if (/^heading\s*\d/i.test(val) || /^heading\d/i.test(val) || /^title/i.test(val) || /^subtitle/i.test(val)) {
+        if (/^heading\s*\d/i.test(val) || /^heading\d/i.test(val) || isTitleStyle(val.toLowerCase()) || /^subtitle/i.test(val)) {
           isHeading = true;
         }
       }

@@ -19,6 +19,9 @@ export function headingLevelOfStyle(lowerStyleId: string): number {
   return 1;
 }
 
+/** True for the Title style id in lower case, and for the title style of the built-in templates. */
+export const isTitleStyle = (lower: string): boolean => lower === 'title' || lower === 'documenttitle';
+
 /** The level of a heading style id, or null when the style is not a heading style (any case; `h1` is not one). */
 export function headingLevelOfStyleId(styleId: string | undefined): number | null {
   if (!styleId) return null;

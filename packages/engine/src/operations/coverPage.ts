@@ -88,7 +88,7 @@ function ensureCoverStyles(styles: Document, theme: Theme, textWidth: number): v
     }
     styles.documentElement.appendChild(styles.importNode(el, true));
   };
-  for (const id of ['Title', 'Subtitle', 'CoverLabel', 'CoverValue']) add(id);
+  for (const id of ['Title', 'DocumentTitle', 'Subtitle', 'CoverLabel', 'CoverValue']) add(id);
 }
 
 /**

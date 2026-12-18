@@ -121,13 +121,23 @@ describe('{title} in a header of a new document', () => {
   it.each([['report', '[Report title]'], ['proposal', '[Proposal title]'], ['technical-spec', '[Service name]'], ['novel', '[Title]']])(
     '%s: shows the title place until it is filled, then the title', async (template, place) => {
       const doc = await Document.create({ template });
-      expect(await headerXml(doc)).toContain('STYLEREF "Title"');
+      expect(await headerXml(doc)).toContain('STYLEREF "Document Title"');
       expect(textOf(await headerXml(doc))).toContain(place);
       await doc.batch([{ action: 'fill', values: { title: 'Northern Depots' } }]);
       expect(textOf(await headerXml(doc))).toContain('Northern Depots');
       expect(textOf(await headerXml(doc))).not.toContain(place);
       expect((await doc.validate()).valid).toBe(true);
     });
+
+  // A Word in another language translates the names of its built-in styles in field instructions, and never a custom name.
+  it('names no built-in style: a Title paragraph of a document of its own keeps the plain title field', async () => {
+    const doc = await Document.create({ markdown: 'My own words.' });
+    const first = (await doc.inspect()).split('\n').map((l) => l.split(' | ')).find((c) => /^\d+$/.test(c[1] ?? ''))![0];
+    await doc.batch([{ action: 'namedStyle', operation: 'apply', styleName: 'Title', target: first }]);
+    await doc.batch([{ action: 'headerFooter', operation: 'set', targetType: 'header', text: '{title}' }]);
+    expect(await headerXml(doc)).not.toContain('STYLEREF');
+    expect(await headerXml(doc)).toMatch(/> TITLE </);
+  });
 
   it('stays the document title where there is one', async () => {
     const doc = await Document.create({ markdown: '# Heading\n\nText.' });

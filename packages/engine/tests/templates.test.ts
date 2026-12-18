@@ -201,7 +201,7 @@ describe('compose onto an untouched template replaces the placeholder body and k
           }
         })();
         // The words that the title field in a header shows follow the Title paragraph, which the compose has just written.
-        const unshown = (xml: string): string => xml.replace(/((?:TITLE|STYLEREF "Title")\s*<\/w:instrText>[\s\S]*?<w:fldChar w:fldCharType="separate"\/><\/w:r><w:r>(?:<w:rPr>(?:(?!<\/w:rPr>)[\s\S])*<\/w:rPr>)?)<w:t(?:\s[^>]*)?(?:\/>|>[^<]*<\/w:t>)/g, '$1<w:t/>');
+        const unshown = (xml: string): string => xml.replace(/((?:TITLE|STYLEREF "Document Title")\s*<\/w:instrText>[\s\S]*?<w:fldChar w:fldCharType="separate"\/><\/w:r><w:r>(?:<w:rPr>(?:(?!<\/w:rPr>)[\s\S])*<\/w:rPr>)?)<w:t(?:\s[^>]*)?(?:\/>|>[^<]*<\/w:t>)/g, '$1<w:t/>');
         if (was !== null) expect(unshown(part(after, f)), f).toBe(unshown(was));
       }
       const res2 = await validateDocxBuffer(after);

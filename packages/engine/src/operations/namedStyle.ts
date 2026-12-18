@@ -1,4 +1,5 @@
 import { createWordElement } from '../ooxml/ns';
+import { isTitleStyle } from '../heading-style';
 import { toError } from '../errors';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, findNode } from './base';
@@ -172,7 +173,7 @@ export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, par
       const headingLike =
         /^heading\s*\d/i.test(styleId) ||
         /^heading\d/i.test(styleId) ||
-        /^title/i.test(styleId) ||
+        isTitleStyle(styleId.toLowerCase()) ||
         /^subtitle/i.test(styleId) ||
         pPr.getElementsByTagName('w:outlineLvl').length > 0;
       if (headingLike) {
