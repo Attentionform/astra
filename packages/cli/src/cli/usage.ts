@@ -63,6 +63,16 @@ export const USAGE_CODE = 'E_USAGE';
 export const USAGE_REMEDY = 'check arguments with `astra --help` (or `astra <command> --help`), then retry';
 
 /** `brief`: the command was typed correctly, so the message stands alone without the list of commands. */
+/**
+ * A usage error printed as written and without the whole help. `usage` turns tool names into command names, so it
+ * cannot list the tools that `session call` takes.
+ */
+export function usageVerbatim(out: GlobalOpts, message: string, remedy: string): number {
+  if (!out.json || out.verbose) printStderr(`${CLI_NAME}: usage error: ${message}\n${remedy}`);
+  if (out.json) console.log(stringifyJsonPayload({ ok: false, error: message, code: USAGE_CODE, remedy }));
+  return EXIT_USAGE;
+}
+
 export function usage(out: GlobalOpts, message?: string, brief = false): number {
   const cleaned = message !== undefined ? cleanCliMessage(rewriteMcpRemedies(message)) : undefined;
   const humanMsg = cleaned;

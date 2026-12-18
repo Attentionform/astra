@@ -257,7 +257,7 @@ describe('E1 loud failures (E_VALIDATION + remedy, nothing emitted)', () => {
     expect(msg).toMatch(namesConstruct);
     expect(msg).toMatch(/position \d+/);
     expect(msg).toMatch(/Remedy:/);
-    expect(msg).toMatch(/simplify|split|pre-built OMML/);
+    expect(msg).toMatch(/simpler|split/);
     expect((err as unknown as { code?: string }).code).toBe('E_VALIDATION');
     // Nothing emitted: AST + document XML untouched.
     expect(ast.sections[0].nodes.length).toBe(before);

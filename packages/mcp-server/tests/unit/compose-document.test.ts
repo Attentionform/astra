@@ -546,7 +546,7 @@ describe('a formula that cannot be written', () => {
       const { store, sessionId } = await openBlankSession();
       const reply = (await handleComposeDocument(store, { sessionId, ...args })) as { ok: boolean; message: string; remedy: string };
       expect(reply.ok).toBe(false);
-      expect(reply.remedy).toMatch(/simplify/);
+      expect(reply.remedy).toMatch(/simpler/);
     });
   }
 });

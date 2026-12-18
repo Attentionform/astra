@@ -35,7 +35,7 @@ import { createMathElement } from './ns';
 export const OMML_MAX_DEPTH = 32;
 
 const REMEDY =
-  'simplify the expression, split it into smaller equations, or insert pre-built OMML instead of LaTeX.';
+  'write the formula with simpler commands, or split it into smaller equations.';
 
 export function ommlFail(construct: string, pos: number, detail: string): never {
   const err = new Error(

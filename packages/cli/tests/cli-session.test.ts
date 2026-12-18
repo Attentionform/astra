@@ -122,8 +122,10 @@ describe('astra session', () => {
     for (const args of [['session', 'call'], ['session', 'call', 'foo']]) {
       const r = run(args);
       expect(r.status).toBe(2);
-      expect(r.stderr).toContain('compose_document');
+      // The names as `call` takes them, without the whole help after them.
+      expect(r.stderr).toContain('inspect_document, search_content');
       expect(r.stderr).not.toContain('unsaved edits');
+      expect(r.stderr).not.toContain('Commands (');
     }
   });
 

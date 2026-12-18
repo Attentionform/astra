@@ -21,7 +21,7 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } from './output';
 import { failWithCode, type KnownCliCode } from './errors';
-import { hasHelpFlag, printCommandHelp, usage } from './usage';
+import { hasHelpFlag, printCommandHelp, usage, usageVerbatim } from './usage';
 import { readStdinText } from './io';
 import { projectDefaults } from './config-cmd';
 
@@ -425,7 +425,7 @@ export async function cmdSession(out: GlobalOpts, args: string[]): Promise<numbe
         const names = (await import('@attentionform/astra-mcp-server/serve')).workerToolNames();
         if (!tool || !names.includes(tool)) {
           const wrong = tool ? `no tool '${tool}'` : 'session call takes [<sessionId>] <tool> [<json params>|-]';
-          return usage(out, `session call: ${wrong}. Tools: ${names.join(', ')}`);
+          return usageVerbatim(out, `session call: ${wrong}`, `Tools: ${names.join(', ')}`);
         }
         const params = await parseJsonArg(raw);
         if (typeof params === 'string') return usage(out, `session call: ${params}`);

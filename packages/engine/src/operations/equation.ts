@@ -208,7 +208,7 @@ export function assertValidConvertedParagraph(p: Element): void {
     if (err instanceof Error && err.message.includes('E_VALIDATION')) throw err;
     const msg = err instanceof Error ? err.message : String(err);
     const wrapped = new Error(
-      `E_VALIDATION: equation converter produced invalid OMML (${msg}). Remedy: simplify the expression, split it into smaller equations, or insert pre-built OMML instead of LaTeX.`
+      `E_VALIDATION: equation converter produced invalid OMML (${msg}). Remedy: write the formula with simpler commands, or split it into smaller equations.`
     );
     (wrapped as unknown as Record<string, unknown>).code = 'E_VALIDATION';
     (wrapped as unknown as Record<string, unknown>).retryable = false;
