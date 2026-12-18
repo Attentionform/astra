@@ -903,3 +903,14 @@ def test_latex_to_omml_needs_no_document(astra):
     with pytest.raises(AstraError) as caught:
         astra.latex_to_omml(r"\oint x")
     assert "oint" in str(caught.value)
+
+
+def test_inspect_reads_the_whole_of_a_long_document_unless_a_window_is_asked(astra):
+    # The tool gives 50 rows at a time and `inspect()` returns text only, so a cut would go unnoticed.
+    doc = astra.create(markdown="\n\n".join(f"Paragraph {i}." for i in range(1, 451)))
+    assert texts(doc) == [f"Paragraph {i}." for i in range(1, 451)]
+    assert doc.inspect().count("> fidelity:") == 1
+    outline = doc.inspect(fidelity="outline")
+    assert outline.count("> fidelity:") == 1
+    assert [line for line in doc.inspect(limit=10).splitlines() if " | " in line and line.split(" | ")[1].isdigit()][-1].split(" | ")[5] == "Paragraph 10."
+    assert len(doc.inspect(offset=440).splitlines()) < 20

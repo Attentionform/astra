@@ -164,12 +164,27 @@ class Document:
     # -- reading ---------------------------------------------------------------------------------
 
     def inspect(self, fidelity: str = "compact", **options: Any) -> str:
-        """The document as the text that agents read: one row for each node, with its id. Takes the window options (``offset``, ``limit``,
-        ``aroundNode``, ``window``, ``maxTokens``). It returns the text only: use :meth:`list_revisions`, :meth:`list_comments` or :meth:`read` for the
-        tracked changes and comments."""
+        """The document as the text that agents read: one row for each node, with its id. The whole document, unless a window is asked for with
+        ``offset``, ``limit``, ``aroundNode``, ``window`` or ``maxTokens``. It returns the text only: use :meth:`list_revisions`,
+        :meth:`list_comments` or :meth:`read` for the tracked changes and comments."""
         if "include" in options or "revisionId" in options or "commentId" in options:
             raise TypeError("inspect() returns text only. Use doc.list_revisions(), doc.list_comments() or doc.read(include=[...]) for tracked changes and comments.")
-        return str(self._call("inspect_document", {"fidelity": fidelity, **options})["toonText"])
+        params: Dict[str, Any] = {"fidelity": fidelity, **options}
+        if any(name in options for name in ("offset", "limit", "aroundNode", "window", "maxTokens")):
+            return str(self._call("inspect_document", params)["toonText"])
+        # The tool gives a window at a time, and every window starts with the same heading lines.
+        params["limit"] = 200
+        page = self._call("inspect_document", params)
+        text = str(page["toonText"])
+        heading = text.splitlines(True)
+        while page.get("nextOffset") is not None:
+            page = self._call("inspect_document", {**params, "offset": page["nextOffset"]})
+            rows = str(page["toonText"]).splitlines(True)
+            skip = 0
+            while skip < min(len(rows), len(heading)) and rows[skip] == heading[skip]:
+                skip += 1
+            text += "".join(rows[skip:])
+        return text
 
     def read(self, fidelity: str = "compact", **options: Any) -> Dict[str, Any]:
         """The whole answer of ``inspect_document``: ``toonText`` and the window fields, and with ``include=["revisions", "comments"]`` the tracked
