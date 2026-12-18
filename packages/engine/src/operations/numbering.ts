@@ -325,10 +325,10 @@ function computeFields(body: Element, { styles, numbering }: NumberingContext): 
   }
 
   let labels: Map<Element, string> | undefined;
-  // The number of the heading that a field stands under (`STYLEREF 1 \s`), before the references that repeat it.
+  // The number of the heading that a field stands under (`STYLEREF 1 \n`, or `\s` as Word writes it in captions), before the references that repeat it.
   for (const field of fields) {
     const { words, switches } = parse(field.instruction);
-    if (words[0]?.toUpperCase() !== 'STYLEREF' || words[1] !== '1' || !switches.has('s') || !field.paragraph) continue;
+    if (words[0]?.toUpperCase() !== 'STYLEREF' || words[1] !== '1' || !(switches.has('n') || switches.has('s')) || !field.paragraph) continue;
     labels ??= listLabels(body, numbering, styles);
     for (let i = place.get(field.paragraph) ?? 0; i >= 0; i--) {
       if (headings[i] !== 1) continue;
@@ -371,11 +371,32 @@ export interface NumberChange {
 }
 
 /**
+ * A reference to a section shows its number where the heading has one and its text where it has none. Numbering the headings, or taking
+ * their numbers away, after the reference was made switches it over, so the order of the two steps does not matter.
+ */
+function followHeadingNumbers(body: Element, { styles, numbering }: NumberingContext): void {
+  let labels: Map<Element, string> | undefined;
+  for (const field of fieldsIn(body)) {
+    const { words, switches } = parse(field.instruction);
+    const target = words[1] ?? '';
+    if (words[0]?.toUpperCase() !== 'REF' || !target.toLowerCase().startsWith('_ref_sec_') || !field.paragraph || isDeleted(field.begin)) continue;
+    if (['n', 'w', 'p', 't', 'd', 'f'].some((name) => switches.has(name))) continue;
+    const heading = bookmarkParagraph(body, target);
+    if (!heading) continue;
+    labels ??= listLabels(body, numbering, styles);
+    if (labels.has(heading) === switches.has('r')) continue;
+    const written = Array.from(field.paragraph.getElementsByTagName('w:instrText')).find((t) => (t.textContent ?? '').trim() === field.instruction.trim());
+    if (written) written.textContent = ` REF ${target} ${labels.has(heading) ? '\\r ' : ''}\\h `;
+  }
+}
+
+/**
  * Writes what the numbering fields should show, without tracked changes. With `before`, only the fields that are new or whose value the edit
  * changed are written, so numbers that were already out of date in an opened file stay as they are.
  */
 export function renumberFields(body: Element, context: NumberingContext = {}, before?: Map<Element, string>): NumberChange[] {
   const changes: NumberChange[] = [];
+  followHeadingNumbers(body, context);
   for (const { field, value } of computeFields(body, context)) {
     if (before && before.get(field.begin) === value) continue;
     const from = field.texts.map((t) => t.textContent ?? '').join('');

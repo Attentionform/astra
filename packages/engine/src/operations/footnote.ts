@@ -25,6 +25,7 @@ function appendNoteText(doc: Document, p: Element, op: FootnoteOperation | Endno
   if (!op.params?.mdText) return;
   appendMarkdownRuns(doc, p, op.text, {
     markdown: true,
+    math: true,
     ast,
     parser,
     addLink: (url) => {

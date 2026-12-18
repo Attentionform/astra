@@ -1509,7 +1509,7 @@ export function compileMarkdownDetailed(
     const op: Record<string, unknown> = {
       action: note.endnote ? 'endnote' : 'footnote',
       anchor: note.anchor,
-      text: (def as FootnoteDef).body,
+      text: options?.dollarMath ? withParenMath((def as FootnoteDef).body, lexMarkdown((def as FootnoteDef).body, { dollarMath: true }) as unknown as InlineToken[]) : (def as FootnoteDef).body,
       params: { mdText: true },
     };
     if (note.offset !== undefined) {

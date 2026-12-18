@@ -110,7 +110,7 @@ export function insertReference(request: ReferenceRequest, ast: DocumentAST, par
     else if (numberedSection) instruction = `REF ${name} \\r \\h`;
     else if (kind === 'fn') instruction = format === 'mark' ? `NOTEREF ${name} \\f \\h` : `NOTEREF ${name} \\h`;
     if (kind === 'sec' && !paged && !numberedSection && format !== 'full') {
-      warnings.push(`sec:${label} has no heading number, so the reference shows the heading's text. For a number, number the headings first (list create, listType 'outline').`);
+      warnings.push(`sec:${label} has no heading number, so the reference shows the heading's text until the headings are numbered (list create, listType 'outline').`);
     }
     let shown = '?';
     if (paged) {

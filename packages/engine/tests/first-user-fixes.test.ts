@@ -79,3 +79,28 @@ describe('the total of a page number', () => {
     expect(zip.readAsText('word/document.xml')).toContain('w:name="_AstraEnd"');
   });
 });
+
+describe('a section reference made before the headings are numbered', () => {
+  it('shows the number once they are, and the text again when they are not', async () => {
+    const doc = await Document.create();
+    await doc.compose('# Plain {#sec:a}\n\nSee @sec:a now.\n');
+    const heading = (await doc.inspect()).split('\n').find((l) => /\| Heading1 \|/.test(l))!.split('|')[0].trim().replaceAll('"', '');
+    expect(await doc.toMarkdown()).toContain('See Plain now.');
+    await doc.batch([{ action: 'list', operation: 'create', listType: 'outline', target: [heading] } as never]);
+    expect(await doc.toMarkdown()).toContain('See 1 now.');
+    await doc.batch([{ action: 'list', operation: 'remove', target: [heading] } as never]);
+    expect(await doc.toMarkdown()).toContain('See Plain now.');
+  });
+});
+
+describe('a formula in a composed footnote', () => {
+  it('is an equation, written with \\( or, with dollarMath, with $', async () => {
+    for (const [source, options] of [['A.[^1]\n\n[^1]: Scale \\(q \\cdot k\\) here.', {}], ['A.[^1]\n\n[^1]: Scale $q \\cdot k$ here.', { dollarMath: true }]] as const) {
+      const doc = await Document.create();
+      await doc.compose(source, options);
+      const notes = new AdmZip(await doc.toBuffer()).readAsText('word/footnotes.xml');
+      expect(notes).toContain('<m:oMath');
+      expect(notes).not.toMatch(/\$|\\cdot/);
+    }
+  });
+});

@@ -92,7 +92,7 @@ export function numberContent(doc: Document, { number, labels, part }: EquationN
   const inner: Element[] = [];
   if (number === 'auto' || number === 'same') {
     const level = settings.restart === 'none' ? (separator === undefined ? 0 : 1) : Number(settings.restart.slice(-1));
-    if (separator !== undefined) inner.push(...fieldRuns(doc, 'STYLEREF 1 \\s', '0'), textRun(doc, separator));
+    if (separator !== undefined) inner.push(...fieldRuns(doc, 'STYLEREF 1 \\n', '0'), textRun(doc, separator));
     inner.push(...fieldRuns(doc, `SEQ Equation \\* ARABIC${level > 0 ? ` \\s ${level}` : ''}${number === 'same' ? ' \\c' : ''}`, '0'));
   } else {
     inner.push(textRun(doc, number));

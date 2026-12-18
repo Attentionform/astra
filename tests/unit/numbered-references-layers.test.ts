@@ -27,7 +27,7 @@ describe('numbering and cross-references in every layer', () => {
     expect(layers.toolkit).toBe(layers.document);
     expect(layers.cli).toBe(layers.document);
     expect(layers.document).toContain('REF _Ref_sec_model \\r \\h');
-    expect(layers.document).toContain('STYLEREF 1 \\s');
+    expect(layers.document).toContain('STYLEREF 1 \\n');
     expect(layers.document).toContain('NOTEREF _Ref_fn_note');
   });
 });
