@@ -240,6 +240,11 @@ export interface ExecutionResult {
   rollbackTriggered: boolean;
   /** The ids that a delete skipped because they were not in the document. Without `strict`, a missing target is not a failure. */
   skippedIds: string[];
+  /**
+   * For each operation, in the order given, the ids of the blocks it made and that are still there, in document order. Empty for every
+   * operation of a batch that changed nothing (a failed one, or a dry run).
+   */
+  createdByOperation: string[][];
   /** Advisory table warnings (e.g. low-contrast fills). Additive, never a failure. */
   warnings: string[];
   /** Tracked changes (insertions and deletions) that are still pending in the document after the batch. */
@@ -657,6 +662,7 @@ export class OperationEngine {
       errors: [],
       rollbackTriggered: false,
       skippedIds: [],
+      createdByOperation: batch.operations.map(() => []),
       warnings: [],
       revisionsPending: 0,
       possiblyStaleBodyRefs: [],
@@ -793,6 +799,7 @@ export class OperationEngine {
       let expandedSteps = 0;
       // The notes of the steps that draw a cover (the text colour a dark band got) describe the design, not a choice of the caller's.
       const coverSteps = new Set<BaseOperation>();
+      const knownIds = new Set(this.ast.sections.flatMap((section) => section.nodes.map((node) => node.id)));
       for (let i = 0; i < sortedOps.length; i++) {
         const op = sortedOps[i];
         // The index the caller gave the operation: sequential: false runs them in another order.
@@ -833,6 +840,7 @@ export class OperationEngine {
 
           // Route operation
           const routeOut: unknown = this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
+          this.noteCreated(knownIds, result.createdByOperation[callerIndex] as string[]);
           for (const w of coverSteps.has(op) ? [] : [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op), ...unreachedSectionWarnings(op, this.parser)]) {
             if (!result.warnings.includes(w)) result.warnings.push(w);
           }
@@ -998,6 +1006,7 @@ export class OperationEngine {
       this.readEditedBlocks(versionsBefore);
       this.parser?.readHeaderFooterParts(this.ast);
       this.validateASTIntegrity();
+      this.keepLive(result.createdByOperation);
       batch.onProgress?.(result.appliedCount, sortedOps.length, 'completed');
       // R-1: remaining w:ins + w:del in the doc (batch-created + pre-existing).
       applyRevisionReport(result, this.countPendingRevisions(), result.revisionResolution);
@@ -1017,6 +1026,7 @@ export class OperationEngine {
         result.preview = buildDryRunPreview(dryRunBefore as Map<string, string>, dryRunTouched as string[], this.ast);
         this.restoreAfterFailedBatch(snapshot, pkgSnap);
         this.history.splice(historyBase);
+        for (const made of result.createdByOperation) made.length = 0;
         applyRevisionReport(result, this.countPendingRevisions(), result.revisionResolution);
       }
 
@@ -1038,6 +1048,7 @@ export class OperationEngine {
       // D2: skippedIds describe the rewound attempt, not live state — clear
       // so callers cannot mistake rolled-back skips for live outcome.
       result.skippedIds = [];
+      result.createdByOperation = batch.operations.map(() => []);
       result.warnings = [];
       result.possiblyStaleBodyRefs = [];
       // R-1: rewound state — report what remains after rollback, not the attempt.
@@ -1164,6 +1175,23 @@ export class OperationEngine {
       version: 1,
       checksum: calculateNodeChecksumSync(new XMLSerializer().serializeToString(last)),
     });
+  }
+
+  /** Adds to `made` the blocks that are new since the last look, and remembers them. */
+  private noteCreated(known: Set<string>, made: string[]): void {
+    for (const section of this.ast.sections) {
+      for (const node of section.nodes) {
+        if (known.has(node.id)) continue;
+        known.add(node.id);
+        made.push(node.id);
+      }
+    }
+  }
+
+  /** Drops the ids of blocks that a later operation took away again. */
+  private keepLive(byOperation: string[][]): void {
+    const live = new Set(this.ast.sections.flatMap((section) => section.nodes.map((node) => node.id)));
+    for (const made of byOperation) made.splice(0, made.length, ...made.filter((id) => live.has(id)));
   }
 
   /**

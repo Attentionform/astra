@@ -776,6 +776,7 @@ export async function composeDocument(
     errors: [],
     rollbackTriggered: false,
     skippedIds: [],
+    createdByOperation: operations.map(() => []),
     warnings: [...compileWarnings, ...columnNotes, ...(seedPlan.kind === 'append' ? [`${seedPlan.reason}: ${seedPlan.message}`] : [])],
     revisionsPending: 0,
     possiblyStaleBodyRefs: [],
@@ -787,9 +788,11 @@ export async function composeDocument(
   const later = operations.filter(waits);
   const now = operations.filter((op) => !waits(op));
   let base = 0;
+  const placeOf = new Map(operations.map((op, index) => [op, index]));
   for (let start = 0; start < now.length; start += chunkSize) {
     const chunk = now.slice(start, start + chunkSize);
     const result = await engine.executeBatch({ operations: chunk, sequential: true });
+    chunk.forEach((op, at) => { aggregate.createdByOperation[placeOf.get(op) as number] = result.createdByOperation[at] ?? []; });
     aggregate.appliedCount += result.appliedCount;
     for (const entry of result.errors) {
       aggregate.errors.push({

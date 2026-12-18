@@ -394,7 +394,7 @@ export async function handleExecuteBatch(
       // per-op attribution, then feed the since-save audit accumulator.
       const afterOrder = collectAstIdTexts(handle.ast).order;
       const createdNodeIds = afterOrder.filter((id) => !beforeIds.has(id));
-      const results = attributeCreatedIds(opActions, opShadows, createdNodeIds);
+      const results = attributeCreatedIds(opActions, res.createdByOperation, createdNodeIds);
       store.accumulatePendingAudit(handle, res.appliedCount, [...opTargets, ...createdNodeIds]);
       // R-1: carry the engine pending-revisions count through (same remedy
       // wording as the engine; never auto-accepts, never flips defaults).

@@ -257,7 +257,7 @@ export async function createdIdsAsSaved(
   ast: Parameters<typeof collectAstIdTexts>[0],
   savedBytes: Buffer,
   actions: string[],
-  ops: Array<Record<string, unknown>>
+  byOperation: string[][]
 ): Promise<{ createdNodeIds: string[]; results: BatchOpCreatedIds[] } | undefined> {
   const live = collectAstIdTexts(ast).order;
   const created = live.filter((id) => !idsBefore.has(id));
@@ -267,7 +267,7 @@ export async function createdIdsAsSaved(
   if (saved === undefined || saved.length !== live.length) return undefined;
   const asSaved = new Map(live.map((id, at) => [id, saved[at]]));
   const map = (ids: string[]): string[] => ids.map((id) => asSaved.get(id) as string);
-  const results = attributeCreatedIds(actions, ops, created).map((r) => ({ ...r, createdNodeIds: map(r.createdNodeIds) }));
+  const results = attributeCreatedIds(actions, byOperation, created).map((r) => ({ ...r, createdNodeIds: map(r.createdNodeIds) }));
   return { createdNodeIds: map(created), results };
 }
 
@@ -374,93 +374,10 @@ export function diffIdTexts(
   return out;
 }
 
-/**
- * Creator-op predicate (verified by execution probe 2026-09-22: insert,
- * callout, equation/insert, field/insertTOC|insertPageNumber|insertWordCount,
- * coverPage, section/split add section nodes; replace/delete/style/list/
- * comment/trackedChange/hyperlink/footnote/headerFooter/metadata do not).
- * chart/image inserts also create nodes (media paths need fileData, covered
- * by the same rule). Everything else never claims created ids.
- */
-function isCreatorOp(action: string, op: Record<string, unknown>): boolean {
-  switch (action) {
-    case 'insert':
-    case 'callout':
-    case 'coverPage':
-      return true;
-    case 'equation':
-      return op['operation'] === 'insert';
-    case 'field':
-      return op['operation'] === 'insertTOC' || op['operation'] === 'insertPageNumber' || op['operation'] === 'insertWordCount';
-    case 'chart':
-      return op['operation'] === undefined || op['operation'] === 'insert';
-    case 'image':
-      return op['operation'] === 'insert';
-    case 'section':
-      return op['operation'] === 'split';
-    default:
-      return false;
-  }
-}
-
-/**
- * Attributes post-batch created ids to per-op results. Client-supplied `id`
- * claims are exact when the id is present in the post-batch id set (the
- * engine uses op.id verbatim as the node id — verified by probe); ids
- * absent from that set are never echoed (footnote honors no id and creates
- * zero AST nodes, so its id stays unclaimed). Remaining ids go to
- * creator-candidate ops: a single unclaimed creator takes all of them
- * (exact for the common single-insert batch and for multi-node creators
- * like insertTOC/coverPage alone in a batch); multiple unclaimed creators
- * split best-effort in batch order with leftovers on the last creator.
- * Non-creators always report [].
- */
-export function attributeCreatedIds(
-  actions: string[],
-  ops: Array<Record<string, unknown>>,
-  createdOrdered: string[]
-): BatchOpCreatedIds[] {
-  const results: BatchOpCreatedIds[] = actions.map((action, index) => ({ index, action, createdNodeIds: [] }));
-  const remaining = [...createdOrdered];
-  const claim = (index: number, id: string): void => {
-    const at = remaining.indexOf(id);
-    if (at >= 0) remaining.splice(at, 1);
-    results[index].createdNodeIds.push(id);
-  };
-  // Exact pass: client-supplied ids, claimed ONLY when present in the
-  // post-batch id set (footnote honors no id and creates zero AST nodes,
-  // so an unbacked id must not echo as a phantom; the op keeps [] via the
-  // exact attribution below). Schema allows `id` on insert, equation,
-  // footnote, chart; strict schemas reject it elsewhere with E_VALIDATION.
-  for (let i = 0; i < ops.length; i++) {
-    const rawId = ops[i]?.['id'];
-    if (typeof rawId === 'string' && rawId && remaining.includes(rawId)) claim(i, rawId);
-  }
-  const unclaimedCreators: number[] = [];
-  for (let i = 0; i < ops.length; i++) {
-    if (results[i].createdNodeIds.length === 0 && isCreatorOp(actions[i], ops[i] ?? {})) unclaimedCreators.push(i);
-  }
-  if (unclaimedCreators.length === 1) {
-    // Exact: the only op that could have created nodes owns the remainder.
-    for (const id of remaining) results[unclaimedCreators[0]].createdNodeIds.push(id);
-  } else if (unclaimedCreators.length > 1) {
-    // Best-effort split: one id per creator in batch order, leftovers on last.
-    let k = 0;
-    for (const idx of unclaimedCreators) {
-      if (k < remaining.length) {
-        results[idx].createdNodeIds.push(remaining[k]);
-        k += 1;
-      }
-    }
-    const last = unclaimedCreators[unclaimedCreators.length - 1];
-    while (k < remaining.length) {
-      results[last].createdNodeIds.push(remaining[k]);
-      k += 1;
-    }
-  }
-  // Zero creators but created ids exist (should not happen; engine changed?):
-  // keep the flat list exact and leave per-op empty rather than misattribute.
-  return results;
+/** The per-operation list of a result: the blocks the engine says each operation made, limited to those in `createdOrdered`. */
+export function attributeCreatedIds(actions: string[], byOperation: string[][], createdOrdered: string[]): BatchOpCreatedIds[] {
+  const listed = new Set(createdOrdered);
+  return actions.map((action, index) => ({ index, action, createdNodeIds: (byOperation[index] ?? []).filter((id) => listed.has(id)) }));
 }
 
 /** sha256 hex over committed document.xml bytes (audit-trail package hash). */

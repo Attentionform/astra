@@ -120,6 +120,7 @@ describe('a failed chunk rewinds the chunks before it', () => {
           errors: [{ operationIndex: 0, error: 'forced failure in the second chunk' }],
           rollbackTriggered: true,
           skippedIds: [],
+          createdByOperation: [[]],
           warnings: [],
           revisionsPending: 0,
           possiblyStaleBodyRefs: [],

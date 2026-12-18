@@ -239,6 +239,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A batch result named the wrong blocks for an operation.** With more than one operation that adds content, `results[].createdNodeIds` was a guess from document order, so two inserts could swap their ids. The engine now records what each operation made; `ExecutionResult.createdByOperation` has the same for TypeScript.
 - **A file with no `word/settings.xml` refused page and even-page header settings.** Some programs write no settings part. ASTra now makes it when a setting needs it.
 - **Headers and footers that were just written show in Markdown export without a save.** The lists of headers and footers were updated only for parts that already had one.
 - **A callout asked for with a theme that does not exist is recorded with the theme that was drawn.**

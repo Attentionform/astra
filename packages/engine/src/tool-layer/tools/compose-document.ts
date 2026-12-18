@@ -397,20 +397,18 @@ export async function handleComposeDocument(
   }
 
   const shadowsOf = (ops: ReturnType<typeof compileMarkdown>) => {
-    const shadows: Array<Record<string, unknown>> = (ops as unknown as Array<Record<string, unknown>>).map((o) => ({
-      ...(o as Record<string, unknown>),
-    }));
+    const list = ops as unknown as Array<Record<string, unknown>>;
     const targets: string[] = [];
-    for (const o of shadows) {
+    for (const o of list) {
       const t = o['target'];
       if (typeof t === 'string' && t) targets.push(t);
       else if (Array.isArray(t)) {
         for (const v of t) if (typeof v === 'string' && v) targets.push(v);
       }
     }
-    return { shadows, actions: shadows.map((o) => String(o?.['action'] ?? '')), targets };
+    return { actions: list.map((o) => String(o?.['action'] ?? '')), targets };
   };
-  let { shadows: opShadows, actions: opActions, targets: opTargets } = shadowsOf(operations);
+  let { actions: opActions, targets: opTargets } = shadowsOf(operations);
 
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
@@ -464,7 +462,7 @@ export async function handleComposeDocument(
       // of the session guide or of the ids of a later compose.
       const aggregate = await composeDocument(handle.parser, parsed.data.markdown, {
         onOperations: (ran) => {
-          ({ shadows: opShadows, actions: opActions, targets: opTargets } = shadowsOf(ran));
+          ({ actions: opActions, targets: opTargets } = shadowsOf(ran));
         },
         ...(canonicalAllowedDir !== undefined ? { allowedDir: canonicalAllowedDir } : {}),
         ...(sessionGuide !== undefined ? { styleGuide: sessionGuide } : {}),
@@ -543,7 +541,7 @@ export async function handleComposeDocument(
       handle.redoStack.length = 0;
       const afterOrder = liveNodeIdsInOrder(handle.ast);
       const createdNodeIds = afterOrder.filter((id) => !beforeIds.has(id));
-      const results = attributeCreatedIds(opActions, opShadows, createdNodeIds);
+      const results = attributeCreatedIds(opActions, aggregate.createdByOperation, createdNodeIds);
       const persistentIds = persistentParagraphIds(handle.ast, createdNodeIds);
       store.accumulatePendingAudit(handle, appliedCount, [...opTargets, ...createdNodeIds]);
       const pendingRemedy = revisionsRemedyText ?? revisionsRemedy(revisionsPending);

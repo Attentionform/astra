@@ -541,6 +541,7 @@ export class Document extends Editor {
         appliedCount: 0,
         errors: [{ operationIndex: typeof at === 'number' ? at : 0, error: message }],
         rollbackTriggered: false,
+        createdByOperation: [],
         skippedIds: [],
         warnings: [],
         revisionsPending: 0,
