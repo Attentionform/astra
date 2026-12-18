@@ -1,4 +1,9 @@
 import { writeParagraphText } from '../ooxml/run-model';
+import { visibleText } from '../ooxml/paragraph-text';
+import { textWithMath } from '../ooxml/math-text';
+import { rewriteMarked } from './cell-text';
+import { MARKED_PLACE, writeMarkedPlaces } from './marked-text';
+import type { DocxParser } from '../parser';
 import { createWordElement } from '../ooxml/ns';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, validateVersion, findNode } from './base';
@@ -25,6 +30,8 @@ export interface ReplaceOperation extends BaseOperation {
   all?: boolean;
   matchCase?: boolean;
   preserveFormatting?: boolean;
+  /** Read `text` as inline Markdown with `\\(formulas\\)`, as a table cell does. Without it the text is written as typed. */
+  markdown?: boolean;
   trackChanges?: boolean;
   author?: string;
   date?: string;
@@ -45,7 +52,38 @@ export interface ReplaceOperationResult {
   revisionIds?: number[];
 }
 
-export function executeReplace(op: ReplaceOperation, ast: DocumentAST): ReplaceOperationResult {
+export function executeReplace(op: ReplaceOperation, ast: DocumentAST, parser?: DocxParser): ReplaceOperationResult {
+  const params = op.params as Record<string, unknown> | undefined;
+  const text = String(params?.text ?? op.text ?? '');
+  if ((params?.markdown ?? op.markdown) !== true || text === '') return replaceWritten(op, ast);
+  // A paragraph with a formula is written anew as a cell is: the words and formulas asked for take the place of all of it.
+  const target = String(params?.target ?? op.target ?? '');
+  const whole = (params?.find ?? op.find) === undefined ? findNode(ast, target) : undefined;
+  if (whole && (whole.xml as Element).getElementsByTagName('m:oMath').length > 0) {
+    const result = replaceWritten(op, ast, { parser });
+    refreshTexts(ast, [whole]);
+    return result;
+  }
+  // The edit is made as for any text, with a mark in the place of the new words, and the marked words then take that place.
+  const result = replaceWritten({ ...op, text: MARKED_PLACE, ...(params ? { params: { ...params, text: MARKED_PLACE } } : {}) }, ast);
+  const revisionIds = writeMarkedPlaces(ast, parser, text, result.revisionIds ?? []);
+  refreshTexts(ast);
+  return { ...result, warnings: result.warnings, ...(revisionIds.length ? { revisionIds } : {}) };
+}
+
+/** Brings the text that the nodes carry in step with their XML, after marked words took the place of the mark. */
+function refreshTexts(ast: DocumentAST, rewritten: readonly Node[] = []): void {
+  for (const node of ast.sections.flatMap((section) => section.nodes)) {
+    if (!node.metadata.text.includes(MARKED_PLACE) && !rewritten.includes(node)) continue;
+    const xml = node.xml as Element;
+    node.metadata.text = xml.tagName === 'w:tbl' ? visibleText(xml) : textWithMath(xml);
+    if (xml.getElementsByTagName('m:oMath').length) node.metadata.hasEquation = true;
+    if (xml.getElementsByTagName('w:hyperlink').length) node.metadata.hasHyperlink = true;
+  }
+}
+
+/** `marked`: the text is marked-up text that takes the place of the whole paragraph. */
+function replaceWritten(op: ReplaceOperation, ast: DocumentAST, marked?: { parser?: DocxParser }): ReplaceOperationResult {
   // OP-16: accept args nested under params:{} or flat (mirrors table.ts pick).
   const raw = (op.params || {}) as Record<string, unknown>;
   const pick = <T>(key: string, flat: T | undefined): T | undefined =>
@@ -167,19 +205,17 @@ export function executeReplace(op: ReplaceOperation, ast: DocumentAST): ReplaceO
     text = held + text;
     warnings.push(`'${targetNode.id}' holds a page or column break; the break was kept and the new text follows it. To remove the break, use action 'delete'.`);
   }
-  const revisionIds = writeParagraphText(
-    paragraph,
-    text,
-    {
-      tracked: trackOn,
-      ...stamp,
-      plain,
-      fields: pick('removeFields', op.removeFields) === true ? 'replace' : undefined,
-      notes: warnings,
-      nextId: () => takeRevisionId(ast),
-    },
-    targetNode.metadata.text,
-  );
+  const options = {
+    tracked: trackOn,
+    ...stamp,
+    plain,
+    fields: pick('removeFields', op.removeFields) === true ? ('replace' as const) : undefined,
+    notes: warnings,
+    nextId: () => takeRevisionId(ast),
+  };
+  const revisionIds = marked
+    ? rewriteMarked([paragraph], text, options, { ast, parser: marked.parser }, 'paragraph')
+    : writeParagraphText(paragraph, text, options, targetNode.metadata.text);
   if (trackOn && revisionIds.length) targetNode.metadata.hasTrackedChanges = true;
   if (resolvedSz !== undefined) applyRunFontSize(paragraph, resolvedSz);
   targetNode.metadata.text = text;

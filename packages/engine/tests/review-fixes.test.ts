@@ -279,3 +279,98 @@ describe('search and formulas', () => {
     expect(around.preview.slice(around.match.start, around.match.end)).toBe('Water from');
   });
 });
+
+describe('marked text in operations, when asked for', () => {
+  const MARKED = 'Plain **bold** and \\(x^2\\) with [a link](https://example.org).';
+  const make = async (markdown = 'Old words here.') => {
+    const doc = await Document.create({ markdown });
+    const rows = (await doc.inspect()).split('\n').map((l) => l.split(' | '));
+    return [doc, rows.find((c) => /^\d+$/.test(c[1] ?? '') && c.slice(4).join('|').includes('words'))![0]] as const;
+  };
+  const marksIn = async (doc: Document) => {
+    const body = await xml(doc);
+    expect(body).toMatch(/<w:b\/>(?:(?!<\/w:r>).)*<w:t[^>]*>bold</s);
+    expect(body).toContain('<m:oMath');
+    expect(body).toContain('<w:hyperlink ');
+    expect(body).not.toContain('**');
+    expect((await doc.validate()).valid).toBe(true);
+  };
+
+  for (const trackChanges of [false, true]) {
+    const label = trackChanges ? ', tracked' : '';
+    it(`inserts a paragraph with its marks${label}`, async () => {
+      const [doc, target] = await make();
+      await doc.batch([{ action: 'insert', type: 'paragraph', anchor: target, position: 'after', text: MARKED, markdown: true, trackChanges }]);
+      await marksIn(doc);
+      if (trackChanges) {
+        await doc.batch([{ action: 'trackedChange', operation: 'rejectAll' }]);
+        expect(await doc.toMarkdown()).not.toContain('bold');
+      }
+    });
+
+    it(`replaces a paragraph with marked text${label}`, async () => {
+      const [doc, target] = await make();
+      await doc.batch([{ action: 'replace', target, text: MARKED, markdown: true, trackChanges }]);
+      await marksIn(doc);
+      await doc.batch([{ action: 'trackedChange', operation: trackChanges ? 'rejectAll' : 'acceptAll' }]);
+      expect(await doc.toMarkdown()).toContain(trackChanges ? 'Old words here.' : 'Plain **bold**');
+    });
+
+    it(`replaces a phrase with marked text and keeps the rest${label}`, async () => {
+      const [doc, target] = await make();
+      await doc.batch([{ action: 'replace', target, find: 'words', text: '**bold** \\(x^2\\) [a link](https://example.org)', markdown: true, trackChanges }]);
+      await marksIn(doc);
+      expect(await doc.toMarkdown()).toMatch(/Old .*\*\*bold\*\*.* here\./);
+      if (trackChanges) {
+        await doc.batch([{ action: 'trackedChange', operation: 'rejectAll' }]);
+        expect(await doc.toMarkdown()).toContain('Old words here.');
+      }
+    });
+  }
+
+  it('reads marks in a footnote and in every match of a replaced phrase', async () => {
+    const [doc, target] = await make('Some words, and more words.');
+    await doc.batch([
+      { action: 'replace', target, find: 'words', all: true, text: '*terms*', markdown: true },
+      { action: 'footnote', anchor: target, text: 'See **this** \\(y\\).', markdown: true },
+    ]);
+    const out = await doc.toMarkdown();
+    expect(out).toContain('*terms*, and more *terms*.');
+    expect(out).toContain('**this**');
+    expect((await doc.validate()).valid).toBe(true);
+  });
+
+  for (const trackChanges of [false, true]) {
+    it(`rewrites a paragraph that holds a formula${trackChanges ? ', tracked' : ''}`, async () => {
+      const doc = await Document.create({ markdown: 'Some $q$ words.', compose: { dollarMath: true } });
+      const target = (await doc.inspect()).split('\n').map((l) => l.split(' | ')).find((c) => /^\d+$/.test(c[1] ?? ''))![0];
+      await doc.batch([{ action: 'replace', target, text: 'C **d** \\(y\\).', markdown: true, trackChanges }]);
+      expect(await doc.toMarkdown()).toContain('C **d** \\(y\\).');
+      expect((await doc.validate()).valid).toBe(true);
+      if (trackChanges) {
+        await doc.batch([{ action: 'trackedChange', operation: 'rejectAll' }]);
+        expect(await doc.toMarkdown()).toContain('Some \\(q\\) words.');
+      }
+    });
+  }
+
+  it('keeps the signs as typed without the key, and says how to have them read', async () => {
+    const [doc, target] = await make();
+    const reply = await doc.batch([{ action: 'replace', target, text: 'As \\(typed\\) **here**' }]);
+    expect(reply.warnings.join(' ')).toContain('markdown: true');
+    expect(await xml(doc)).toContain('**here**');
+  });
+});
+
+describe('a break paragraph inserted in the same session', () => {
+  it('takes text, and keeps its break', async () => {
+    const doc = await Document.create({ markdown: 'Words.' });
+    const first = async (pattern: RegExp) => (await doc.inspect()).split('\n').map((l) => l.split(' | ')).find((c) => /^\d+$/.test(c[1] ?? '') && pattern.test(c.slice(4).join('|')))![0];
+    await doc.batch([{ action: 'insert', type: 'pageBreak', anchor: await first(/Words/), position: 'after' }]);
+    const target = (await doc.inspect()).split('\n').map((l) => l.split(' | ')).filter((c) => /^\d+$/.test(c[1] ?? '')).at(-1)![0];
+    await doc.batch([{ action: 'replace', target, text: '**After**', markdown: true }]);
+    const body = await xml(doc);
+    expect(body).toContain('w:type="page"');
+    expect(body).toContain('>After</w:t>');
+  });
+});

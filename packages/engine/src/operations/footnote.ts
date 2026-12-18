@@ -17,13 +17,14 @@ import { labelNoteMark } from './reference';
 
 /** The text of a note after its mark: one plain run, or the runs of inline Markdown with links that belong to the notes part. */
 function appendNoteText(doc: Document, p: Element, op: FootnoteOperation | EndnoteOperation, part: 'footnotes' | 'endnotes', ast: DocumentAST, parser: DocxParser | undefined): void {
+  const marks = op.params?.mdText === true || op.markdown === true;
   const run = createWordElement(doc, 'w:r');
   const t = createWordElement(doc, 'w:t');
   t.setAttribute('xml:space', 'preserve');
-  t.textContent = op.params?.mdText ? ' ' : ` ${op.text}`;
+  t.textContent = marks ? ' ' : ` ${op.text}`;
   run.appendChild(t);
   p.appendChild(run);
-  if (!op.params?.mdText) return;
+  if (!marks) return;
   appendMarkdownRuns(doc, p, op.text, {
     markdown: true,
     math: true,
@@ -61,6 +62,8 @@ export interface FootnoteOperation extends BaseOperation {
   operation?: 'insert';
   anchor: string;
   text: string;
+  /** Read `text` as inline Markdown with `\\(formulas\\)`, as a table cell does. Without it the text is written as typed. */
+  markdown?: boolean;
   /** Set by compose: the text is inline Markdown. */
   params?: { mdText?: boolean };
   id?: string;
@@ -79,6 +82,8 @@ export interface EndnoteOperation extends BaseOperation {
   operation?: 'insert';
   anchor: string;
   text: string;
+  /** Read `text` as inline Markdown with `\\(formulas\\)`, as a table cell does. Without it the text is written as typed. */
+  markdown?: boolean;
   /** Set by compose: the text is inline Markdown. */
   params?: { mdText?: boolean };
   id?: string;

@@ -62,12 +62,12 @@ export function appendCellRuns(doc: Document, paragraph: Element, text: string, 
 }
 
 /** What marked-up text may take the place of. Anything else in the cell would be lost without being asked for. */
-function assertReplaceable(paragraphs: readonly Element[], removeFields: boolean): void {
+function assertReplaceable(paragraphs: readonly Element[], removeFields: boolean, what = 'cell'): void {
   const runContent = new Set(['w:rPr', 'w:t', 'w:delText', 'w:tab', 'w:br', 'w:cr', 'w:noBreakHyphen', 'w:softHyphen', 'w:sym', 'w:lastRenderedPageBreak', ...(removeFields ? ['w:fldChar', 'w:instrText', 'w:delInstrText'] : [])]);
   const inParagraph = new Set(['w:pPr', 'w:r', 'w:hyperlink', 'm:oMath', 'm:oMathPara', 'w:proofErr', 'w:bookmarkStart', 'w:bookmarkEnd', 'w:ins', 'w:del', ...(removeFields ? ['w:fldSimple'] : [])]);
   const refuse = (el: Element): never => {
     throw new Error(
-      `E_VALIDATION: the cell holds ${el.tagName}, which marked-up text or a formula cannot replace. ` +
+      `E_VALIDATION: the ${what} holds ${el.tagName}, which marked-up text or a formula cannot replace. ` +
         'Remedy: pass plain text, which keeps what is there, or pass removeFields: true when it is a field.'
     );
   };
@@ -109,7 +109,14 @@ export function setCellText(cell: Element, text: string, options: RunEditOptions
     cell.appendChild(created);
     paragraphs.push(created);
   }
-  assertReplaceable(paragraphs, options.fields === 'replace');
+  const ids = rewriteMarked(paragraphs, text, options, target, 'cell');
+  ids.push(...dropExtraParagraphs(cell, paragraphs, options.tracked ? { author: options.author, date: options.date, next: options.nextId } : undefined));
+  return ids;
+}
+
+/** Puts marked-up text in the place of all that the paragraphs hold, formulas included; it goes into the first of them. */
+export function rewriteMarked(paragraphs: readonly Element[], text: string, options: RunEditOptions, target: CellTextTarget, what: string): number[] {
+  assertReplaceable(paragraphs, options.fields === 'replace', what);
   const look = lookOfCell(paragraphs);
   const context = { author: options.author, date: options.date, next: options.nextId };
   const ids: number[] = [];
@@ -117,8 +124,7 @@ export function setCellText(cell: Element, text: string, options: RunEditOptions
     if (options.tracked) ids.push(...trackDeletedContent(paragraph, context));
     else for (const child of elementsOf(paragraph)) if (!['w:pPr', 'w:bookmarkStart', 'w:bookmarkEnd'].includes(child.tagName)) paragraph.removeChild(child);
   }
-  const added = appendCellRuns(cell.ownerDocument!, paragraphs[0], text, look, target);
+  const added = appendCellRuns(paragraphs[0].ownerDocument!, paragraphs[0], text, look, target);
   if (options.tracked) ids.push(...trackInsertedRuns(added, context));
-  ids.push(...dropExtraParagraphs(cell, paragraphs, options.tracked ? context : undefined));
   return ids;
 }

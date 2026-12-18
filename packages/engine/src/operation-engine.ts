@@ -338,13 +338,13 @@ export const LITERAL_FORMULA_WARNING = 'wrote the formula signs as typed';
  */
 function literalFormulaWarnings(op: BaseOperation): string[] {
   const action = op.action as string;
-  const fields = op as unknown as { type?: unknown; text?: unknown; params?: { text?: unknown; mdText?: boolean } };
-  // Markdown from compose is read as Markdown, formulas with it.
-  if (fields.params?.mdText) return [];
+  const fields = op as unknown as { type?: unknown; text?: unknown; markdown?: unknown; params?: { text?: unknown; mdText?: boolean; markdown?: unknown } };
+  // Markdown from compose, and text that asks for it, is read as Markdown, formulas with it.
+  if (fields.params?.mdText || fields.markdown === true || fields.params?.markdown === true) return [];
   const writesText = action === 'replace' || action === 'footnote' || action === 'endnote' || (action === 'insert' && fields.type === 'paragraph');
   const text = fields.text ?? fields.params?.text;
   if (!writesText || typeof text !== 'string' || !/\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$/s.test(text)) return [];
-  return [`${action} ${LITERAL_FORMULA_WARNING}: it does not read \\(…\\) or $$…$$. For a formula in a sentence write the paragraph with compose_document (Markdown); for one on its own line use action equation.`];
+  return [`${action} ${LITERAL_FORMULA_WARNING}: it does not read \\(…\\) or $$…$$. For a formula in a sentence pass markdown: true; for one on its own line use action equation.`];
 }
 
 /** Extracts advisory warnings from a routed op result (table/callout ops). */
@@ -1918,7 +1918,7 @@ export class OperationEngine {
         case 'style': return this.formatHeaderFooter(call, view, () => executeStyle(call as StyleOperation, view));
         case 'clearFormat': return this.formatHeaderFooter(call, view, () => executeClearFormat(call as ClearFormatOperation, view));
         case 'namedStyle': return this.formatHeaderFooter(call, view, () => executeNamedStyle(call as NamedStyleOperation, view, this.parser));
-        case 'replace': return executeReplace(call as ReplaceOperation, view);
+        case 'replace': return executeReplace(call as ReplaceOperation, view, this.parser);
         default: throw new EngineValidationError(`'${action}' does not act on a header or footer table.`, 'use table, style, clearFormat, namedStyle or replace.');
       }
     });
@@ -1932,7 +1932,7 @@ export class OperationEngine {
     // A paragraph of a header or footer is named by its id like any other, and the same operation edits it.
     const onPart = runOnHeaderFooterParagraph(op, action, this.ast, this.parser, (view) => {
       switch (action) {
-        case 'replace': return executeReplace(op as ReplaceOperation, view);
+        case 'replace': return executeReplace(op as ReplaceOperation, view, this.parser);
         case 'style': return this.formatHeaderFooter(op, view, () => executeStyle(op as StyleOperation, view));
         case 'namedStyle': return this.formatHeaderFooter(op, view, () => executeNamedStyle(op as NamedStyleOperation, view, this.parser));
         case 'clearFormat': return this.formatHeaderFooter(op, view, () => executeClearFormat(op as ClearFormatOperation, view));
@@ -1942,7 +1942,7 @@ export class OperationEngine {
     });
     if (onPart) return onPart;
     switch (action) {
-      case 'replace': return executeReplace(op as ReplaceOperation, this.ast);
+      case 'replace': return executeReplace(op as ReplaceOperation, this.ast, this.parser);
       case 'style': {
         executeStyle(op as StyleOperation, this.ast);
         // A key the op does not read is still dropped, as before, but the caller is told which one.

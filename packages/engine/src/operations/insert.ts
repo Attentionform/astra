@@ -1,3 +1,4 @@
+import { textWithMath } from '../ooxml/math-text';
 import { anchorLoneFormula, appendRunText } from '../ooxml/paragraph-text';
 import { placeholderOf } from './placeholder';
 import { prependCheckbox } from './checkbox';
@@ -54,6 +55,8 @@ export interface InsertOperation extends BaseOperation {
   author?: string;
   date?: string;
   text?: string;
+  /** type paragraph: read `text` as inline Markdown with `\\(formulas\\)`, as a table cell does. Without it the text is written as typed. */
+  markdown?: boolean;
   xml?: string;
   id?: string;
   headers?: CellContent[];
@@ -1062,7 +1065,14 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
       bmStart.setAttribute('w:name', `_AstraCode_${codeLang}`);
       newNodeXml.appendChild(bmStart);
     }
-    if (op.text) {
+    const marks = op.markdown === true && !isCodeBlock;
+    if (op.text && marks) {
+      // A link is related from the part that holds it, and only the body has a way to add the relationship here.
+      if (toHeaderFooter && /\]\(/.test(op.text)) {
+        throw toError('E_VALIDATION', 'insert: marked text with a link cannot go into a header or footer', "leave out the link, or put it there with action 'hyperlink' after the insert.");
+      }
+      appendMarkdownRuns(doc, newNodeXml, op.text, { markdown: true, math: true, ast, parser, guide });
+    } else if (op.text) {
       // Embedded newlines become break-separated runs (one w:r per line,
       // w:br between lines) so multi-line text keeps its line breaks in
       // Word and in the exporters instead of collapsing into one w:t.
@@ -1681,9 +1691,10 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
   for (let k = 0; k < createdElements.length; k++) {
     const item = createdElements[k];
     const xmlStr = new XMLSerializer().serializeToString(item.xml);
-    const text = (insertType === 'paragraph' && op.text)
+    // A node states its text as a file that is read again would: a break and a formula are part of it, marks are not.
+    const text = (insertType === 'paragraph' && op.text && op.markdown !== true)
       ? op.text
-      : (item.xml.textContent || '');
+      : item.type === 'paragraph' ? textWithMath(item.xml) : (item.xml.textContent || '');
     const newNode: Node = {
       id: item.id,
       type: item.type,
