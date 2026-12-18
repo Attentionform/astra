@@ -567,11 +567,11 @@ export class OperationEngine {
    * @public
    */
   public async execute(op: BaseOperation): Promise<{ warnings: string[] }> {
-    if (!syncCensusEnabled()) return this.executeInner(op);
+    if (!syncCensusEnabled()) return this.executeSync(op);
     const before = identityOf(this.ast);
     let ok = false; let notes: string | null = null;
     try {
-      const r = await this.executeInner(op);
+      const r = this.executeSync(op);
       ok = true;
       return r;
     } catch (e) {
@@ -582,7 +582,12 @@ export class OperationEngine {
     }
   }
 
-  private async executeInner(op: BaseOperation): Promise<{ warnings: string[] }> {
+  /**
+   * `execute` without the promise. Nothing in an operation waits for input or output, so a new document can be built in one synchronous call.
+   *
+   * @internal
+   */
+  public executeSync(op: BaseOperation): { warnings: string[] } {
     this.insertParaIds = null;
     this.validateOperation(op);
     // Anchor 'start'/'end' resolves against the live AST at execution time.
@@ -643,11 +648,11 @@ export class OperationEngine {
    * @public
    */
   public async executeBatch(batch: BatchPayload): Promise<ExecutionResult> {
-    if (!syncCensusEnabled()) return this.executeBatchInner(batch);
+    if (!syncCensusEnabled()) return this.executeBatchSync(batch);
     const before = identityOf(this.ast);
     let result: ExecutionResult | undefined;
     try {
-      result = await this.executeBatchInner(batch);
+      result = this.executeBatchSync(batch);
       return result;
     } finally {
       await recordSyncCensus({
@@ -658,7 +663,12 @@ export class OperationEngine {
     }
   }
 
-  private async executeBatchInner(batch: BatchPayload): Promise<ExecutionResult> {
+  /**
+   * `executeBatch` without the promise, for building a new document synchronously.
+   *
+   * @internal
+   */
+  public executeBatchSync(batch: BatchPayload): ExecutionResult {
     this.insertParaIds = null;
     const result: ExecutionResult = {
       success: true,
