@@ -104,6 +104,22 @@ export interface StyleOperation extends BaseOperation, StyleProperties {
  * word-level span path. Statement-for-statement identical to the former
  * inline loop body, so match-omitted output bytes cannot drift.
  */
+/**
+ * The size, colour and highlight of the letters of a formula, which a change to the paragraph's text reaches as it does in Word. Weight,
+ * slant and font are the formula's own.
+ */
+function applyMathRunProps(doc: Document, paragraph: Element, props: StyleProperties): void {
+  const taken = Object.fromEntries(Object.entries({ fontSize: props.fontSize, sz: props.sz, color: props.color, highlight: props.highlight }).filter(([, value]) => value !== undefined)) as StyleProperties;
+  if (Object.keys(taken).length === 0) return;
+  for (const run of Array.from(paragraph.getElementsByTagName('m:r'))) {
+    if (!Array.from(run.childNodes).some((n) => (n as Element).tagName === 'w:rPr')) {
+      // w:rPr stands after m:rPr and before the text.
+      run.insertBefore(createWordElement(doc, 'w:rPr'), Array.from(run.childNodes).find((n) => (n as Element).tagName === 'm:t') ?? null);
+    }
+    applyRunProps(doc, run, taken);
+  }
+}
+
 export function applyRunProps(doc: Document, run: Element, props: StyleProperties): void {
   let rPr = run.getElementsByTagName('w:rPr')[0];
   if (!rPr) {
@@ -1118,6 +1134,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
     } else if (hasRunProps) {
       for (const paragraph of paragraphs) {
         for (const run of Array.from(paragraph.getElementsByTagName('w:r'))) applyRunProps(doc, run as unknown as Element, props);
+        applyMathRunProps(doc, paragraph, props);
       }
     }
 

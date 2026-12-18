@@ -102,3 +102,32 @@ describe('a table in a header', () => {
     expect(xml.match(/<w:i\/>/g)).toHaveLength(2);
   });
 });
+
+describe('cell operations with match', () => {
+  const fills = async (operation: Record<string, unknown>): Promise<number> => {
+    const doc = await table();
+    await doc.batch([{ action: 'table', operation: 'setCellShading', fill: 'ABCDEF', ...operation } as never]);
+    return new AdmZip(await doc.toBuffer()).readAsText('word/document.xml').split('w:fill="ABCDEF"').length - 1;
+  };
+
+  it('changes only the cells whose text holds it, in the table or in a range', async () => {
+    expect(await fills({ target: 'table:1', match: '.0' })).toBe(4);
+    expect(await fills({ target: 'table:1', rowIndex: 2, match: '.0' })).toBe(2);
+    expect(await fills({ target: 'table:1:c1', match: '\\[\\d\\d\\]', regex: true })).toBe(1);
+    await expect(fills({ target: 'table:1', match: 'absent' })).rejects.toThrow(/not found/);
+  });
+});
+
+describe('style and formulas', () => {
+  it('sizes and colours the formula with the text around it, and clearFormat takes that away again', async () => {
+    const doc = await Document.create();
+    await doc.compose('Size \\(d_k\\) here.');
+    const id = (await doc.inspect()).split('\n').find((l) => l.includes('Size'))!.split('|')[0].trim().replaceAll('"', '');
+    await doc.batch([style(id, { fontSize: 16, color: 'FF0000', bold: true })]);
+    const xml = async (): Promise<string> => new AdmZip(await doc.toBuffer()).readAsText('word/document.xml');
+    const sized = await xml();
+    expect(sized).toMatch(/<m:r><w:rPr><w:color w:val="FF0000"\/><w:sz w:val="16"\/>(<w:szCs w:val="16"\/>)?<\/w:rPr><m:t>d<\/m:t><\/m:r>/);
+    await doc.batch([{ action: 'clearFormat', target: id } as never]);
+    expect(await xml()).not.toContain('<w:sz w:val="16"/>');
+  });
+});

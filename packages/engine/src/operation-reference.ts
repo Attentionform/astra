@@ -244,7 +244,7 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
   chart: ['A client `id` is accepted.'],
   table: [
     'updateCell and addRow read the inline marks of insert table: **bold**, *italic*, ~~strike~~, `code`, links, <sup>, <sub>, <u> and \\(formula\\). Write \\* or \\_ for the character itself. Text without marks keeps the formatting of the text that stays.',
-    'setCellShading, setCellTextColor, setCellAlignment and setVerticalAlign also take a row, a column or a block of cells as the target: t_001:r2, t_001:c3 or t_001:r2c1-r5c3.',
+    'setCellShading, setCellTextColor, setCellAlignment and setVerticalAlign also take a row, a column or a block of cells as the target: t_001:r2, t_001:c3 or t_001:r2c1-r5c3. With match (and regex) they change only the cells whose text holds it.',
     'mergeCells keeps the text of every cell, one paragraph each, and warns; run updateCell on the first cell to show one text.',
     'setTableWidth width "text" or "column" is the width of the text column the table stands in.',
   ],

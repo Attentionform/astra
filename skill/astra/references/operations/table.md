@@ -20,6 +20,9 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `row` | integer | no | Alias of rowIndex (counting from 1). |
 | `col` | integer | no | Alias of colIndex (counting from 1). |
 | `columnIndex` | integer | no | Alias of colIndex (counting from 1). |
+| `match` | string (1 to 1000 characters) | no | setCellShading, setCellTextColor, setCellAlignment, setVerticalAlign: only the cells whose text holds this. |
+| `matchCase` | boolean | no | With match: default true. |
+| `regex` | boolean | no | With match: it is a regular expression. |
 | `text` | string (up to 100000 characters) | no |  |
 | `removeFields` | boolean | no | updateCell, setCaption: as in replace. |
 | `cells` | array of string (up to 100000 characters) (up to 100 items) | no | addRow: the text of the new cells, from the first column. |
@@ -59,7 +62,7 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `captionPosition` | "above" \| "below" | no |  |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
-**`operation`**: Parameters each operation reads (row and col count from 1): updateCell(row,col,text,removeFields); setCaption(captionText,captionPosition,label,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col,columns,rows); setBorder(row,col,border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col); setCellShading(row,col,fill,textColor); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,width,columns); setCellAlignment(align,alignment,row,col); setTableAlignment(align,alignment,indent); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col); setKeepTogether.
+**`operation`**: Parameters each operation reads (row and col count from 1): updateCell(row,col,text,removeFields); setCaption(captionText,captionPosition,label,removeFields); addRow(afterIndex,cells); deleteRow(index,row); addColumn(afterIndex,width); deleteColumn(index,col); mergeCells(fromRow,fromCol,toRow,toCol); splitCell(row,col,columns,rows); setBorder(row,col,border,color,sz,size,val); setShading(fill,headerFill,zebra,textColor); setColumnWidths(widths,columnWidths); setColumnWidth(width,w,col); setHeaderRepeat(row); setCantSplit; setVerticalAlign(vAlign,alignment,row,col,match,matchCase,regex); setCellShading(row,col,fill,textColor,match,matchCase,regex); setRowHeight(height,rule,row); setRowHeights(heightIn,heightTwips,rule); setTableWidth(widthIn,widthPercent,widthTwips,width,columns); setCellAlignment(align,alignment,row,col,match,matchCase,regex); setTableAlignment(align,alignment,indent); setCellPadding(padding,row,col); setCellTextColor(color,textColor,row,col,match,matchCase,regex); setKeepTogether.
 
 **`fill`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
 

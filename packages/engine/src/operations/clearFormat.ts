@@ -77,6 +77,14 @@ function clearParagraphElement(pEl: Element, doc: Document): void {
     }
   }
 
+  // A formula's letters carry their own size and colour.
+  for (const run of Array.from(pEl.getElementsByTagName('m:r'))) {
+    for (const rPr of Array.from(run.childNodes).filter((n): n is Element => (n as Element).tagName === 'w:rPr')) {
+      stripRunProps(rPr);
+      if (!hasElementChildren(rPr)) run.removeChild(rPr);
+    }
+  }
+
   // 2. Paragraph properties: reset pStyle to Normal, drop Ctrl+Q peers
   //    (jc/ind/pBdr/spacing), strip paragraph-mark run defaults.
   let pPr = pEl.getElementsByTagName('w:pPr')[0];

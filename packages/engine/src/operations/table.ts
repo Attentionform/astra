@@ -7,6 +7,7 @@ import { setCellText } from './cell-text';
 import { DocumentAST, Node, calculateNodeChecksumSync } from '../ast';
 import { BaseOperation, findNode, validateVersion } from './base';
 import { cellsInRange, parseCellRange } from './table-range';
+import { findMatchSpans } from './style';
 import type { StyleGuideConfig } from '../style-guide/types';
 import { XMLSerializer } from '@xmldom/xmldom';
 import * as crypto from 'crypto';
@@ -561,11 +562,18 @@ function executeOnRange(opIn: TableOperation, ast: DocumentAST, guide?: StyleGui
   const row = rowIndexAlias(params, opIn);
   const column = colIndexAlias(params, opIn);
   let range = parseCellRange(target);
-  // Shading names one cell by row and column; with only one of them it means the whole row or column.
-  if (!range && operation === 'setCellShading' && typeof target === 'string' && (row === undefined) !== (column === undefined)) {
-    range = parseCellRange(`${target}:${row === undefined ? `c${Number(column)}` : `r${Number(row)}`}`);
-  } else if (range && (row !== undefined || column !== undefined)) {
+  const match = params.match ?? given.match;
+  const single = (row === undefined) !== (column === undefined);
+  if (range && (row !== undefined || column !== undefined)) {
     throw toError('E_VALIDATION', `the target ${String(target)} names its cells, so rowIndex and colIndex say a second thing.`, 'Leave rowIndex and colIndex out, or target the table by its id.');
+  }
+  // Shading names one cell by row and column; with only one of them it means the whole row or column. `match` picks among the
+  // cells that the target, the row or the column name, or among all of the table.
+  if (!range && typeof target === 'string' && (match !== undefined ? CELL_LOOK_OPERATIONS.includes(operation) : operation === 'setCellShading' && single)) {
+    if (row !== undefined && column !== undefined) range = parseCellRange(`${target}:r${Number(row)}c${Number(column)}-r${Number(row)}c${Number(column)}`);
+    else if (row !== undefined) range = parseCellRange(`${target}:r${Number(row)}`);
+    else if (column !== undefined) range = parseCellRange(`${target}:c${Number(column)}`);
+    else range = { tableId: target, top: 1, left: 1, bottom: Infinity, right: Infinity };
   }
   if (!range) return null;
   if (!CELL_LOOK_OPERATIONS.includes(operation)) {
@@ -575,9 +583,16 @@ function executeOnRange(opIn: TableOperation, ast: DocumentAST, guide?: StyleGui
   if (!table || (table.xml as Element | undefined)?.tagName !== 'w:tbl') throw new Error(`Table target '${range.tableId}' not found.`);
   const warnings = new Set<string>();
   const revisionIds: number[] = [];
-  const rest = Object.fromEntries(Object.entries(params).filter(([key]) => !['rowIndex', 'row', 'colIndex', 'col', 'columnIndex', 'target', 'tableId'].includes(key)));
-  for (const cell of cellsInRange(table.xml as Element, range, String(target))) {
-    const one = { ...given, target: range.tableId, tableId: undefined, rowIndex: cell.row, colIndex: cell.col, row: undefined, col: undefined, columnIndex: undefined, params: opIn.params ? rest : undefined };
+  const rest = Object.fromEntries(Object.entries(params).filter(([key]) => !['rowIndex', 'row', 'colIndex', 'col', 'columnIndex', 'target', 'tableId', 'match', 'matchCase', 'regex'].includes(key)));
+  let cells = cellsInRange(table.xml as Element, range, String(target));
+  if (match !== undefined) {
+    const matchCase = (params.matchCase ?? given.matchCase) !== false;
+    const regex = (params.regex ?? given.regex) === true;
+    cells = cells.filter((cell) => findMatchSpans(blockText(cell.tc), String(match), matchCase, false, regex).length > 0);
+    if (cells.length === 0) throw toError('E_NOT_FOUND', `text "${String(match)}" not found in any of those cells of ${range.tableId}.`, 'Read the table with inspect, then pass text that a cell holds.');
+  }
+  for (const cell of cells) {
+    const one = { ...given, target: range.tableId, tableId: undefined, rowIndex: cell.row, colIndex: cell.col, row: undefined, col: undefined, columnIndex: undefined, match: undefined, matchCase: undefined, regex: undefined, params: opIn.params ? rest : undefined };
     const result = executeTable(one as unknown as TableOperation, ast, guide, parser);
     for (const warning of result.warnings) warnings.add(warning);
     revisionIds.push(...(result.revisionIds ?? []));

@@ -31,6 +31,7 @@ Change a table with `action: "table"`, an `operation` and the `target` table id.
 - `updateCell` and `addRow` read the inline marks that `insert` reads: `**bold**`, `*italic*`, `<sup>`, `<sub>`, links and `\\(formula\\)`. Write `\\*` for a real asterisk.
 - A row, column or block as target: `t_001:r2`, `t_001:c3`, `t_001:r2c1-r5c3` (or `table:1:r2`). `style` takes them, and so do `setCellShading`, `setCellTextColor`, `setCellAlignment` and `setVerticalAlign`. One `style` op then does a whole row:
   `{ "action": "style", "target": "table:1:r1", "bold": true }`
+- Shade every cell that holds a tick in one op: `{ "action": "table", "operation": "setCellShading", "target": "table:1", "match": "✓", "fill": "E6E6E6" }`
 - Colour every citation in a table in one op: `{ "action": "style", "target": "table:1", "match": "\\[\\d+\\]", "regex": true, "matchAll": true, "color": "1F4E9C" }`
 - A printed-paper look: `tableStyle: "Booktabs"` on insert, or `namedStyle` `apply` `Booktabs` on a table that is there.
 - In a section with two columns, `setTableWidth` with `width: "column"` fits the table to the column.

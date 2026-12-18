@@ -21,6 +21,9 @@ const COL = ['colIndex', 'col', 'columnIndex'] as const;
  * tests/unit/operation-params.test.ts fails when a sub-operation is added to
  * the schema without an entry here.
  */
+/** What picks cells by the text they hold. */
+const PICK = ['match', 'matchCase', 'regex'] as const;
+
 export const TABLE_SUBOP_KEYS: Readonly<Record<string, readonly string[]>> = {
   updateCell: [...ROW, ...COL, 'text', 'removeFields'],
   setCaption: ['captionText', 'captionPosition', 'label', 'removeFields'],
@@ -36,15 +39,15 @@ export const TABLE_SUBOP_KEYS: Readonly<Record<string, readonly string[]>> = {
   setColumnWidth: ['width', 'w', ...COL],
   setHeaderRepeat: [...ROW],
   setCantSplit: [],
-  setVerticalAlign: ['vAlign', 'alignment', ...ROW, ...COL],
-  setCellShading: [...ROW, ...COL, 'fill', 'textColor'],
+  setVerticalAlign: ['vAlign', 'alignment', ...ROW, ...COL, ...PICK],
+  setCellShading: [...ROW, ...COL, 'fill', 'textColor', ...PICK],
   setRowHeight: ['height', 'rule', ...ROW],
   setRowHeights: ['heightIn', 'heightTwips', 'rule'],
   setTableWidth: ['widthIn', 'widthPercent', 'widthTwips', 'width', 'columns'],
-  setCellAlignment: ['align', 'alignment', ...ROW, ...COL],
+  setCellAlignment: ['align', 'alignment', ...ROW, ...COL, ...PICK],
   setTableAlignment: ['align', 'alignment', 'indent'],
   setCellPadding: ['padding', ...ROW, ...COL],
-  setCellTextColor: ['color', 'textColor', ...ROW, ...COL],
+  setCellTextColor: ['color', 'textColor', ...ROW, ...COL, ...PICK],
   setKeepTogether: [],
 };
 

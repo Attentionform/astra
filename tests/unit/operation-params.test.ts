@@ -204,6 +204,6 @@ describe('the advertised table parameters match what the operations read', () =>
       expect(text).toContain(sub);
       for (const key of keys.filter((k) => !['rowIndex', 'colIndex', 'columnIndex'].includes(k))) expect(text).toContain(key);
     }
-    expect(text).toContain('setCellTextColor(color,textColor,row,col)');
+    expect(text).toContain('setCellTextColor(color,textColor,row,col,match,matchCase,regex)');
   });
 });
