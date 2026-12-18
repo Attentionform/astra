@@ -842,6 +842,14 @@ export class DocxParser {
     // R-10: batch ingress drops rogues at snapshot time so a pre-batch
     // snapshot can neither carry them forward nor resurrect them on rewind.
     this.purgeRogueZipEntries();
+    // A save writes list definitions and relationships from the live model. They are part of the state to come back to, so they are
+    // written here: a rewind reads the package again, and what only the model held would be lost.
+    const ast = this.lastAstForNumbering;
+    if (ast) {
+      this.syncNumberingToZip(ast);
+      this.syncNumberingRelAndContentTypeBare(ast);
+      this.syncRelationshipsToZip(ast);
+    }
     const snapshot = new Map<string, Buffer>();
     for (const entry of this.zip.getEntries()) {
       if (isRogueZipEntry(entry.entryName) || isBlockedExecutableEntry(entry.entryName)) {
@@ -859,6 +867,11 @@ export class DocxParser {
     try {
       snapshot.set('word/document.xml', Buffer.from(options?.documentXml ?? this.readDocumentXml(), 'utf8'));
     } catch { /* fall back to the zip bytes on serialization failure */ }
+    // Styles are edited in their DOM too.
+    if (this.stylesDom) {
+      const styles = this.serializer.serializeToString(this.stylesDom);
+      if (styles !== this.storedDoms.styles) snapshot.set('word/styles.xml', Buffer.from(styles, 'utf8'));
+    }
     return snapshot;
   }
 

@@ -25,6 +25,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **Deep list levels line up.** In new documents, list levels 4 to 9 jumped far to the right of level 3. All nine levels now go on by the same step, and so do levels added to a list of an opened file.
 - **A labelled first heading stays a heading under a template.** `# Introduction {#sec:intro}` was taken as the document title and the label was lost. Errors from composing under a template now name the line of your text.
 - **A formula deleted with Track Changes is no longer read as text** by `inspect`, and a caption that holds a formula can be given plain text.
+- **A failed batch no longer removes what earlier batches made.** List definitions and styles made since the last save were dropped when a later batch failed, which left list items pointing at a list that did not exist.
 - **Start numbers.** A labelled caption takes `startAt` (table `setCaption`, table and picture insert), and the later captions count on from it. `footnote` and `endnote` take `startAt` for the first note of the document; cross-references to footnotes follow.
 - **A table inserted with a caption** under Track Changes marks the caption too, and its `label` is no longer dropped.
 - **Marked text in operations.** `insert` paragraph, `replace` and notes take `markdown: true` to read `**bold**`, `*italic*`, links and `\(formulas\)`, as table cells do. Without the key the text is written as typed, as before.
