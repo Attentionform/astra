@@ -23,8 +23,8 @@
  * when there is more than one, so width arithmetic uses the real page; no other output changed. A fourth change,
  * "noop" in most entries: a save with no edits now keeps every part byte for byte, and the input hash of
  * new/blank: a new document now declares the Word extensions it uses; no other output changed. To rewrite the
- * Later changes to the blank document: the Caption style keeps its lines together, and titles and headings are never hyphenated.
  * golden file after an intended change: ASTRA_UPDATE_GOLDEN=1 npx vitest run tests/unit/sections-characterization.test.ts
+ * Later changes to the blank document: the Caption style keeps its lines together, and titles and headings are never hyphenated.
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import * as crypto from 'crypto';
