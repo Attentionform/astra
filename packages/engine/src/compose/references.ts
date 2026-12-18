@@ -115,6 +115,13 @@ export function readReferences(markdown: string): Labelled {
       lines[i] = figure[1];
       continue;
     }
+    // The label may also stand alone on the line below its image.
+    const below = /^\s{0,3}\{#fig:([^}]*)\}\s*$/.exec(text);
+    if (below && /^\s{0,3}!\[[^\]]*\]\(.*\)\s*$/.test(lines[i - 1] ?? '')) {
+      out.figures.set(line - 1, define('fig', below[1], line));
+      lines[i] = '';
+      continue;
+    }
     const caption = /^Table:\s*(.*?)\s*\{#tab:([^}]*)\}\s*$/.exec(text);
     if (caption) {
       // The table is the next block, or the one before.
@@ -135,7 +142,7 @@ export function readReferences(markdown: string): Labelled {
     text = lines[i];
     const stray = /\{#(eq|fig|tab|sec):[^}]*\}/.exec(text.replace(/`[^`]*`/g, ''));
     if (stray) {
-      failAt(line, `'${stray[0]}' does not label anything here`, 'eq goes after a $$ block, fig after an image on its own line, tab in a "Table: text {#tab:name}" line, sec after a heading.');
+      failAt(line, `'${stray[0]}' does not label anything here`, 'eq goes after a $$ block, fig at the end of an image line or on the line below it, tab in a "Table: text {#tab:name}" line, sec after a heading.');
     }
   }
 

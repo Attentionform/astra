@@ -1,4 +1,5 @@
 /** Labels and references written in Markdown. */
+import { readReferences } from '../src/compose/references';
 import { describe, it, expect } from 'vitest';
 import { validateBuffer } from '@attentionform/ooxml-validator';
 import { DocxParser } from '../src/parser';
@@ -127,5 +128,25 @@ describe('references in formatted paragraphs', () => {
     expect(fields).toEqual(['REF=1', 'REF=A bold model', 'NOTEREF=1', 'SEQ=1']);
     expect(Array.from(body.getElementsByTagName('w:bookmarkStart')).map((b) => b.getAttribute('w:name'))).toEqual(
       expect.arrayContaining(['_Ref_sec_m', '_Ref_fn_n', '_Ref_eq_a']));
+  });
+});
+
+describe('figure label placement', () => {
+  it('is read on the image line or on the line below it', () => {
+    for (const source of ['![A](a.png){#fig:a}', '![A](a.png)\n{#fig:a}']) {
+      const read = readReferences(source);
+      expect([...read.figures]).toEqual([[1, 'a']]);
+      expect(read.source.trim()).toBe('![A](a.png)');
+    }
+  });
+});
+
+describe('a composed table caption', () => {
+  it('is still in the document that was composed into, with and without a label', async () => {
+    for (const source of ['Table: Mid {#tab:s}\n\n| A |\n|---|\n| 1 |\n\nEnd.\n', 'Intro.\n\nTable: Mid\n\n| A |\n|---|\n| 1 |\n']) {
+      const doc = await Document.create();
+      await doc.compose(source);
+      expect(await doc.toMarkdown()).toMatch(/Table( 1)?: Mid/);
+    }
   });
 });

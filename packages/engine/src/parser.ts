@@ -2612,6 +2612,16 @@ export class DocxParser {
   }
 
   /**
+   * Makes a block that an operation put in the body by hand known by its id, so that a fresh read of the document lists it.
+   *
+   * @internal
+   */
+  public registerBlock(id: string, element: Element): void {
+    this.nodeMap.set(id, element);
+    this._bumpNodePagesRevision();
+  }
+
+  /**
    * BX-11: registers inner addressable children of an inserted subtree.
    * Mirrors the read-path recursion (w:sdt > w:sdtContent > w:p/w:tbl).
    * Plain w:p/w:tbl roots need nothing beyond the top-level registration.

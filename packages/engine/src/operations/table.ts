@@ -854,6 +854,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
         parent.insertBefore(capEl, tblEl.nextSibling);
         capSection.nodes.splice(tIdx + 1, 0, capNode);
       }
+      if (fresh) parser?.registerBlock(capNode.id, capEl);
       capNode.metadata.text = captionText;
       capNode.metadata.namedStyle = 'Caption';
       capNode.version += 1;

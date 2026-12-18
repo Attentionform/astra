@@ -525,7 +525,7 @@ astra create q4.docx --template ./quarterly.md --var quarter=Q4 --var client="Ac
 | Write | Meaning |
 |---|---|
 | `$$ E = mc^2 $$ {#eq:energy}` | A numbered equation with the label `energy`. `\tag{A.1}` inside the block gives the number yourself. |
-| `![Caption text](chart.png){#fig:chart}` | A figure with a numbered caption. |
+| `![Caption text](chart.png){#fig:chart}` | A figure with a numbered caption. The label may also stand on the next line. |
 | `Table: Caption text {#tab:results}` | A numbered caption for the table just before or after this line. |
 | `## Model {#sec:model}` | A heading that can be cited. |
 | `@eq:energy`, `[@eq:energy]` | The number, or the number in brackets. `@fig:`, `@tab:`, `@sec:`, `@fn:` (a footnote `[^name]`) and `@page:` (the page of any label) work the same way. |
