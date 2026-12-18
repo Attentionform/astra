@@ -1,0 +1,107 @@
+/** Columns set with the section break, and what a printed paper lays out without text boxes. */
+import { describe, it, expect } from 'vitest';
+import AdmZip from 'adm-zip';
+import { Document } from '../src/index';
+
+const sectionsOf = async (doc: Document): Promise<Array<{ columns: string; type: string | undefined }>> => {
+  const xml = new AdmZip(await doc.toBuffer()).readAsText('word/document.xml');
+  return (xml.match(/<w:sectPr[ >].*?<\/w:sectPr>/gs) ?? []).map((sect) => ({
+    columns: /<w:cols[^>]* w:num="(\d+)"/.exec(sect)?.[1] ?? '1',
+    type: /<w:type w:val="(\w+)"/.exec(sect)?.[1],
+  }));
+};
+
+const para = (text: string) => ({ action: 'insert', type: 'paragraph', anchor: 'end', text }) as never;
+const brk = (more: object) => ({ action: 'insert', type: 'sectionBreak', anchor: 'end', breakType: 'continuous', ...more }) as never;
+
+describe('a section break that sets columns', () => {
+  it('gives the text after it two columns and leaves the text before in one', async () => {
+    const doc = await Document.create();
+    await doc.batch([para('Title'), brk({ columns: 2, spacing: 360 }), para('Body')]);
+    expect((await sectionsOf(doc)).map((s) => s.columns)).toEqual(['1', '2']);
+    expect(new AdmZip(await doc.toBuffer()).readAsText('word/document.xml')).toContain('w:space="360"');
+  });
+
+  it('goes back to one column', async () => {
+    const doc = await Document.create();
+    await doc.batch([para('Title'), brk({ columns: 2 }), para('Body'), brk({ columns: 1 }), para('Wide')]);
+    expect((await sectionsOf(doc)).map((s) => s.columns)).toEqual(['1', '2', '1']);
+  });
+
+  it('keeps the columns when none are given', async () => {
+    const doc = await Document.create();
+    await doc.batch([para('Title'), brk({ columns: 2 }), para('Body'), brk({}), para('More')]);
+    expect((await sectionsOf(doc)).map((s) => s.columns)).toEqual(['1', '2', '2']);
+  });
+
+  it('works in the middle of the text', async () => {
+    const doc = await Document.create();
+    await doc.batch([{ ...(para('One') as object), id: 'a' } as never, para('Two')]);
+    await doc.batch([{ action: 'insert', type: 'sectionBreak', anchor: 'a', position: 'after', breakType: 'continuous', columns: 2 } as never]);
+    expect((await sectionsOf(doc)).map((s) => s.columns)).toEqual(['1', '2']);
+  });
+
+  it('refuses columns on another insert, and spacing alone', async () => {
+    const doc = await Document.create();
+    await expect(doc.batch([{ action: 'insert', type: 'paragraph', anchor: 'end', text: 'x', columns: 2 } as never])).rejects.toThrow(/has no columns/);
+    await expect(doc.batch([brk({ spacing: 360 })])).rejects.toThrow(/no columns are given/);
+  });
+});
+
+describe('pictures side by side, and links', () => {
+  const xmlOf = async (doc: Document): Promise<string> => new AdmZip(await doc.toBuffer()).readAsText('word/document.xml');
+
+  it('lays two pictures in a table without borders, names them in Markdown, and captions them as a figure', async () => {
+    const doc = await Document.create();
+    await doc.batch([
+      { action: 'insert', type: 'table', anchor: 'end', id: 'g', rows: [['', ''], ['(a) First', '(b) Second']], borders: 'none' },
+      { action: 'image', operation: 'insert', anchor: 'g:r1c1', sample: 'logo', width: '45%', altText: 'first panel' },
+      { action: 'image', operation: 'insert', anchor: 'g:r1c2', sample: 'logo', width: '45%', altText: 'second panel' },
+      { action: 'table', operation: 'setCaption', target: 'g', captionText: 'Figure 1: Two panels.', captionPosition: 'below', label: 'panels' },
+    ] as never);
+    const markdown = await doc.toMarkdown();
+    expect(markdown).toContain('[Image: first panel]');
+    expect(markdown).toContain('[Image: second panel]');
+    expect(markdown).toContain('Figure 1: Two panels.');
+    expect(await xmlOf(doc)).toContain('SEQ Figure');
+    expect(await xmlOf(doc)).not.toContain('SEQ Table');
+  });
+
+  it('writes links without a line under them when the Hyperlink style has none', async () => {
+    const doc = await Document.create();
+    await doc.batch([{ action: 'namedStyle', operation: 'modify', styleName: 'Hyperlink', properties: { color: '000000', underline: false } } as never]);
+    await doc.compose('See [the page](https://example.org).');
+    const xml = await xmlOf(doc);
+    expect(xml).toContain('<w:color w:val="000000"/>');
+    expect(xml).toContain('<w:u w:val="none"/>');
+  });
+});
+
+describe('underline', () => {
+  it('draws a line when switched on, and says none when switched off', async () => {
+    const doc = await Document.create();
+    await doc.batch([
+      { action: 'insert', type: 'paragraph', anchor: 'end', id: 'p', text: 'Underline this word.' },
+      { action: 'style', target: 'p', match: 'word', underline: true },
+    ] as never);
+    const xmlOf = async (): Promise<string> => new AdmZip(await doc.toBuffer()).readAsText('word/document.xml');
+    expect(await xmlOf()).toContain('<w:u w:val="single"/>');
+    expect(await doc.toMarkdown()).toContain('<u>word</u>');
+    await doc.batch([{ action: 'style', target: 'p', match: 'word', underline: false } as never]);
+    expect(await xmlOf()).toContain('<w:u w:val="none"/>');
+    expect(await doc.toMarkdown()).not.toContain('<u>');
+  });
+});
+
+describe('a box in an export', () => {
+  it('is not taken for a ruled line', async () => {
+    const doc = await Document.create();
+    const line = { style: 'single', sz: 6, color: '000000' };
+    await doc.batch([
+      { action: 'insert', type: 'paragraph', anchor: 'end', id: 'p', text: 'You are a helpful assistant.' },
+      { action: 'style', target: 'p', borderBox: line },
+    ] as never);
+    expect(await doc.toMarkdown()).not.toContain('---');
+    expect(await doc.toHtml()).not.toContain('<hr');
+  });
+});

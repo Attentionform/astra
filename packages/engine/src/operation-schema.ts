@@ -327,7 +327,9 @@ const insertOp = z.object({
   lineStyle: z.string().max(32).optional(),
   spacingBefore: twipsOrPoints.optional(),
   spacingAfter: twipsOrPoints.optional(),
-  breakType: z.enum(['nextPage', 'nextColumn', 'continuous', 'evenPage', 'oddPage']).optional(),
+  breakType: z.enum(['nextPage', 'nextColumn', 'continuous', 'evenPage', 'oddPage']).describe('sectionBreak: where the next section starts (default nextPage). pageBreak: nextColumn for a column break.').optional(),
+  columns: z.number().int().min(1).max(12).describe('sectionBreak: columns of the section that starts after the break (1 to 12); without it that section keeps the columns it had. Pass breakType continuous to change columns on the same page.').optional(),
+  spacing: z.number().describe('sectionBreak with columns: space between the columns, in twips (default 720, half an inch).').optional(),
   // M3 backward-compat args for type:'image'/'chart' (forwarded by the engine
   // rewrite to executeImage/executeChart). Absent for other types.
   fileData: z.string().max(20_000_000).optional(),
@@ -352,7 +354,7 @@ const insertOp = z.object({
   wrapMode: insertWrapMode.optional(),
   ...picturePlace,
   captionText: z.string().max(5_000).optional(),
-  label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name.').optional(),
+  label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name. A table caption that begins with Figure is counted with the figures.').optional(),
   // R-42: table caption placement ('above' default | 'below'). Accepted at
   // the gate so table inserts can request a below-table caption; honored by
   // the table caption path (operations/table.ts setCaption, adjacent to
@@ -578,7 +580,7 @@ const tableOp = z.object({
   // R-42: table caption args (setCaption, adjacent to updateCell).
   // captionPosition defaults to 'above' at the engine honor site.
   captionText: z.string().max(5_000).optional(),
-  label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name.').optional(),
+  label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name. A table caption that begins with Figure is counted with the figures.').optional(),
   captionPosition: z.enum(['above', 'below']).optional(),
   expectedVersion,
 }).strict();
@@ -918,7 +920,7 @@ const imageOp = z.object({
   wrapMode: z.enum(['inline', 'square', 'tight', 'through', 'topAndBottom', 'behindText', 'inFrontOfText']).optional(),
   ...picturePlace,
   captionText: z.string().max(5_000).optional(),
-  label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name.').optional(),
+  label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name. A table caption that begins with Figure is counted with the figures.').optional(),
   removeFields: z.boolean().describe('As in replace: allows a change that turns a field into plain text or takes it away.').optional(),
   altText: z.string().max(5_000).optional(),
   expectedVersion,

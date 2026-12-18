@@ -28,7 +28,9 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `lineStyle` | string (up to 32 characters) | no |  |
 | `spacingBefore` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
 | `spacingAfter` | number or string | no | Twips (20 per point, so 240 is 12 pt), or a string in points such as "12pt". |
-| `breakType` | "nextPage" \| "nextColumn" \| "continuous" \| "evenPage" \| "oddPage" | no |  |
+| `breakType` | "nextPage" \| "nextColumn" \| "continuous" \| "evenPage" \| "oddPage" | no | sectionBreak: where the next section starts (default nextPage). pageBreak: nextColumn for a column break. |
+| `columns` | integer (1 to 12) | no | (see below) |
+| `spacing` | number | no | sectionBreak with columns: space between the columns, in twips (default 720, half an inch). |
 | `fileData` | string (up to 20000000 characters) | no |  |
 | `sample` | "logo" | no | Instead of filePath or fileData: a sample logo, and the picture place 'logo' unless placeholder names another. |
 | `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text" or "column" (the text column), "page", "50%" or "120mm". |
@@ -49,7 +51,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `y` | integer or string (up to 32 characters) | no | Floating picture: top, center, bottom, EMU or "20mm". |
 | `relativeTo` | "page" \| "margin" | no | What x and y count from (default margin). |
 | `captionText` | string (up to 5000 characters) | no |  |
-| `label` | string (1 to 30 characters) | no | With captionText: numbers the caption with a field, citable by this name. |
+| `label` | string (1 to 30 characters) | no | With captionText: numbers the caption with a field, citable by this name. A table caption that begins with Figure is counted with the figures. |
 | `captionPosition` | "above" \| "below" | no |  |
 | `keepTogether` | boolean | no |  |
 | `headerBold` | boolean | no |  |
@@ -68,6 +70,8 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 **`anchor`**: A node id from inspect_document, or 'start' / 'end' for the first / last block of the document (no inspect needed; '@start' and '@end' work too). With 'start', position defaults to 'before'; with 'end', to 'after'.
 
 **`color`**: A colour: 6 hex digits such as FF0000 (optionally with #), "auto", a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
+
+**`columns`**: sectionBreak: columns of the section that starts after the break (1 to 12); without it that section keeps the columns it had. Pass breakType continuous to change columns on the same page.
 
 **`headerFill`**: A colour: 6 hex digits such as FF0000 (optionally with #), a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.
 

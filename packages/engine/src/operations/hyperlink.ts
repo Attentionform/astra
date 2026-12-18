@@ -2,7 +2,7 @@ import { appendRunText } from '../ooxml/paragraph-text';
 import { createWordElement } from '../ooxml/ns';
 import { toError } from '../errors';
 import { DocumentAST, Node } from '../ast';
-import { linkColourOf } from './link-colour';
+import { linkColourOf, linkUnderlineOf } from './link-colour';
 import { DocxParser } from '../parser';
 import { BaseOperation, findNode } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
@@ -156,7 +156,7 @@ export function executeHyperlink(op: HyperlinkOperation, ast: DocumentAST, parse
     const color = createWordElement(doc, 'w:color');
     color.setAttribute('w:val', linkColourOf(parser));
     const underline = createWordElement(doc, 'w:u');
-    underline.setAttribute('w:val', 'single');
+    underline.setAttribute('w:val', linkUnderlineOf(parser));
 
     rPr.appendChild(color);
     rPr.appendChild(underline);
@@ -245,7 +245,7 @@ export function executeHyperlink(op: HyperlinkOperation, ast: DocumentAST, parse
   const color = createWordElement(doc, 'w:color');
   color.setAttribute('w:val', linkColourOf(parser));
   const underline = createWordElement(doc, 'w:u');
-  underline.setAttribute('w:val', 'single');
+  underline.setAttribute('w:val', linkUnderlineOf(parser));
 
   rPr.appendChild(color);
   rPr.appendChild(underline);

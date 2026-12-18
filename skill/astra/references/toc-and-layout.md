@@ -63,3 +63,13 @@ A table or picture in a header or footer: `insert` (`type:"table"` or `"image"`)
 ## Other layout operations
 
 `pageBorder`, `watermark`, `list` (`create`, `continue`, `changeLevel`, `remove`), `insert` with `type: "pageBreak"`. Fields: `operations/<action>.md`.
+
+## The layout of a printed paper, without text boxes
+
+- **Columns from here on:** `insert` `type: "sectionBreak"` with `breakType: "continuous"` and `columns: 2`; `columns: 1` goes back.
+- **A box around a prompt or a theorem:** `style` each of its paragraphs with the same `borderBox` and `fill`; Word draws neighbours with the same border as one box.
+- **The end mark of a proof:** end the text with a tab and `□`, and give the paragraph `tabStops: [{ "position": <text width>, "align": "right" }]`.
+- **Pictures side by side with sub-captions:** `insert` a table with `borders: "none"`, the sub-captions in its second row, then `image` `insert` with `anchor` `"<id>:r1c1"`, and `table` `setCaption` with `captionText: "Figure: …"` and a `label`.
+- **A reference list:** `style` with `indentLeft` and `indentHanging` of the same value.
+- **Links in the colour of the text, without a line:** `namedStyle` `modify` `Hyperlink` with `color` and `underline: false` before the links are written.
+

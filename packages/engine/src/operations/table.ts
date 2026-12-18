@@ -832,7 +832,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       // This op never creates a second caption and never deletes one.
       let capNode: Node | undefined;
       // A picture's caption beside the table stays the picture's.
-      const ofTable = (node: Node | undefined): boolean => isCaptionParagraphNode(node) && captionKindOf(node!.xml as Element) !== 'fig';
+      const ofTable = (node: Node | undefined): boolean => isCaptionParagraphNode(node) && (captionKindOf(node!.xml as Element) !== 'fig' || /^\s*(figure|fig\.)/i.test(captionText));
       if (wantBefore && ofTable(beforeNode)) capNode = beforeNode;
       else if (!wantBefore && ofTable(afterNode)) capNode = afterNode;
       else if (wantBefore && ofTable(afterNode)) capNode = afterNode;
@@ -917,7 +917,9 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       (tableNode.metadata as unknown as Record<string, unknown>).captionPosition = captionPosition;
       tableNode.version += 1;
       const label = pick('label', op.label);
-      if (label !== undefined && parser) revisionIds.push(...numberCaption(capNode, 'tab', String(label), ast, parser, capCtx ?? undefined, (text) => warnings.push(text)));
+      // A caption that calls itself a figure, as over pictures laid out side by side, is counted with the figures.
+      const kind = /^\s*(figure|fig\.)/i.test(captionText) ? 'fig' : 'tab';
+      if (label !== undefined && parser) revisionIds.push(...numberCaption(capNode, kind, String(label), ast, parser, capCtx ?? undefined, (text) => warnings.push(text)));
       break;
     }
     case 'addRow': {

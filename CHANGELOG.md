@@ -8,6 +8,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **`insert sectionBreak` takes `columns` and `spacing`** for the section that starts after the break, so a two-column part is one operation. Pictures and charts that no longer fit are resized.
+- **A link follows the `Hyperlink` style for its underline** as it does for its colour, and a table caption that begins with "Figure" is numbered with the figures.
 - **Note marks of your own:** `footnote` and `endnote` take `mark` (`"*"`, `"†"`), which stands in place of the number, in the text and before the note. LibreOffice prints such a mark twice before every note after the first; Word shows it once.
 - **`table` `updateCell` and `addRow` read the inline marks of `insert table`** (bold, italic, `<sup>`, links, `\(formula\)`); before, they were written as typed.
 - **`setCellShading` with only `rowIndex` or only `colIndex`** shades the whole row or column; before, it was refused.
@@ -197,6 +199,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **`style` with `underline: true` drew no line** in Word or LibreOffice; it now writes a single underline, and `underline: false` also overrides a style that underlines.
+- **A paragraph with a box around it was exported to Markdown and HTML as a ruled line under it.**
+- **Pictures in table cells were left out of Markdown export** without a word; their description now stands in the cell.
+- **Markdown export of a document that ends in a formula and has footnotes could not be read back.**
 - **Hyphenation**: `pageSetup` takes `hyphenation: true`, so the word processor breaks long words at line ends.
 - **Exact line spacing**: `lineSpacing` takes a height such as `"12pt"`, and `lineRule` says `exact` or `atLeast`, in `style` and `namedStyle`.
 - **A function name and its argument are Word's function object**, so `\log p` is set with the space LaTeX gives it; before, it showed as "logp".

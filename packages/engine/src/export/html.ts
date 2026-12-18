@@ -145,8 +145,10 @@ function isDivider(node: ExportNodeLike, text?: string): boolean {
   if (node.xml && typeof (node.xml as unknown as Element).getElementsByTagName === 'function') {
     const pBdrs = (node.xml as Element).getElementsByTagName('w:pBdr');
     for (let i = 0; i < pBdrs.length; i++) {
+      // A line under the text rules it off; a line on another side as well makes a box around it.
+      const boxed = ['w:top', 'w:left', 'w:right'].some((side) => !['', 'none', 'nil'].includes((pBdrs[i] as Element).getElementsByTagName(side)[0]?.getAttribute('w:val') ?? ''));
       const bottoms = (pBdrs[i] as Element).getElementsByTagName('w:bottom');
-      if (bottoms.length > 0) {
+      if (bottoms.length > 0 && !boxed) {
         const val = (bottoms[0] as Element).getAttribute('w:val');
         if (!val || (val !== 'none' && val !== 'nil')) {
           return true;

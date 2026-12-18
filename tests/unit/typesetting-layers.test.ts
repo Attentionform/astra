@@ -10,6 +10,7 @@ const operations = [
   { action: 'pageSetup', hyphenation: true },
   { action: 'footnote', anchor: 'p', text: 'Equal contribution.', mark: '*' },
   { action: 'insert', type: 'table', anchor: 'end', id: 't', headers: ['A'], rows: [['\\(n^2\\)']], columnAlign: ['right'] },
+  { action: 'insert', type: 'sectionBreak', anchor: 'end', breakType: 'continuous', columns: 2, spacing: 360 },
 ];
 
 describe('typesetting in every layer', () => {
@@ -22,5 +23,6 @@ describe('typesetting in every layer', () => {
     expect(layers.document).toContain('w:lineRule="atLeast"');
     expect(layers.document).toContain('w:customMarkFollows="1"');
     expect(layers.document).toContain('<w:t>\u200B</w:t>');
+    expect(layers.document).toContain('w:space="360"');
   });
 });

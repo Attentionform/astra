@@ -206,7 +206,7 @@ function inlineChildren(parent: Element, into: Element[] = []): Element[] {
 
 function mdChildrenText(
   parent: Element,
-  ctx: { footnoteIds: string[]; commentIds: string[] },
+  ctx: { footnoteIds: string[]; commentIds: string[]; namePictures?: boolean },
   ast?: DocumentAST,
   raw = false
 ): string {
@@ -314,7 +314,7 @@ function mdStyledSpan(text: string, bold: boolean, italic: boolean, code: boolea
 
 function mdChildText(
   el: Element,
-  ctx: { footnoteIds: string[]; commentIds: string[] },
+  ctx: { footnoteIds: string[]; commentIds: string[]; namePictures?: boolean },
   ast?: DocumentAST,
   raw = false
 ): string {
@@ -375,6 +375,10 @@ function mdChildText(
         } else if ((c as Element).tagName === 'w:commentReference') {
           const id = (c as Element).getAttribute('w:id') || '?';
           if (!ctx.commentIds.includes(id)) ctx.commentIds.push(id);
+        } else if (c.tagName === 'w:drawing' && ctx.namePictures && c.getElementsByTagName('a:blip').length > 0) {
+          // A picture in a table cell has no place of its own in Markdown; its description stands for it, so that it is not lost without a word.
+          const about = c.getElementsByTagName('wp:docPr')[0];
+          parts.push(`[Image: ${(about?.getAttribute('descr') || about?.getAttribute('title') || 'Image').replace(/[[\]|]/g, '')}]`);
         } else if ((c as Element).tagName === 'm:oMath' || (c as Element).tagName === 'm:oMathPara') {
           const latex = mdMathLatex(c as Element);
           if (!latex) parts.push('[Equation]');
@@ -771,8 +775,10 @@ function isDivider(node: MarkdownNodeLike, text?: string): boolean {
   if (dividerXml && typeof (dividerXml as unknown as Element).getElementsByTagName === 'function') {
     const pBdrs = (dividerXml as Element).getElementsByTagName('w:pBdr');
     for (let i = 0; i < pBdrs.length; i++) {
+      // A line under the text rules it off; a line on another side as well makes a box around it.
+      const boxed = ['w:top', 'w:left', 'w:right'].some((side) => !['', 'none', 'nil'].includes((pBdrs[i] as Element).getElementsByTagName(side)[0]?.getAttribute('w:val') ?? ''));
       const bottoms = (pBdrs[i] as Element).getElementsByTagName('w:bottom');
-      if (bottoms.length > 0) {
+      if (bottoms.length > 0 && !boxed) {
         const val = (bottoms[0] as Element).getAttribute('w:val');
         if (!val || (val !== 'none' && val !== 'nil')) {
           return true;
@@ -952,7 +958,7 @@ function mdCellText(tc: Element, header: boolean, footnoteIds: string[], ast: Do
       for (const run of Array.from(cell.getElementsByTagName('w:r'))) turnBoldOff(run);
     }
   }
-  const ctx = { footnoteIds, commentIds: [] as string[] };
+  const ctx = { footnoteIds, commentIds: [] as string[], namePictures: true };
   return ownElements(cell, 'w:p')
     .map((p) => joinSpans(mdChildrenText(p, ctx, ast)).trim())
     .filter((text) => text.length > 0)

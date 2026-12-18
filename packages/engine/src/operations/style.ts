@@ -166,7 +166,14 @@ export function applyRunProps(doc: Document, run: Element, props: StylePropertie
 
   applyBoolProp('w:b', props.bold);
   applyBoolProp('w:i', props.italic);
-  applyBoolProp('w:u', props.underline);
+  // An underline needs its kind: `w:u` without one draws no line. Switched off it says so, which also beats a style that underlines.
+  if (props.underline !== undefined) {
+    let underline = rPr.getElementsByTagName('w:u')[0];
+    if (!underline) underline = rPr.appendChild(createWordElement(doc, 'w:u')) as Element;
+    const kind = underline.getAttribute('w:val');
+    if (!props.underline) underline.setAttribute('w:val', 'none');
+    else if (!kind || kind === 'none') underline.setAttribute('w:val', 'single');
+  }
   applyBoolProp('w:strike', props.strikethrough);
   applyBoolProp('w:dstrike', props.doubleStrikethrough);
 

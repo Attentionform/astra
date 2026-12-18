@@ -52,5 +52,6 @@ Read only the file for your job.
 | Table of contents, sections, headers, page setup | `references/toc-and-layout.md` |
 | Style guides, units, colours | `references/styles-and-units.md` |
 | Look at a page as an image | `references/visual-check.md` |
+| Rebuild a document from a PDF | `references/rebuild-from-pdf.md` |
 | Undo, redo, original file | `references/history-and-recovery.md` |
 | Every field of every operation | `references/operations.md` |

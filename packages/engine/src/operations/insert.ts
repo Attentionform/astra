@@ -6,7 +6,7 @@ import { setTableIndent } from './table-layout';
 import { blockPlacementAnchor } from '../ooxml/toc-wrapper';
 import { marked } from 'marked';
 import { DocumentAST, Node, Section, calculateNodeChecksumSync } from '../ast';
-import { linkColourOf } from './link-colour';
+import { linkColourOf, linkUnderlineOf } from './link-colour';
 import { BaseOperation, createTextElement, validateVersion } from './base';
 import { requireCharacterStyle, requireParagraphStyle } from './namedStyle';
 import { applyCharacterStyle, markPlaceholder } from './style';
@@ -17,6 +17,7 @@ import { DocxParser, isValidParaId, W14_NS, upsertSectPrChild } from '../parser'
 import { insertIntoSection } from '../parser/sections';
 import { textWidthTwipsOf } from './chart-size';
 import { executeTable } from './table';
+import { executeSection } from './section';
 import type { StyleGuideConfig } from '../style-guide/types';
 import { createWordElement } from '../ooxml/ns';
 import { allocateNextBookmarkId, allocateSafeHyperlinkRId } from '../manipulators/relationships';
@@ -79,6 +80,8 @@ export interface InsertOperation extends BaseOperation {
   spacingBefore?: number | string; // twips, or points as "12pt"
   spacingAfter?: number | string;  // twips, or points as "12pt"
   breakType?: 'nextPage' | 'nextColumn' | 'continuous' | 'evenPage' | 'oddPage' | string;
+  columns?: number; // sectionBreak: columns of the section after the break
+  spacing?: number; // twips between those columns
   // Destination store: 'body' (default) or a repeating 'header'/'footer'
   // part. Paragraph-style content only; other types fail closed for
   // header/footer targets. Anchor/position are ignored there (appends in
@@ -749,7 +752,7 @@ export function appendMarkdownRuns(
         color.setAttribute('w:val', linkColourOf(parser));
         rPr.appendChild(color);
         const underline = createWordElement(doc, 'w:u');
-        underline.setAttribute('w:val', 'single');
+        underline.setAttribute('w:val', linkUnderlineOf(parser));
         rPr.appendChild(underline);
 
         sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
@@ -965,6 +968,13 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
     ? [] : (['color', 'thickness', 'lineStyle', 'spacingBefore', 'spacingAfter'] as const).filter((key) => (op as unknown as Record<string, unknown>)[key] !== undefined);
   if (lineOnly.length > 0) {
     throw new InsertValidationError(`insert of type '${insertType}' does not read ${lineOnly.join(', ')}: these set the look of a divider`, "Give the insert an \"id\" and add a style operation on it: {\"action\":\"style\",\"target\":\"<id>\",\"color\":\"FF0000\",\"spacingBefore\":240}.");
+  }
+  const { columns, spacing } = op;
+  if ((columns !== undefined || spacing !== undefined) && insertType !== 'sectionBreak') {
+    throw new InsertValidationError(`insert of type '${insertType}' has no columns`, "Use type 'sectionBreak' with columns for the section that follows, or action 'section' operation 'setColumns' for a section that exists.");
+  }
+  if (spacing !== undefined && columns === undefined) {
+    throw new InsertValidationError('spacing is the space between columns, and no columns are given', 'Pass columns with it, such as columns: 2.');
   }
   if (op.style !== undefined && insertType !== 'paragraph') {
     throw new InsertValidationError(`style is the paragraph style of an insert of type 'paragraph', not of '${insertType}'`, "For a table pass tableStyle; for a line pass lineStyle.");
@@ -1784,6 +1794,11 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
     };
     ast.sections.splice(secIdx + 1, 0, newSection);
     breakSection.version += 1;
+    // The columns asked for are those of the text that follows the break.
+    if (columns !== undefined && !toHeaderFooter) {
+      const set = executeSection({ action: 'section', operation: 'setColumns', sectionIndex: secIdx + 2, columns, ...(spacing !== undefined ? { spacing } : {}) }, ast, parser);
+      warnings.push(...(set?.warnings ?? []));
+    }
   }
 
   // Header/footer content lives in the part, not in section nodes, so its

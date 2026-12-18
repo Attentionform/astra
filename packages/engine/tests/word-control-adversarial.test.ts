@@ -96,7 +96,7 @@ describe('Hostile Security Audit: Word Control', () => {
       // Test '(foo)' -> parentheses should NOT be treated as group
       await engine.execute({ action: 'style', target: para.id, match: '(foo)', underline: true } as never);
       runs = runsOf(para);
-      expect(runs.find((r) => r.text === '(foo)')?.xml).toContain('<w:u/>');
+      expect(runs.find((r) => r.text === '(foo)')?.xml).toContain('<w:u w:val="single"/>');
 
       // Test '$100' -> $ should NOT trigger replacement variable injection
       await engine.execute({ action: 'style', target: para.id, match: '$100', color: '10B981' } as never);
@@ -190,7 +190,7 @@ describe('Hostile Security Audit: Word Control', () => {
       // Test naïve (diaeresis)
       await engine.execute({ action: 'style', target: para.id, match: 'naïve', underline: true } as never);
       runs = runsOf(para);
-      expect(runs.find((r) => r.text === 'naïve')?.xml).toContain('<w:u/>');
+      expect(runs.find((r) => r.text === 'naïve')?.xml).toContain('<w:u w:val="single"/>');
 
       // Test Москва (Cyrillic)
       await engine.execute({ action: 'style', target: para.id, match: 'Москва', bold: true } as never);
@@ -228,7 +228,7 @@ describe('Hostile Security Audit: Word Control', () => {
       runs = runsOf(para);
       const endRun = runs.find((r) => r.text === 'end');
       expect(endRun).toBeDefined();
-      expect(endRun?.xml).toContain('<w:u/>');
+      expect(endRun?.xml).toContain('<w:u w:val="single"/>');
 
       expect(paraText(para)).toBe('start🚀middle👨‍👩‍👧‍👦end');
     });

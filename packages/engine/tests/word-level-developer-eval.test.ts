@@ -450,10 +450,10 @@ describe('Word Control Developer Evaluation', () => {
 
       const runs = runsOf(para);
       expect(runs.map(r => r.text)).toEqual(['Lin', 'e1\nLi', 'ne2']);
-      expect(runs[1].xml).toContain('<w:u/>');
+      expect(runs[1].xml).toContain('<w:u w:val="single"/>');
       expect(runs[1].xml).toContain('<w:br/>');
-      expect(runs[0].xml).not.toContain('<w:u/>');
-      expect(runs[2].xml).not.toContain('<w:u/>');
+      expect(runs[0].xml).not.toContain('<w:u ');
+      expect(runs[2].xml).not.toContain('<w:u ');
 
       const valResult = await parser.validateOOXML();
       expect(valResult.ok).toBe(true);
@@ -611,7 +611,7 @@ describe('Word Control Developer Evaluation', () => {
       expect(runs[1].xml).toContain('<w:b/>');
       expect(runs[1].xml).toContain('w:val="FF0000"');
 
-      expect(runs[3].xml).toContain('<w:u/>');
+      expect(runs[3].xml).toContain('<w:u w:val="single"/>');
       expect(runs[3].xml).toContain('w:val="00FF00"');
 
       expect(runs[5].xml).toContain('<w:i/>');
@@ -652,7 +652,7 @@ describe('Word Control Developer Evaluation', () => {
       ]);
 
       expect(runs[0].xml).toContain('w:val="yellow"');
-      expect(runs[2].xml).toContain('<w:u/>');
+      expect(runs[2].xml).toContain('<w:u w:val="single"/>');
       expect(runs[4].xml).toContain('<w:i/>');
       expect(runs[6].xml).toContain('<w:b/>');
 

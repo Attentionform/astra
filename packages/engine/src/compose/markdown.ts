@@ -166,7 +166,7 @@
  * insert text.
  */
 
-import { linkColourOf } from '../operations/link-colour';
+import { linkColourOf, linkUnderlineOf } from '../operations/link-colour';
 import { findContentsPlaceholder, fillContentsOperations } from './template-contents';
 import { anchorLoneFormula, appendRunText } from '../ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
@@ -439,7 +439,7 @@ function applyInlineSpans(
           color.setAttribute('w:val', linkColour);
           rPr.appendChild(color);
           const underline = createWordElement(doc, 'w:u');
-          underline.setAttribute('w:val', 'single');
+          underline.setAttribute('w:val', linkUnderlineOf(parser));
           rPr.appendChild(underline);
         }
         if (seg.underline && seg.linkUrl === undefined) {

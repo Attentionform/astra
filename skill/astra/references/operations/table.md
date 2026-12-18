@@ -58,7 +58,7 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `toRow` | integer | no | mergeCells: last row (default fromRow). |
 | `toCol` | integer | no | mergeCells: last column (default fromCol). |
 | `captionText` | string (up to 5000 characters) | no |  |
-| `label` | string (1 to 30 characters) | no | With captionText: numbers the caption with a field, citable by this name. |
+| `label` | string (1 to 30 characters) | no | With captionText: numbers the caption with a field, citable by this name. A table caption that begins with Figure is counted with the figures. |
 | `captionPosition` | "above" \| "below" | no |  |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
