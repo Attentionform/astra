@@ -735,7 +735,7 @@ describe('single-token superscript and subscript parsing', () => {
       sups: [],
       subs: [
         { base: 'x', script: '1' },
-        { base: ')W', script: '2' },
+        { base: 'W', script: '2' },
       ],
       expectedText: 'α(x1)W2',
     },
