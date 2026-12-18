@@ -184,7 +184,7 @@ describe('a template takes the first heading as its title', () => {
     const text = await doc.toMarkdown();
     expect(text).not.toContain('{#sec:intro} {#sec:intro}');
     expect(await doc.inspect()).toMatch(/\| Heading1 \| Introduction \|.*\[label:sec:intro\]/);
-    expect(await doc.inspect()).toMatch(/\| Title \| \[/);
+    expect(await doc.inspect()).toMatch(/\| DocumentTitle \| \[/);
   });
 
   it('counts the lines of an error from the start of the text, title included', async () => {
