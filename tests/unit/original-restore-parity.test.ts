@@ -276,7 +276,8 @@ describe('original restore through MCP: session state', () => {
     const result = await restore('mcp', s);
     expect(result.failed, result.text).toBe(false);
     const after = snapshotOfSession(s);
-    expect(after.parser).not.toBe(before.parser);
+    // Compared as identity: `not.toBe` on two parsers also compares their whole trees, which takes seconds.
+    expect(after.parser === before.parser).toBe(false);
     expect(after.revision).toBe(before.revision + 1);
     expect(after.savedRevision).toBe(after.revision);
     expect(after.byteSize).toBe(s.original.length);
