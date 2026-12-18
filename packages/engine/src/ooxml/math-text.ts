@@ -25,18 +25,31 @@ function isDeletedFormula(math: Element): boolean {
   return runs.length > 0 && runs.every((run) => isDeletedMath(run));
 }
 
+/** The inline formulas of an element, each as `\\(latex\\)` with the number of characters that stand before it. */
+export function inlineFormulas(element: Element): { at: number; text: string }[] {
+  const formulas: { at: number; text: string }[] = [];
+  let at = 0;
+  const all = element.getElementsByTagName('*');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i] as Element;
+    const character = characterInTree(el);
+    if (character && !inside(el, 'm:oMath')) at += character.length;
+    else if (el.tagName === 'm:oMath' && !inside(el, 'm:oMathPara') && !isDeletedFormula(el)) {
+      const latex = ommlToLatex(el) ?? Array.from(el.getElementsByTagName('m:t')).map((t) => t.textContent || '').join('');
+      formulas.push({ at, text: `\\(${latex}\\)` });
+    }
+  }
+  return formulas;
+}
+
 /** The text of an element with each inline formula as `\\(latex\\)`, in document order with the runs around it. */
 export function textWithMath(element: Element): string {
   let text = '';
   const all = element.getElementsByTagName('*');
   for (let i = 0; i < all.length; i++) {
-    const el = all[i] as Element;
-    const character = characterInTree(el);
-    if (character && !inside(el, 'm:oMath')) text += character;
-    else if (el.tagName === 'm:oMath' && !inside(el, 'm:oMathPara') && !isDeletedFormula(el)) {
-      const latex = ommlToLatex(el) ?? Array.from(el.getElementsByTagName('m:t')).map((t) => t.textContent || '').join('');
-      text += `\\(${latex}\\)`;
-    }
+    const character = characterInTree(all[i] as Element);
+    if (character && !inside(all[i] as Element, 'm:oMath')) text += character;
   }
+  for (const formula of [...inlineFormulas(element)].reverse()) text = text.slice(0, formula.at) + formula.text + text.slice(formula.at);
   return text;
 }

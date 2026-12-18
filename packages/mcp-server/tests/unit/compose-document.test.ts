@@ -550,3 +550,13 @@ describe('a formula that cannot be written', () => {
     });
   }
 });
+
+describe('counts under a template', () => {
+  it('reports the same number of operations as it applied when the first heading fills the title', async () => {
+    const { store, sessionId } = await openReportSession();
+    const reply = (await handleComposeDocument(store, { sessionId, markdown: '# My Title\n\n## Part\n\nWords.' })) as { ok: boolean; opCount: number; appliedCount: number; results: unknown[] };
+    expect(reply.ok).toBe(true);
+    expect(reply.opCount).toBe(reply.appliedCount);
+    expect(reply.results.length).toBe(reply.opCount);
+  });
+});

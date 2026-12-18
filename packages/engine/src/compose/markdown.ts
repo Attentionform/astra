@@ -249,6 +249,8 @@ export interface ComposeOptions {
   position?: 'before' | 'after';
   /** The prefix of the ids that are made for the new nodes. Without it, the next free prefix for this document is used. */
   idPrefix?: string;
+  /** Called with the operations that are about to run, which leave out what filled a title slot of a template. */
+  onOperations?: (operations: Operation[]) => void;
   /**
    * `"replace"` removes the sample body of a built-in template even when a person edited it. Without it, only an untouched sample body is replaced, and new
    * content is appended after an edited one. It needs a document that still has a sample body, and it cannot be used with `anchor`.
@@ -731,6 +733,7 @@ export async function composeDocument(
         ...(profile.bodyStyle ? { bodyStyle: profile.bodyStyle } : {}),
       });
   if (!titleOnly && !onlyFields) validateComposedOperations(operations);
+  options?.onOperations?.(operations);
   refuseUnconvertibleMath(parser.getDocumentDom(), operations);
   // A quote is written in the Quote paragraph style; an opened document that lacks the style gets it first.
   if (operations.some((op) => op.action === 'namedStyle' && (op as { styleName?: string }).styleName === QUOTE_STYLE_ID)) {

@@ -9,7 +9,7 @@ import type { DocxParser } from './parser';
 import { toError } from './errors';
 import { DOMParser } from './ooxml/dom-parser';
 import { textWithRevisions, visibleText } from './ooxml/paragraph-text';
-import { isDeletedMath } from './ooxml/math-text';
+import { inlineFormulas, isDeletedMath } from './ooxml/math-text';
 import { tableCellParagraphs } from './operations/base';
 import { headingOfNode } from './heading-style';
 
@@ -111,6 +111,8 @@ export interface SearchResult {
 }
 
 export interface SearchUnit {
+  /** The inline formulas of a paragraph, each at its place in `text`; a preview shows them. */
+  formulas?: { at: number; text: string }[];
   nodeId?: string;
   paragraphId?: string;
   commentId?: string;
@@ -146,7 +148,10 @@ function paragraphUnit(source: Element, part: string, base: Omit<SearchUnit, 'te
     return text ? { ...base, part, text, source, ...(revision ? { revision } : {}) } : null;
   }
   const text = visibleText(p);
-  return text ? { ...base, part, text, source } : null;
+  if (!text) return null;
+  // The formulas are matched as units of their own; the preview of the words shows them, so that a sentence has no hole.
+  const formulas = p.getElementsByTagName('m:oMath').length > 0 ? inlineFormulas(p) : [];
+  return { ...base, part, text, source, ...(formulas.length ? { formulas } : {}) };
 }
 
 /** What a paragraph holds besides its text, as units of their own: its equations and the charts that it carries. */
@@ -533,6 +538,15 @@ function findLiteral(texts: string[], source: string, flags: string): Found[] {
   return out;
 }
 
+/** The text of a unit with its formulas where they stand, and the match at its place in that text. */
+function withFormulas(unit: SearchUnit, start: number, end: number): { text: string; start: number; end: number } {
+  const formulas = unit.formulas ?? [];
+  let text = unit.text;
+  for (const formula of [...formulas].reverse()) text = text.slice(0, formula.at) + formula.text + text.slice(formula.at);
+  const before = (limit: number): number => formulas.reduce((sum, formula) => (formula.at < limit ? sum + formula.text.length : sum), 0);
+  return { text, start: start + before(start + 1), end: end + before(end) };
+}
+
 function previewOf(text: string, start: number, end: number): { preview: string; match: { start: number; end: number } } {
   const from = Math.max(0, start - PREVIEW_AROUND);
   const to = Math.min(text.length, Math.max(end, start) + PREVIEW_AROUND);
@@ -574,7 +588,8 @@ export async function searchDocument(parser: DocxParser, ast: DocumentAST, query
   const page = found.slice(offset, offset + limit);
   const hits: SearchHit[] = page.map(([index, start, end]) => {
     const unit = units[index];
-    const { preview, match } = previewOf(unit.text, start, end);
+    const shown = withFormulas(unit, start, end);
+    const { preview, match } = previewOf(shown.text, shown.start, shown.end);
     return {
       ...(unit.nodeId ? { nodeId: unit.nodeId } : {}),
       ...(unit.paragraphId ? { paragraphId: unit.paragraphId } : {}),

@@ -456,26 +456,16 @@ export async function handleComposeDocument(
       const sessionGuide = legacyLook ? 'legacy' : handle.styleGuide;
       // A later compose of the session mints md2_..., md3_... ids so they never collide with an earlier one.
       const idPrefix = nextComposeIdPrefix(handle.ast);
-      if (sessionGuide !== undefined || idPrefix !== 'md' || parsed.data.anchor !== undefined) {
-        // The pre-compile above used the default guide, the first-compose id prefix and the end anchor.
-        // Another guide can add or drop ops (the zebra stripes), and the ids and the first anchor
-        // differ, so rebuild what result attribution and the audit count.
-        operations = compileMarkdown(parsed.data.markdown, {
-          ...(canonicalAllowedDir !== undefined ? { allowedDir: canonicalAllowedDir } : {}),
-          ...(sessionGuide !== undefined ? { styleGuide: sessionGuide } : {}),
-          ...(parsed.data.dollarMath ? { dollarMath: true } : {}),
-          idPrefix,
-          ...(parsed.data.anchor !== undefined ? { anchor: parsed.data.anchor } : {}),
-          ...(parsed.data.position !== undefined ? { position: parsed.data.position } : {}),
-        });
-        ({ shadows: opShadows, actions: opActions, targets: opTargets } = shadowsOf(operations));
-      }
-
       // Single compose call: template-seed check, chunked batches at the
       // engine op cap, then inline-span run splitting. Throws on input
       // errors (line-numbered, before any write); returns a failing
       // aggregate on runtime batch errors.
+      // What runs is what the results and the audit count: the pre-compile above knows nothing of a template's title slot,
+      // of the session guide or of the ids of a later compose.
       const aggregate = await composeDocument(handle.parser, parsed.data.markdown, {
+        onOperations: (ran) => {
+          ({ shadows: opShadows, actions: opActions, targets: opTargets } = shadowsOf(ran));
+        },
         ...(canonicalAllowedDir !== undefined ? { allowedDir: canonicalAllowedDir } : {}),
         ...(sessionGuide !== undefined ? { styleGuide: sessionGuide } : {}),
         ...(parsed.data.dollarMath ? { dollarMath: true } : {}),
@@ -577,7 +567,7 @@ export async function handleComposeDocument(
       return {
         ok: true as const,
         sessionId: handle.sessionId,
-        opCount: operations.length,
+        opCount: opActions.length,
         appliedCount,
         revision,
         dirty: store.isDirty(handle),
