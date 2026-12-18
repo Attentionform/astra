@@ -190,6 +190,15 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A footnote mark written after inline math lands where it was written**, and a formula in a composed footnote is an equation.
+- **Deleting the paragraph that holds a note's mark removes the note**; its text no longer stays in the file.
+- **A composed table caption stays in the open document**, and `{#fig:name}` may stand on the line below its image.
+- **Page references show their estimate in Word** instead of 1; Word is no longer asked to update fields on open for them.
+- **The total of an inserted page number is the last page of its numbering**, as `{pages}` is ("Page 4 of 4", not "4 of 1").
+- **Pictures and charts anchored at `start`, or with `position: "before"`, go before the block.**
+- **`replace` with `find` matches text around a formula** that the new text keeps.
+- **`list` `start` numbers the first item at its own level**, and takes one number for each level (`"3.2.1"`).
+- **A section reference made before the headings are numbered shows the number afterwards**, and chapter numbers in equations are read by LibreOffice.
 - **`pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix` and `Vmatrix` keep their brackets.** They were written as a bare matrix.
 - **Markdown export keeps a `|` in inline code as it is** outside tables; it wrote `\|`, which came back as a backslash in the code.
 - **`inspect` shows the formulas of table cells;** a cell that held only a formula looked empty.

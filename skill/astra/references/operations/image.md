@@ -12,6 +12,7 @@ Needs `operation`, one of: `insert`, `replace`, `resize`, `reposition`, `setWrap
 | `date` | string | no |  |
 | `operation` | "insert" \| "replace" \| "resize" \| "reposition" \| "setWrap" \| "setCaption" \| "delete" \| "setAltText" | yes |  |
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
+| `position` | "before" \| "after" | no |  |
 | `target` | string (1 to 256 characters) | no |  |
 | `pageType` | "default" \| "first" \| "even" | no |  |
 | `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |

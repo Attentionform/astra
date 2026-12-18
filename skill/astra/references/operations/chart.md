@@ -23,6 +23,7 @@ Needs `operation`, one of: `insert`, `update`, `updateView3D`.
 | `categories` | array of string (up to 500 characters) (up to 1000 items) | no |  |
 | `series` | array of object { name, values, color, chartType, axis } (up to 100 items) | no |  |
 | `style` | object { chartFont, bars, lines, chartArea, plotArea, titleFormat, series, legend, dataLabels, axes, trendline, floating } | no |  |
+| `position` | "before" \| "after" | no |  |
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
 | `id` | string (1 to 256 characters) | no |  |
 | `widthEmu` | number (up to 100000000) | no | Width in EMU (914400 per inch). |
