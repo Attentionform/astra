@@ -848,7 +848,7 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
   const insertType = ((op.type as string) === 'insert' || !op.type)
     ? (op.insertType || op.paragraphType || op.nodeType || (op.headers || op.rows ? 'table' : op.xml ? 'xml' : 'paragraph'))
     : (op.type || 'paragraph');
-  const hfTarget = resolveHeaderFooterTarget('insert', hfPick('target'), hfPick('pageType'), hfPick('sectionIndex'));
+  const hfTarget = resolveHeaderFooterTarget('insert', hfPick('target'), hfPick('pageType'), hfPick('sectionIndex'), parser);
   const toHeaderFooter = hfTarget.target === 'header' || hfTarget.target === 'footer';
   // Only paragraph-rooted content (paragraph, divider, horizontalRule all
   // build w:p roots) can append to a header/footer part. Tables, raw XML,

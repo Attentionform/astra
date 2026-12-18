@@ -37,11 +37,83 @@ export interface HeaderFooterOperation extends BaseOperation {
   match?: string;
 }
 
-export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST, parser?: DocxParser): { revisionIds: number[]; notTracked?: string } | void {
-  const manipulator = new HeaderFooterManipulator(ast, parser);
+/** A section with no margin at all is a cover that bleeds to the edge of the paper (`pageSetup` `bleed`): a header or footer is not wanted on it. */
+function isFullBleed(sectPr: Element): boolean {
+  const margins = sectPr.getElementsByTagName('w:pgMar')[0];
+  return margins !== undefined && ['w:top', 'w:bottom', 'w:left', 'w:right'].every((side) => margins.getAttribute(side) === '0');
+}
+
+/** The sections that show a header or footer, counted from 0: every section but a full-bleed cover, or all of them when there is nothing else. */
+export function pagedSections(parser: DocxParser): number[] {
+  const sectPrs = parser.getSectPrElements();
+  const all = sectPrs.map((_sectPr, index) => index);
+  const paged = all.filter((index) => !isFullBleed(sectPrs[index]));
+  return paged.length > 0 ? paged : all;
+}
+
+/** The part that a section itself names for these pages; a section without one shows that of the section before it. */
+function ownPart(parser: DocxParser, index: number, targetType: string, pageType: string): string | undefined {
+  const refs = Array.from(parser.getSectPrElements()[index]?.getElementsByTagName(`w:${targetType}Reference`) ?? []);
+  const ref = refs.find((el) => (el.getAttribute('w:type') || 'default') === pageType);
+  return ref?.getAttribute('r:id') ?? undefined;
+}
+
+/**
+ * The sections to write when no `sectionIndex` is given: the first section after each cover, and every section that has a header or footer
+ * of its own. The others show the one before them. A part that two sections share is written once.
+ */
+function sectionsToWrite(parser: DocxParser, targetType: string, pageType: string): number[] {
+  const paged = pagedSections(parser);
+  const written = new Set<string>();
+  return paged.filter((index) => {
+    const own = ownPart(parser, index, targetType, pageType);
+    if (own === undefined) return !paged.includes(index - 1);
+    if (written.has(own)) return false;
+    written.add(own);
+    return true;
+  });
+}
+
+/** The words of the header or footer that a section names, or undefined when it names none. */
+function ownText(ast: DocumentAST, parser: DocxParser, index: number, targetType: string, pageType: string): string | undefined {
+  const rId = ownPart(parser, index, targetType, pageType);
+  const target = rId ? ast.relationships[rId]?.target : undefined;
+  if (!target) return undefined;
+  const dom = new DOMParser().parseFromString(parser.getZipAdapter().readText(`word/${target.replace(/^\/?word\//, '')}`), 'text/xml');
+  return visibleText(dom.documentElement as unknown as Element);
+}
+
+type HeaderFooterOutcome = { revisionIds: number[]; notTracked?: string; warnings?: string[] } | void;
+
+export function executeHeaderFooter(op: HeaderFooterOperation, ast: DocumentAST, parser?: DocxParser): HeaderFooterOutcome {
   const pageType = op.pageType || 'default';
   const sectionCount = Math.max(parser?.getSectPrElements().length ?? 0, ast.sections.length, 1);
-  const sectionIndex = sectionPosition('headerFooter', op.sectionIndex, sectionCount) ?? 0;
+  const given = sectionPosition('headerFooter', op.sectionIndex, sectionCount);
+  // A first-page header without a section is the document's first page, as before.
+  if (given !== undefined || pageType === 'first' || !parser) return writeSection(op, ast, parser, given ?? 0);
+
+  const sections = sectionsToWrite(parser, op.targetType, pageType);
+  const texts = sections.map((index) => ownText(ast, parser, index, op.targetType, pageType));
+  const revisionIds: number[] = [];
+  let notTracked: string | undefined;
+  for (const index of sections) {
+    const done = writeSection(op, ast, parser, index);
+    if (done) {
+      revisionIds.push(...done.revisionIds);
+      notTracked ??= done.notTracked;
+    }
+  }
+  const differed = sections.filter((_index, i) => i > 0 && texts[i] !== undefined && texts[i] !== texts[0]).map((index) => index + 1);
+  const warnings = differed.length === 0 ? [] : [
+    `The ${op.targetType} of ${differed.length === 1 ? 'section' : 'sections'} ${differed.join(', ')} differed from that of section ${sections[0] + 1} and was ${op.operation === 'remove' ? 'removed' : 'replaced'} too. Pass sectionIndex to change one section only.`,
+  ];
+  if (revisionIds.length === 0 && warnings.length === 0 && notTracked === undefined) return;
+  return { revisionIds, ...(notTracked === undefined ? {} : { notTracked }), ...(warnings.length ? { warnings } : {}) };
+}
+
+function writeSection(op: HeaderFooterOperation, ast: DocumentAST, parser: DocxParser | undefined, sectionIndex: number): { revisionIds: number[]; notTracked?: string } | void {
+  const manipulator = new HeaderFooterManipulator(ast, parser);
+  const pageType = op.pageType || 'default';
   const tracked = parser !== undefined && trackingRequested(op, ast.settings.trackChanges);
   const stamp = revisionStampOf(op, ast.settings.defaultAuthor);
   const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
@@ -269,6 +341,22 @@ function stripSessionIds(root: Element): void {
 }
 
 /**
+ * An insert without `sectionIndex` goes into the first section after a cover. A later section with a header or footer of its own does not
+ * show it, and that is said.
+ */
+export function unreachedSectionWarnings(op: unknown, parser: DocxParser | undefined): string[] {
+  const fields = op as { action?: string; target?: unknown; pageType?: unknown; sectionIndex?: unknown; params?: Record<string, unknown> };
+  const pick = (key: 'target' | 'pageType' | 'sectionIndex'): unknown => fields.params?.[key] ?? fields[key];
+  const target = pick('target');
+  const pageType = String(pick('pageType') ?? 'default');
+  if (!parser || (target !== 'header' && target !== 'footer') || pick('sectionIndex') !== undefined || pageType === 'first') return [];
+  const [first, ...others] = sectionsToWrite(parser, target, pageType);
+  const own = others.filter((index) => ownPart(parser, index, target, pageType) !== undefined).map((index) => index + 1);
+  if (own.length === 0) return [];
+  return [`This went into the ${target} of section ${first + 1}. ${own.length === 1 ? 'Section' : 'Sections'} ${own.join(', ')} ${own.length === 1 ? 'has its' : 'have their'} own: pass sectionIndex to add to one of them.`];
+}
+
+/**
  * Validates a header/footer target triple shared by field + insert ops.
  * Reads the already-extracted raw values (callers accept them flat or under
  * params). Undefined target means body. Anything else fails closed before
@@ -278,7 +366,8 @@ export function resolveHeaderFooterTarget(
   opName: string,
   rawTarget: unknown,
   rawPageType?: unknown,
-  rawSectionIndex?: unknown
+  rawSectionIndex?: unknown,
+  parser?: DocxParser
 ): HeaderFooterTargetResolution {
   const target: HeaderFooterTarget = rawTarget === undefined || rawTarget === null || rawTarget === ''
     ? 'body'
@@ -308,6 +397,8 @@ export function resolveHeaderFooterTarget(
       );
     }
     sectionIndex = n - 1; // callers count sections from 1; everything below counts from 0
+  } else if (parser && target !== 'body' && pageType !== 'first') {
+    sectionIndex = pagedSections(parser)[0] ?? 0;
   }
   return { target, pageType, sectionIndex };
 }

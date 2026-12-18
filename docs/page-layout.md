@@ -105,10 +105,11 @@ Set a header or footer for one section:
 ]
 ```
 
-- The text takes four tokens, the same as the `Header` and `Footer` keys of a style guide: `{title}` (the document title, which the `metadata` operation sets), `{page}`, `{pages}` (the number of the last page) and `{date}` (the date the document was made). They are stored as real fields, which Word updates. Every other text is written as it is.
+- The text takes four tokens, the same as the `Header` and `Footer` keys of a style guide: `{title}` (the document title, which the `metadata` operation sets; a document that has none yet but has a Title paragraph, such as a new one from a template, shows that paragraph), `{page}`, `{pages}` (the number of the last page) and `{date}` (the date the document was made). They are stored as real fields, which Word updates. Every other text is written as it is.
 - A tab splits the text: `"Draft\t{page}"` is left and right, `"{title}\tDraft\t{page}"` is left, centre and right. Without a tab, `alignment` places it (headers right and footers centre by default).
 - The paragraph takes the `Header` or `Footer` style of the document when it has one, so restyle that style to change the look.
 - `numberFormat` (`lowerRoman`, `upperRoman`, `lowerLetter`, `upperLetter`, `decimal`) formats `{page}` and `{pages}`.
+- Without `sectionIndex`, `set` and `remove` cover every section except a cover that bleeds to the paper's edge (`pageSetup` `bleed`). The result warns when a section had a different header or footer that was replaced. A `first` page type without `sectionIndex` is the first page of section 1.
 - A section without its own header or footer shows the one from the section before it, as in Word. In the example above, sections 2 and 3 show "Quarterly report", and only section 3 has the footer.
 - To give a section no header of its own again, use `"operation": "remove"` with the same `targetType` and `sectionIndex`.
 

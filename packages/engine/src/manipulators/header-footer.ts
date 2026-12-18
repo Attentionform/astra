@@ -1,4 +1,5 @@
 import { createWordElement } from '../ooxml/ns';
+import { titleParagraphText } from '../document-title';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import { DocumentAST } from '../ast';
@@ -137,7 +138,9 @@ export class HeaderFooterManipulator {
     const core = zip?.hasFile('docProps/core.xml') ? this.domParser.parseFromString(zip.readText('docProps/core.xml'), 'text/xml') : undefined;
     const read = (tag: string): string => core?.getElementsByTagName(tag)[0]?.textContent ?? '';
     const created = new Date(read('dcterms:created'));
-    return { title: read('dc:title'), date: Number.isNaN(created.getTime()) ? resolveDeterministicZipDate() : created };
+    const title = read('dc:title').trim();
+    const heading = title || !this.parser ? '' : titleParagraphText(this.parser.getDocumentDom() as unknown as Document);
+    return { title: title || heading, titleFromStyle: heading !== '', date: Number.isNaN(created.getTime()) ? resolveDeterministicZipDate() : created };
   }
 
   /**

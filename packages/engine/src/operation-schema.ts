@@ -739,7 +739,7 @@ const headerFooterOp = z.object({
   pageType: z.enum(['default', 'first', 'even']).optional(),
   text: z.string().max(50_000).optional(),
   xmlContent: z.string().max(500_000).optional(),
-  sectionIndex: sectionNumber.optional(),
+  sectionIndex: sectionNumber.describe('The section, counted from 1. Without it: every section except a cover that bleeds to the paper edge; a first-page header or footer is that of section 1.').optional(),
   alignment: z.enum(['left', 'center', 'right']).optional(),
   numberFormat: z.string().max(32).optional(),
   placeholder: placeholderKey,

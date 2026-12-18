@@ -167,7 +167,7 @@
  */
 
 import { linkColourOf, linkUnderlineOf } from '../operations/link-colour';
-import { findContentsPlaceholder, fillContentsOperations } from './template-contents';
+import { findTemplateContents, rebuildContentsOperations } from './template-contents';
 import { anchorLoneFormula, appendRunText } from '../ooxml/paragraph-text';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -913,14 +913,18 @@ export async function composeDocument(
         }
       }
       removeBoundaries(templatePlan);
-      // The Contents page: built from the headings now, in this transaction. A document with no heading keeps the placeholder.
-      const contents = findContentsPlaceholder(ast);
-      if (contents && !titleOnly) {
+      // The Contents page: built from the headings now, in this transaction. A body with no heading gets the sentence that says how to build it.
+      const contents = findTemplateContents(ast);
+      if (contents && !titleOnly && (templatePlan !== null || contents.waiting)) {
         // The field is marked dirty, so Word asks to update the fields on its own; the settings of the template stay as they were.
         const settingsBefore = parser.getZipAdapter().readTextOrNull('word/settings.xml');
-        const built = await engine.executeBatch({ operations: fillContentsOperations(contents), sequential: true });
+        const noHeading = (errors: Array<{ error: string }>): boolean => errors.every((e) => /needs at least one heading/.test(e.error));
+        let built = await engine.executeBatch({ operations: rebuildContentsOperations(contents), sequential: true });
+        if (!built.success && noHeading(built.errors) && !contents.waiting) {
+          built = await engine.executeBatch({ operations: rebuildContentsOperations(contents, true), sequential: true });
+        }
         if (built.success && settingsBefore !== null) parser.getZipAdapter().writeText('word/settings.xml', settingsBefore);
-        if (!built.success && !built.errors.every((e) => /needs at least one heading/.test(e.error))) {
+        if (!built.success && !noHeading(built.errors)) {
           throw new Error(built.errors.map((e) => e.error).join('; '));
         }
         for (const warning of built.warnings) if (!aggregate.warnings.includes(warning)) aggregate.warnings.push(warning);

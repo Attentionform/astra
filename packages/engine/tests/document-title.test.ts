@@ -86,11 +86,11 @@ describe('the title is written from the content when it is still a placeholder',
     expect(deriveTitleFromContent(ast)).toEqual({ title: 'Q3 Review', from: 'title place' });
   });
 
-  it('a TITLE field in the header shows the new title, not the one the field was written with', async () => {
+  it('the title field in the header of a template shows the new title, not the one it was written with', async () => {
     const parser = DocxParser.createNewDocument('technical-spec');
     const ast = await parser.getAST();
     const header = (): string => new AdmZip(parser.rezip()).readAsText('word/header1.xml');
-    expect(header()).toMatch(/TITLE[\s\S]*separate/);
+    expect(header()).toMatch(/STYLEREF "Title"[\s\S]*separate/);
     const title = ast.sections.flatMap((x) => x.nodes).find((n) => n.type === 'paragraph' && /\[Service name\]/.test(n.xml.textContent ?? ''))!;
     for (const t of Array.from(title.xml.getElementsByTagName('w:t'))) t.textContent = 'Payments & Refunds <API>';
     applyDocumentIdentity(ast, parser);

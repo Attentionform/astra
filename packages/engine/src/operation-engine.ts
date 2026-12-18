@@ -27,7 +27,7 @@ import { NamedStyleOperation, executeNamedStyle } from './operations/namedStyle'
 import { FieldOperation, executeField } from './operations/field';
 import { EquationOperation, executeEquation, cellFormulas, equationOf, equationProblem } from './operations/equation';
 import { ListOperation, executeList } from './operations/list';
-import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange } from './operations/headerFooter';
+import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange, unreachedSectionWarnings } from './operations/headerFooter';
 import { ChartOperation, executeChart, type ChartStaleBodyRef, type ChartUpdateReport } from './operations/chart';
 import { executeReplacePicture, fillPicturePlace, listPicturePlaces, newPicturePlace, type PictureSource } from './operations/picture-place';
 import { ImageOperation, executeImage } from './operations/image';
@@ -48,7 +48,7 @@ import { MetadataOperation, executeMetadata } from './operations/metadata';
 import type { StyleGuideConfig } from './style-guide/types';
 import { rowCells, tableRows } from './ooxml/table-grid';
 import { ADDS_CONTENT, NOT_RECORDED_YET, revisionStampOf, trackingEntryOf, trackingKeyOf, trackingRequested, type NotTracked } from './tracking-policy';
-import { applyDocumentIdentity } from './document-title';
+import { applyDocumentIdentity, syncTitleStyleFields } from './document-title';
 import { noteMarkOrder, orderNotesAfter } from './operations/note-order';
 import { listNewFonts, unlistedFonts } from './operations/font-table';
 import { trackPropertyChanges } from './ooxml/property-tracker';
@@ -601,7 +601,7 @@ export class OperationEngine {
     try {
       const routeOut: unknown = this.routeOperation(op, this.engineAllowedDir);
       this.settleRevisionRefresh();
-      const warnings = [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op)];
+      const warnings = [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op), ...unreachedSectionWarnings(op, this.parser)];
       // A delete of an id that is not there succeeds, as in a batch (which lists it in `skippedIds`); it is said here.
       const skipped = (routeOut as { skipped?: unknown } | null | undefined)?.skipped;
       if (Array.isArray(skipped) && skipped.length > 0) warnings.push(`nothing to delete: there is no ${skipped.join(', ')} in the document`);
@@ -609,6 +609,7 @@ export class OperationEngine {
       if (sectionNote) warnings.push(sectionNote);
       warnings.push(...fitAskedMedia(this.ast));
       keepPageCounts(this.ast, this.parser);
+      syncTitleStyleFields(this.parser);
       if (noteOrderBefore) orderNotesAfter(this.parser!, noteOrderBefore);
       if (unlistedBefore) listNewFonts(this.parser!, unlistedBefore);
       this.pruneOrphanedHeaderFooters(headerFooterBefore);
@@ -825,7 +826,7 @@ export class OperationEngine {
 
           // Route operation
           const routeOut: unknown = this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
-          for (const w of coverSteps.has(op) ? [] : [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op)]) {
+          for (const w of coverSteps.has(op) ? [] : [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op), ...unreachedSectionWarnings(op, this.parser)]) {
             if (!result.warnings.includes(w)) result.warnings.push(w);
           }
           if (op.action === 'trackedChange' && routeOut && typeof routeOut === 'object' && 'resolved' in routeOut) {
@@ -973,6 +974,7 @@ export class OperationEngine {
       if (sectionNote && !result.warnings.includes(sectionNote)) result.warnings.push(sectionNote);
       // Pictures and charts that were sized for a wider text area are made to fit the columns and page they end in.
       result.warnings.push(...fitAskedMedia(this.ast));
+      syncTitleStyleFields(this.parser);
       keepPageCounts(this.ast, this.parser);
       if (noteOrderBefore) orderNotesAfter(this.parser!, noteOrderBefore);
       if (unlistedBefore) listNewFonts(this.parser!, unlistedBefore);

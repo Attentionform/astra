@@ -11,7 +11,7 @@ import { toError } from '../errors';
 import { createWordElement } from '../ooxml/ns';
 import type { DocxParser } from '../parser';
 import type { BaseOperation } from './base';
-import { appendElementsToHeaderFooter, resolveHeaderFooterTarget } from './headerFooter';
+import { appendElementsToHeaderFooter, pagedSections, resolveHeaderFooterTarget } from './headerFooter';
 import { decodeImageBytes, declareImageType } from './image';
 
 const IMAGE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
@@ -120,7 +120,7 @@ export function runDrawingInPart(
   const target = pick('target');
   if (target !== 'header' && target !== 'footer') return null;
   if (!parser) throw toError('E_VALIDATION', `insert to ${target} needs an opened document`, 'open the document first.');
-  const where = resolveHeaderFooterTarget(String(action), target, pick('pageType'), pick('sectionIndex'));
+  const where = resolveHeaderFooterTarget(String(action), target, pick('pageType'), pick('sectionIndex'), parser);
   const section = ast.sections[where.sectionIndex] as Section | undefined;
   if (!section) {
     throw toError('E_VALIDATION', `sectionIndex ${where.sectionIndex + 1} is out of range (the document has ${ast.sections.length} section(s))`, `pass sectionIndex from 1 to ${ast.sections.length}.`);
@@ -192,7 +192,10 @@ function addressOfLastTable(parser: DocxParser, partPath: string, kind: string, 
 
 /** The part that the first section with this kind of header or footer for these pages uses. */
 function partNamed(ast: DocumentAST, parser: DocxParser, kind: string, pageType: string): { part: string; rId: string; section: number } | undefined {
-  for (const [index, sectPr] of parser.getSectPrElements().entries()) {
+  // The sections that show a header come first: a cover's empty one is not where a table was put.
+  const paged = pagedSections(parser);
+  const sectPrs = [...parser.getSectPrElements().entries()].sort(([a], [b]) => Number(paged.includes(b)) - Number(paged.includes(a)));
+  for (const [index, sectPr] of sectPrs) {
     for (const ref of Array.from(sectPr.getElementsByTagName(`w:${kind}Reference`))) {
       if ((ref.getAttribute('w:type') || 'default') !== pageType) continue;
       const rId = ref.getAttribute('r:id') ?? '';

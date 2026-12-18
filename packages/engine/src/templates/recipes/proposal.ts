@@ -57,11 +57,12 @@ export const proposal: Recipe = (context) => {
       ...(['signer', 'signature', 'signed_date'] as const).map((name, j): Operation => cell(`signatures:r2c${i + 1}:p${j + 1}`, { spacingBefore: j === 0 ? 0 : '14pt', spacingAfter: 0 }, { placeholder: { name: `${who}_${name}` } })),
     ]),
 
-    { action: 'field', operation: 'insertTOC', anchor: 'summary', position: 'before', title: 'Contents', levels: 3, placeholderText: 'Right-click and choose Update Field to build the contents.' },
-    { action: 'insert', type: 'pageBreak', anchor: 'summary', position: 'before' },
+    { action: 'insert', type: 'pageBreak', anchor: 'summary', position: 'before', id: 'contents_break' },
     { action: 'pageSetup', sectionIndex: 2, pageNumberStart: 1 },
     { action: 'headerFooter', operation: 'set', targetType: 'header', sectionIndex: 2, text: '{title}' },
     { action: 'headerFooter', operation: 'set', targetType: 'footer', sectionIndex: 2, text: '\tPage {page} of {pages}' },
     ...cover.bleed,
+    // The contents, from the headings above and after the page numbering is set. Compose builds it again from the headings that it writes.
+    { action: 'field', operation: 'insertTOC', anchor: 'contents_break', position: 'before', title: 'Contents', levels: 3 },
   ] as Operation[];
 };

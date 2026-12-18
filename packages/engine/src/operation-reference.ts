@@ -269,7 +269,7 @@ const ACTION_NOTES: Readonly<Record<string, readonly string[]>> = {
     'values maps a placeholder name to its text: the slot, the whole label or its first words. name@<id> picks one place.',
     'A name in several places needs all:true. An unknown name is refused with the names there are, and then nothing is filled.',
   ],
-  headerFooter: ['{title}, {page}, {pages} and {date} in text become live fields.', 'A tab splits the text into left and right, or left, centre and right.', 'placeholder (true, or {"name"}) with match makes those words of the text a place that fill takes; without match, all the text.'],
+  headerFooter: ['{title}, {page}, {pages} and {date} in text become live fields.', 'Without sectionIndex it writes every section except a full-bleed cover (pageType first: section 1). With sectionIndex it writes one section; later sections without their own show it too.', 'A tab splits the text into left and right, or left, centre and right.', 'placeholder (true, or {"name"}) with match makes those words of the text a place that fill takes; without match, all the text.'],
 };
 
 /** What `describe_operation` answers for one action: its operations and types, the JSON Schema of every field, and the examples. The MCP tool and the agent toolkit return this. */

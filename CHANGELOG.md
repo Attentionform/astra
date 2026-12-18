@@ -8,6 +8,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **A header or footer without `sectionIndex` reaches every section except a full-bleed cover.** On a report or proposal it went onto the cover only. It now writes each section that has its own, warns when one differed, and leaves a `first` page header on section 1. A picture, table or page number inserted into a header or footer goes into the first section after the cover. This changes behavior.
+- **A new report or proposal has its contents filled.** The Contents page lists the headings of the template with estimated page numbers; compose builds it again from your headings.
+- **`{title}` shows the Title paragraph when the document has no title yet.** A new document from a template showed an empty header with a rule under it, or `Surname /  / 2`; it now shows the title place, and the title once it is filled.
+- **A table of contents inserted before a page break at the start of a section no longer counts one page too few.**
 - **A `research-paper-two-column` template**: the research paper in two columns of justified, hyphenated 10 pt text, with the title block across the page. Titles and headings of new documents are never hyphenated.
 - **`insert sectionBreak` takes `columns` and `spacing`** for the section that starts after the break, so a two-column part is one operation. Pictures and charts that no longer fit are resized.
 - **A link follows the `Hyperlink` style for its underline** as it does for its colour, and a table caption that begins with "Figure" is numbered with the figures.

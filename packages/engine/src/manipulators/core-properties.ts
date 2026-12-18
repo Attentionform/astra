@@ -642,8 +642,8 @@ const HEADER_FOOTER_PARTS = /^word\/(header|footer)\d*\.xml$/;
  * carry attributes (Word writes revision ids) and properties. A field that Word saved with no shown text has no separator, or a separator and nothing after it.
  */
 const FIELD_RUN = (inner: string): string => `<w:r\\b[^>]*>(?:<w:rPr>(?:(?!<\\/w:rPr>)[^])*<\\/w:rPr>)?${inner}<\\/w:r>`;
-const TITLE_FIELD = new RegExp(
-  `(${FIELD_RUN('<w:fldChar w:fldCharType="begin"[^>]*\\/>')}${FIELD_RUN('<w:instrText[^>]*>\\s*TITLE\\b[^<]*<\\/w:instrText>')})` +
+const titleField = (instruction: string): RegExp => new RegExp(
+  `(${FIELD_RUN('<w:fldChar w:fldCharType="begin"[^>]*\\/>')}${FIELD_RUN(`<w:instrText[^>]*>\\s*${instruction}[^<]*<\\/w:instrText>`)})` +
     `(${FIELD_RUN('<w:fldChar w:fldCharType="separate"[^>]*\\/>')})?` +
     `((?:${FIELD_RUN('<w:t\\b[^>]*(?:\\/>|>[^<]*<\\/w:t>)')})*)` +
     `(${FIELD_RUN('<w:fldChar w:fldCharType="end"[^>]*\\/>')})`,
@@ -654,18 +654,23 @@ const TITLE_FIELD = new RegExp(
  * A TITLE field in a header or footer shows the title as it was when the field was written, until the program that opens the file computes it
  * again; Word does that only for a file that asks for it. When the title changes, the shown text follows, so a header never shows a title that is gone.
  */
-export function refreshTitleFields(adapter: CorePropsZipAdapter, title: string): void {
+export function refreshTitleFields(adapter: CorePropsZipAdapter, title: string, instruction = 'TITLE\\b'): void {
   if (!adapter.entryNames) return;
   const text = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   for (const name of adapter.entryNames().filter((n) => HEADER_FOOTER_PARTS.test(n))) {
     const before = adapter.readText(name);
-    const after = before.replace(TITLE_FIELD, (_m, head: string, separator: string | undefined, shown: string, end: string) => {
+    const after = before.replace(titleField(instruction), (_m, head: string, separator: string | undefined, shown: string, end: string) => {
       // The shown text keeps the properties of the run that had it, else those of the instruction.
       const props = /<w:rPr>(?:(?!<\/w:rPr>)[^])*<\/w:rPr>/.exec(shown)?.[0] ?? /<w:rPr>(?:(?!<\/w:rPr>)[^])*<\/w:rPr>/.exec(head.slice(head.lastIndexOf('<w:r')))?.[0] ?? '';
       return `${head}${separator ?? '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'}<w:r>${props}<w:t xml:space="preserve">${text}</w:t></w:r>${end}`;
     });
     if (after !== before) adapter.writeText(name, after);
   }
+}
+
+/** A `STYLEREF "Title"` field in a header or footer shows the words of the Title paragraph as they were; this brings them up to date. */
+export function refreshTitleStyleFields(adapter: CorePropsZipAdapter, heading: string): void {
+  refreshTitleFields(adapter, heading, 'STYLEREF\\s+(?:"|&quot;)Title(?:"|&quot;)');
 }
 
 export class CorePropertiesManipulator {

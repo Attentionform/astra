@@ -105,7 +105,8 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
     `field.${resolvedOperation}`,
     pick('target', op.target),
     pick('pageType', op.pageType),
-    pick('sectionIndex', op.sectionIndex)
+    pick('sectionIndex', op.sectionIndex),
+    parser
   );
   if (resolvedOperation === 'insertRef' || resolvedOperation === 'setLabel') {
     const kind = pick('kind', op.kind);

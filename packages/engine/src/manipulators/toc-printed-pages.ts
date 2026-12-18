@@ -22,6 +22,11 @@ function sectionInfoOf(sectPr: Element | undefined): SectionInfo {
   return info;
 }
 
+/** A paragraph that holds a page break and no words. */
+const isLonePageBreak = (paragraph: Element): boolean =>
+  Array.from(paragraph.getElementsByTagName('w:br')).some((br) => br.getAttribute('w:type') === 'page') &&
+  Array.from(paragraph.getElementsByTagName('w:t')).every((t) => (t.textContent ?? '').trim() === '');
+
 /**
  * Builds the conversion from a node and its estimated physical page to the page that its section prints. A document with one section, or with
  * sections that do not change the numbering, converts to the same number. When the numbering cannot be worked out (a page start that is not
@@ -35,6 +40,8 @@ export function printedPageEstimator(
   if (!body || !nodePages) return keep;
   const sections: SectionInfo[] = [];
   const firstNode: Array<string | undefined> = [];
+  // A section that opens with a page break starts on the page before the one the break's paragraph is counted on.
+  const breaks = new Set<string>();
   const sectionOf = new Map<string, number>();
   let open: string[] = [];
   const close = (sectPr: Element | undefined): void => {
@@ -51,6 +58,7 @@ export function printedPageEstimator(
       if (child.tagName === 'w:p' || child.tagName === 'w:tbl') {
         const id = child.getAttribute('data-astra-id');
         if (id) open.push(id);
+        if (id && child.tagName === 'w:p' && isLonePageBreak(child)) breaks.add(id);
         if (child.tagName === 'w:p') {
           const pPr = kids(child).find((k) => k.tagName === 'w:pPr');
           const sectPr = pPr ? kids(pPr).find((k) => k.tagName === 'w:sectPr') : undefined;
@@ -66,7 +74,7 @@ export function printedPageEstimator(
   for (let i = 0; i < sections.length; i++) {
     const first = firstNode[i];
     const page = first === undefined ? undefined : nodePages[first];
-    if (page !== undefined) starts.set(String(i), page);
+    if (page !== undefined) starts.set(String(i), i > 0 && breaks.has(first!) ? page - 1 : page);
   }
   return (nodeId, physicalPage) => {
     const index = sectionOf.get(nodeId);

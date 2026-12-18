@@ -1,6 +1,6 @@
 /**
- * A template's Contents page is built from the headings when the body is composed, in the same transaction, with the page numbers the footers
- * print (the cover is not numbered, so Contents is page 1). A document with no heading keeps the placeholder. insertTOC counts pages the same way.
+ * A template's Contents page lists its own headings and is built again from the headings when the body is composed, in the same transaction, with the page numbers the footers
+ * print (the cover is not numbered, so Contents is page 1). A body with no heading gets the placeholder. insertTOC counts pages the same way.
  */
 import { describe, it, expect } from 'vitest';
 import { DocxParser, OperationEngine, composeDocument, validateDocxBuffer } from '../../packages/engine/src/internal';
@@ -19,7 +19,7 @@ const tocEntries = (p: DocxParser): Array<{ text: string; page: string }> =>
 describe('Contents page of a template', () => {
   it.each(['report', 'proposal'])('%s: composing builds the contents from the headings', async (template) => {
     const p = DocxParser.createNewDocument(template);
-    expect(bodyText(p)).toContain(CONTENTS_PLACEHOLDER);
+    expect(tocEntries(p).length).toBeGreaterThan(0);
     const done = await composeDocument(p, MD);
     expect(done.success).toBe(true);
     expect(bodyText(p)).not.toContain(CONTENTS_PLACEHOLDER);
@@ -41,7 +41,7 @@ describe('Contents page of a template', () => {
     expect(Math.min(...pages)).toBe(2);
   });
 
-  it('a compose with no heading keeps the placeholder and still succeeds', async () => {
+  it('a compose with no heading puts the placeholder and still succeeds', async () => {
     const p = DocxParser.createNewDocument('report');
     const done = await composeDocument(p, 'Only a paragraph, no heading.\n');
     expect(done.success).toBe(true);

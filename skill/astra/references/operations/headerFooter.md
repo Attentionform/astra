@@ -15,7 +15,7 @@ Needs `operation`, one of: `set`, `remove`.
 | `pageType` | "default" \| "first" \| "even" | no |  |
 | `text` | string (up to 50000 characters) | no |  |
 | `xmlContent` | string (up to 500000 characters) | no |  |
-| `sectionIndex` | integer (at least 1) | no | Section number, counting from 1 (1 is the first section). |
+| `sectionIndex` | integer (at least 1) | no | The section, counted from 1. Without it: every section except a cover that bleeds to the paper edge; a first-page header or footer is that of section 1. |
 | `alignment` | "left" \| "center" \| "right" | no |  |
 | `numberFormat` | string (up to 32 characters) | no |  |
 | `placeholder` | true or object { name } | no | The words are a placeholder: true, or {"name"} for the name that fill takes (letters, digits, _). |
@@ -25,6 +25,7 @@ Needs `operation`, one of: `set`, `remove`.
 ## Notes
 
 - {title}, {page}, {pages} and {date} in text become live fields.
+- Without sectionIndex it writes every section except a full-bleed cover (pageType first: section 1). With sectionIndex it writes one section; later sections without their own show it too.
 - A tab splits the text into left and right, or left, centre and right.
 - placeholder (true, or {"name"}) with match makes those words of the text a place that fill takes; without match, all the text.
 

@@ -1,7 +1,7 @@
 import { visibleText } from './ooxml/paragraph-text';
 import type { DocumentAST } from './ast';
 import type { DocxParser } from './parser';
-import { CorePropertiesManipulator } from './manipulators/core-properties';
+import { CorePropertiesManipulator, refreshTitleStyleFields } from './manipulators/core-properties';
 import { newDocumentTitle } from './ooxml/new-document-parts';
 
 /** The names of the built-in templates; each one except blank writes its own name into dc:title of a new document. */
@@ -85,6 +85,29 @@ export function deriveTitleFromContent(ast: DocumentAST): DerivedTitle | null {
   );
 }
 
+/** The words of the first paragraph in the Title style, or an empty string: what a `STYLEREF "Title"` field shows. */
+export function titleParagraphText(dom: Document): string {
+  for (const paragraph of Array.from(dom.getElementsByTagName('w:p'))) {
+    if (paragraph.getElementsByTagName('w:pStyle')[0]?.getAttribute('w:val') !== 'Title') continue;
+    const text = cleanTitle(visibleText(paragraph as unknown as Element));
+    if (text !== '') return text;
+  }
+  return '';
+}
+
+/**
+ * Brings the words that a `STYLEREF "Title"` field shows up to date with the Title paragraph. Word and LibreOffice compute the field themselves;
+ * this keeps the stored words true for everything that reads them. Only a file ASTra made is touched.
+ */
+export function syncTitleStyleFields(parser: DocxParser | undefined): void {
+  if (!parser || !createdByAstra(parser)) return;
+  // Most documents have no such field: their text is not searched after every operation.
+  const zip = parser.getZipAdapter();
+  if (!zip.entryNames?.().some((name) => /^word\/(header|footer)\d*\.xml$/.test(name) && zip.readText(name).includes('STYLEREF'))) return;
+  const heading = titleParagraphText(parser.getDocumentDom() as unknown as Document);
+  if (heading) refreshTitleStyleFields(parser.getZipAdapter(), heading);
+}
+
 export interface DocumentIdentityResult {
   /** Set when dc:title was a placeholder and is now written from the content. */
   titleSetFrom?: DerivedTitle['from'];
@@ -114,6 +137,8 @@ export function applyDocumentIdentity(ast: DocumentAST, parser: DocxParser | und
       result.titleSetFrom = derived.from;
     }
   }
+
+  syncTitleStyleFields(parser);
 
   const author = typeof ast.settings?.defaultAuthor === 'string' ? ast.settings.defaultAuthor.trim() : '';
   const creator = typeof ast.metadata?.creator === 'string' ? ast.metadata.creator.trim() : '';

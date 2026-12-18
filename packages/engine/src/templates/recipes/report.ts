@@ -39,13 +39,13 @@ export const report: Recipe = (context) => {
     ...hint('appendix_text', '[Supporting material, data tables and sources.]', 'BodyText'),
     { action: 'bookmark', target: 'appendix_text', name: 'astra_body_end', at: 'end' },
 
-    // Word builds the contents when the document opens (or compose does, from the headings that it writes); until then the page says so.
-    { action: 'field', operation: 'insertTOC', anchor: 'summary', position: 'before', title: 'Contents', levels: 3, placeholderText: 'Right-click and choose Update Field to build the contents.' },
-    { action: 'insert', type: 'pageBreak', anchor: 'summary', position: 'before' },
+    { action: 'insert', type: 'pageBreak', anchor: 'summary', position: 'before', id: 'contents_break' },
     { action: 'pageSetup', sectionIndex: 2, pageNumberStart: 1 },
     { action: 'headerFooter', operation: 'set', targetType: 'header', sectionIndex: 2, text: '{title}' },
     { action: 'headerFooter', operation: 'set', targetType: 'footer', sectionIndex: 2, text: '\tPage {page} of {pages}' },
     // Last, so that the body section above has its own header and footer and the cover keeps the edge of the paper free in Word too.
     ...cover.bleed,
+    // The contents, from the headings above and after the page numbering is set. Compose builds it again from the headings that it writes.
+    { action: 'field', operation: 'insertTOC', anchor: 'contents_break', position: 'before', title: 'Contents', levels: 3 },
   ] as Operation[];
 };
