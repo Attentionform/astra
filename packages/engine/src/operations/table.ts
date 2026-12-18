@@ -25,7 +25,7 @@ import { deleteTableRow, mergeCellRange, setCellLayout, splitTableCell } from '.
 import { addGridColumn, deleteGridColumn, setGridColumnWidth, setGridColumnWidths } from './table-columns';
 import { cellCovering, readTableGrid, rowCells, tableRows } from '../ooxml/table-grid';
 import { BORDER_LINES, colourForms, requireBorderSize, requireColour, resolveColourInput } from './colour';
-import { captionKindOf, numberCaption } from './reference';
+import { assertNumbered, captionKindOf, numberCaption } from './reference';
 import { captionIsRewritten, keepWithNext, writeMarkedCaption } from './caption-text';
 import { textWithMath } from '../ooxml/math-text';
 import { sharesToTwips } from './insert-table-look';
@@ -349,6 +349,8 @@ export interface TableOperation extends BaseOperation {
   captionText?: string;
   /** setCaption: makes the number of the caption a field, under this name, so that references can cite it. */
   label?: string;
+  /** With `label`: the number this caption takes; the later ones count on from it. */
+  startAt?: number;
   /** Caption placement for setCaption: 'above' (default) | 'below'. */
   captionPosition?: string;
   afterIndex?: number;
@@ -928,7 +930,9 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       const label = pick('label', op.label);
       // A caption that calls itself a figure, as over pictures laid out side by side, is counted with the figures.
       const kind = /^\s*(figure|fig\.)/i.test(captionText) ? 'fig' : 'tab';
-      if (label !== undefined && parser) revisionIds.push(...numberCaption(capNode, kind, String(label), ast, parser, fresh ? undefined : capCtx ?? undefined, (text) => warnings.push(text)));
+      const startAt = pick('startAt', op.startAt) as number | undefined;
+      assertNumbered(label, startAt);
+      if (label !== undefined && parser) revisionIds.push(...numberCaption(capNode, kind, String(label), ast, parser, fresh ? undefined : capCtx ?? undefined, (text) => warnings.push(text), startAt));
       // A new caption is an inserted paragraph, its number with it, so it is marked once it is whole.
       if (fresh && capCtx) {
         revisionIds.push(...trackInsertedBlock(capEl, capCtx));

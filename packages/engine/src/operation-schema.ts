@@ -356,6 +356,7 @@ const insertOp = z.object({
   ...picturePlace,
   captionText: z.string().max(5_000).optional(),
   label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name. A table caption that begins with Figure is counted with the figures.').optional(),
+  startAt: z.number().int().min(1).max(32767).describe('With label: the number this caption takes; the later captions count on from it.').optional(),
   // R-42: table caption placement ('above' default | 'below'). Accepted at
   // the gate so table inserts can request a below-table caption; honored by
   // the table caption path (operations/table.ts setCaption, adjacent to
@@ -583,6 +584,7 @@ const tableOp = z.object({
   // captionPosition defaults to 'above' at the engine honor site.
   captionText: z.string().max(5_000).optional(),
   label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name. A table caption that begins with Figure is counted with the figures.').optional(),
+  startAt: z.number().int().min(1).max(32767).describe('With label: the number this caption takes; the later captions count on from it.').optional(),
   captionPosition: z.enum(['above', 'below']).optional(),
   expectedVersion,
 }).strict();
@@ -924,6 +926,7 @@ const imageOp = z.object({
   ...picturePlace,
   captionText: z.string().max(5_000).optional(),
   label: z.string().min(1).max(30).describe('With captionText: numbers the caption with a field, citable by this name. A table caption that begins with Figure is counted with the figures.').optional(),
+  startAt: z.number().int().min(1).max(32767).describe('With label: the number this caption takes; the later captions count on from it.').optional(),
   removeFields: z.boolean().describe('As in replace: allows a change that turns a field into plain text or takes it away.').optional(),
   altText: z.string().max(5_000).optional(),
   expectedVersion,
@@ -953,6 +956,7 @@ const footnoteOp = z.object({
   offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end). A formula counts as no characters.').optional(),
   label: z.string().min(1).max(30).describe('A name to cite the footnote by (field insertRef, kind fn).').optional(),
   mark: z.string().min(1).max(10).describe('Your own mark instead of the next number, such as * or †. Numbered notes do not count it.').optional(),
+  startAt: z.number().int().min(1).max(32767).describe('The number that the first footnote of the document takes; the later ones count on. A setting of the whole document.').optional(),
   expectedVersion,
 }).strict();
 
@@ -966,6 +970,7 @@ const endnoteOp = z.object({
   id: z.string().min(1).max(256).optional(),
   offset: z.number().int().nonnegative().describe('Characters into the paragraph where the mark goes (default: its end). A formula counts as no characters.').optional(),
   mark: z.string().min(1).max(10).describe('Your own mark instead of the next number, such as * or †.').optional(),
+  startAt: z.number().int().min(1).max(32767).describe('The number that the first endnote of the document takes; the later ones count on. A setting of the whole document.').optional(),
   expectedVersion,
 }).strict();
 

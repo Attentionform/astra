@@ -384,3 +384,66 @@ describe('a break paragraph inserted in the same session', () => {
     expect(body).toContain('>After</w:t>');
   });
 });
+
+describe('a start number', () => {
+  const withTables = async () => {
+    const doc = await Document.create({ markdown: '| a |\n| - |\n| 1 |\n\nBetween.\n\n| b |\n| - |\n| 2 |' });
+    return doc;
+  };
+
+  it('numbers a caption from startAt, and the later ones count on', async () => {
+    const doc = await withTables();
+    await doc.batch([
+      { action: 'table', operation: 'setCaption', target: 'table:1', captionText: 'Table: First', label: 'one', startAt: 3 },
+      { action: 'table', operation: 'setCaption', target: 'table:2', captionText: 'Table: Second', label: 'two' },
+    ]);
+    const out = await doc.toMarkdown();
+    expect(out).toContain('Table 3: First');
+    expect(out).toContain('Table 4: Second');
+    expect(await xml(doc)).toContain('SEQ Table \\* ARABIC \\r 3');
+    await doc.batch([{ action: 'table', operation: 'setCaption', target: 'table:1', captionText: 'Table 3: First', label: 'one', startAt: 7 }]);
+    expect(await doc.toMarkdown()).toContain('Table 8: Second');
+    expect((await doc.validate()).valid).toBe(true);
+  });
+
+  it('is for a numbered caption: without label it is refused', async () => {
+    const doc = await withTables();
+    await expect(doc.batch([{ action: 'table', operation: 'setCaption', target: 'table:1', captionText: 'Table: First', startAt: 3 }])).rejects.toThrow(/label/);
+    await expect(doc.batch([{ action: 'insert', type: 'table', anchor: 'end', position: 'after', rows: [['x']], captionText: 'Table: Third', startAt: 3 }])).rejects.toThrow(/label/);
+  });
+
+  it('goes with a picture that is inserted with its caption', async () => {
+    const doc = await Document.create({ markdown: 'Before.' });
+    await doc.batch([{ action: 'image', operation: 'insert', anchor: 'end', fileData: PNG, captionText: 'Figure: Plan', label: 'plan', startAt: 5 }]);
+    expect(await doc.toMarkdown()).toContain('Figure 5: Plan');
+  });
+
+  it('goes with a table that is inserted with its caption, and is rejected with it', async () => {
+    for (const label of [undefined, 'new']) {
+      const doc = await Document.create({ markdown: 'Words.' });
+      await doc.batch([{ action: 'insert', type: 'table', anchor: 'end', position: 'after', rows: [['x']], captionText: 'Table: Added', trackChanges: true, ...(label ? { label, startAt: 2 } : {}) }]);
+      expect(await doc.toMarkdown()).toContain(label ? 'Table 2: Added' : 'Added');
+      await doc.batch([{ action: 'trackedChange', operation: 'rejectAll' }]);
+      expect(await doc.toMarkdown()).not.toContain('Added');
+    }
+  });
+
+  it('says that a new start of a numbered caption is not tracked', async () => {
+    const doc = await withTables();
+    await doc.batch([{ action: 'table', operation: 'setCaption', target: 'table:1', captionText: 'Table: First', label: 'one' }]);
+    const result = await doc.batch([{ action: 'table', operation: 'setCaption', target: 'table:1', captionText: 'Table 1: First', label: 'one', startAt: 9, trackChanges: true }]);
+    expect(result.warnings?.join(' ')).toContain('not a tracked change');
+  });
+
+  it('sets where footnotes and endnotes start', async () => {
+    const doc = await Document.create({ markdown: 'Words.' });
+    const id = (await doc.inspect()).split('\n').map((l) => l.split(' | ')).find((c) => /^\d+$/.test(c[1] ?? ''))![0];
+    await doc.batch([{ action: 'footnote', anchor: id, text: 'One.', startAt: 4, label: 'first' }, { action: 'endnote', anchor: id, text: 'End.', startAt: 2 }]);
+    expect(await xml(doc)).toMatch(/<w:footnotePr><w:numStart w:val="4"\/><\/w:footnotePr><w:endnotePr><w:numStart w:val="2"\/><\/w:endnotePr>/);
+    await doc.batch([{ action: 'field', operation: 'insertRef', anchor: id, label: 'first', kind: 'fn' }]);
+    expect(await xml(doc)).toMatch(/NOTEREF[\s\S]*?<w:t[^>]*>4<\/w:t>/);
+    await doc.batch([{ action: 'footnote', anchor: id, text: 'Two.', startAt: 1 }]);
+    expect(await xml(doc)).toContain('<w:footnotePr><w:numStart w:val="1"/></w:footnotePr>');
+    expect((await doc.validate()).valid).toBe(true);
+  });
+});

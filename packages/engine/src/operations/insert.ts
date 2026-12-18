@@ -65,6 +65,10 @@ export interface InsertOperation extends BaseOperation {
   // R-42: table caption args, honored by the table caption path
   // (operations/table.ts setCaption) after the table is placed.
   captionText?: string;
+  /** With `captionText` of a table: numbers the caption with a field, citable by this name. */
+  label?: string;
+  /** With `label`: the number the caption takes. */
+  startAt?: number;
   captionPosition?: string;
   /**
    * Table inserts only. Keep every row on one page, with the header row repeated on each page and each row kept with the next. An explicit value wins, then the guide's `tables.keepTogether`,
@@ -1824,7 +1828,11 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
   // path (operations/table.ts, adjacent to updateCell) — no duplicate
   // caption logic here. Runs after DOM+AST placement so setCaption sees
   // the table in final order and writes the sibling paragraph once.
-  if (insertType === 'table' && op.captionText !== undefined && String(op.captionText).trim() !== '') {
+  const captioned = op.captionText !== undefined && String(op.captionText).trim() !== '';
+  if (insertType === 'table' && !captioned && (op.label !== undefined || op.startAt !== undefined)) {
+    throw toError('E_VALIDATION', 'a label numbers a caption, and there is none', 'pass captionText with label.');
+  }
+  if (insertType === 'table' && captioned) {
     const tableNodeId = createdNodes.length > 0 ? createdNodes[0].id : newId;
     executeTable({
       action: 'table',
@@ -1833,8 +1841,12 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
         op: 'setCaption',
         captionText: String(op.captionText),
         captionPosition: op.captionPosition ?? 'above',
+        ...(op.trackChanges !== undefined ? { trackChanges: op.trackChanges } : {}),
+        ...(op.author !== undefined ? { author: op.author } : {}),
+        ...(op.label !== undefined ? { label: op.label } : {}),
+        ...(op.startAt !== undefined ? { startAt: op.startAt } : {}),
       },
-    }, ast);
+    }, ast, guide, parser);
   }
   if (trackedIds.length || warnings.length) return { ...(trackedIds.length ? { revisionIds: trackedIds } : {}), ...(warnings.length ? { warnings } : {}) };
 }

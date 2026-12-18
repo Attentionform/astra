@@ -17,6 +17,7 @@ Needs `operation`, one of: `insert`.
 | `id` | string (1 to 256 characters) | no |  |
 | `offset` | integer | no | Characters into the paragraph where the mark goes (default: its end). A formula counts as no characters. |
 | `mark` | string (1 to 10 characters) | no | Your own mark instead of the next number, such as * or †. |
+| `startAt` | integer (1 to 32767) | no | The number that the first endnote of the document takes; the later ones count on. A setting of the whole document. |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 ## Examples

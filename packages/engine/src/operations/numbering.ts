@@ -191,7 +191,9 @@ function bookmarkText(root: Element, name: string, values: Map<Element, string>)
 /** The number of the footnote whose mark a bookmark encloses, counting the marks that take a number, in document order. */
 function footnoteNumber(root: Element, name: string): number | string | null {
   let id: string | null = null;
-  let count = 0;
+  // The footnotes of a document can start at another number than 1.
+  const given = Array.from(root.getElementsByTagName('w:footnotePr'))[0]?.getElementsByTagName('w:numStart')[0]?.getAttribute('w:val');
+  let count = given ? Number(given) - 1 : 0;
   const all = root.getElementsByTagName('*');
   for (let i = 0; i < all.length; i++) {
     const el = all[i] as Element;

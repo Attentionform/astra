@@ -30,7 +30,7 @@ import { decodeImagePixels, fitImageEmus } from '../compose/assets';
 import { placeDrawingName, SAMPLE_LOGO_SIZE } from './picture-place';
 import { SAMPLE_LOGO } from './sample-logo';
 import { contentBoxOf, columnLayoutNote } from './chart-size';
-import { captionKindOf, numberCaption } from './reference';
+import { assertNumbered, captionKindOf, numberCaption } from './reference';
 import { captionIsRewritten, keepWithNext, writeMarkedCaption } from './caption-text';
 import { textWithMath } from '../ooxml/math-text';
 import { trackPropertyChanges } from '../ooxml/property-tracker';
@@ -66,6 +66,8 @@ export interface ImageOperation extends BaseOperation {
   /** What x and y are measured from: inside the margins (the default) or the edge of the page. */
   relativeTo?: 'page' | 'margin';
   captionText?: string;
+  /** With `label`: the number this caption takes. */
+  startAt?: number;
   /** setCaption: makes the number of the caption a field, under this name, so that references can cite it. */
   label?: string;
   /** setCaption: lets the new text replace a field of the old caption, such as its number, with plain text. */
@@ -299,6 +301,10 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
   const relsManipulator = new RelationshipsManipulator(ast);
 
   // Only these two write a caption; another one would take the words and drop them.
+  assertNumbered(op.label, op.startAt);
+  if ((op.label !== undefined || op.startAt !== undefined) && op.operation === 'insert' && !op.captionText) {
+    throw toError('E_VALIDATION', 'a label numbers a caption, and there is none', 'pass captionText with label.');
+  }
   if (op.captionText && op.operation !== 'insert' && op.operation !== 'setCaption') {
     throw toError('E_VALIDATION', `image ${op.operation} writes no caption`, "caption the picture with { action:'image', operation:'setCaption', target, captionText }.");
   }
@@ -582,7 +588,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
       const track = isCaptionSibling && trackingRequested(op, ast.settings.trackChanges)
         ? { ...revisionStampOf(op, ast.settings.defaultAuthor), next: () => takeRevisionId(ast) }
         : undefined;
-      revisionIds.push(...numberCaption(targetSection.nodes[targetIndex + 1], 'fig', op.label, ast, parser, track, (text) => notes.push(text)));
+      revisionIds.push(...numberCaption(targetSection.nodes[targetIndex + 1], 'fig', op.label, ast, parser, track, (text) => notes.push(text), op.startAt));
     }
     return { ...(notes.length ? { warnings: notes } : {}), ...(revisionIds.length ? { revisionIds } : {}) };
   }
@@ -1039,7 +1045,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     executeImage({ action: 'image', operation: 'setWrap', target: imgId, ...(op.wrapMode ? { wrapMode: op.wrapMode } : {}), x: op.x, y: op.y, relativeTo: op.relativeTo }, ast, parser);
   }
   if (op.captionText) {
-    executeImage({ action: 'image', operation: 'setCaption', target: imgId, captionText: op.captionText, label: op.label }, ast, parser);
+    executeImage({ action: 'image', operation: 'setCaption', target: imgId, captionText: op.captionText, label: op.label, startAt: op.startAt }, ast, parser);
   }
   const warnings: string[] = [];
   if (wGiven === undefined && hGiven === undefined) {

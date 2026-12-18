@@ -26,7 +26,7 @@ const PICK = ['match', 'matchCase', 'regex'] as const;
 
 export const TABLE_SUBOP_KEYS: Readonly<Record<string, readonly string[]>> = {
   updateCell: [...ROW, ...COL, 'text', 'removeFields'],
-  setCaption: ['captionText', 'captionPosition', 'label', 'removeFields'],
+  setCaption: ['captionText', 'captionPosition', 'label', 'startAt', 'removeFields'],
   addRow: ['afterIndex', 'cells'],
   deleteRow: ['index', ...ROW],
   addColumn: ['afterIndex', 'width'],

@@ -5,6 +5,7 @@ import { renumberSplitRuns } from '../ooxml/run-model';
 import { createWordElement } from '../ooxml/ns';
 import { appendMarkdownRuns } from './insert';
 import { DocumentAST, Node } from '../ast';
+import { upsertSectPrChild } from '../parser';
 import { DocxParser, DocxZipAdapter } from '../parser';
 import { BaseOperation, findNode } from './base';
 import { XMLSerializer } from '@xmldom/xmldom';
@@ -67,6 +68,8 @@ export interface FootnoteOperation extends BaseOperation {
   /** Set by compose: the text is inline Markdown. */
   params?: { mdText?: boolean };
   id?: string;
+  /** The number that the first note of the document takes; the later ones count on. It is a setting of the document. */
+  startAt?: number;
   offset?: number;
   /** A name that references can cite the footnote by. */
   label?: string;
@@ -87,6 +90,8 @@ export interface EndnoteOperation extends BaseOperation {
   /** Set by compose: the text is inline Markdown. */
   params?: { mdText?: boolean };
   id?: string;
+  /** The number that the first note of the document takes; the later ones count on. It is a setting of the document. */
+  startAt?: number;
   offset?: number;
   /** A mark of your own instead of the next number. */
   mark?: string;
@@ -734,6 +739,21 @@ function markParagraph(ast: DocumentAST, anchor: string, kind: 'footnote' | 'end
   return node;
 }
 
+/** Numbers the notes of one kind from `start`, in every section, as Word does for "apply to the whole document". */
+function setNoteStart(parser: DocxParser | undefined, kind: 'footnote' | 'endnote', start: number | undefined): void {
+  if (start === undefined) return;
+  for (const sectPr of parser?.getSectPrElements() ?? []) {
+    const pr = upsertSectPrChild(sectPr, `w:${kind}Pr`);
+    let numStart = pr.getElementsByTagName('w:numStart')[0];
+    if (!numStart) {
+      numStart = createWordElement(sectPr.ownerDocument!, 'w:numStart');
+      const after = Array.from(pr.getElementsByTagName('w:numRestart'))[0] ?? null;
+      pr.insertBefore(numStart, after);
+    }
+    numStart.setAttribute('w:val', String(start));
+  }
+}
+
 export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?: DocxParser): void {
   const targetNode = markParagraph(ast, op.anchor, 'footnote');
 
@@ -800,7 +820,7 @@ export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?
   // No package sync without a parser: in-memory DOM append only.
   if (!parser) {
     insertRunAtOffset(targetNode.xml, run, op.offset, () => takeRevisionId(ast));
-    targetNode.version += 1;
+  targetNode.version += 1;
     return;
   }
 
@@ -973,6 +993,7 @@ export function executeFootnote(op: FootnoteOperation, ast: DocumentAST, parser?
   ensureNoteStyles(parser, 'Footnote');
   insertRunAtOffset(targetNode.xml, run, op.offset, () => takeRevisionId(ast));
   if (op.label !== undefined && parser) labelNoteMark(run, op.label, parser);
+  setNoteStart(parser, 'footnote', op.startAt);
   targetNode.version += 1;
 }
 
@@ -1042,7 +1063,7 @@ export function executeEndnote(op: EndnoteOperation, ast: DocumentAST, parser?: 
   // No package sync without a parser: in-memory DOM append only.
   if (!parser) {
     insertRunAtOffset(targetNode.xml, run, op.offset, () => takeRevisionId(ast));
-    targetNode.version += 1;
+  targetNode.version += 1;
     return;
   }
 
@@ -1214,5 +1235,6 @@ export function executeEndnote(op: EndnoteOperation, ast: DocumentAST, parser?: 
   // All zip writes committed: now join the live DOM.
   ensureNoteStyles(parser, 'Endnote');
   insertRunAtOffset(targetNode.xml, run, op.offset, () => takeRevisionId(ast));
+  setNoteStart(parser, 'endnote', op.startAt);
   targetNode.version += 1;
 }

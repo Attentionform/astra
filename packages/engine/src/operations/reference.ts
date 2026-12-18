@@ -206,6 +206,27 @@ export function labelNoteMark(run: Element, label: string, parser: DocxParser): 
   wrap(body, run, run, run.parentNode as Element, name);
 }
 
+/** A field code cannot be changed as a tracked change here, so a tracked request says so. */
+function restartNumbered(paragraph: Element, sequences: string[], startAt: number, track: RevisionContext | undefined, warn: ((text: string) => void) | undefined): void {
+  restartSequence(paragraph, sequences, startAt);
+  if (track) warn?.('The new start number of the caption is not a tracked change: rejecting the changes keeps it.');
+}
+
+/** Writes `\\r` into the `SEQ` field of a caption that is numbered already. */
+function restartSequence(paragraph: Element, sequences: string[], startAt: number): void {
+  const texts = [...Array.from(paragraph.getElementsByTagName('w:instrText')), ...Array.from(paragraph.getElementsByTagName('w:fldSimple'))];
+  for (const el of texts) {
+    const simple = el.tagName === 'w:fldSimple';
+    const written = (simple ? el.getAttribute('w:instr') : el.textContent) ?? '';
+    const [type, name] = written.trim().split(/\s+/);
+    if (type?.toUpperCase() !== 'SEQ' || !sequences.includes((name ?? '').toLowerCase())) continue;
+    const next = `${written.replace(/\s*\\r\s+\d+/, '').trimEnd()} \\r ${startAt} `;
+    if (simple) el.setAttribute('w:instr', next);
+    else el.textContent = next;
+    return;
+  }
+}
+
 /** The first and last child of `paragraph` that make up its first `SEQ` field of one of these sequences. */
 export function sequenceSpan(paragraph: Element, sequences: string[]): [Element, Element] | null {
   const field = fieldsIn(paragraph).find((f) => {
@@ -222,14 +243,25 @@ export function sequenceSpan(paragraph: Element, sequences: string[]): [Element,
  * text without one ("Results") gets the word and the number in front. A caption that has its field keeps it. A typed number that the
  * replacement changes is said in `warn`.
  */
-export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, ast: DocumentAST, parser: DocxParser, track?: RevisionContext, warn?: (text: string) => void): number[] {
+/** A start number is written into the field of a numbered caption, so it needs the label that makes one. */
+export function assertNumbered(label: unknown, startAt: unknown): void {
+  if (startAt === undefined || label !== undefined) return;
+  throw toError('E_VALIDATION', 'startAt is for a numbered caption', 'give the caption a label, a name to cite it by.');
+}
+
+/** `startAt`: the number this caption takes; the later captions of its sequence count on from it. */
+export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, ast: DocumentAST, parser: DocxParser, track?: RevisionContext, warn?: (text: string) => void, startAt?: number): number[] {
   const body = bodyOf(parser);
   const name = bookmarkNameOf(kind, label);
   const paragraph = node.xml as Element;
   const existing = bookmarkStartOf(body, name);
-  if (existing && ancestorOrSelf(existing, 'w:p') === paragraph) return [];
-  assertNewLabel(body, name, label);
+  if (!(existing && ancestorOrSelf(existing, 'w:p') === paragraph)) assertNewLabel(body, name, label);
   const sequences = kind === 'fig' ? ['figure', 'fig'] : ['table'];
+  const restart = startAt === undefined ? '' : ` \\r ${startAt}`;
+  if (existing && ancestorOrSelf(existing, 'w:p') === paragraph) {
+    if (startAt !== undefined) restartNumbered(paragraph, sequences, startAt, track, warn);
+    return [];
+  }
   const ids: number[] = [];
   let span = sequenceSpan(paragraph, sequences);
   let added: Element[] | undefined;
@@ -241,7 +273,7 @@ export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, as
     const start = match ? { start: 0, end: match[0].length, text: `${word} ` } : { start: 0, end: 0, text: written.trim() ? `${word} : ` : `${word} ` };
     ids.push(...replaceTextSpans(paragraph, [start], { tracked: !!track, author: track?.author ?? '', date: track?.date ?? '', nextId: () => takeRevisionId(ast) }));
     const doc = paragraph.ownerDocument as Document;
-    const field = fieldRuns(doc, `SEQ ${kind === 'fig' ? 'Figure' : 'Table'} \\* ARABIC`, '0');
+    const field = fieldRuns(doc, `SEQ ${kind === 'fig' ? 'Figure' : 'Table'} \\* ARABIC${restart}`, '0');
     const place = createWordElement(doc, 'w:r');
     insertRunAtOffset(paragraph, place, word.length + 1, () => takeRevisionId(ast));
     for (const run of field) place.parentNode?.insertBefore(run, place);
@@ -255,6 +287,7 @@ export function numberCaption(node: Node, kind: 'fig' | 'tab', label: string, as
     added = field;
     span = sequenceSpan(paragraph, sequences);
   }
+  else if (startAt !== undefined) restartNumbered(paragraph, sequences, startAt, track, warn);
   if (!span) throw toError('E_VALIDATION', `the caption of '${node.id}' cannot be numbered`, 'write the caption again with setCaption.');
   wrap(body, span[0], span[1], paragraph, name);
   // Marked as inserted only now: the field is found and labelled while its runs are still in the paragraph.

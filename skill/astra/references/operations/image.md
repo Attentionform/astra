@@ -29,6 +29,7 @@ Needs `operation`, one of: `insert`, `replace`, `resize`, `reposition`, `setWrap
 | `relativeTo` | "page" \| "margin" | no | What x and y count from (default margin). |
 | `captionText` | string (up to 5000 characters) | no |  |
 | `label` | string (1 to 30 characters) | no | With captionText: numbers the caption with a field, citable by this name. A table caption that begins with Figure is counted with the figures. |
+| `startAt` | integer (1 to 32767) | no | With label: the number this caption takes; the later captions count on from it. |
 | `removeFields` | boolean | no | As in replace: allows a change that turns a field into plain text or takes it away. |
 | `altText` | string (up to 5000 characters) | no |  |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
