@@ -30,6 +30,7 @@ const SUMMARIES: Record<TemplateName, string> = {
   invoice: 'An invoice with the parties, an items table, totals and payment details.',
   'technical-spec': 'A technical specification with a document-control cover and reference tables.',
   'research-paper': 'A research paper with a title block, abstract and numbered sections.',
+  'research-paper-two-column': 'The research paper in two columns of 10 pt text, with the title block across the page.',
   novel: 'A manuscript with a title page and chapter layout.',
   newsletter: 'A newsletter with a masthead, columns and a short-item list.',
 };

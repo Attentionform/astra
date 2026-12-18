@@ -21,7 +21,7 @@ async function stylesOf(template: string, markdown: string, texts: string[]): Pr
 const BODY = '# Q3 review\n\n## Summary\n\nSales rose.\n\n### Regions\n\nCentral led.\n\n#### North\n\nSteady.\n';
 
 describe('heading levels when the first # fills the title', () => {
-  for (const template of ['report', 'proposal', 'technical-spec', 'research-paper', 'novel', 'newsletter', 'letter', 'memo']) {
+  for (const template of ['report', 'proposal', 'technical-spec', 'research-paper', 'research-paper-two-column', 'novel', 'newsletter', 'letter', 'memo']) {
     it(`${template}: ## is Heading 1, ### Heading 2, #### Heading 3`, async () => {
       expect(await stylesOf(template, BODY, ['Summary', 'Regions', 'North'])).toEqual(['Heading1', 'Heading2', 'Heading3']);
     });

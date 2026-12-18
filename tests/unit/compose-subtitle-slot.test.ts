@@ -40,7 +40,7 @@ describe.each(['report', 'proposal', 'technical-spec'])('%s has a subtitle place
   });
 });
 
-describe.each(['memo', 'invoice', 'newsletter', 'research-paper'])('%s has no subtitle place', (name) => {
+describe.each(['memo', 'invoice', 'newsletter', 'research-paper', 'research-paper-two-column'])('%s has no subtitle place', (name) => {
   it('gets a Subtitle paragraph under the title', async () => {
     const parser = DocxParser.createNewDocument(name as never);
     expect((await composeDocument(parser, MD)).success).toBe(true);

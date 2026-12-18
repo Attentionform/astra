@@ -139,8 +139,8 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       uiPriority: 10,
       qFormat: true,
       pPr: ms
-        ? `<w:keepNext/><w:spacing w:before="0" w:after="240" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>`
-        : `<w:keepNext/><w:spacing w:before="0" w:after="120" w:line="216" w:lineRule="auto"/><w:contextualSpacing/>`,
+        ? `<w:keepNext/><w:suppressAutoHyphens/><w:spacing w:before="0" w:after="240" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>`
+        : `<w:keepNext/><w:suppressAutoHyphens/><w:spacing w:before="0" w:after="120" w:line="216" w:lineRule="auto"/><w:contextualSpacing/>`,
       rPr: ms
         ? `${titleFonts}${weight('title')}<w:caps/><w:color w:val="${c.namedTitle ?? c.ink}"/><w:sz w:val="${s.title}"/><w:szCs w:val="${s.title}"/>`
         : `${titleFonts}${weight('title')}<w:color w:val="${c.title ?? c.ink}"/><w:spacing w:val="-6"/><w:kern w:val="28"/><w:sz w:val="${s.title}"/><w:szCs w:val="${s.title}"/>`,
@@ -152,7 +152,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       next: 'BodyText',
       uiPriority: 11,
       qFormat: true,
-      pPr: ms ? '<w:spacing w:before="0" w:after="240" w:line="264" w:lineRule="auto"/><w:jc w:val="center"/>' : '<w:spacing w:before="0" w:after="240" w:line="264" w:lineRule="auto"/>',
+      pPr: ms ? '<w:suppressAutoHyphens/><w:spacing w:before="0" w:after="240" w:line="264" w:lineRule="auto"/><w:jc w:val="center"/>' : '<w:suppressAutoHyphens/><w:spacing w:before="0" w:after="240" w:line="264" w:lineRule="auto"/>',
       rPr: ms ? `${fonts(t, 'heading')}<w:sz w:val="${s.body}"/><w:szCs w:val="${s.body}"/>` : `${fonts(t, 'heading')}<w:color w:val="${c.muted}"/><w:sz w:val="${s.subtitle}"/><w:szCs w:val="${s.subtitle}"/>`,
     }),
     paraStyle({
@@ -163,8 +163,8 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       uiPriority: 9,
       qFormat: true,
       pPr: ms
-        ? `${keep}<w:pageBreakBefore/><w:spacing w:before="2880" w:after="480" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/><w:outlineLvl w:val="0"/>`
-        : `${keep}<w:spacing w:before="${pt(24)}" w:after="${pt(8)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="0"/>`,
+        ? `${keep}<w:pageBreakBefore/><w:suppressAutoHyphens/><w:spacing w:before="2880" w:after="480" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/><w:outlineLvl w:val="0"/>`
+        : `${keep}<w:suppressAutoHyphens/><w:spacing w:before="${pt(24)}" w:after="${pt(8)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="0"/>`,
       rPr: ms
         ? `${fonts(t, 'heading')}${weight('h1')}<w:color w:val="${c.heading1 ?? c.ink}"/><w:sz w:val="${s.h1}"/><w:szCs w:val="${s.h1}"/>`
         : `${fonts(t, 'heading')}${weight('h1')}<w:color w:val="${c.heading1 ?? c.accent}"/><w:sz w:val="${s.h1}"/><w:szCs w:val="${s.h1}"/>`,
@@ -176,7 +176,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       next: 'BodyText',
       uiPriority: 9,
       qFormat: true,
-      pPr: `${keep}<w:spacing w:before="${pt(16)}" w:after="${pt(6)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="1"/>`,
+      pPr: `${keep}<w:suppressAutoHyphens/><w:spacing w:before="${pt(16)}" w:after="${pt(6)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="1"/>`,
       rPr: `${fonts(t, 'heading')}${weight('h2')}<w:color w:val="${c.heading2 ?? c.ink}"/><w:sz w:val="${s.h2}"/><w:szCs w:val="${s.h2}"/>`,
     }),
     paraStyle({
@@ -186,7 +186,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       next: 'BodyText',
       uiPriority: 9,
       qFormat: true,
-      pPr: `${keep}<w:spacing w:before="${pt(12)}" w:after="${pt(4)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="2"/>`,
+      pPr: `${keep}<w:suppressAutoHyphens/><w:spacing w:before="${pt(12)}" w:after="${pt(4)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="2"/>`,
       rPr: `${fonts(t, 'heading')}${weight('h3')}<w:color w:val="${c.heading3 ?? c.ink}"/><w:sz w:val="${s.h3}"/><w:szCs w:val="${s.h3}"/>`,
     }),
     paraStyle({
@@ -196,7 +196,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
       next: 'BodyText',
       uiPriority: 9,
       qFormat: true,
-      pPr: `${keep}<w:spacing w:before="${pt(10)}" w:after="${pt(3)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="3"/>`,
+      pPr: `${keep}<w:suppressAutoHyphens/><w:spacing w:before="${pt(10)}" w:after="${pt(3)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="3"/>`,
       rPr: `${fonts(t, 'heading')}<w:b/><w:i/><w:color w:val="${c.muted}"/><w:sz w:val="${s.h4}"/><w:szCs w:val="${s.h4}"/>`,
     }),
     ...[5, 6].map((level) =>
@@ -207,7 +207,7 @@ export function stylesXml(t: Theme, textWidth = 9360): string {
         next: 'BodyText',
         uiPriority: 9,
         qFormat: true,
-        pPr: `${keep}<w:spacing w:before="${pt(8)}" w:after="${pt(2)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="${level - 1}"/>`,
+        pPr: `${keep}<w:suppressAutoHyphens/><w:spacing w:before="${pt(8)}" w:after="${pt(2)}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="${level - 1}"/>`,
         rPr: `${fonts(t, 'heading')}${level === 5 ? '<w:b/>' : '<w:i/>'}<w:color w:val="${c.muted}"/><w:sz w:val="${s.body}"/><w:szCs w:val="${s.body}"/>`,
       }),
     ),

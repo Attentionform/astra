@@ -8,6 +8,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **A `research-paper-two-column` template**: the research paper in two columns of justified, hyphenated 10 pt text, with the title block across the page. Titles and headings of new documents are never hyphenated.
 - **`insert sectionBreak` takes `columns` and `spacing`** for the section that starts after the break, so a two-column part is one operation. Pictures and charts that no longer fit are resized.
 - **A link follows the `Hyperlink` style for its underline** as it does for its colour, and a table caption that begins with "Figure" is numbered with the figures.
 - **A layout changed in steps no longer shrinks pictures on the way.** Pictures and charts are fitted to the columns and page they end in when the batch is done.

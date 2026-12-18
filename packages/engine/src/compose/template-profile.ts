@@ -20,6 +20,7 @@ export interface TemplateProfile {
 const PROFILES: Readonly<Record<string, TemplateProfile>> = {
   novel: { bodyStyle: 'BodyText', keepLeadingHeading: true },
   'research-paper': { headingNumbering: NUM_HEADINGS },
+  'research-paper-two-column': { headingNumbering: NUM_HEADINGS },
 };
 
 export function profileOf(template: string): TemplateProfile {

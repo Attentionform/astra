@@ -72,7 +72,7 @@ describe('palette in a new template', () => {
 
   it('every template builds valid with a full palette', async () => {
     const guide = palette(['- Primary: #7A1F3D', '- Secondary: #1F6F5C', '- Accent: #B45309', '- Neutral Dark: #202020', '- Neutral Light: #F4F1EA']);
-    for (const t of ['blank', 'report', 'memo', 'letter', 'proposal', 'invoice', 'technical-spec', 'research-paper', 'novel', 'newsletter']) {
+    for (const t of ['blank', 'report', 'memo', 'letter', 'proposal', 'invoice', 'technical-spec', 'research-paper', 'research-paper-two-column', 'novel', 'newsletter']) {
       const p = DocxParser.createNewDocument(t, { guide });
       const valid = await validateDocxBuffer(p.rezip());
       expect(valid.ok, `${t}: ${JSON.stringify(valid.errors)}`).toBe(true);
@@ -81,7 +81,7 @@ describe('palette in a new template', () => {
 
   it('composing onto a template made with a palette still replaces the placeholder body', async () => {
     const guide = palette(['- Primary: #7A1F3D', '- Neutral Dark: #202020']);
-    for (const t of ['memo', 'report', 'proposal', 'newsletter', 'technical-spec', 'research-paper']) {
+    for (const t of ['memo', 'report', 'proposal', 'newsletter', 'technical-spec', 'research-paper', 'research-paper-two-column']) {
       const p = DocxParser.createNewDocument(t, { guide });
       const done = await composeDocument(p, '# Quarterly\n\nFirst paragraph of the body.\n');
       expect(done.success, t).toBe(true);

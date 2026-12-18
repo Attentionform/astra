@@ -382,7 +382,7 @@ export function commandHelpText(cmd: string): string | undefined {
       `Usage: ${CLI_NAME} create <out.docx> [--template <name|file>] [--allow-macros|--strip-macros] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--from-md <file.md>] [--var name=value]... [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]`,
       '',
       'Create a valid OOXML document from a built-in template (default blank).',
-      'Templates: blank (one empty paragraph), report, memo, letter, proposal, invoice, technical-spec, research-paper, novel (manuscript), newsletter.',
+      'Templates: blank (one empty paragraph), report, memo, letter, proposal, invoice, technical-spec, research-paper, research-paper-two-column, novel (manuscript), newsletter.',
       'A template is a starting document: its styles, page setup, header and footer, and bracketed placeholders such as [Client name]. Every part can be edited or deleted afterwards.',
       '--page-size <paper|WxH[unit]> picks the paper: Letter (default), Legal, Tabloid, Executive, Statement, Folio, A3, A4, A5, A6, B4, B5, B6, or a size such as 148x210mm or 6x9in (1 in to 22 in a side). --landscape turns the page. --margins <length> sets all four margins (20mm, 0.75in); --margins top=20mm,left=25mm,gutter=10mm sets some. The template is built for that page.',
       'With --from-md, the composed Markdown replaces the template placeholder body when that body is still untouched; otherwise it is appended and a warning says why.',

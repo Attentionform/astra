@@ -21,10 +21,10 @@ const fontsOk = (): boolean => {
 };
 
 const EXPECTED: Record<string, Record<string, number>> = {
-  Letter: { invoice: 1, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 3, report: 3, 'research-paper': 2, 'technical-spec': 2 },
-  A4: { invoice: 1, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 3, report: 3, 'research-paper': 1, 'technical-spec': 2 },
-  A5: { invoice: 2, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 4, report: 4, 'research-paper': 2, 'technical-spec': 2 },
-  Legal: { invoice: 1, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 3, report: 3, 'research-paper': 1, 'technical-spec': 1 },
+  Letter: { invoice: 1, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 3, report: 3, 'research-paper': 2, 'research-paper-two-column': 1, 'technical-spec': 2 },
+  A4: { invoice: 1, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 3, report: 3, 'research-paper': 1, 'research-paper-two-column': 1, 'technical-spec': 2 },
+  A5: { invoice: 2, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 4, report: 4, 'research-paper': 2, 'research-paper-two-column': 1, 'technical-spec': 2 },
+  Legal: { invoice: 1, letter: 1, memo: 1, newsletter: 1, novel: 2, proposal: 3, report: 3, 'research-paper': 1, 'research-paper-two-column': 1, 'technical-spec': 1 },
 };
 
 describe.runIf(RUN && hasPdfBackend() && has('pdftotext') && fontsOk())('template layout (LibreOffice, opt-in)', () => {

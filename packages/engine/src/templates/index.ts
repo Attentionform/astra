@@ -10,7 +10,7 @@ import { letter } from './recipes/letter';
 import { invoice } from './recipes/invoice';
 import { proposal } from './recipes/proposal';
 import { technicalSpec } from './recipes/technical-spec';
-import { researchPaper } from './recipes/research-paper';
+import { researchPaper, researchPaperTwoColumn } from './recipes/research-paper';
 import { newsletter } from './recipes/newsletter';
 import { novel } from './recipes/novel';
 import { buildFromRecipe, recipeOperations, type Recipe } from './recipes/run';
@@ -25,7 +25,7 @@ export { LETTER, A4, type PageSetup } from './lib';
 type Builder = (page: PageSetup, look?: TemplateLook) => Buffer;
 
 /** The templates that are built from a recipe of public operations. */
-export const RECIPES: Readonly<Record<string, Recipe>> = { invoice, letter, memo, newsletter, novel, proposal, report, 'research-paper': researchPaper, 'technical-spec': technicalSpec };
+export const RECIPES: Readonly<Record<string, Recipe>> = { invoice, letter, memo, newsletter, novel, proposal, report, 'research-paper': researchPaper, 'research-paper-two-column': researchPaperTwoColumn, 'technical-spec': technicalSpec };
 
 function fromRecipe(name: string, recipe: Recipe): Builder {
   return (page, look) => buildFromRecipe(name, recipe, page, look);
@@ -40,6 +40,7 @@ const BUILDERS: Record<string, Builder> = {
   invoice: fromRecipe('invoice', invoice),
   'technical-spec': fromRecipe('technical-spec', technicalSpec),
   'research-paper': fromRecipe('research-paper', researchPaper),
+  'research-paper-two-column': fromRecipe('research-paper-two-column', researchPaperTwoColumn),
   novel: fromRecipe('novel', novel),
   newsletter: fromRecipe('newsletter', newsletter),
 };

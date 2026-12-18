@@ -111,7 +111,7 @@ main();
 import { DocxParser, TEMPLATE_NAMES } from '@attentionform/astra-engine';
 import * as fs from 'node:fs';
 
-console.log(TEMPLATE_NAMES); // blank, report, memo, letter, proposal, invoice, technical-spec, research-paper, novel, newsletter
+console.log(TEMPLATE_NAMES); // blank, report, memo, letter, proposal, invoice, technical-spec, research-paper, research-paper-two-column, novel, newsletter
 
 const parser = DocxParser.createNewDocument('memo', { page: { size: 'A4' } }); // Letter portrait is the default
 // Any paper and margins: { size: '148x210mm', orientation: 'landscape', margins: '15mm' }
@@ -355,7 +355,7 @@ import { DocxParser } from '@attentionform/astra-engine';
 // From Buffer
 const parser = new DocxParser(buffer);
 
-// Create a fresh document from a template: blank, report, memo, letter, proposal, invoice, technical-spec, research-paper, novel or newsletter
+// Create a fresh document from a template: blank, report, memo, letter, proposal, invoice, technical-spec, research-paper, research-paper-two-column, novel or newsletter
 const freshDoc = DocxParser.createNewDocument('report');
 
 // Read the typed AST
