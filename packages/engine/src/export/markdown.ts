@@ -1505,7 +1505,7 @@ export function convertAstToMarkdown(
         // E4: standalone equation node — display `$$` block (verbatim latex source).
         const latex = (node.metadata?.text || mdEquationLatex(node.xml as Element) || '').trim();
         // A formula that was written in a line stays in one, as `\(…\)`.
-        lines.push(!latex ? `[Equation]\n` : hasFormulaAnchor(node.xml as Element) ? `\\(${latex}\\)` : `$$\n${latex}\n$$`);
+        lines.push(!latex ? `[Equation]\n` : hasFormulaAnchor(node.xml as Element) ? `\\(${latex}\\)\n` : `$$\n${latex}\n$$\n`);
       } else if (nodeType === 'field') {
         // OX-07: field node — display text only, codes omitted.
         const para = mdParagraph(node, ast);

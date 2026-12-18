@@ -121,3 +121,13 @@ describe('a formula alone in its place', () => {
     expect(await doc.toMarkdown()).toContain('\\(a+b\\)');
   });
 });
+
+describe('a formula at the end of the text', () => {
+  it.each(['\\(E=mc^2\\)', '$$\nE=mc^2\n$$'])('leaves Markdown that reads back with its footnotes: %s', async (formula) => {
+    const doc = await Document.create();
+    await doc.compose(`Words.[^a]\n\n${formula}\n\n[^a]: A note.`);
+    const again = await Document.create();
+    await again.compose(await doc.toMarkdown());
+    expect(await again.toMarkdown()).toBe(await doc.toMarkdown());
+  });
+});
