@@ -104,7 +104,7 @@ describe('when a section has no section properties to hold the change', () => {
   /** A model with a section the document does not have, as a broken session would. */
   const withPhantomSection = async (): Promise<Session> => {
     const s = await open(SECTION_SHAPES['two-sections'].build());
-    s.ast.sections.push({ id: 'sec_phantom', heading: null, nodes: [], pageSetup: null, version: 1, checksum: '' });
+    s.ast.sections.push({ id: 'sec_phantom', heading: null, nodes: [], pageSetup: null, version: 1  });
     return s;
   };
 

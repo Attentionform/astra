@@ -229,28 +229,7 @@ type StaleAst = {
 };
 
 function tableNodeText(meta: Record<string, unknown>): string {
-  const parts: string[] = [];
-  try {
-    const t = meta['text'];
-    if (typeof t === 'string' && t) parts.push(t);
-    const headers = meta['headers'];
-    if (Array.isArray(headers)) {
-      for (const h of headers) if (typeof h === 'string' && h) parts.push(h);
-    }
-    const rows = meta['rows'];
-    if (Array.isArray(rows)) {
-      for (const r of rows) {
-        if (Array.isArray(r)) {
-          for (const c of r) if (typeof c === 'string' && c) parts.push(c);
-        } else if (typeof r === 'string' && r) {
-          parts.push(r);
-        }
-      }
-    }
-  } catch {
-    /* best-effort: return what was collected */
-  }
-  return parts.join('\n');
+  return typeof meta['text'] === 'string' ? meta['text'] : '';
 }
 
 /** Table node ids whose text still matches known template seed values (bounded). */

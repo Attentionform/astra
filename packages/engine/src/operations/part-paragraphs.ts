@@ -124,7 +124,7 @@ function runOnCellParagraph(action: string, ast: DocumentAST, ids: string[], exe
   const hits = found as Array<{ table: Node; p: Element; id: string }>;
   const view: DocumentAST = {
     ...ast,
-    sections: [{ ...(ast.sections[0] ?? { id: 'cell', heading: null, pageSetup: null, version: 1, checksum: '' }), nodes: hits.map((hit) => standIn(hit.id, hit.p)) }],
+    sections: [{ ...(ast.sections[0] ?? { id: 'cell', heading: null, pageSetup: null, version: 1 }), nodes: hits.map((hit) => standIn(hit.id, hit.p)) }],
   };
   const outcome = execute(view) as { warnings?: string[]; revisionIds?: number[] } | void;
   ast.nextChangeId = view.nextChangeId;
@@ -180,7 +180,7 @@ export function runOnHeaderFooterParagraph(
   const paragraphs = Array.from(dom.getElementsByTagName('w:p'));
   const view: DocumentAST = {
     ...ast,
-    sections: [{ ...(ast.sections[0] ?? { id: 'part', heading: null, pageSetup: null, version: 1, checksum: '' }), nodes: paragraphs.map((p, i) => standIn(located.ids[i] ?? `part_p_${i}`, p)) }],
+    sections: [{ ...(ast.sections[0] ?? { id: 'part', heading: null, pageSetup: null, version: 1 }), nodes: paragraphs.map((p, i) => standIn(located.ids[i] ?? `part_p_${i}`, p)) }],
   };
 
   // The cell of a table needs a paragraph to end with, so the last paragraph of a cell is not deleted: Word reports a cell without one as damaged.

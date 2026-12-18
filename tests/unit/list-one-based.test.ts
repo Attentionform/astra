@@ -1,6 +1,6 @@
 /**
  * List levels count from 1: level 1 is the top level (w:ilvl 0 in the file), the
- * inspect output prints the same numbers ([L1], list:bullet:L1), and on
+ * inspect output prints the same numbers ([N:1/1], list:bullet:L1), and on
  * changeLevel 0 takes the paragraph out of the list. Out-of-range levels are
  * refused with the valid range before anything is created.
  */
@@ -34,6 +34,8 @@ async function paragraphs(): Promise<Fixture> {
 const node = (f: Fixture, id: string) => f.ast.sections.flatMap((s) => s.nodes).find((n) => n.id === id)!;
 const ilvl = (f: Fixture, id: string): string | null =>
   (node(f, id).xml as Element).getElementsByTagName('w:ilvl')[0]?.getAttribute('w:val') ?? null;
+/** The outline row of a block: its style column says the kind and level of a list item. */
+const outline = (f: Fixture, id: string): string => JSON.stringify(new ToonGenerator().toon(f.ast, { fidelity: 'standard', useCache: false }).rows.find((row) => JSON.stringify(row).includes(id)));
 const run = (f: Fixture, op: Record<string, unknown>) => f.engine.executeBatch({ operations: [op] as never });
 
 describe('list levels count from 1', () => {
@@ -53,9 +55,9 @@ describe('list levels count from 1', () => {
     const text = JSON.stringify(rows.filter((r) => r.id === 'li_1' || r.id === 'li_2'));
     expect(rows.find((r) => r.id === 'li_1')!.style).toBe('list:numbered:L1');
     expect(rows.find((r) => r.id === 'li_2')!.style).toBe('list:numbered:L2');
-    expect(text).toContain('[L1]');
-    expect(text).toContain('[L2]');
-    expect(text).not.toContain('[L0]');
+    expect(text).toMatch(/\[N:\d+\/1\]/);
+    expect(text).toMatch(/\[N:\d+\/2\]/);
+    expect(text).not.toContain('/0]');
   });
 
   it('refuses level 0 and levels past 9 on create, before creating any list', async () => {
@@ -86,7 +88,6 @@ describe('changeLevel', () => {
     await run(f, { action: 'list', operation: 'create', target: ['li_1'], listType: 'bullet' });
     expect((await run(f, { action: 'list', operation: 'changeLevel', target: 'li_1', level: 3 })).success).toBe(true);
     expect(ilvl(f, 'li_1')).toBe('2');
-    expect(node(f, 'li_1').metadata.listLevel).toBe(2);
     expect((await run(f, { action: 'list', operation: 'changeLevel', target: 'li_1', level: 1 })).success).toBe(true);
     expect(ilvl(f, 'li_1')).toBe('0');
     expect((node(f, 'li_1').xml as Element).getElementsByTagName('w:numPr').length).toBe(1);
@@ -97,7 +98,6 @@ describe('changeLevel', () => {
     await run(f, { action: 'list', operation: 'create', target: ['li_1'], listType: 'bullet' });
     expect((await run(f, { action: 'list', operation: 'changeLevel', target: 'li_1', level: 0 })).success).toBe(true);
     expect((node(f, 'li_1').xml as Element).getElementsByTagName('w:numPr').length).toBe(0);
-    expect(node(f, 'li_1').metadata.listLevel).toBeUndefined();
   });
 
   it('refuses a level past 9 with the range, 0 included in the remedy', async () => {
@@ -132,12 +132,11 @@ describe('changeLevel', () => {
     const f = await paragraphs();
     expect((await run(f, { action: 'list', operation: 'changeLevel', target: 'li_3', delta: 1 })).success).toBe(true);
     expect(ilvl(f, 'li_3')).toBe('0');
-    expect(node(f, 'li_3').metadata.listLevel).toBe(0);
     // The list id the paragraph points at exists in the numbering part.
     const numId = (node(f, 'li_3').xml as Element).getElementsByTagName('w:numId')[0]?.getAttribute('w:val') ?? '';
     expect(numId).not.toBe('');
     expect(Object.keys(f.ast.numbering?.concreteNum ?? {})).toContain(numId);
-    expect(node(f, 'li_3').metadata.listStyle).toBe('bullet');
+    expect(outline(f, 'li_3')).toContain('list:bullet:L1');
   });
 
   it('level N on a paragraph outside any list joins a list of the requested type', async () => {
@@ -146,6 +145,6 @@ describe('changeLevel', () => {
     expect(ilvl(f, 'li_3')).toBe('2');
     const numId = (node(f, 'li_3').xml as Element).getElementsByTagName('w:numId')[0]?.getAttribute('w:val') ?? '';
     expect(Object.keys(f.ast.numbering?.concreteNum ?? {})).toContain(numId);
-    expect(node(f, 'li_3').metadata.listStyle).toBe('numbered');
+    expect(outline(f, 'li_3')).toContain('list:numbered:L3');
   });
 });

@@ -15,7 +15,7 @@ import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import * as crypto from 'crypto';
 import { DocxParser, isValidParaId, W14_NS, upsertSectPrChild } from '../parser';
-import { insertIntoSection } from '../parser/sections';
+import { insertIntoSection, pendingSectionId } from '../parser/sections';
 import { textWidthTwipsOf } from './chart-size';
 import { executeTable } from './table';
 import { executeSection } from './section';
@@ -1705,8 +1705,6 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
       xml: item.xml,
       metadata: {
         text,
-        headers: (op.headers || []).map(cellWords),
-        rows: (op.rows || []).map((row) => row.map(cellWords)),
         hasCitation: false,
         hasComment: false,
         hasBookmark: codeBookmarkId !== null,
@@ -1780,31 +1778,11 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
     const breakIdx = breakSection.nodes.findIndex((n: Node) => n.id === breakNode.id);
     const secIdx = ast.sections.indexOf(breakSection);
     const newNodes = breakSection.nodes.splice(breakIdx + 1);
-    const secSeed = `${deriveInsertSeed(op)}:sectionBreak:${breakNode.id}:${newNodes.length}`;
-    const liveSecIds = new Set<string>();
-    try {
-      for (const s of ast.sections ?? []) {
-        if (typeof s.id === 'string' && s.id) liveSecIds.add(s.id);
-      }
-    } catch { /* best-effort */ }
-    let secId: string;
-    let secChecksum: string;
-    if (isInsertReproducible()) {
-      const base = `sec_${insertHash8(secSeed)}`;
-      secId = base;
-      let n = 2;
-      while (liveSecIds.has(secId)) secId = `${base}_${n++}`;
-      secChecksum = `sec_${insertHash8(`${secId}:${newNodes.length}`)}`;
-    } else {
-      secId = `sec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      secChecksum = `sec_${Date.now()}`;
-    }
     const newSection: Section = {
-      id: secId,
+      id: pendingSectionId(ast.sections),
       heading: null,
       nodes: newNodes,
       version: 1,
-      checksum: secChecksum,
       pageSetup: { ...(breakSection.pageSetup || {}) }
     };
     ast.sections.splice(secIdx + 1, 0, newSection);

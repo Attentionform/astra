@@ -62,7 +62,6 @@ describe('Chart3DManipulator Unit Suite', () => {
         }],
         pageSetup: null,
         version: 1,
-        checksum: '222'
       }],
       styles: {},
       numbering: { abstractNum: {}, concreteNum: {} },

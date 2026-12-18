@@ -191,7 +191,6 @@ describe('PDF Export Fidelity & Headers/Footers Pipeline', () => {
         }],
         pageSetup: null,
         version: 1,
-        checksum: 'chk_sec'
       }],
       metadata: {},
       styles: {},

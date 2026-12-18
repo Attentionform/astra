@@ -1,4 +1,3 @@
-import { XMLSerializer } from '@xmldom/xmldom';
 import { DocumentAST } from '../ast';
 import { BaseOperation } from './base';
 import { DocxParser, upsertSectPrChild } from '../parser';
@@ -7,11 +6,9 @@ import { describeSections, sectionIndexOfTarget } from './section-target';
 import { askMediaFit } from './media-fit';
 import { orientPageDimensions, readPageDimensions, readPageOrientation } from '../ooxml/page-size';
 import { pageSetupFromSectPr } from '../parser/sections';
-import { DOMParser } from '../ooxml/dom-parser';
-import { assertNoXxe } from '../ooxml/xxe-guard';
-import { SETTINGS_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
-import { createWordElement } from '../ooxml/ns';
 import { toError } from '../errors';
+import { SETTINGS_PART, settingsFlag } from '../ooxml/settings';
+import { writeSettings } from './settings-part';
 import { HeaderFooterManipulator } from '../manipulators/header-footer';
 import { bleedSpacerPart, isBleedSpacer } from '../ooxml/bleed-spacer';
 import { checkPage, defaultMarginsFor, detectPaper, resolveMargins, resolvePageSize, type MarginName, type MarginsInput, type PageGeometry, type PageSizeInput } from '../page';
@@ -56,45 +53,11 @@ export interface PageSetupResult {
   warnings: string[];
 }
 
-const SETTINGS_PART = 'word/settings.xml';
 
 const intAttr = (el: Element | undefined, name: string): number | undefined => {
   const v = parseInt(el?.getAttribute(name) ?? '', 10);
   return Number.isFinite(v) ? v : undefined;
 };
-
-/** True when the settings part switches `tag` on (the element is present and not `w:val="0"`, `false` or `off`). */
-function settingsFlag(settingsXml: string | null, tag: string): boolean {
-  if (settingsXml === null) return false;
-  const m = new RegExp(`<${tag}(\\s[^>]*)?/?>`).exec(settingsXml);
-  if (!m) return false;
-  return !/w:val="(0|false|off)"/.test(m[1] ?? '');
-}
-
-/** Switches the document-wide margin settings. Needs the settings part, which every Word document has. */
-function writeSettings(parser: DocxParser, changes: { mirrorMargins?: boolean; gutterAtTop?: boolean; hyphenation?: boolean }): void {
-  const zip = parser.getZipAdapter();
-  const raw = zip.readTextOrNull(SETTINGS_PART);
-  if (raw === null || raw.trim() === '') {
-    throw toError('E_VALIDATION', 'pageSetup cannot set mirrorMargins, gutterPosition or hyphenation: the document has no word/settings.xml', 'open the file in Word and save it again, or compose into a document made by ASTra');
-  }
-  assertNoXxe(raw, SETTINGS_PART);
-  const doc = new DOMParser().parseFromString(raw, 'text/xml') as unknown as Document;
-  const root = doc.documentElement as unknown as Element;
-  if (!root || root.tagName !== 'w:settings') {
-    throw toError('E_VALIDATION', 'pageSetup cannot read word/settings.xml: its root is not w:settings', 'restore word/settings.xml from a clean copy of the file');
-  }
-  const set = (tag: string, on: boolean): void => {
-    const existing = Array.from(root.childNodes).filter((c) => c.nodeType === 1 && (c as Element).tagName === tag) as Element[];
-    for (const e of existing) root.removeChild(e);
-    if (on) root.appendChild(createWordElement(doc, tag));
-  };
-  if (changes.mirrorMargins !== undefined) set('w:mirrorMargins', changes.mirrorMargins);
-  if (changes.gutterAtTop !== undefined) set('w:gutterAtTop', changes.gutterAtTop);
-  if (changes.hyphenation !== undefined) set('w:autoHyphenation', changes.hyphenation);
-  sortChildrenBySchema(root, SETTINGS_CHILD_ORDER);
-  zip.writeText(SETTINGS_PART, new XMLSerializer().serializeToString(doc as never));
-}
 
 interface SectionPlan {
   sectPr: Element;
@@ -352,7 +315,7 @@ export function executePageSetup(op: PageSetupOperation, ast: DocumentAST, parse
   }
 
   if (f.mirrorMargins !== undefined || f.gutterPosition !== undefined || f.hyphenation !== undefined) {
-    writeSettings(parser, {
+    writeSettings(parser, ast, {
       ...(f.hyphenation !== undefined ? { hyphenation: f.hyphenation } : {}),
       ...(f.mirrorMargins !== undefined ? { mirrorMargins: f.mirrorMargins === true } : {}),
       ...(f.gutterPosition !== undefined ? { gutterAtTop: f.gutterPosition === 'top' } : {}),

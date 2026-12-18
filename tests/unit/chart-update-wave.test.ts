@@ -149,7 +149,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
       const initialChartNode = ast.sections[0].nodes.find((n) => n.id === 'chart_2d_node');
       expect(initialChartNode).toBeDefined();
       expect(initialChartNode!.type).toBe('chart');
-      expect(initialChartNode!.metadata.title).toBe('Original 2D Revenue');
+      expect(initialChartNode!.metadata.chartData?.title).toBe('Original 2D Revenue');
       expect(initialChartNode!.version).toBe(1);
       const initialChecksum = initialChartNode!.checksum;
 
@@ -206,7 +206,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
       expect(sheetXml).toContain('<v>120</v>');
 
       // 6. Verify AST node updated in-place (same node object mutated, version incremented, checksum updated)
-      expect(initialChartNode!.metadata.title).toBe('Updated 2D Growth Analysis');
+      expect(initialChartNode!.metadata.chartData?.title).toBe('Updated 2D Growth Analysis');
       expect(initialChartNode!.metadata.text).toBe('Updated 2D Growth Analysis');
       expect(initialChartNode!.metadata.categories).toEqual(['Q1', 'Q2', 'Q3', 'Q4']);
       expect(initialChartNode!.metadata.chartType).toBe('column');
@@ -263,7 +263,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
       expect(updatedXml).toContain('<c:v>36</c:v>');
 
       const node = ast.sections[0].nodes.find((n) => n.id === 'chart_bar_node')!;
-      expect(node.metadata.title).toBe('Renamed Bar Chart Only');
+      expect(node.metadata.chartData?.title).toBe('Renamed Bar Chart Only');
       expect(node.metadata.categories).toEqual(['Alpha', 'Beta', 'Gamma']);
       expect(node.version).toBe(2);
     });
@@ -332,7 +332,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
       expect(sheetXml).toContain('<v>75</v>');
 
       // Verify AST node
-      expect(chartNode.metadata.title).toBe('3D Cylinder Analysis');
+      expect(chartNode.metadata.chartData?.title).toBe('3D Cylinder Analysis');
       expect(chartNode.metadata.categories).toEqual(['Phase A', 'Phase B', 'Phase C']);
       expect(chartNode.type).toBe('chart3d');
       expect(chartNode.version).toBe(2);
@@ -452,7 +452,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
       );
 
       const node = ast.sections[0].nodes.find((n) => n.id === 'nested_test_node')!;
-      expect(node.metadata.title).toBe('After Nested Update');
+      expect(node.metadata.chartData?.title).toBe('After Nested Update');
       expect(node.metadata.categories).toEqual(['X', 'Y', 'Z']);
       expect(node.version).toBe(2);
 
@@ -488,7 +488,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
 
       const node = ast.sections[0].nodes.find((n) => n.type === 'chart')!;
       expect(node).toBeDefined();
-      expect(node.metadata.title).toBe('Nested');
+      expect(node.metadata.chartData?.title).toBe('Nested');
       expect(node.metadata.text).toBe('Nested');
       expect(node.metadata.categories).toEqual(['A']);
       expect(node.metadata.series).toMatchObject([{ name: 'S', values: [1] }]);
@@ -524,7 +524,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
 
       const node = ast.sections[0].nodes.find((n) => n.type === 'chart3d')!;
       expect(node).toBeDefined();
-      expect(node.metadata.title).toBe('Nested 3D');
+      expect(node.metadata.chartData?.title).toBe('Nested 3D');
       expect(node.metadata.categories).toEqual(['Stage 1']);
 
       const xml = chartXmlFromBuffer(parser.rezip(), 'chart1.xml');
@@ -562,7 +562,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
       const nested = await insertDoc({ params: data });
 
       expect(nested.node.metadata).toEqual(flat.node.metadata);
-      expect(nested.node.metadata.title).toBe('Converge');
+      expect(nested.node.metadata.chartData?.title).toBe('Converge');
       for (const doc of [flat, nested]) {
         expect(doc.xml).toContain('Converge');
         expect(doc.xml).toContain('<c:v>S</c:v>');
@@ -595,7 +595,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
       });
 
       const node = ast.sections[0].nodes.find((n) => n.id === 'engine_chart_node')!;
-      expect(node.metadata.title).toBe('Updated Via Engine');
+      expect(node.metadata.chartData?.title).toBe('Updated Via Engine');
       expect(node.version).toBe(2);
 
       const buf = parser.rezip();
@@ -1011,7 +1011,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
     it('fails closed when parser is missing', () => {
       const dummyAst: DocumentAST = {
         metadata: {},
-        sections: [{ id: 's1', heading: null, nodes: [], pageSetup: null, version: 1, checksum: 'c' }],
+        sections: [{ id: 's1', heading: null, nodes: [], pageSetup: null, version: 1  }],
         styles: {},
         numbering: { abstractNum: {}, concreteNum: {} },
         relationships: {},
@@ -1082,7 +1082,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
         parser
       );
       expect(node.version).toBe(2);
-      expect(node.metadata.title).toBe('Matched Version Update');
+      expect(node.metadata.chartData?.title).toBe('Matched Version Update');
     });
 
     it('version mismatch carries E_VALIDATION code and remedy, with no partial apply', async () => {
@@ -1133,7 +1133,7 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
 
       expect(node.version).toBe(1);
       expect(node.checksum).toBe(checksumBefore);
-      expect(node.metadata.title).toBe('Version Contract Chart');
+      expect(node.metadata.chartData?.title).toBe('Version Contract Chart');
       const xmlAfter = chartXmlFromBuffer(parser.rezip(), 'chart1.xml');
       expect(xmlAfter).toBe(xmlBefore);
       expect(xmlAfter).not.toContain('Stale Write Attempt');

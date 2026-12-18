@@ -26,7 +26,7 @@ import type { TemplateName } from '../ooxml/new-document-parts';
 import { isTemplateFileRef } from '../templates/custom-template';
 import { guideOfTemplate, isMarkdownTemplateRef, loadMarkdownTemplate } from '../compose/markdown-template-file';
 import type { NewPageOptions } from '../templates/page';
-import { ToonGenerator } from '../toon';
+import { ToonGenerator, withSectionList } from '../toon';
 import { readDocument } from '../read-document';
 import type { ReadDocumentOptions } from '../read-document';
 import { convertAstToHtml } from '../export/html';
@@ -596,7 +596,7 @@ export class Document extends Editor {
     return this.enqueue(async () => {
       const toon = new ToonGenerator();
       const request: ToonRequest = { fidelity: options.fidelity ?? 'standard', ...(options.sectionId ? { sectionId: options.sectionId } : {}), ...(options.maxTextLength ? { maxTextLength: options.maxTextLength } : {}) };
-      return toon.renderToonText(toon.toon(this._ast, request));
+      return withSectionList(toon.renderToonText(toon.toon(this._ast, request)), this._ast.sections);
     });
   }
 

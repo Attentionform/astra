@@ -151,7 +151,7 @@ function tableGridOf(node: unknown): ToonGrid | null {
   return null;
 }
 
-function tableCols(node: { type?: unknown; metadata?: { tableDimensions?: unknown; headers?: unknown; rows?: unknown } }): number {
+function tableCols(node: { type?: unknown; metadata?: { tableDimensions?: unknown } }): number {
   const grid = tableGridOf(node);
   if (grid) return grid.cols;
   try {
@@ -160,10 +160,6 @@ function tableCols(node: { type?: unknown; metadata?: { tableDimensions?: unknow
     if (dims && typeof dims.cols === 'number' && Number.isFinite(dims.cols) && dims.cols > 0) {
       return Math.floor(dims.cols);
     }
-    const headers = meta.headers;
-    if (Array.isArray(headers) && headers.length > 0) return headers.length;
-    const rows = meta.rows;
-    if (Array.isArray(rows) && rows.length > 0 && Array.isArray(rows[0])) return (rows[0] as unknown[]).length;
   } catch {
     /* best-effort */
   }
@@ -307,7 +303,7 @@ export function lintVisualDefects(ast: DocumentAST, pageMap?: VisualPageMap | nu
         }
       }
       if ((n as { type?: unknown }).type === 'table') {
-        const cols = tableCols(n as { type?: unknown; metadata?: { tableDimensions?: unknown; headers?: unknown; rows?: unknown } });
+        const cols = tableCols(n as { type?: unknown; metadata?: { tableDimensions?: unknown } });
         if (cols > VISUAL_WIDE_TABLE_COLS) {
           warnings.push(`Overflow table: page ${page} table (${cols} columns) risks margin clipping.`);
         }
@@ -447,7 +443,7 @@ export function generateVisualWireframe(
     const isListItem =
       (node as { type?: unknown }).type !== 'table' &&
       !isHeadingNode(node as { type?: unknown; metadata?: { namedStyle?: unknown; text?: unknown } }) &&
-      (node.metadata?.['listLevel'] !== undefined || hasListNumbering(node as never));
+      hasListNumbering(node as never);
     if (!isListItem) {
       counters = [];
       kinds = [];
@@ -466,13 +462,13 @@ export function generateVisualWireframe(
         const body = note.length > 48 ? note.slice(0, 45) + '...' : note;
         lines.push(`| [CALLOUT] ${body}`.slice(0, W - 2).padEnd(W - 1) + '|');
       } else {
-        const cols = tableCols(node as { type?: unknown; metadata?: { tableDimensions?: unknown; headers?: unknown; rows?: unknown } });
+        const cols = tableCols(node as { type?: unknown; metadata?: { tableDimensions?: unknown } });
         lines.push(`| [TABLE: ${cols || '?'} cols]`.padEnd(W - 1) + '|');
         if (grid) lines.push(...tableRowLines(grid, W));
         else lines.push(('| ' + '+---'.repeat(Math.min(Math.max(cols, 1), 4)).padEnd(W - 4) + ' + |').slice(0, W - 1).padEnd(W - 1) + '|');
       }
     } else if (isListItem) {
-      const level = Math.max(0, Math.min(8, Number(node.metadata?.['listLevel'] ?? listLevelOf(node)) || 0));
+      const level = Math.max(0, Math.min(8, Number(listLevelOf(node)) || 0));
       const ordered = isOrderedListItem(node as never, ast);
       const kind = `${ordered ? 'numbered' : 'bullet'}:${listNumIdOf(node)}`;
       counters.length = level + 1;

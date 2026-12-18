@@ -9,7 +9,8 @@ import { listPlaceholders, planFill, type PlaceholderHit } from './placeholders'
 import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
 import { DocumentAST, cloneAST, calculateNodeChecksumSync, type Node as DocumentNode } from './ast';
 import { refreshAstInPlace } from './ast-refresh';
-import { reconcileSections } from './parser/sections';
+import { nameSections, reconcileSections } from './parser/sections';
+import { stampWordIds } from './ooxml/word-ids';
 import { DocxParser } from './parser';
 import type { OperationInput } from './operation-schema';
 import { getEngineErrorCode, libraryRemedy, toError } from './errors';
@@ -27,7 +28,7 @@ import { NamedStyleOperation, executeNamedStyle } from './operations/namedStyle'
 import { FieldOperation, executeField } from './operations/field';
 import { EquationOperation, executeEquation, cellFormulas, equationOf, equationProblem } from './operations/equation';
 import { ListOperation, executeList } from './operations/list';
-import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange, unreachedSectionWarnings } from './operations/headerFooter';
+import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange, unreachedSectionWarnings, followEvenPages, hasEvenPagePart } from './operations/headerFooter';
 import { ChartOperation, executeChart, type ChartStaleBodyRef, type ChartUpdateReport } from './operations/chart';
 import { executeReplacePicture, fillPicturePlace, listPicturePlaces, newPicturePlace, type PictureSource } from './operations/picture-place';
 import { ImageOperation, executeImage } from './operations/image';
@@ -619,6 +620,7 @@ export class OperationEngine {
       const drawingPrune = this.pruneUnusedDrawingParts(drawingUseBefore);
       if (drawingPrune?.skipped) warnings.push(`cleanupSkipped: ${drawingPrune.skipped}`);
       this.readEditedBlocks(versionsBefore);
+      this.parser?.readHeaderFooterParts(this.ast);
       this.validateASTIntegrity();
       this.history.push(op);
       return { warnings };
@@ -994,6 +996,7 @@ export class OperationEngine {
         }
       }
       this.readEditedBlocks(versionsBefore);
+      this.parser?.readHeaderFooterParts(this.ast);
       this.validateASTIntegrity();
       batch.onProgress?.(result.appliedCount, sortedOps.length, 'completed');
       // R-1: remaining w:ins + w:del in the doc (batch-created + pre-existing).
@@ -1130,8 +1133,6 @@ export class OperationEngine {
         const element = node.xml as Element | undefined;
         if (!element || before.get(node) === node.version) continue;
         Object.assign(node.metadata, blockFacts(element, new XMLSerializer().serializeToString(element)));
-        // A level the operation noted is read from the numbering by everything else, as it is after reopening.
-        if (element.getElementsByTagName('w:numPr').length > 0) delete node.metadata.listLevel;
       }
     }
   }
@@ -1173,7 +1174,15 @@ export class OperationEngine {
   private reconcileSections(): string | null {
     if (!this.parser) return null;
     const body = this.parser.getDocumentDom().getElementsByTagName('w:body')[0] ?? null;
-    return reconcileSections(this.ast.sections, body);
+    const note = reconcileSections(this.ast.sections, body);
+    const lacksId = this.ast.sections.slice(0, -1).some((section) => {
+      const opener = section.nodes.at(-1)?.xml as Element | undefined;
+      return !!opener && !opener.getAttribute('w14:paraId');
+    });
+    // A break an operation just added has no paragraph id until the save: it gets the same one now.
+    if (lacksId) stampWordIds(this.parser.getDocumentDom());
+    nameSections(this.ast.sections);
+    return note;
   }
 
   /**
@@ -1600,7 +1609,10 @@ export class OperationEngine {
     try {
       // Only another accept or reject can run on a model that is out of date.
       if (!OperationEngine.isRevisionResolution(op)) this.settleRevisionRefresh();
-      return this.routeOperationCore(op, allowedDir);
+      const hadEvenPart = !!this.parser && hasEvenPagePart(this.parser);
+      const out = this.routeOperationCore(op, allowedDir);
+      const note = this.parser && followEvenPages(op, this.parser, this.ast, hadEvenPart);
+      return note ? { ...((out ?? {}) as object), warnings: [...collectRouteWarnings(out), note] } : out;
     } finally {
       // Edits made through a table-cell address belong to the table node: fold them in.
       syncCellStandIns(this.ast);

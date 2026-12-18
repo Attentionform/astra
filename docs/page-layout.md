@@ -112,6 +112,7 @@ Set a header or footer for one section:
 - Without `sectionIndex`, `set` and `remove` cover every section except a cover that bleeds to the paper's edge (`pageSetup` `bleed`). The result warns when a section had a different header or footer that was replaced. A `first` page type without `sectionIndex` is the first page of section 1.
 - A section without its own header or footer shows the one from the section before it, as in Word. In the example above, sections 2 and 3 show "Quarterly report", and only section 3 has the footer.
 - To give a section no header of its own again, use `"operation": "remove"` with the same `targetType` and `sectionIndex`.
+- `"pageType": "even"` writes the header or footer of even pages and switches on different odd and even pages for the whole document, as Word's check box does. The default header and footer then show on odd pages only, so write each one that even pages need. Removing the last even-page one switches it off again.
 
 ## 5. Columns and page borders
 

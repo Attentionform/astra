@@ -136,9 +136,8 @@ export function pageSetupFromSectPr(sectPr: Element | null): PageSetupProperties
 /**
  * Groups the document's blocks (in order) into the file's sections. Each
  * section ends with its break paragraph, which is the last node it holds; the
- * last section holds whatever follows the final break and may hold nothing. The
- * first section is `sec_root` and the others are `sec_2`, `sec_3`, ... by
- * position. Every node lands in exactly one section, in its original order.
+ * last section holds whatever follows the final break and may hold nothing.
+ * Every node lands in exactly one section, in its original order.
  */
 export function splitIntoSections(nodes: Node[], fileSections: FileSection[]): Section[] {
   const indexOfElement = new Map<Element, number>();
@@ -168,16 +167,41 @@ export function splitIntoSections(nodes: Node[], fileSections: FileSection[]): S
       end = index + 1;
     }
     sections.push({
-      id: sections.length === 0 ? 'sec_root' : `sec_${sections.length + 1}`,
+      id: '',
       heading: null,
       nodes: nodes.slice(start, end),
       pageSetup: pageSetupFromSectPr(fileSection.sectPr),
-      version: 1,
-      checksum: ''
+      version: 1
     });
     start = end;
   }
+  nameSections(sections);
   return sections;
+}
+
+/**
+ * A section is named by the paragraph whose break starts it (`sec_` and its w14:paraId), so its name stays when a section
+ * is added or removed above it, and is the same after the file is opened again. The first section is `sec_root`.
+ */
+export function nameSections(sections: Section[]): void {
+  const used = new Set<string>();
+  sections.forEach((section, index) => {
+    const opener = sections[index - 1]?.nodes.at(-1)?.xml as Element | undefined;
+    const paraId = opener?.getAttribute('w14:paraId');
+    const name = index === 0 ? 'sec_root' : paraId ? `sec_${paraId}` : section.id || pendingSectionId(sections);
+    let id = name;
+    // Two breaks with one paragraph id, as a damaged file can have, still give two names.
+    for (let n = 2; used.has(id); n++) id = `${name}_${n}`;
+    used.add(id);
+    section.id = id;
+  });
+}
+
+/** A name no section has, for one an operation just made; `nameSections` gives the lasting one when the operations are done. */
+export function pendingSectionId(sections: Section[]): string {
+  let n = sections.length + 1;
+  while (sections.some((section) => section.id === `sec_new_${n}`)) n++;
+  return `sec_new_${n}`;
 }
 
 /** True when this block is a paragraph that ends a section, i.e. it carries a w:sectPr directly in its w:pPr. */
@@ -300,9 +324,9 @@ function sectionsMatchFile(sections: Section[], fileSections: FileSection[]): bo
  *
  * Operations that add, delete or move a break paragraph change where the file's
  * sections end. The blocks are regrouped at the breaks the file has now, keeping
- * their order. A section keeps the id, version, heading and the settings the
- * file does not carry of the previous section that held its first block. The
- * page size and margins are read from the file again.
+ * their order. A section keeps the version, heading and the settings the file
+ * does not carry of the previous section that held its first block. The page
+ * size and margins are read from the file again.
  *
  * If a break paragraph is not a block the model holds, nothing is regrouped
  * (splitting there would merge sections that should stay apart) and the
@@ -339,34 +363,16 @@ export function reconcileSections(sections: Section[], body: Element | null | un
   const previousOfBlock = new Map<Node, Section>();
   for (const previous of sections) for (const block of previous.nodes) previousOfBlock.set(block, previous);
   const claimed = new Set<Section>();
-  const usedIds = new Set<string>();
-  const carried = rebuilt.map((section, index): Section | undefined => {
-    const candidate = section.nodes.length > 0 ? previousOfBlock.get(section.nodes[0]) : sections[index];
-    if (!candidate || claimed.has(candidate) || usedIds.has(candidate.id)) return undefined;
-    claimed.add(candidate);
-    usedIds.add(candidate.id);
-    return candidate;
-  });
   rebuilt.forEach((section, index) => {
-    const previous = carried[index];
-    if (previous) {
-      const sameBlocks =
-        previous.nodes.length === section.nodes.length && previous.nodes.every((node, i) => node === section.nodes[i]);
-      section.id = previous.id;
-      section.version = previous.version + (sameBlocks ? 0 : 1);
-      section.heading = previous.heading;
-      section.checksum = previous.checksum;
-      section.pageSetup = { ...(previous.pageSetup ?? {}), ...(section.pageSetup ?? {}) };
-    } else {
-      let n = index + 1;
-      while (usedIds.has(`sec_${n}`)) n++;
-      section.id = index === 0 && !usedIds.has('sec_root') ? 'sec_root' : `sec_${n}`;
-      usedIds.add(section.id);
-    }
+    const previous = section.nodes.length > 0 ? previousOfBlock.get(section.nodes[0]) : sections[index];
+    if (!previous || claimed.has(previous)) return;
+    claimed.add(previous);
+    const sameBlocks =
+      previous.nodes.length === section.nodes.length && previous.nodes.every((node, i) => node === section.nodes[i]);
+    section.version = previous.version + (sameBlocks ? 0 : 1);
+    section.heading = previous.heading;
+    section.pageSetup = { ...(previous.pageSetup ?? {}), ...(section.pageSetup ?? {}) };
   });
-
-  // A document with one section shows it as sec_root, as when it is opened.
-  if (rebuilt.length === 1) rebuilt[0].id = 'sec_root';
 
   const before = sections.length;
   sections.splice(0, sections.length, ...rebuilt);

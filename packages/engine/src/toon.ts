@@ -80,11 +80,11 @@ export interface ToonTable {
 /**
  * ST-11: documented TOON lossy allowlist.
  * TOON preserves: node id/version, section path/header breadcrumb, collapsed
- * style token (heading/body/table/chart/list/image/equation + namedStyle/listLevel),
+ * style token (heading/body/table/chart/list/image/equation + namedStyle/list level),
  * plain text (truncated), table grid cells as rNcM coordinates with (spanN) /
  * hidden-cover markers, chart title + categories + series names/values,
  * structural flags ([TBL]/[IMG]/[EQ]/[CITE]/[CMT]/
- * [TRK]/[LNK]/[BKMK]/[L#]/[+ADDED]/[~MODIFIED]).
+ * [TRK]/[LNK]/[BKMK]/[+ADDED]/[~MODIFIED]).
  * TOON drops (lossy): bold/italic/underline/color/size/font, paragraph
  * borders/shading, table tblBorders/tblCellMar/banding, theme colors,
  * numbering prefixes/indents, image float/wrap, header/footer zones,
@@ -121,7 +121,7 @@ export const TOON_FIDELITY_ALLOWLIST: Readonly<{
  * can emit, with its meaning. Docs tables mirror this const; tests assert
  * programmatically that every emitted token has an entry here.
  * Keys: exact tokens (`TBL`, `CH:?`, `Image`) or prefixes (`C:` matches `[C:FF0000]`,
- * `L#` matches `[L1]`, `Chart` matches `[Chart column]`, `Table` matches
+ * `Chart` matches `[Chart column]`, `Table` matches
  * `[Table 3x3]`); `span` matches `(span2)`; `hidden-cover` is literal.
  */
 export const TOON_FLAG_LEGEND: Readonly<Record<string, string>> = {
@@ -138,7 +138,6 @@ export const TOON_FLAG_LEGEND: Readonly<Record<string, string>> = {
   ins: 'in a table: the row or cell was inserted by a tracked change',
   LNK: 'hyperlink present',
   BKMK: 'bookmark present',
-  'L#': 'list level, counting from 1: 1 is the top level (e.g. [L1], [L3])',
   '+ADDED': 'diff row: added since the base table',
   '~MODIFIED': 'diff row: changed since the base table',
   B: 'bold run present (standard tier)',
@@ -147,7 +146,7 @@ export const TOON_FLAG_LEGEND: Readonly<Record<string, string>> = {
   'SZ:': 'font size in w:sz half-points (e.g. [SZ:28] = 14pt)',
   'RS:': 'run style name (e.g. [RS:Emphasis])',
   'J:': 'paragraph justification (e.g. [J:center])',
-  'N:': 'numbering id/level, level counting from 1 (e.g. [N:5/1]) or list level fallback ([N:L2])',
+  'N:': 'numbering id/level, level counting from 1 (e.g. [N:5/1]) or the level alone when the list has no id ([N:L2])',
   HDR: 'table header row styled (tblLook firstRow)',
   ZEBRA: 'table banded rows (tblLook banding on)',
   'CH:': 'chart type (e.g. [CH:column], [CH:bar3D])',
@@ -166,7 +165,7 @@ export const TOON_FLAG_LEGEND: Readonly<Record<string, string>> = {
   '3D Chart': '3D chart head [3D Chart type] title | cats | series (read from the chart part)',
 };
 
-/** Normalizes one emitted token to its legend key (`[C:FF00]` -> `C:`, `[L2]` -> `L#`). */
+/** Normalizes one emitted token to its legend key (`[C:FF00]` -> `C:`, `[Chart column]` -> `Chart`). */
 export function toonFlagLegendKey(token: string): string {
   const t = token.trim();
   if (t === 'span' || /^span\d+$/.test(t)) return 'span';
@@ -182,7 +181,6 @@ export function toonFlagLegendKey(token: string): string {
     t === 'TRK' || t === 'DEL' || t === 'INS' || t === 'del' || t === 'ins' || t === 'LNK' || t === 'BKMK' || t === 'B' || t === 'I' ||
     t === 'HDR' || t === 'ZEBRA' || t === 'CH:?' || t === '+ADDED' || t === '~MODIFIED'
   ) return t;
-  if (/^L\d+$/.test(t)) return 'L#';
   const colon = t.indexOf(':');
   if (colon > 0) {
     const prefix = `${t.slice(0, colon)}:`;
@@ -764,8 +762,6 @@ function buildStandardSuffix(node: Node): string {
       : (Number.isInteger(ilvlNumber) && ilvlNumber >= 0 ? String(ilvlNumber + 1) : sanitizeToken(para.ilvl, 2));
     const token = nid && lvl ? `${nid}/${lvl}` : (nid || `L${lvl}`);
     if (token) parts.push(`[N:${token}]`);
-  } else if (node.metadata.listLevel !== undefined) {
-    parts.push(`[N:L${node.metadata.listLevel + 1}]`);
   }
 
   if (node.type === 'table') {
@@ -925,6 +921,16 @@ function escapeOutlinePathPart(value: string): string {
 
 /** A breadcrumb part (one ancestor heading) is cut here. */
 const OUTLINE_PATH_PART_LENGTH = 60;
+
+/**
+ * The section ids, on a line after the first line of the text, so that a caller can name a section: an id is made from the break
+ * that starts the section and cannot be guessed. A document with one section has `sec_root` only and gets no line.
+ */
+export function withSectionList(text: string, sections: ReadonlyArray<{ id: string }>): string {
+  if (sections.length < 2) return text;
+  const at = text.indexOf('\n') + 1;
+  return `${text.slice(0, at)}> sections: ${sections.map((section, index) => `${index + 1}=${section.id}`).join(' ')}\n${text.slice(at)}`;
+}
 
 /**
  * Builds the compact outline that an agent reads in place of the XML: one row per paragraph or table with its id, version, section path, style, text and flags.
@@ -1188,7 +1194,7 @@ export class ToonGenerator {
     // A numbered row changes when a table is added or removed before this section.
     if (tableNumbers) combined += `tables:${numberedTables(ast).map((table) => table.id).join(',')};`;
     for (const sec of sections) {
-      combined += `${sec.id}:${sec.version}:${sec.checksum};`;
+      combined += `${sec.id}:${sec.version};`;
       // Heading signal: rendered as Header column + breadcrumb path + style
       // token (headingL). Fold id/version/checksum/level plus cached text and
       // live DOM text so detached-heading edits cannot slip through.
@@ -1241,7 +1247,7 @@ export class ToonGenerator {
         combined += `${n.id}:${n.version}:${n.checksum}:` +
           `t${(meta.text ?? '').length}:${String(meta.text ?? '').slice(0, 48)}:` +
           `live${liveLen}:${liveHead}:` +
-          `ll${meta.listLevel ?? '-'}:ns${meta.namedStyle ?? '-'}:` +
+          `ns${meta.namedStyle ?? '-'}:` +
           `f${meta.hasImage ? 1 : 0}${meta.hasEquation ? 1 : 0}` +
           `${meta.hasComment ? 1 : 0}${meta.hasHyperlink ? 1 : 0}` +
           `${meta.hasBookmark ? 1 : 0}${meta.hasTrackedChanges ? 1 : 0};`;
@@ -1383,21 +1389,17 @@ export class ToonGenerator {
     // List item: session metadata when the list op set it, else the live XML
     // (numbered vs bullet resolved through the numbering maps) so reloaded
     // documents label truthfully instead of falling back to body/bullet.
-    if (node.metadata.listLevel !== undefined || hasListNumbering(node)) {
-      let level = node.metadata.listLevel;
-      if (level === undefined) {
-        level = 0;
-        try {
-          const numPr = node.xml.getElementsByTagName('w:numPr')[0] as Element | undefined;
-          const v = numPr?.getElementsByTagName('w:ilvl')[0]?.getAttribute('w:val');
-          if (v !== undefined && v !== null && v !== '') {
-            const n = parseInt(String(v), 10);
-            if (Number.isFinite(n)) level = Math.max(0, Math.min(8, n));
-          }
-        } catch { /* level stays 0 */ }
-      }
-      const listStyle = node.metadata.listStyle
-        || (isOrderedListItem(node, ast) ? 'numbered' : 'bullet');
+    if (hasListNumbering(node)) {
+      let level = 0;
+      try {
+        const numPr = node.xml.getElementsByTagName('w:numPr')[0] as Element | undefined;
+        const v = numPr?.getElementsByTagName('w:ilvl')[0]?.getAttribute('w:val');
+        if (v !== undefined && v !== null && v !== '') {
+          const n = parseInt(String(v), 10);
+          if (Number.isFinite(n)) level = Math.max(0, Math.min(8, n));
+        }
+      } catch { /* level stays 0 */ }
+      const listStyle = isOrderedListItem(node, ast) ? 'numbered' : 'bullet';
       return `list:${listStyle}:L${level + 1}`; // levels count from 1, like the `level` parameter
     }
 
@@ -1513,7 +1515,6 @@ export class ToonGenerator {
         if (label) flags.push(`[label:${label[1]}:${label[2]}]`);
       }
     }
-    if (node.metadata.listLevel !== undefined) flags.push(`[L${node.metadata.listLevel + 1}]`);
     return flags.join(' ');
   }
 

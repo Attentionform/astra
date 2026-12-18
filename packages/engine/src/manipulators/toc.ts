@@ -371,10 +371,6 @@ export class TOCManipulator {
     const xmlString = serializer.serializeToString(tocContainer);
     const checksum = calculateNodeChecksumSync(xmlString);
 
-    // Generator note: provenance of the baked numbers (renderer vs estimate).
-    const tocPageSource: 'renderer' | 'estimate' = entries.length > 0 && entries.every((e) => (e as TOCEntry).pageSource === 'renderer')
-      ? 'renderer'
-      : 'estimate';
     const tocNode: Node = {
       id,
       type: 'paragraph',
@@ -390,12 +386,6 @@ export class TOCManipulator {
         hasImage: false,
         hasHyperlink: false,
         namedStyle: 'TOCHeading',
-        // G2-7 generator note (minimum labeling when XML comments are stripped):
-        tocPageSource,
-        tocPageEstimate: tocPageSource === 'estimate',
-        tocPageNote: tocPageSource === 'estimate'
-          ? 'Baked TOC page numbers are estimates; Word recalculates on open (updateFields).'
-          : 'Baked TOC page numbers from the renderer-compatible layout.',
       },
       version: 1,
       checksum
@@ -535,8 +525,6 @@ export class TOCManipulator {
           hasImage: false,
           hasHyperlink: true,
           namedStyle: `TOC${entry.level}`,
-          tocPageSource: (entry as TOCEntry).pageSource ?? 'estimate',
-          tocPageEstimate: (entry as TOCEntry).pageEstimate ?? true,
         },
         version: 1,
         checksum: entryChecksum

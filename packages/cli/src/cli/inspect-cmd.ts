@@ -234,7 +234,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
     if (!out.json) printStderr(fidelityBanner);
     print(out, pureToon.trimEnd());
     // The ids that --section accepts, so a caller never has to guess them (a long list is cut).
-    const SECTION_IDS_SHOWN = 8;
+    const SECTION_IDS_SHOWN = 100;
     const sectionIds = ast.sections.map((s) => s.id);
     const sectionIdsShown =
       sectionIds.slice(0, SECTION_IDS_SHOWN).join(', ') +
@@ -284,7 +284,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
     }
     if (reading?.comments) printReviewRecords(out, 'comments', reading.comments);
     if (reading?.revisions) printReviewRecords(out, 'revisions', reading.revisions);
-    if (!noLegend) print(out, `Flags: [B]=bold [I]=italic [C:hex]=color [SZ:n]=half-points [RS:n]=run style [J:v]=just [N:]=numbering [TBL]=table [IMG]=image [EQ]=equation [CITE]=citation [CMT]=comment [TRK]=tracked [DEL]/[INS]=paragraph deleted/inserted by a tracked change [del]/[ins] in a table=row or cell deleted/inserted [LNK]=link [BKMK]=bookmark [L#]=list level (from 1) [+ADDED]/[~MODIFIED]=diff [HDR]/[ZEBRA]=table look [CH:t]/[CH:?]=chart type/? [RID:id]=chart rel-id (spanN)/hidden-cover grid; placeholders [Image]/[Equation]/[Field]/[Page Break]/[Table RxC]/[Chart]/[3D Chart].`);
+    if (!noLegend) print(out, `Flags: [B]=bold [I]=italic [C:hex]=color [SZ:n]=half-points [RS:n]=run style [J:v]=just [N:id/level]=numbering (level from 1) [TBL]=table [IMG]=image [EQ]=equation [CITE]=citation [CMT]=comment [TRK]=tracked [DEL]/[INS]=paragraph deleted/inserted by a tracked change [del]/[ins] in a table=row or cell deleted/inserted [LNK]=link [BKMK]=bookmark [+ADDED]/[~MODIFIED]=diff [HDR]/[ZEBRA]=table look [CH:t]/[CH:?]=chart type/? [RID:id]=chart rel-id (spanN)/hidden-cover grid; placeholders [Image]/[Equation]/[Field]/[Page Break]/[Table RxC]/[Chart]/[3D Chart].`);
     if (!noLegend) print(out, 'Escapes: Text and Header write tabs and breaks as JSON string escapes (\\t tab, \\n line break, \\f page break, \\u000b column break, \\\\ backslash); keep them in the text of an operation, or the edit removes them.');
     if (!noLegend) print(out, `  Units: [SZ:28]=14pt (SZ is w:sz half-points); fontSize/sz bare numbers are half-points (24->w:sz 24); points only via "Npt" strings ("12pt"->w:sz 24).`);
     // Sprint 6 Track B: --visual adds spatial telemetry (<500 tok) always,

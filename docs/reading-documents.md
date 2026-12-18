@@ -45,7 +45,7 @@ With `aroundNode`, a node that is not a heading shows the heading above it, and 
 
 ### What a section is
 
-A section in the sense of `sectionId`, the `sections=` footer and the `sec_root` id is a page section of the file: the stretch between two section breaks. Most documents have one. A section is not a heading and does not nest. To read the part of the document under a heading, use the outline to find the heading, then `aroundNode` on its id.
+A section in the sense of `sectionId`, the `sections=` footer and the `sec_root` id is a page section of the file: the stretch between two section breaks. Most documents have one. The first section is `sec_root`. Every other one is `sec_` and the paragraph id of the section break that starts it, such as `sec_3F2A9C1B`, so its id stays when a section is added or removed above it and after the file is saved. A section whose break is removed is gone with its id. With more than one section, `inspect` lists them: a `> sections: 1=sec_root 2=sec_3F2A9C1B` line at the top (MCP, TypeScript, Python), or the `sections=` line under the rows (command line). A section is not a heading and does not nest. To read the part of the document under a heading, use the outline to find the heading, then `aroundNode` on its id.
 
 ### Paging rules
 

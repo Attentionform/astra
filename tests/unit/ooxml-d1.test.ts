@@ -87,7 +87,6 @@ describe('D1 BX-03: numbering serialize-on-rezip + real continuation', () => {
     const first = ast.sections[0].nodes[0];
     const firstText = first.metadata.text;
     stampListNumbering(first.xml as Element, bulletId, 0);
-    first.metadata.listLevel = 0;
 
     // Real continuation: resolves the anchor's own numId.
     expect(manip.continueList(first.id)).toBe(bulletId);
@@ -192,8 +191,6 @@ describe('List op: create labels truthfully, continue joins the same sequence', 
 
   it('create records the list style; TOON labels numbered vs bullet truthfully', async () => {
     const { ast } = await seededList('numbered');
-    const nodes = ast.sections.flatMap((s) => s.nodes);
-    expect(nodes.find((n) => n.id === 'li_1')!.metadata.listStyle).toBe('numbered');
     const gen = new ToonGenerator();
     const rows = gen.toon(ast, { fidelity: 'standard' }).rows;
     expect(rows.find((r) => r.id === 'li_1')!.style).toBe('list:numbered:L1');
@@ -280,8 +277,7 @@ describe('List op: create labels truthfully, continue joins the same sequence', 
     });
     expect(removed.success).toBe(true);
     const li1 = ast.sections.flatMap((s) => s.nodes).find((n) => n.id === 'li_1')!;
-    expect(li1.metadata.listLevel).toBeUndefined();
-    expect(li1.metadata.listStyle).toBeUndefined();
+    expect((li1.xml as Element).getElementsByTagName('w:numPr').length).toBe(0);
   });
 
   it('executeList rejects unknown operations loudly (never a silent numId 1 stamp)', async () => {

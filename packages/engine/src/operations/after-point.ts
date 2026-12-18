@@ -94,6 +94,6 @@ export function keepInAnchorSection(ast: DocumentAST, op: object, makeId: (holde
   holder.appendChild(pPr);
   const id = makeId(holder);
   xml.parentNode?.insertBefore(holder, xml.nextSibling);
-  const carrier = { id, type: 'paragraph', xml: holder, metadata: { text: '', headers: [], rows: [] }, version: 1, checksum: calculateNodeChecksumSync(new XMLSerializer().serializeToString(holder)) } as unknown as Node;
+  const carrier = { id, type: 'paragraph', xml: holder, metadata: { text: '' }, version: 1, checksum: calculateNodeChecksumSync(new XMLSerializer().serializeToString(holder)) } as unknown as Node;
   insertIntoSection(ast.sections, section, section.nodes.indexOf(node) + 1, [carrier]);
 }

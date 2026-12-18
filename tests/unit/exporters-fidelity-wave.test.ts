@@ -677,10 +677,7 @@ describe('Wave 1D Fidelity Tests: Footnotes, Redline HTML, GFM Alerts, Dividers,
           xml: parseXml('<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'),
           metadata: buildMeta('', {
             hasImage: true,
-            title: 'Quarterly Revenue',
-            categories: ['Q1', 'Q2'],
-            series: [{ name: 'Revenue', values: [10, 20], color: '2563EB' }],
-            chartType: 'bar',
+            chartData: { title: 'Quarterly Revenue', categories: ['Q1', 'Q2'], series: [{ name: 'Revenue', values: [10, 20], color: '2563EB' }], chartType: 'bar' },
           }),
           version: 1,
           checksum: 'chk_chart_img',
@@ -700,10 +697,7 @@ describe('Wave 1D Fidelity Tests: Footnotes, Redline HTML, GFM Alerts, Dividers,
           xml: parseXml('<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:r><w:drawing /></w:r></w:p>'),
           metadata: buildMeta('', {
             hasImage: true,
-            title: 'Volume 3D',
-            categories: ['A', 'B'],
-            series: [{ name: 'S1', values: [5, 15], color: '10B981' }],
-            chartType: 'bar3D',
+            chartData: { title: 'Volume 3D', categories: ['A', 'B'], series: [{ name: 'S1', values: [5, 15], color: '10B981' }], chartType: 'bar3D' },
           }),
           version: 1,
           checksum: 'chk_chart3d_img',
@@ -1439,13 +1433,13 @@ describe('numbered paragraphs export as list items', () => {
     expect(html).not.toContain('<p class="paragraph">First bullet</p>');
   });
 
-  it('honors explicit bullet and ordered styles without numbering definitions', () => {
+  it('exports a list paragraph with no numbering definition as a bullet, live as after reopening', () => {
     const ast = buildTestAst([
       {
         id: 'lb_x',
         type: 'paragraph',
         xml: numberedParaXml('Styled bullet', '9'),
-        metadata: buildMeta('Styled bullet', { listStyle: 'bullet' }),
+        metadata: buildMeta('Styled bullet'),
         version: 1,
         checksum: 'chk_styled_bullet',
       },
@@ -1453,17 +1447,17 @@ describe('numbered paragraphs export as list items', () => {
         id: 'lo_x',
         type: 'paragraph',
         xml: numberedParaXml('Styled step', '9'),
-        metadata: buildMeta('Styled step', { listStyle: 'decimal' }),
+        metadata: buildMeta('Styled step'),
         version: 1,
         checksum: 'chk_styled_step',
       },
     ]);
     const md = convertAstToMarkdown(ast);
     expect(md).toContain('- Styled bullet');
-    expect(md).toContain('1. Styled step');
+    expect(md).toContain('- Styled step');
     const html = convertAstToHtml(ast, 'StyledLists');
     expect(html).toContain('<ul class="doc-list">');
-    expect(html).toContain('<ol class="doc-list">');
+    expect(html).not.toContain('<ol class="doc-list">');
   });
 
   it('falls back to bullets when numbering definitions are unreachable', () => {

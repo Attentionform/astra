@@ -45,27 +45,15 @@ export interface NodeMetadata {
   hasField: boolean;
   hasImage: boolean;
   hasHyperlink: boolean;
-  listLevel?: number;
-  listStyle?: string;
   namedStyle?: string;
+  /** Set on a table: how many rows and grid columns it has. */
   tableDimensions?: { rows: number; cols: number };
-  title?: string;
-  headers?: string[];
-  rows?: string[][];
   chartData?: { chartType?: string } & Record<string, unknown>;
   categories?: string[];
   series?: unknown[];
   chartType?: string;
   /** Set on a callout: its colour theme, its title and its type. */
   callout?: { theme?: string; title?: string; type?: string; alertType?: string };
-  /** How the page numbers of a table of contents were found: `tocPageSource` says where they came from, `tocPageEstimate` is true when they are estimates, and `tocPageNote` has a note. */
-  tocPageSource?: string;
-  tocPageEstimate?: boolean;
-  tocPageNote?: string;
-  /** An alert type, such as `note` or `warning`, that wins over the type that the exporters work out from the theme and title. */
-  alertType?: string;
-  /** The same as `alertType`. */
-  calloutType?: string;
 }
 
 /**
@@ -127,7 +115,6 @@ export interface Section {
   nodes: Node[];
   pageSetup: PageSetupProperties | null;
   version: number;
-  checksum: string;
 }
 
 // Map of styleId to Style definition XML or properties

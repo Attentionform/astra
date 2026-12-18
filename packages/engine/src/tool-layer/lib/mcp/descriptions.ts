@@ -48,10 +48,10 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'include:["comments","revisions"] adds review records, paged with reviewOffset and reviewLimit (max 50); commentId or revisionId gives one in full. ' +
       '`placeholders` names what is left for fill, with counts; include:["placeholders"] lists every place. ' +
       'It also returns `metadata` {title,creator,subject,...} and `headersAndFooters`, whose paragraph ids replace, style, insert and delete take. ' +
-      'Node ids are used as they are shown: paragraphs 8-hex (3F2A9C1B), tables t_001, sections sec_root, sec_2. A paragraph id that ends in _dup shares an id with another: saving is refused until the repeat is deleted and its text inserted again. ' +
+      'Node ids are used as they are shown: paragraphs 8-hex (3F2A9C1B), tables t_001, sections sec_root (the first), then sec_ and the paragraph id of the break that starts them (sec_3F2A9C1B); with more than one section, a `> sections:` line at the top gives each sectionIndex and id. A paragraph id that ends in _dup shares an id with another: saving is refused until the repeat is deleted and its text inserted again. ' +
       'A table prints one row per table, its cells as rNcM (r1c1 value | r1c2 value; merged spans marked (spanN)); all row and column numbers are 1-based (r3c2 and {rowIndex:3,colIndex:2} are the same cell). A chart prints as [Chart column] Title | cats: Q1,Q2 | series: values. ' +
       'A cell is addressed "<tableId>:r<row>c<col>" (add ":p<n>" for one paragraph of a cell) by replace, style, namedStyle, clearFormat, hyperlink, bookmark and comment; other table actions take the table id. A merged cover marked hidden-cover is not editable: address the cell that starts the merge. ' +
-      'Flags: [TBL] table [IMG] image [EQ] equation [CITE] citation [CMT] comment [TRK] tracked [LNK] link [BKMK] bookmark [L#] list level [+ADDED]/[~MODIFIED] diff; standard adds [B] [I] [C:hex] [SZ:half-points] [J:just] [N:num] [HDR]/[ZEBRA] [CH:type]. ' +
+      'Flags: [TBL] table [IMG] image [EQ] equation [CITE] citation [CMT] comment [TRK] tracked [LNK] link [BKMK] bookmark [+ADDED]/[~MODIFIED] diff; standard adds [B] [I] [C:hex] [SZ:half-points] [J:just] [N:num] [HDR]/[ZEBRA] [CH:type]. ' +
       'Tabs and breaks print as \\t, \\n, \\f: keep them in the text of an operation, or the edit removes them. ' +
       'Example {"sessionId":"sess_abc","fidelity":"compact"}.'
   ),

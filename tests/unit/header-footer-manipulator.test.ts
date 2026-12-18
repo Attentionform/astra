@@ -56,7 +56,6 @@ describe('HeaderFooterManipulator Unit Suite', () => {
         }],
         pageSetup: null,
         version: 1,
-        checksum: '123'
       }],
       styles: {},
       numbering: { abstractNum: {}, concreteNum: {} },

@@ -27,6 +27,7 @@ Needs `operation`, one of: `set`, `remove`.
 - {title}, {page}, {pages} and {date} in text become live fields.
 - Without sectionIndex it writes every section except a full-bleed cover (pageType first: section 1). With sectionIndex it writes one section; later sections without their own show it too.
 - A tab splits the text into left and right, or left, centre and right.
+- pageType 'even' switches on different odd and even pages for the whole document: the default header and footer then show on odd pages only.
 - placeholder (true, or {"name"}) with match makes those words of the text a place that fill takes; without match, all the text.
 
 ## Examples

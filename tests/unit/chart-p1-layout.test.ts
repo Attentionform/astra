@@ -40,7 +40,6 @@ function makeMinimalAst(): DocumentAST {
       }],
       pageSetup: null,
       version: 1,
-      checksum: 'sec_1',
     }],
     styles: {},
     numbering: { abstractNum: {}, concreteNum: {} },

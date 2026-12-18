@@ -51,7 +51,6 @@ function createMockTableAST(): DocumentAST {
       }],
       pageSetup: {},
       version: 1,
-      checksum: 'sec_chk_1'
     }],
     styles: {},
     numbering: { abstractNum: {}, concreteNum: {} },
@@ -213,7 +212,6 @@ function createMock3ColTableAST(): DocumentAST {
       }],
       pageSetup: {},
       version: 1,
-      checksum: 'sec_chk_1'
     }],
     styles: {},
     numbering: { abstractNum: {}, concreteNum: {} },

@@ -1,4 +1,5 @@
 import { describeSections, sectionIndexOfTarget } from './section-target';
+import { pendingSectionId } from '../parser/sections';
 import { askMediaFit } from './media-fit';
 import { createWordElement } from '../ooxml/ns';
 import { markParagraphMark } from '../ooxml/tracked-marks';
@@ -161,33 +162,11 @@ export function executeSection(op: SectionOperation, ast: DocumentAST, parser?: 
     const origSection = ast.sections[foundSecIdx];
     const newNodes = origSection.nodes.splice(foundNodeIdx);
     
-    const newSection: Section = isSectionReproducible()
-      ? (() => {
-          const base = `sec_${sectionHash8(`${resolvedTarget ?? ''}:${foundSecIdx}:${foundNodeIdx}:${newNodes.length}`)}`;
-          const live = new Set<string>();
-          try {
-            for (const s of ast.sections ?? []) {
-              if (typeof s.id === 'string' && s.id) live.add(s.id);
-            }
-          } catch { /* best-effort */ }
-          let candidate = base;
-          let n = 2;
-          while (live.has(candidate)) candidate = `${base}_${n++}`;
-          return {
-            id: candidate,
-            heading: null,
-            nodes: newNodes,
-            version: 1,
-            checksum: `sec_${sectionHash8(`${candidate}:${newNodes.length}`)}`,
-            pageSetup: { ...(origSection.pageSetup || {}) }
-          };
-        })()
-      : {
-      id: `sec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    const newSection: Section = {
+      id: pendingSectionId(ast.sections),
       heading: null,
       nodes: newNodes,
       version: 1,
-      checksum: `sec_${Date.now()}`,
       pageSetup: { ...(origSection.pageSetup || {}) }
     };
 

@@ -841,7 +841,7 @@ describe('scatter charts', () => {
       series: [{ name: 'P50', values: [6, 16, 26] }, { name: 'P99', values: [13, 35, 59] }],
     }, ast, reopened);
     expect(chartXml(reopened)).not.toContain('<c:title>');
-    expect(node.metadata.title).toBeUndefined();
+    expect(node.metadata.chartData?.title).toBeUndefined();
     expect(Object.hasOwn(node.metadata, 'title')).toBe(false);
     expect(Object.hasOwn(node.metadata.chartData!, 'title')).toBe(false);
     expect(renderChartText(node)).not.toContain('Chart Analysis');

@@ -1,5 +1,6 @@
 import { END_BOOKMARK, keepEndBookmark } from './ooxml/end-bookmark';
 import { stampWordIds, stampWordIdsInXml } from './ooxml/word-ids';
+import { SETTINGS_PART, settingsFlag } from './ooxml/settings';
 import { blockFacts } from './parser/block-facts';
 import { numberingRuns, runBookmark } from './ooxml/page-runs';
 import { writeParagraphText } from './ooxml/run-model';
@@ -1519,7 +1520,7 @@ export class DocxParser {
       try {
         summary.sectPrFlags = {
           titlePg: /<w:titlePg(?:\s[^>]*)?(?:\/>|>)/i.test(sectPrXml),
-          evenAndOddHeaders: /<w:evenAndOddHeaders(?:\s[^>]*)?(?:\/>|>)/i.test(sectPrXml)
+          evenAndOddHeaders: settingsFlag(this.getZipAdapter().readTextOrNull(SETTINGS_PART), 'w:evenAndOddHeaders')
         };
       } catch { summary.sectPrFlags = { titlePg: false, evenAndOddHeaders: false }; }
     } else {
@@ -1809,6 +1810,111 @@ export class DocxParser {
    */
   public async getAST(): Promise<DocumentAST> {
     return this.readAST();
+  }
+
+
+  /**
+   * The header and footer lists, their texts and the first-page flags, from the parts as they are now. The reader fills them with it,
+   * and the engine again after an edit, so that both say the same.
+   *
+   * @internal
+   */
+  public readHeaderFooterParts(ast: DocumentAST): void {
+    ast.headers = ast.headers ?? {};
+    ast.footers = ast.footers ?? {};
+    for (const map of [ast.headers, ast.footers]) for (const key of Object.keys(map)) delete map[key];
+    delete ast.metadata.headerText;
+    delete ast.metadata.footerText;
+
+    // Extract headers and footers
+    const body = this.documentDom.getElementsByTagName('w:body')[0];
+    const fileSections = listFileSections(body);
+    // The first section's properties feed the parity flags below.
+    const sectPr = fileSections[0].sectPr;
+
+    // Every section's references count, first section first: a part only a
+    // later section references still gets its real type (first/even/default),
+    // and a part several sections share keeps the type of the first to use it.
+    const headerRefs: Array<{ type: 'default' | 'first' | 'even'; rId: string }> = [];
+    const footerRefs: Array<{ type: 'default' | 'first' | 'even'; rId: string }> = [];
+    for (const fileSection of fileSections) {
+      if (!fileSection.sectPr) continue;
+      const hRefs = fileSection.sectPr.getElementsByTagName('w:headerReference');
+      for (let i = 0; i < hRefs.length; i++) {
+        const hEl = hRefs[i];
+        const rId = hEl.getAttribute('r:id') || '';
+        const hType = (hEl.getAttribute('w:type') || 'default') as 'default' | 'first' | 'even';
+        if (rId) headerRefs.push({ type: hType, rId });
+      }
+      const fRefs = fileSection.sectPr.getElementsByTagName('w:footerReference');
+      for (let i = 0; i < fRefs.length; i++) {
+        const fEl = fRefs[i];
+        const rId = fEl.getAttribute('r:id') || '';
+        const fType = (fEl.getAttribute('w:type') || 'default') as 'default' | 'first' | 'even';
+        if (rId) footerRefs.push({ type: fType, rId });
+      }
+    }
+
+    for (const entry of this.zip.getEntries()) {
+      const headerMatch = entry.entryName.match(/^word\/(header\d+\.xml)$/i);
+      const footerMatch = entry.entryName.match(/^word\/(footer\d+\.xml)$/i);
+      if (headerMatch) {
+        try {
+          const xmlStr = entry.getData().toString('utf8');
+          assertNoXxe(xmlStr, entry.entryName);
+          assertNoXxeAdjacent(xmlStr, entry.entryName);
+          const doc = this.parser.parseFromString(xmlStr, 'text/xml');
+          const text = visibleText(doc.documentElement).trim();
+          const fileName = headerMatch[1];
+          const matchedRelId = Object.keys(ast.relationships).find(id => {
+            const target = ast.relationships[id].target;
+            return target === fileName || target === `word/${fileName}` || target.endsWith(fileName);
+          });
+          const ref = headerRefs.find(r => r.rId === matchedRelId);
+          const headerType = ref?.type || 'default';
+          const headerObj = { type: headerType, xml: doc.documentElement, text };
+          if (matchedRelId) {
+            ast.headers[matchedRelId] = headerObj;
+          }
+          ast.headers[fileName] = headerObj;
+          if (text && (!ast.metadata.headerText || headerType === 'default')) {
+            ast.metadata.headerText = text;
+          }
+        } catch { /* ignore — best-effort header parse */ }
+      } else if (footerMatch) {
+        try {
+          const xmlStr = entry.getData().toString('utf8');
+          assertNoXxe(xmlStr, entry.entryName);
+          assertNoXxeAdjacent(xmlStr, entry.entryName);
+          const doc = this.parser.parseFromString(xmlStr, 'text/xml');
+          const text = visibleText(doc.documentElement).trim();
+          const fileName = footerMatch[1];
+          const matchedRelId = Object.keys(ast.relationships).find(id => {
+            const target = ast.relationships[id].target;
+            return target === fileName || target === `word/${fileName}` || target.endsWith(fileName);
+          });
+          const ref = footerRefs.find(r => r.rId === matchedRelId);
+          const footerType = ref?.type || 'default';
+          const footerObj = { type: footerType, xml: doc.documentElement, text };
+          if (matchedRelId) {
+            ast.footers[matchedRelId] = footerObj;
+          }
+          ast.footers[fileName] = footerObj;
+          if (text && (!ast.metadata.footerText || footerType === 'default')) {
+            ast.metadata.footerText = text;
+          }
+        } catch { /* ignore — best-effort footer parse */ }
+      }
+    }
+
+    // ST-09 G1b: expose sectPr parity flags on the AST for renderer parity gating.
+    try {
+      const sectPrXmlForFlags = sectPr ? this.serializer.serializeToString(sectPr) : '';
+      ast.sectPrFlags = {
+        titlePg: /<w:titlePg(?:\s[^>]*)?(?:\/>|>)/i.test(sectPrXmlForFlags),
+        evenAndOddHeaders: settingsFlag(this.getZipAdapter().readTextOrNull(SETTINGS_PART), 'w:evenAndOddHeaders')
+      };
+    } catch { ast.sectPrFlags = { titlePg: false, evenAndOddHeaders: false }; }
   }
 
   /**
@@ -2149,95 +2255,8 @@ export class DocxParser {
       }
     }
 
-    // Extract headers and footers
-    const body = this.documentDom.getElementsByTagName('w:body')[0];
-    const fileSections = listFileSections(body);
-    // The first section's properties feed the parity flags below.
-    const sectPr = fileSections[0].sectPr;
-
-    // Every section's references count, first section first: a part only a
-    // later section references still gets its real type (first/even/default),
-    // and a part several sections share keeps the type of the first to use it.
-    const headerRefs: Array<{ type: 'default' | 'first' | 'even'; rId: string }> = [];
-    const footerRefs: Array<{ type: 'default' | 'first' | 'even'; rId: string }> = [];
-    for (const fileSection of fileSections) {
-      if (!fileSection.sectPr) continue;
-      const hRefs = fileSection.sectPr.getElementsByTagName('w:headerReference');
-      for (let i = 0; i < hRefs.length; i++) {
-        const hEl = hRefs[i];
-        const rId = hEl.getAttribute('r:id') || '';
-        const hType = (hEl.getAttribute('w:type') || 'default') as 'default' | 'first' | 'even';
-        if (rId) headerRefs.push({ type: hType, rId });
-      }
-      const fRefs = fileSection.sectPr.getElementsByTagName('w:footerReference');
-      for (let i = 0; i < fRefs.length; i++) {
-        const fEl = fRefs[i];
-        const rId = fEl.getAttribute('r:id') || '';
-        const fType = (fEl.getAttribute('w:type') || 'default') as 'default' | 'first' | 'even';
-        if (rId) footerRefs.push({ type: fType, rId });
-      }
-    }
-
-    for (const entry of this.zip.getEntries()) {
-      const headerMatch = entry.entryName.match(/^word\/(header\d+\.xml)$/i);
-      const footerMatch = entry.entryName.match(/^word\/(footer\d+\.xml)$/i);
-      if (headerMatch) {
-        try {
-          const xmlStr = entry.getData().toString('utf8');
-          assertNoXxe(xmlStr, entry.entryName);
-          assertNoXxeAdjacent(xmlStr, entry.entryName);
-          const doc = this.parser.parseFromString(xmlStr, 'text/xml');
-          const text = visibleText(doc.documentElement).trim();
-          const fileName = headerMatch[1];
-          const matchedRelId = Object.keys(ast.relationships).find(id => {
-            const target = ast.relationships[id].target;
-            return target === fileName || target === `word/${fileName}` || target.endsWith(fileName);
-          });
-          const ref = headerRefs.find(r => r.rId === matchedRelId);
-          const headerType = ref?.type || 'default';
-          const headerObj = { type: headerType, xml: doc.documentElement, text };
-          if (matchedRelId) {
-            ast.headers[matchedRelId] = headerObj;
-          }
-          ast.headers[fileName] = headerObj;
-          if (text && (!ast.metadata.headerText || headerType === 'default')) {
-            ast.metadata.headerText = text;
-          }
-        } catch { /* ignore — best-effort header parse */ }
-      } else if (footerMatch) {
-        try {
-          const xmlStr = entry.getData().toString('utf8');
-          assertNoXxe(xmlStr, entry.entryName);
-          assertNoXxeAdjacent(xmlStr, entry.entryName);
-          const doc = this.parser.parseFromString(xmlStr, 'text/xml');
-          const text = visibleText(doc.documentElement).trim();
-          const fileName = footerMatch[1];
-          const matchedRelId = Object.keys(ast.relationships).find(id => {
-            const target = ast.relationships[id].target;
-            return target === fileName || target === `word/${fileName}` || target.endsWith(fileName);
-          });
-          const ref = footerRefs.find(r => r.rId === matchedRelId);
-          const footerType = ref?.type || 'default';
-          const footerObj = { type: footerType, xml: doc.documentElement, text };
-          if (matchedRelId) {
-            ast.footers[matchedRelId] = footerObj;
-          }
-          ast.footers[fileName] = footerObj;
-          if (text && (!ast.metadata.footerText || footerType === 'default')) {
-            ast.metadata.footerText = text;
-          }
-        } catch { /* ignore — best-effort footer parse */ }
-      }
-    }
-
-    // ST-09 G1b: expose sectPr parity flags on the AST for renderer parity gating.
-    try {
-      const sectPrXmlForFlags = sectPr ? this.serializer.serializeToString(sectPr) : '';
-      ast.sectPrFlags = {
-        titlePg: /<w:titlePg(?:\s[^>]*)?(?:\/>|>)/i.test(sectPrXmlForFlags),
-        evenAndOddHeaders: /<w:evenAndOddHeaders(?:\s[^>]*)?(?:\/>|>)/i.test(sectPrXmlForFlags)
-      };
-    } catch { ast.sectPrFlags = { titlePg: false, evenAndOddHeaders: false }; }
+    this.readHeaderFooterParts(ast);
+    const fileSections = listFileSections(this.documentDom.getElementsByTagName('w:body')[0]);
 
     // Reserve revision IDs across WordprocessingML parts, including headers and notes.
     ast.nextChangeId = firstFreeRevisionId(this.maxPackageRevisionId());
@@ -2366,7 +2385,6 @@ export class DocxParser {
             else if (typeof v === 'number' && Number.isFinite(v)) extra.push(String(v));
           };
           pushStr(chartData?.['title']);
-          pushStr(md['title']);
           const rawCategories = (chartData && Array.isArray(chartData['categories']) &&
             (chartData['categories'] as unknown[]).length > 0
             ? chartData['categories']

@@ -231,7 +231,9 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
 
       // Enable updateFields in Word settings so Word recalculates exact page numbers on open
       TOCManipulator.enableWordAutoUpdateFields(parser);
-      return;
+      return entries.length > 0 && !entries.every((entry) => entry.pageSource === 'renderer')
+        ? { warnings: ['Baked TOC page numbers are estimates; Word recalculates on open (updateFields).'] }
+        : undefined;
     }
 
     if (resolvedOperation === 'insertPageNumber' || resolvedOperation === 'insertWordCount') {

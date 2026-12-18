@@ -5,6 +5,7 @@
 import type { NodeMetadata } from '../ast';
 import { ownParagraphStyleId } from '../heading-style';
 import { formulaLatex, textWithMath } from '../ooxml/math-text';
+import { readTableGrid, tableRows } from '../ooxml/table-grid';
 import { hasWords, visibleText } from '../ooxml/paragraph-text';
 import { detectPersistedCallout } from './callout';
 import { nodeHasTrackedChanges } from './dom-utils';
@@ -30,13 +31,14 @@ function blockTextOf(element: Element): string {
   return math.some((m) => !inDisplayMath(m as Element)) ? textWithMath(element) : text;
 }
 
-type BlockFacts = Pick<NodeMetadata, 'text' | 'namedStyle' | 'hasCitation' | 'hasComment' | 'hasBookmark' | 'hasTrackedChanges' | 'hasEquation' | 'hasField' | 'hasImage' | 'hasHyperlink'>;
+type BlockFacts = Pick<NodeMetadata, 'text' | 'namedStyle' | 'hasCitation' | 'hasComment' | 'hasBookmark' | 'hasTrackedChanges' | 'hasEquation' | 'hasField' | 'hasImage' | 'hasHyperlink' | 'tableDimensions'>;
 
 /** `xml` is `element` serialized; the caller has it for the checksum. */
 export function blockFacts(element: Element, xml: string): BlockFacts {
   // A chart is drawn in a w:drawing too, but it is no picture.
   const chart = xml.includes('c:chart') || xml.includes('http://schemas.openxmlformats.org/drawingml/2006/chart');
   return {
+    ...(element.tagName === 'w:tbl' ? { tableDimensions: { rows: tableRows(element).length, cols: readTableGrid(element).columns } } : {}),
     text: blockTextOf(element),
     // The paragraph's own style only: a table, or a paragraph that holds a textbox, has none of its own to report.
     namedStyle: ownParagraphStyleId(element),

@@ -493,9 +493,6 @@ export function isListItemParagraph(node: MarkdownNodeLike): boolean {
  * level's w:numFmt (anything but 'bullet' counts as ordered). Unresolvable
  * numbering defaults to bullet. Shared with html.ts. */
 export function isOrderedListItem(node: MarkdownNodeLike, ast?: DocumentAST): boolean {
-  const style = String(metaRecordOf(node)?.['listStyle'] || '').toLowerCase();
-  if (style === 'decimal' || style === 'numbered' || style === 'ordered') return true;
-  if (style === 'bullet') return false;
   try {
     const xml = node?.xml as Element | undefined;
     const numPr = xml?.getElementsByTagName?.('w:numPr')?.[0] as Element | undefined;
@@ -779,7 +776,7 @@ function isDivider(node: MarkdownNodeLike, text?: string): boolean {
 }
 
 function getAlertKind(style: string, meta?: NodeMetadata): { isAlert: boolean; alertType: string | null } {
-  const explicit = (meta?.alertType || meta?.calloutType || meta?.callout?.type || '').toUpperCase();
+  const explicit = (meta?.callout?.type || '').toUpperCase();
   if (explicit) {
     if (['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'].includes(explicit)) {
       return { isAlert: true, alertType: explicit };
@@ -1026,14 +1023,10 @@ export function renderTableMarkdown(node: MarkdownNodeLike): string {
 
   let headers: string[] = [];
   let rows: string[][] = [];
-  const metaHeaders: unknown = metaRec['headers'];
   const nodeHeaders: unknown = node.headers;
-  if (Array.isArray(metaHeaders)) headers = metaHeaders.map(String);
-  else if (Array.isArray(nodeHeaders)) headers = nodeHeaders.map(String);
-  const metaRows: unknown = metaRec['rows'];
+  if (Array.isArray(nodeHeaders)) headers = nodeHeaders.map(String);
   const nodeRows: unknown = node.rows;
-  const rowsSrc: unknown = Array.isArray(metaRows) && metaRows.length > 0 ? metaRows
-    : (Array.isArray(nodeRows) && (nodeRows.length === 0 || Array.isArray((nodeRows as unknown[])[0])) ? nodeRows : []);
+  const rowsSrc: unknown = (Array.isArray(nodeRows) && (nodeRows.length === 0 || Array.isArray((nodeRows as unknown[])[0])) ? nodeRows : []);
   if (Array.isArray(rowsSrc)) rows = (rowsSrc as unknown[]).map((r) => (Array.isArray(r) ? r.map(String) : [String(r ?? '')]));
 
   if (headers.length === 0 && rows.length === 0 && Array.isArray(node.rows)) {
@@ -1308,8 +1301,6 @@ export function convertAstToMarkdown(
           const calloutMeta = node.metadata.callout;
           // An explicit alert type always wins over theme/title inference.
           const explicitRaw = String(
-            node.metadata?.alertType ||
-            node.metadata?.calloutType ||
             calloutMeta.type ||
             calloutMeta.alertType ||
             ''
@@ -1371,14 +1362,10 @@ export function convertAstToMarkdown(
 
         let headers: string[] = [];
         let rows: string[][] = [];
-        const convMetaHeaders: unknown = likeRec['headers'];
         const convNodeHeaders: unknown = like.headers;
-        if (Array.isArray(convMetaHeaders)) headers = (convMetaHeaders as unknown[]).map(String);
-        else if (Array.isArray(convNodeHeaders)) headers = (convNodeHeaders as unknown[]).map(String);
-        const convMetaRows: unknown = likeRec['rows'];
+        if (Array.isArray(convNodeHeaders)) headers = (convNodeHeaders as unknown[]).map(String);
         const convNodeRows: unknown = like.rows;
-        const convRowsSrc: unknown = Array.isArray(convMetaRows) && convMetaRows.length > 0 ? convMetaRows
-          : (Array.isArray(convNodeRows) && (convNodeRows.length === 0 || Array.isArray((convNodeRows as unknown[])[0])) ? convNodeRows : []);
+        const convRowsSrc: unknown = (Array.isArray(convNodeRows) && (convNodeRows.length === 0 || Array.isArray((convNodeRows as unknown[])[0])) ? convNodeRows : []);
         if (Array.isArray(convRowsSrc)) rows = (convRowsSrc as unknown[]).map((r) => (Array.isArray(r) ? (r as unknown[]).map(String) : [String(r ?? '')]));
 
         if (headers.length === 0 && rows.length === 0 && Array.isArray(like.rows)) {
@@ -1470,7 +1457,7 @@ export function convertAstToMarkdown(
       } else if (nodeType === 'chart' || nodeType === 'chart3d') {
         const meta = node.metadata;
         const chartRec = (meta.chartData ?? {}) as Record<string, unknown>;
-        const chartTitle: unknown = meta.title || chartRec['title'] || '';
+        const chartTitle: unknown = chartRec['title'] || '';
         const title = typeof chartTitle === 'string' && chartTitle ? chartTitle : 'Chart Data Analysis';
         const chartTypeRaw: unknown = meta.chartType || chartRec['chartType'] || '';
         const chartType = typeof chartTypeRaw === 'string' ? chartTypeRaw : '';

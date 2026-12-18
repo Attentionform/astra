@@ -75,10 +75,8 @@ function listLevelNumber(operation: string, raw: unknown): number {
 
 /** Level number of a paragraph: 1 is the top level, 0 when it is not in a list. */
 function currentLevelNumber(node: Node): number {
-  let inList = node.metadata.listLevel !== undefined;
-  if (!inList) {
-    try { inList = node.xml.getElementsByTagName('w:numPr').length > 0; } catch { /* not a list item */ }
-  }
+  let inList = false;
+  try { inList = node.xml.getElementsByTagName('w:numPr').length > 0; } catch { /* not a list item */ }
   return inList ? getCurrentListLevel(node) + 1 : 0;
 }
 
@@ -89,11 +87,9 @@ export function clampListLevel(v: unknown): number {
   return Math.max(0, Math.min(8, Math.floor(n)));
 }
 
-/** Read current list level from metadata first, then w:ilvl in XML. */
+/** The list level of a paragraph, from its w:ilvl; 0 is the first level. */
 export function getCurrentListLevel(node: Node): number {
   try {
-    const m = node.metadata.listLevel;
-    if (typeof m === 'number' && Number.isFinite(m)) return clampListLevel(m);
     const numPr = node.xml.getElementsByTagName('w:numPr')[0];
     const ilvl = numPr?.getElementsByTagName('w:ilvl')[0];
     const v = ilvl?.getAttribute('w:val');
@@ -103,29 +99,6 @@ export function getCurrentListLevel(node: Node): number {
     }
   } catch { /* ignore */ }
   return 0;
-}
-
-/** Resolve the bullet/numbered style for a concrete numId through the
- * numbering maps (anything but 'bullet' counts as numbered, mirroring the
- * exporters). Unresolvable numbering reads as bullet, never throws. */
-export function resolveListStyle(ast: DocumentAST, numId: string): 'bullet' | 'numbered' {
-  try {
-    const concrete = (ast.numbering?.concreteNum ?? {}) as Record<string, Element>;
-    const abstract = (ast.numbering?.abstractNum ?? {}) as Record<string, Element>;
-    const numEl = concrete[numId];
-    const absId = numEl?.getElementsByTagName?.('w:abstractNumId')?.[0]?.getAttribute?.('w:val');
-    const absEl = (absId != null && absId !== '') ? abstract[absId] : undefined;
-    if (!absEl) return 'bullet';
-    const fmts = Array.from(absEl.getElementsByTagName?.('w:numFmt') || []) as Element[];
-    for (const f of fmts) {
-      const v = f.getAttribute?.('w:val');
-      if (v === 'bullet') return 'bullet';
-      if (v) return 'numbered';
-    }
-    return 'bullet';
-  } catch {
-    return 'bullet';
-  }
 }
 
 /** Read the ilvl of a list node (0 when absent/unparseable). */
@@ -241,7 +214,6 @@ export function executeList(op: ListOperation, ast: DocumentAST, parser?: DocxPa
   }
 
   let numId = '1';
-  let joinedListStyle: 'bullet' | 'numbered' | undefined;
   let joinedLevel: number | undefined;
   // A list continued from a heading is a heading numbering: a heading that joins it sits at its own heading level.
   let joinedHeading = false;
@@ -267,7 +239,6 @@ export function executeList(op: ListOperation, ast: DocumentAST, parser?: DocxPa
       numManipulator.ensureLevels(numId);
       for (const lvl of numManipulator.levelsOf(numId)) writeMarker(lvl, marker);
     }
-    joinedListStyle = resolvedListType === 'outline' ? 'numbered' : resolvedListType || 'bullet';
   } else if (resolvedOperation === 'continue') {
     // Join the caller's list instead of forking a new sequence: an explicit
     // previousNodeId wins, else the nearest preceding sibling carrying
@@ -296,7 +267,6 @@ export function executeList(op: ListOperation, ast: DocumentAST, parser?: DocxPa
       );
     }
     numId = numManipulator.continueList(prevId);
-    joinedListStyle = resolveListStyle(ast, numId);
     for (const section of ast.sections) {
       const prev = section.nodes.find(n => n.id === prevId);
       if (prev) { joinedLevel = readNodeListLevel(prev.xml); joinedHeading = headingOfNode(prev) !== null; break; }
@@ -338,8 +308,6 @@ export function executeList(op: ListOperation, ast: DocumentAST, parser?: DocxPa
     if (resolvedOperation === 'remove') {
       const numPr = pPr.getElementsByTagName('w:numPr')[0];
       if (numPr) pPr.removeChild(numPr);
-      targetNode.metadata.listLevel = undefined;
-      targetNode.metadata.listStyle = undefined;
     } else if (resolvedOperation === 'changeLevel') {
       // Resolve the level number (1 = top level): explicit level wins;
       // otherwise cur + delta, clamped to 0-9; else cur. Level 0 = outdented
@@ -356,8 +324,6 @@ export function executeList(op: ListOperation, ast: DocumentAST, parser?: DocxPa
       if (level === 0) {
         const numPr = pPr.getElementsByTagName('w:numPr')[0];
         if (numPr) pPr.removeChild(numPr);
-        targetNode.metadata.listLevel = undefined;
-        targetNode.metadata.listStyle = undefined;
       } else {
         let numPr = pPr.getElementsByTagName('w:numPr')[0];
         if (!numPr) {
@@ -376,7 +342,6 @@ export function executeList(op: ListOperation, ast: DocumentAST, parser?: DocxPa
           numIdNode = createWordElement(doc, 'w:numId');
           const existing = pPr.getElementsByTagName('w:numId')[0];
           const ownId = existing?.getAttribute('w:val');
-          if (!ownId) targetNode.metadata.listStyle = resolvedListType === 'outline' ? 'numbered' : resolvedListType;
           numIdNode.setAttribute('w:val', ownId || numManipulator.getOrCreateList(resolvedListType));
         }
         numManipulator.ensureLevels(numIdNode.getAttribute('w:val') ?? '');
@@ -384,7 +349,6 @@ export function executeList(op: ListOperation, ast: DocumentAST, parser?: DocxPa
         if (numIdNode.parentNode === numPr) numPr.removeChild(numIdNode);
         numPr.appendChild(ilvlNode);
         numPr.appendChild(numIdNode);
-        targetNode.metadata.listLevel = level - 1;
       }
     } else {
       // create | continue (any other operation threw before the loop).
@@ -405,7 +369,7 @@ export function executeList(op: ListOperation, ast: DocumentAST, parser?: DocxPa
         ? typedLevel - 1
         : headingLevel !== undefined
           ? clampListLevel(headingLevel - 1)
-          : (resolvedOperation === 'continue' ? (joinedLevel ?? 0) : (targetNode.metadata.listLevel ?? 0));
+          : (resolvedOperation === 'continue' ? (joinedLevel ?? 0) : (wasInList ? getCurrentListLevel(targetNode) : 0));
       ilvlNode.setAttribute('w:val', level.toString());
 
       // Set numId
@@ -421,8 +385,6 @@ export function executeList(op: ListOperation, ast: DocumentAST, parser?: DocxPa
       numPr.appendChild(ilvlNode);
       numPr.appendChild(numIdNode);
       
-      targetNode.metadata.listLevel = level;
-      if (joinedListStyle) targetNode.metadata.listStyle = joinedListStyle;
     }
 
     // List items sit close together; a numbered heading keeps the space of its style.

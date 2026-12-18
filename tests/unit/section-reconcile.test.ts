@@ -83,12 +83,12 @@ describe('reconcileSections on an edited document', () => {
     expect(s.ast.sections[0].pageSetup?.paperSize).toBe('A4');
   });
 
-  it('keeps the ids of the sections that remain when the first one loses all its blocks', async () => {
+  it('keeps the name of a later section when the first one loses all its blocks: the one now first is sec_root', async () => {
     const s = await open(SECTION_SHAPES['three-sections'].build());
-    expect(ids(s.ast)).toEqual(['sec_root', 'sec_2', 'sec_3']);
+    const [, , third] = ids(s.ast);
     removeBlock(s, breakOf(s, 0).id); // section 1 held only its break paragraph
     reconcileSections(s.ast.sections, bodyOf(s));
-    expect(ids(s.ast)).toEqual(['sec_2', 'sec_3']);
+    expect(ids(s.ast)).toEqual(['sec_root', third]);
     expectModelMatchesFile(s);
   });
 
@@ -122,9 +122,10 @@ describe('reconcileSections on an edited document', () => {
   it('bumps the version of a section whose blocks changed, and only that one', async () => {
     const s = await open(SECTION_SHAPES['three-sections'].build());
     const versions = s.ast.sections.map((section) => section.version);
+    const [first, second] = ids(s.ast);
     removeBlock(s, breakOf(s, 1).id); // sections 2 and 3 become one
     reconcileSections(s.ast.sections, bodyOf(s));
-    expect(ids(s.ast)).toEqual(['sec_root', 'sec_2']);
+    expect(ids(s.ast)).toEqual([first, second]);
     expect(s.ast.sections[0].version).toBe(versions[0]);
     expect(s.ast.sections[1].version).toBe(versions[1] + 1);
   });

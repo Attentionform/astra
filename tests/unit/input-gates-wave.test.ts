@@ -49,7 +49,6 @@ function createMockAST(): DocumentAST {
         ],
         pageSetup: {},
         version: 1,
-        checksum: 'sec_chk_1',
       },
     ],
     styles: {},

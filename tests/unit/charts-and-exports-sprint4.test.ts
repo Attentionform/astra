@@ -20,11 +20,13 @@ describe('Sprint 4: Vector SVG Chart Export, PDF Headers/Footers & Cell Colors',
               type: 'chart',
               xml: null,
               metadata: {
-                title: 'Revenue Projection 2026',
-                categories: ['Q1', 'Q2', 'Q3', 'Q4'],
-                series: [
-                  { name: 'Revenue', values: [100, 150, 200, 280], color: '2563EB' }
-                ]
+                chartData: {
+                  title: 'Revenue Projection 2026',
+                  categories: ['Q1', 'Q2', 'Q3', 'Q4'],
+                  series: [
+                    { name: 'Revenue', values: [100, 150, 200, 280], color: '2563EB' }
+                  ],
+                },
               },
               version: 1,
               checksum: 'mock-1'
@@ -113,11 +115,13 @@ describe('Sprint 4: Vector SVG Chart Export, PDF Headers/Footers & Cell Colors',
               type: 'chart',
               xml: null,
               metadata: {
-                title: 'Market Share',
-                categories: ['North America', 'Europe', 'Asia'],
-                series: [
-                  { name: 'Share %', values: [45, 30, 25] }
-                ]
+                chartData: {
+                  title: 'Market Share',
+                  categories: ['North America', 'Europe', 'Asia'],
+                  series: [
+                    { name: 'Share %', values: [45, 30, 25] }
+                  ],
+                },
               },
               version: 1,
               checksum: 'mock-1'
@@ -268,7 +272,7 @@ describe('R-48: chart insert joins the shared same-anchor after-chain', () => {
     expect(astIdSequence(ast).length).toBe(nodesAfterInsert);
     const nodeAfter = ast.sections.flatMap((s: any) => s.nodes).find((n: any) => n.id === 'chart-upd');
     expect(nodeAfter.version).toBe(2);
-    expect(nodeAfter.metadata.title).toBe('Updated');
+    expect(nodeAfter.metadata.chartData.title).toBe('Updated');
     const zipAdapter = parser.getZipAdapter();
     expect(zipAdapter.hasFile('word/charts/chart1.xml')).toBe(true);
     expect(zipAdapter.hasFile('word/charts/chart2.xml')).toBe(false);
@@ -366,7 +370,7 @@ describe('R-14: chart update stale body advisory', () => {
     expect(ast.sections.flatMap((s: any) => s.nodes).length).toBe(countBefore);
     const chartNode = ast.sections.flatMap((s: any) => s.nodes).find((n: any) => n.id === 'chart-r14');
     expect(chartNode.version).toBe(2);
-    expect(chartNode.metadata.title).toBe('July Revenue Update');
+    expect(chartNode.metadata.chartData.title).toBe('July Revenue Update');
     const zipAdapter = parser.getZipAdapter();
     expect(zipAdapter.hasFile('word/charts/chart1.xml')).toBe(true);
     expect(zipAdapter.hasFile('word/charts/chart2.xml')).toBe(false);

@@ -86,10 +86,13 @@ export function executeCallout(op: CalloutOperation, ast: DocumentAST, parser?: 
   const themeKey = resolvedTheme.toLowerCase();
   const warnings: string[] = [];
   let theme = THEMES[themeKey];
+  // The theme that is drawn: the one a reader of the saved file finds by its border colour.
+  let drawnTheme = themeKey;
   if (!theme) {
     const fallbackKey = (guideDefault ?? 'indigo').toLowerCase();
     theme = THEMES[fallbackKey] ?? THEMES.indigo;
     const effectiveFallback = THEMES[fallbackKey] ? fallbackKey : 'indigo';
+    drawnTheme = effectiveFallback;
     warnings.push(
       `Unknown callout theme '${resolvedTheme}'; fell back to '${effectiveFallback}'. ` +
       `Remedy: use one of indigo, emerald, amber, slate, rose` +
@@ -279,7 +282,7 @@ export function executeCallout(op: CalloutOperation, ast: DocumentAST, parser?: 
     xml: tbl,
     metadata: {
       text: `${resolvedTitle ? resolvedTitle + ': ' : ''}${resolvedText}`,
-      callout: { theme: themeKey, title: resolvedTitle },
+      callout: { theme: drawnTheme, title: resolvedTitle },
       hasCitation: false,
       hasComment: false,
       hasBookmark: false,

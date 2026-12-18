@@ -159,14 +159,15 @@ describe('a failed batch keeps the sections', () => {
     expect(s.ast.sections).toHaveLength(countFileSections(s.parser.rezip()));
   });
 
-  it('a section made in the session keeps its generated id and the split', async () => {
+  it('a section made in the session keeps its id and the split', async () => {
     const s = await open(SECTION_SHAPES['two-sections'].build());
     const anchor = s.ast.sections[1].nodes[0].id;
     await apply(s, { action: 'insert', type: 'sectionBreak', anchor, position: 'after' });
     expect(s.ast.sections).toHaveLength(3);
     const ids = s.ast.sections.map((section) => section.id);
-    expect(ids.slice(0, 2)).toEqual(['sec_root', 'sec_2']);
-    expect(ids[2]).not.toMatch(/^sec_\d$/); // the session's hashed id, not a position
+    // Each is named by the break that starts it.
+    expect(ids[0]).toBe('sec_root');
+    expect(ids.slice(1).join(' ')).toMatch(/^sec_[0-9A-F]{8} sec_[0-9A-F]{8}$/);
 
     await failAfter(s, { action: 'insert', type: 'paragraph', text: 'Rolled back' });
 

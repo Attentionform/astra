@@ -43,7 +43,7 @@ function chartAst(series: any[], categories = ['A', 'B', 'C']): any {
     sections: [{
       id: 'sec_1', heading: null, pageSetup: null, version: 1, checksum: 's1',
       nodes: [node('ch_pie', 'chart', null, {
-        ...meta(''), title: 'Share', categories, series, chartType: 'pie',
+        ...meta(''), chartData: { title: 'Share', categories, series, chartType: 'pie' }, categories, series, chartType: 'pie',
       })],
     }],
   };

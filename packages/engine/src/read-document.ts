@@ -9,7 +9,7 @@ import { resolveTableSelector } from './table-selector';
 import type { DocumentAST } from './ast';
 import type { DocxParser } from './parser';
 import type { ToonGenerator } from './toon';
-import { resolveSectionScope } from './toon';
+import { resolveSectionScope, withSectionList } from './toon';
 import { countHeadings } from './heading-style';
 import { computeDocStats } from './stats';
 import { describePage } from './page/describe';
@@ -201,9 +201,11 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
     /* the core properties are advice: the read does not fail on them */
   }
   const totalNodes = table.rows.length;
+  // The command line lists the section ids under its rows; the other callers get them with the text.
+  const listed = (text: string): string => (options.cli ? text : withSectionList(text, ast.sections));
   let fullText = '';
   try {
-    fullText = toon.renderToonText(table);
+    fullText = listed(toon.renderToonText(table));
   } catch (err: unknown) {
     throw fail(`${label}: TOON render failed: ${err instanceof Error ? err.message : String(err)}`, `Retry ${label} with fidelity standard and a smaller maxTextLength.`);
   }
@@ -318,7 +320,7 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
 
   const returnedNodes = sliced.length;
   const hasMore = start + returnedNodes < totalNodes;
-  const toonText = toon.renderToonText({ headers: table.headers, rows: sliced, fidelity: 'lossy', tier: table.tier });
+  const toonText = listed(toon.renderToonText({ headers: table.headers, rows: sliced, fidelity: 'lossy', tier: table.tier }));
   const out: Record<string, unknown> & { toonText: string; totalNodes: number; returnedNodes: number } = {
     ...head,
     toonText,

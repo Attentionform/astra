@@ -82,9 +82,7 @@ describe('Byte-Hash Fidelity Automated Test (Zero-Touch Invariance)', () => {
     const initialAst = await parser.getAST();
 
     const initialChecksums = new Map<string, string>();
-    const sectionChecksums = new Map<string, string>();
     for (const sec of initialAst.sections) {
-      sectionChecksums.set(sec.id, sec.checksum);
       for (const node of sec.nodes) {
         initialChecksums.set(node.id, node.checksum);
       }
@@ -116,7 +114,6 @@ describe('Byte-Hash Fidelity Automated Test (Zero-Touch Invariance)', () => {
     // Verify all earlier untouched sections remain 100% byte-identical
     for (let s = 0; s < reloadedAst.sections.length - 1; s++) {
       const untouchedSec = reloadedAst.sections[s];
-      expect(untouchedSec.checksum).toBe(sectionChecksums.get(untouchedSec.id));
       for (const node of untouchedSec.nodes) {
         expect(node.checksum).toBe(initialChecksums.get(node.id));
       }

@@ -10,6 +10,8 @@ import { createWordElement } from '../ooxml/ns';
 import { PPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
 import { trackPropertyChanges } from '../ooxml/property-tracker';
 import { takeRevisionId } from '../ooxml/revision-ids';
+import { SETTINGS_PART, settingsFlag } from '../ooxml/settings';
+import { writeSettings } from './settings-part';
 import { markParagraphMark, trackDeletedBlock, trackInsertedBlock, type RevisionContext } from '../ooxml/tracked-marks';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -81,6 +83,35 @@ function ownText(ast: DocumentAST, parser: DocxParser, index: number, targetType
   if (!target) return undefined;
   const dom = new DOMParser().parseFromString(parser.getZipAdapter().readText(`word/${target.replace(/^\/?word\//, '')}`), 'text/xml');
   return visibleText(dom.documentElement as unknown as Element);
+}
+
+/** The header and footer references of every section. */
+const pageReferences = (parser: DocxParser): Element[] =>
+  parser.getSectPrElements().flatMap((sectPr) => ['w:headerReference', 'w:footerReference'].flatMap((tag) => Array.from(sectPr.getElementsByTagName(tag))));
+
+export const hasEvenPagePart = (parser: DocxParser): boolean => pageReferences(parser).some((ref) => ref.getAttribute('w:type') === 'even');
+
+/**
+ * Even-page headers and footers show only while the whole document has "different odd and even pages" on. An operation that writes
+ * one switches it on, and removing the last one switches it off. Returns what the caller should know when it was switched on.
+ */
+export function followEvenPages(op: unknown, parser: DocxParser, ast: DocumentAST, hadEvenPart: boolean): string | undefined {
+  const { action, operation, target, pageType: given, params } = op as { action?: string; operation?: string; target?: unknown; pageType?: unknown; params?: { pageType?: unknown } };
+  const pageType = params?.pageType ?? given;
+  const writesPart = action === 'headerFooter' || /^(header|footer)\b/.test(String(target ?? ''));
+  if (pageType !== 'even' || !writesPart) return undefined;
+  const even = hasEvenPagePart(parser);
+  const zip = parser.getZipAdapter();
+  const on = settingsFlag(zip.readTextOrNull(SETTINGS_PART), 'w:evenAndOddHeaders');
+  if (operation === 'remove') {
+    // Only when this removal took the last one: a document may leave its even pages empty on purpose.
+    if (on && hadEvenPart && !even) writeSettings(parser, ast, { evenAndOddHeaders: false });
+    return undefined;
+  }
+  if (on || !even) return undefined;
+  writeSettings(parser, ast, { evenAndOddHeaders: true });
+  if (!pageReferences(parser).some((ref) => (ref.getAttribute('w:type') || 'default') === 'default')) return undefined;
+  return 'Different odd and even pages is now on for the whole document, as in Word: the default header and footer show on odd pages only. Write each one that even pages need with pageType \'even\'.';
 }
 
 type HeaderFooterOutcome = { revisionIds: number[]; notTracked?: string; warnings?: string[] } | void;

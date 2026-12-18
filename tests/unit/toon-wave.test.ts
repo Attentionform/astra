@@ -336,7 +336,7 @@ describe('Wave-2D docs honesty (P1-7)', () => {
     const gen = new ToonGenerator();
     // Cover the list-level branch synthetically.
     const doc = new DOMParser().parseFromString(
-      `<w:p xmlns:w="${W_NS}"><w:r><w:t>listed</w:t></w:r></w:p>`,
+      `<w:p xmlns:w="${W_NS}"><w:pPr><w:numPr><w:ilvl w:val="2"/></w:numPr></w:pPr><w:r><w:t>listed</w:t></w:r></w:p>`,
       'text/xml'
     );
     const listNode: AstNode = {
@@ -346,7 +346,7 @@ describe('Wave-2D docs honesty (P1-7)', () => {
       metadata: {
         text: 'listed', hasCitation: false, hasComment: false, hasBookmark: false,
         hasTrackedChanges: false, hasEquation: false, hasField: false,
-        hasImage: false, hasHyperlink: false, listLevel: 2,
+        hasImage: false, hasHyperlink: false,
       },
       version: 1,
       checksum: 'syn',

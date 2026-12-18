@@ -41,9 +41,10 @@ describe('the model has the sections the file has', () => {
       expect(blockTexts(ast)).toEqual(fileBlocksBySection(buf));
     });
 
-    it(`${source.name}: section ids are sec_root, sec_2, sec_3 ... and no block is in two sections`, async () => {
+    it(`${source.name}: section ids are sec_root and then the break that starts each, and no block is in two sections`, async () => {
       const { ast } = await open(source.build());
-      expect(ast.sections.map((s) => s.id)).toEqual(ast.sections.map((_, i) => (i === 0 ? 'sec_root' : `sec_${i + 1}`)));
+      const starts = ast.sections.slice(0, -1).map((section) => (section.nodes.at(-1)!.xml as Element).getAttribute('w14:paraId'));
+      expect(ast.sections.map((s) => s.id)).toEqual(['sec_root', ...starts.map((paraId) => `sec_${paraId}`)]);
       const ids = ast.sections.flatMap((s) => s.nodes.map((n) => n.id));
       expect(new Set(ids).size).toBe(ids.length);
     });

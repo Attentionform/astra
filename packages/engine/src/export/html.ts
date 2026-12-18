@@ -675,14 +675,8 @@ function renderMergedTableHtml(merges: TableMerges): string {
  */
 export function renderTable(node: ExportNodeLike): string {
   const metaRec = metaRecordOf(node);
-  const metaHeaders = metaRec['headers'];
   const nodeHeaders = node.headers;
-  let headers: string[] = Array.isArray(metaHeaders)
-    ? (metaHeaders as unknown[]).map(String)
-    : Array.isArray(nodeHeaders)
-      ? (nodeHeaders as unknown[]).map(String)
-      : [];
-  const metaRows = metaRec['rows'];
+  let headers: string[] = Array.isArray(nodeHeaders) ? (nodeHeaders as unknown[]).map(String) : [];
   const nodeRows = node.rows;
   const coerceRows = (v: unknown): string[][] => {
     if (!Array.isArray(v)) return [];
@@ -691,11 +685,7 @@ export function renderTable(node: ExportNodeLike): string {
     if (Array.isArray(arr[0])) return (arr as unknown[][]).map((r) => (r as unknown[]).map(String));
     return [];
   };
-  let rows: string[][] = Array.isArray(metaRows)
-    ? coerceRows(metaRows)
-    : Array.isArray(nodeRows)
-      ? coerceRows(nodeRows)
-      : [];
+  let rows: string[][] = Array.isArray(nodeRows) ? coerceRows(nodeRows) : [];
   let cellColors: Array<Array<{ bg?: string; color?: string }>> = [];
 
   if (headers.length === 0 && rows.length === 0 && Array.isArray(nodeRows)) {
@@ -1065,7 +1055,7 @@ export function convertAstToHtml(
         const strOr = (v: unknown, fallback: string): string => (typeof v === 'string' ? v : fallback);
         const arrOr = <T>(v: unknown, fallback: T): T => (Array.isArray(v) ? (v as T) : fallback);
         const chartData = (meta['chartData'] as { title?: string; categories?: string[]; series?: Array<{ name: string; values: number[]; color?: string }>; chartType?: string; holeSize?: number } | undefined) || {
-          title: strOr(meta['title'], 'Data Analysis Chart'),
+          title: 'Data Analysis Chart',
           categories: arrOr<string[]>(meta['categories'], ['Q1', 'Q2', 'Q3', 'Q4']),
           series: arrOr<Array<{ name: string; values: number[]; color?: string }>>(meta['series'], [{ name: 'Series 1', values: [25, 45, 60, 85], color: '2563EB' }]),
           chartType: strOr(meta['chartType'], 'bar3D')

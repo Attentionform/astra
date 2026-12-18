@@ -136,12 +136,7 @@ describe('where the page numbers come from', () => {
     const ast: any = await parser.getAST();
     const result: any = await new OperationEngine(ast, parser).executeBatch({ operations: toc() } as never);
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
-    const nodes = ast.sections.flatMap((s: any) => s.nodes).filter((n: any) => String(n.id).startsWith('toc_'));
-    expect(nodes.length).toBeGreaterThan(1);
-    for (const node of nodes) {
-      expect(node.metadata.tocPageSource).toBe('estimate');
-      expect(node.metadata.tocPageEstimate).toBe(true);
-    }
+    expect(result.warnings).toContain('Baked TOC page numbers are estimates; Word recalculates on open (updateFields).');
   });
 });
 

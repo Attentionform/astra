@@ -517,7 +517,6 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
       xml: chartXmlNode,
       metadata: {
         text: resolved.title || fallbackText,
-        title: resolved.title || fallbackTitle,
         categories: insertedCategories,
         series: insertedSeries,
         chartType: resolved.chartType || 'column',
@@ -1985,10 +1984,8 @@ export function executeChartUpdate(op: ChartOperation, ast: DocumentAST, parser?
     };
     // Match the reader shape exactly: a title-less chart has no title key.
     if (metadataTitle === undefined) {
-      delete nextMetadata.title;
       delete (nextMetadata.chartData as Record<string, unknown>).title;
     } else {
-      nextMetadata.title = metadataTitle;
       (nextMetadata.chartData as Record<string, unknown>).title = metadataTitle;
     }
     node.metadata = nextMetadata;

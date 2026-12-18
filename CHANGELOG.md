@@ -144,6 +144,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **Breaking: section ids name the break, not the position.** The first section is `sec_root` as before. Every other section is `sec_` and the paragraph id of the break that starts it (`sec_3F2A9C1B`), no longer `sec_2`, `sec_3`. The id is the same live and after reopening, and stays when a section is added above it. `Section.checksum` is removed from the engine types: it was empty after reading a file. Because the ids cannot be guessed, the `inspect` text of a document with more than one section now lists them.
+- **Breaking: facts that only an unsaved document had are gone from `node.metadata`.** `headers`, `rows`, `title` (charts: use `chartData.title`), `listLevel`, `listStyle`, `tocPageSource`, `tocPageEstimate`, `tocPageNote`, `alertType` and `calloutType` are removed: a reopened file did not have them. A table now has `tableDimensions` after opening a file too. When contents page numbers are estimates, the batch says so in `warnings`. The outline no longer flags `[L1]` on a list item; its style (`list:bullet:L1`) and `[N:id/level]` carry the level.
 - **Deleting something that is cited is refused** unless the `delete` says `references: "convert-to-text"` or `"remove"`.
 - **`updateFields` computes** the numbers and references of the document; it asks Word to update on opening only when a field needs a layout (page numbers, table of contents).
 - **A table no longer adopts a figure’s caption**, or a picture a table’s, when the two stand next to each other.
@@ -237,6 +239,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A file with no `word/settings.xml` refused page and even-page header settings.** Some programs write no settings part. ASTra now makes it when a setting needs it.
+- **Headers and footers that were just written show in Markdown export without a save.** The lists of headers and footers were updated only for parts that already had one.
+- **A callout asked for with a theme that does not exist is recorded with the theme that was drawn.**
+- **An even-page header or footer showed nowhere.** `pageType: "even"` wrote the part but did not switch on different odd and even pages, so Word never showed it. It does now, warns when the default header or footer is left to odd pages, and switches it off when the last even-page one is removed. `sectPrFlags.evenAndOddHeaders` was always `false`; it now reads the document's setting.
 - **`style` with `underline: true` drew no line** in Word or LibreOffice; it now writes a single underline, and `underline: false` also overrides a style that underlines.
 - **A paragraph with a box around it was exported to Markdown and HTML as a ruled line under it.**
 - **Pictures in table cells were left out of Markdown export** without a word; their description now stands in the cell.
