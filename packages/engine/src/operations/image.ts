@@ -298,6 +298,11 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
   }
   const relsManipulator = new RelationshipsManipulator(ast);
 
+  // Only these two write a caption; another one would take the words and drop them.
+  if (op.captionText && op.operation !== 'insert' && op.operation !== 'setCaption') {
+    throw toError('E_VALIDATION', `image ${op.operation} writes no caption`, "caption the picture with { action:'image', operation:'setCaption', target, captionText }.");
+  }
+
   // Read the position before anything changes, so that a wrong one leaves the document as it was.
   const place = picturePosition(op);
   if (place) {
@@ -572,7 +577,8 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     targetSection.version += 1;
     const notes: string[] = [];
     if (op.label !== undefined && parser) {
-      // A new caption is tracked as one inserted paragraph, its number with it.
+      // A new caption is not marked here: content-tracker.ts marks the whole new paragraph after the operation, its number with it.
+      // Only the number added to a caption that exists is marked here.
       const track = isCaptionSibling && trackingRequested(op, ast.settings.trackChanges)
         ? { ...revisionStampOf(op, ast.settings.defaultAuthor), next: () => takeRevisionId(ast) }
         : undefined;

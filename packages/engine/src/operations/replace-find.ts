@@ -111,7 +111,7 @@ export function executeFindReplace(ast: DocumentAST, input: FindReplaceInput): F
     if (places.some((place) => place.math.some((equation) => place.text.slice(equation.start, equation.end).match(pattern)))) {
       refuse(
         `The text '${find}' stands only inside an equation ${where}, which replace does not change.`,
-        "Change the equation with action 'equation' operation 'replace', or look for words outside it.",
+        "Change the formula with action 'equation' operation 'replace' on the paragraph, which keeps the words around it (give find, the LaTeX of the formula, when there are several), or look for words outside it.",
       );
     }
     refuse(

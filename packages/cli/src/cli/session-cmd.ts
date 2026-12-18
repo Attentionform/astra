@@ -421,7 +421,12 @@ export async function cmdSession(out: GlobalOpts, args: string[]): Promise<numbe
         const sessionId = hasId ? positional[0] : undefined;
         const tool = hasId ? positional[1] : positional[0];
         const raw = hasId ? positional[2] : positional[1];
-        if (!tool) return usage(out, 'session call takes [<sessionId>] <tool> [<json params>|-]');
+        // Checked before the daemon is asked, so a slip in a name is not answered with "the documents are gone".
+        const names = (await import('@attentionform/astra-mcp-server/serve')).workerToolNames();
+        if (!tool || !names.includes(tool)) {
+          const wrong = tool ? `no tool '${tool}'` : 'session call takes [<sessionId>] <tool> [<json params>|-]';
+          return usage(out, `session call: ${wrong}. Tools: ${names.join(', ')}`);
+        }
         const params = await parseJsonArg(raw);
         if (typeof params === 'string') return usage(out, `session call: ${params}`);
         if (sessionId !== undefined && !NO_SESSION_TOOLS.has(tool) && params.sessionId === undefined) params.sessionId = sessionId;

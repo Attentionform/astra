@@ -1,6 +1,8 @@
 import { createWordElement, createMathElement } from '../ooxml/ns';
 import { takeRevisionId } from '../ooxml/revision-ids';
-import { trackDeletedContent, trackInsertedRuns } from '../ooxml/tracked-marks';
+import { trackDeletedContent, trackDeletedRuns, trackInsertedRuns } from '../ooxml/tracked-marks';
+import { isDeletedMath, textWithMath } from '../ooxml/math-text';
+import { ommlToLatex } from '../ooxml/omml';
 import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { toError } from '../errors';
 import { latexToOmmlElement } from '../ooxml/omml';
@@ -30,10 +32,12 @@ export interface EquationOperation extends BaseOperation {
   anchor?: string;
   position?: 'before' | 'after';
   target?: string;
+  /** replace: the LaTeX of the formula to change, as inspect shows it, when the paragraph holds more than one. */
+  find?: string;
   /**
    * The equation, as a subset of LaTeX or as plain math text. LaTeX is converted to a Word equation. Supported: fractions, binomials, roots, subscripts and
    * superscripts, sums and integrals, brackets and norms, matrices, `cases`, `aligned`, braces and lines over and under, the math alphabets (`\mathbb`, `\mathcal`,
-   * `\mathfrak`), bold and upright letters, symbols and named functions. Text without a backslash is stored as written. A construct that is not supported
+   * `\mathfrak`), bold, upright and typewriter letters, symbols and named functions. Text without a backslash is stored as written. A construct that is not supported
    * throws `E_VALIDATION`.
    */
   latex: string;
@@ -130,6 +134,29 @@ function buildEquationParagraph(doc: Document, id: string, latex: string, mode?:
 // Strict superset of the retired E1 mini-converter: every E1-mapped macro
 // maps identically, plus matrix environments (m:m), a larger symbol table,
 // \det, \quad/\qquad spacing, and \begin{array}{lcr}.
+
+/**
+ * The formulas of a paragraph that a replacement changes in place, or `undefined` when the whole paragraph becomes the
+ * formula (it holds no words and at most one formula).
+ */
+function formulasToChange(paragraph: Element, find: string | undefined, target: string): Element[] | undefined {
+  const formulas = Array.from(paragraph.getElementsByTagName('m:oMath')).filter((math) => !isDeletedMath(math));
+  const bare = (latex: string): string => latex.replace(/^\s*(\$+|\\\(|\\\[)|(\$+|\\\)|\\\])\s*$|\s+/g, '');
+  const read = formulas.map((math) => ommlToLatex(math) ?? Array.from(math.getElementsByTagName('m:t')).map((t) => t.textContent || '').join(''));
+  const shown = (): string => read.map((latex) => `'${latex}'`).join(', ');
+  if (find !== undefined) {
+    const matches = formulas.filter((_, index) => bare(read[index]) === bare(find));
+    if (matches.length === 0) {
+      throw toError('E_VALIDATION', `No formula of '${target}' reads '${find}'`, formulas.length ? `give find as one of these: ${shown()}.` : 'leave find out: the paragraph holds no formula.');
+    }
+    return matches;
+  }
+  if (formulas.length > 1) {
+    throw toError('E_VALIDATION', `'${target}' holds ${formulas.length} formulas`, `name the one to change with find, one of: ${shown()}.`);
+  }
+  const words = Array.from(paragraph.getElementsByTagName('w:t')).some((t) => (t.textContent ?? '').trim() !== '');
+  return formulas.length === 1 && words ? formulas : undefined;
+}
 
 /** Builds the OMML body shared by insert + replace (validated before any DOM/AST mutation). */
 function buildValidatedOMathPara(doc: Document, latex: string, mode?: EquationOperation['mode']): Element {
@@ -456,10 +483,25 @@ export function executeEquation(
       "Insert the equation next to it with action 'equation' operation 'insert', or delete the object first."
     );
   }
+  // A formula that stands in a sentence, or one of several, is changed by itself: the paragraph keeps the rest.
+  const formula = formulasToChange(targetEl, pick('find', op.find) as string | undefined, resolvedTarget);
   const pPr = targetEl.getElementsByTagName('w:pPr')[0];
   const tracked = trackingRequested(op, ast.settings.trackChanges);
   const revisionIds: number[] = [];
-  if (tracked) {
+  if (formula) {
+    const stamp = revisionStampOf(op, ast.settings.defaultAuthor);
+    const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
+    for (const old of formula) {
+      const fresh = Array.from(replacement.getElementsByTagName('m:oMath')).map((math) => math.cloneNode(true) as Element);
+      for (const math of fresh) old.parentNode!.insertBefore(math, old.nextSibling);
+      if (tracked) {
+        revisionIds.push(...trackDeletedRuns([old], ctx));
+        revisionIds.push(...trackInsertedRuns(fresh, ctx));
+      } else {
+        old.parentNode!.removeChild(old);
+      }
+    }
+  } else if (tracked) {
     // The old equation stays and is marked deleted; the new one follows as an insertion.
     const stamp = revisionStampOf(op, ast.settings.defaultAuthor);
     const ctx = { author: stamp.author, date: stamp.date, next: () => takeRevisionId(ast) };
@@ -473,9 +515,9 @@ export function executeEquation(
     targetEl.appendChild(replacement);
   }
 
-  found.node.metadata.text = latex;
+  found.node.metadata.text = formula && !numbered ? textWithMath(targetEl) : latex;
   found.node.metadata.hasEquation = true;
-  if (numbered) found.node.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(found.node.xml));
+  if (numbered || formula) found.node.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(found.node.xml));
   else found.node.type = 'equation';
   found.node.version += 1;
   return tracked ? { id: found.node.id, revisionIds } : { id: found.node.id };

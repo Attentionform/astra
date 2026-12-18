@@ -96,6 +96,14 @@ describe('the words of a caption', () => {
     expect(body).not.toContain('](https');
   });
 
+  it('adds a new unlabelled picture caption as a tracked insertion that rejecting removes', async () => {
+    const [doc, picture] = await withPicture();
+    const added = await doc.batch([{ action: 'image', operation: 'setCaption', target: picture, captionText: 'Figure 1: Fresh', trackChanges: true }]);
+    expect(added.revisionIds?.length).toBeGreaterThan(0);
+    await doc.batch([{ action: 'trackedChange', operation: 'rejectAll' }]);
+    expect(await doc.toMarkdown()).not.toContain('Fresh');
+  });
+
   for (const kind of ['image', 'table'] as const) {
     it(`adds a new labelled ${kind} caption as one tracked insertion that rejecting removes whole`, async () => {
       const [doc, target] = kind === 'image' ? await withPicture() : await withTable();
@@ -198,5 +206,65 @@ describe('a formula deleted as a tracked change', () => {
     const read = await doc.inspect();
     expect(read).not.toContain('y_1');
     expect(read).not.toContain('z^3');
+  });
+});
+
+describe('typewriter letters in a formula', () => {
+  for (const command of ['mathtt', 'texttt']) {
+    it(`writes \\${command} as Word's monospace letters`, async () => {
+      const doc = await Document.create({ markdown: `$$ \\${command}{str} $$` });
+      expect(await xml(doc)).toContain('<m:scr m:val="monospace"/>');
+      expect(await doc.toMarkdown()).toContain(`\\${command}{str}`);
+      expect((await doc.validate()).valid).toBe(true);
+    });
+  }
+});
+
+describe('replacing a formula that stands in a sentence', () => {
+  const make = async (markdown: string) => {
+    const doc = await Document.create({ markdown, compose: { dollarMath: true } });
+    const rows = (await doc.inspect()).split('\n').map((l) => l.split(' | '));
+    return [doc, rows.find((c) => /^\d+$/.test(c[1] ?? '') && c.slice(4).join('|').includes('Water'))![0]] as const;
+  };
+
+  for (const trackChanges of [false, true]) {
+    it(`keeps the words around it${trackChanges ? ', tracked' : ''}`, async () => {
+      const [doc, target] = await make('Water boils at $x^2$ degrees here.');
+      await doc.batch([{ action: 'equation', operation: 'replace', target, latex: 'y^3', trackChanges }]);
+      expect(await doc.toMarkdown()).toContain('Water boils at \\(y^3\\) degrees here.');
+      expect((await doc.validate()).valid).toBe(true);
+      if (trackChanges) {
+        await doc.batch([{ action: 'trackedChange', operation: 'rejectAll' }]);
+        expect(await doc.toMarkdown()).toContain('Water boils at \\(x^2\\) degrees here.');
+      }
+    });
+  }
+
+  it('asks which one when there are several, and changes the one that find names', async () => {
+    const [doc, target] = await make('Water from $a_1$ to $b_2$ here.');
+    await expect(doc.batch([{ action: 'equation', operation: 'replace', target, latex: 'c' }])).rejects.toThrow(/2 formulas/);
+    await doc.batch([{ action: 'equation', operation: 'replace', target, find: 'b_2', latex: 'c_3' }]);
+    expect(await doc.toMarkdown()).toContain('Water from \\(a_1\\) to \\(c_3\\) here.');
+    await expect(doc.batch([{ action: 'equation', operation: 'replace', target, find: 'zz', latex: 'c' }])).rejects.toThrow(/a_1/);
+  });
+});
+
+describe('column widths of a table that exists, as shares', () => {
+  it('takes shares of the table width, as a new table does', async () => {
+    const doc = await Document.create({ markdown: '| a | b |\n| - | - |\n| 1 | 2 |' });
+    const grid = async () => [...(await xml(doc)).matchAll(/<w:gridCol w:w="(\d+)"/g)].map((m) => Number(m[1]));
+    const whole = (await grid()).reduce((a, b) => a + b, 0);
+    await doc.batch([{ action: 'table', operation: 'setColumnWidths', target: 'table:1', widths: ['30%', '70%'] }]);
+    const [first, second] = await grid();
+    expect(first).toBe(Math.round(whole * 0.3));
+    expect(first + second).toBe(whole);
+    await expect(doc.batch([{ action: 'table', operation: 'setColumnWidths', target: 'table:1', widths: ['3000', '70%'] }])).rejects.toThrow(/share/);
+  });
+});
+
+describe('a caption given to a picture operation that writes none', () => {
+  it('is refused with the operation that writes it, not dropped', async () => {
+    const [doc, target] = await withPicture();
+    await expect(doc.batch([{ action: 'image', operation: 'resize', target, width: '1in', captionText: 'Figure 1: Lost' }])).rejects.toThrow(/setCaption/);
   });
 });

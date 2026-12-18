@@ -551,8 +551,8 @@ const tableOp = z.object({
   // Explicit header/single-cell text color for setShading/setCellShading
   // (flat or params-nested; wins over the guide per the precedence invariant).
   textColor: colourField({}, 32).optional(),
-  widths: z.array(z.number()).max(100).describe('Column widths in twips (1440 per inch), one for each column.').optional(),
-  columnWidths: z.array(z.number()).max(100).describe('Column widths in twips (1440 per inch), one for each column.').optional(),
+  widths: z.union([z.array(z.number()).max(100), z.array(z.string().max(16)).max(100)]).describe('Column widths, one each: twips (1440 per inch), or shares of the table width such as "30%".').optional(),
+  columnWidths: z.union([z.array(z.number()).max(100), z.array(z.string().max(16)).max(100)]).describe('Column widths, one each: twips (1440 per inch), or shares of the table width such as "30%".').optional(),
   width: pageWidth,
   indent: z.union([z.number().int(), z.string().max(32)]).describe('setTableAlignment: distance from the left margin.').optional(),
   height: z.number().int().positive().describe('setRowHeight: twips (1440 per inch).').optional(),
@@ -701,6 +701,7 @@ const equationOp = z.object({
   anchor: z.string().min(1).max(256).describe(ANCHOR_REF_SHORT).optional(),
   position: operationInsertPosition,
   target: z.string().min(1).max(256).optional(),
+  find: z.string().min(1).max(50_000).describe('replace: the LaTeX of the formula to change, when the paragraph holds more than one.').optional(),
   id: z.string().min(1).max(256).optional(),
   mode: z.enum(['auto', 'latex', 'plain']).optional(),
   number: z.string().min(1).max(20).describe("insert: 'auto' numbers the equation; 'auto-sub' letters each line (3a, 3b); other text is its number (A.1). Default 'none'.").optional(),

@@ -118,6 +118,15 @@ describe('astra session', () => {
     expect(run(['session', 'stop', '--force']).status).toBe(0);
   });
 
+  it('session call with no tool or a wrong one lists the tools, and does not say that documents are gone', () => {
+    for (const args of [['session', 'call'], ['session', 'call', 'foo']]) {
+      const r = run(args);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain('compose_document');
+      expect(r.stderr).not.toContain('unsaved edits');
+    }
+  });
+
   it('session call new_document starts the daemon when none runs', () => {
     expect(run(['session', 'status']).stdout).toContain('not running');
     const made = run(['session', 'call', 'new_document', '{}']);

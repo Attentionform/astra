@@ -25,6 +25,12 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **Deep list levels line up.** In new documents, list levels 4 to 9 jumped far to the right of level 3. All nine levels now go on by the same step, and so do levels added to a list of an opened file.
 - **A labelled first heading stays a heading under a template.** `# Introduction {#sec:intro}` was taken as the document title and the label was lost. Errors from composing under a template now name the line of your text.
 - **A formula deleted with Track Changes is no longer read as text** by `inspect`, and a caption that holds a formula can be given plain text.
+- **`equation replace` keeps the sentence around a formula.** On a paragraph with text and a formula it replaced the whole paragraph with the new formula. It now changes the formula alone; `find` picks one when the paragraph holds several.
+- **Typewriter letters in formulas:** `\mathtt{…}` and `\texttt{…}` are converted.
+- **`setColumnWidths` takes shares** such as `["30%","70%"]`, as a new table does.
+- **`image` `replace`, `resize` and `reposition` refuse `captionText`** instead of dropping it; `setCaption` writes a caption.
+- **A formula that `compose_document` cannot write** now says how to change the formula, not to retry the same text.
+- **`astra session call` with no tool or an unknown one** lists the tools, and no longer says that open documents are gone.
 - **A picture in Markdown takes a width:** `![alt](file.png){width=4in}`, with or without `#fig:name`.
 - **Note marks of your own:** `footnote` and `endnote` take `mark` (`"*"`, `"†"`), which stands in place of the number, in the text and before the note. LibreOffice prints such a mark twice before every note after the first; Word shows it once.
 - **`table` `updateCell` and `addRow` read the inline marks of `insert table`** (bold, italic, `<sup>`, links, `\(formula\)`); before, they were written as typed.

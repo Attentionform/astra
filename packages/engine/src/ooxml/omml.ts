@@ -112,7 +112,9 @@ const ACCENTS: Record<string, string> = {
   widetilde: '\u0303',
 };
 /** `m:sty` of the wrappers that change the face; `\mathit` is what math already is. */
-const STYLE_OF: Record<string, string> = { mathrm: 'p', mathbf: 'b', boldsymbol: 'bi', bm: 'bi', mathsf: 'p', mathit: '' };
+const STYLE_OF: Record<string, string> = { mathrm: 'p', mathbf: 'b', boldsymbol: 'bi', bm: 'bi', mathsf: 'p', mathtt: 'p', mathit: '' };
+/** `m:scr` of the wrappers that change the alphabet. */
+const SCRIPT_OF: Record<string, string> = { mathsf: 'sans-serif', mathtt: 'monospace', texttt: 'monospace' };
 
 /** A Unicode math alphabet: the code points of its A, a and 0, and the letters that Unicode had elsewhere already. */
 interface Alphabet { upper: number; lower: number; digit?: number; other: Record<string, string> }
@@ -172,7 +174,7 @@ type Tok =
   | { t: 'bar'; pos: number; chr: '|' | '‖' }
   | { t: 'begin'; env: string; colspec: string | null; pos: number }
   | { t: 'end'; env: string | null; pos: number }
-  | { t: 'textlit'; text: string; pos: number; roman?: boolean; sty?: string };
+  | { t: 'textlit'; text: string; pos: number; roman?: boolean; sty?: string; scr?: string };
 
 function isAlpha(c: string): boolean {
   return /^[a-zA-Z]$/.test(c);
@@ -261,7 +263,7 @@ function tokenize(s: string): Tok[] {
         toks.push({ t: 'begin', env, colspec, pos: bs });
         continue;
       }
-      if (name === 'text' || name === 'mbox' || name === 'operatorname' || name === 'textrm' || name === 'textbf' || name === 'textit') {
+      if (name === 'text' || name === 'mbox' || name === 'operatorname' || name === 'textrm' || name === 'textbf' || name === 'textit' || name === 'texttt') {
         if (name === 'operatorname' && s[i] === '*') i++;
         // Space-preserving raw group (E1-identical semantics + messages).
         let j = i;
@@ -291,7 +293,7 @@ function tokenize(s: string): Tok[] {
         if (name === 'operatorname' && !/^[A-Za-z]+$/.test(out)) {
           ommlFail(`'\\operatorname'`, bs, 'only letters are supported inside \\operatorname{...}');
         }
-        toks.push({ t: 'textlit', text: out, pos: bs, roman: name === 'operatorname', sty: name === 'textbf' ? 'b' : name === 'textit' ? 'i' : undefined });
+        toks.push({ t: 'textlit', text: out, pos: bs, roman: name === 'operatorname', sty: name === 'textbf' ? 'b' : name === 'textit' ? 'i' : undefined, scr: SCRIPT_OF[name] });
         continue;
       }
       toks.push({ t: 'cmd', name, pos: bs });
@@ -670,7 +672,7 @@ function parseBase(doc: Document, ctx: Ctx, depth: number): Element[] {
     }
     case 'textlit':
       ctx.i++;
-      return [tok.roman ? functionName(doc, tok.text) : styled(doc, [textlitRun(doc, tok.text)], tok.sty)[0]];
+      return [tok.roman ? functionName(doc, tok.text) : styled(doc, [textlitRun(doc, tok.text)], tok.sty, tok.scr)[0]];
     default:
       return ommlFail(`unexpected ${tokLabel(tok)}`, tok.pos, 'internal converter error');
   }
@@ -1205,7 +1207,7 @@ function parseCommand(
     return [acc];
   }
   if (Object.prototype.hasOwnProperty.call(STYLE_OF, name)) {
-    return styled(doc, letterArg(doc, ctx, depth, `\\${name}`), STYLE_OF[name], name === 'mathsf' ? 'sans-serif' : undefined);
+    return styled(doc, letterArg(doc, ctx, depth, `\\${name}`), STYLE_OF[name], SCRIPT_OF[name]);
   }
   // Cosmetic spacing commands normalize to nothing (math spacing is implicit).
   if (
@@ -1390,6 +1392,7 @@ function exactKids(el: Element, tags: string[]): Element[] {
 /** The command that gives a run its face; '' for the face that math has anyway. */
 function faceCommand(sty: string, scr: string): string {
   if (scr === 'sans-serif' && sty === 'p') return 'mathsf';
+  if (scr === 'monospace' && (sty === 'p' || sty === '')) return 'mathtt';
   if (scr !== '') return notConvertible();
   if (sty === '') return '';
   const found = ({ p: 'mathrm', b: 'mathbf', bi: 'boldsymbol', i: 'textit' } as Record<string, string>)[sty];
@@ -1427,6 +1430,7 @@ function runPiece(r: Element, guard = false): LatexPiece {
   if (text === null || text === '') return notConvertible();
   // A function name is upright by itself, without a command around it.
   if (lit && sty === 'p' && scr === '' && /^[A-Za-z]+$/.test(text)) return barePiece(text, preserve, lit, guard);
+  if (preserve && scr === 'monospace' && !/[{}]/.test(text)) return piece(`\\texttt{${text}}`);
   const face = faceCommand(sty, scr);
   if (preserve && !lit && (sty === 'b' || sty === 'i') && !/[{}]/.test(text)) return piece(`\\text${sty === 'b' ? 'bf' : 'it'}{${text}}`);
   if (face === '') return barePiece(text, preserve, lit, guard);

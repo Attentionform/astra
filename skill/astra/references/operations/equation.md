@@ -15,6 +15,7 @@ Needs `operation`, one of: `insert`, `replace`.
 | `anchor` | string (1 to 256 characters) | no | A node id, or 'start' / 'end' for the first / last block. |
 | `position` | "before" \| "after" | no |  |
 | `target` | string (1 to 256 characters) | no |  |
+| `find` | string (1 to 50000 characters) | no | replace: the LaTeX of the formula to change, when the paragraph holds more than one. |
 | `id` | string (1 to 256 characters) | no |  |
 | `mode` | "auto" \| "latex" \| "plain" | no |  |
 | `number` | string (1 to 20 characters) | no | insert: 'auto' numbers the equation; 'auto-sub' letters each line (3a, 3b); other text is its number (A.1). Default 'none'. |

@@ -120,7 +120,16 @@ export function tableSizeOn(look: InsertTableLook, columns: number, pageSetup: P
   }
   if (look.widths === undefined) return { total, indent };
   const whole = total ?? textWidthTwipsOf(pageSetup);
-  const widths = (look.widths as string[]).map((w) => Math.round((whole * (percentOf(w, 'insert table widths') as number)) / 100));
+  return { widths: sharesToTwips(look.widths as string[], whole, 'insert table widths'), total: whole, indent };
+}
+
+/** Shares such as "30%" as twips of `whole`; the last column takes what the rounding leaves. */
+export function sharesToTwips(shares: unknown[], whole: number, what: string): number[] {
+  const widths = shares.map((share, index) => {
+    const percent = typeof share === 'string' ? percentOf(share, what) : undefined;
+    if (percent === undefined) throw toError('E_VALIDATION', `${what}[${index}] is not a share (got ${JSON.stringify(share)})`, 'give every column as a share such as "30%", or every column in twips.');
+    return Math.round((whole * percent) / 100);
+  });
   widths[widths.length - 1] += whole - widths.reduce((a, b) => a + b, 0);
-  return { widths, total: whole, indent };
+  return widths;
 }

@@ -233,12 +233,11 @@ export function composeErrorFrom(
 ): ComposeDocumentErr {
   const resolved: EngineErrorCode = getEngineErrorCode(err) ?? 'E_VALIDATION';
   const rawMessage = err instanceof Error ? err.message : String(err);
-  const remedy =
-    (err as { remedy?: unknown } | null)?.remedy &&
-    typeof (err as { remedy?: unknown }).remedy === 'string'
-      ? String((err as { remedy?: unknown }).remedy)
-      : fallbackRemedy;
-  return composeError(resolved, sanitizeMcpClientMessage(rawMessage), remedy);
+  // A remedy written into the message, as the formula converter and the compiler do, says more than any other.
+  const written = /\s*Remedy: (.+)$/s.exec(rawMessage);
+  const own = (err as { remedy?: unknown } | null)?.remedy;
+  const remedy = written?.[1] ?? (typeof own === 'string' && own !== '' ? own : fallbackRemedy);
+  return composeError(resolved, sanitizeMcpClientMessage(written ? rawMessage.slice(0, written.index) : rawMessage), remedy);
 }
 
 /** Live node ids in document order (single AST walk; same shape the batch path diffs). */
@@ -495,7 +494,8 @@ export async function handleComposeDocument(
         } catch {
           /* stderr-only, never throws */
         }
-        const hint = typeof first?.hint === 'string' && first.hint ? first.hint : undefined;
+        // The remedy that the failed operation wrote itself says more than the hint made from its message.
+        const hint = [first?.remedy, first?.hint].find((text): text is string => typeof text === 'string' && text !== '');
         throw Object.assign(new Error(`compose_document failed: ${sanitizeMcpClientMessage(rawMessage)}`), {
           code: 'E_VALIDATION',
           remedy:

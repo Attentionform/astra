@@ -28,6 +28,8 @@ import { BORDER_LINES, colourForms, requireBorderSize, requireColour, resolveCol
 import { captionKindOf, numberCaption } from './reference';
 import { captionIsRewritten, keepWithNext, writeMarkedCaption } from './caption-text';
 import { textWithMath } from '../ooxml/math-text';
+import { sharesToTwips } from './insert-table-look';
+import { textWidthTwipsOf } from './chart-size';
 import type { DocxParser } from '../parser';
 
 function isTableReproducible(): boolean {
@@ -314,7 +316,7 @@ export type TableParams =
   | { op: "setCellPadding", rowIndex?: number, colIndex?: number, padding: number | { top?: number; left?: number; bottom?: number; right?: number } }
   | { op: "setCellTextColor", rowIndex?: number, colIndex?: number, color: string }
   | { op: "setKeepTogether" }
-  | { op: "setColumnWidths", widths: number[] }
+  | { op: "setColumnWidths", widths: number[] | string[] }
   | { op: "setBorder" }
   | { op: "setShading" };
 
@@ -370,10 +372,10 @@ export interface TableOperation extends BaseOperation {
   textColor?: string;
   /** Text color for setCellTextColor: 6 hex digits with optional leading '#' (flat alias; also nested in params). */
   color?: string;
-  /** Explicit column widths in DXA for setColumnWidths (flat alias). */
-  widths?: number[];
+  /** Column widths for setColumnWidths: twips, or shares of the table width such as "30%" (flat alias). */
+  widths?: number[] | string[];
   /** Alias for widths (flat alias for setColumnWidths). */
-  columnWidths?: number[];
+  columnWidths?: number[] | string[];
   /** Vertical alignment value for setVerticalAlign (flat alias). */
   vAlign?: string;
   /** Width in DXA for setColumnWidth (flat alias; `w` is the short form). */
@@ -1120,7 +1122,12 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       break;
     }
     case 'setColumnWidths': {
-      const widths = (raw.widths || op.widths || raw.columnWidths || op.columnWidths || op.params?.widths || op.params?.columnWidths) as unknown;
+      let widths = (raw.widths || op.widths || raw.columnWidths || op.columnWidths || op.params?.widths || op.params?.columnWidths) as unknown;
+      if (Array.isArray(widths) && widths.some((w) => typeof w === 'string' && w.trim().endsWith('%'))) {
+        // Shares of the table as it is, or of the text width for a table that states no grid.
+        const grid = Array.from(tblEl.getElementsByTagName('w:tblGrid')[0]?.getElementsByTagName('w:gridCol') ?? []).reduce((sum, col) => sum + (Number(col.getAttribute('w:w')) || 0), 0);
+        widths = sharesToTwips(widths as unknown[], grid || textWidthTwipsOf(ast.sections.find((section) => section.nodes.includes(tableNode as Node))?.pageSetup), 'setColumnWidths widths');
+      }
       if (!Array.isArray(widths) || widths.length === 0) {
         throw new Error(
           `E_VALIDATION: setColumnWidths requires an array of widths in DXA (e.g. widths: [2000, 3000, 3000]) (got ${Array.isArray(widths) ? 'empty array' : typeof widths}). ` +

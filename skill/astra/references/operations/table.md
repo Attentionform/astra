@@ -32,8 +32,8 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `headerFill` | string (up to 32 characters) | no | (see below) |
 | `zebra` | boolean | no |  |
 | `textColor` | string (up to 32 characters) | no | (see below) |
-| `widths` | array of number (up to 100 items) | no | Column widths in twips (1440 per inch), one for each column. |
-| `columnWidths` | array of number (up to 100 items) | no | Column widths in twips (1440 per inch), one for each column. |
+| `widths` | array of number (up to 100 items) or array of string (up to 100 items) | no | Column widths, one each: twips (1440 per inch), or shares of the table width such as "30%". |
+| `columnWidths` | array of number (up to 100 items) or array of string (up to 100 items) | no | Column widths, one each: twips (1440 per inch), or shares of the table width such as "30%". |
 | `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text" or "column" (the text column), "page", "50%" or "120mm". |
 | `indent` | integer or string (up to 32 characters) | no | setTableAlignment: distance from the left margin. |
 | `height` | integer (at least 1) | no | setRowHeight: twips (1440 per inch). |
