@@ -9,6 +9,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `anchor` | string (1 to 256 characters) | no | (see below) |
 | `position` | "before" \| "after" | no |  |
 | `text` | string (up to 500000 characters) | no |  |
+| `markdown` | boolean | no | Read text as inline Markdown (**bold**, *italic*, links) with \(formulas\), as a table cell does. Without it, text is written as typed. |
 | `xml` | string (up to 500000 characters) | no |  |
 | `id` | string (1 to 256 characters) | no |  |
 | `placeholder` | true or object { name } | no | The words are a placeholder: true, or {"name"} for the name that fill takes (letters, digits, _). |

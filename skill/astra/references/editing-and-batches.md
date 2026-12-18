@@ -26,6 +26,7 @@ Ids in the examples are placeholders. Take real ids from `inspect` or `search`.
 
 - `anchor` can be a node id, `start` or `end`. `position` is `before` or `after`.
 - `replace` with `find` changes only those words and keeps the formatting of the rest of the paragraph.
+- `text` is written as typed. With `"markdown": true` an `insert` of a paragraph, a `replace`, a `footnote` and an `endnote` read `**bold**`, `*italic*`, links and `\(formulas\)`, as table cells do.
 - Every field of every operation is in `operations.md` and `operations/<action>.md`.
 - MCP: the tool list shows `execute_batch` in a short form. Call `describe_operation` with `action` to get the exact fields, which are required, and examples. A call is still checked against the full schema.
 - From the command line, `astra help batch <action>` prints the keys with their units, examples and address forms; `astra batch --schema <action>` prints the same as JSON.

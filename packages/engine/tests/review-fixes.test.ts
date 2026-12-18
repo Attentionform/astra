@@ -354,6 +354,16 @@ describe('marked text in operations, when asked for', () => {
     });
   }
 
+  it('is an option of the library methods', async () => {
+    const doc = await Document.create({ markdown: 'Old words here.' });
+    await doc.replaceText('words', '**terms**', { markdown: true });
+    await doc.addParagraph('A *second* line.', { markdown: true });
+    const out = await doc.toMarkdown();
+    expect(out).toContain('Old **terms** here.');
+    expect(out).toContain('A *second* line.');
+    expect(await xml(doc)).toMatch(/<w:i\/>/);
+  });
+
   it('keeps the signs as typed without the key, and says how to have them read', async () => {
     const [doc, target] = await make();
     const reply = await doc.batch([{ action: 'replace', target, text: 'As \\(typed\\) **here**' }]);

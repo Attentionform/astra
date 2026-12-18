@@ -168,6 +168,8 @@ export interface EditOptions {
   trackChanges?: boolean;
   /** The author of a tracked change. */
   author?: string;
+  /** Read the text as inline Markdown with `\\(formulas\\)`, as a table cell does. Without it the text is written as typed. */
+  markdown?: boolean;
 }
 
 export interface ReplaceTextOptions extends EditOptions {

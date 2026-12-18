@@ -13,6 +13,7 @@ Needs `operation`, one of: `insert`.
 | `operation` | "insert" | no |  |
 | `anchor` | string (1 to 256 characters) | yes | A node id, or 'start' / 'end' for the first / last block. |
 | `text` | string (1 to 50000 characters) | yes |  |
+| `markdown` | boolean | no | Read text as inline Markdown (**bold**, *italic*, links) with \(formulas\), as a table cell does. Without it, text is written as typed. |
 | `id` | string (1 to 256 characters) | no |  |
 | `offset` | integer | no | Characters into the paragraph where the mark goes (default: its end). A formula counts as no characters. |
 | `label` | string (1 to 30 characters) | no | A name to cite the footnote by (field insertRef, kind fn). |

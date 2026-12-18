@@ -25,6 +25,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **Deep list levels line up.** In new documents, list levels 4 to 9 jumped far to the right of level 3. All nine levels now go on by the same step, and so do levels added to a list of an opened file.
 - **A labelled first heading stays a heading under a template.** `# Introduction {#sec:intro}` was taken as the document title and the label was lost. Errors from composing under a template now name the line of your text.
 - **A formula deleted with Track Changes is no longer read as text** by `inspect`, and a caption that holds a formula can be given plain text.
+- **Marked text in operations.** `insert` paragraph, `replace` and notes take `markdown: true` to read `**bold**`, `*italic*`, links and `\(formulas\)`, as table cells do. Without the key the text is written as typed, as before.
+- **Search previews show formulas** where they stand in a sentence.
+- **`compose_document` counts the operations that ran**, so `opCount` and `appliedCount` agree under a template.
+- **A page break inserted in a session takes text** without being saved and opened again.
 - **`equation replace` keeps the sentence around a formula.** On a paragraph with text and a formula it replaced the whole paragraph with the new formula. It now changes the formula alone; `find` picks one when the paragraph holds several.
 - **Typewriter letters in formulas:** `\mathtt{…}` and `\texttt{…}` are converted.
 - **`setColumnWidths` takes shares** such as `["30%","70%"]`, as a new table does.

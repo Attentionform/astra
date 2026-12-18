@@ -7,6 +7,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `action` | "replace" | yes |  |
 | `target` | string (1 to 256 characters) | yes |  |
 | `text` | string (up to 500000 characters) | yes |  |
+| `markdown` | boolean | no | Read text as inline Markdown (**bold**, *italic*, links) with \(formulas\), as a table cell does. Without it, text is written as typed. |
 | `find` | string (1 to 1000 characters) | no | Replace only this text; text takes its place. |
 | `occurrence` | integer (at least 1) | no | With find: which match, from 1. |
 | `all` | boolean | no | With find: every match. |
