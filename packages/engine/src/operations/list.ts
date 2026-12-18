@@ -19,7 +19,7 @@ export interface ListOperation extends BaseOperation {
   level?: number;
   delta?: number; // For changeLevel: relative level shift (cur + delta)
   /** For create of a numbered list: the number of the first item. The list then has numbers of its own and does not go on from an earlier one. */
-  start?: number;
+  start?: number | string;
   /** Node id of an existing list item to continue from (for continue; nested params.previousNodeId also honored). */
   previousNodeId?: string;
   params?: Record<string, unknown>;
@@ -162,12 +162,20 @@ export function executeList(op: ListOperation, ast: DocumentAST): void {
   let joinedListStyle: 'bullet' | 'numbered' | undefined;
   let joinedLevel: number | undefined;
   if (resolvedOperation === 'create') {
-    const start = pick('start', op.start) as number | undefined;
+    const start = pick('start', op.start) as number | string | undefined;
     if (start !== undefined) {
-      if (resolvedListType === 'bullet' || !Number.isInteger(start) || start < 0 || start > 32767) {
-        throw toError('E_VALIDATION', `list.create start ${String(start)} is for a numbered or outline list, and is a whole number from 0 to 32767`, "pass listType:'numbered' or 'outline' with start, or omit start.");
+      const parts = typeof start === 'string' && /^\d+(\.\d+){0,8}$/.test(start) ? start.split('.').map(Number) : typeof start === 'number' ? [start] : [];
+      if (resolvedListType === 'bullet' || parts.length === 0 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 32767)) {
+        throw toError('E_VALIDATION', `list.create start ${String(start)} is for a numbered or outline list, and is a whole number from 0 to 32767, or one for each level such as '3.2.1'`, "pass listType:'numbered' or 'outline' with start, or omit start.");
       }
-      numId = numManipulator.newNumberedList(start, typedLevel === undefined ? 0 : typedLevel - 1, resolvedListType);
+      // One number is the number of the first item, at whatever level that item stands.
+      let at = 0;
+      if (parts.length === 1) {
+        const first = ast.sections.flatMap((section) => section.nodes).find((n) => n.id === targets[0]);
+        const heading = resolvedListType === 'outline' && first ? headingOfNode(first)?.level : undefined;
+        at = typedLevel !== undefined ? typedLevel - 1 : heading !== undefined ? clampListLevel(heading - 1) : 0;
+      }
+      numId = numManipulator.newNumberedList(new Map(parts.map((n, i): [number, number] => [at + i, n])), resolvedListType);
     } else numId = numManipulator.getOrCreateList(resolvedListType || 'bullet');
     joinedListStyle = resolvedListType === 'outline' ? 'numbered' : resolvedListType || 'bullet';
   } else if (resolvedOperation === 'continue') {

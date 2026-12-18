@@ -101,7 +101,9 @@ export function executeFindReplace(ast: DocumentAST, input: FindReplaceInput): F
   const found = places.map((place) => ({
     place,
     hits: Array.from(place.text.matchAll(pattern), (m) => ({ start: m.index!, end: m.index! + m[0].length }))
-      .filter((hit) => !place.math.some((equation) => hit.start < equation.end && hit.end > equation.start)),
+      // A match may hold a whole formula among other words; one that starts or ends inside a formula, or is only the formula, is not text.
+      .filter((hit) => !place.math.some((equation) => hit.start < equation.end && hit.end > equation.start
+        && !(hit.start <= equation.start && hit.end >= equation.end && hit.end - hit.start > equation.end - equation.start))),
   }));
   const total = found.reduce((n, f) => n + f.hits.length, 0);
   const where = input.target === DOCUMENT_TARGET ? 'in the document' : `in '${input.target}'`;
@@ -114,7 +116,7 @@ export function executeFindReplace(ast: DocumentAST, input: FindReplaceInput): F
     }
     refuse(
       `The text '${find}' was not found ${where}${input.matchCase ? ' (the match is case-sensitive)' : ''}.`,
-      "Check the exact text with search_content or inspect_document. Pass matchCase: false to ignore capitals. Text that a tracked deletion removed is not matched.",
+      `Check the exact text with search_content or inspect_document. Pass matchCase: false to ignore capitals. Text that a tracked deletion removed is not matched.${places.some((place) => place.math.length > 0) ? ' A formula reads as \\(its LaTeX\\), as inspect shows it.' : ''}`,
     );
   }
   if (occurrence !== undefined && occurrence > total) {

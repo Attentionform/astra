@@ -1,4 +1,5 @@
 import { printedPageEstimator } from '../manipulators/toc-printed-pages';
+import { END_BOOKMARK, ensureEndBookmark } from '../ooxml/end-bookmark';
 import { appendRunText } from '../ooxml/paragraph-text';
 import { textWidthTwipsOf } from './chart-size';
 import { createWordElement } from '../ooxml/ns';
@@ -262,6 +263,7 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
         // session-only attribute here would pass the batch and die at the
         // validator-gated save. Fail fast with the true error instead.
         assertHeaderFooterParagraphClean(partPara, resolvedOperation, hfTarget.target);
+        if (resolvedOperation === 'insertPageNumber' && parser) ensureEndBookmark(parser.getDocumentDom());
         appendElementsToHeaderFooter(ast, parser, [partPara], {
           targetType: hfTarget.target,
           pageType: hfTarget.pageType,
@@ -414,7 +416,8 @@ function buildHeaderFooterFieldParagraph(
     addTextRun('Page ');
     addField('PAGE');
     addTextRun(' of ');
-    addField('NUMPAGES');
+    // As the token {pages} does: the number of the last page of this numbering, which NUMPAGES (the count of sheets) is not once a section starts at 4.
+    addField(`PAGEREF ${END_BOOKMARK} \\h`);
   } else {
     addTextRun('Words: ');
     addField('NUMWORDS');

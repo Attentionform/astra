@@ -256,6 +256,8 @@ export interface ChartOperation extends BaseOperation {
   series?: Chart3DSeries[] | Chart2DSeries[];
   style?: ChartStyle;
   anchor?: string;
+  /** insert: which side of the anchor the chart goes; after when omitted. */
+  position?: 'before' | 'after';
   id?: string;
   target?: string;
   widthEmu?: number;
@@ -377,6 +379,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
 
   // A run of inserts on one anchor keeps its order (see after-point.ts). The id of the last block of the run is the DOM anchor, so the drawing
   // lands there in both the model and the document.
+  const before = op.position === 'before';
   let chainHost: Node | undefined;
   let effectiveAnchor: Node | undefined;
   if (resolved.anchor) {
@@ -387,7 +390,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
         break;
       }
     }
-    if (chainHost) effectiveAnchor = appendPoint(ast, chainHost).node;
+    if (chainHost) effectiveAnchor = before ? chainHost : appendPoint(ast, chainHost).node;
   }
   const domAnchorId = effectiveAnchor ? effectiveAnchor.id : resolved.anchor;
   // The default size fits the text area of the section the chart goes into.
@@ -460,6 +463,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
       categories: resolved.categories,
       series: preparedSeries as Chart3DSeries[] | undefined,
       anchorNodeId: domAnchorId,
+      anchorPosition: op.position,
       id: resolved.id,
       widthEmu: chartSize.widthEmu,
       heightEmu: chartSize.heightEmu,
@@ -477,6 +481,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
       series: preparedSeries,
       holeSize: resolved.holeSize,
       anchorNodeId: domAnchorId,
+      anchorPosition: op.position,
       id: resolved.id,
       widthEmu: chartSize.widthEmu,
       heightEmu: chartSize.heightEmu,
@@ -543,7 +548,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
       (chainHost && effectiveAnchor ? locateNode(ast.sections, effectiveAnchor.id) : undefined) ??
       (resolved.anchor ? locateNode(ast.sections, resolved.anchor) : undefined);
     if (placeAfter) {
-      insertIntoSection(ast.sections, placeAfter.section, placeAfter.index + 1, [newNode]);
+      insertIntoSection(ast.sections, placeAfter.section, placeAfter.index + (before ? 0 : 1), [newNode]);
     } else {
       lastSection(ast.sections)!.nodes.push(newNode);
     }
@@ -559,7 +564,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
       const note = columnLayoutNote(placedIn, 'the chart');
       if (note) insertWarning = insertWarning ? `${insertWarning}; ${note}` : note;
     }
-    if (resolved.anchor && chainHost) rememberAfter(chainHost, [newNode], op);
+    if (resolved.anchor && chainHost && !before) rememberAfter(chainHost, [newNode], op);
   }
   return insertWarning ? { possiblyStaleBodyRefs: [], warnings: [insertWarning] } : undefined;
 }

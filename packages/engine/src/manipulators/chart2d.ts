@@ -57,6 +57,7 @@ export interface CreateChart2DOptions {
 
 export interface InsertChart2DOptions extends CreateChart2DOptions {
   anchorNodeId?: string;
+  anchorPosition?: 'before' | 'after';
   id?: string;
   widthEmu?: number; // Default 5486400 (6 inches)
   heightEmu?: number; // Default 2377440 (2.6 inches)
@@ -805,7 +806,7 @@ export class Chart2DManipulator {
 
       let drawingNodeId: string | undefined;
       if (options.anchorNodeId) {
-        drawingNodeId = this.parser.insertRootNode(drawingXml, options.anchorNodeId, 'after', options.id);
+        drawingNodeId = this.parser.insertRootNode(drawingXml, options.anchorNodeId, options.anchorPosition ?? 'after', options.id);
       } else {
         drawingNodeId = this.parser.insertRootNode(drawingXml, undefined, 'append', options.id);
       }

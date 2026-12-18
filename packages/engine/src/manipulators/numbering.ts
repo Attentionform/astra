@@ -290,7 +290,7 @@ export class NumberingManipulator {
    * A numbered list whose numbers are its own: a new `w:num` on the numbered definition that starts `level` at `start` and every other level
    * at 1. Returns its numId.
    */
-  public newNumberedList(start: number, level: number, kind: 'numbered' | 'outline' = 'numbered'): string {
+  public newNumberedList(starts: ReadonlyMap<number, number>, kind: 'numbered' | 'outline' = 'numbered'): string {
     const base = this.getOrCreateList(kind);
     const concrete = (this.ast.numbering?.concreteNum ?? {}) as Record<string, Element>;
     const source = concrete[base];
@@ -305,7 +305,7 @@ export class NumberingManipulator {
       const override = createWordElement(doc, 'w:lvlOverride');
       override.setAttribute('w:ilvl', String(ilvl));
       const from = createWordElement(doc, 'w:startOverride');
-      from.setAttribute('w:val', String(ilvl === level ? start : 1));
+      from.setAttribute('w:val', String(starts.get(ilvl) ?? 1));
       override.appendChild(from);
       num.appendChild(override);
     }

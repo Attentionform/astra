@@ -45,6 +45,8 @@ export interface ImageOperation extends BaseOperation {
   action: 'image';
   operation: 'insert' | 'replace' | 'resize' | 'reposition' | 'setWrap' | 'setCaption' | 'delete' | 'setAltText';
   anchor?: string; // Required for insert
+  /** insert: which side of the anchor the picture goes; after when omitted. */
+  position?: 'before' | 'after';
   target?: string; // Required for resize, reposition, delete (targets the drawing ID)
   fileData?: string; // base64 or data URL (for insert)
   filePath?: string; // file inside allowedDir, resolved against the session jail (for insert; exclusive with fileData)
@@ -966,7 +968,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     : `img_${Date.now()}_${++nodeIdSeq}`);
   let drawingNodeId: string | undefined;
   if (parser) {
-    drawingNodeId = parser.insertRootNode(drawingXml, op.anchor, 'after', imgId);
+    drawingNodeId = parser.insertRootNode(drawingXml, op.anchor, op.position ?? 'after', imgId);
   }
 
   if (ast.sections.length > 0) {
@@ -1003,7 +1005,7 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
     // side appends before the body's sectPr), so the last section.
     const placeAfter = op.anchor ? locateNode(ast.sections, op.anchor) : undefined;
     if (placeAfter) {
-      insertIntoSection(ast.sections, placeAfter.section, placeAfter.index + 1, [newNode]).version += 1;
+      insertIntoSection(ast.sections, placeAfter.section, placeAfter.index + (op.position === 'before' ? 0 : 1), [newNode]).version += 1;
     } else {
       const endSection = lastSection(ast.sections);
       if (endSection) {

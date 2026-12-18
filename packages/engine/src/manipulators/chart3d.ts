@@ -63,6 +63,7 @@ export interface CreateChart3DOptions {
 
 export interface InsertChart3DOptions extends CreateChart3DOptions {
   anchorNodeId?: string;
+  anchorPosition?: 'before' | 'after';
   id?: string;
   widthEmu?: number; // Default 5486400 (6 inches)
   heightEmu?: number; // Default 3200400 (3.5 inches)
@@ -630,7 +631,7 @@ export class Chart3DManipulator {
 
       let drawingNodeId: string | undefined;
       if (options.anchorNodeId) {
-        drawingNodeId = this.parser.insertRootNode(drawingXml, options.anchorNodeId, 'after', options.id);
+        drawingNodeId = this.parser.insertRootNode(drawingXml, options.anchorNodeId, options.anchorPosition ?? 'after', options.id);
       } else {
         drawingNodeId = this.parser.insertRootNode(drawingXml, undefined, 'append', options.id);
       }

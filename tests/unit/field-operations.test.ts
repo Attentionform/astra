@@ -194,7 +194,7 @@ describe('Header/footer-targeted field and insert ops', () => {
     const footer = readPart(saved, /footer\d+\.xml$/);
     expect(footer).not.toBeNull();
     expect(footer!).toContain('PAGE');
-    expect(footer!).toContain('NUMPAGES');
+    expect(footer!).toContain('PAGEREF _AstraEnd');
     const docXml = readPart(saved, /word\/document\.xml$/)!;
     expect(docXml).not.toContain('PAGE');
     expect(docXml).toContain('w:footerReference');
@@ -351,7 +351,7 @@ describe('Header/footer-targeted field and insert ops', () => {
     const footer = readPart(saved, /footer\d+\.xml$/);
     expect(footer).not.toBeNull();
     expect(footer!).toContain('PAGE');
-    expect(footer!).toContain('NUMPAGES');
+    expect(footer!).toContain('PAGEREF _AstraEnd');
     expect(footer!).not.toContain('data-astra-id');
 
     const validation = await parser.validateOOXML();
