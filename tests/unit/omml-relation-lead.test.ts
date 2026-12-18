@@ -16,17 +16,17 @@ describe('a leading relation stays out of a script base', () => {
     expect(xml).toContain(`</m:sSub>${run('=')}<m:sSub><m:e>${run('T')}</m:e><m:sub>${run('b')}`);
   });
 
-  it('a^2+b^2=c^2 and x_1=y_2+z_3 split every =, and keep the E1 base +b / +z', () => {
+  it('a^2+b^2=c^2 and x_1=y_2+z_3 take only the letter before each script', () => {
     const a = conv('a^2+b^2=c^2').xml;
-    expect(a).toContain(`<m:e>${run('+b')}</m:e>`);
+    expect(a).toContain(`${run('+')}<m:sSup><m:e>${run('b')}</m:e>`);
     expect(a).toContain(`${run('=')}<m:sSup><m:e>${run('c')}</m:e>`);
     const b = conv('x_1=y_2+z_3').xml;
     expect(b).toContain(`${run('=')}<m:sSub><m:e>${run('y')}</m:e>`);
-    expect(b).toContain(`<m:e>${run('+z')}</m:e>`);
+    expect(b).toContain(`${run('+')}<m:sSub><m:e>${run('z')}</m:e>`);
   });
 
-  it('keeps the E1 rule for everything else', () => {
-    expect(conv('x=T_{a}').xml).toContain(`<m:sSub><m:e>${run('x=T')}</m:e>`);
+  it('leaves what stands before the base as a run of its own, and text without a script as one run', () => {
+    expect(conv('x=T_{a}').xml).toContain(`${run('x=')}<m:sSub><m:e>${run('T')}</m:e>`);
     expect(conv('F=ma').xml).toContain(run('F=ma'));
   });
 

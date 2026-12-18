@@ -491,16 +491,7 @@ function parseContent(
         if (buf === '') {
           ommlFail(`stray '${mark}'`, tok.pos, `'${mark}' must follow a base expression (e.g. x${mark}{2})`);
         }
-        // A leading relation (`=`, `<`, `>`) has no left operand inside a
-        // base and renders as a broken glyph in LibreOffice (PDF export), so it
-        // stays a run of its own in front of the script. Other characters keep
-        // the E1 rule (the whole buffered run is the base).
-        const lead = /^[=<>]+(?=.)/s.exec(buf);
-        if (lead) {
-          parent.appendChild(runNode(doc, lead[0]));
-          buf = buf.slice(lead[0].length);
-        }
-        const base = [runNode(doc, buf)];
+        const base = takeScriptBase(doc, parent, buf);
         buf = '';
         appendSuffixed(doc, ctx, base, depth, parent);
         continue;
@@ -516,6 +507,56 @@ function parseContent(
         continue;
     }
   }
+}
+
+/** Walks back over `text` with `depth` brackets still to open: where the last of them opens, or how many are left. */
+function findOpener(text: string, depth: number): { at: number; depth: number } {
+  for (let i = text.length - 1; i >= 0; i--) {
+    if (text[i] === ')' || text[i] === ']') depth++;
+    else if ((text[i] === '(' || text[i] === '[') && --depth === 0) return { at: i, depth: 0 };
+  }
+  return { at: -1, depth };
+}
+
+/**
+ * Where what a `^` or `_` stands on begins, in a run of plain characters: what Word takes when it builds an equation from typed text.
+ * A bracketed group, a number and a function name are whole; otherwise it is the last character. -1 when the group opens before the run.
+ */
+function scriptBaseStart(text: string): number {
+  // A factorial sign and primes stay with what they follow.
+  const head = text.replace(/[!'′″‴]+$/, '');
+  if (head === '') return 0;
+  if (/[)\]]$/.test(head)) return findOpener(head, 0).at;
+  const word = /[A-Za-z]+$/.exec(head)?.[0];
+  const whole = /\d+(?:[.,]\d+)*$/.exec(head)?.[0] ?? (word && FUNCS.has(word) ? word : /\P{M}\p{M}*$/u.exec(head)?.[0] ?? head);
+  return head.length - whole.length;
+}
+
+/** The base of the script that follows the buffered characters `buf`. What stands before the base goes to `parent`. */
+function takeScriptBase(doc: Document, parent: Element | DocumentFragment, buf: string): Element[] {
+  let at = scriptBaseStart(buf);
+  if (at < 0) {
+    // The bracket opened in an earlier run, as in `(\alpha + 1)^2`: the group is the base as a whole.
+    let { depth } = findOpener(buf, 0);
+    const before = Array.from(parent.childNodes) as Element[];
+    for (let i = before.length - 1; i >= 0; i--) {
+      if (before[i].tagName !== 'm:r') continue;
+      const text = before[i].textContent ?? '';
+      const found = findOpener(text, depth);
+      depth = found.depth;
+      if (found.at < 0) continue;
+      const group = before.slice(i + 1);
+      for (const node of group) parent.removeChild(node);
+      if (found.at === 0) parent.removeChild(before[i]);
+      else (before[i].getElementsByTagName('m:t')[0] as Element).textContent = text.slice(0, found.at);
+      group.unshift(found.at === 0 ? before[i] : runNode(doc, text.slice(found.at)));
+      return [...group, runNode(doc, buf)];
+    }
+    // No opening bracket at all: the closing one stands alone.
+    at = buf.length - 1;
+  }
+  if (at > 0) parent.appendChild(runNode(doc, buf.slice(0, at)));
+  return [runNode(doc, buf.slice(at))];
 }
 
 function appendSuffixed(
@@ -660,8 +701,10 @@ function parseOperand(doc: Document, ctx: Ctx, depth: number, takeSuffixes: bool
       open--;
     } else break;
   }
-  const base = [runNode(doc, w)];
-  return takeSuffixes ? parseSuffixes(doc, ctx, base, depth) : base;
+  const next = peek(ctx);
+  if (!takeSuffixes || (next?.t !== 'sup' && next?.t !== 'sub')) return [runNode(doc, w)];
+  const at = Math.max(scriptBaseStart(w), 0);
+  return [...(at > 0 ? [runNode(doc, w.slice(0, at))] : []), ...parseSuffixes(doc, ctx, [runNode(doc, w.slice(at))], depth)];
 }
 
 /** Attaches trailing ^/_ limits: wraps in m:sSup/m:sSub/m:sSubSup. */
@@ -1333,7 +1376,9 @@ function latexSeq(kids: Element[], depth: number, safeEnd = true): string {
   let prev: LatexPiece | null = null;
   kids.forEach((k, index) => {
     // A bare run right after a bare run would fuse into one run: the piece fences its own text.
-    const p = latexPiece(k, depth + 1, prev !== null && prev.endsWord);
+    const guard = prev !== null && prev.endsWord;
+    // A sum or integral takes the whole word after it as its operand, so nothing may join that.
+    const p = latexPiece(k, depth + 1, guard, !guard ? '' : kids[index - 1].tagName === 'm:nary' ? null : (prev as LatexPiece).s);
     let s = p.s;
     const last = index === kids.length - 1;
     // A sum or integral with both limits swallows the next operand as its integrand: fence it unless it is last.
@@ -1453,7 +1498,8 @@ function latexLimit(el: Element, depth: number): LatexPiece {
   return piece(`{${latexSeq(kids, depth)}}`);
 }
 
-function latexPiece(el: Element, depth: number, guard = false): LatexPiece {
+/** `before` is the output just ahead when a bare run here would join it: a script reads its base from both together. Null when nothing may join. */
+function latexPiece(el: Element, depth: number, guard = false, before: string | null = ''): LatexPiece {
   if (depth > LATEX_MAX_DEPTH) notConvertible();
   switch (el.tagName) {
     case 'm:r':
@@ -1497,11 +1543,12 @@ function latexPiece(el: Element, depth: number, guard = false): LatexPiece {
       // One run or one command-like node is written bare (x^{2}, \\frac{a}{b}^{2}); anything else is fenced
       // so the limits attach to all of it.
       const only = baseKids.length === 1 ? baseKids[0] : null;
-      // A run that starts with a relation and has more text must stay fenced,
-      // because a bare `=ab_i` now reads back as `=` followed by base `ab`.
-      const relationLead = only !== null && only.tagName === 'm:r' && /^[=<>]+./s.test(only.textContent ?? '');
-      const bare = only !== null && !relationLead && ['m:r', 'm:f', 'm:rad', 'm:d', 'm:m'].includes(only.tagName);
-      const basePiece = bare ? latexPiece(only as Element, depth + 1, guard) : null;
+      const bare = only !== null && ['m:r', 'm:f', 'm:rad', 'm:d', 'm:m'].includes(only.tagName);
+      let basePiece = bare ? latexPiece(only as Element, depth + 1) : null;
+      if (basePiece && only?.tagName === 'm:r' && basePiece.s === only.textContent) {
+        // Plain characters stand bare only where reading them back finds the same base.
+        if (before === null || scriptBaseStart(before + basePiece.s) !== before.length) basePiece = null;
+      } else if (basePiece && guard) basePiece = latexPiece(only as Element, depth + 1, guard);
       let s = basePiece ? basePiece.s : `{${latexSeq(baseKids, depth)}}`;
       let tail: LatexPiece | null = null;
       for (let i = 1; i < kids.length; i++) {

@@ -190,6 +190,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **`_` and `^` in a formula stand on what Word and LaTeX give them**: the last letter or symbol, or a whole number, function name or bracketed group. Before, everything written just ahead was the base (`[x_1,x_2]` set the first script on `[x`).
 - **A footnote mark written after inline math lands where it was written**, and a formula in a composed footnote is an equation.
 - **Deleting the paragraph that holds a note's mark removes the note**; its text no longer stays in the file.
 - **A composed table caption stays in the open document**, and `{#fig:name}` may stand on the line below its image.

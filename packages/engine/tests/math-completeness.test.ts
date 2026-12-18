@@ -65,7 +65,7 @@ describe('formulas of real papers', () => {
   });
 
   it('writes a script of more than one character in braces', () => {
-    expect(ommlToLatex(latexToOmmlElement(doc(), 'PE_{(pos,2i)} = x^{10} + y_1'))).toBe('PE_{(pos,2i)}={x}^{10}+y_1');
+    expect(ommlToLatex(latexToOmmlElement(doc(), 'PE_{(pos,2i)} = x^{10} + y_1'))).toBe('PE_{(pos,2i)}=x^{10}+y_1');
   });
 
   it('writes a command with an argument in braces as a script', () => {
