@@ -684,13 +684,15 @@ export async function composeDocument(
     const split = splitLeadingTitle(markdown);
     if (split) {
       slotTitle = split.title;
-      composeMarkdown = split.rest;
+      // Empty lines stand for the lines taken, so an error names the line of the text the caller wrote.
+      const keepLines = (rest: string, from: string): string => '\n'.repeat(from.slice(0, from.length - rest.length).split('\n').length - 1) + rest;
+      composeMarkdown = keepLines(split.rest, markdown);
       // The italic line under the title is the subtitle: the template's slot when it has one, else a Subtitle paragraph under the title.
       if (templatePlan.subtitleSlot && !front?.values.get('subtitle')) {
         const under = splitLeadingSubtitle(composeMarkdown);
         if (under) {
           slotSubtitle = under.subtitle;
-          composeMarkdown = under.rest;
+          composeMarkdown = keepLines(under.rest, composeMarkdown);
         }
       }
     }

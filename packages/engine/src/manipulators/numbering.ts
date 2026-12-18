@@ -47,6 +47,24 @@ function listLevelSpec(kind: ListKind, ilvl: number): ListLevelSpec {
     : { numFmt: NUMBER_FORMATS[ilvl % NUMBER_FORMATS.length], lvlText: `%${ilvl + 1}.`, left, hanging: LEVEL_HANGING };
 }
 
+/** The `w:ind` of a level, and where it starts the text. */
+function indentOf(level: Element | undefined): { ind: Element; left: number } | undefined {
+  const ind = level?.getElementsByTagName('w:ind')[0];
+  const left = Number(ind?.getAttribute('w:left') || ind?.getAttribute('w:start') || NaN);
+  return ind && Number.isFinite(left) ? { ind, left } : undefined;
+}
+
+/** A new level one step further in than the level above it, by the step of the two levels above it, so it does not jump. */
+function continueIndent(level: Element, above: Element | undefined, further: Element | undefined): void {
+  const last = indentOf(above);
+  const before = indentOf(further);
+  const own = indentOf(level);
+  if (!last || !before || !own || last.left <= before.left) return;
+  own.ind.setAttribute('w:left', String(2 * last.left - before.left));
+  const hanging = last.ind.getAttribute('w:hanging');
+  if (hanging) own.ind.setAttribute('w:hanging', hanging);
+}
+
 /** `<w:lvl>` markup for the fallback writer; the DOM builder below writes the same level. */
 function listLevelXml(kind: ListKind, ilvl: number): string {
   const spec = listLevelSpec(kind, ilvl);
@@ -448,6 +466,7 @@ export class NumberingManipulator {
     const kind: ListKind = this.topLevelKind(absEl) ?? (lowestFmt && lowestFmt !== 'bullet' ? 'numbered' : 'bullet');
     for (const ilvl of missing) {
       const lvl = this.createLevel(doc, kind, ilvl);
+      if (kind !== 'outline') continueIndent(lvl, present.get(ilvl - 1), present.get(ilvl - 2));
       // Keep w:lvl in level order: before the first existing level above this one.
       const next = [...present.entries()].filter(([k]) => k > ilvl).sort(([a], [b]) => a - b)[0];
       if (next) absEl.insertBefore(lvl, next[1]);

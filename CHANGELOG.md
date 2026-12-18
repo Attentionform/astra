@@ -22,6 +22,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **Composing refuses two footnote labels that are one name** (`[^Note]` and `[^note]`), and reads an indented citation definition. The MCP `compose_document` reads `dollarMath` in its first check too.
 - **`field.setLabel` takes `offset`** to pick one of several footnotes in a paragraph; without it, such a paragraph is refused.
 - **`field.setNumbering` registers the settings part** it needs in a file that lacked it.
+- **Deep list levels line up.** In new documents, list levels 4 to 9 jumped far to the right of level 3. All nine levels now go on by the same step, and so do levels added to a list of an opened file.
+- **A labelled first heading stays a heading under a template.** `# Introduction {#sec:intro}` was taken as the document title and the label was lost. Errors from composing under a template now name the line of your text.
 - **A picture in Markdown takes a width:** `![alt](file.png){width=4in}`, with or without `#fig:name`.
 - **Note marks of your own:** `footnote` and `endnote` take `mark` (`"*"`, `"†"`), which stands in place of the number, in the text and before the note. LibreOffice prints such a mark twice before every note after the first; Word shows it once.
 - **`table` `updateCell` and `addRow` read the inline marks of `insert table`** (bold, italic, `<sup>`, links, `\(formula\)`); before, they were written as typed.

@@ -54,3 +54,33 @@ describe('the lists of composed Markdown are defined in the saved file', () => {
     expect(await undefinedLevels(doc)).toEqual([]);
   });
 });
+
+/** Where the text of each level of the list definitions starts, in twips. */
+async function indents(doc: Document): Promise<number[][]> {
+  const numbering = new AdmZip(await doc.toBuffer()).readAsText('word/numbering.xml');
+  return [...numbering.matchAll(/<w:abstractNum [^>]*>.*?<\/w:abstractNum>/gs)].map((m) => [...m[0].matchAll(/<w:ind w:left="(\d+)"/g)].map((i) => Number(i[1])));
+}
+
+const steps = (lefts: number[]): number[] => [...new Set(lefts.slice(1).map((left, i) => left - lefts[i]))];
+
+describe('deep levels continue the indents of the levels above them', () => {
+  for (const template of ['blank', 'research-paper', 'research-paper-two-column']) {
+    it(`indents all nine levels of a list in a ${template} document by one step`, async () => {
+      const doc = await Document.create({ template });
+      await doc.compose(DEEP);
+      const lists = await indents(doc);
+      // The first two are the bullet and the numbered list; the third numbers headings.
+      expect(lists.length).toBeGreaterThan(1);
+      for (const lefts of lists.slice(0, 2)) expect([lefts.length, steps(lefts)]).toEqual([9, [360]]);
+    });
+  }
+
+  it('continues the step of a list from an opened file that stops at level 3', async () => {
+    const zip = new AdmZip(await (await Document.create()).toBuffer());
+    const short = zip.readAsText('word/numbering.xml').replace(/<w:lvl w:ilvl="[3-8]".*?<\/w:lvl>/gs, '');
+    zip.updateFile('word/numbering.xml', Buffer.from(short));
+    const doc = await Document.open(zip.toBuffer());
+    await doc.compose(DEEP);
+    for (const lefts of (await indents(doc)).slice(0, 2)) expect([lefts.length, steps(lefts)]).toEqual([9, [360]]);
+  });
+});

@@ -171,13 +171,14 @@ export function planTemplateSeed(parser: DocxParser, options?: { replaceEdited?:
 
 /**
  * The text of a leading level-1 heading that may fill the template's title slot, with the Markdown that remains.
- * Only a plain-text heading qualifies: inline formatting would end up in the slot as raw marks.
+ * Only a plain-text heading qualifies: inline formatting would end up in the slot as raw marks. A heading with a label (`{#sec:x}`) is
+ * a section to refer to, not the title.
  */
 export function splitLeadingTitle(markdown: string): { title: string; rest: string } | null {
   const m = /^(?:[ \t]*\r?\n)*#[ \t]+([^\r\n]+?)[ \t]*#*[ \t]*(?:\r?\n|$)/.exec(markdown);
   if (!m) return null;
   const title = m[1].trim();
-  if (title === '' || /[*_`[\]<>\\|]/.test(title)) return null;
+  if (title === '' || /[*_`[\]<>\\|]/.test(title) || /\{#[a-z]+:[^}]*\}$/i.test(title)) return null;
   // The compiler reads entities such as `&amp;` in a heading; the title slot must read them the same way.
   return { title: unescapeMarkedText(title), rest: markdown.slice(m[0].length) };
 }

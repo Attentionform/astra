@@ -478,12 +478,11 @@ export function numberingXml(t: Theme): string {
     `<w:pPr><w:tabs><w:tab w:val="num" w:pos="${left}"/></w:tabs><w:ind w:left="${left}" w:hanging="300"/></w:pPr>` +
     (fmt === 'bullet' ? `<w:rPr><w:rFonts w:ascii="${t.fonts.body}" w:hAnsi="${t.fonts.body}" w:hint="default"/><w:color w:val="${t.colors.accent}"/></w:rPr>` : `<w:rPr><w:color w:val="${t.colors.accent}"/></w:rPr>`) +
     '</w:lvl>';
-  const bulletLevels = [0, 1, 2].map((i) => level(i, 'bullet', bullets[i], 480 + i * 360)).join('');
-  const decimalLevels = [
-    level(0, 'decimal', '%1.', 480),
-    level(1, 'lowerLetter', '%2.', 840),
-    level(2, 'lowerRoman', '%3.', 1200),
-  ].join('');
+  // All nine levels, one step apart: a level the definition lacks would be filled with the wider indents of a plain document.
+  const nine = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const formats = ['decimal', 'lowerLetter', 'lowerRoman'];
+  const bulletLevels = nine.map((i) => level(i, 'bullet', bullets[i % 3], 480 + i * 360)).join('');
+  const decimalLevels = nine.map((i) => level(i, formats[i % 3], `%${i + 1}.`, 480 + i * 360)).join('');
   return (
     XML_DECL +
     `<w:numbering xmlns:w="${W_NS}">` +

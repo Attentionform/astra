@@ -176,3 +176,19 @@ describe('found by a first-time user', () => {
     await expect(doc.batch([{ action: 'insert', type: 'paragraph', anchor: 'end', id: 'p', text: 'ab' }, { action: 'field', operation: 'insertRef', anchor: 'p', kind: 'sec', label: 'a', offset: 99 }])).rejects.toThrow(/past the end/);
   });
 });
+
+describe('a template takes the first heading as its title', () => {
+  it('leaves a labelled first heading as a section that can be referred to', async () => {
+    const doc = await Document.create({ template: 'research-paper' });
+    await doc.compose('# Introduction {#sec:intro}\n\nSee @sec:intro.\n');
+    const text = await doc.toMarkdown();
+    expect(text).not.toContain('{#sec:intro} {#sec:intro}');
+    expect(await doc.inspect()).toMatch(/\| Heading1 \| Introduction \|.*\[label:sec:intro\]/);
+    expect(await doc.inspect()).toMatch(/\| Title \| \[/);
+  });
+
+  it('counts the lines of an error from the start of the text, title included', async () => {
+    const doc = await Document.create({ template: 'research-paper' });
+    await expect(doc.compose('# A title\n\n*A subtitle*\n\nText.\n\nSee @eq:none.\n')).rejects.toThrow(/line 7\b/);
+  });
+});
