@@ -195,6 +195,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A function name and its argument are Word's function object**, so `\log p` is set with the space LaTeX gives it; before, it showed as "logp".
 - **Note marks in the cells of a Markdown table** are composed; before, `compose` refused them, so Markdown that `export` wrote could not be read back.
 - **`footnote` and `endnote` in tables**: a cell address is accepted as the anchor, and a table (or `anchor: "end"` after one) is refused by name; before, the batch failed on an invalid file.
 - **An `offset` past the end of a paragraph** (footnote, endnote, `insertRef`) is refused; before, the mark went to the end without a word.

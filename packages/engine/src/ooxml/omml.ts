@@ -15,6 +15,7 @@
  *    — bare m:m per ECMA-376 §22.1, NOT delimiter-wrapped (pmatrix-style
  *    delimiters are not preserved; documented, not silent: the env name is
  *    part of the converted structure only as rows/cells).
+ *  - m:func (m:fName + m:e)                   a function name and what it is of
  *  - m:r runs, m:rPr/m:lit roman runs for named functions and for a bar or a bracket that stands alone.
  *
  * Children are emitted in ECMA schema order in every branch
@@ -363,7 +364,89 @@ function litRun(doc: Document, text: string): Element {
 
 /** The name of a function (`sin`, `\\operatorname{softmax}`): upright, as LaTeX sets it. `m:lit` alone leaves it italic. */
 function functionName(doc: Document, name: string): Element {
-  return styled(doc, [litRun(doc, name)], 'p')[0];
+  const run = styled(doc, [litRun(doc, name)], 'p')[0];
+  functionNames.add(run);
+  return run;
+}
+
+/** The runs that name a function: what follows one is its argument. */
+const functionNames = new WeakSet<Element>();
+
+/**
+ * Appends what a command or an atom gave. A function name becomes Word's function object (`m:func`), which sets the space between name and
+ * argument as LaTeX does. A braced argument is taken here; any other is taken once the rest of the line is read (bindFunctionArguments).
+ */
+function appendAtom(doc: Document, ctx: Ctx, base: Element[], depth: number, parent: Element | DocumentFragment): void {
+  if (base.length !== 1 || !functionNames.has(base[0])) {
+    appendSuffixed(doc, ctx, base, depth, parent);
+    return;
+  }
+  const name = parseSuffixes(doc, ctx, base, depth);
+  const argument = peek(ctx)?.t === 'lbrace' ? parseSuffixes(doc, ctx, parseGroup(doc, ctx, depth), depth) : [];
+  parent.appendChild(mathEl(doc, 'm:func', [mathEl(doc, 'm:fName', name), mathEl(doc, 'm:e', argument)]));
+}
+
+/** What can stand as the argument of a function: a built-up part of a formula. */
+const ARGUMENTS = new Set(['m:func', 'm:f', 'm:rad', 'm:d', 'm:sSup', 'm:sSub', 'm:sSubSup', 'm:sPre', 'm:acc', 'm:bar', 'm:m', 'm:eqArr', 'm:groupChr', 'm:box', 'm:borderBox', 'm:limLow', 'm:limUpp']);
+const WORD = /^[\p{L}\p{N}][\p{L}\p{N}\p{M}']*(?:\.\p{N}+)*/u;
+
+const runText = (el: Element): string => el.getElementsByTagName('m:t')[0]?.textContent ?? '';
+
+/** Cuts a run after `at` characters; the first part is returned, the rest stays where the run stood. */
+function cutRun(run: Element, at: number): Element {
+  const text = runText(run);
+  if (at >= text.length) return run;
+  const first = run.cloneNode(true) as Element;
+  first.getElementsByTagName('m:t')[0].textContent = text.slice(0, at);
+  run.getElementsByTagName('m:t')[0].textContent = text.slice(at);
+  run.parentNode?.insertBefore(first, run);
+  return first;
+}
+
+/** The siblings that are the argument of the function object `func`, taken out of the line; none when an operator or nothing follows. */
+function argumentAfter(func: Element): Element[] {
+  const first = func.nextSibling as Element | null;
+  if (!first) return [];
+  if (first.tagName !== 'm:r') return ARGUMENTS.has(first.tagName) ? [first] : [];
+  const text = runText(first);
+  if (/^[([]/.test(text)) {
+    // Up to the bracket that closes the first one, which may stand runs further on.
+    const taken: Element[] = [];
+    let depth = 0;
+    for (let node: Element | null = first; node; node = node.nextSibling as Element | null) {
+      if (node.tagName !== 'm:r') { taken.push(node); continue; }
+      const own = runText(node);
+      for (let i = 0; i < own.length; i++) {
+        if (own[i] === '(' || own[i] === '[') depth++;
+        else if ((own[i] === ')' || own[i] === ']') && --depth === 0) return [...taken, cutRun(node, i + 1)];
+      }
+      taken.push(node);
+    }
+    return [];
+  }
+  const word = WORD.exec(text)?.[0];
+  if (word === undefined) return [];
+  // A run with a face of its own, as `\\mathbf{a+b}` gives, is one argument.
+  const faced = first.getElementsByTagName('m:sty').length > 0 || first.getElementsByTagName('m:scr').length > 0;
+  if (word.length < text.length && !faced) return [cutRun(first, word.length)];
+  // A number and the letter with a script after it, as in `\sin 2x^2`, are one argument.
+  const next = first.nextSibling as Element | null;
+  const scripted = next && /^m:sS(up|ub|ubSup)$/.test(next.tagName) && WORD.test(next.getElementsByTagName('m:t')[0]?.textContent ?? '');
+  return scripted && /\p{N}$/u.test(word) ? [first, next as Element] : [first];
+}
+
+function bindFunctionArguments(root: Element): void {
+  // Inner and later functions first, so that `\log\log n` nests.
+  for (const func of Array.from(root.getElementsByTagName('m:func')).reverse()) {
+    const [name, argument] = Array.from(func.childNodes) as Element[];
+    if (argument.firstChild) continue;
+    const taken = argumentAfter(func as unknown as Element);
+    for (const node of taken) argument.appendChild(node);
+    if (taken.length > 0) continue;
+    // Nothing to be the function of: the name stands as it is.
+    while (name.firstChild) func.parentNode?.insertBefore(name.firstChild, func);
+    func.parentNode?.removeChild(func);
+  }
 }
 
 function textlitRun(doc: Document, text: string): Element {
@@ -462,14 +545,14 @@ function parseContent(
         if (tok.name === '\\' && stop.cell) { flush(); return 'row'; }
         flush();
         ctx.i++;
-        appendSuffixed(doc, ctx, parseCommand(doc, ctx, depth, tok), depth, parent);
+        appendAtom(doc, ctx, parseCommand(doc, ctx, depth, tok), depth, parent);
         continue;
       case 'begin':
       case 'lbrace':
       case 'textlit': {
         flush();
         const base = parseBase(doc, ctx, depth);
-        appendSuffixed(doc, ctx, base, depth, parent);
+        appendAtom(doc, ctx, base, depth, parent);
         continue;
       }
       case 'end':
@@ -647,6 +730,18 @@ function operandPrefixLength(text: string): number {
  * takeSuffixes (the n-ary integrand); limit/argument position takes exactly
  * one operand (TeX-consistent: `x^2^3` stays a loud duplicate).
  */
+/** Whether the next token starts something that a function can be of: a letter, a number, a bracket or a built-up part. */
+function opensArgument(tok: Tok | null): boolean {
+  if (!tok) return false;
+  if (tok.t === 'lit') return /^[\p{L}\p{N}(]/u.test(tok.text);
+  if (tok.t === 'cmd') {
+    return ['frac', 'dfrac', 'tfrac', 'sqrt', 'binom', 'left'].includes(tok.name) || FUNCS.has(tok.name)
+      || Object.prototype.hasOwnProperty.call(STYLE_OF, tok.name) || Object.prototype.hasOwnProperty.call(ACCENTS, tok.name)
+      || /^\p{L}$/u.test(SYMBOLS[tok.name] ?? '');
+  }
+  return tok.t === 'lbracket' || tok.t === 'textlit' || tok.t === 'begin';
+}
+
 function parseOperand(doc: Document, ctx: Ctx, depth: number, takeSuffixes: boolean): Element[] {
   const tok = peek(ctx);
   if (!tok) {
@@ -655,7 +750,16 @@ function parseOperand(doc: Document, ctx: Ctx, depth: number, takeSuffixes: bool
   const t = tok as Tok;
   if (t.t === 'lbrace' || t.t === 'cmd' || t.t === 'bar' || t.t === 'begin' || t.t === 'textlit') {
     const base = parseBase(doc, ctx, depth);
-    return takeSuffixes ? parseSuffixes(doc, ctx, base, depth) : base;
+    if (!takeSuffixes) return base;
+    if (base.length !== 1 || !functionNames.has(base[0])) return parseSuffixes(doc, ctx, base, depth);
+    // A function as the operand of a sum or integral, as in `\\sum_i \\log p_i`: what it is a function of belongs to the operand too.
+    const frag = doc.createDocumentFragment();
+    appendAtom(doc, ctx, base, depth, frag);
+    const func = frag.lastChild as Element;
+    if (func.tagName === 'm:func' && !func.getElementsByTagName('m:e')[0].firstChild && opensArgument(peek(ctx))) {
+      for (const node of parseOperand(doc, ctx, nest(depth, t.pos), true)) frag.appendChild(node);
+    }
+    return Array.from(frag.childNodes) as Element[];
   }
   if (
     t.t === 'rbrace' || t.t === 'rbracket' || t.t === 'sup' || t.t === 'sub' ||
@@ -1213,6 +1317,7 @@ export function latexToOmmlElement(doc: Document, latex: string): Element {
   if (oMath.childNodes.length === 0) {
     ommlFail('empty equation', 0, 'the expression produced no convertible content');
   }
+  bindFunctionArguments(oMath);
   markAloneDelimiters(doc, oMath);
   return oMath;
 }
@@ -1366,6 +1471,36 @@ function barePiece(text: string, preserve: boolean, lit: boolean, guard: boolean
 /** While set, a run that holds a bar is written in braces, so its bar cannot pair with one outside the run. */
 let fenceBars = false;
 
+/** A function name that stands by itself, with or without scripts. */
+function isFunctionName(el: Element): boolean {
+  const run = /^m:sS(up|ub|ubSup)$/.test(el.tagName) ? elementKids(el).find((k) => k.tagName === 'm:e')?.firstChild as Element | undefined : el;
+  return !!run && run.tagName === 'm:r' && run.getElementsByTagName('m:lit').length > 0 && run.getElementsByTagName('m:sty')[0]?.getAttribute('m:val') === 'p';
+}
+
+/** A function object: the name as its command, then the argument, braced where the reader would not take it as it stands. */
+function funcPiece(el: Element, depth: number): LatexPiece {
+  onlyAttrs(el, []);
+  const kids = elementKids(el).filter((k) => k.tagName !== 'm:funcPr');
+  if (kids.length !== 2 || kids[0].tagName !== 'm:fName' || kids[1].tagName !== 'm:e') notConvertible();
+  const fName = kids[0].cloneNode(true) as Element;
+  // Word writes an upright name without the mark that the converter sets: with it, the name is read as a name.
+  for (const run of Array.from(fName.getElementsByTagName('m:r'))) {
+    const sty = run.getElementsByTagName('m:sty')[0];
+    if (sty?.getAttribute('m:val') === 'p' && run.getElementsByTagName('m:lit').length === 0) {
+      (sty.parentNode as Element).insertBefore(createMathElement(run.ownerDocument as Document, 'm:lit'), (sty.parentNode as Element).firstChild);
+    }
+  }
+  const name = latexSeq(elementKids(fName), depth + 1);
+  if (kids[1].childNodes.length === 0) return piece(name, false, false, true);
+  const argument = latexSeq(elementKids(kids[1]), depth + 1);
+  const plain = name + (/^[\p{L}\p{N}]/u.test(argument) ? ' ' : '') + argument;
+  // Read back alone: the argument is taken bare only when that gives this object again.
+  const wrapper = createMathElement(el.ownerDocument as Document, 'm:oMath');
+  wrapper.appendChild(el.cloneNode(true));
+  if (readsBackAs(wrapper, plain)) return piece(plain, false, /[\p{L}\p{N}]$/u.test(argument));
+  return piece(`${name}{${argument}}`);
+}
+
 /**
  * `safeEnd` is false in a matrix cell, where the parser looks for an operand after a trailing sum, product
  * or integral sign and fails at `&`, `\\\\` or `\\end`: that last piece is fenced in braces, which end the operand search.
@@ -1384,6 +1519,13 @@ function latexSeq(kids: Element[], depth: number, safeEnd = true): string {
     // A sum or integral with both limits swallows the next operand as its integrand: fence it unless it is last.
     if ((p.fenceIfFollowed && !last) || (p.endsNary && last && !safeEnd)) s = `{${s}}`;
     else if (prev && prev.endsCmd && /^[A-Za-z]/.test(s)) s = ' ' + s;
+    // A scripted name that stays by itself before a letter or a built-up part, as `{\\lim}_x y` gives, braces the name: bare, it would take it.
+    const after = kids[index + 1];
+    if (/^m:sS(up|ub|ubSup)$/.test(k.tagName) && isFunctionName(k) && after && (ARGUMENTS.has(after.tagName) || (after.tagName === 'm:r' && /^[\p{L}\p{N}([]/u.test(runText(after))))) {
+      s = s.replace(/^\\(?:operatorname\{[^{}]*\}|[A-Za-z]+)/, '{$&}');
+    }
+    // A brace right after the name of a function would be read as what the function is of.
+    if (index > 0 && s.startsWith('{') && isFunctionName(kids[index - 1])) s = '\\,' + s;
     out += s;
     prev = { ...p, s };
   });
@@ -1504,6 +1646,7 @@ function latexPiece(el: Element, depth: number, guard = false, before: string | 
   switch (el.tagName) {
     case 'm:r':
       return runPiece(el, guard);
+    case 'm:func': return funcPiece(el, depth);
     case 'm:f': {
       onlyAttrs(el, []);
       const [num, den] = exactKids(el, ['m:num', 'm:den']);
@@ -1574,7 +1717,8 @@ function latexPiece(el: Element, depth: number, guard = false, before: string | 
       // `\int_a^b \,` makes the converter emit an empty integrand (the spacing command is the operand).
       if (eKids.length === 0) return piece(`${head} \\,`);
       // The integrand is one operand: one node is written bare, several are fenced.
-      if (eKids.length === 1) {
+      // A name alone is braced: bare, it would take what stands after the sum.
+      if (eKids.length === 1 && !isFunctionName(eKids[0])) {
         const ip = latexPiece(eKids[0], depth + 1);
         // An integrand that is itself a trailing sum sign would take the next sibling as its operand: fence the pair.
         return {
@@ -1795,6 +1939,12 @@ function mathNode(el: Element): string {
     case 'm:sup':
     case 'm:lim':
       return `<mrow>${mathKids(el)}</mrow>`;
+    case 'm:func': {
+      const name = firstChildEl(el, 'm:fName');
+      const argument = firstChildEl(el, 'm:e');
+      // U+2061, the invisible sign that a function is applied, gives the space between them.
+      return `<mrow>${name ? mathKids(name) : ''}<mo>&#x2061;</mo>${argument ? mathKids(argument) : ''}</mrow>`;
+    }
     case 'm:f': {
       const num = firstChildEl(el, 'm:num');
       const den = firstChildEl(el, 'm:den');
