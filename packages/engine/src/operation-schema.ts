@@ -165,7 +165,7 @@ function colourField(options: ColourOptions = {}, max = 32) {
 }
 
 /** A width that may follow the page. A number keeps the unit of its operation. */
-const pageWidth = z.union([z.number().int().positive().max(100_000_000), z.string().max(32)]).describe('A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm".').optional();
+const pageWidth = z.union([z.number().int().positive().max(100_000_000), z.string().max(32)]).describe('A number (EMU for a picture, twips for a table), "text" or "column" (the text column), "page", "50%" or "120mm".').optional();
 const pictureHeightField = z.union([z.number().int().positive().max(100_000_000), z.string().max(32)]).describe('A picture\'s height: EMU, or "20mm".').optional();
 
 /** Paragraph flag: true on, false explicitly off, null back to the paragraph style's setting. */
@@ -646,7 +646,10 @@ const namedStyleOp = z.object({
   operation: z.enum(['apply', 'create', 'modify']).describe("apply: put the style on target. create: make a style named styleName. modify: change the formatting of the style that styleName names."),
   styleName: z.string().min(1).max(128),
   target: nodeIdOrList.optional().describe('apply: the paragraph ids that take the style.'),
-  kind: z.enum(['paragraph', 'character']).describe('create: a paragraph style (default) or a character style, which formats words.').optional(),
+  kind: z.enum(['paragraph', 'character', 'table']).describe('create: a paragraph style (default), a character style, which formats words, or a table style.').optional(),
+  tableBorders: z.object({ top: paragraphBorder, bottom: paragraphBorder, left: paragraphBorder, right: paragraphBorder, insideH: paragraphBorder, insideV: paragraphBorder }).strict().describe('Table style: its lines around the table and between rows (insideH) and columns (insideV).').optional(),
+  headerRow: z.object({ bold: z.boolean().optional(), color: colourField({ allowAuto: true }).optional(), fill: colourField({ allowAuto: true }).optional(), borderBottom: paragraphBorder }).strict().describe('Table style: the look of the header row.').optional(),
+  bandFill: colourField({ allowAuto: true }).describe('Table style: the fill of every other row.').optional(),
   basedOn: z.string().min(1).max(128).describe('create, modify: the style this one builds on (default Normal, or DefaultParagraphFont for a character style).').optional(),
   next: z.string().min(1).max(128).describe('create, modify: the paragraph style that follows when a person presses Enter.').optional(),
   properties: styleProperties.omit({ match: true, matchAll: true, matchCase: true, regex: true }).strict().describe('create, modify: the formatting, with the keys of the style operation (bold, color, fontSize, fontFamily, alignment, spacingBefore, indentFirstLine, borderBottom, fill, tabStops, keepWithNext, caps ...).').optional(),

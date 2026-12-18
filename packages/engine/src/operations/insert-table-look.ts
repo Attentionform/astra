@@ -2,6 +2,7 @@ import { textWidthTwipsOf } from './chart-size';
 import { percentOf, sidesOf, widthOnPage } from '../page/size';
 import { parseLength } from '../page/length';
 import { toError } from '../errors';
+import { ensureBooktabs } from '../ooxml/table-style';
 
 /** What `insert type:'table'` takes about the look of the new table, read and checked before the document changes. */
 export interface InsertTableLook {
@@ -88,8 +89,11 @@ export function readInsertTableLook(op: object, columns: number, parser?: StyleS
 
   const style = pick('tableStyle');
   if (style !== undefined) {
-    const styles = Array.from(parser?.getStylesDom()?.getElementsByTagName('w:style') ?? []).filter((el) => el.getAttribute('w:type') === 'table');
     const wanted = String(style).replace(/\s+/g, '').toLowerCase();
+    // The preset is added to a document that does not have it yet.
+    const sheet = parser?.getStylesDom();
+    if (wanted === 'booktabs' && sheet) ensureBooktabs(sheet);
+    const styles = Array.from(sheet?.getElementsByTagName('w:style') ?? []).filter((el) => el.getAttribute('w:type') === 'table');
     const found = styles.find((el) => (el.getAttribute('w:styleId') ?? '').toLowerCase() === wanted);
     const names = styles.map((el) => el.getAttribute('w:styleId') ?? '').filter(Boolean);
     if (found) {

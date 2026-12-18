@@ -1,4 +1,4 @@
-import { visibleText } from '../ooxml/paragraph-text';
+import { blockText, visibleText } from '../ooxml/paragraph-text';
 import { sidesOf } from '../page/size';
 import { parseLength } from '../page/length';
 import { cellParagraphs } from '../ooxml/cell-paragraphs';
@@ -575,7 +575,7 @@ function executeOnRange(opIn: TableOperation, ast: DocumentAST, guide?: StyleGui
   if (!table || (table.xml as Element | undefined)?.tagName !== 'w:tbl') throw new Error(`Table target '${range.tableId}' not found.`);
   const warnings = new Set<string>();
   const revisionIds: number[] = [];
-  const { rowIndex: _row, row: _r, colIndex: _column, col: _c, columnIndex: _ci, target: _target, tableId: _tableId, ...rest } = params;
+  const rest = Object.fromEntries(Object.entries(params).filter(([key]) => !['rowIndex', 'row', 'colIndex', 'col', 'columnIndex', 'target', 'tableId'].includes(key)));
   for (const cell of cellsInRange(table.xml as Element, range, String(target))) {
     const one = { ...given, target: range.tableId, tableId: undefined, rowIndex: cell.row, colIndex: cell.col, row: undefined, col: undefined, columnIndex: undefined, params: opIn.params ? rest : undefined };
     const result = executeTable(one as unknown as TableOperation, ast, guide, parser);
@@ -1318,6 +1318,10 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
           `E_VALIDATION: mergeCells range runs backwards (from ${shown(fromRow)},${shown(fromCol)} to ${shown(toRow)},${shown(toCol)}). Remedy: pass fromRow <= toRow and fromCol <= toCol, counting from 1.`
         );
       }
+      // Merging keeps the text of every cell, as Word does, so a label repeated in each row shows that many times.
+      const withText = readTableGrid(tblEl).rows.flatMap((row, r) => row.cells
+        .map((cell) => ({ row: r, col: cell.col, text: blockText(cell.tc).trim(), continued: cell.vMerge === 'continue' || cell.hMerge === 'continue' }))
+        .filter((cell) => !cell.continued && cell.text !== ''));
       const doMerge = () => mergeCellRange(tblEl, { top: fromRow, left: fromCol, bottom: toRow, right: toCol });
       let merged: ReturnType<typeof mergeCellRange>;
       if (rowTracking()) {
@@ -1331,6 +1335,14 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       if (merged.top !== fromRow || merged.left !== fromCol || merged.bottom !== toRow || merged.right !== toCol) {
         warnings.push(
           `mergeCells grew the range to include the merged cells it cut through: rows ${merged.top + 1} to ${merged.bottom + 1}, columns ${merged.left + 1} to ${merged.right + 1} were merged.`
+        );
+      }
+      const stacked = withText.filter((cell) => cell.row >= merged.top && cell.row <= merged.bottom && cell.col >= merged.left && cell.col <= merged.right);
+      if (stacked.length > 1) {
+        const listed = stacked.slice(0, 6).map((cell) => `r${cell.row + 1}c${cell.col + 1} "${cell.text.slice(0, 30)}"`).join(', ');
+        warnings.push(
+          `mergeCells kept the text of ${stacked.length} cells in the merged cell, one paragraph each: ${listed}${stacked.length > 6 ? ', …' : ''}. ` +
+            `To show one text, run updateCell on rowIndex ${merged.top + 1}, colIndex ${merged.left + 1}.`
         );
       }
       refreshTableNode(tableNode, tblEl);

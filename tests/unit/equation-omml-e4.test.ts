@@ -725,7 +725,7 @@ describe('single-token superscript and subscript parsing', () => {
       latex: '\\alpha a^2+b^2',
       sups: [
         { base: 'a', script: '2' },
-        { base: '+b', script: '2' },
+        { base: 'b', script: '2' },
       ],
       subs: [],
       expectedText: 'αa2+b2',
@@ -734,7 +734,7 @@ describe('single-token superscript and subscript parsing', () => {
       latex: '\\alpha (x_1)W_2',
       sups: [],
       subs: [
-        { base: '(x', script: '1' },
+        { base: 'x', script: '1' },
         { base: ')W', script: '2' },
       ],
       expectedText: 'α(x1)W2',

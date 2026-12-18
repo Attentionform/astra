@@ -9,7 +9,7 @@ import { percentOf, widthOnPage } from '../page/size';
 import { createWordLike, getWordAttr, isWordElement, setWordAttr, wordChildren } from '../ooxml/word-dom';
 import { ensureTableGrid, sortChildrenBySchema, TBLPR_CHILD_ORDER, TCPR_CHILD_ORDER, TRPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { toError } from '../errors';
-import { usableAreaOf, EMU_PER_INCH } from './chart-size';
+import { columnLayoutOf, usableAreaOf, EMU_PER_INCH } from './chart-size';
 import type { PageSetupProperties } from '../ast';
 
 const TWIPS_PER_INCH = 1440;
@@ -59,9 +59,9 @@ export function parseTableWidth(pick: Pick, pageSetup?: PageSetupProperties | nu
       return fail('setTableWidth got more than one width (width and another)', 'pass width alone, or one of widthIn, widthPercent or widthTwips');
     }
     if (typeof width !== 'number' && typeof width !== 'string') {
-      return fail(`setTableWidth width must be "text", "page", a share such as "50%", a length or twips (got ${JSON.stringify(width)})`, 'pass width: "page", for example');
+      return fail(`setTableWidth width must be "text", "column", "page", a share such as "50%", a length or twips (got ${JSON.stringify(width)})`, 'pass width: "page", for example');
     }
-    const share = width === 'text' ? 100 : percentOf(width, 'setTableWidth width');
+    const share = width === 'text' || width === 'column' ? 100 : percentOf(width, 'setTableWidth width');
     if (share !== undefined) widthPercent = share;
     else widthTwips = widthOnPage(width, pageSetup, 'setTableWidth width');
     fromEdge = width === 'page';
@@ -233,9 +233,10 @@ export function containerWidth(tbl: Element, pageSetup: PageSetupProperties | nu
   }
   const parent: Element | null = node && node.nodeType === 1 ? (node as Element) : null;
   if (!parent || isWordElement(parent, 'w:body')) {
-    if ((pageSetup?.columns ?? 1) > 1) {
-      return { twips: null, reason: 'the section has several text columns, so the width of one column is not known', label: 'the text width' };
-    }
+    const columns = columnLayoutOf(pageSetup);
+    if (columns?.unknown) return { twips: null, reason: 'the section does not give a width for each of its text columns', label: 'the text width' };
+    // In a section with several columns a table stands in one of them: the narrowest, when they differ.
+    if (columns) return { twips: Math.round((columns.widthEmu / EMU_PER_INCH) * TWIPS_PER_INCH), label: 'the width of a text column' };
     const area = usableAreaOf(pageSetup);
     return { twips: Math.round((area.widthEmu / EMU_PER_INCH) * TWIPS_PER_INCH), label: 'the text width' };
   }

@@ -18,12 +18,13 @@ export function sidesOf(pageSetup: PageSetup): { paper: number; left: number; ri
 /** A width in twips. A number is returned as it is: each operation keeps its own unit for numbers. */
 export function widthOnPage(value: number | string, pageSetup: PageSetup, what: string): number {
   if (typeof value === 'number') return value;
-  if (value === 'text') return textWidthTwipsOf(pageSetup);
+  // The text area that content stands in: one column, in a section with several.
+  if (value === 'text' || value === 'column') return textWidthTwipsOf(pageSetup);
   if (value === 'page') return sidesOf(pageSetup).paper;
   const percent = percentOf(value, what);
   if (percent !== undefined) return Math.round((textWidthTwipsOf(pageSetup) * percent) / 100);
   if (!/[a-z"]/i.test(value)) {
-    throw toError('E_VALIDATION', `${what} '${value}' is not a width`, 'give "text", "page", a share of the text width such as "50%", or a length such as "120mm".');
+    throw toError('E_VALIDATION', `${what} '${value}' is not a width`, 'give "text", "column", "page", a share of the text width such as "50%", or a length such as "120mm".');
   }
   return parseLength(value, what);
 }

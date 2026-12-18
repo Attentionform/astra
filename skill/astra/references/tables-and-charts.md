@@ -28,6 +28,12 @@ Change a table with `action: "table"`, an `operation` and the `target` table id.
 
 - Operations: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `addColumn`, `deleteColumn`, `mergeCells`, `splitCell`, `setBorder`, `setShading`, `setColumnWidths`, `setColumnWidth`, `setHeaderRepeat`, `setCantSplit`, `setVerticalAlign`, `setCellShading`, `setRowHeight`, `setRowHeights`, `setTableWidth`, `setCellAlignment`, `setTableAlignment`, `setCellPadding`, `setCellTextColor`, `setKeepTogether`. Fields: `operations/table.md`.
 - Widths and heights are in twips (1/20 of a point; 1440 = 1 inch) unless the field name says otherwise (`heightIn`, `widthPercent`).
+- `updateCell` and `addRow` read the inline marks that `insert` reads: `**bold**`, `*italic*`, `<sup>`, `<sub>`, links and `\\(formula\\)`. Write `\\*` for a real asterisk.
+- A row, column or block as target: `t_001:r2`, `t_001:c3`, `t_001:r2c1-r5c3` (or `table:1:r2`). `style` takes them, and so do `setCellShading`, `setCellTextColor`, `setCellAlignment` and `setVerticalAlign`. One `style` op then does a whole row:
+  `{ "action": "style", "target": "table:1:r1", "bold": true }`
+- Colour every citation in a table in one op: `{ "action": "style", "target": "table:1", "match": "\\[\\d+\\]", "regex": true, "matchAll": true, "color": "1F4E9C" }`
+- A printed-paper look: `tableStyle: "Booktabs"` on insert, or `namedStyle` `apply` `Booktabs` on a table that is there.
+- In a section with two columns, `setTableWidth` with `width: "column"` fits the table to the column.
 - A cell text change with `trackChanges: true` is tracked. A change that Word has no tracked form for is applied without a mark, and the reply lists it in `notTracked`.
 - To read a table, `inspect` shows it as a row with `[TBL]`. Use `--around <tableId>` to see the cells.
 - Colours are six hex digits (`1E3A8A`) or a basic name.

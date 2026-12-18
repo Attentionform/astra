@@ -31,7 +31,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `breakType` | "nextPage" \| "nextColumn" \| "continuous" \| "evenPage" \| "oddPage" | no |  |
 | `fileData` | string (up to 20000000 characters) | no |  |
 | `sample` | "logo" | no | Instead of filePath or fileData: a sample logo, and the picture place 'logo' unless placeholder names another. |
-| `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text", "page", "50%" or "120mm". |
+| `width` | integer (1 to 100000000) or string (up to 32 characters) | no | A number (EMU for a picture, twips for a table), "text" or "column" (the text column), "page", "50%" or "120mm". |
 | `height` | integer (1 to 100000000) or string (up to 32 characters) | no | A picture's height: EMU, or "20mm". |
 | `widthEmu` | integer (1 to 100000000) | no | Width in EMU (914400 per inch). |
 | `heightEmu` | integer (1 to 100000000) | no | Height in EMU (914400 per inch). |

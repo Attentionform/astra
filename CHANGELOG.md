@@ -8,6 +8,11 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **`table` `updateCell` and `addRow` read the inline marks of `insert table`** (bold, italic, `<sup>`, links, `\(formula\)`); before, they were written as typed.
+- **Rows, columns and blocks of cells as targets** (`t_001:r2`, `t_001:c3`, `t_001:r2c1-r5c3`) for `style` and the cell operations of `table`; `style` `match` works on a table, and takes a regular expression with `regex: true`.
+- **Table styles in `namedStyle`**: `kind: "table"` with `tableBorders`, `headerRow` and `bandFill`, `apply` on a table, and a built-in `Booktabs` style.
+- **`mergeCells` warns** when the merged cell stacks the text of several cells.
+- **`width: "column"`**, and `setTableWidth` works in a section with several columns.
 - **Numbered equations, captions and cross-references as Word fields.** `equation` takes `number` (`"auto"`, `"auto-sub"` for 3a and 3b, or your own such as `"A.1"`), `label` and `numberSide`; `setCaption` and `footnote` take `label`; `field` has `insertRef`, `setLabel` and `setNumbering` (formats such as `({chapter}.{n})`, restart at headings, the words of full references). In Markdown, `{#eq:name}`, `{#fig:name}`, `{#tab:name}`, `{#sec:name}` label and `@eq:name` cites. Numbers follow the document when a batch adds, moves or deletes what they count.
 - **`latexToOmml(latex)`** in the TypeScript library, and `latex_to_omml()` in Python, return the Word math of one formula without a document.
 - **Formulas in table cells and alerts.** `\(...\)` in a cell of an inserted or composed table, and in an alert, is a real Word equation; compose also reads `$...$` there with `dollarMath`.
@@ -190,6 +195,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A link in a table of a header or footer** is written to that part's relationships; before, the file was refused as invalid.
 - **`_` and `^` in a formula stand on what Word and LaTeX give them**: the last letter or symbol, or a whole number, function name or bracketed group. Before, everything written just ahead was the base (`[x_1,x_2]` set the first script on `[x`).
 - **A footnote mark written after inline math lands where it was written**, and a formula in a composed footnote is an equation.
 - **Deleting the paragraph that holds a note's mark removes the note**; its text no longer stays in the file.

@@ -9,8 +9,8 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `author` | string (1 to 128 characters) | no |  |
 | `date` | string | no |  |
 | `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | yes |  |
-| `properties` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, fill, caps, smallCaps, letterSpacing, tabStops, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase } | no |  |
-| `params` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, fill, caps, smallCaps, letterSpacing, tabStops, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase } | no |  |
+| `properties` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, fill, caps, smallCaps, letterSpacing, tabStops, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase, regex } | no |  |
+| `params` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, fill, caps, smallCaps, letterSpacing, tabStops, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging, match, matchAll, matchCase, regex } | no |  |
 | `borderTop` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
 | `borderBottom` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
 | `borderLeft` | object { style, sz, color, space } | no | Paragraph border: line style (single), width in eighths of a point (12), colour, space to the text in points (1). |
@@ -48,6 +48,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 | `match` | string (1 to 1000 characters) | no | Word-level span: style only this literal substring (run splitting); an absent match fails with E_NOT_FOUND. |
 | `matchAll` | boolean | no | Style every occurrence of match (default false: first occurrence only). |
 | `matchCase` | boolean | no | Case-sensitive match (default true: pass false for case-insensitive). |
+| `regex` | boolean | no | match is a regular expression (default false). |
 | `expectedVersion` | integer | no | The version of the node that the caller read; the edit is refused when the node has changed since. |
 
 **`color`**: A colour: 6 hex digits such as FF0000 (optionally with #), "auto", a palette name (primary, secondary, accent, neutral-dark, neutral-light), or one of: red, green, blue, black, white, yellow, orange, gray, grey, purple.

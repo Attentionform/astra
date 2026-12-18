@@ -69,3 +69,36 @@ describe('cell operations on a row, a column or a block', () => {
     await expect(doc.batch([{ action: 'table', operation: 'deleteRow', target: 'table:1:r2' } as never])).rejects.toThrow(/does not take a row, column or block/);
   });
 });
+
+describe('a table in a section with two columns', () => {
+  it.each(['column', 'text', '50%'])('takes width %s from one column', async (width) => {
+    const doc = await table();
+    await doc.batch([{ action: 'section', operation: 'setColumns', columns: 2 } as never]);
+    await doc.batch([{ action: 'table', operation: 'setTableWidth', target: 'table:1', width } as never]);
+    const xml = new AdmZip(await doc.toBuffer()).readAsText('word/document.xml');
+    const grid = Array.from(xml.matchAll(/<w:gridCol w:w="(\d+)"/g), (m) => Number(m[1])).reduce((a, b) => a + b, 0);
+    // Letter with 1 in margins and 0.5 in between: one column is 4320 twips.
+    expect(grid).toBe(width === '50%' ? 2160 : 4320);
+  });
+});
+
+describe('a table in a header', () => {
+  const header = async (doc: Document): Promise<{ xml: string; links: string }> => {
+    const zip = new AdmZip(await doc.toBuffer());
+    const name = zip.getEntries().map((e) => e.entryName).find((n) => /^word\/header\d*\.xml$/.test(n))!;
+    return { xml: zip.readAsText(name), links: zip.readAsText(name.replace('word/', 'word/_rels/') + '.rels') };
+  };
+
+  it('keeps the links of its cells in the header, and takes a row', async () => {
+    const doc = await Document.create();
+    await doc.compose('Body.');
+    await doc.batch([{ action: 'insert', type: 'table', target: 'header', headers: ['a', 'c'], rows: [['[x](https://example.com/in)', 'd']] } as never]);
+    await doc.batch([{ action: 'table', operation: 'updateCell', target: 'header:table:1', rowIndex: 2, colIndex: 2, text: '[y](https://example.com/up)' } as never, style('header:table:1:r2', { italic: true })]);
+    const { xml, links } = await header(doc);
+    for (const url of ['https://example.com/in', 'https://example.com/up']) {
+      const id = new RegExp(`Id="([^"]+)"[^>]*Target="${url}"`).exec(links)![1];
+      expect(xml).toContain(`<w:hyperlink r:id="${id}"`);
+    }
+    expect(xml.match(/<w:i\/>/g)).toHaveLength(2);
+  });
+});

@@ -59,3 +59,14 @@ describe('updateCell and addRow read the marks that insert table reads', () => {
     expect(await doc.validate()).toBeTruthy();
   });
 });
+
+describe('mergeCells', () => {
+  it('says which cells stacked their text, and updateCell then shows one', async () => {
+    const doc = await table('| Classical | x |\n| Classical | y |');
+    const merged = await doc.batch([{ action: 'table', operation: 'mergeCells', target: 'table:1', fromRow: 2, fromCol: 1, toRow: 3, toCol: 1 } as never]);
+    expect(JSON.stringify(merged)).toContain('kept the text of 2 cells');
+    expect(JSON.stringify(merged)).toContain('r2c1 \\"Classical\\", r3c1 \\"Classical\\"');
+    await doc.batch([cell({ rowIndex: 2, colIndex: 1, text: 'Classical' })]);
+    expect((await xmlOf(doc)).split('Classical').length - 1).toBe(1);
+  });
+});

@@ -13,7 +13,10 @@ Needs `operation`, one of: `apply`, `create`, `modify`.
 | `operation` | "apply" \| "create" \| "modify" | yes | apply: put the style on target. create: make a style named styleName. modify: change the formatting of the style that styleName names. |
 | `styleName` | string (1 to 128 characters) | yes |  |
 | `target` | string (1 to 256 characters) or array of string (1 to 256 characters) (1 to 100 items) | no | apply: the paragraph ids that take the style. |
-| `kind` | "paragraph" \| "character" | no | create: a paragraph style (default) or a character style, which formats words. |
+| `kind` | "paragraph" \| "character" \| "table" | no | create: a paragraph style (default), a character style, which formats words, or a table style. |
+| `tableBorders` | object { top, bottom, left, right, insideH, insideV } | no | Table style: its lines around the table and between rows (insideH) and columns (insideV). |
+| `headerRow` | object { bold, color, fill, borderBottom } | no | Table style: the look of the header row. |
+| `bandFill` | string (up to 32 characters) | no | Table style: the fill of every other row. |
 | `basedOn` | string (1 to 128 characters) | no | create, modify: the style this one builds on (default Normal, or DefaultParagraphFont for a character style). |
 | `next` | string (1 to 128 characters) | no | create, modify: the paragraph style that follows when a person presses Enter. |
 | `properties` | object { borderTop, borderBottom, borderLeft, borderRight, borderBox, fill, caps, smallCaps, letterSpacing, tabStops, bold, italic, underline, strikethrough, doubleStrikethrough, vertAlign, alignment, keepWithNext, keepLines, pageBreakBefore, contextualSpacing, color, fontSize, sz, fontFamily, highlight, lineSpacing, spacingBefore, spacingAfter, indentLeft, indentRight, indentFirstLine, indentHanging } | no | (see below) |

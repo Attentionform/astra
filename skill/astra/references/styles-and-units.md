@@ -15,6 +15,8 @@
 
 ## Named styles
 
+Table styles work the same way: `create` with `kind: "table"` takes `properties` for the text, `tableBorders` (`top`, `bottom`, `insideH`, `insideV`, `left`, `right`), `headerRow` (`bold`, `color`, `fill`, `borderBottom`) and `bandFill`; `apply` with a table id as `target` puts it on the table. `Booktabs` is built in.
+
 Apply a style of the document with `namedStyle`:
 
 ```json

@@ -7,6 +7,7 @@ import { requireTwips } from '../operation-schema';
 import { sortChildrenBySchema, PPR_CHILD_ORDER as PPR_ORDER, RPR_CHILD_ORDER } from '../ooxml/schema-order';
 import { takeRevisionId } from '../ooxml/revision-ids';
 import { appendInSchemaOrder, PPR_CHILD_ORDER } from '../ooxml/schema-order';
+import { applyTableStyleParts, ensureBooktabs, putTableStyle, TABLE_STYLE_KEYS, type TableStyleParts } from '../ooxml/table-style';
 
 /**
  * Apply, create or change a named Word style such as Heading 1 (`action: 'namedStyle'`).
@@ -16,8 +17,12 @@ export interface NamedStyleOperation extends BaseOperation {
   operation: 'apply' | 'create' | 'modify';
   styleName: string;
   target?: string | string[]; // Required for 'apply'
-  /** `create`: a paragraph style (the default) or a character style. */
-  kind?: 'paragraph' | 'character';
+  /** `create`: a paragraph style (the default), a character style or a table style. */
+  kind?: 'paragraph' | 'character' | 'table';
+  /** A table style: its lines, the look of its header row and the fill of every other row. */
+  tableBorders?: TableStyleParts['tableBorders'];
+  headerRow?: TableStyleParts['headerRow'];
+  bandFill?: string;
   /** `create`, `modify`: the style that this one builds on; the formatting it does not set comes from there. */
   basedOn?: string;
   /** `create`, `modify`: the paragraph style that follows a paragraph of this style when a person presses Enter. */
@@ -95,7 +100,7 @@ export interface StyleSheet {
 
 export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, parser?: StyleSheet): void {
   if (op.operation === 'apply') {
-    const stray = (['kind', 'basedOn', 'next', 'properties'] as const).filter((key) => op[key] !== undefined);
+    const stray = (['kind', 'basedOn', 'next', 'properties', ...TABLE_STYLE_KEYS] as const).filter((key) => op[key] !== undefined);
     if (stray.length > 0) throw toError('E_VALIDATION', `namedStyle apply does not take ${stray.join(', ')}: they describe a style that is made or changed.`, "Use operation 'create' or 'modify' for them, and 'apply' with a target to put the style on paragraphs.");
   } else if ((op.operation === 'create' || op.operation === 'modify') && (op.target !== undefined || op.match !== undefined)) {
     throw toError('E_VALIDATION', `namedStyle ${op.operation} changes the style sheet, so it takes no target or match.`, "Use operation 'apply' with a target to put a style on paragraphs.");
@@ -106,11 +111,23 @@ export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, par
       const targetNode: Node | undefined = findNode(ast, target);
       if (!targetNode) throw new Error(`Node ${target} not found`);
 
+      if ((targetNode.xml as Element).tagName === 'w:tbl') {
+        const sheet = parser?.getStylesDom() ?? null;
+        if (sheet && compactOf(String(op.styleName)).toLowerCase() === 'booktabs') ensureBooktabs(sheet);
+        const found = sheet ? lookupStyle(sheet, String(op.styleName || '')) : undefined;
+        if (found?.getAttribute('w:type') !== 'table') {
+          throw toError('E_VALIDATION', `'${op.styleName}' is not a table style of this document.`, `Name one of its table styles (${sheet ? namesOf(sheet, 'table') : 'none'}), or Booktabs.`);
+        }
+        putTableStyle(targetNode.xml as Element, found.getAttribute('w:styleId') as string);
+        targetNode.version += 1;
+        continue;
+      }
+
       if ((targetNode.xml as Element).tagName !== 'w:p') {
         throw toError(
           'E_VALIDATION',
           `namedStyle.apply applies a paragraph style, but '${target}' is a ${targetNode.type} node.`,
-          "Target a paragraph id (see inspect_document). To style a table use action 'table'."
+          'Target a paragraph or a table id (see inspect_document).'
         );
       }
 
@@ -127,7 +144,7 @@ export function executeNamedStyle(op: NamedStyleOperation, ast: DocumentAST, par
         continue;
       }
       if (type !== 'paragraph') {
-        throw toError('E_VALIDATION', `'${op.styleName}' is a ${type} style, which namedStyle does not apply.`, type === 'table' ? "To style a table use action 'table'." : 'Name a paragraph or a character style.');
+        throw toError('E_VALIDATION', `'${op.styleName}' is a ${type} style, which namedStyle does not apply.`, type === 'table' ? 'Target a table to put a table style on it.' : 'Name a paragraph or a character style.');
       }
       if (op.match !== undefined) {
         throw toError('E_VALIDATION', `'${op.styleName}' is a paragraph style, so it cannot go on the words of match.`, "Omit match to style the whole paragraph, or name a character style such as 'Strong'.");
@@ -236,13 +253,14 @@ function executeStyleEdit(op: NamedStyleOperation, parser?: StyleSheet): void {
   if (!styles) throw toError('E_VALIDATION', 'this document has no style sheet to put a style in.', 'Open a Word document, or create one with new_document.');
   const name = String(op.styleName ?? '').trim();
   const props = (op.properties ?? {}) as Record<string, unknown>;
+  const parts = Object.fromEntries(TABLE_STYLE_KEYS.filter((key) => op[key] !== undefined).map((key) => [key, op[key]])) as TableStyleParts;
   const unknown = Object.keys(props).filter((key) => !RUN_KEYS.includes(key) && !PARAGRAPH_KEYS.includes(key));
   if (unknown.length > 0) {
     throw toError('E_VALIDATION', `a style does not take ${unknown.map((k) => `"${k}"`).join(', ')}.`, `Use the keys of the style operation that format text: ${[...RUN_KEYS, ...PARAGRAPH_KEYS].join(', ')}.`);
   }
   const creating = op.operation === 'create';
   let style = lookupStyle(styles, name);
-  let kind: 'paragraph' | 'character';
+  let kind: 'paragraph' | 'character' | 'table';
   if (creating) {
     kind = op.kind ?? 'paragraph';
     const id = compactOf(name);
@@ -251,10 +269,14 @@ function executeStyleEdit(op: NamedStyleOperation, parser?: StyleSheet): void {
   } else {
     if (!style) throw toError('E_NOT_FOUND', `the document has no style named "${name}".`, `Name a style of the document, or use namedStyle create. Paragraph styles: ${namesOf(styles, 'paragraph')}.`);
     const type = style.getAttribute('w:type') ?? 'paragraph';
-    if (type !== 'paragraph' && type !== 'character') throw toError('E_VALIDATION', `"${name}" is a ${type} style, which namedStyle modify does not change.`, type === 'table' ? "Use action 'table' to format a table." : 'Name a paragraph or a character style.');
+    if (type !== 'paragraph' && type !== 'character' && type !== 'table') throw toError('E_VALIDATION', `"${name}" is a ${type} style, which namedStyle modify does not change.`, 'Name a paragraph, character or table style.');
     if (op.kind !== undefined && op.kind !== type) throw toError('E_VALIDATION', `"${name}" is a ${type} style, not a ${op.kind} style.`, 'Leave kind out when you modify a style.');
     kind = type;
   }
+  if (kind !== 'table' && Object.keys(parts).length > 0) {
+    throw toError('E_VALIDATION', `${Object.keys(parts).join(', ')} describe a table style, and "${name}" is a ${kind} style.`, "Leave them out, or create the style with kind 'table'.");
+  }
+  if (kind === 'table' && op.next !== undefined) throw toError('E_VALIDATION', 'a table style has no style that follows it.', 'Leave next out.');
   if (kind === 'character') {
     const paragraphKeys = Object.keys(props).filter((key) => PARAGRAPH_KEYS.includes(key));
     if (paragraphKeys.length > 0) throw toError('E_VALIDATION', `a character style formats words, so it does not take ${paragraphKeys.map((k) => `"${k}"`).join(', ')}.`, 'Use run keys such as bold, italic, color, fontSize, fontFamily, or make a paragraph style.');
@@ -275,9 +297,10 @@ function executeStyleEdit(op: NamedStyleOperation, parser?: StyleSheet): void {
     }
     return id;
   };
-  const basedOn = linked('basedOn', op.basedOn ?? (creating ? (lookupStyle(styles, kind === 'paragraph' ? 'Normal' : 'DefaultParagraphFont') ? (kind === 'paragraph' ? 'Normal' : 'DefaultParagraphFont') : undefined) : undefined));
+  const builtOn = { paragraph: 'Normal', character: 'DefaultParagraphFont', table: 'TableNormal' }[kind];
+  const basedOn = linked('basedOn', op.basedOn ?? (creating && lookupStyle(styles, builtOn) ? builtOn : undefined));
   const next = linked('next', op.next);
-  if (!creating && Object.keys(props).length === 0 && basedOn === undefined && next === undefined) {
+  if (!creating && Object.keys(props).length === 0 && Object.keys(parts).length === 0 && basedOn === undefined && next === undefined) {
     throw toError('E_VALIDATION', 'namedStyle modify sets nothing, so nothing would change.', 'Give properties, basedOn or next.');
   }
 
@@ -318,6 +341,7 @@ function executeStyleEdit(op: NamedStyleOperation, parser?: StyleSheet): void {
     sortChildrenBySchema(rPr, RPR_CHILD_ORDER);
     if (!rPr.firstChild) rPr.parentNode?.removeChild(rPr);
   }
+  if (kind === 'table') applyTableStyleParts(target, parts);
   } catch (err) {
     // A style that was just made is not left half-formatted.
     if (creating) target.parentNode?.removeChild(target);

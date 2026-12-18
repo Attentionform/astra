@@ -67,6 +67,41 @@ function moveRelationships(ast: DocumentAST, parser: DocxParser, part: string, p
 }
 
 /**
+ * Moves the link relationships made since `before` from the main document to the part that holds the links: a part reads its own
+ * relationships only.
+ */
+function moveLinks(ast: DocumentAST, parser: DocxParser, part: string, roots: readonly Element[], before: ReadonlySet<string>): boolean {
+  const made = Object.keys(ast.relationships).filter((id) => !before.has(id) && ast.relationships[id].type.endsWith('/hyperlink'));
+  if (!made.length) return false;
+  const zip = parser.getZipAdapter();
+  const path = relsOf(part);
+  const xml = zip.readTextOrNull(path) ?? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${RELS_NS}"></Relationships>`;
+  const rels = new DOMParser().parseFromString(xml, 'text/xml');
+  const taken = new Set(Array.from(rels.getElementsByTagName('Relationship')).map((el) => el.getAttribute('Id')));
+  const mainPath = 'word/_rels/document.xml.rels';
+  const main = zip.hasFile(mainPath) ? new DOMParser().parseFromString(zip.readText(mainPath), 'text/xml') : undefined;
+  const links = roots.flatMap((root) => [root, ...Array.from(root.getElementsByTagName('*'))]).filter((el) => el.tagName === 'w:hyperlink');
+  for (const rId of made) {
+    const rel = ast.relationships[rId];
+    let id = rId;
+    for (let n = 1; taken.has(id); n++) id = `${rId}_${n}`;
+    taken.add(id);
+    const written = rels.createElementNS(RELS_NS, 'Relationship');
+    written.setAttribute('Id', id);
+    written.setAttribute('Type', rel.type);
+    written.setAttribute('Target', rel.target);
+    written.setAttribute('TargetMode', 'External');
+    rels.documentElement.appendChild(written);
+    delete ast.relationships[rId];
+    for (const el of Array.from(main?.getElementsByTagName('Relationship') ?? [])) if (el.getAttribute('Id') === rId) el.parentNode?.removeChild(el);
+    if (id !== rId) for (const link of links) if (link.getAttribute('r:id') === rId) link.setAttribute('r:id', id);
+  }
+  zip.writeText(path, new XMLSerializer().serializeToString(rels));
+  if (main) zip.writeText(mainPath, new XMLSerializer().serializeToString(main));
+  return true;
+}
+
+/**
  * Runs the insert of a table or picture whose target is a header or footer. Returns null for any other operation.
  */
 export function runDrawingInPart(
@@ -126,11 +161,13 @@ export function runDrawingInPart(
   const last = made[made.length - 1];
   if (last?.localName === 'tbl') made.push(createWordElement(last.ownerDocument!, 'w:p'));
   const written = appendElementsToHeaderFooter(ast, parser, made, { targetType: where.target as 'header' | 'footer', pageType: where.pageType, sectionIndex: where.sectionIndex });
-  if (rIds.length) {
+  const links = Object.keys(ast.relationships).some((id) => !before.has(id) && ast.relationships[id].type.endsWith('/hyperlink'));
+  if (rIds.length || links) {
     const map = where.target === 'header' ? ast.headers : ast.footers;
     const zip = parser.getZipAdapter();
     const part = new DOMParser().parseFromString(zip.readText(written.partPath), 'text/xml');
-    moveRelationships(ast, parser, written.partPath, part.documentElement, rIds);
+    if (rIds.length) moveRelationships(ast, parser, written.partPath, part.documentElement, rIds);
+    moveLinks(ast, parser, written.partPath, [part.documentElement], before);
     zip.writeText(written.partPath, new XMLSerializer().serializeToString(part));
     if (map[written.rId]) map[written.rId] = { ...map[written.rId], xml: part.documentElement };
   }
@@ -143,8 +180,8 @@ export function runDrawingInPart(
   return { warnings, ...(outcome && outcome.revisionIds?.length ? { revisionIds: outcome.revisionIds } : {}) };
 }
 
-/** `header:table:1` or `footer.first:table:2`, with an optional cell such as `:r1c2`. */
-const PART_TABLE = /^(header|footer)(?:\.(default|first|even))?:table:([1-9]\d*)((?::r\d+c\d+(?::p\d+)?)?)$/;
+/** `header:table:1` or `footer.first:table:2`, with an optional cell such as `:r1c2`, or a row, column or block of cells. */
+const PART_TABLE = /^(header|footer)(?:\.(default|first|even))?:table:([1-9]\d*)((?::r\d+c\d+(?::p\d+)?|:r\d+c\d+-r\d+c\d+|:r\d+|:c\d+)?)$/;
 
 /** The address of the last table of a part, for the note of the insert that made it. */
 function addressOfLastTable(parser: DocxParser, partPath: string, kind: string, pageType: string): string {
@@ -207,6 +244,7 @@ export function runOnPartTable(
   // Messages name the table as the caller did, not by the id of the stand-in.
   const named = (text: string): string => text.split(id).join(`${kind}${pageType === 'default' ? '' : `.${pageType}`}:table:${number}`);
   let outcome: { warnings?: string[]; revisionIds?: number[] } | void;
+  const before = new Set(Object.keys(ast.relationships));
   try {
     outcome = execute(view, call as unknown as BaseOperation) as typeof outcome;
   } catch (error) {
@@ -215,6 +253,9 @@ export function runOnPartTable(
   }
   ast.nextChangeId = view.nextChangeId;
   for (const el of [table, ...Array.from(table.getElementsByTagName('*'))]) el.removeAttribute('data-astra-id');
+  if (moveLinks(ast, parser, found.part, [table], before) && !dom.documentElement.hasAttribute('xmlns:r')) {
+    dom.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+  }
   if (!dom.documentElement.hasAttribute('xmlns:w14') && Array.from(dom.documentElement.getElementsByTagName('w:p')).some((p) => p.hasAttribute('w14:paraId'))) {
     dom.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:w14', 'http://schemas.microsoft.com/office/word/2010/wordml');
   }
