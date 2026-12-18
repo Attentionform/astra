@@ -582,6 +582,18 @@ function extractCellInlineSegments(
   return segments;
 }
 
+/**
+ * The text of a cell as `insert table` reads it: whether it has marks or a formula that runs of their own must show, and its words with
+ * escapes read and marks left out.
+ */
+export function readCellMarks(text: string): { marked: boolean; text: string } {
+  const math = text.includes('\\(');
+  if (!math && !/[*_`~[]|<(?:br|\/?(?:sub|sup|u))[\s/>]/i.test(text)) return { marked: false, text };
+  const segments = extractCellInlineSegments(math ? lexInlineMarkdown(text) : marked.Lexer.lexInline(text));
+  const shown = segments.some((s) => s.math || s.bold || s.italic || s.strike || s.code || s.underline || s.vertAlign || s.linkUrl !== undefined);
+  return { marked: shown, text: segments.map((s) => s.text).join('') };
+}
+
 function appendTagLook(doc: Document, rPr: Element, seg: { underline?: boolean; vertAlign?: string }): void {
   const add = (tag: string, val: string): void => {
     const el = createWordElement(doc, tag);

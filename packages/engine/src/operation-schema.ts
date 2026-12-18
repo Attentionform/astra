@@ -230,6 +230,7 @@ const styleProperties = z.object({
   match: z.string().min(1).max(1000).optional().describe('Word-level span: style only this literal substring (run splitting); an absent match fails with E_NOT_FOUND.'),
   matchAll: z.boolean().optional().describe('Style every occurrence of match (default false: first occurrence only).'),
   matchCase: z.boolean().optional().describe('Case-sensitive match (default true: pass false for case-insensitive).'),
+  regex: z.boolean().optional().describe('match is a regular expression (default false).'),
 }).catchall(z.unknown());
 
 /** One shared instance so the generated JSON schema carries the description once ($ref). */
@@ -450,6 +451,7 @@ const styleOp = z.object({
   match: z.string().min(1).max(1000).optional().describe('Word-level span: style only this literal substring (run splitting); an absent match fails with E_NOT_FOUND.'),
   matchAll: z.boolean().optional().describe('Style every occurrence of match (default false: first occurrence only).'),
   matchCase: z.boolean().optional().describe('Case-sensitive match (default true: pass false for case-insensitive).'),
+  regex: z.boolean().optional().describe('match is a regular expression (default false).'),
   expectedVersion,
 }).strict();
 
@@ -647,7 +649,7 @@ const namedStyleOp = z.object({
   kind: z.enum(['paragraph', 'character']).describe('create: a paragraph style (default) or a character style, which formats words.').optional(),
   basedOn: z.string().min(1).max(128).describe('create, modify: the style this one builds on (default Normal, or DefaultParagraphFont for a character style).').optional(),
   next: z.string().min(1).max(128).describe('create, modify: the paragraph style that follows when a person presses Enter.').optional(),
-  properties: styleProperties.omit({ match: true, matchAll: true, matchCase: true }).strict().describe('create, modify: the formatting, with the keys of the style operation (bold, color, fontSize, fontFamily, alignment, spacingBefore, indentFirstLine, borderBottom, fill, tabStops, keepWithNext, caps ...).').optional(),
+  properties: styleProperties.omit({ match: true, matchAll: true, matchCase: true, regex: true }).strict().describe('create, modify: the formatting, with the keys of the style operation (bold, color, fontSize, fontFamily, alignment, spacingBefore, indentFirstLine, borderBottom, fill, tabStops, keepWithNext, caps ...).').optional(),
   match: z.string().min(1).max(1_000).describe('With a character style: the words that take it').optional(),
   matchAll: z.boolean().optional(),
   matchCase: z.boolean().optional(),

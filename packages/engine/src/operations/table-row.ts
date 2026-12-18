@@ -6,6 +6,8 @@
 import { createWordElement } from '../ooxml/ns';
 import { appendRunText, hasWords, isRemoved, runText, visibleText } from '../ooxml/paragraph-text';
 import { markProperties } from '../ooxml/run-model';
+import { appendCellRuns, lookOfRun, type CellTextTarget } from './cell-text';
+import { readCellMarks } from './insert';
 import { PPR_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
 
 /** Property children that record a pending change; they belong to the row that has them. */
@@ -58,16 +60,6 @@ function shownRun(paragraph: Element): Element | undefined {
   });
 }
 
-/** The formatting of a run, without the link style when the run is the text of a link: the new text is no link. */
-function lookOfRun(run: Element, paragraph: Element): Element | null {
-  const properties = child(run, 'w:rPr');
-  if (!properties) return null;
-  const copy = propertiesCopy(properties);
-  const linkStyle = isInside(run, 'w:hyperlink', paragraph) ? child(copy, 'w:rStyle') : undefined;
-  if (linkStyle) copy.removeChild(linkStyle);
-  return elements(copy).length ? copy : null;
-}
-
 /** Sets the formatting of the paragraph mark, which text typed into an empty paragraph takes. */
 function setMarkLook(paragraph: Element, look: Element | null): void {
   let pPr = child(paragraph, 'w:pPr');
@@ -83,7 +75,7 @@ function setMarkLook(paragraph: Element, look: Element | null): void {
 }
 
 /** A new cell with the cell properties and the paragraph and run formatting of `source`, holding `text`. */
-export function cellLike(source: Element, text: string): Element {
+export function cellLike(source: Element, text: string, target: CellTextTarget = {}): Element {
   const doc = source.ownerDocument!;
   const cell = createWordElement(doc, 'w:tc');
   const tcPr = child(source, 'w:tcPr');
@@ -95,12 +87,15 @@ export function cellLike(source: Element, text: string): Element {
   const pPr = model && child(model, 'w:pPr');
   if (pPr) paragraph.appendChild(propertiesCopy(pPr));
   const shown = model && shownRun(model);
-  const look = shown ? lookOfRun(shown, model) : model ? markProperties(model) : null;
+  const look = shown ? lookOfRun(shown, isInside(shown, 'w:hyperlink', model!)) : model ? markProperties(model) : null;
 
-  if (text) {
+  const read = readCellMarks(text);
+  if (read.marked) {
+    appendCellRuns(doc, paragraph, text, look, target);
+  } else if (read.text) {
     const run = createWordElement(doc, 'w:r');
     if (look) run.appendChild(look);
-    appendRunText(run, text);
+    appendRunText(run, read.text);
     paragraph.appendChild(run);
   } else if (shown) {
     setMarkLook(paragraph, look);
@@ -109,11 +104,11 @@ export function cellLike(source: Element, text: string): Element {
 }
 
 /** A row with the table-row and cell formatting of `source`, holding `texts` in its cells from the left. */
-export function rowLike(source: Element, texts: readonly unknown[]): Element {
+export function rowLike(source: Element, texts: readonly unknown[], target: CellTextTarget = {}): Element {
   const row = createWordElement(source.ownerDocument!, 'w:tr');
   for (const el of elements(source)) {
     if (el.tagName === 'w:tblPrEx' || el.tagName === 'w:trPr') row.appendChild(propertiesCopy(el));
   }
-  cellsOf(source).forEach((cell, index) => row.appendChild(cellLike(cell, String(texts[index] ?? ''))));
+  cellsOf(source).forEach((cell, index) => row.appendChild(cellLike(cell, String(texts[index] ?? ''), target)));
   return row;
 }

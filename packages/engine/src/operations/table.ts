@@ -2,9 +2,11 @@ import { visibleText } from '../ooxml/paragraph-text';
 import { sidesOf } from '../page/size';
 import { parseLength } from '../page/length';
 import { cellParagraphs } from '../ooxml/cell-paragraphs';
-import { writeCellText, writeParagraphText } from '../ooxml/run-model';
+import { writeParagraphText } from '../ooxml/run-model';
+import { setCellText } from './cell-text';
 import { DocumentAST, Node, calculateNodeChecksumSync } from '../ast';
-import { BaseOperation, validateVersion } from './base';
+import { BaseOperation, findNode, validateVersion } from './base';
+import { cellsInRange, parseCellRange } from './table-range';
 import type { StyleGuideConfig } from '../style-guide/types';
 import { XMLSerializer } from '@xmldom/xmldom';
 import * as crypto from 'crypto';
@@ -547,7 +549,45 @@ function shiftTableGridNumbers(op: TableOperation): TableOperation {
   return { ...flat, params } as unknown as TableOperation;
 }
 
+/** The operations that change how cells look, which also take a row, a column or a block of cells. */
+const CELL_LOOK_OPERATIONS = ['setCellShading', 'setCellTextColor', 'setCellAlignment', 'setVerticalAlign'];
+
+/** Runs a cell operation on each cell of a range named in the target, or returns null when the operation names no range. */
+function executeOnRange(opIn: TableOperation, ast: DocumentAST, guide?: StyleGuideConfig, parser?: DocxParser): TableOperationResult | null {
+  const given = opIn as unknown as Record<string, unknown>;
+  const params = (opIn.params ?? {}) as Record<string, unknown>;
+  const target = given.target ?? given.tableId ?? params.target ?? params.tableId;
+  const operation = String(params.op ?? given.op ?? given.operation ?? params.operation ?? '');
+  const row = rowIndexAlias(params, opIn);
+  const column = colIndexAlias(params, opIn);
+  let range = parseCellRange(target);
+  // Shading names one cell by row and column; with only one of them it means the whole row or column.
+  if (!range && operation === 'setCellShading' && typeof target === 'string' && (row === undefined) !== (column === undefined)) {
+    range = parseCellRange(`${target}:${row === undefined ? `c${Number(column)}` : `r${Number(row)}`}`);
+  } else if (range && (row !== undefined || column !== undefined)) {
+    throw toError('E_VALIDATION', `the target ${String(target)} names its cells, so rowIndex and colIndex say a second thing.`, 'Leave rowIndex and colIndex out, or target the table by its id.');
+  }
+  if (!range) return null;
+  if (!CELL_LOOK_OPERATIONS.includes(operation)) {
+    throw toError('E_VALIDATION', `table ${operation} does not take a row, column or block of cells as its target.`, `Target the table by its id. A range works with ${CELL_LOOK_OPERATIONS.join(', ')} and the style operation.`);
+  }
+  const table = findNode(ast, range.tableId);
+  if (!table || (table.xml as Element | undefined)?.tagName !== 'w:tbl') throw new Error(`Table target '${range.tableId}' not found.`);
+  const warnings = new Set<string>();
+  const revisionIds: number[] = [];
+  const { rowIndex: _row, row: _r, colIndex: _column, col: _c, columnIndex: _ci, target: _target, tableId: _tableId, ...rest } = params;
+  for (const cell of cellsInRange(table.xml as Element, range, String(target))) {
+    const one = { ...given, target: range.tableId, tableId: undefined, rowIndex: cell.row, colIndex: cell.col, row: undefined, col: undefined, columnIndex: undefined, params: opIn.params ? rest : undefined };
+    const result = executeTable(one as unknown as TableOperation, ast, guide, parser);
+    for (const warning of result.warnings) warnings.add(warning);
+    revisionIds.push(...(result.revisionIds ?? []));
+  }
+  return { warnings: [...warnings], ...(revisionIds.length ? { revisionIds } : {}) };
+}
+
 export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: StyleGuideConfig, parser?: DocxParser): TableOperationResult {
+  const ranged = executeOnRange(opIn, ast, guide, parser);
+  if (ranged) return ranged;
   const op = shiftTableGridNumbers(opIn);
   const targetId = op.target || op.tableId || ((typeof op.params === 'object' && op.params !== null) ? ((op.params as Record<string, unknown>).target as string | undefined || (op.params as Record<string, unknown>).tableId as string | undefined) : undefined) || '';
   const raw = (op.params || {}) as Record<string, unknown>;
@@ -715,7 +755,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       // Only this cell's own paragraphs count — never a nested table's. A tracked edit is recorded on the text;
       // w:cellIns and w:cellDel are for cells that are added or removed.
       const fields = pick('removeFields', op.removeFields) === true ? 'replace' as const : undefined;
-      const revisionIdsOfCell = writeCellText(tc, text, { tracked: trackOn, fields, ...stamp, nextId: takeId });
+      const revisionIdsOfCell = setCellText(tc, text, { tracked: trackOn, fields, ...stamp, nextId: takeId }, { ast, parser });
       if (trackOn && revisionIdsOfCell.length) tableNode.metadata.hasTrackedChanges = true;
       refreshTableNode(tableNode, tblEl);
       break;
@@ -869,7 +909,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       const { afterIndex } = P;
       if (pick('afterIndex', op.afterIndex) !== undefined) assertRowInRange('addRow', 'afterIndex', afterIndex, rows.length);
       const refRow = rows[afterIndex] || rows[rows.length - 1];
-      const newRow = rowLike(refRow, Array.isArray(P.cells) ? P.cells : []);
+      const newRow = rowLike(refRow, Array.isArray(P.cells) ? P.cells : [], { ast, parser });
       {
         // A vertical merge goes on through the new row only where the row below belongs to it; at the bottom of the
         // merge, or beside it, the new cell is a plain cell (Word does the same).

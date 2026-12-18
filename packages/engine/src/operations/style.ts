@@ -8,6 +8,9 @@ import { takeRevisionId } from '../ooxml/revision-ids';
 import { renumberSplitRuns } from '../ooxml/run-model';
 import { DocumentAST, Node } from '../ast';
 import { BaseOperation, createTextElement, validateVersion, findNode } from './base';
+import { cellsInRange, parseCellRange } from './table-range';
+import { cellParagraphs } from '../ooxml/cell-paragraphs';
+import { runInNewContext } from 'node:vm';
 import { RPR_CHILD_ORDER, PPR_CHILD_ORDER, PBDR_CHILD_ORDER, appendInSchemaOrder, sortChildrenBySchema } from '../ooxml/schema-order';
 import { parseFontSize, requireTwips } from '../operation-schema';
 import { toError } from '../errors';
@@ -82,6 +85,8 @@ export interface StyleProperties {
   match?: string;
   matchAll?: boolean;   // default false (first occurrence only)
   matchCase?: boolean;  // default true (case-sensitive)
+  /** `match` is a regular expression. */
+  regex?: boolean;
 }
 
 /**
@@ -236,7 +241,7 @@ export function applyRunProps(doc: Document, run: Element, props: StylePropertie
  * params.*. A params-nested match must never silently degrade to
  * whole-paragraph styling, and a flat match always wins on conflict.
  */
-function resolveMatchOpts(op: StyleOperation): { match: string | undefined; matchAll: boolean; matchCase: boolean } {
+function resolveMatchOpts(op: StyleOperation): { match: string | undefined; matchAll: boolean; matchCase: boolean; regex: boolean } {
   const flat = op as unknown as Record<string, unknown>;
   const pick = (key: string): unknown => {
     const f = flat[key];
@@ -261,7 +266,7 @@ function resolveMatchOpts(op: StyleOperation): { match: string | undefined; matc
     }
     match = rawMatch;
   }
-  return { match, matchAll: pick('matchAll') === true, matchCase: pick('matchCase') !== false };
+  return { match, matchAll: pick('matchAll') === true, matchCase: pick('matchCase') !== false, regex: pick('regex') === true };
 }
 
 /**
@@ -279,7 +284,7 @@ const READ_STYLE_KEYS = new Set<string>([
   'borderBottom', 'borderTop', 'borderLeft', 'borderRight', 'borderBox',
   'fill', 'caps', 'smallCaps', 'letterSpacing', 'tabStops',
   'keepWithNext', 'keepLines', 'pageBreakBefore', 'contextualSpacing',
-  'match', 'matchAll', 'matchCase',
+  'match', 'matchAll', 'matchCase', 'regex',
 ]);
 
 /** Paragraph flags: `null` is a meaningful value (back to the style's setting), not a mistake. */
@@ -292,7 +297,7 @@ const FLAG_ELEMENT: Record<(typeof FLAG_KEYS)[number], string> = {
 };
 
 /** Keys that select text but change nothing on their own. */
-const SELECTOR_ONLY_KEYS = new Set<string>(['match', 'matchAll', 'matchCase']);
+const SELECTOR_ONLY_KEYS = new Set<string>(['match', 'matchAll', 'matchCase', 'regex']);
 
 const BORDER_KEYS = ['borderBottom', 'borderTop', 'borderLeft', 'borderRight', 'borderBox'] as const;
 const BORDER_CONFIG_KEYS = new Set<string>(['style', 'sz', 'color', 'space']);
@@ -404,11 +409,32 @@ function buildRunMap(pEl: Element): { runs: MappedRun[]; text: string } {
   return { runs, text };
 }
 
-export function findMatchSpans(text: string, match: string, matchCase: boolean, matchAll: boolean): MatchSpan[] {
+/** How long one regular expression may run on one paragraph. */
+const PATTERN_TIME_BUDGET_MS = 500;
+
+/** The spans of a regular expression. It runs apart with a time limit, so that a pattern that never finishes cannot hold the caller. */
+function patternSpans(text: string, pattern: string, matchCase: boolean, matchAll: boolean): MatchSpan[] {
+  let compiled: RegExp;
+  try {
+    compiled = new RegExp(pattern, matchCase ? 'gu' : 'giu');
+  } catch (err) {
+    throw toError('E_VALIDATION', `style 'match' is not a valid regular expression (${(err as Error).message}).`, 'Fix the expression, or omit regex to match the words themselves.');
+  }
+  try {
+    const found = runInNewContext('Array.from(text.matchAll(pattern), (m) => [m.index, m.index + m[0].length])', { text, pattern: compiled }, { timeout: PATTERN_TIME_BUDGET_MS }) as [number, number][];
+    const spans = Array.from(found, ([start, end]) => ({ start, end })).filter((span) => span.end > span.start);
+    return matchAll ? spans : spans.slice(0, 1);
+  } catch {
+    throw toError('E_QUOTA', 'style: the regular expression took too long and was stopped.', 'Use a simpler pattern.');
+  }
+}
+
+export function findMatchSpans(text: string, match: string, matchCase: boolean, matchAll: boolean, regex = false): MatchSpan[] {
   // Defensive empty-needle clamp: the schema gate rejects empty matches,
   // but a direct call with matchAll would otherwise spin forever on
   // indexOf('', from) === from with zero advance.
   if (!match || match.length === 0) return [];
+  if (regex) return patternSpans(text, match, matchCase, matchAll);
   const hay = matchCase ? text : text.toLowerCase();
   const needle = matchCase ? match : match.toLowerCase();
   const out: MatchSpan[] = [];
@@ -664,7 +690,7 @@ export function applyCharacterStyle(pEl: Element, nodeId: string, styleId: strin
   const doc = pEl.ownerDocument as Document;
   const props = { characterStyle: styleId } as StyleProperties;
   if (words.match !== undefined) {
-    applySpanStyle(doc, pEl, nodeId, props, words.match, words.matchAll === true, words.matchCase !== false, true, nextId);
+    applySpanStyle(doc, pEl, nodeId, props, words.match, words.matchAll === true, words.matchCase !== false, false, true, nextId);
     return;
   }
   for (const run of Array.from(pEl.getElementsByTagName('w:r'))) applyRunProps(doc, run, props);
@@ -684,6 +710,7 @@ function applySpanStyle(
   match: string,
   matchAll: boolean,
   matchCase: boolean,
+  regex: boolean,
   hasRunProps: boolean,
   nextId: () => number
 ): void {
@@ -695,7 +722,7 @@ function applySpanStyle(
     );
   }
   const first = buildRunMap(pEl);
-  const spans = findMatchSpans(first.text, match, matchCase, matchAll);
+  const spans = findMatchSpans(first.text, match, matchCase, matchAll, regex);
   if (spans.length === 0) throw notFoundError(match, nodeId);
   assertSurrogateSafe(first.text, match, spans, nodeId);
   for (const s of spans) spanRuns(first.runs, s, nodeId, match);
@@ -913,6 +940,27 @@ export function applyParagraphProps(
   sortChildrenBySchema(pPr, PPR_CHILD_ORDER);
 }
 
+/** What one target of a style reaches. */
+interface StyleSpot {
+  target: string;
+  node: Node;
+  xml: Element;
+  paragraphs: Element[];
+  /** The paragraphs with a match, when the style has one. */
+  matched: Element[];
+}
+
+/** A node or cell address, or a row, column or block of cells of a table. */
+function spotOf(ast: DocumentAST, target: string, expectedVersion: StyleOperation['expectedVersion']): StyleSpot {
+  const range = parseCellRange(target);
+  const node = findNode(ast, range ? range.tableId : target);
+  const xml = node?.xml as Element | undefined;
+  if (!node || !xml || (range && xml.tagName !== 'w:tbl')) throw new Error(`Node ${target} not found`);
+  validateVersion(node, expectedVersion);
+  const paragraphs = range ? cellsInRange(xml, range, target).flatMap((cell) => cellParagraphs(cell.tc)) : paragraphsOf(xml);
+  return { target, node, xml, paragraphs, matched: [] };
+}
+
 export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
   const targets = Array.isArray(op.target) ? op.target : [op.target];
   if (targets.length === 0 || !targets[0]) throw new Error("Style operation requires a target");
@@ -966,7 +1014,7 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
     throw toError(
       'E_VALIDATION',
       `style op sets no style property, so nothing would change.${hint}`,
-      `Pass at least one style key (for example bold, color, fontSize or alignment) flat on the op, inside "properties", or inside "params"; match, matchAll and matchCase only select text.${remedyHint}`
+      `Pass at least one style key (for example bold, color, fontSize or alignment) flat on the op, inside "properties", or inside "params"; match, matchAll, matchCase and regex only select text.${remedyHint}`
     );
   }
 
@@ -994,37 +1042,29 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
   // or run mutation on any target, so a miss/boundary/non-paragraph
   // refusal leaves zero bytes touched. Success paths re-enter the same
   // checks inside applySpanStyle and behave identically.
-  const resolvedNodes: Node[] = [];
-  for (const target of targets) {
-    const targetNode: Node | undefined = findNode(ast, target);
-
-    if (!targetNode) throw new Error(`Node ${target} not found`);
-    validateVersion(targetNode, op.expectedVersion);
-    resolvedNodes.push(targetNode);
-
-    if (matchOpts.match !== undefined) {
-      const doc = targetNode.xml.ownerDocument;
+  const spots = targets.map((target) => spotOf(ast, target, op.expectedVersion));
+  if (matchOpts.match !== undefined) {
+    const { match, matchAll, matchCase, regex } = matchOpts;
+    for (const spot of spots) {
+      const doc = spot.xml.ownerDocument;
       if (!doc) continue;
-      const pEl = targetNode.xml as unknown as Element;
-      if (!pEl || (pEl as Element).tagName !== 'w:p') {
-        throw toError(
-          'E_VALIDATION',
-          `style 'match' only supports paragraph nodes ('w:p'), got '${(pEl as Element)?.tagName || 'unknown'}' for node "${target}".`,
-          `Target a paragraph node id from inspect (e.g. { action: 'style', target: '<paraId>', match: '...' }); for text in a table cell, target '<tableId>:r<row>c<col>' (rows and columns count from 1).`
-        );
+      const found = spot.paragraphs.filter((p) => findMatchSpans(buildRunMap(p).text, match, matchCase, matchAll, regex).length > 0);
+      // Without matchAll the first occurrence of the target is styled, not the first of each paragraph in it.
+      spot.matched = matchAll ? found : found.slice(0, 1);
+      if (spot.matched.length === 0) throw notFoundError(match, spot.target);
+      for (const paragraph of spot.matched) {
+        const map = buildRunMap(paragraph);
+        const spans = findMatchSpans(map.text, match, matchCase, matchAll, regex);
+        assertSurrogateSafe(map.text, match, spans, spot.target);
+        for (const s of spans) spanRuns(map.runs, s, spot.target, match);
+        if (mark?.name !== undefined && (spans.length > 1 || spot.matched.length > 1)) throw oneNamedPlace(mark.name);
       }
-      const map = buildRunMap(pEl);
-      const spans = findMatchSpans(map.text, matchOpts.match, matchOpts.matchCase, matchOpts.matchAll);
-      if (spans.length === 0) throw notFoundError(matchOpts.match, target);
-      assertSurrogateSafe(map.text, matchOpts.match, spans, target);
-      for (const s of spans) spanRuns(map.runs, s, target, matchOpts.match);
-      if (mark?.name !== undefined && spans.length > 1) throw oneNamedPlace(mark.name);
     }
   }
 
-  for (const targetNode of resolvedNodes) {
-
-    const doc = targetNode.xml.ownerDocument;
+  for (const spot of spots) {
+    const targetNode = spot.node;
+    const doc = spot.xml.ownerDocument;
     if (!doc) continue;
 
     // Apply Paragraph Properties (Alignment, Spacing, Indentation, Borders)
@@ -1048,10 +1088,10 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
       FLAG_KEYS.some((k) => props[k] !== undefined);
 
     // A table (or another holder of paragraphs) has no paragraph properties of its own: they go to the paragraphs in it.
-    const paragraphs = paragraphsOf(targetNode.xml as unknown as Element);
+    const paragraphs = spot.paragraphs;
 
     if (hasPPr) {
-      const page = ast.sections.find((section) => section.nodes.some((node) => isWithin(targetNode.xml as unknown as Element, node.xml as unknown as Element)))?.pageSetup;
+      const page = ast.sections.find((section) => section.nodes.some((node) => isWithin(spot.xml, node.xml as unknown as Element)))?.pageSetup;
       for (const paragraph of paragraphs) {
         let pPr = childNamed(paragraph, 'w:pPr');
         if (!pPr) {
@@ -1072,7 +1112,9 @@ export function executeStyle(op: StyleOperation, ast: DocumentAST): void {
 
     // Apply Run Properties (Bold, Italic, Underline, Strikethrough, Color, FontSize, FontFamily, Highlight, VertAlign)
     if (matchOpts.match !== undefined) {
-      applySpanStyle(doc, targetNode.xml, targetNode.id, props, matchOpts.match, matchOpts.matchAll, matchOpts.matchCase, hasRunProps, () => takeRevisionId(ast));
+      for (const paragraph of spot.matched) {
+        applySpanStyle(doc, paragraph, spot.target, props, matchOpts.match, matchOpts.matchAll, matchOpts.matchCase, matchOpts.regex, hasRunProps, () => takeRevisionId(ast));
+      }
     } else if (hasRunProps) {
       for (const paragraph of paragraphs) {
         for (const run of Array.from(paragraph.getElementsByTagName('w:r'))) applyRunProps(doc, run as unknown as Element, props);

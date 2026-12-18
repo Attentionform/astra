@@ -1,12 +1,12 @@
 /**
- * `table:N` names the Nth table of the body where an id is asked for, as `table:2` or `table:2:r1c3`. It is for people: it is resolved when a call runs,
+ * `table:N` names the Nth table of the body where an id is asked for, as `table:2`, `table:2:r1c3` or `table:2:r1`. It is for people: it is resolved when a call runs,
  * against the document as it is then, and is never stored or returned. A table inside a table, or in a header, footer or note, has no number.
  */
 import type { DocumentAST, Node } from './ast';
 import { visibleText } from './ooxml/paragraph-text';
 import { isEquationTable } from './operations/equation-table';
 
-const SELECTOR = /^table:([1-9]\d*)(:r\d+c\d+(?::p\d+)?)?$/;
+const SELECTOR = /^table:([1-9]\d*)(:r\d+c\d+(?::p\d+)?|:r\d+c\d+-r\d+c\d+|:r\d+|:c\d+)?$/;
 
 /** The fields of an operation that hold the id of a node. */
 const ID_FIELDS = ['target', 'anchor', 'tableId', 'previousNodeId'] as const;
