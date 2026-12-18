@@ -27,7 +27,9 @@ function body(file: string | Buffer, part = 'word/document.xml'): string {
     // Picture ids are counted for the whole process too, and a picture's default name holds the time it was added.
     .replace(/<(wp:docPr|pic:cNvPr) id="\d+" name="Image_\d+"/g, '<$1 id="1" name="Image"')
     .replace(/<(wp:docPr|pic:cNvPr) id="\d+" name="(Picture place \d+x\d+)"/g, '<$1 id="1" name="$2"')
-    .replace(/ w14:(?:paraId|textId)="[0-9A-F]+"/g, '')
+    // The order of the attributes on the root (its namespace declarations) has no meaning.
+    .replace(/<w:document ([^>]*)>/, (_all, attributes: string) => `<w:document ${(attributes.match(/[\w:]+="[^"]*"/g) ?? []).sort().join(' ')}>`)
+    .replace(/ w(?:14:paraId|14:textId|p14:anchorId|p14:editId)="[0-9A-F]+"/g, '')
     .replace(/ w:rsid\w*="[0-9A-F]+"/g, '')
     .replace(/ w:date="[^"]*"/g, '');
 }

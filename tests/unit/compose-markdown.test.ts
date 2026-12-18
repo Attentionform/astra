@@ -140,7 +140,7 @@ describe('compose tables', () => {
     const parser = DocxParser.createNewDocument('blank');
     const result = await composeDocument(parser, '| N |\n|---|\n| a |\n| b |\n| c |\n');
     expect(result.success).toBe(true);
-    const fills = [...documentXml(parser).matchAll(/<w:tr>[\s\S]*?<\/w:tr>/g)].map(
+    const fills = [...documentXml(parser).matchAll(/<w:tr[ >][\s\S]*?<\/w:tr>/g)].map(
       (m) => /w:fill="([0-9A-F]{6})"/.exec(m[0])?.[1],
     );
     expect(fills).toEqual(['1E3A8A', 'F8FAFC', 'FFFFFF', 'F8FAFC']);

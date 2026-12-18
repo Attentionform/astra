@@ -78,6 +78,7 @@ ASTra loads `.docx` zip packages directly into memory. At no point is an archive
 ### 2.2 Stable Addressing (`data-astra-id`)
 When a document is parsed, ASTra walks the `w:body` container and indexes all nodes with stable identifiers:
 - **Paragraphs (`w:p`)**: Reuses native `w14:paraId` 8-character hexadecimal tokens when present (e.g. `4F3A2B1C`), minting a valid replacement when missing. A repeat paragraph sharing one native paraId keeps a `<paraId>_dup` session id instead, and saving refuses until the repeat is deleted and its text reinserted for a fresh id.
+- **Ids Word asks for**: every paragraph and table row carries a `w14:paraId`, and every picture and shape a `wp14:anchorId` and `wp14:editId`. Word renews the ids of all paragraphs of a document in which one of these is missing.
 - **Tables (`w:tbl`)**: Indexed sequentially (`t_001`, `t_002`).
 - **Structured Document Tags (`w:sdt`)**: Traversed recursively so wrapped forms, controls, and fields remain fully addressable.
 

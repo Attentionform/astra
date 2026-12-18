@@ -605,6 +605,7 @@ export class OperationEngine {
       // A delete of an id that is not there succeeds, as in a batch (which lists it in `skippedIds`); it is said here.
       const skipped = (routeOut as { skipped?: unknown } | null | undefined)?.skipped;
       if (Array.isArray(skipped) && skipped.length > 0) warnings.push(`nothing to delete: there is no ${skipped.join(', ')} in the document`);
+      this.keepClosingParagraph();
       const sectionNote = this.reconcileSections();
       if (sectionNote) warnings.push(sectionNote);
       warnings.push(...fitAskedMedia(this.ast));
@@ -970,6 +971,7 @@ export class OperationEngine {
       }
       // Operations that add, delete or move a section break paragraph change
       // where the file's sections end: bring the model's sections in line.
+      this.keepClosingParagraph();
       const sectionNote = this.reconcileSections();
       if (sectionNote && !result.warnings.includes(sectionNote)) result.warnings.push(sectionNote);
       // Pictures and charts that were sized for a wider text area are made to fit the columns and page they end in.
@@ -1107,6 +1109,35 @@ export class OperationEngine {
       this.rollback(snapshot);
       return 'OperationEngine: no parser attached — using legacy AST-only rollback; the live document DOM cannot be rewound.';
     }
+  }
+
+  /**
+   * A save adds a paragraph after a table that ends the body when a page count needs one. It is added here, to the document and to the
+   * block list together: a list without it has one block too few, and a rollback that reads the file again then loses ids and versions.
+   */
+  private keepClosingParagraph(): void {
+    if (!this.parser) return;
+    const dom = this.parser.getDocumentDom();
+    this.parser.keepEndBookmarks(dom);
+    const body = dom.getElementsByTagName('w:body')[0];
+    let last = body?.lastChild as Element | null | undefined;
+    while (last && (last.nodeType !== 1 || last.tagName === 'w:sectPr')) last = last.previousSibling as Element | null;
+    const section = this.ast.sections[this.ast.sections.length - 1];
+    // A paragraph read from the file carries its session id; one an operation made may not, so every section is asked too: the paragraph
+    // that ends the body can be the break of an earlier section, with no blocks after it.
+    if (!section || !last || last.tagName !== 'w:p' || last.getAttribute('data-astra-id') || this.ast.sections.some((s) => s.nodes.some((node) => node.xml === last))) return;
+    stampMissingParaIds(last, dom, 'closing-paragraph');
+    const id = last.getAttribute('w14:paraId')!;
+    last.setAttribute('data-astra-id', id);
+    this.parser.nodeMap.set(id, last);
+    section.nodes.push({
+      id,
+      type: 'paragraph',
+      xml: last,
+      metadata: { text: '', hasCitation: false, hasComment: false, hasBookmark: true, hasTrackedChanges: false, hasEquation: false, hasField: false, hasImage: false, hasHyperlink: false },
+      version: 1,
+      checksum: calculateNodeChecksumSync(new XMLSerializer().serializeToString(last)),
+    });
   }
 
   /**

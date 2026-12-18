@@ -1,4 +1,5 @@
 import { END_BOOKMARK, keepEndBookmark } from './ooxml/end-bookmark';
+import { stampWordIds, stampWordIdsInXml } from './ooxml/word-ids';
 import { numberingRuns, runBookmark } from './ooxml/page-runs';
 import { writeParagraphText } from './ooxml/run-model';
 import { headingLevelOfStyle, headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
@@ -1140,6 +1141,10 @@ export class DocxParser {
       const v = (allParas[i] as unknown as Element).getAttribute?.('w14:paraId');
       if (v && isValidParaId(v)) usedParaIds.add(v.toUpperCase());
     }
+    for (const row of Array.from(this.documentDom.getElementsByTagName('w:tr'))) {
+      const v = row.getAttribute('w14:paraId');
+      if (v && isValidParaId(v)) usedParaIds.add(v.toUpperCase());
+    }
     let mintedParaId = false;
     let mintSeq = 0;
     const mintParaId = (node: Element): string => {
@@ -1274,6 +1279,7 @@ export class DocxParser {
     };
 
     processContainer(body);
+    stampWordIds(this.documentDom);
 
     // A-4: a minted w14:paraId needs its namespace declared on the root,
     // otherwise the saved part carries an undeclared prefix.
@@ -2802,8 +2808,50 @@ export class DocxParser {
     return this.zip.getEntries().some((e) => /^word\/(header|footer)\d*\.xml$/.test(e.entryName) && field.test(e.getData().toString('utf8')));
   }
 
+  /**
+   * Puts the end bookmarks that headers and footers count pages with where they belong. A body that ends with a table gets a closing
+   * paragraph for one.
+   *
+   * @internal
+   */
+  public keepEndBookmarks(dom: Document): void {
+    // A footer that counts pages to the end bookmark needs it in the last paragraph, after content was added or the paragraph was deleted.
+    // Each run of page numbers ends with a bookmark of its own, for the headers and footers that count its pages.
+    const sectPrs = Array.from(dom.getElementsByTagName('w:sectPr')).filter((el) => ['w:body', 'w:pPr'].includes((el.parentNode as Element).tagName) && (el.parentNode as Element).parentNode?.nodeName !== 'w:pPrChange');
+    const runs = numberingRuns(sectPrs);
+    const count = (runs[runs.length - 1] ?? 0) + 1;
+    for (let run = 0; run < count - 1; run++) {
+      const name = runBookmark(run, count);
+      keepEndBookmark(dom, () => this.countsToEndBookmark(name), { name, section: runs.lastIndexOf(run) });
+    }
+    keepEndBookmark(dom, () => this.countsToEndBookmark(END_BOOKMARK));
+  }
+
+  /**
+   * Ids for the rows and drawings of the headers, footers and notes that this save wrote, and for the paragraphs of the notes, the same
+   * ids a caller is given for them. A part that no edit changed keeps its bytes.
+   */
+  private stampWordIdsInChangedParts(): void {
+    const stories = this.zip.getEntries().filter((e) => /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(e.entryName));
+    const changed = stories.filter((e) => e.entryName !== 'word/document.xml' && !this.isStoredPart(e.entryName));
+    if (changed.length === 0) return;
+    const used = new Set<string>();
+    for (const entry of stories) {
+      for (const m of entry.getData().toString('utf8').matchAll(/\s(?:w14:paraId|wp14:anchorId)="([0-9A-Fa-f]{8})"/g)) used.add(m[1].toUpperCase());
+    }
+    const notes = new Map(this.getNoteParagraphIds().map((part) => [part.part, part.ids]));
+    for (const entry of changed) {
+      const xml = entry.getData().toString('utf8');
+      const ids = notes.get(entry.entryName);
+      const stamped = stampWordIdsInXml(ids ? stampPartParagraphIds(xml, ids) : xml, entry.entryName, used);
+      if (stamped !== xml) this.zip.updateFile(entry.entryName, Buffer.from(stamped, 'utf8'));
+    }
+  }
+
   /** The DOM as a save writes it. */
   private serializeDocument(repairs?: string[]): string {
+    // On the live document, so that an id stays the same from one save to the next.
+    stampWordIds(this.documentDom);
     const cleanDom = this.documentDom.cloneNode(true) as Document;
     // Recursively strip temporary 'data-astra-id' attributes from all elements
     const stripAstraId = (el: Element) => {
@@ -2818,16 +2866,7 @@ export class DocxParser {
     }
     // Canonicalize DOM schema order (rPr, pPr, tblPr, tblBorders, tcPr, tblGrid, w14:paraId)
     canonicalizeDocumentDom(cleanDom, this.authoredMarkup, repairs);
-    // A footer that counts pages to the end bookmark needs it in the last paragraph, after content was added or the paragraph was deleted.
-    // Each run of page numbers ends with a bookmark of its own, for the headers and footers that count its pages.
-    const sectPrs = Array.from(cleanDom.getElementsByTagName('w:sectPr')).filter((el) => ['w:body', 'w:pPr'].includes((el.parentNode as Element).tagName) && (el.parentNode as Element).parentNode?.nodeName !== 'w:pPrChange');
-    const runs = numberingRuns(sectPrs);
-    const count = (runs[runs.length - 1] ?? 0) + 1;
-    for (let run = 0; run < count - 1; run++) {
-      const name = runBookmark(run, count);
-      keepEndBookmark(cleanDom, () => this.countsToEndBookmark(name), { name, section: runs.lastIndexOf(run) });
-    }
-    keepEndBookmark(cleanDom, () => this.countsToEndBookmark(END_BOOKMARK));
+    this.keepEndBookmarks(cleanDom);
     return declareIgnorableExtensions(this.serializer.serializeToString(cleanDom));
   }
 
@@ -3241,6 +3280,8 @@ export class DocxParser {
     // R-10: AST syncs above can stage new parts (e.g. media); purge again
     // so a blocked name staged mid-save cannot reach the output bytes.
     this.purgeRogueZipEntries();
+
+    this.stampWordIdsInChangedParts();
 
     // Every part this save wrote declares the Word extensions it uses.
     for (const entry of this.zip.getEntries()) {
