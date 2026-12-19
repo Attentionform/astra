@@ -1590,9 +1590,10 @@ export class McpSessionStore {
   /** Best-effort byte-size refresh after mutations (drives the 200MB cap). */
   public refreshByteSize(handle: DocHandle): number {
     try {
-      // Measuring changes no id: without this, a server that renumbers repeated paragraph ids on a write did it here,
-      // and the block list kept ids the document no longer had. The save renumbers them and lists them.
-      const buf = handle.parser.rezip({ validate: false });
+      // Only the size is wanted, so the checks of a write are left out: they cost a third of this build, their errors
+      // would be dropped here, and the save runs them. Leaving them out also leaves repeated paragraph ids alone:
+      // renumbering them here gave the document ids that the block list did not name.
+      const buf = handle.parser.rezip({ skipValidation: true });
       handle.byteSize = buf.length;
     } catch {
       // Size refresh must never fail a batch — eviction uses last known size.
