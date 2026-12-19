@@ -3,7 +3,7 @@ name: bench-speed-final
 on:
   push:
     branches: ['bench/speed-final']
-    paths: ['.github/workflows/bench-speed-step.yml']
+    paths: ['.github/workflows/bench-speed-final.yml']
 permissions:
   contents: read
 jobs:
