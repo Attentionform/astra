@@ -96,6 +96,20 @@ describe('replace in the whole document', () => {
     expect((await parts(doc))['document']).toContain('<w:drawing');
   });
 
+  it('changes a table inside a table, as Word does', async () => {
+    const made = await Document.create({ markdown: 'x\n' });
+    const zip = new AdmZip(await made.toBuffer());
+    const p = (words: string) => `<w:p><w:r><w:t>${words}</w:t></w:r></w:p>`;
+    const table = (inner: string) => `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="5000" w:type="dxa"/></w:tcPr>${inner}</w:tc></w:tr></w:tbl>`;
+    const content = table(`${p('Acme outer')}${table(`${p('Acme inner')}${table(p('Acme deepest'))}${p('end')}`)}${p('end')}`);
+    zip.updateFile('word/document.xml', Buffer.from(zip.readAsText('word/document.xml').replace(/<w:body>[\s\S]*?(<w:sectPr)/, `<w:body>${content}$1`)));
+    const doc = await Document.open(zip.toBuffer());
+    const result = await doc.batch([everywhere] as never);
+    expect(result.warnings.join(' ')).toMatch(/Replaced 3 occurrences/);
+    expect(text((await parts(doc))['document']!)).not.toContain('Acme');
+    expect((await doc.validate()).valid).toBe(true);
+  });
+
   it('writes inline Markdown in every part', async () => {
     const doc = await start();
     await doc.batch([{ ...everywhere, text: '**Globex**', markdown: true }] as never);

@@ -176,8 +176,6 @@ export interface BatchJob {
 export interface RunBatchJobCtx {
   /** The verb that the run is for, as the result line says it. */
   label?: string;
-  /** When a verb splits one edit across several ops, replaces per-op `Replaced N occurrence` lines with this single total. */
-  replacedSummary?: string;
   file: string;
   docx: Buffer;
   opsFile: OpsFile;
@@ -471,8 +469,6 @@ function reportDryRun(
 export interface BatchVerb {
   name: string;
   build: (parser: DocxParser, ast: DocumentAST) => OpsFile | number;
-  /** Single total line to report in place of per-op `Replaced N occurrence` warnings. */
-  replacedSummary?: string;
 }
 
 export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb): Promise<number> {
@@ -969,7 +965,7 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
       file,
       docx,
       opsFile: job.opsFile,
-      ...(verb !== undefined ? { label: verb.name.toUpperCase(), ...(verb.replacedSummary ? { replacedSummary: verb.replacedSummary } : {}) } : {}),
+      ...(verb !== undefined ? { label: verb.name.toUpperCase() } : {}),
       target: job.target,
       sequential,
       skipValidate,
@@ -1346,10 +1342,6 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     const batchWarnings: string[] = Array.isArray((res as { warnings?: unknown }).warnings)
       ? ((res as { warnings: unknown[] }).warnings.filter((v): v is string => typeof v === 'string'))
       : [];
-    if (ctx.replacedSummary) {
-      const rest = batchWarnings.filter((w) => !/^Replaced \d+ occurrences? of /.test(w));
-      batchWarnings.splice(0, batchWarnings.length, ctx.replacedSummary, ...rest);
-    }
     // A signed package, or one whose namespace prefixes were rewritten at open, says so in the batch output as well.
     const pkgNotes = packageNotes(parser.getPackageReport());
     if (pkgNotes) batchWarnings.unshift(...pkgNotes.warnings);

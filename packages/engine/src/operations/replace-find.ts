@@ -111,9 +111,15 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function placesOf(ast: DocumentAST, target: string): Place[] {
-  const fromTable = (table: Node): Place[] =>
-    tableCellParagraphs(table).map((c) => placeOf(c.paragraph, table, c.address));
+export function placesOf(ast: DocumentAST, target: string): Place[] {
+  const fromTable = (table: Node): Place[] => {
+    // A table inside a table has no cell address: its paragraphs are changed with the outer table and named by it.
+    const inner = Array.from((table.xml as Element).getElementsByTagName('w:tbl')).filter((nested) => !inTextBox(nested as unknown as Element));
+    return [
+      ...tableCellParagraphs(table).map((c) => placeOf(c.paragraph, table, c.address)),
+      ...inner.flatMap((nested) => tableCellParagraphs({ id: table.id, xml: nested } as unknown as Node).map((c) => placeOf(c.paragraph, table, c.paragraph.getAttribute('data-astra-id') || table.id))),
+    ];
+  };
   if (target === DOCUMENT_TARGET) {
     return ast.sections.flatMap((s) => s.nodes).flatMap((node): Place[] => {
       const xml = node.xml as Element | undefined;
@@ -139,6 +145,14 @@ function placesOf(ast: DocumentAST, target: string): Place[] {
   const tableId = /^(.+):r\d+c\d+(?::p\d+)?$/.exec(node.id)?.[1];
   const owner = tableId ? findNode(ast, tableId) ?? node : node;
   return [placeOf(xml, owner, node.id)];
+}
+
+/** True for an element inside a text box, or inside the copy of one that an older reader uses. */
+export function inTextBox(el: Element): boolean {
+  for (let up = el.parentNode as Element | null; up; up = up.parentNode as Element | null) {
+    if (up.tagName === 'w:txbxContent' || up.tagName === 'mc:Fallback') return true;
+  }
+  return false;
 }
 
 /** Puts a paragraph back as it was, in place, so that the nodes that point at it stay valid. */

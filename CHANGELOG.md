@@ -245,6 +245,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A document-wide `replace` changes tables inside tables. `astra replace` counts and changes the same places as the engine, text
+  boxes included.
 - Accepting or rejecting a tracked change no longer sets a block back to version 1 when its id changes. A section that restarts its
   page numbers holds, before the save, what the saved file holds.
 - After `section` `merge`, the model kept the page settings of the removed break, so a following table or picture was sized for

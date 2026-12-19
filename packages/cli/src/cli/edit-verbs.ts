@@ -3,9 +3,9 @@
  * operations of `batch`, and runs them there, so the checks, the rollback, `--dry-run` and the history are the same.
  */
 import { readFileSync } from 'fs';
-import { collectUnits, headingOfNode, inNestedTable, listPicturePlaces, listPlaceholders, picturesCalled, placeholderName, placeholdersCalled, planFill, visibleText, type PicturePlace, type PictureSource } from '@attentionform/astra-engine/internal';
+import { headingOfNode, listPicturePlaces, listPlaceholders, picturesCalled, placeholderName, placeholdersCalled, planFill, replacePlaces, type PicturePlace, type PictureSource } from '@attentionform/astra-engine/internal';
 import type { DocumentAST, DocxParser, PlaceholderHit } from '@attentionform/astra-engine';
-import { cmdBatch, type BatchVerb, type OpsFile } from './batch-cmd';
+import { cmdBatch, type OpsFile } from './batch-cmd';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
@@ -63,38 +63,22 @@ export async function cmdReplace(out: GlobalOpts, args: string[]): Promise<numbe
   if (typeof read === 'string') return usage(out, read);
   const [file, find, text, ...rest] = read.words;
   if (!file || !find || text === undefined || rest.length > 0) return usage(out, 'replace takes <docx> "old text" "new text"');
-  const verb: BatchVerb = { name: 'replace', build: (parser, ast) => {
-    const places = new Map<string, { kind: string; text: string; count: number }>();
-    for (const unit of collectUnits(parser, ast, { scope: 'body', includeDeleted: false })) {
-      if (!unit.source) continue;
-      const words = visibleText(unit.source);
-      const count = words.split(find).length - 1;
-      if (count === 0) continue;
-      // A note and a table inside a table have no cell address: the paragraph is named by its id, as in a header or footer.
-      const byId = ['header', 'footer', 'footnote', 'endnote'].includes(unit.kind) || inNestedTable(unit.source);
-      const target = byId ? unit.paragraphId : unit.cell ?? unit.nodeId;
-      if (!target || !['paragraph', 'cell', 'header', 'footer', 'footnote', 'endnote'].includes(unit.kind)) continue;
-      const place = places.get(target);
-      if (place) place.count += count;
-      else places.set(target, { kind: unit.kind, text: words, count });
-    }
-    const total = [...places.values()].reduce((n, p) => n + p.count, 0);
+  return throughBatch(out, file, read.passed, 'replace', (parser, ast) => {
+    // The places of a document-wide `replace` in the engine, so that what is counted here is what is changed.
+    const places = replacePlaces(ast, parser).map((place) => ({ ...place, count: place.text.split(find).length - 1 })).filter((place) => place.count > 0);
+    const total = places.reduce((n, p) => n + p.count, 0);
     if (total === 0) {
       return refuse(out, `"${find}" was not found (capitals count).`, `look for it with \`${CLI_NAME} search <docx> <text>\`, which ignores capitals`);
     }
     if (total > 1 && !read.switches.has('--all')) {
-      const list = [...places].slice(0, 10).map(([target, p]) => `  ${target} [${p.kind}${p.count > 1 ? `, ${p.count} times` : ''}] ${clip(p.text)}`);
-      if (places.size > 10) list.push(`  and ${places.size - 10} more places`);
+      const list = places.slice(0, 10).map((p) => `  ${p.label} [${p.kind}${p.count > 1 ? `, ${p.count} times` : ''}] ${clip(p.text)}`);
+      if (places.length > 10) list.push(`  and ${places.length - 10} more places`);
       printStderr(list.join('\n'));
-      return refuse(out, `${total} matches of "${find}" (in ${[...places.keys()].slice(0, 10).join(', ')}${places.size > 10 ? ', …' : ''}), so it is not clear which to replace.`, 'pass --all to replace every match, or a longer piece of text that occurs once');
+      return refuse(out, `${total} matches of "${find}" (in ${places.slice(0, 10).map((p) => p.label).join(', ')}${places.length > 10 ? ', …' : ''}), so it is not clear which to replace.`, 'pass --all to replace every match, or a longer piece of text that occurs once');
     }
     const track = read.switches.has('--track-changes') ? { trackChanges: true } : {};
-    if (places.size > 1) {
-      verb.replacedSummary = `Replaced ${total} occurrence${total === 1 ? '' : 's'} of '${find}' in ${places.size} places.`;
-    }
-    return { sequential: true, operations: [...places.keys()].map((target) => ({ action: 'replace', target, find, text, all: true, ...track })) };
-  } };
-  return cmdBatch(out, [file, ...read.passed], verb);
+    return { sequential: true, operations: [{ action: 'replace', target: 'document', find, text, all: true, ...track }] };
+  });
 }
 
 const styleOf = (node: DocumentAST['sections'][number]['nodes'][number]): string | null => {

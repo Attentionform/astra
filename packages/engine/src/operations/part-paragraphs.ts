@@ -6,6 +6,7 @@
  * (tracked changes, formatting that stays, fields that are kept), and the part is written back. A header that several sections share is edited once, and
  * the result names the sections.
  */
+import { inTextBox, placesOf } from './replace-find';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import type { DocumentAST, Node } from '../ast';
 import type { DocxParser } from '../parser';
@@ -203,6 +204,54 @@ export function snapshotPartParagraphTexts(parser: DocxParser): Map<string, stri
   return out;
 }
 
+/** The parts beside the body that a document-wide `replace` looks in: headers and footers that a section uses, then the notes. */
+function partsOfAReplace(ast: DocumentAST, parser: DocxParser): string[] {
+  return [
+    ...[...partUses(ast, parser)].sort(([, a], [, b]) => Number(a.kind === 'footer') - Number(b.kind === 'footer') || a.sections[0]! - b.sections[0]!).map(([part]) => part),
+    'word/footnotes.xml',
+    'word/endnotes.xml',
+  ];
+}
+
+/** The paragraphs of a part as nodes. Those of a text box are reached through the paragraph that holds the box. */
+function paragraphsOfPart(dom: Document, part: string, ids: readonly string[]): Node[] {
+  return Array.from(dom.getElementsByTagName('w:p'))
+    .map((p, i) => ({ p: p as unknown as Element, id: ids[i] ?? `${part}_p_${i}` }))
+    .filter(({ p }) => !inTextBox(p))
+    .map(({ p, id }) => standIn(id, p));
+}
+
+/** A paragraph that a document-wide `replace` looks in. */
+export interface ReplacePlace {
+  /** The id of the paragraph, or the address of the table cell. */
+  label: string;
+  kind: 'paragraph' | 'cell' | 'header' | 'footer' | 'footnote' | 'endnote';
+  /** The words that can be found there. */
+  text: string;
+}
+
+/** Every place that a document-wide `replace` looks in, so that a caller counts what the edit will change. Nothing is changed. */
+export function replacePlaces(ast: DocumentAST, parser: DocxParser): ReplacePlace[] {
+  const zip = parser.getZipAdapter();
+  const listed = [...parser.getHeaderFooterParagraphIds(), ...parser.getNoteParagraphIds()];
+  const inParts = new Map<string, ReplacePlace['kind']>();
+  const nodes = partsOfAReplace(ast, parser).flatMap((part) => {
+    const xml = zip.readTextOrNull(part);
+    if (xml === null) return [];
+    const dom = new DOMParser().parseFromString(xml, 'text/xml') as unknown as Document;
+    const made = paragraphsOfPart(dom, part, listed.find((p) => p.part === part)?.ids ?? []);
+    const kind = part.includes('footnotes') ? 'footnote' : part.includes('endnotes') ? 'endnote' : part.includes('header') ? 'header' : 'footer';
+    for (const node of made) inParts.set(node.id, kind);
+    return made;
+  });
+  const view: DocumentAST = { ...ast, sections: [...ast.sections, { id: 'parts', heading: null, pageSetup: null, version: 1, nodes }] };
+  return placesOf(view, 'document').map((place) => ({
+    label: place.label,
+    kind: inParts.get(place.owner.id) ?? (place.owner.type === 'table' ? 'cell' : 'paragraph'),
+    text: place.text,
+  }));
+}
+
 /**
  * A `replace` with `find` on the whole document, as Word's Replace All does it: the body, then the headers and footers that a section uses,
  * then the footnotes and endnotes. They are one view, so that matches are counted, tracked and written the same way everywhere.
@@ -212,11 +261,7 @@ export function replaceEverywhere(op: BaseOperation, ast: DocumentAST, parser: D
   const params = (fields['params'] ?? {}) as Record<string, unknown>;
   const needle = String(params['find'] ?? fields['find'] ?? '').toLowerCase();
   const zip = parser.getZipAdapter();
-  const names = [
-    ...[...partUses(ast, parser)].sort(([, a], [, b]) => Number(a.kind === 'footer') - Number(b.kind === 'footer') || a.sections[0]! - b.sections[0]!).map(([part]) => part),
-    'word/footnotes.xml',
-    'word/endnotes.xml',
-  ];
+  const names = partsOfAReplace(ast, parser);
   const opened: Array<{ part: string; original: string; dom: Document; references: number; nodes: Node[] }> = [];
   for (const part of names) {
     const original = zip.readTextOrNull(part);
@@ -227,16 +272,7 @@ export function replaceEverywhere(op: BaseOperation, ast: DocumentAST, parser: D
     parser.pinHeaderFooterParagraphIds(part);
     const dom = new DOMParser().parseFromString(zip.readText(part), 'text/xml') as unknown as Document;
     const ids = [...parser.getHeaderFooterParagraphIds(), ...parser.getNoteParagraphIds()].find((p) => p.part === part)?.ids ?? [];
-    const isTopLevel = (p: Element): boolean => {
-      for (let el = p.parentNode as Element | null; el; el = el.parentNode as Element | null) {
-        if (el.tagName === 'w:txbxContent' || el.tagName === 'mc:Fallback') return false;
-      }
-      return true;
-    };
-    const nodes = Array.from(dom.getElementsByTagName('w:p'))
-      .map((p, i) => ({ p: p as unknown as Element, id: ids[i] ?? `${part}_p_${i}` }))
-      .filter(({ p }) => isTopLevel(p))
-      .map(({ p, id }) => standIn(id, p));
+    const nodes = paragraphsOfPart(dom, part, ids);
     opened.push({ part, original, dom, references: relationshipReferences(dom), nodes });
   }
   const view: DocumentAST = {

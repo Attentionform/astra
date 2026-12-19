@@ -106,6 +106,20 @@ describe('tables inside tables', () => {
     return file;
   }
 
+  it('counts and replaces the words of a text box too, once for both copies of it', async () => {
+    const file = nested();
+    const zip = new AdmZip(file);
+    const box = (word: string) => `<w:txbxContent><w:p><w:r><w:t>${word} boxed</w:t></w:r></w:p></w:txbxContent>`;
+    const vml = `<w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" id="b" style="width:100pt;height:20pt"><v:textbox>${box('word')}</v:textbox></v:shape></w:pict>`;
+    zip.updateFile('word/document.xml', Buffer.from(zip.readAsText('word/document.xml').replace('>outer word</w:t></w:r>', `>outer word</w:t></w:r><w:r>${vml}</w:r>`)));
+    fs.writeFileSync(file, zip.toBuffer());
+    expect(await run(['replace', file, 'word', 'term'])).not.toBe(0);
+    expect(await run(['replace', file, 'word', 'term', '--all'])).toBe(0);
+    const words = [...new DocxParser(fs.readFileSync(file)).readDocumentXml().matchAll(/<w:t(?: [^>]*)?>([^<]*)</g)].map((m) => m[1]).join('|');
+    expect(words).not.toMatch(/\bword\b/);
+    expect(words).toContain('term boxed');
+  });
+
   it('replaces in a table inside a table too', async () => {
     const file = nested();
     expect(await run(['replace', file, 'word', 'term', '--all'])).toBe(0);
