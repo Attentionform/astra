@@ -1768,7 +1768,7 @@ export class OperationEngine {
       }
     }
     for (const gap of gaps) {
-      const id = this.freeBlockId(`${gap.before}_gap`);
+      const id = this.freeBlockId(`gap_${gap.before}`);
       executeInsert(
         { action: 'insert', type: 'paragraph', anchor: gap.before, position: 'before', text: '', id } as InsertOperation,
         this.ast, this.parser, this.activeGuide, { set: null },

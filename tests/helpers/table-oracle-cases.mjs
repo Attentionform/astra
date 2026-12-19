@@ -5,7 +5,7 @@ const make = (widths, rows) => ({ widths, rows });
 export const W4 = [1500, 2500, 2000, 3000];
 const grid = (n, widths = W4, mod) => Array.from({ length: n }, (_, i) => Array.from({ length: widths.length }, (_, j) => (mod && mod(i, j)) ?? `r${i + 1}c${j + 1}`));
 
-const m = (fromRow, fromCol, toRow, toCol) => [{ action: 'table', operation: 'mergeCells', target: 't_001', fromRow, fromCol, toRow, toCol }];
+const m = (fromRow, fromCol, toRow, toCol) => [{ action: 'table', operation: 'mergeCells', target: 'table:1', fromRow, fromCol, toRow, toCol }];
 const wm = (r1, c1, r2, c2) => `$t.Cell(${r1},${c1}).Merge($t.Cell(${r2},${c2}))`;
 export const mergeCases = [
   { name: 'm01-row-text', doc: make(W4, grid(3)), word: wm(2, 1, 2, 3), astra: m(2, 1, 2, 3) },
@@ -30,7 +30,7 @@ export const W3 = [3000, 3000, 3000];
 
 
 const plain = (n, widths) => Array.from({ length: n }, (_, i) => widths.map((_, j) => `r${i + 1}c${j + 1}`));
-const sp = (r, c, columns, rows) => [{ action: 'table', operation: 'splitCell', target: 't_001', rowIndex: r, colIndex: c, ...(columns ? { columns } : {}), ...(rows ? { rows } : {}) }];
+const sp = (r, c, columns, rows) => [{ action: 'table', operation: 'splitCell', target: 'table:1', rowIndex: r, colIndex: c, ...(columns ? { columns } : {}), ...(rows ? { rows } : {}) }];
 const wsplit = (r, c, rows, cols) => `$t.Cell(${r},${c}).Split(${rows},${cols})`;
 const withParas = (rows, r, c, n) => rows.map((row, i) => row.map((t, j) => (i === r && j === c ? { paras: Array.from({ length: n }, (_, k) => `p${k + 1}`) } : t)));
 const hspan = [['r1c1', 'r1c2', 'r1c3', 'r1c4'], ['r2c1', 'r2c2', 'r2c3', 'r2c4'], ['r3c1', 'r3c2', 'r3c3', 'r3c4']];
@@ -72,8 +72,8 @@ export const splitCases = [
 
 // Column operations. Word: Selection.InsertColumnsRight and Selection.Cells.Delete(wdDeleteCellsEntireColumn).
 const W4s = [900, 1800, 1300, 2000];
-const ar = (afterIndex, width) => [{ action: 'table', operation: 'addColumn', target: 't_001', afterIndex, ...(width ? { width } : {}) }];
-const dc = (index) => [{ action: 'table', operation: 'deleteColumn', target: 't_001', index }];
+const ar = (afterIndex, width) => [{ action: 'table', operation: 'addColumn', target: 'table:1', afterIndex, ...(width ? { width } : {}) }];
+const dc = (index) => [{ action: 'table', operation: 'deleteColumn', target: 'table:1', index }];
 const wadd = (col) => `$t.Cell(2,${col}).Select(); $word.Selection.InsertColumnsRight()`;
 const wdel = (cell) => `$t.Cell(2,${cell}).Select(); $word.Selection.Cells.Delete(3)`;
 const p3 = (widths) => plain(3, widths);
@@ -97,8 +97,8 @@ export const columnCases = [
 // Rows beside a vertical merge. Word: Selection.InsertRowsBelow and Selection.Rows.Delete() (Rows.Item(n) is refused by Word on a table with a vertical merge).
 const V4 = [['r1c1', 'r1c2', 'r1c3'], ['r2c1', { t: 'v', v: 'restart' }, 'r2c3'], ['r3c1', { t: '', v: 'continue' }, 'r3c3'], ['r4c1', 'r4c2', 'r4c3']];
 const V5 = [['r1c1', 'r1c2', 'r1c3'], ['r2c1', { t: 'v', v: 'restart' }, 'r2c3'], ['r3c1', { t: '', v: 'continue' }, 'r3c3'], ['r4c1', { t: '', v: 'continue' }, 'r4c3'], ['r5c1', 'r5c2', 'r5c3']];
-const ARow = (afterIndex) => [{ action: 'table', operation: 'addRow', target: 't_001', afterIndex }];
-const DRow = (index) => [{ action: 'table', operation: 'deleteRow', target: 't_001', index }];
+const ARow = (afterIndex) => [{ action: 'table', operation: 'addRow', target: 'table:1', afterIndex }];
+const DRow = (index) => [{ action: 'table', operation: 'deleteRow', target: 'table:1', index }];
 export const rowCases = [
   { name: 'r01-add-below-merge-top', doc: make(W3, V4), word: `$t.Cell(2,1).Select(); $word.Selection.InsertRowsBelow(1)`, astra: ARow(2) },
   { name: 'r02-add-below-merge-bottom', doc: make(W3, V4), word: `$t.Cell(3,1).Select(); $word.Selection.InsertRowsBelow(1)`, astra: ARow(3) },

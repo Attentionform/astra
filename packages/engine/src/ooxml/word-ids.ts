@@ -48,7 +48,8 @@ export function stampWordIds(dom: Document): void {
       unnamedRows.push(row);
     }
   }
-  const unnamedParagraphs = paragraphs.filter((paragraph) => !paragraph.getAttribute('w14:paraId'));
+  // An id Word would not accept is no id: a reopened file mints another, so the live document does the same.
+  const unnamedParagraphs = paragraphs.filter((paragraph) => !isValidParaId(paragraph.getAttribute('w14:paraId') ?? ''));
   const unnamedDrawings = drawings.filter((drawing) => !drawing.getAttribute('wp14:anchorId') || !drawing.getAttribute('wp14:editId'));
   if (unnamedRows.length + unnamedParagraphs.length > 0) declare(dom, 'w14', W14_NS);
   for (const [kind, list] of [['row', unnamedRows], ['paragraph', unnamedParagraphs]] as const) {

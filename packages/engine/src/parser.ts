@@ -349,6 +349,8 @@ export class DocxParser {
    * resolvable via getNode/readNode/updateNode for traceability).
    */
   private cellScopedIds: Set<string> = new Set();
+  /** Table ids this parser made from a paragraph id; an id a caller chose is kept as it is. */
+  private derivedTableIds: Set<string> = new Set();
   private mediaCache: Record<string, { base64: string; mimeType: string }> | null = null;
 
   /**
@@ -1122,6 +1124,7 @@ export class DocxParser {
   private freeTableId(paraId: string): string {
     let id = `t_${paraId}`;
     for (let n = 1; this.nodeMap.has(id); n++) id = `t_${paraId}_dup${n > 1 ? n : ''}`;
+    this.derivedTableIds.add(id);
     return id;
   }
 
@@ -1134,7 +1137,7 @@ export class DocxParser {
   public renameMovedTables(): Record<string, string> {
     const moved: Array<{ from: string; element: Element; paraId: string }> = [];
     for (const [id, element] of this.nodeMap) {
-      if (element.tagName !== 'w:tbl' || !id.startsWith('t_') || !element.parentNode) continue;
+      if (element.tagName !== 'w:tbl' || !this.derivedTableIds.has(id) || !element.parentNode) continue;
       const named = namingParagraph(element);
       if (!named) continue;
       if (!isValidParaId(named.getAttribute('w14:paraId'))) stampWordIds(this.documentDom);
@@ -1158,6 +1161,7 @@ export class DocxParser {
   private assignStableIds() {
     this.nodeMap.clear();
     this.cellScopedIds.clear();
+    this.derivedTableIds.clear();
     const body = this.documentDom.getElementsByTagName('w:body')[0];
     if (!body) return;
 
@@ -1853,23 +1857,23 @@ export class DocxParser {
     // Every section's references count, first section first: a part only a
     // later section references still gets its real type (first/even/default),
     // and a part several sections share keeps the type of the first to use it.
-    const headerRefs: Array<{ type: 'default' | 'first' | 'even'; rId: string }> = [];
-    const footerRefs: Array<{ type: 'default' | 'first' | 'even'; rId: string }> = [];
-    for (const fileSection of fileSections) {
+    const headerRefs: Array<{ type: 'default' | 'first' | 'even'; rId: string; section: number }> = [];
+    const footerRefs: Array<{ type: 'default' | 'first' | 'even'; rId: string; section: number }> = [];
+    for (const [section, fileSection] of fileSections.entries()) {
       if (!fileSection.sectPr) continue;
       const hRefs = fileSection.sectPr.getElementsByTagName('w:headerReference');
       for (let i = 0; i < hRefs.length; i++) {
         const hEl = hRefs[i];
         const rId = hEl.getAttribute('r:id') || '';
         const hType = (hEl.getAttribute('w:type') || 'default') as 'default' | 'first' | 'even';
-        if (rId) headerRefs.push({ type: hType, rId });
+        if (rId) headerRefs.push({ type: hType, rId, section });
       }
       const fRefs = fileSection.sectPr.getElementsByTagName('w:footerReference');
       for (let i = 0; i < fRefs.length; i++) {
         const fEl = fRefs[i];
         const rId = fEl.getAttribute('r:id') || '';
         const fType = (fEl.getAttribute('w:type') || 'default') as 'default' | 'first' | 'even';
-        if (rId) footerRefs.push({ type: fType, rId });
+        if (rId) footerRefs.push({ type: fType, rId, section });
       }
     }
 
@@ -1921,7 +1925,7 @@ export class DocxParser {
 
     // The text of the first section that has one, its default page before its first or even page. A part no section shows comes last.
     const firstText = (refs: typeof headerRefs, parts: NonNullable<typeof ast.headers>): string | undefined => {
-      const shown = [...refs].sort((a, b) => Number(a.type !== 'default') - Number(b.type !== 'default')).map((ref) => parts[ref.rId]?.text);
+      const shown = [...refs].sort((a, b) => a.section - b.section || Number(a.type !== 'default') - Number(b.type !== 'default')).map((ref) => parts[ref.rId]?.text);
       return shown.find(Boolean) ?? Object.keys(parts).sort().map((key) => parts[key]?.text).find(Boolean);
     };
     const headerText = firstText(headerRefs, ast.headers);
@@ -2046,7 +2050,7 @@ export class DocxParser {
       // chart part below (only true 3D parts become 'chart3d').
       let detectedChart: { is3D: boolean; chartType: string } | undefined = undefined;
 
-      if (xmlStr.includes('http://schemas.openxmlformats.org/drawingml/2006/chart') || xmlStr.includes('c:chart')) {
+      if (element.tagName === 'w:p' && (xmlStr.includes('http://schemas.openxmlformats.org/drawingml/2006/chart') || xmlStr.includes('c:chart'))) {
         nodeType = 'chart';
         const chartEl = element.getElementsByTagName('c:chart')[0];
         const rId = chartEl?.getAttribute('r:id');

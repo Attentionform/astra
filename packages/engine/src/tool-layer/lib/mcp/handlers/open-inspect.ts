@@ -49,7 +49,7 @@ export async function handleOpenDocument(
         summary = handle.parser.getStructuralSummary();
       } else {
         const nodes = handle.ast.sections.flatMap(section => section.nodes);
-        const chartIds = nodes.filter(node => node.type === 'chart' || node.type === 'chart3d').map(node => node.id);
+        const chartIds = nodes.filter(node => node.type === 'chart' || node.type === 'chart3d' || node.xml.getElementsByTagName('c:chart').length > 0).map(node => node.id);
         // The AST maps the same part by relationship id and by filename.
         const uniqueParts = (parts: typeof handle.ast.headers) =>
           [...new Map(Object.values(parts).map(item => [item.xml, item])).values()]

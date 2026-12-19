@@ -18,15 +18,15 @@ import { DocxParser } from '@attentionform/astra-engine';
 import { useReproducibleOutput } from '../helpers/reproducible';
 
 const GOLDEN: Record<string, { summary: string; rezip: string }> = {
-    "test-gallery/T1_coffee_onepager.docx": { summary: "5536c363956c6f5ac104c1b9ad99163464534a918ddba2efed05f02a792d949c", rezip: "bd0b62ac859b4592a354ad08560ad28b84a9fe8ebc986c290216c34d086cf1fb" },
-    "test-gallery/T2_edit_target.docx": { summary: "181425b7b1f8ecb9cd8a825f046c94c68dbaf8a3df07e3bd23d27f6d5fc5ea07", rezip: "6fbf34a25e41f040d97ea00a494a94775af80ab11baca64bd22d87a06377c7b7" },
-    "test-gallery/T3_proposal.docx": { summary: "dc7179ee7f6b6125d9981c115ce0293d8aaaa55d64c7fd8c6289abf24b78ccdd", rezip: "44d3a116f7aca06cf7891553d50dd2638233f1ea72ed988e81bc47c4911f9430" },
-    "test-gallery/T4_budget.docx": { summary: "b5d39d4c76d882ee6c267a2bea75172bd15f55b180f8448b1f51e8ee75080685", rezip: "cdb2f787ae165a5c639d2ee7c99ab2e7847654d8047856c1c806e39cdc943757" },
+    "test-gallery/T1_coffee_onepager.docx": { summary: "bbfe39f339b95bd8bcde3e16a144bc7664a6d115ea3c48baf74b07830b234266", rezip: "bd0b62ac859b4592a354ad08560ad28b84a9fe8ebc986c290216c34d086cf1fb" },
+    "test-gallery/T2_edit_target.docx": { summary: "c1b7ddd38aa2660931abf27370aa0988b11e13bcfa5ecd7fa07b0ae59ebcc5d1", rezip: "6fbf34a25e41f040d97ea00a494a94775af80ab11baca64bd22d87a06377c7b7" },
+    "test-gallery/T3_proposal.docx": { summary: "7501f4ef4d1f27e948cab0fc5c4c333c83db0b4249ec56481769d4e3870f1a6f", rezip: "44d3a116f7aca06cf7891553d50dd2638233f1ea72ed988e81bc47c4911f9430" },
+    "test-gallery/T4_budget.docx": { summary: "00970dd8359b1f26cf969678f6494ae3f46a445d6887a23f0cd722030fc027ec", rezip: "cdb2f787ae165a5c639d2ee7c99ab2e7847654d8047856c1c806e39cdc943757" },
     "test-gallery/T5_image_doc.docx": { summary: "27eff9a19009766aa22e82a20d6876b86403f8f3503b6a4dc787fab52e4b5a73", rezip: "34d996eb387c4ea977197923fbddca900f7353fbbaaf05c86720cab9471ce9bf" },
-    "test-gallery/T6_honesty.docx": { summary: "1b07db1020d181a2d714d782ebe5e65d82e18ba22977ee857cd7b246dce4578b", rezip: "1c10a7a340b7b01af9633b63f96d2e631c80023223d6b2d352d759c2923127e8" },
+    "test-gallery/T6_honesty.docx": { summary: "d2c0b5503c7c83a6441ec1a50cdf7a92ce319a3e4f34b8228354ce3b0ca58378", rezip: "1c10a7a340b7b01af9633b63f96d2e631c80023223d6b2d352d759c2923127e8" },
     "test-gallery/T7_visual_probe.docx": { summary: "fa0f5da780c8712eaf98fcbb16ac3a4654d7d750919a760298685531d6d541c5", rezip: "b31a0c673d6292bdc14dc21a3d66a84a88c7c841a59f41e506413c1774cf16cd" },
     "test-gallery/T8_footnotes_endnotes.docx": { summary: "a50f889d75eff3429068f555e5427b475f5f99e62bab6abadf88e47de495ebc9", rezip: "0871bb3f20c8831c020626ce2a7693515273c877aaed8aa558be808025874463" },
-    "test-gallery/T9_postmigration.docx": { summary: "aaffe2e1b61d485755bbf68abb51edf5d44338a2ef68cd2f188afa776b139695", rezip: "c4eb522a6e68a9f9ab5a93f0f9680a1a26137a67a015b45e3694a08e44c65781" },
+    "test-gallery/T9_postmigration.docx": { summary: "9249ed260707861a2c0067988551130a48af338256f6daf068644f303969de4d", rezip: "c4eb522a6e68a9f9ab5a93f0f9680a1a26137a67a015b45e3694a08e44c65781" },
 };
 
 const REPO_ROOT = path.resolve(__dirname, '../..');

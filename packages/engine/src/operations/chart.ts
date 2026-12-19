@@ -943,11 +943,25 @@ function listChartPartNumbers(zipAdapter: { hasFile(path: string): boolean }): n
   return nums;
 }
 
+function isChartNode(node: Node): boolean {
+  return node.type === 'chart' || node.type === 'chart3d';
+}
+
+/** A chart block is a chart; a table holds the charts in its cells. */
+function holdsChart(node: Node): boolean {
+  return isChartNode(node) || (node.type === 'table' && findChartElement(node.xml) !== undefined);
+}
+
+function isInside(element: Element, container: Element): boolean {
+  for (let at = element.parentNode; at; at = at.parentNode) if (at === container) return true;
+  return false;
+}
+
 function listChartNodeIds(ast: DocumentAST): string[] {
   const ids: string[] = [];
   for (const section of ast.sections) {
     for (const node of section.nodes) {
-      if (node.type === 'chart' || node.type === 'chart3d') ids.push(node.id);
+      if (holdsChart(node)) ids.push(node.id);
     }
   }
   return ids;
@@ -1030,17 +1044,19 @@ function chartNodeIdForPart(ast: DocumentAST, parser: DocxParser, chartNum: numb
   const nodes: Node[] = [];
   for (const section of ast.sections) {
     for (const node of section.nodes) {
-      if (node.type === 'chart' || node.type === 'chart3d') nodes.push(node);
+      if (holdsChart(node)) nodes.push(node);
     }
   }
   for (const node of nodes) {
     try {
-      const chartEl = findChartElement(node.xml);
-      const rId = chartEl ? getRId(chartEl) : undefined;
-      if (!rId) continue;
-      const target = resolveChartRIdTarget(parser, rId, ast);
-      const num = target ? chartNumFromTarget(target) : undefined;
-      if (num === chartNum) return node;
+      const charts = isChartNode(node) ? [findChartElement(node.xml)] : Array.from(node.xml.getElementsByTagName('c:chart'));
+      for (const chartEl of charts) {
+        const rId = chartEl ? getRId(chartEl) : undefined;
+        if (!rId) continue;
+        const target = resolveChartRIdTarget(parser, rId, ast);
+        const num = target ? chartNumFromTarget(target) : undefined;
+        if (num === chartNum) return node;
+      }
     } catch { /* keep scanning */ }
   }
   if (nodes.length === 1) {
@@ -1055,7 +1071,7 @@ function resolveExplicitChartNode(
   parser: DocxParser,
   selector: string,
   kind: string
-): { chartNum: number; chartPath: string; node: Node } {
+): { chartNum: number; chartPath: string; node?: Node } {
   let targetNode: Node | undefined;
   for (const section of ast.sections) {
     const found = section.nodes.find((n) => n.id === selector);
@@ -1064,7 +1080,10 @@ function resolveExplicitChartNode(
       break;
     }
   }
-  if (!targetNode) {
+  // A chart in a table cell is also named by the paragraph that holds it.
+  const inCell = targetNode ? undefined : parser.getNode(selector);
+  const cellChart = inCell?.tagName === 'w:p' ? findChartElement(inCell) : undefined;
+  if (!targetNode && !cellChart) {
     const valid = listChartNodeIds(ast);
     throw chartUpdateError(
       'E_VALIDATION: chart update target ' + kind + " '" + selector + "' not found.",
@@ -1073,13 +1092,23 @@ function resolveExplicitChartNode(
         : "Remedy: no charts exist in this document. Insert a chart first with { action:'chart', operation:'insert', ... } and retry the update."
     );
   }
-  if (targetNode.type !== 'chart' && targetNode.type !== 'chart3d') {
+  if (targetNode && !holdsChart(targetNode)) {
     throw chartUpdateError(
       'E_VALIDATION: chart update target ' + kind + " '" + selector + "' is a '" + targetNode.type + "' node, not a chart.",
       'Remedy: re-read node ids via inspect_document and retry with a chart node id (available: ' + (listChartNodeIds(ast).join(', ') || 'none — insert a chart first') + ').'
     );
   }
-  const chartEl = findChartElement(targetNode.xml);
+  if (targetNode?.type === 'table' && targetNode.xml.getElementsByTagName('c:chart').length > 1) {
+    const cells = parser.getTableCellParagraphIds().filter((id) => {
+      const paragraph = parser.getNode(id);
+      return paragraph !== undefined && findChartElement(paragraph) !== undefined && isInside(paragraph, targetNode!.xml);
+    });
+    throw chartUpdateError(
+      "E_VALIDATION: table '" + selector + "' holds more than one chart.",
+      'Remedy: name the paragraph that holds the chart: ' + cells.join(', ') + '.'
+    );
+  }
+  const chartEl = targetNode ? findChartElement(targetNode.xml) : cellChart;
   const rId = chartEl ? getRId(chartEl) : undefined;
   if (!rId) {
     throw chartUpdateError(
@@ -1943,7 +1972,9 @@ export function executeChartUpdate(op: ChartOperation, ast: DocumentAST, parser?
     applyWorkbookDecision(zipAdapter, workbookDecision, workbookBuf);
   }
 
-  if (node) {
+  // A table that holds the chart is changed, but stays a table with its own text and facts.
+  if (node && !isChartNode(node)) node.version += 1;
+  if (node && isChartNode(node)) {
     const previousChartData = typeof node.metadata.chartData === 'object' && node.metadata.chartData !== null
       ? { ...(node.metadata.chartData as Record<string, unknown>) }
       : {};

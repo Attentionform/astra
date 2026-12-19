@@ -240,6 +240,11 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A table with a chart in one of its cells was opened as a chart, so every table operation on it was refused. It is now a table, its
+  outline line carries `[CHART]`, and `chart` `update` takes the table id or the id of the paragraph that holds the chart.
+- A `w14:paraId` that Word would not accept is replaced when the document is edited, as it is when the file is opened.
+- A table id that you chose for an `insert` is kept, even when it starts with `t_`. The paragraph added between two tables no longer
+  gets an id that looks like a table id.
 - A file with a part that compresses past 100:1, such as a picture of one colour, was written and then refused on opening (`E_LIMIT`). Such a part is now stored uncompressed.
 - `headerText` and `footerText` are those of the first section that has one. A dry run or a failed batch could leave another header's text there.
 - A chart inserted without data is reported with the sample data the file holds. The model reported other sample data.

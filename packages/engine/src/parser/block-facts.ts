@@ -40,8 +40,8 @@ const isChart = (xml: string): boolean => xml.includes('c:chart') || xml.include
  * edit of the block does not change.
  */
 export function blockType(element: Element, xml: string, chart?: Node['type']): Node['type'] {
-  if (isChart(xml)) return chart === 'chart3d' ? 'chart3d' : 'chart';
   if (element.tagName !== 'w:p') return 'table';
+  if (isChart(xml)) return chart === 'chart3d' ? 'chart3d' : 'chart';
   // The words without the math: math text must neither turn a formula into a paragraph nor hide a picture.
   const words = hasWords(visibleText(element));
   if (element.getElementsByTagName('m:oMathPara').length > 0 || (element.getElementsByTagName('m:oMath').length > 0 && !words)) return 'equation';

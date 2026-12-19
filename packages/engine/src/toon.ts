@@ -106,7 +106,7 @@ export const TOON_FIDELITY_ALLOWLIST: Readonly<{
     'id', 'version', 'path', 'header', 'style-token', 'text', 'flags',
     'heading/body/table/chart/list/image/equation', 'namedStyle', 'numbering-level',
     'grid-coordinates', 'span-markers', 'hidden-cover', 'chart-title-categories-series',
-    '[TBL]', '[IMG]', '[EQ]', '[CITE]', '[CMT]', '[TRK]', '[DEL]', '[INS]', '[LNK]', '[BKMK]'
+    '[TBL]', '[CHART]', '[IMG]', '[EQ]', '[CITE]', '[CMT]', '[TRK]', '[DEL]', '[INS]', '[LNK]', '[BKMK]'
   ],
   dropped: [
     'bold', 'italic', 'underline', 'color', 'fontSize', 'fontFamily',
@@ -125,6 +125,7 @@ export const TOON_FIDELITY_ALLOWLIST: Readonly<{
  * `[Table 3x3]`); `span` matches `(span2)`; `hidden-cover` is literal.
  */
 export const TOON_FLAG_LEGEND: Readonly<Record<string, string>> = {
+  CHART: 'the table holds a chart in a cell (chart update takes the table id)',
   TBL: 'table node (grid cells follow as rNcM coordinates, 1-based; edit one with target "<tableId>:r<row>c<col>")',
   'table:': 'the nth table of the body (e.g. [table:2]), shown by the command line; table:2 or table:2:r1c1 names it where an id is asked for. For people: keep using the id in a program',
   IMG: 'image/drawing present (chart drawings included)',
@@ -177,7 +178,7 @@ export function toonFlagLegendKey(token: string): string {
   if (t.startsWith('Chart')) return 'Chart';
   if (t.startsWith('Table')) return 'Table';
   if (
-    t === 'TBL' || t === 'IMG' || t === 'EQ' || t === 'CITE' || t === 'CMT' ||
+    t === 'CHART' || t === 'TBL' || t === 'IMG' || t === 'EQ' || t === 'CITE' || t === 'CMT' ||
     t === 'TRK' || t === 'DEL' || t === 'INS' || t === 'del' || t === 'ins' || t === 'LNK' || t === 'BKMK' || t === 'B' || t === 'I' ||
     t === 'HDR' || t === 'ZEBRA' || t === 'CH:?' || t === '+ADDED' || t === '~MODIFIED'
   ) return t;
@@ -1498,6 +1499,7 @@ export class ToonGenerator {
   private generateFlags(node: Node, tableNumber?: number): string {
     const flags: string[] = [];
     if (node.type === 'table') flags.push('[TBL]');
+    if (node.type === 'table' && node.xml.getElementsByTagName('c:chart').length > 0) flags.push('[CHART]');
     if (tableNumber !== undefined) flags.push(`[table:${tableNumber}]`);
     if (node.metadata.hasImage) flags.push('[IMG]');
     if (node.metadata.hasEquation) flags.push('[EQ]');

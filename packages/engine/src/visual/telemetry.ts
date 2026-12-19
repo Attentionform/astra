@@ -217,6 +217,8 @@ function listLevelOf(node: unknown): number {
 function hasChartSignal(node: { type?: unknown; metadata?: Record<string, unknown> }): boolean {
   try {
     if ((node as { type?: unknown }).type === 'chart' || (node as { type?: unknown }).type === 'chart3d') return true;
+    // A table holds the charts in its cells.
+    if ((node as { xml?: Element }).xml?.getElementsByTagName?.('c:chart').length) return true;
     const meta = (node as { metadata?: Record<string, unknown> }).metadata ?? {};
     // Series is the honest chart signal. Bare `chartType` alone is NOT
     // sufficient: blank-template paragraphs carry a default `bar3D` filler
