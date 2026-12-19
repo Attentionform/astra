@@ -19,6 +19,11 @@ describe('a long Markdown text', () => {
     expect(compileMarkdown(`${start}\n\n$$ q $$\n`).slice(0, 2)).toEqual(alone);
   });
 
+  it('is still found after a line that holds only a tab, inside one paragraph', () => {
+    const types = compileMarkdown('text\n\t\n$$ q $$\n').map((op) => (op as { type?: string; action: string }).type ?? op.action);
+    expect(types).toEqual(['paragraph', 'equation']);
+  });
+
   it('are exact far into the text', () => {
     expect(() => compileMarkdown(`${paragraphs(5000)}\n\n![x](http://example.com/a.png)\n`)).toThrow(/line 10001\b/);
   });
