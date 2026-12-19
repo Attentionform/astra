@@ -835,6 +835,8 @@ export class OperationEngine {
 
     // With sequential: false every operation runs and every failure is reported; the batch is then rolled back as a whole (below the loop).
     let firstFailure: { code: NonNullable<ReturnType<typeof getEngineErrorCode>>; message: string; remedy: string } | null = null;
+    // Set while a dry run has built the file for its preview: calling it takes back what that build marked as stored.
+    let putStoredBack: (() => void) | undefined;
     try {
       let guidedHeadings = false;
       let expandedSteps = 0;
@@ -1080,7 +1082,7 @@ export class OperationEngine {
         // then rewind package + AST + history so nothing persists.
         // restoreAfterFailedBatch is reused as the rewind primitive (its
         // contract is "restore pre-batch state", independent of why).
-        const putStoredBack = this.parser?.holdStoredState();
+        putStoredBack = this.parser?.holdStoredState();
         if (this.parser) {
           try {
             result.dryRunBytes = this.parser.rezip();
@@ -1107,6 +1109,8 @@ export class OperationEngine {
       const criticalStack = errorText(criticalErr, criticalMsg);
       // 4.4 Atomic Rollback
       const legacyDetail = this.restoreAfterFailedBatch(snapshot, point?.packageSnapshot());
+      // A dry run that failed after its build also leaves what counts as stored as it was.
+      putStoredBack?.();
       // OX-06: truncate ops pushed before the failure so history[] describes
       // the rewound DOM, not the discarded attempt.
       this.history.splice(historyBase);

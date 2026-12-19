@@ -59,15 +59,18 @@ describe.each(['made here', 'without ids', 'footer counting pages', 'repeated id
     expect({ parts: parts(d.parser), identity: identity(d.ast) }).toEqual(before);
   });
 
-  it('is saved after a dry run as it would be without one', async () => {
+  it.each(['failed', 'dry run'])('is saved after a %s batch as it would be without one', async (kind) => {
     const saved = (parser: DocxParser) => {
       const zip = new AdmZip(parser.rezip({ duplicateParaIds: 'renumber' }));
       return zip.getEntries().map((e) => `${e.entryName} ${e.getData().toString('base64')}`).sort();
     };
     const plain = await open(name);
     const tried = await open(name);
-    const result = await tried.engine.executeBatch({ operations: [{ action: 'replace', target: tried.alpha, text: 'Changed.' }], dryRun: true } as never);
-    expect(result.success).toBe(true);
+    const edit = { action: 'replace', target: tried.alpha, text: 'Changed.' };
+    const result = await tried.engine.executeBatch(
+      (kind === 'failed' ? { operations: [edit, { action: 'delete', target: 'no_such_block', strict: true }] } : { operations: [edit], dryRun: true }) as never,
+    );
+    expect(result.success).toBe(kind === 'dry run');
     expect(saved(tried.parser)).toEqual(saved(plain.parser));
   });
 
