@@ -10,6 +10,7 @@ import { relationshipElements, createRelationshipElement } from './ooxml/relatio
 import { firstFreeRevisionId, maxRevisionId, REVISION_TAGS, takeRevisionId } from './ooxml/revision-ids';
 import { countRevisions, resolveRevisions, listRevisions, readRevision, expandMoveSelection, expandChangeSelection, keepRowCellMarks, groupChanges, expandCellSelection, expandRowSelection, expandContainedSelection, type RevisionResolution, type UnresolvedRevision, type RevisionSelector } from './ooxml/revisions';
 import { commentThreadMap, commentThreadsCoveredBy, deleteCommentThread, listComments } from './ooxml/comments';
+import { createHash } from 'crypto';
 import path from 'path';
 import AdmZip from './adm-zip-safe';
 import { XMLSerializer } from '@xmldom/xmldom';
@@ -3060,6 +3061,12 @@ export class DocxParser {
     }
   }
 
+  /**
+   * What the integrity check found in the bytes of each part, by a digest of those bytes. The verdict depends on the
+   * bytes alone, and a save checks the package before and after it is assembled, so a part is parsed once per content.
+   */
+  private readonly checkedParts = new Map<string, { digest: string; errors: string[]; warnings: string[] }>();
+
   public validateZipIntegrity(): { isValid: boolean; errors: string[]; warnings: string[] } {
     const errors: string[] = [];
     const warnings: string[] = [];
@@ -3071,7 +3078,16 @@ export class DocxParser {
       // read here (their bytes must not fail or pass the integrity gate).
       if (isRogueZipEntry(name) || isBlockedExecutableEntry(name)) continue;
       if (name.endsWith('.xml') || name.endsWith('.rels')) {
-        const content = decodeXmlPart(readPartData(entry, name));
+        const data = readPartData(entry, name);
+        const digest = createHash('sha256').update(data).digest('base64');
+        const known = this.checkedParts.get(name);
+        if (known?.digest === digest) {
+          errors.push(...known.errors);
+          warnings.push(...known.warnings);
+          continue;
+        }
+        const content = decodeXmlPart(data);
+        const [errorsBefore, warningsBefore] = [errors.length, warnings.length];
         try {
           let hasError = false;
           let errorMessage = '';
@@ -3099,6 +3115,7 @@ export class DocxParser {
           else msg = String(err);
           errors.push(`XML Parse Exception in ${name}: ${msg}`);
         }
+        this.checkedParts.set(name, { digest, errors: errors.slice(errorsBefore), warnings: warnings.slice(warningsBefore) });
       }
     }
 
