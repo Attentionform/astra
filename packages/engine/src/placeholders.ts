@@ -303,7 +303,7 @@ export function planFill(hits: PlaceholderHit[], values: ReadonlyArray<readonly 
     if (found.length === 0 && places.length === 0) {
       const there = [...new Set([...summarizePlaceholders(hits).names.map((n) => n.name), ...pictures.map((p) => p.slot)])];
       const listed = there.slice(0, 20).join(', ') + (there.length > 20 ? `, and ${there.length - 20} more` : '');
-      throw refusal(`no placeholder is called "${name}"`, there.length === 0 ? 'the document has no placeholders left.' : `use one of these names: ${listed}.`);
+      throw refusal(`no placeholder is called "${name}"`, there.length === 0 ? 'the document has no placeholders.' : `use one of these names: ${listed}.`);
     }
     if (typeof value !== 'string') {
       if (places.length === 0) throw refusal(`"${name}" takes a text, not a picture`, `give it words, such as {"${name}":"Acme"}.`);

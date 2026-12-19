@@ -255,6 +255,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **An edit of a large document is faster.** The state a failed batch goes back to copied the body twice and wrote it as text before every operation; it now copies it once and writes it only when it is needed. A table row or a drawing with no id also no longer gets a new version from an edit elsewhere.
 - **Building a long document is faster again.** Each insert listed the whole document several times; most inserts now do not.
 - **A missing validator program is named as such.** The MCP server and the library answered `E_VALIDATION`, and `new_document` advised a retry with the blank template. They now answer `E_DEPENDENCY` with the command that installs it.
+- **`fill` on a document without placeholders says it has none,** not that it has none left.
 - **A picture given as a web address is refused in those words.** The message said the reference pointed outside the allowed folder; it now says pictures are not fetched and to save the file there.
 - **A repeat save of a large document is faster.** The save checks every XML part before and after assembly. A part whose bytes have not changed since they were last checked is no longer parsed again.
 - **An edit of a large document spends less time searching it.** One edit searched the whole body some thirty times; the searches of one state of the document now share a single pass.

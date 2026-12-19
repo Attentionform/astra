@@ -50,6 +50,11 @@ describe('fill', () => {
     expect(await text(doc)).toContain('[Client] meets [Client] on [Date: the day].');
   });
 
+  it('says a document without placeholders has none, not none left', async () => {
+    const doc = await Document.create({ markdown: 'Plain words.\n' });
+    expect(await refused(doc, { action: 'fill', values: { client: 'Acme' } })).toMatch(/the document has no placeholders\./);
+  });
+
   it('reaches headers, and records a tracked change when asked', async () => {
     const doc = await Document.create({ template: 'report' });
     const result = await doc.batch([{ action: 'fill', values: { title: 'Orbit' }, all: true, trackChanges: true }] as never);
