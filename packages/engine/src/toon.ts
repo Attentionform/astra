@@ -6,7 +6,7 @@ import { toError } from './errors';
 import { DocumentAST, Section, Node, HeadingNode } from './ast';
 import { hasListNumbering, isOrderedListItem } from './export/markdown';
 import { headingOfNode, ownParagraphStyleId } from './heading-style';
-import { readTableGrid } from './ooxml/table-grid';
+import { readTableGrid, rowCells, tableRows } from './ooxml/table-grid';
 import { equationRows, isEquationTable } from './operations/equation-table';
 import { ommlToLatex } from './ooxml/omml';
 
@@ -409,6 +409,8 @@ function extractChartRId(xml: Element): string | undefined {
 }
 
 /** Direct element children with a tag (nested w:tbl rows must not pollute the outer grid). */
+const elementKids = (parent: Element): Element[] => Array.from(parent.childNodes).filter((n): n is Element => n.nodeType === 1);
+
 function directKids(parent: Element, tag: string): Element[] {
   const out: Element[] = [];
   try {
@@ -423,8 +425,8 @@ function directKids(parent: Element, tag: string): Element[] {
   return out;
 }
 
-/** Text of one table cell, scoped to direct w:p kids so a nested w:tbl inside the cell never
- * pollutes the outer text (best-effort). Paragraphs of one cell are separated by a space, so a
+/** Text of one table cell, read so that a nested w:tbl inside the cell never
+ * pollutes the outer words: it is marked `[Table: …]`. The paragraphs of a content control count as the cell's. Paragraphs of one cell are separated by a space, so a
  * callout's title and body read as two words and not one ("Important" + "body text"). */
 /** Whether a tracked change deleted or inserted the row or the cell (`w:trPr/w:del|ins`, `w:tcPr/w:cellDel|cellIns`). */
 /** `deleted` or `inserted` when the whole paragraph is one tracked change; otherwise undefined. */
@@ -449,12 +451,17 @@ function cellRevision(tr: Element, tc: Element): 'deleted' | 'inserted' | undefi
 /** The text of a cell; with `withDeleted`, text that a tracked change deleted is part of it. */
 function cellTextOf(tc: Element, withDeleted = false): string {
   const parts: string[] = [];
-  try {
-    const paras = directKids(tc, 'w:p');
-    for (const p of paras) {
-      const text = withDeleted ? textWithRevisions(p).text : textWithMath(p);
+  const read = (block: Element): void => {
+    if (block.tagName === 'w:sdt') {
+      for (const content of directKids(block, 'w:sdtContent')) elementKids(content).forEach(read);
+    } else if (block.tagName === 'w:tbl') {
+      // Its words are shown apart from the words of the cell, as a picture is marked.
+      const cells = tableRows(block).flatMap((row) => rowCells(row)).map((inner) => cellTextOf(inner, withDeleted)).filter(Boolean);
+      parts.push(cells.length > 0 ? `[Table: ${cells.join(' / ')}]` : '[Table]');
+    } else if (block.tagName === 'w:p') {
+      const text = withDeleted ? textWithRevisions(block).text : textWithMath(block);
       if (text.trim().length > 0) parts.push(text);
-      const drawings = p.getElementsByTagName('w:drawing');
+      const drawings = block.getElementsByTagName('w:drawing');
       for (let i = 0; i < drawings.length; i++) {
         const d = drawings[i] as Element;
         if ((!withDeleted && isRemoved(d)) || isInFallback(d)) continue;
@@ -462,6 +469,9 @@ function cellTextOf(tc: Element, withDeleted = false): string {
         if (marker) parts.push(marker);
       }
     }
+  };
+  try {
+    elementKids(tc).forEach(read);
   } catch {
     return '';
   }

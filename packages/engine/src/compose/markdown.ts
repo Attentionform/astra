@@ -175,7 +175,7 @@ import {
   type ExecutionResult,
   ENGINE_MAX_OPS,
   LITERAL_FORMULA_WARNING,
-  OperationEngine,
+  nameInResult, OperationEngine,
 } from '../operation-engine';
 import { type Operation, validateOperationsStrict } from '../operation-schema';
 import { ensureQuoteStyle, QUOTE_STYLE_ID } from '../ooxml/quote-style';
@@ -1012,9 +1012,7 @@ export async function composeDocument(
     if (identity.titleSetFrom) aggregate.titleSetFrom = identity.titleSetFrom;
   } catch { /* the properties are advisory; a failure here must not fail the compose */ }
   // The batches above named each other's blocks by the ids they were composed with. Now each new block takes the id of the saved file.
-  const named = engine.nameNewBlocks(idsBefore, []);
-  for (const made of aggregate.createdByOperation) made.splice(0, made.length, ...made.map((id) => named[id] ?? id));
-  for (const ref of aggregate.possiblyStaleBodyRefs) ref.nodeId = named[ref.nodeId] ?? ref.nodeId;
+  nameInResult(aggregate, engine.nameNewBlocks(idsBefore, []));
   // What the Markdown did not fill: the cover fields of a template, or a content control without a value. The caller fills them with replace.
   const remaining = listPlaceholders(parser, ast);
   if (remaining.length > 0) aggregate.placeholdersRemaining = remaining;

@@ -342,7 +342,7 @@ function renderParagraphChild(
       const id = (runCmts[k] as Element).getAttribute('w:id') || '?';
       if (!ctx.commentIds.includes(id)) ctx.commentIds.push(id);
     }
-    const runMaths = el.getElementsByTagName('m:oMath');
+    const runMaths = Array.from(el.getElementsByTagName('m:oMath')).filter((math) => !isInFallback(math as Element));
     for (let k = 0; k < runMaths.length; k++) {
       const latex = Array.from((runMaths[k] as Element).getElementsByTagName('m:t')).map(t => (t as Element).textContent || '').join('');
       extra += `<span class="equation">${latex ? `[Equation: ${escapeHtml(latex)}]` : '[Equation]'}</span>`;

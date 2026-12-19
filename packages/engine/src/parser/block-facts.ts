@@ -6,7 +6,7 @@ import type { Node, NodeMetadata } from '../ast';
 import { ownParagraphStyleId } from '../heading-style';
 import { formulaLatex, textWithMath } from '../ooxml/math-text';
 import { readTableGrid, tableRows } from '../ooxml/table-grid';
-import { hasWords, visibleText } from '../ooxml/paragraph-text';
+import { hasWords, isInFallback, visibleText } from '../ooxml/paragraph-text';
 import { detectPersistedCallout } from './callout';
 import { nodeHasTrackedChanges } from './dom-utils';
 
@@ -25,7 +25,7 @@ function blockTextOf(element: Element): string {
     if (callout) return callout.text;
   }
   const text = visibleText(element);
-  const math = Array.from(element.getElementsByTagName('m:oMath'));
+  const math = Array.from(element.getElementsByTagName('m:oMath')).filter((m) => !isInFallback(m as Element));
   if (math.length === 0) return text;
   if (!hasWords(text)) return element.tagName === 'w:p' ? formulaLatex(element) : text;
   return math.some((m) => !inDisplayMath(m as Element)) ? textWithMath(element) : text;

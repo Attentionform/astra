@@ -78,13 +78,13 @@ describe('Field Operations Suite (TOC & Field Codes)', () => {
     const result = await engine.executeBatch({ operations: [tocOp as unknown as OperationInput] });
     expect(result.success).toBe(true);
 
-    const tocNode = ast.sections[0].nodes.find(n => n.id.startsWith('toc_'));
+    const tocNode = ast.sections[0].nodes.find(n => n.id === result.createdByOperation[0]![0]);
     expect(tocNode).toBeDefined();
 
     const xmlStr = new XMLSerializer().serializeToString(tocNode!.xml);
     expect(xmlStr).toContain('Document Outline &amp; Contents');
     // The TOC field starts in the first entry paragraph and ends in the last one (see toc-field-structure.test.ts).
-    const allToc = ast.sections[0].nodes.filter(n => n.id.startsWith('toc_'));
+    const allToc = ast.sections[0].nodes.filter(n => result.createdByOperation[0]!.includes(n.id));
     const tocXml = allToc.map(n => new XMLSerializer().serializeToString(n.xml)).join('');
     expect(tocXml).toContain('<w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText>');
   });
@@ -105,7 +105,7 @@ describe('Field Operations Suite (TOC & Field Codes)', () => {
     const result = await engine.executeBatch({ operations: [pageOp as unknown as OperationInput] });
     expect(result.success).toBe(true);
 
-    const pageNode = ast.sections[0].nodes.find(n => n.id.startsWith('field_'));
+    const pageNode = ast.sections[0].nodes.find(n => n.id === result.createdByOperation[0]![0]);
     const xmlStr = new XMLSerializer().serializeToString(pageNode!.xml);
     expect(xmlStr).toContain('w:instr="PAGE"');
   });
@@ -188,7 +188,7 @@ describe('Header/footer-targeted field and insert ops', () => {
 
     // No new body node: the failure mode this covers was body placement.
     expect(ast.sections[0].nodes.length).toBe(bodyCount);
-    expect(ast.sections[0].nodes.some(n => n.id.startsWith('field_'))).toBe(false);
+    expect(result.createdByOperation[0]).toEqual([]);
 
     const saved = parser.rezip();
     const footer = readPart(saved, /footer\d+\.xml$/);
@@ -397,7 +397,7 @@ describe('Header/footer-targeted field and insert ops', () => {
     });
     expect(result.success).toBe(true);
 
-    const pageNode = ast.sections[0].nodes.find(n => n.id.startsWith('field_'));
+    const pageNode = ast.sections[0].nodes.find(n => n.id === result.createdByOperation[0]![0]);
     expect(pageNode).toBeDefined();
     expect(new XMLSerializer().serializeToString(pageNode!.xml)).toContain('data-astra-id');
 

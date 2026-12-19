@@ -208,11 +208,11 @@ describe('Wave-2D grid TOON (P1-2)', () => {
     const grid = extractTableGrid(doc.documentElement as unknown as Element);
     expect(grid.rows).toBe(1);
     expect(grid.cols).toBe(2);
-    // Outer cell shows only its own text; nested span must not leak.
-    expect(grid.cells[0]?.text).toBe('Outer');
+    // The nested table is marked apart from the cell's own words; its span must not leak.
+    expect(grid.cells[0]?.text).toBe('Outer [Table: Inner]');
     expect(grid.cells[0]?.span).toBe(1);
     expect(grid.cells[1]?.text).toBe('B');
-    expect(renderTableGrid(grid)).toBe('r1c1 Outer | r1c2 B');
+    expect(renderTableGrid(grid)).toBe('r1c1 Outer [Table: Inner] | r1c2 B');
   });
 });
 

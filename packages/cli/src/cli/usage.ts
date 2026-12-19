@@ -278,7 +278,7 @@ export function commandHelpText(cmd: string): string | undefined {
       '                        --stream applies one guide to the whole stream; --json carries its summary plus guide-parse notes as styleWarnings.',
       '  Callout themes (engine operations/callout.ts THEMES): indigo|emerald|amber|slate|rose. Precedence: explicit op theme > guide defaultTheme > indigo fallback (unknown names render the fallback, loudly).',
       '  --schema            print canonical JSON examples per action (exit 0)',
-      'Stored ops JSONs go stale after edits (and after reopen for ids you supplied) — refresh with `astra inspect` for fresh ids, `astra search <docx> <text>` to locate text, or `anchor:end` to append without an id.',
+      'Stored ops JSONs go stale after edits, and ids you supplied are session-scoped — refresh with `astra inspect` for fresh ids, `astra search <docx> <text>` to locate text, or `anchor:end` to append without an id.',
       'Tmp: transient validation copy is 0600 under $ASTRA_TMPDIR (default os.tmpdir()); removed on success, kept + path logged on failure for forensics.',
       'CLI-level op extensions (rewritten before the engine schema gate):',
       '  insert type:heading level:1|2|3  -> styled Heading1..3 paragraph (level defaults to 1)',

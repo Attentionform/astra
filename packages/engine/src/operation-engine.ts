@@ -377,6 +377,19 @@ function collectStaleBodyRefs(routeOut: unknown): ChartStaleBodyRef[] {
 }
 
 /** Snapshots node id -> text for the whole AST (dryRun before/after image). */
+/** A sentence that quotes the old id of a renamed block, or a cell of it, with the new id. */
+function nameInText(text: string, named: Record<string, string>): string {
+  return text.replace(/(['"`])([\w-]+)((?::r\d+c\d+)?)\1/g, (all, quote: string, id: string, cell: string) =>
+    Object.prototype.hasOwnProperty.call(named, id) ? `${quote}${named[id]}${cell}${quote}` : all);
+}
+
+/** Puts the new ids of renamed blocks wherever a batch result names them. */
+export function nameInResult(result: ExecutionResult, named: Record<string, string>): void {
+  for (const made of result.createdByOperation) made.splice(0, made.length, ...made.map((id) => named[id] ?? id));
+  result.warnings = result.warnings.map((warning) => nameInText(warning, named));
+  for (const ref of result.possiblyStaleBodyRefs) ref.nodeId = named[ref.nodeId] ?? ref.nodeId;
+}
+
 const blockIds = (ast: DocumentAST): Set<string> => new Set(ast.sections.flatMap((section) => section.nodes.map((node) => node.id)));
 
 function snapshotNodeText(ast: DocumentAST): Map<string, string> {
@@ -652,9 +665,9 @@ export class OperationEngine {
       this.parser?.readHeaderFooterParts(this.ast);
       const renamedIds = this.renameMovedTables();
       this.validateASTIntegrity();
-      this.nameNewBlocks(blockIds(snapshot), [op]);
+      const named = this.nameNewBlocks(blockIds(snapshot), [op]);
       this.history.push(op);
-      return { warnings, ...(renamedIds ? { renamedIds } : {}) };
+      return { warnings: warnings.map((warning) => nameInText(warning, named)), ...(renamedIds ? { renamedIds } : {}) };
     } catch (err: unknown) {
       this.owedRevisionRefresh = null;
       this.history.splice(historyBase);
@@ -1057,8 +1070,7 @@ export class OperationEngine {
       this.validateASTIntegrity();
       this.keepLive(result.createdByOperation);
       if (!batch.keepIds) {
-        const named = this.nameNewBlocks(blockIds(snapshot), batch.operations);
-        for (const made of result.createdByOperation) made.splice(0, made.length, ...made.map((id) => named[id] ?? id));
+        nameInResult(result, this.nameNewBlocks(blockIds(snapshot), batch.operations));
       }
       batch.onProgress?.(result.appliedCount, sortedOps.length, 'completed');
       // R-1: remaining w:ins + w:del in the doc (batch-created + pre-existing).
@@ -1681,7 +1693,7 @@ export class OperationEngine {
     // carries its own inspect-and-retry remedy that must not be overwritten.
     // Words that a `find` misses are not a missing node either: that error keeps its own advice.
     if (errorMessage.includes("not found") && !errorMessage.includes("not found in node") && !/The text .* was not found/s.test(errorMessage)) {
-      return `Check if the target node ID is correct: the node may have been deleted, and an id you chose yourself lasts only for the session; re-read ids via inspect_document; locate current text with search_content, or append without an id via anchor:end.`;
+      return `Check if the target node ID is correct. Ids go stale when their block is deleted, and ids you chose yourself are session-scoped; re-read ids via inspect_document; locate current text with search_content, or append without an id via anchor:end.`;
     }
     if (errorMessage.includes("Version mismatch")) {
       return `The document has been updated since you last read it. Call inspect_document to get the latest versions.`;

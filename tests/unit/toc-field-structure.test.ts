@@ -17,7 +17,8 @@ async function withToc(levels?: number) {
   });
   expect(toc.success).toBe(true);
   const xml = parser.readDocumentXml();
-  const nodes = ast2.sections.flatMap((s) => s.nodes).filter((n) => n.id.startsWith('toc_'));
+  const made = new Set(toc.createdByOperation.flat());
+  const nodes = ast2.sections.flatMap((s) => s.nodes).filter((n) => made.has(n.id));
   return { xml, nodes };
 }
 
