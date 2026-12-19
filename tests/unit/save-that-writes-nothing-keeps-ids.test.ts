@@ -1,12 +1,18 @@
 // A copy, or a save that writes nothing, leaves the open document as it was: repeated paragraph ids and the title.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import AdmZip from 'adm-zip';
 import { Document, DocxParser } from '../../packages/engine/src/index';
+import { getDuplicateParaIdPolicy, setDuplicateParaIdPolicy } from '../../packages/engine/src/parser';
 import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 import { LEAN6_HANDLERS } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
+
+// As the server runs: it renumbers repeated ids on a write unless it is strict.
+const policy = getDuplicateParaIdPolicy();
+beforeAll(() => setDuplicateParaIdPolicy('renumber'));
+afterAll(() => setDuplicateParaIdPolicy(policy));
 
 let dir: string;
 let file: string;

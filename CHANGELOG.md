@@ -246,6 +246,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **The block list of an MCP session names the ids the document has.** Where a file repeated paragraph ids, an `execute_batch`, `revert_document` or `redo_document` could renumber them without the list following, so a later save wrote ids that were never listed.
 - **A `save_document` that writes only a copy, is refused or fails leaves the open document as it was.** It could keep renumbered paragraph ids, a title and a creator that the document's own file did not have, and the block list then named ids that a later save did not write. A held history lock is also noticed before anything is committed to the history.
 - **`batch`, `compose`, `save_document` and `compose_document` build the saved file once,** and the validator checks the same bytes that are written. Before, the file was built once for the check and again for the write.
 - **A command line error keeps the words after "at".** A message such as "a lock is marked at …" was cut there as if it were a stack trace, and a refused streamed `batch` now gives the advice for its cause, not "check the output path is writable".
