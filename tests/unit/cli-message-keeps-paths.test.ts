@@ -5,6 +5,7 @@ import { cleanCliMessage } from '../../packages/cli/src/cli/errors';
 describe('the message of a CLI error', () => {
   it('keeps a bracketed index that is part of the sentence', () => {
     expect(cleanCliMessage('Look at cell (index 1) for details.')).toBe('Look at cell (index 1) for details.');
+    expect(cleanCliMessage('Failure occurred at async operation (index 0) after retry.')).toBe('Failure occurred at async operation (index 0) after retry.');
   });
   it('keeps what follows the word "at" when it is not a stack frame', () => {
     // The absolute path is still hidden, as in every CLI message.
