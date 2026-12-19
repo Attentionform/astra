@@ -258,6 +258,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **A picture given as a web address is refused in those words.** The message said the reference pointed outside the allowed folder; it now says pictures are not fetched and to save the file there.
 - **A repeat save of a large document is faster.** The save checks every XML part before and after assembly. A part whose bytes have not changed since they were last checked is no longer parsed again.
 - **An edit of a large document spends less time searching it.** One edit searched the whole body some thirty times; the searches of one state of the document now share a single pass.
+- **A rollback or dry run restores the first-page and even-page header switches in the model.** After a dry run that set an even-page footer, `ast.sectPrFlags` still said the file used even pages.
 - **A dry run changes nothing about a later save.** It could leave `word/document.xml` marked as changed, so a save rewrote a part that no edit had touched.
 - **Large batches are much faster again.** Each operation listed the sections of the whole document; now only an operation on an even-page header or footer does.
 - **A refused streamed `batch` makes no backup,** whether the history or the output name refuses it.

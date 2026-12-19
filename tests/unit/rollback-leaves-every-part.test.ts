@@ -33,7 +33,7 @@ type Session = Awaited<ReturnType<typeof open>>;
 const state = (parser: DocxParser, ast: DocumentAST) => ({
   parts: [...parser.capturePackageSnapshot()].map(([name, data]) => `${name} ${data.toString('base64')}`).sort(),
   blocks: ast.sections.map((s) => [s.id, s.version, s.nodes.map((n) => [n.id, n.version, n.checksum, String(n.xml), JSON.stringify(n.metadata)])]),
-  maps: JSON.stringify([ast.metadata, Object.keys(ast.styles), Object.keys(ast.numbering.abstractNum), Object.keys(ast.numbering.concreteNum), ast.relationships, ast.headers, ast.footers, Object.keys(ast.mediaFiles), ast.settings, ast.nextChangeId], (_, v) => (v && typeof v === 'object' && 'nodeType' in v ? String(v) : v)),
+  maps: JSON.stringify([ast.metadata, Object.keys(ast.styles), Object.keys(ast.numbering.abstractNum), Object.keys(ast.numbering.concreteNum), ast.relationships, ast.headers, ast.footers, Object.keys(ast.mediaFiles), ast.settings, ast.sectPrFlags, ast.nextChangeId], (_, v) => (v && typeof v === 'object' && 'nodeType' in v ? String(v) : v)),
 });
 
 const EDITS: Array<[string, (s: Session) => Record<string, unknown>]> = [
