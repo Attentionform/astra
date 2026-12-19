@@ -1990,7 +1990,8 @@ export class DocxParser {
    */
   public readAgain(blocks: AstNode[], ast: DocumentAST): void {
     if (blocks.length === 0) return;
-    this.syncRelationshipsToZip(ast);
+    // Only a chart is read through a relationship.
+    if (blocks.some((node) => (node.xml as Element).getElementsByTagName('c:chart').length > 0)) this.syncRelationshipsToZip(ast);
     for (const node of blocks) {
       const read = this.readBlock(node.id, node.xml as Element);
       node.type = read.type;

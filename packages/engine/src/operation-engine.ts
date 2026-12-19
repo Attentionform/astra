@@ -1206,7 +1206,6 @@ export class OperationEngine {
       }
     }
     this.parser.readAgain(changed, this.ast);
-    this.parser.readHeaderFooterParts(this.ast);
   }
 
   /**
