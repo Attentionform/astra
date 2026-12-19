@@ -10,6 +10,7 @@ import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import type { DocumentAST, Node } from '../ast';
 import type { DocxParser } from '../parser';
 import { visibleText } from '../ooxml/paragraph-text';
+import { textAroundMath } from '../ooxml/run-model';
 import { NOTE_PARTS } from '../parser/part-para-ids';
 import { findNode } from './base';
 import type { BaseOperation } from './base';
@@ -145,6 +146,94 @@ function refuseNoteParagraph(op: BaseOperation & Record<string, unknown>, action
   }
 }
 
+/** How many relationships the XML of a part points at: `r:id`, `r:embed` and the like. */
+function relationshipReferences(dom: Document): number {
+  return Array.from(dom.getElementsByTagName('*')).reduce((n, el) => n + Array.from(el.attributes).filter((a) => a.name.startsWith('r:')).length, 0);
+}
+
+/** Writes an edited header, footer or notes part back into the package and into the lists the model holds. */
+function writePart(ast: DocumentAST, parser: DocxParser, part: string, dom: Document, references: number): void {
+  // A link or picture is stored as a relationship of the part that shows it, and the executors add relationships to the body only.
+  if (relationshipReferences(dom) > references) {
+    throw new Error(`E_VALIDATION: a link cannot be written into ${part}. Remedy: write the words without the link, or change the body only by naming its paragraph.`);
+  }
+  // A part is written as it is: the ids that the executors put on new paragraphs for the session are not part of the file.
+  for (const el of Array.from(dom.getElementsByTagName('w:p'))) el.removeAttribute('data-astra-id');
+  if (!dom.documentElement.hasAttribute('xmlns:w14') && Array.from(dom.documentElement.getElementsByTagName('w:p')).some((p) => p.hasAttribute('w14:paraId'))) {
+    dom.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:w14', W14_NS);
+  }
+  parser.getZipAdapter().writeText(part, new XMLSerializer().serializeToString(dom));
+  // The new paragraphs get their ids now, and the part says so, so a later edit names the same paragraph.
+  parser.pinHeaderFooterParagraphIds(part);
+  for (const map of [ast.headers, ast.footers]) {
+    for (const [rId, entry] of Object.entries(map)) {
+      const rel = ast.relationships[rId];
+      if (rel && `word/${rel.target.replace(/^\/?word\//, '')}` === part) map[rId] = { ...entry, xml: dom.documentElement };
+    }
+  }
+}
+
+/** What a part is called in a message: header, footer, footnote or endnote. */
+function partName(part: string): string {
+  return /word\/(header|footer|footnote|endnote)/.exec(part)?.[1] ?? part;
+}
+
+/** Whether the operation is a `replace` with `find` whose target is the whole document. */
+export function replacesInDocument(op: BaseOperation): boolean {
+  const fields = op as BaseOperation & Record<string, unknown>;
+  const params = (fields['params'] ?? {}) as Record<string, unknown>;
+  return (params['target'] ?? fields['target']) === 'document' && (params['find'] ?? fields['find']) !== undefined;
+}
+
+/**
+ * A `replace` with `find` on the whole document, as Word's Replace All does it: the body, then the headers and footers that a section uses,
+ * then the footnotes and endnotes. They are one view, so that matches are counted, tracked and written the same way everywhere.
+ */
+export function replaceEverywhere(op: BaseOperation, ast: DocumentAST, parser: DocxParser, execute: (view: DocumentAST) => unknown): PartRoute {
+  const fields = op as BaseOperation & Record<string, unknown>;
+  const params = (fields['params'] ?? {}) as Record<string, unknown>;
+  const needle = String(params['find'] ?? fields['find'] ?? '').toLowerCase();
+  const zip = parser.getZipAdapter();
+  const names = [
+    ...[...partUses(ast, parser)].sort(([, a], [, b]) => Number(a.kind === 'footer') - Number(b.kind === 'footer') || a.sections[0]! - b.sections[0]!).map(([part]) => part),
+    'word/footnotes.xml',
+    'word/endnotes.xml',
+  ];
+  const opened: Array<{ part: string; original: string; dom: Document; references: number; nodes: Node[] }> = [];
+  for (const part of names) {
+    const original = zip.readTextOrNull(part);
+    if (original === null) continue;
+    const holds = Array.from(new DOMParser().parseFromString(original, 'text/xml').getElementsByTagName('w:p'))
+      .some((p) => (textAroundMath(p as unknown as Element)?.text ?? visibleText(p as unknown as Element)).toLowerCase().includes(needle));
+    if (!holds) continue;
+    parser.pinHeaderFooterParagraphIds(part);
+    const dom = new DOMParser().parseFromString(zip.readText(part), 'text/xml') as unknown as Document;
+    const ids = [...parser.getHeaderFooterParagraphIds(), ...parser.getNoteParagraphIds()].find((p) => p.part === part)?.ids ?? [];
+    const nodes = Array.from(dom.getElementsByTagName('w:p')).map((p, i) => standIn(ids[i] ?? `${part}_p_${i}`, p));
+    opened.push({ part, original, dom, references: relationshipReferences(dom), nodes });
+  }
+  const view: DocumentAST = {
+    ...ast,
+    sections: [...ast.sections, { id: 'parts', heading: null, pageSetup: null, version: 1, nodes: opened.flatMap((o) => o.nodes) }],
+  };
+  const outcome = execute(view) as { warnings?: string[]; revisionIds?: number[] } | void;
+  ast.nextChangeId = view.nextChangeId;
+
+  const changed: string[] = [];
+  for (const { part, original, dom, references, nodes } of opened) {
+    if (nodes.every((node) => node.version === 1)) {
+      zip.writeText(part, original);
+      continue;
+    }
+    writePart(ast, parser, part, dom, references);
+    changed.push(partName(part));
+  }
+  const warnings = [...(outcome?.warnings ?? [])];
+  const kinds = [...new Set(changed)];
+  if (kinds.length > 0) warnings.push(`The change is also in the ${kinds.length === 1 ? kinds[0] : `${kinds.slice(0, -1).join(', ')} and ${kinds.at(-1)}`}.`);
+  return { warnings, ...(outcome?.revisionIds?.length ? { revisionIds: outcome.revisionIds } : {}) };
+}
+
 /**
  * Runs a paragraph operation on a header or footer paragraph, when its id names one. Returns null when it does not: a body paragraph, or an id
  * that nothing has, goes the usual way.
@@ -200,22 +289,10 @@ export function runOnHeaderFooterParagraph(
   }
 
   const before = new Set(located.ids);
+  const references = relationshipReferences(dom);
   const outcome = (execute(view)) as { warnings?: string[]; revisionIds?: number[] } | void;
   ast.nextChangeId = view.nextChangeId;
-  // A part is written as it is: the ids that the executors put on new paragraphs for the session are not part of the file.
-  for (const el of Array.from(dom.getElementsByTagName('w:p'))) el.removeAttribute('data-astra-id');
-  if (!dom.documentElement.hasAttribute('xmlns:w14') && Array.from(dom.documentElement.getElementsByTagName('w:p')).some((p) => p.hasAttribute('w14:paraId'))) {
-    dom.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:w14', W14_NS);
-  }
-  zip.writeText(located.part, new XMLSerializer().serializeToString(dom));
-  // The new paragraphs get their ids now, and the part says so, so a later edit names the same paragraph.
-  parser.pinHeaderFooterParagraphIds(located.part);
-  for (const map of [ast.headers, ast.footers]) {
-    for (const [rId, entry] of Object.entries(map)) {
-      const rel = ast.relationships[rId];
-      if (rel && `word/${rel.target.replace(/^\/?word\//, '')}` === located.part) map[rId] = { ...entry, xml: dom.documentElement };
-    }
-  }
+  writePart(ast, parser, located.part, dom, references);
 
   const warnings = [...(outcome?.warnings ?? [])];
   const now = [...parser.getHeaderFooterParagraphIds(), ...parser.getNoteParagraphIds()].find((p) => p.part === located.part)?.ids ?? [];

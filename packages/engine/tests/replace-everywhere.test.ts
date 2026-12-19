@@ -1,0 +1,91 @@
+/** A document-wide `replace` changes what Word's Replace All changes: body, headers, footers, footnotes and endnotes. */
+import AdmZip from 'adm-zip';
+import { describe, expect, it } from 'vitest';
+import { Document } from '../src/index';
+
+type Doc = Awaited<ReturnType<typeof Document.create>>;
+const body = (doc: Doc) => doc.ast.sections.flatMap((section) => section.nodes);
+const parts = async (doc: Doc) => {
+  const zip = new AdmZip(await doc.toBuffer());
+  return Object.fromEntries(zip.getEntries().filter((e) => /word\/(document|header\d+|footer\d+|footnotes|endnotes)\.xml$/.test(e.entryName)).map((e) => [e.entryName.slice(5).replace(/\d*\.xml$/, ''), zip.readAsText(e.entryName)]));
+};
+const text = (xml: string) => [...xml.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('');
+const everywhere = { action: 'replace', target: 'document', find: 'Acme', text: 'Globex', all: true };
+
+async function start(markdown = 'Acme body\n\n| A | B |\n|---|---|\n| Acme cell | d |\n'): Promise<Doc> {
+  const doc = await Document.create({ markdown });
+  const first = body(doc)[0]!.id;
+  await doc.batch([
+    { action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Acme header' },
+    { action: 'headerFooter', operation: 'set', targetType: 'footer', text: 'Acme footer' },
+    { action: 'footnote', anchor: first, text: 'Acme footnote' },
+    { action: 'endnote', anchor: first, text: 'Acme endnote' },
+  ] as never);
+  return Document.open(await doc.toBuffer());
+}
+const counts = async (doc: Doc, word: string) => Object.fromEntries(Object.entries(await parts(doc)).map(([name, xml]) => [name, text(xml).split(word).length - 1]));
+const each = (n: number) => ({ document: 2 * n, header: n, footer: n, footnotes: n, endnotes: n });
+
+describe('replace in the whole document', () => {
+  it('changes body, table, header, footer, footnote and endnote, and says where', async () => {
+    const doc = await start();
+    const result = await doc.batch([everywhere] as never);
+    expect(await counts(doc, 'Globex')).toEqual(each(1));
+    expect(await counts(doc, 'Acme')).toEqual(each(0));
+    expect(result.warnings.join(' ')).toMatch(/Replaced 6 occurrences/);
+    expect(result.warnings.join(' ')).toMatch(/header, footer, footnote and endnote/);
+    expect(doc.ast.metadata.headerText).toBe('Globex header');
+    expect(await counts(await Document.open(await doc.toBuffer()), 'Globex')).toEqual(each(1));
+  });
+
+  it('finds text that only a header holds', async () => {
+    const doc = await start();
+    await doc.batch([{ ...everywhere, find: 'Acme header', text: 'Top', all: false }] as never);
+    expect((await counts(doc, 'Top'))['header']).toBe(1);
+  });
+
+  it('asks which one when the body and a header both hold the text, and counts the body first', async () => {
+    const doc = await start('Acme body\n');
+    await expect(doc.batch([{ ...everywhere, all: false }] as never)).rejects.toThrow(/occurs 5 times/);
+    await doc.batch([{ ...everywhere, all: false, occurrence: 1 }] as never);
+    expect(await counts(doc, 'Globex')).toEqual({ document: 1, header: 0, footer: 0, footnotes: 0, endnotes: 0 });
+  });
+
+  it('tracks the change in every part', async () => {
+    const doc = await start();
+    await doc.batch([{ ...everywhere, trackChanges: true }] as never);
+    for (const [name, xml] of Object.entries(await parts(doc))) expect(xml, name).toMatch(/<w:ins [\s\S]*<w:del |<w:del [\s\S]*<w:ins /);
+  });
+
+  it('leaves every part as it was after a dry run and after a failed batch', async () => {
+    const doc = await start();
+    const before = await parts(doc);
+    await doc.batch([everywhere] as never, { dryRun: true });
+    await doc.batch([everywhere, { action: 'replace', target: 'no-such-id', text: 'x' }] as never).catch(() => undefined);
+    expect(await parts(doc)).toEqual(before);
+  });
+
+  it('writes inline Markdown in every part', async () => {
+    const doc = await start();
+    await doc.batch([{ ...everywhere, text: '**Globex**', markdown: true }] as never);
+    expect(await counts(doc, 'Globex')).toEqual(each(1));
+    for (const [name, xml] of Object.entries(await parts(doc))) expect(xml, name).not.toMatch(/[\uE000-\uE002]|\*\*/);
+  });
+
+  it.each(['the whole document', 'a header paragraph'])('refuses a Markdown link that a header would take, for %s', async (kind) => {
+    const doc = await start();
+    const before = await parts(doc);
+    const header = /w14:paraId="([0-9A-F]+)"/.exec(before['header']!)![1]!;
+    const op = { ...everywhere, ...(kind === 'a header paragraph' ? { target: header } : {}), text: '[Globex](https://example.com)', markdown: true };
+    await expect(doc.batch([op] as never)).rejects.toThrow(/link cannot be written into word\/header/);
+    expect(await parts(doc)).toEqual(before);
+    expect((await doc.validate()).valid).toBe(true);
+  });
+
+  it('lets a Markdown link be written when only the body holds the text', async () => {
+    const doc = await start();
+    await doc.batch([{ ...everywhere, find: 'Acme body', text: '[Globex](https://example.com)', markdown: true, all: false }] as never);
+    expect((await doc.validate()).valid).toBe(true);
+    expect((await parts(doc))['document']).toContain('w:hyperlink');
+  });
+});

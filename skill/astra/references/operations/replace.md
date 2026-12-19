@@ -24,7 +24,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 
 ## Notes
 
-- With `find` (plus occurrence or all) only that text changes. The target may be a cell, a table id or "document".
+- With `find` (plus occurrence or all) only that text changes. The target may be a cell, a table id or "document", which is the body, headers, footers, footnotes and endnotes, as Replace All in Word.
 
 ## Examples
 

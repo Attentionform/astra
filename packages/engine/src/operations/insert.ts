@@ -926,6 +926,7 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
 
   // Create new XML
   const newId = op.id || mintInsertId(deriveInsertSeed(op), astNodeIds, '_bk_new'); // Generate unique ID or use provided
+  if (op.id) parser?.claimId(op.id);
   // insertType was hoisted above anchor resolution (op-derived only).
 
   // Explicit per-op revision flag only: the document-level tracking setting

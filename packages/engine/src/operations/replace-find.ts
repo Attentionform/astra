@@ -2,7 +2,7 @@
  * Replace part of the text of a paragraph (`replace` with `find`).
  *
  * `find` is the text to look for and `text` is what takes its place. The target is a paragraph, a table cell (`<tableId>:r<row>c<col>`), a table
- * (every cell) or `document` (every paragraph and every table cell of the body). The text is matched across runs; the runs around a match keep their
+ * (every cell) or `document` (every paragraph and table cell of the body, the headers, footers, footnotes and endnotes). The text is matched across runs; the runs around a match keep their
  * formatting, text that a tracked deletion removed is not matched, and a tracked edit marks only the characters that changed.
  */
 import type { DocumentAST, Node } from '../ast';

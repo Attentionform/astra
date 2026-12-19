@@ -41,7 +41,7 @@ import { PageBorderOperation, executePageBorder } from './operations/pageBorder'
 import { CoverPageOperation, coverPageOperations } from './operations/coverPage';
 import { anchoredByAlias, keepInAnchorSection } from './operations/after-point';
 import { applyGuideHeadingStyles, mentionsGuidedHeading } from './style-guide/apply-headings';
-import { runOnHeaderFooterParagraph } from './operations/part-paragraphs';
+import { replaceEverywhere, replacesInDocument, runOnHeaderFooterParagraph } from './operations/part-paragraphs';
 import { anchorAliasOf } from './anchor-alias';
 import { resolveTableSelectors } from './table-selector';
 import { HyperlinkOperation, executeHyperlink } from './operations/hyperlink';
@@ -2056,6 +2056,10 @@ export class OperationEngine {
         ? executeImage({ ...(call as unknown as Record<string, unknown>), action: 'image', operation: 'insert' } as unknown as ImageOperation, view, cellParser, allowedDir, place)
         : executeInsert(call as InsertOperation, view, this.parser, this.activeGuide, { set: null })));
       if (inCell) return inCell;
+    }
+    // A replace of text in the whole document reaches headers, footers and notes too, as Word's Replace All does.
+    if (action === 'replace' && this.parser && replacesInDocument(op)) {
+      return replaceEverywhere(op, this.ast, this.parser, (view) => executeReplace(op as ReplaceOperation, view, this.parser));
     }
     // A paragraph of a header or footer is named by its id like any other, and the same operation edits it.
     const onPart = runOnHeaderFooterParagraph(op, action, this.ast, this.parser, (view) => {

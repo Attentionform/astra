@@ -1121,6 +1121,15 @@ export class DocxParser {
     }
   }
 
+  /**
+   * An operation that names a new block itself owns that id, also when the parser had derived it for a table that is gone.
+   *
+   * @internal
+   */
+  public claimId(id: string): void {
+    this.derivedTableIds.delete(id);
+  }
+
   private freeTableId(paraId: string): string {
     let id = `t_${paraId}`;
     for (let n = 1; this.nodeMap.has(id); n++) id = `t_${paraId}_dup${n > 1 ? n : ''}`;
@@ -1146,7 +1155,10 @@ export class DocxParser {
     }
     // All old names are given up before any new one is taken: two tables can trade their first cells.
     const scoped = new Set(moved.filter(({ from }) => this.cellScopedIds.delete(from)).map(({ from }) => from));
-    for (const { from } of moved) this.nodeMap.delete(from);
+    for (const { from } of moved) {
+      this.nodeMap.delete(from);
+      this.derivedTableIds.delete(from);
+    }
     const renamed: Record<string, string> = {};
     for (const { from, element, paraId } of moved) {
       const to = this.freeTableId(paraId);

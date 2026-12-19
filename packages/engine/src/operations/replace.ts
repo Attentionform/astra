@@ -23,7 +23,8 @@ export interface ReplaceOperation extends BaseOperation {
   text: string;
   /**
    * Replace only this text instead of the whole paragraph; `text` is what takes its place. With several matches, `occurrence` (from 1) picks one and
-   * `all` takes every one. `matchCase` is on unless set to false. The target can be a paragraph, a table cell, a table or `document`.
+   * `all` takes every one. `matchCase` is on unless set to false. The target can be a paragraph, a table cell, a table or `document` (body, headers,
+   * footers, footnotes and endnotes, as Replace All in Word).
    */
   find?: string;
   occurrence?: number;

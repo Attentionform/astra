@@ -152,3 +152,14 @@ describe('a table with two charts', () => {
     expect(drawings[1]).toContain('descr="The second"');
   });
 });
+
+describe('an id that a rename gave up', () => {
+  it('is the caller\'s when the caller takes it in a later batch', async () => {
+    const doc = await start();
+    const [old] = tables(doc);
+    await doc.batch([{ action: 'table', operation: 'deleteRow', target: old, index: 1 }] as never);
+    await doc.batch([{ action: 'insert', type: 'table', anchor: nodes(doc).at(-1)!.id, position: 'after', id: old, headers: ['H'], rows: [['x']] }] as never);
+    expect(tables(doc)).toContain(old);
+    await doc.batch([{ action: 'table', operation: 'updateCell', target: old, row: 2, col: 1, text: 'y' }] as never);
+  });
+});
