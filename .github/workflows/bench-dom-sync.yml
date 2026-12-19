@@ -45,3 +45,25 @@ jobs:
             ONLY='500 replaces' node --cpu-prof --cpu-prof-dir=prof-$ref bench/bench/dom-sync/run.mjs $ref
             python3 -I bench/bench/dom-sync/profile.py prof-$ref
           done
+  measure:
+    # One machine for every commit: numbers from two runners cannot be compared.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      REFS: '35c4b87'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: bench
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.403'
+      - run: npm install -g npm@^11
+      - run: |
+          git -C bench worktree add -q ../$REFS $REFS
+          (cd $REFS && npm ci && npm run build:packages)
+          node bench/bench/dom-sync/measure.mjs $REFS
