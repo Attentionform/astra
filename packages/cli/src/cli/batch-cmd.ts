@@ -1783,13 +1783,6 @@ export async function runStreamSession(
           };
         }
       }
-      // A held history lock refuses the write: ask before the backup, so that a refusal writes nothing.
-      await assertBatchHistoryWritable({ file, target, noHistory: opts.noHistory === true });
-      if (backupState.path !== undefined && !backupState.done) {
-        await writeDocx(backupState.path, backupSource);
-        backupState.done = true;
-        printStderr(`${CLI_NAME}: note: stream backup ${file} -> ${backupState.path}`);
-      }
       const isStripped = opts.macroOpts !== undefined && 'stripMacros' in opts.macroOpts;
       const nameRefusal = macroOutputRefusal('batch', target, parser.getMacroParts(), isStripped);
       if (nameRefusal !== null) {
@@ -1807,6 +1800,12 @@ export async function runStreamSession(
       }
       const finalBytes = parser.rezip({ reproducible });
       await assertBatchHistoryWritable({ file, target, noHistory: opts.noHistory === true });
+      // The backup comes after every check that can refuse the write, so that a refusal writes nothing.
+      if (backupState.path !== undefined && !backupState.done) {
+        await writeDocx(backupState.path, backupSource);
+        backupState.done = true;
+        printStderr(`${CLI_NAME}: note: stream backup ${file} -> ${backupState.path}`);
+      }
       await writeDocx(target, finalBytes);
       lastWritten = finalBytes;
       await recordBatchRevision({ file, target, parser, message: `batch (stream): ${batchesApplied} batch(es)`, noHistory: opts.noHistory === true });
