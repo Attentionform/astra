@@ -28,5 +28,11 @@ jobs:
       - run: npm install -g npm@^11
       - run: npm ci && npm run build:packages
         working-directory: src
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.403'
+      - run: npm run build:native --workspace=@attentionform/ooxml-validator
+        working-directory: src
       - run: node bench/bench/dom-sync/run.mjs src | tee times.txt
+        shell: bash
       - run: cat times.txt >> "$GITHUB_STEP_SUMMARY"
