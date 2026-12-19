@@ -13,7 +13,7 @@ import path from 'path';
 import AdmZip from './adm-zip-safe';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from './ooxml/dom-parser';
-import { DocumentAST, Node as AstNode, calculateNodeChecksumSync } from './ast';
+import { DocumentAST, Node as AstNode, calculateNodeChecksumSync, checksumOnRead } from './ast';
 import { canonicalizeDocumentDom, canonicalizePartXml, generateValidParaId } from './ooxml/schema-order';
 import { normalizeDocumentDom, normalizePartXml, previewDocumentDom } from './ooxml/normalize';
 import { appendRunText, hasWords, visibleText } from './ooxml/paragraph-text';
@@ -2041,8 +2041,6 @@ export class DocxParser {
       // getNode/readNode but are NOT root AST nodes (the table owns them).
       if (this.cellScopedIds.has(id)) continue;
       const xmlStr = this.serializer.serializeToString(element);
-      const checksum = calculateNodeChecksumSync(xmlStr);
-      
 
       let nodeType: 'paragraph' | 'table' | 'chart' | 'chart3d' | 'image' | 'equation' | 'field' | 'list' = element.tagName === 'w:p' ? 'paragraph' : 'table';
       let chartData: { title?: string; categories?: string[]; series?: { name: string; values: number[]; xValues?: number[]; unpairedX?: number; unpairedY?: number }[]; chartType?: string; holeSize?: number; style?: ChartStyle; synthetic?: boolean } | undefined = undefined;
@@ -2245,10 +2243,10 @@ export class DocxParser {
           chartType: chartData?.chartType ?? detectedChart?.chartType,
         },
         version: 1,
-        checksum
+        checksum: ''
       };
       
-      rootNodes.push(node);
+      rootNodes.push(checksumOnRead(node));
     }
     
     // Extract media files into AST

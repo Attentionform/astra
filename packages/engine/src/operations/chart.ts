@@ -1071,7 +1071,7 @@ function resolveExplicitChartNode(
   parser: DocxParser,
   selector: string,
   kind: string
-): { chartNum: number; chartPath: string; node?: Node } {
+): { chartNum: number; chartPath: string; node?: Node; scope?: Element } {
   let targetNode: Node | undefined;
   for (const section of ast.sections) {
     const found = section.nodes.find((n) => n.id === selector);
@@ -1083,7 +1083,9 @@ function resolveExplicitChartNode(
   // A chart in a table cell is also named by the paragraph that holds it.
   const inCell = targetNode ? undefined : parser.getNode(selector);
   const cellChart = inCell?.tagName === 'w:p' ? findChartElement(inCell) : undefined;
-  if (!targetNode && !cellChart) {
+  // The block that changes is then the table around the paragraph; the drawing is that paragraph's.
+  if (cellChart) targetNode = ast.sections.flatMap((section) => section.nodes).find((n) => isInside(inCell!, n.xml));
+  if (!targetNode) {
     const valid = listChartNodeIds(ast);
     throw chartUpdateError(
       'E_VALIDATION: chart update target ' + kind + " '" + selector + "' not found.",
@@ -1092,23 +1094,23 @@ function resolveExplicitChartNode(
         : "Remedy: no charts exist in this document. Insert a chart first with { action:'chart', operation:'insert', ... } and retry the update."
     );
   }
-  if (targetNode && !holdsChart(targetNode)) {
+  if (!holdsChart(targetNode)) {
     throw chartUpdateError(
       'E_VALIDATION: chart update target ' + kind + " '" + selector + "' is a '" + targetNode.type + "' node, not a chart.",
       'Remedy: re-read node ids via inspect_document and retry with a chart node id (available: ' + (listChartNodeIds(ast).join(', ') || 'none — insert a chart first') + ').'
     );
   }
-  if (targetNode?.type === 'table' && targetNode.xml.getElementsByTagName('c:chart').length > 1) {
+  if (!cellChart && targetNode.type === 'table' && targetNode.xml.getElementsByTagName('c:chart').length > 1) {
     const cells = parser.getTableCellParagraphIds().filter((id) => {
       const paragraph = parser.getNode(id);
-      return paragraph !== undefined && findChartElement(paragraph) !== undefined && isInside(paragraph, targetNode!.xml);
+      return paragraph !== undefined && findChartElement(paragraph) !== undefined && isInside(paragraph, targetNode.xml);
     });
     throw chartUpdateError(
       "E_VALIDATION: table '" + selector + "' holds more than one chart.",
       'Remedy: name the paragraph that holds the chart: ' + cells.join(', ') + '.'
     );
   }
-  const chartEl = targetNode ? findChartElement(targetNode.xml) : cellChart;
+  const chartEl = cellChart ?? findChartElement(targetNode.xml);
   const rId = chartEl ? getRId(chartEl) : undefined;
   if (!rId) {
     throw chartUpdateError(
@@ -1137,14 +1139,14 @@ function resolveExplicitChartNode(
       'Remedy: re-read the document via inspect_document and retry; if the problem persists, delete and re-insert the chart.'
     );
   }
-  return { chartNum: num, chartPath, node: targetNode };
+  return { chartNum: num, chartPath, node: targetNode, ...(cellChart ? { scope: inCell! } : {}) };
 }
 
 function resolveUpdateTarget(
   op: ChartOperation,
   ast: DocumentAST,
   parser: DocxParser
-): { chartNum: number; chartPath: string; node?: Node } {
+): { chartNum: number; chartPath: string; node?: Node; scope?: Element } {
   const rawTarget = (op as { target?: unknown }).target;
   if (rawTarget !== undefined && rawTarget !== null) {
     if (typeof rawTarget !== 'string' || rawTarget.trim() === '') {
@@ -1493,6 +1495,9 @@ export function executeChartUpdate(op: ChartOperation, ast: DocumentAST, parser?
     );
   }
 
+  // Where the chart's drawing is: the block, or the paragraph of a cell that was named.
+  const scope = targetResult.scope ?? node.xml;
+
   if (resolved.expectedVersion !== undefined) {
     validateVersion(node, resolved.expectedVersion);
   }
@@ -1500,23 +1505,23 @@ export function executeChartUpdate(op: ChartOperation, ast: DocumentAST, parser?
   // Size and alt text live on the drawing (wp:extent, wp:docPr), not in the chart part.
   let sizeWarning: string | undefined;
   if (hasDrawingSize || altTextChange !== undefined) {
-    if (hasDrawingSize && !setChartDrawingSize(node.xml, drawingSize)) {
+    if (hasDrawingSize && !setChartDrawingSize(scope, drawingSize)) {
       throw chartUpdateError(
         'E_VALIDATION: the chart drawing for ' + chartPath + ' has no wp:extent to resize.',
         'Remedy: re-read the document via inspect_document; if the drawing is damaged, delete and re-insert the chart with widthIn and heightIn.'
       );
     }
-    if (altTextChange !== undefined && !setChartAltText(node.xml, altTextChange)) {
+    if (altTextChange !== undefined && !setChartAltText(scope, altTextChange)) {
       throw chartUpdateError(
         'E_VALIDATION: the chart drawing for ' + chartPath + ' has no wp:docPr to carry alt text.',
         'Remedy: re-read the document via inspect_document; if the drawing is damaged, delete and re-insert the chart with altText.'
       );
     }
     if (hasDrawingSize) {
-      const finalSize = readChartDrawingSize(node.xml);
+      const finalSize = readChartDrawingSize(scope);
       const owner = ast.sections.find((section) => section.nodes.includes(node));
       if (finalSize) {
-        sizeWarning = chartLayoutWarning(finalSize, contentBoxOf(owner?.pageSetup), isChartDrawingFloating(node.xml) === true, (owner?.pageSetup?.columns ?? 1) > 1 ? 'column width' : 'text width');
+        sizeWarning = chartLayoutWarning(finalSize, contentBoxOf(owner?.pageSetup), isChartDrawingFloating(scope) === true, (owner?.pageSetup?.columns ?? 1) > 1 ? 'column width' : 'text width');
       }
     }
     const drawingOnly =
@@ -1939,9 +1944,9 @@ export function executeChartUpdate(op: ChartOperation, ast: DocumentAST, parser?
     throw chartUpdateError(workbookDecision.refusal.message, workbookDecision.refusal.remedy);
   }
   if (resolved.style?.floating !== undefined) {
-    const chartGraphic = findChartElement(node.xml);
+    const chartGraphic = findChartElement(scope);
     const chartRId = chartGraphic ? getRId(chartGraphic) : undefined;
-    applyChartFloating(node.xml, resolved.style.floating, chartPath, chartRId);
+    applyChartFloating(scope, resolved.style.floating, chartPath, chartRId);
   }
   zipAdapter.writeText(chartPath, updatedXml);
 

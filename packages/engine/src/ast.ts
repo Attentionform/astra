@@ -215,6 +215,46 @@ export function calculateNodeChecksumSync(xmlString: string): string {
   return createHash('sha256').update(xmlString, 'utf8').digest('hex');
 }
 
+/**
+ * Makes `checksum` of a block the hash of its XML as it is when read: worked out on the first read, and again after the block's `version`
+ * moves. Opening and editing a document hash nothing that nobody asks for.
+ *
+ * @internal
+ */
+export function checksumOnRead(node: Node): Node {
+  if (!node.xml || Object.getOwnPropertyDescriptor(node, 'checksum')?.get) return node;
+  let at: number | undefined;
+  let value = '';
+  Object.defineProperty(node, 'checksum', {
+    enumerable: true,
+    configurable: true,
+    get: () => {
+      if (at !== node.version) {
+        value = calculateNodeChecksumSync(new XMLSerializer().serializeToString(node.xml as never));
+        at = node.version;
+      }
+      return value;
+    },
+    // An operation that sets it says the content changed; the hash is that of the XML, whatever it wrote.
+    set: () => {
+      at = undefined;
+    },
+  });
+  return node;
+}
+
+/** A copy of a block with its own XML. Nothing is read from `checksum`, so the copy stays unhashed. */
+function copyBlock(node: Node): Node {
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.keys(node)) if (key !== 'checksum') copy[key] = (node as unknown as Record<string, unknown>)[key];
+  copy['metadata'] = {
+    ...node.metadata,
+    tableDimensions: node.metadata.tableDimensions ? { ...node.metadata.tableDimensions } : undefined
+  };
+  copy['xml'] = cloneXmlElement(node.xml);
+  return checksumOnRead(copy as unknown as Node);
+}
+
 /** Same value as `calculateNodeChecksumSync`; kept async for the callers that already await it. */
 export async function calculateNodeChecksum(xmlString: string): Promise<string> {
   return calculateNodeChecksumSync(xmlString);
@@ -316,16 +356,7 @@ export function cloneAST(ast: DocumentAST): DocumentAST {
           }
         : null,
       pageSetup: section.pageSetup ? { ...section.pageSetup } : null,
-      nodes: section.nodes.map(node => ({
-        ...node,
-        metadata: {
-          ...node.metadata,
-          tableDimensions: node.metadata.tableDimensions 
-            ? { ...node.metadata.tableDimensions } 
-            : undefined
-        },
-        xml: cloneXmlElement(node.xml)
-      }))
+      nodes: section.nodes.map(copyBlock)
     }))
   };
 }

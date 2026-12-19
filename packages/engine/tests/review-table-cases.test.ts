@@ -84,3 +84,71 @@ describe('the header text', () => {
     expect((await reopen(doc)).ast.metadata.headerText).toBe('COVER');
   });
 });
+
+describe('a chart in a cell, named by its paragraph', () => {
+  it('is updated', async () => {
+    const doc = await Document.open(await chartInCell());
+    const paragraph = /<w:p [^>]*w14:paraId="([0-9A-F]+)"(?:(?!<\/w:p>)[\s\S])*?c:chart/.exec(new AdmZip(await doc.toBuffer()).readAsText('word/document.xml'))![1]!;
+    await doc.batch([{ action: 'chart', operation: 'update', target: paragraph, title: 'By paragraph' }] as never);
+    expect(new AdmZip(await doc.toBuffer()).readAsText('word/charts/chart1.xml')).toContain('By paragraph');
+  });
+});
+
+describe('a table with a picture before its chart', () => {
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpI6QAAAABJRU5ErkJggg==';
+  async function both(): Promise<Buffer> {
+    const doc = await Document.open(await chartInCell());
+    await doc.batch([{ action: 'image', operation: 'insert', anchor: 'end', fileData: PNG, altText: 'The picture' }] as never);
+    const zip = new AdmZip(await doc.toBuffer());
+    let xml = zip.readAsText('word/document.xml');
+    const picture = /<w:p [^>]*>(?:(?!<\/w:p>)[\s\S])*?pic:pic[\s\S]*?<\/w:p>/.exec(xml)![0];
+    xml = xml.replace(picture, '');
+    const cell = xml.indexOf('</w:tcPr>', xml.indexOf('<w:tbl>') > 0 ? xml.indexOf('<w:tbl>') : xml.indexOf('<w:tbl ')) + '</w:tcPr>'.length;
+    zip.updateFile('word/document.xml', Buffer.from(xml.slice(0, cell) + picture + xml.slice(cell)));
+    return zip.toBuffer();
+  }
+
+  it.each(['table', 'paragraph'])('gives the alt text and size to the chart, named by the %s', async (kind) => {
+    const doc = await Document.open(await both());
+    const [table] = tables(doc);
+    const saved = async () => new AdmZip(await doc.toBuffer()).readAsText('word/document.xml');
+    const paragraph = /<w:p [^>]*w14:paraId="([0-9A-F]+)"(?:(?!<\/w:p>)[\s\S])*?c:chart/.exec(await saved())![1]!;
+    await doc.batch([{ action: 'chart', operation: 'update', target: kind === 'table' ? table : paragraph, altText: 'The chart', widthIn: 2, heightIn: 1 }] as never);
+    const drawings = (await saved()).match(/<w:drawing>[\s\S]*?<\/w:drawing>/g)!;
+    const picture = drawings.find((xml) => xml.includes('pic:pic'))!;
+    const chart = drawings.find((xml) => xml.includes('c:chart'))!;
+    expect(chart).toContain('descr="The chart"');
+    expect(chart).toContain('cx="1828800"');
+    expect(picture).toContain('descr="The picture"');
+    expect(picture).not.toContain('cx="1828800"');
+  });
+});
+
+describe('a table with two charts', () => {
+  async function two(): Promise<Buffer> {
+    const doc = await Document.open(await chartInCell());
+    await doc.batch([{ action: 'chart', operation: 'insert', anchor: 'end', chartType: 'column', title: 'Second', categories: ['x'], series: [{ name: 's', values: [2] }] }] as never);
+    const zip = new AdmZip(await doc.toBuffer());
+    let xml = zip.readAsText('word/document.xml');
+    const chart = [...xml.matchAll(/<w:p [^>]*>(?:(?!<\/w:p>)[\s\S])*?c:chart[\s\S]*?<\/w:p>/g)].at(-1)![0];
+    xml = xml.replace(chart, '');
+    const at = xml.lastIndexOf('</w:tc>');
+    zip.updateFile('word/document.xml', Buffer.from(xml.slice(0, at) + chart + xml.slice(at)));
+    return zip.toBuffer();
+  }
+
+  it('asks which one when the table is named, and changes the one its paragraph names', async () => {
+    const doc = await Document.open(await two());
+    const [table] = tables(doc);
+    const xml = new AdmZip(await doc.toBuffer()).readAsText('word/document.xml');
+    const [, second] = [...xml.matchAll(/<w:p [^>]*w14:paraId="([0-9A-F]+)"(?:(?!<\/w:p>)[\s\S])*?c:chart/g)].map((match) => match[1]!);
+    await expect(doc.batch([{ action: 'chart', operation: 'update', target: table, title: 'x' }] as never)).rejects.toThrow(/more than one chart/);
+    await doc.batch([{ action: 'chart', operation: 'update', target: second, title: 'Changed', altText: 'The second' }] as never);
+    const zip = new AdmZip(await doc.toBuffer());
+    expect(zip.readAsText('word/charts/chart2.xml')).toContain('Changed');
+    expect(zip.readAsText('word/charts/chart1.xml')).not.toContain('Changed');
+    const drawings = zip.readAsText('word/document.xml').match(/<w:drawing>[\s\S]*?<\/w:drawing>/g)!;
+    expect(drawings[0]).not.toContain('descr="The second"');
+    expect(drawings[1]).toContain('descr="The second"');
+  });
+});

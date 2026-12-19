@@ -7,7 +7,7 @@ import { runDrawingInPart, runOnPartTable } from './operations/part-drawing';
 import { placeholderOf, preparePlaceholder } from './operations/placeholder';
 import { listPlaceholders, planFill, type PlaceholderHit } from './placeholders';
 import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
-import { DocumentAST, cloneAST, calculateNodeChecksumSync, type Node as DocumentNode } from './ast';
+import { DocumentAST, checksumOnRead, cloneAST, calculateNodeChecksumSync, type Node as DocumentNode } from './ast';
 import { refreshAstInPlace } from './ast-refresh';
 import { nameSections, reconcileSections } from './parser/sections';
 import { stampWordIds } from './ooxml/word-ids';
@@ -1167,6 +1167,8 @@ export class OperationEngine {
   private readEditedBlocks(before: Map<DocumentNode, number>): void {
     for (const section of this.ast.sections) {
       for (const node of section.nodes) {
+        // A block an operation made carries the hash it had then.
+        checksumOnRead(node);
         const element = node.xml as Element | undefined;
         if (!element || before.get(node) === node.version) continue;
         const xml = new XMLSerializer().serializeToString(element);
