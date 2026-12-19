@@ -78,6 +78,14 @@ describe('elementsNamed', () => {
     }
   });
 
+  it('answers for the tree as it is after a change made on a copied document itself', async () => {
+    // xmldom counts such a change on the document that was copied, not on the copy.
+    const copy = (await open(fs.readFileSync(path.join(FIXTURES, 'minimal-two-paragraph.docx')))).cloneNode(true) as Document;
+    sameAsLibrary(copy, 'before');
+    copy.removeChild(copy.documentElement);
+    sameAsLibrary(copy, 'after');
+  });
+
   it('gives a list that a later change does not alter', async () => {
     const dom = await open(fs.readFileSync(path.join(FIXTURES, 'minimal-two-paragraph.docx')));
     const found = elementsNamed(dom, 'w:p');

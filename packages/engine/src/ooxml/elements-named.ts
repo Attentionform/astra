@@ -41,12 +41,15 @@ function listUnder(root: Node): Lists {
  * nothing for lists it would not use.
  */
 export function elementsNamed(root: Document | Element, tag: string): Element[] {
-  const doc = (root.nodeType === 9 ? root : root.ownerDocument) as unknown as { _inc?: number };
+  const doc = (root.nodeType === 9 ? root : root.ownerDocument) as unknown as { _inc?: number; ownerDocument?: { _inc?: number } };
   // A tree from another library has no such number, and is searched each time.
   if (typeof doc?._inc !== 'number') return Array.from(root.getElementsByTagName(tag));
+  // A copy of a document counts changes to its own children on the document it was copied from (its `ownerDocument`,
+  // which for any other document is itself). Both numbers only grow, so their sum changes with either.
+  const inc = doc._inc + (doc.ownerDocument?._inc ?? 0);
   const known = kept.get(root);
-  if (!known || known.inc !== doc._inc) {
-    kept.set(root, { inc: doc._inc });
+  if (!known || known.inc !== inc) {
+    kept.set(root, { inc });
     return Array.from(root.getElementsByTagName(tag));
   }
   const lists = (known.lists ??= listUnder(root));
