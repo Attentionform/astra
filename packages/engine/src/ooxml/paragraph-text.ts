@@ -129,11 +129,18 @@ export function characterInTree(el: Element): string {
   return character !== null && !isRemoved(el) ? character : '';
 }
 
-/** The text below `root` in document order, including the text of text boxes. */
+/**
+ * The text below `root` in document order, including the text of text boxes. Word writes a text box twice, and only the copy in
+ * `mc:Choice` is read: what stands in an `mc:Fallback` below `root` is left out.
+ */
 export function visibleText(root: Element): string {
   let text = '';
   const all = root.getElementsByTagName('*');
-  for (let i = 0; i < all.length; i++) text += characterInTree(all[i] as Element);
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i] as Element;
+    if (el.tagName === 'mc:Fallback') i += el.getElementsByTagName('*').length;
+    else text += characterInTree(el);
+  }
   return text;
 }
 
@@ -144,6 +151,10 @@ export function blockText(root: Element, between = ' '): string {
   const all = root.getElementsByTagName('*');
   for (let i = 0; i < all.length; i++) {
     const el = all[i] as Element;
+    if (el.tagName === 'mc:Fallback') {
+      i += el.getElementsByTagName('*').length;
+      continue;
+    }
     if (el.tagName === 'w:p' && part) {
       parts.push(part);
       part = '';

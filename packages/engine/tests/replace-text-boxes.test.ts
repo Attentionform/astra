@@ -134,3 +134,13 @@ describe('find and replace with text boxes', () => {
     expect(result.warnings.join(' ')).toMatch(/Replaced 1 occurrence/);
   });
 });
+
+describe('reading a text box that is written twice', () => {
+  it('reads its words once, in inspect and in the dry-run preview', async () => {
+    const { doc } = await docWithBox('body', 'alt', 'Outer', 'Boxed');
+    expect(doc.ast.sections[0]!.nodes[0]!.metadata.text).toBe('Outer Boxed');
+    expect((await doc.read()).toonText).not.toContain('BoxedBoxed');
+    const dry = await doc.batch([{ action: 'replace', target: 'document', find: 'Boxed', text: 'Changed', all: true }] as never, { dryRun: true });
+    expect(dry.preview).toEqual([expect.objectContaining({ before: 'Outer Boxed', after: 'Outer Changed' })]);
+  });
+});

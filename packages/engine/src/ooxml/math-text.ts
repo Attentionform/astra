@@ -62,8 +62,14 @@ export function textWithMath(element: Element): string {
   let text = '';
   const all = element.getElementsByTagName('*');
   for (let i = 0; i < all.length; i++) {
-    const character = characterInTree(all[i] as Element);
-    if (character && !inside(all[i] as Element, 'm:oMath')) text += character;
+    const el = all[i] as Element;
+    // The second copy of a text box is not read (see `visibleText`).
+    if (el.tagName === 'mc:Fallback') {
+      i += el.getElementsByTagName('*').length;
+      continue;
+    }
+    const character = characterInTree(el);
+    if (character && !inside(el, 'm:oMath')) text += character;
   }
   for (const formula of [...inlineFormulas(element)].reverse()) text = text.slice(0, formula.at) + formula.text + text.slice(formula.at);
   return text;

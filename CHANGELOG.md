@@ -245,6 +245,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- The words of a text box are read once. Where Word writes a box twice, `inspect` and the dry-run preview showed them twice.
 - `expectedVersion` is checked for every operation that names a block. `replace` with `find`, `list`, `bookmark`, `field` and others
   ignored it and ran on a block that had changed. With `target: "document"` it is now refused, since no block is named.
 - A block version no longer starts again at 1 after `compose`, a revert or redo, `scrub` or `normalize`, so an `expectedVersion`
