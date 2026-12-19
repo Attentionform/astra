@@ -778,7 +778,7 @@ describe('compose image and chart references', () => {
     expectLineError(() => compileMarkdown('![Tiny](tiny.png)\n'), 1, 'needs the folder');
     const dir = assetDir();
     expectLineError(() => compileMarkdown('![Evil](../../etc/passwd)\n', { allowedDir: dir }), 1, 'outside the allowed directory');
-    expectLineError(() => compileMarkdown('![Remote](https://example.com/pic.png)\n', { allowedDir: dir }), 1, 'outside the allowed directory');
+    expectLineError(() => compileMarkdown('![Remote](https://example.com/pic.png)\n', { allowedDir: dir }), 1, 'pictures are not fetched');
     expectLineError(() => compileMarkdown('Text ![Tiny](tiny.png) inline\n', { allowedDir: dir }), 1, 'on their own block line');
     expectLineError(() => compileMarkdown('![Bad](bad.json)\n', { allowedDir: dir }), 1, 'not valid JSON');
   });

@@ -639,7 +639,7 @@ export function compileMarkdownDetailed(
       return { id: inlineId, kind: 'image' };
     }
     if (hasUriScheme(target)) {
-      fail(line, 'image reference points outside the allowed directory', 'keep referenced files inside the allowed directory and use a relative path');
+      fail(line, 'the image is given as an address, and pictures are not fetched', 'save the picture in the allowed directory and write its relative path');
     }
     if (assetDirs.length === 0) {
       fail(line, 'image needs the folder holding the picture file', 'pass allowedDir pointing at the folder with the picture (CLI --allowed-dir), or move the picture into that folder');

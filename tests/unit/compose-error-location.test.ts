@@ -14,6 +14,10 @@ const REJECTED: Array<{ name: string; markdown: string; line: number }> = [
 ];
 
 describe('compose errors name the line', () => {
+  it('say that a picture at a web address is not fetched', () => {
+    expect(() => compileMarkdown('![x](https://example.com/a.png)\n')).toThrow(/pictures are not fetched.*save the picture/i);
+  });
+
   for (const c of REJECTED) {
     it(`${c.name}: message holds "line ${c.line}" and a remedy`, async () => {
       const parser = DocxParser.createNewDocument('blank');
