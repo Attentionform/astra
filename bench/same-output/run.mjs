@@ -56,7 +56,18 @@ function special() {
   const docm = macro.replace(/docx$/, 'docm');
   copyFileSync(macro, docm);
   rmSync(macro);
+  const styled = path.join(dir, 'title-field.docx');
+  {
+    const zip = new AdmZip(DocxParser.createNewDocument('report').rezip());
+    body(zip, '<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>The Real Title</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Heading</w:t></w:r></w:p>' + p('text') + p('more text'));
+    append(zip, 'docProps/core.xml', /<dc:title>[^<]*<\/dc:title>|<dc:title\/>/, '<dc:title>Report</dc:title>');
+    for (const entry of zip.getEntries().map((e) => e.entryName).filter((n) => /^word\/header\d*\.xml$/.test(n))) {
+      append(zip, entry, '</w:hdr>', '<w:p><w:fldSimple w:instr=" STYLEREF &quot;Document Title&quot; "><w:r><w:t>old title</w:t></w:r></w:fldSimple></w:p><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> STYLEREF "Document Title" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>old title</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:hdr>');
+    }
+    writeFileSync(styled, zip.toBuffer());
+  }
   return [
+    styled,
     docm,
     make('faults-in-several-parts', (zip) => {
       body(zip, `<w:p ${w14} w14:paraId="22222222"><w:pPr><w:spacing w:after="0"/><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>one</w:t></w:r></w:p><w:p ${w14} w14:paraId="22222222"><w:r><w:rPr><w:sz w:val="20"/><w:b/></w:rPr><w:t>two</w:t></w:r></w:p>${p('three')}`);
@@ -144,6 +155,7 @@ documents.forEach((file, i) => {
   if (special_) {
     const clear = { ...files, 'clear.json': JSON.stringify([{ action: 'clearDoc' }]) };
     cli(`batch clear ${name}`, clear, [['batch', `in${ext}`, 'clear.json', '--out', out, '--backup']]);
+    cli(`batch with an author ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--author', 'A. Writer', '--out', out]]);
     cli(`batch strict ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--strict', '--out', out]]);
     cli(`batch stream strict ${name}`, { ...files, 'lines.jsonl': `${JSON.stringify({ operations: ops.plain })}\n` }, [['batch', `in${ext}`, 'lines.jsonl', '--stream', '--strict']]);
     cli(`batch not reproducible ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--no-reproducible', '--out', out]]);

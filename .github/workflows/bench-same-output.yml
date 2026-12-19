@@ -14,8 +14,8 @@ jobs:
       matrix:
         kind: [cli, mcp]
     env:
-      OLD: caa305c
-      NEW: caa305c
+      OLD: 2580181
+      NEW: 2580181
       KIND: ${{ matrix.kind }}
     steps:
       - uses: actions/checkout@v4
