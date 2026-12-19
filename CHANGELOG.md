@@ -144,6 +144,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **Breaking:** after a `batch` or a single operation, each block that changed holds what a reader of the saved file finds, and has a
+  new `version`. That includes blocks changed on the way (a bookmark or a section break moved onto them), so a `expectedVersion`
+  from before the change no longer passes.
 - `replace` with `"target": "document"` also changes headers, footers, footnotes and endnotes, as Replace All in Word does. Matches
   there count for `occurrence` and `all`. To change the body only, name its paragraphs.
 - **Breaking:** a table id is `t_` and the paragraph id of the first cell (`t_3F2A9C1B`), no longer a number by position. A table keeps its id when tables are added or removed around it, live and after reopening. Removing the first row or column, or putting one before it, renames the table, and the batch result lists the change in `renamedIds`. The short forms `t_1` and `t_01` are no longer accepted; `table:1` names a table by number.

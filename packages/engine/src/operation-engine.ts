@@ -484,6 +484,24 @@ export interface OperationEngineOptions {
   guideHeadingStyles?: boolean;
 }
 
+/** Whether two nodes are written as the same XML. */
+function sameXml(left: Node, right: Node): boolean {
+  if (left.nodeType !== right.nodeType || left.nodeName !== right.nodeName) return false;
+  if (left.nodeType !== 1) return left.nodeValue === right.nodeValue;
+  const a = (left as Element).attributes;
+  const b = (right as Element).attributes;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i].name !== b[i].name || a[i].value !== b[i].value) return false;
+  let x = left.firstChild;
+  let y = right.firstChild;
+  while (x && y) {
+    if (!sameXml(x, y)) return false;
+    x = x.nextSibling;
+    y = y.nextSibling;
+  }
+  return !x && !y;
+}
+
 /**
  * Applies operations to an open document. Make one from the document's AST and its parser, then call `executeBatch`:
  *
@@ -629,7 +647,7 @@ export class OperationEngine {
       this.pruneOrphanedHeaderFooters(headerFooterBefore);
       const drawingPrune = this.pruneUnusedDrawingParts(drawingUseBefore);
       if (drawingPrune?.skipped) warnings.push(`cleanupSkipped: ${drawingPrune.skipped}`);
-      this.readEditedBlocks(versionsBefore);
+      this.readEditedBlocks(versionsBefore, snapshot);
       this.parser?.readHeaderFooterParts(this.ast);
       const renamedIds = this.renameMovedTables();
       this.validateASTIntegrity();
@@ -1009,7 +1027,7 @@ export class OperationEngine {
           result.existingDefects = drawingPrune.existingDefects;
         }
       }
-      this.readEditedBlocks(versionsBefore);
+      this.readEditedBlocks(versionsBefore, snapshot);
       this.parser?.readHeaderFooterParts(this.ast);
       const renamed = this.renameMovedTables();
       if (renamed) {
@@ -1164,17 +1182,30 @@ export class OperationEngine {
     return renamed;
   }
 
-  private readEditedBlocks(before: Map<DocumentNode, number>): void {
+  private readEditedBlocks(before: Map<DocumentNode, number>, copies: DocumentAST): void {
+    const was = new Map(copies.sections.flatMap((section) => section.nodes.map((node) => [node.id, node.xml as Element] as const)));
+    const changed: DocumentNode[] = [];
     for (const section of this.ast.sections) {
       for (const node of section.nodes) {
         // A block an operation made carries the hash it had then.
         checksumOnRead(node);
         const element = node.xml as Element | undefined;
-        if (!element || before.get(node) === node.version) continue;
-        const xml = new XMLSerializer().serializeToString(element);
-        Object.assign(node.metadata, blockFacts(element, xml));
-        node.type = blockType(element, xml, node.type);
+        if (!element) continue;
+        if (before.get(node) === node.version) {
+          const earlier = was.get(node.id);
+          if (!earlier || sameXml(earlier, element)) continue;
+          // Changed on the way, by a bookmark or a section break moved onto it: a version handed out before no longer holds.
+          node.version += 1;
+        }
+        changed.push(node);
       }
+    }
+    if (this.parser) return this.parser.readAgain(changed, this.ast);
+    for (const node of changed) {
+      const element = node.xml as Element;
+      const xml = new XMLSerializer().serializeToString(element);
+      Object.assign(node.metadata, blockFacts(element, xml));
+      node.type = blockType(element, xml, node.type);
     }
   }
 

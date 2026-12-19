@@ -1984,6 +1984,20 @@ export class DocxParser {
     } catch { ast.sectPrFlags = { titlePg: false, evenAndOddHeaders: false }; }
   }
 
+  /**
+   * Gives these blocks the type and facts that a reader of the saved file finds in their XML. Relationships are written to the package
+   * first, so that a chart made just now is found.
+   */
+  public readAgain(blocks: AstNode[], ast: DocumentAST): void {
+    if (blocks.length === 0) return;
+    this.syncRelationshipsToZip(ast);
+    for (const node of blocks) {
+      const read = this.readBlock(node.id, node.xml as Element);
+      node.type = read.type;
+      node.metadata = read.metadata;
+    }
+  }
+
   /** Reads one block of the body as a reader of the file does: its type, its facts and, for a chart, what the chart part holds. */
   private readBlock(id: string, element: Element): AstNode {
     const xmlStr = this.serializer.serializeToString(element);
