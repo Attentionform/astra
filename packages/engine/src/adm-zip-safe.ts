@@ -23,6 +23,7 @@
  * this wrapper remains as defense-in-depth instance hardening.
  */
 import RawAdmZip from 'adm-zip';
+import { ZIP_BOMB_MAX_RATIO, ZIP_BOMB_RATIO_MIN_ENTRY_BYTES } from './zip-hardening';
 
 const DISK_METHODS = ['extractAllTo', 'extractAllToAsync', 'extractEntryTo'] as const;
 type DiskMethod = (typeof DISK_METHODS)[number];
@@ -56,6 +57,33 @@ function hardenInstance<T extends object>(zip: T): T {
       }
     }
   }
+  return keepWithinRatio(zip);
+}
+
+interface WritableEntry {
+  header: { size: number; compressedSize: number; method: number };
+  getData(): Buffer;
+  setData(data: Buffer): void;
+}
+
+/**
+ * What this library writes, it opens again. An entry that deflates past the ratio it refuses on open (a picture of one colour, a very
+ * repetitive part) is stored as it is.
+ */
+function keepWithinRatio<T extends object>(zip: T): T {
+  const writer = zip as unknown as { toBuffer(...args: unknown[]): Buffer; getEntries(): WritableEntry[] };
+  const write = writer.toBuffer.bind(writer);
+  writer.toBuffer = (...args: unknown[]): Buffer => {
+    const bytes = write(...args);
+    if (args.length > 0) return bytes;
+    const over = writer.getEntries().filter(({ header }) => header.size >= ZIP_BOMB_RATIO_MIN_ENTRY_BYTES && header.size > ZIP_BOMB_MAX_RATIO * Math.max(1, header.compressedSize));
+    if (over.length === 0) return bytes;
+    for (const entry of over) {
+      entry.setData(entry.getData());
+      entry.header.method = 0;
+    }
+    return write();
+  };
   return zip;
 }
 

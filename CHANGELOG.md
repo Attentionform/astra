@@ -240,6 +240,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A file with a part that compresses past 100:1, such as a picture of one colour, was written and then refused on opening (`E_LIMIT`). Such a part is now stored uncompressed.
 - `headerText` and `footerText` are those of the first section that has one. A dry run or a failed batch could leave another header's text there.
 - A chart inserted without data is reported with the sample data the file holds. The model reported other sample data.
 - A failed compose reports no new blocks; a header, footer or settings part is registered in a file whose relationships or content types another program wrote with single quotes or a self-closing root; a new drawing id no longer repeats another drawing's edit id.
