@@ -1783,6 +1783,8 @@ export async function runStreamSession(
           };
         }
       }
+      // A held history lock refuses the write: ask before the backup, so that a refusal writes nothing.
+      await assertBatchHistoryWritable({ file, target, noHistory: opts.noHistory === true });
       if (backupState.path !== undefined && !backupState.done) {
         await writeDocx(backupState.path, backupSource);
         backupState.done = true;

@@ -5,7 +5,7 @@ import { serverOfficeVersion } from '../validation-target';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { getOriginalInfo, getEngineErrorCode, lintDocumentStyle, type StyleWarning } from '../../../../internal';
-import { BASELINE_MAX_ERRORS, applyDocumentIdentity, judgeAgainstBaseline, assertWriteTargetNoSymlink, chartXmlGetterForAst, commitChange, assertHistoryReadyForWrite, commitStateIfDiffersFromHead, refreshAstInPlace, macroChoiceError, revisionsRemedy, writeFileNoFollow, type DocumentIdentityResult } from '../../../../internal';
+import { BASELINE_MAX_ERRORS, applyDocumentIdentity, holdDocumentIdentity, judgeAgainstBaseline, assertWriteTargetNoSymlink, chartXmlGetterForAst, commitChange, assertHistoryReadyForWrite, commitStateIfDiffersFromHead, refreshAstInPlace, macroChoiceError, revisionsRemedy, writeFileNoFollow, type DocumentIdentityResult } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
 import { collectTrackedExtrasForGit, ensureGitRepo, validateSaveTarget } from '../../session-store';
 import { readParserNormalizations, mergeNormalized } from '../normalize-read';
@@ -194,12 +194,18 @@ export async function executeSaveDocument(
     // dc:title still is one, it is written from the cover, the Title or the first Heading 1. The save
     // result names what was done (titleSetFrom), so the change is never hidden.
     let identity: DocumentIdentityResult = {};
+    const putIdentityBack = holdDocumentIdentity(handle.ast, handle.parser);
     try {
       identity = applyDocumentIdentity(handle.ast, handle.parser);
     } catch {
       /* the properties are advisory; a failure here must not block the save */
     }
-    const validation = await handle.parser.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, duplicateParaIds: paraIdPolicy, officeVersion: serverOfficeVersion() });
+    const validation = await handle.parser
+      .validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, duplicateParaIds: paraIdPolicy, officeVersion: serverOfficeVersion() })
+      .catch((err: unknown) => {
+        putIdentityBack();
+        throw err;
+      });
     // A file that already had validator errors may be saved when this edit adds none (not in strict
     // mode). Anything that cannot be compared is refused exactly as before.
     const verdict = validation.ok
@@ -207,6 +213,8 @@ export async function executeSaveDocument(
       : strict
         ? ({ kind: 'incomparable', reason: 'no-baseline' } as const)
         : judgeAgainstBaseline(validation, await resolveBaseline(handle));
+    // A refused save leaves the open document as it was.
+    if (verdict.kind !== 'clean' && verdict.kind !== 'tolerated') putIdentityBack();
     if (verdict.kind === 'introduced') throw introducedError('save_document', verdict);
     if (verdict.kind !== 'clean' && verdict.kind !== 'tolerated') {
       const first = validation.errors[0] as unknown as
