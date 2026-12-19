@@ -246,6 +246,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Large batches are much faster again.** Each operation listed the sections of the whole document; now only an operation on an even-page header or footer does.
 - **A refused `save_document` leaves the title of the open document as it was.**
 - **A streamed `batch` that the history refuses makes no backup.**
 - **A refused `batch` that only clears the document leaves no backup file.**

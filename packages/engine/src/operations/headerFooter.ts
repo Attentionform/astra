@@ -90,6 +90,12 @@ function ownText(ast: DocumentAST, parser: DocxParser, index: number, targetType
 const pageReferences = (parser: DocxParser): Element[] =>
   parser.getSectPrElements().flatMap((sectPr) => ['w:headerReference', 'w:footerReference'].flatMap((tag) => Array.from(sectPr.getElementsByTagName(tag))));
 
+/** Whether an operation writes or removes the header or footer of the even pages. Only then do the sections have to be listed. */
+export function writesEvenPagePart(op: unknown): boolean {
+  const { action, target, pageType, params } = op as { action?: string; target?: unknown; pageType?: unknown; params?: { pageType?: unknown } };
+  return (params?.pageType ?? pageType) === 'even' && (action === 'headerFooter' || /^(header|footer)\b/.test(String(target ?? '')));
+}
+
 export const hasEvenPagePart = (parser: DocxParser): boolean => pageReferences(parser).some((ref) => ref.getAttribute('w:type') === 'even');
 
 /**
@@ -97,10 +103,8 @@ export const hasEvenPagePart = (parser: DocxParser): boolean => pageReferences(p
  * one switches it on, and removing the last one switches it off. Returns what the caller should know when it was switched on.
  */
 export function followEvenPages(op: unknown, parser: DocxParser, ast: DocumentAST, hadEvenPart: boolean): string | undefined {
-  const { action, operation, target, pageType: given, params } = op as { action?: string; operation?: string; target?: unknown; pageType?: unknown; params?: { pageType?: unknown } };
-  const pageType = params?.pageType ?? given;
-  const writesPart = action === 'headerFooter' || /^(header|footer)\b/.test(String(target ?? ''));
-  if (pageType !== 'even' || !writesPart) return undefined;
+  const { operation } = op as { operation?: string };
+  if (!writesEvenPagePart(op)) return undefined;
   const even = hasEvenPagePart(parser);
   const zip = parser.getZipAdapter();
   const on = settingsFlag(zip.readTextOrNull(SETTINGS_PART), 'w:evenAndOddHeaders');

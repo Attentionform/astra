@@ -28,7 +28,7 @@ import { NamedStyleOperation, executeNamedStyle } from './operations/namedStyle'
 import { FieldOperation, executeField } from './operations/field';
 import { EquationOperation, executeEquation, cellFormulas, equationOf, equationProblem } from './operations/equation';
 import { ListOperation, executeList } from './operations/list';
-import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange, unreachedSectionWarnings, followEvenPages, hasEvenPagePart } from './operations/headerFooter';
+import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange, unreachedSectionWarnings, followEvenPages, hasEvenPagePart, writesEvenPagePart } from './operations/headerFooter';
 import { ChartOperation, executeChart, type ChartStaleBodyRef, type ChartUpdateReport } from './operations/chart';
 import { executeReplacePicture, fillPicturePlace, listPicturePlaces, newPicturePlace, type PictureSource } from './operations/picture-place';
 import { ImageOperation, executeImage } from './operations/image';
@@ -1775,7 +1775,7 @@ export class OperationEngine {
     try {
       // Only another accept or reject can run on a model that is out of date.
       if (!OperationEngine.isRevisionResolution(op)) this.settleRevisionRefresh();
-      const hadEvenPart = !!this.parser && hasEvenPagePart(this.parser);
+      const hadEvenPart = !!this.parser && writesEvenPagePart(op) && hasEvenPagePart(this.parser);
       const out = this.routeOperationCore(op, allowedDir);
       const note = this.parser && followEvenPages(op, this.parser, this.ast, hadEvenPart);
       return note ? { ...((out ?? {}) as object), warnings: [...collectRouteWarnings(out), note] } : out;
