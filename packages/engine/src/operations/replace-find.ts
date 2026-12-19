@@ -6,7 +6,7 @@
  * formatting, text that a tracked deletion removed is not matched, and a tracked edit marks only the characters that changed.
  */
 import type { DocumentAST, Node } from '../ast';
-import { replaceTextSpans, textAroundMath, type RunEditOptions, type TextSpan } from '../ooxml/run-model';
+import { hasTextBox, replaceTextSpans, textAroundMath, textOutsideBoxes, type RunEditOptions, type TextSpan } from '../ooxml/run-model';
 import { visibleText } from '../ooxml/paragraph-text';
 import { findNode, tableCellParagraphs } from './base';
 
@@ -30,6 +30,8 @@ export interface FindReplaceInput {
 interface Place {
   /** The paragraph that holds the text. */
   paragraph: Element;
+  /** Mirror paragraphs (mc:Fallback branch of an mc:AlternateContent text box) updated together and counted once. */
+  mirrors?: Element[];
   /** The node whose version and text change with an edit: the paragraph's own node, or the table for a cell. */
   owner: Node;
   /** What to call the paragraph in a message. */
@@ -39,8 +41,66 @@ interface Place {
   math: { start: number; end: number }[];
 }
 
-function placeOf(paragraph: Element, owner: Node, label: string): Place {
-  return { paragraph, owner, label, math: [], text: visibleText(paragraph), ...textAroundMath(paragraph) };
+function placeOf(paragraph: Element, owner: Node, label: string, mirrors?: Element[]): Place {
+  return { paragraph, ...(mirrors?.length ? { mirrors } : {}), owner, label, ...textOutsideBoxes(paragraph) };
+}
+
+/** Direct paragraph children of every `w:txbxContent` below `root`, skipping deletions and nested `mc:AlternateContent`. */
+function boxParagraphs(root: Element): Element[] {
+  const out: Element[] = [];
+  const collectContent = (box: Element): void => {
+    for (let c = box.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 1 && (c as Element).tagName === 'w:p') out.push(c as Element);
+    }
+  };
+  const walk = (el: Element): void => {
+    for (let c = el.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType !== 1) continue;
+      const node = c as Element;
+      const tag = node.tagName;
+      if (tag === 'w:del' || tag === 'w:moveFrom' || tag === 'w:pPr' || tag === 'mc:AlternateContent') continue;
+      if (tag === 'w:txbxContent') collectContent(node);
+      else walk(node);
+    }
+  };
+  walk(root);
+  return out;
+}
+
+/** Text box paragraphs anchored inside `paragraph` (VML/DrawingML and mc:AlternateContent Choice+Fallback pairs). */
+function textBoxPlaces(paragraph: Element, owner: Node, label: string): Place[] {
+  if (!hasTextBox(paragraph)) return [];
+  const out: Place[] = [];
+  const addPlace = (p: Element, mirrors?: Element[]): void => {
+    out.push(placeOf(p, owner, label, mirrors));
+    out.push(...textBoxPlaces(p, owner, label));
+  };
+  const walk = (el: Element): void => {
+    for (let c = el.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType !== 1) continue;
+      const node = c as Element;
+      const tag = node.tagName;
+      if (tag === 'w:del' || tag === 'w:moveFrom' || tag === 'w:pPr') continue;
+      if (tag === 'mc:AlternateContent' && hasTextBox(node)) {
+        const choice = Array.from(node.childNodes).find((n) => n.nodeType === 1 && (n as Element).tagName === 'mc:Choice') as Element | undefined;
+        const fallback = Array.from(node.childNodes).find((n) => n.nodeType === 1 && (n as Element).tagName === 'mc:Fallback') as Element | undefined;
+        const choicePs = choice ? boxParagraphs(choice) : [];
+        const fallbackPs = fallback ? boxParagraphs(fallback) : [];
+        choicePs.forEach((p, i) => addPlace(p, fallbackPs[i] ? [fallbackPs[i]] : undefined));
+        if (choicePs.length === 0) fallbackPs.forEach((p) => addPlace(p));
+        continue;
+      }
+      if (tag === 'w:txbxContent') {
+        for (let child = node.firstChild; child; child = child.nextSibling) {
+          if (child.nodeType === 1 && (child as Element).tagName === 'w:p') addPlace(child as Element);
+        }
+        continue;
+      }
+      walk(node);
+    }
+  };
+  walk(paragraph);
+  return out;
 }
 
 const refuse = (message: string, remedy: string): never => {
@@ -57,16 +117,20 @@ function placesOf(ast: DocumentAST, target: string): Place[] {
   if (target === DOCUMENT_TARGET) {
     return ast.sections.flatMap((s) => s.nodes).flatMap((node): Place[] => {
       const xml = node.xml as Element | undefined;
-      if (node.type === 'table') return fromTable(node);
-      if (node.type === 'paragraph' && xml?.tagName === 'w:p') return [placeOf(xml, node, node.id)];
-      return [];
+      const base: Place[] = node.type === 'table'
+        ? fromTable(node)
+        // A paragraph that holds a chart is typed for the chart; its words are words all the same.
+        : xml?.tagName === 'w:p'
+          ? [placeOf(xml, node, node.id)]
+          : [];
+      return base.flatMap((p) => [p, ...textBoxPlaces(p.paragraph, p.owner, p.label)]);
     });
   }
   const node = findNode(ast, target);
   if (!node) throw new Error(`Node ${target} not found in AST`);
   const xml = node.xml as Element | undefined;
   if (node.type === 'table') return fromTable(node);
-  if (!xml || xml.tagName !== 'w:p' || node.type !== 'paragraph') {
+  if (!xml || xml.tagName !== 'w:p' || (node.type !== 'paragraph' && !visibleText(xml))) {
     return refuse(
       `replace with find edits text, but '${node.id}' is a ${node.type} node.`,
       "Target a paragraph id, a table cell ('<tableId>:r<row>c<col>'), a table id or 'document'.",
@@ -136,17 +200,29 @@ export function executeFindReplace(ast: DocumentAST, input: FindReplaceInput): F
     spans: hits.filter(() => { seen += 1; return all === true || occurrence === undefined || seen === occurrence; }).map((h): TextSpan => ({ ...h, text })),
   })).filter((c) => c.spans.length > 0);
 
-  const saved = chosen.map((c) => c.place.paragraph.cloneNode(true) as Element);
+  const saved = chosen.map((c) => ({
+    paragraph: c.place.paragraph.cloneNode(true) as Element,
+    mirrors: (c.place.mirrors ?? []).map((m) => ({ el: m, copy: m.cloneNode(true) as Element })),
+  }));
   const revisionIds: number[] = [];
   let done = 0;
   try {
     for (const c of chosen) {
-      revisionIds.push(...replaceTextSpans(c.place.paragraph, c.spans, { ...input.edit, plain: false }, c.place.text));
+      const opts = { ...input.edit, plain: false, skipTextBoxes: true };
+      revisionIds.push(...replaceTextSpans(c.place.paragraph, c.spans, opts, c.place.text));
+      for (const mirror of c.place.mirrors ?? []) {
+        if (textOutsideBoxes(mirror).text === c.place.text) {
+          revisionIds.push(...replaceTextSpans(mirror, c.spans, opts, c.place.text));
+        }
+      }
       done += 1;
     }
   } catch (err) {
     // One refused paragraph must not leave the others half-edited.
-    for (let i = 0; i <= done && i < chosen.length; i++) restore(chosen[i].place.paragraph, saved[i]);
+    for (let i = 0; i <= done && i < chosen.length; i++) {
+      restore(chosen[i].place.paragraph, saved[i].paragraph);
+      for (const m of saved[i].mirrors) restore(m.el, m.copy);
+    }
     throw err;
   }
 
@@ -158,7 +234,8 @@ export function executeFindReplace(ast: DocumentAST, input: FindReplaceInput): F
       owner.version += 1;
     }
     const xml = owner.xml as Element | undefined;
-    owner.metadata.text = xml && xml.tagName === 'w:tbl' ? visibleText(xml) : textAroundMath(c.place.paragraph)?.text ?? visibleText(c.place.paragraph);
+    const targetXml = xml ?? c.place.paragraph;
+    owner.metadata.text = targetXml.tagName === 'w:tbl' ? visibleText(targetXml) : textAroundMath(targetXml)?.text ?? visibleText(targetXml);
     if (input.tracked && revisionIds.length) owner.metadata.hasTrackedChanges = true;
   }
 

@@ -245,6 +245,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- `replace` with `find` changes text in text boxes, as Word does; before, one text box holding the word made a document-wide
+  `replace` fail. The words of a paragraph that also holds a chart are no longer left out.
 - A dry run of a document-wide `replace` also lists the header, footer, footnote and endnote paragraphs it would change.
   `astra replace --all` over several places reports one total.
 - A reopened chart keeps the colour of each series in the model. A table no longer has a `captionPosition` fact that existed only

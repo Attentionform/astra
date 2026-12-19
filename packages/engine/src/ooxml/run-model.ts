@@ -16,10 +16,13 @@ interface Opaque { kind: 'field' | 'math' | 'sdt' | 'object' | 'ruby'; start: nu
 interface Anchor { element: Element; at: number; opens: boolean; object: boolean; picture?: boolean }
 export interface RunModel { paragraph: Element; segments: Segment[]; opaque: Opaque[]; text: string; anchors: Anchor[];
   /** The element of every symbol character the paragraph holds. */
-  symbols: Map<string, Element> }
+  symbols: Map<string, Element>;
+  skipTextBoxes?: boolean }
 export interface RunEditOptions { tracked: boolean; author: string; date: string; nextId: () => number; includeEmptyFields?: boolean;
   /** A tracked delete of the whole paragraph may wrap a run that holds a text box or drawing that contains text. */
   allowObjectDelete?: boolean;
+  /** Exclude text inside anchored text boxes (`w:txbxContent`) so find/replace edits them as paragraphs of their own. */
+  skipTextBoxes?: boolean;
   /**
    * What may happen to a field (a page number, a date, a cross-reference). By default nothing: an edit that reaches one
    * is refused. 'delete' lets a field go when all of its text is deleted. 'replace' lets a change that reaches a field
@@ -134,8 +137,46 @@ export function textAroundMath(paragraph: Element): { text: string; math: { star
   }
 }
 
+/** True when `el` contains a text box (`w:txbxContent`). */
+export function hasTextBox(el: Element): boolean {
+  return el.getElementsByTagName('w:txbxContent').length > 0;
+}
+
+/** Visible text of `el`, skipping text boxes, deletions and move-from ranges. */
+function visibleTextOutsideBoxes(root: Element): string {
+  let out = '';
+  const walk = (el: Element): void => {
+    for (let child = el.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType !== 1) continue;
+      const node = child as Element;
+      const tag = node.tagName;
+      if (tag === 'w:pPr' || tag === 'w:del' || tag === 'w:moveFrom' || tag === 'w:txbxContent' || tag === 'mc:Fallback') continue;
+      if (tag === 'w:t') out += node.textContent ?? '';
+      else if (node.parentNode && (node.parentNode as Element).tagName === 'w:r' && characterOf(node) !== null) out += characterOf(node);
+      else walk(node);
+    }
+  };
+  walk(root);
+  return out;
+}
+
+/**
+ * The text of a paragraph for find-and-replace: excludes text inside anchored text boxes (`w:txbxContent`),
+ * keeping inline equation coordinates when present.
+ */
+export function textOutsideBoxes(paragraph: Element): { text: string; math: { start: number; end: number }[] } {
+  if (!hasTextBox(paragraph)) return { math: [], text: visibleText(paragraph), ...textAroundMath(paragraph) };
+  try {
+    const { text, opaque } = buildRunModel(paragraph, undefined, { skipTextBoxes: true });
+    return { text, math: opaque.filter(item => item.kind === 'math').map(({ start, end }) => ({ start, end })) };
+  } catch {
+    return { text: visibleTextOutsideBoxes(paragraph), math: [] };
+  }
+}
+
 /** Build a text coordinate map without mutating the document. */
-export function buildRunModel(paragraph: Element, expectedText?: string): RunModel {
+export function buildRunModel(paragraph: Element, expectedText?: string, options?: { skipTextBoxes?: boolean }): RunModel {
+  const skipTextBoxes = options?.skipTextBoxes === true;
   const segments: Segment[] = [];
   const opaque: Opaque[] = [];
   const anchors: Anchor[] = [];
@@ -180,7 +221,13 @@ export function buildRunModel(paragraph: Element, expectedText?: string): RunMod
           if (character !== null) symbols.set(character, part);
         }
         // A text box or drawing keeps its text in w:t elements below the run. The stored paragraph text
-        // counts them, so the model counts them too, as one block that no edit may cut.
+        // counts them, so the model counts them too, as one block that no edit may cut. When skipTextBoxes
+        // is set (find/replace), text boxes are treated as opaque anchors and edited as their own paragraphs.
+        if (skipTextBoxes && parts.some(hasTextBox)) {
+          if (content) unsupported('a run holds both text and a text box or drawing with text; edit the other runs');
+          anchors.push({element:child, at:text.length, opens:false, object:true, picture:parts.some(el => PICTURES.has(name(el)))});
+          continue;
+        }
         const hidden = parts.filter(el => characterOf(el) === null).map(visibleText).join('');
         if (hidden) {
           if (content) unsupported('a run holds both text and a text box or drawing with text; edit the other runs');
@@ -209,6 +256,10 @@ export function buildRunModel(paragraph: Element, expectedText?: string): RunMod
         // inserts the new run into the run's own parent.
         visit(child);
       } else if (tag === 'AlternateContent') {
+        if (skipTextBoxes && hasTextBox(child)) {
+          anchors.push({element:child, at:text.length, opens:false, object:true, picture:true});
+          continue;
+        }
         const hidden = visibleText(child);
         if (hidden) {
           opaque.push({kind:'object', start:text.length, end:text.length + hidden.length, elements:[child]});
@@ -230,7 +281,7 @@ export function buildRunModel(paragraph: Element, expectedText?: string): RunMod
   if (field) unsupported(FIELD_SPAN, null);
   // A paragraph whose only words are in its equations is listed without them.
   if (expectedText !== undefined && text !== expectedText && withoutMath(text, opaque) !== expectedText) unsupported('the paragraph text and text map differ');
-  return {paragraph, segments, opaque, text, anchors, symbols};
+  return {paragraph, segments, opaque, text, anchors, symbols, ...(skipTextBoxes ? {skipTextBoxes} : {})};
 }
 
 const WORDS = new Intl.Segmenter('und', { granularity: 'word' });
@@ -338,7 +389,7 @@ function separateMixedRuns(model: RunModel, changes: readonly {type: DiffChunk['
     }
     parent.removeChild(run);
   }
-  const refreshed = buildRunModel(model.paragraph, model.text);
+  const refreshed = buildRunModel(model.paragraph, model.text, { skipTextBoxes: model.skipTextBoxes });
   model.segments = refreshed.segments;
   model.opaque = refreshed.opaque;
   model.anchors = refreshed.anchors;
@@ -797,7 +848,7 @@ export interface TextSpan { start: number; end: number; text: string }
  */
 export function replaceTextSpans(paragraph: Element, spans: readonly TextSpan[], options: RunEditOptions, expectedText?: string): number[] {
   refuseClosedControl(paragraph);
-  const model = buildRunModel(paragraph, expectedText);
+  const model = buildRunModel(paragraph, expectedText, { skipTextBoxes: options.skipTextBoxes });
   const boundaries = runBoundaries(model);
   const chunks: DiffChunk[] = [];
   const push = (chunk: DiffChunk): void => {

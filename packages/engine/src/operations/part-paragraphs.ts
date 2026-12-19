@@ -227,7 +227,16 @@ export function replaceEverywhere(op: BaseOperation, ast: DocumentAST, parser: D
     parser.pinHeaderFooterParagraphIds(part);
     const dom = new DOMParser().parseFromString(zip.readText(part), 'text/xml') as unknown as Document;
     const ids = [...parser.getHeaderFooterParagraphIds(), ...parser.getNoteParagraphIds()].find((p) => p.part === part)?.ids ?? [];
-    const nodes = Array.from(dom.getElementsByTagName('w:p')).map((p, i) => standIn(ids[i] ?? `${part}_p_${i}`, p));
+    const isTopLevel = (p: Element): boolean => {
+      for (let el = p.parentNode as Element | null; el; el = el.parentNode as Element | null) {
+        if (el.tagName === 'w:txbxContent' || el.tagName === 'mc:Fallback') return false;
+      }
+      return true;
+    };
+    const nodes = Array.from(dom.getElementsByTagName('w:p'))
+      .map((p, i) => ({ p: p as unknown as Element, id: ids[i] ?? `${part}_p_${i}` }))
+      .filter(({ p }) => isTopLevel(p))
+      .map(({ p, id }) => standIn(id, p));
     opened.push({ part, original, dom, references: relationshipReferences(dom), nodes });
   }
   const view: DocumentAST = {

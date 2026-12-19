@@ -77,6 +77,25 @@ describe('replace in the whole document', () => {
     expect(await parts(doc)).toEqual(before);
   });
 
+  it('changes the words of a paragraph that also holds a chart, by document and by its id', async () => {
+    const made = await Document.create({ markdown: 'Acme words\n' });
+    await made.batch([{ action: 'chart', operation: 'insert', anchor: 'end', chartType: 'bar', title: 'T', categories: ['x'], series: [{ name: 's', values: [1] }] }] as never);
+    const zip = new AdmZip(await made.toBuffer());
+    const xml = zip.readAsText('word/document.xml');
+    const drawing = /<w:drawing[\s\S]*?<\/w:drawing>/.exec(xml)![0];
+    const moved = xml.replace(/<w:p[ >](?:(?!<\/w:p>)[\s\S])*?<w:drawing[\s\S]*?<\/w:p>/, '').replace('>Acme words</w:t></w:r>', `>Acme words</w:t></w:r><w:r>${drawing}</w:r>`);
+    zip.updateFile('word/document.xml', Buffer.from(moved));
+
+    const doc = await Document.open(zip.toBuffer());
+    const holder = body(doc)[0]!;
+    expect(holder.type).toBe('chart');
+    await doc.batch([everywhere] as never);
+    expect(text((await parts(doc))['document']!)).toContain('Globex words');
+    await doc.batch([{ action: 'replace', target: holder.id, find: 'Globex', text: 'Initech' }] as never);
+    expect(text((await parts(doc))['document']!)).toContain('Initech words');
+    expect((await parts(doc))['document']).toContain('<w:drawing');
+  });
+
   it('writes inline Markdown in every part', async () => {
     const doc = await start();
     await doc.batch([{ ...everywhere, text: '**Globex**', markdown: true }] as never);
