@@ -176,17 +176,29 @@ const clean = (text, dir, ref) => text
   .replace(/\b[0-9a-f]{40}\b/g, '<commit>');
 
 /** An XML part without its wall-clock times: the rest of the part is still compared when the run uses the clock. */
-const partHash = (name, data) => (/\.(xml|rels)$/.test(name) ? sha(data.toString('utf8').replace(/(?!2023-11-14)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, '<time>')) : sha(data));
+function partHash(name, data, random) {
+  if (!/\.(xml|rels)$/.test(name)) return sha(data);
+  let text = data.toString('utf8').replace(/(?!2023-11-14)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, '<time>');
+  // A run without pinned output draws new ids: they are numbered in the order in which they appear, so that repeats still show.
+  if (random) {
+    const seen = new Map();
+    text = text.replace(/(\b(?:w14:paraId|w14:textId|w16cid:paraId|w16cid:durableId|w15:paraId|w15:paraIdParent)=")([0-9A-F]{8})"/g, (_, head, id) => {
+      if (!seen.has(id)) seen.set(id, seen.size + 1);
+      return `${head}id${seen.get(id)}"`;
+    });
+  }
+  return sha(text);
+}
 
 /** Every file left in the folder, part by part for a package. Hidden folders (history) are read through the `history` command. */
-function contents(dir) {
+function contents(dir, random) {
   const parts = {};
   for (const file of walk(dir)) {
     const name = path.relative(dir, file);
     if (name.split(path.sep).some((s) => s.startsWith('.'))) continue;
     if (/\.(docx|docm)$/.test(name)) {
       try {
-        for (const entry of new AdmZip(file).getEntries()) if (!entry.isDirectory) parts[`${name}!${entry.entryName}`] = partHash(entry.entryName, entry.getData());
+        for (const entry of new AdmZip(file).getEntries()) if (!entry.isDirectory) parts[`${name}!${entry.entryName}`] = partHash(entry.entryName, entry.getData(), random);
         continue;
       } catch {
         /* not a zip: compared as bytes */
@@ -219,7 +231,7 @@ function runCli(job, ref) {
     result[`step ${i} stdout`] = args[0] === 'history' ? stdout.replace(/\b[0-9a-f]{7,12}\b/g, '<commit>') : stdout;
     result[`step ${i} stderr`] = clean(r.stderr ?? '', dir, ref);
   });
-  return { ...result, ...contents(dir) };
+  return { ...result, ...contents(dir, job.steps.some((args) => args.includes('--no-reproducible'))) };
 }
 
 const differing = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
