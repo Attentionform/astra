@@ -245,6 +245,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **`astra normalize` and `astra compose` no longer replace a file named by `--out`.** They refuse, as `batch` does, unless `--force` is given.
 - `expectedVersion` is also checked by `OperationEngine.execute`. A header, footer or note paragraph carries no version, so passing
   one for it is refused instead of accepted.
 - The HTML export draws the pictures and charts of a table cell; it dropped them. `inspect` marks them in the cell with `[Image]` and

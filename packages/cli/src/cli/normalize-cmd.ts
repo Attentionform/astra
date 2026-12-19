@@ -3,6 +3,7 @@ import { BASELINE_MAX_ERRORS, commitStateIfDiffersFromHead, repairDocxBuffer } f
 import { CLI_NAME, EXIT_OK, type GlobalOpts, applyNormalizerForDisplay, formatNormalizedInline, previewNormalizedForDisplay, print, printJson, printStderr, type NormalizedRewrite } from './output';
 import { classifyFileReadError, failHuman, failWithCode, inferBatchCode, withGatedEngineOutput } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
+import * as fs from 'fs';
 import * as path from 'path';
 import { macroFlagsUsageError, macroOptsFromFlags, macroOutputRefusal, macroStripNameRefusal, readDocx, writeDocx } from './io';
 import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, type ToleratedVerdict } from './baseline-gate';
@@ -21,6 +22,7 @@ export async function cmdNormalize(out: GlobalOpts, args: string[]): Promise<num
   let file: string | undefined;
   let outPath: string | undefined;
   let dryRun = false;
+  let force = false;
   let strict = false;
   let noHistory = false;
   let backupGiven = false;
@@ -40,6 +42,7 @@ export async function cmdNormalize(out: GlobalOpts, args: string[]): Promise<num
       if (v.length === 0) return usage(out, 'normalize --out requires a value (output .docx path)');
       outPath = v;
     } else if (a === '--dry-run') dryRun = true;
+    else if (a === '--force') force = true;
     else if (a === '--strict') strict = true;
     else if (a === '--no-history') noHistory = true;
     else if (a === '--allow-macros') allowMacros = true;
@@ -62,6 +65,9 @@ export async function cmdNormalize(out: GlobalOpts, args: string[]): Promise<num
   if (allowMacros && stripMacros) return usage(out, macroFlagsUsageError());
   const macroOpts = macroOptsFromFlags({ allowMacros, stripMacros });
   const target = outPath ?? file;
+  if (!dryRun && !force && outPath !== undefined && fs.existsSync(outPath)) {
+    return usage(out, `normalize: --out target "${path.basename(outPath)}" already exists (refusing to overwrite without --force)`);
+  }
   if (stripMacros && !dryRun) {
     const nameRefusal = macroStripNameRefusal(
       'normalize',

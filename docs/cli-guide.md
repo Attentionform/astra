@@ -584,7 +584,8 @@ cat notes.md | astra compose report.docx - --anchor start --position before --ou
 | `--anchor <nodeId\|start\|end>` | `string` | Where the blocks go: a node id from `astra inspect`, `start` or `end`. Without it the blocks go after the last node. |
 | `--position before\|after` | `string` | The side of the anchor the first block goes on (default `after`). Needs `--anchor`. |
 | `--replace-body` | `flag` | Remove the sample body of a built-in template even when you edited it. Without it an untouched sample body is replaced, and an edited one is kept with the Markdown after it. The command line says `replaced the sample body` or `appended after the sample body`, and `--json` has `sampleBody`. Refused, with nothing written, when the document has no sample body and together with `--anchor`. In the tools and libraries it is `body: "replace"` (`body="replace"` in Python). |
-| `--out <docx>` | `string` | Write the result to another file and leave the input as it is. Without it the file is edited in place. |
+| `--out <docx>` | `string` | Write the result to another file and leave the input as it is. Without it the file is edited in place. A file that is already there is kept unless `--force` is given. |
+| `--force` | `flag` | Replace the file named by `--out` when it exists. |
 | `--allowed-dir`, `--dollar-math`, `--style-guide` | | As for `import`. |
 | `--strict`, `--no-history`, `--backup[=<path>]` | | As for `batch`. |
 
@@ -711,6 +712,8 @@ With a history repository and an in-place write, `normalize` commits the state b
 ```bash
 astra normalize legacy_doc.docx --out clean_doc.docx
 ```
+
+A file that `--out` names and that already exists is kept unless `--force` is given.
 
 ---
 

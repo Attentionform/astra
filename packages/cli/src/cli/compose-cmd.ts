@@ -10,6 +10,7 @@ import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, typ
 import { extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { type BackupState, ensureBackupCopy, resolveBackupPath } from './batch-cmd';
 import * as fsp from 'fs/promises';
+import * as fs from 'fs';
 import { markdownFolders, resolveNamedGuide } from './named-files';
 import { projectDefaults } from './config-cmd';
 
@@ -32,6 +33,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   const values: Partial<Record<(typeof VALUE_FLAGS)[number], string>> = {};
   let dollarMath = false;
   let replaceBody = false;
+  let force = false;
   let noHistory = false;
   let strict = false;
   let allowMacros = false;
@@ -51,6 +53,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
       values[name as (typeof VALUE_FLAGS)[number]] = value;
     } else if (a === '--dollar-math') dollarMath = true;
     else if (a === '--replace-body') replaceBody = true;
+    else if (a === '--force') force = true;
     else if (a === '--no-history') noHistory = true;
     else if (a === '--strict') strict = true;
     else if (a === '--allow-macros') allowMacros = true;
@@ -80,6 +83,9 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   }
   const macroOpts = macroOptsFromFlags({ allowMacros, stripMacros });
   const target = values['--out'] ?? file;
+  if (!force && values['--out'] !== undefined && fs.existsSync(target)) {
+    return usage(out, `compose: --out target "${path.basename(target)}" already exists (refusing to overwrite without --force)`);
+  }
   if (stripMacros) {
     const refusal = macroStripNameRefusal('compose', target, 'write the result to a .docx with --out <name>.docx, or use --allow-macros to keep the macro parts in the .docm');
     if (refusal !== null) return usage(out, refusal);
