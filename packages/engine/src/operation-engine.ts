@@ -870,7 +870,6 @@ export class OperationEngine {
           this.checkExpectedVersion(op);
           // Route operation
           const routeOut: unknown = this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
-          this.noteCreated(knownIds, result.createdByOperation[callerIndex] as string[]);
           for (const w of coverSteps.has(op) ? [] : [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op), ...unreachedSectionWarnings(op, this.parser)]) {
             if (!result.warnings.includes(w)) result.warnings.push(w);
           }
@@ -956,14 +955,15 @@ export class OperationEngine {
           }
           this.history.push(op);
           // The next operation sees the sections, page settings and block facts that this one left.
-          if (i < sortedOps.length - 1) {
+          const more = i < sortedOps.length - 1;
+          if (more) {
             // Listing the sections walks the body, so it is done only after an operation that can change them.
             const type = (op as { type?: unknown }).type;
             const keepsSections = !movedBreak && (WITHIN_BLOCK_ACTIONS.has(op.action) || (op.action === 'insert' && BLOCK_INSERT_TYPES.has(String(type))));
             const sectionNote = keepsSections ? null : this.reconcileSections();
             if (sectionNote && !result.warnings.includes(sectionNote)) result.warnings.push(sectionNote);
-            this.readNewVersions(seen);
           }
+          this.afterOperation(seen, knownIds, result.createdByOperation[callerIndex] as string[], more);
           batch.onProgress?.(result.appliedCount, sortedOps.length, 'processing');
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -1195,19 +1195,26 @@ export class OperationEngine {
     return renamed;
   }
 
-  /** Between two operations of a batch: the blocks the last one made or gave a new version are read again, for the next to see. */
-  private readNewVersions(seen: Map<DocumentNode, number>): void {
-    if (!this.parser) return;
+  /**
+   * After an operation of a batch: notes the blocks it made and, when another operation follows, reads again those it made or gave a new
+   * version. One walk over the blocks, since this runs for every operation. `seen` holds the version each block had when it was last read.
+   */
+  private afterOperation(seen: Map<DocumentNode, number>, known: Set<string>, made: string[], more: boolean): void {
     const changed: DocumentNode[] = [];
     for (const section of this.ast.sections) {
       for (const node of section.nodes) {
-        if (seen.get(node) === node.version || !node.xml) continue;
+        if (seen.get(node) === node.version) continue;
+        if (!known.has(node.id)) {
+          known.add(node.id);
+          made.push(node.id);
+        }
+        if (!more || !node.xml) continue;
         seen.set(node, node.version);
         checksumOnRead(node);
         changed.push(node);
       }
     }
-    this.parser.readAgain(changed, this.ast);
+    if (more) this.parser?.readAgain(changed, this.ast);
   }
 
   /**
@@ -1287,17 +1294,6 @@ export class OperationEngine {
       version: 1,
       checksum: calculateNodeChecksumSync(new XMLSerializer().serializeToString(last)),
     });
-  }
-
-  /** Adds to `made` the blocks that are new since the last look, and remembers them. */
-  private noteCreated(known: Set<string>, made: string[]): void {
-    for (const section of this.ast.sections) {
-      for (const node of section.nodes) {
-        if (known.has(node.id)) continue;
-        known.add(node.id);
-        made.push(node.id);
-      }
-    }
   }
 
   /** Drops the ids of blocks that a later operation took away again. */
