@@ -771,6 +771,7 @@ export async function composeDocument(
   } catch { preBatchSnapshot = null; }
   const engine = new OperationEngine(ast, parser, styleGuide ? { styleGuide, guideHeadingStyles: options?.styleGuide !== undefined } : undefined);
   const madeNothing = (): string[][] => operations.map(() => []);
+  const idsBefore = new Set((ast as unknown as DocumentAST).sections.flatMap((section) => section.nodes.map((node) => node.id)));
   const aggregate: ExecutionResult = {
     success: true,
     appliedCount: 0,
@@ -792,7 +793,7 @@ export async function composeDocument(
   const placeOf = new Map(operations.map((op, index) => [op, index]));
   for (let start = 0; start < now.length; start += chunkSize) {
     const chunk = now.slice(start, start + chunkSize);
-    const result = await engine.executeBatch({ operations: chunk, sequential: true });
+    const result = await engine.executeBatch({ operations: chunk, sequential: true, keepIds: true });
     chunk.forEach((op, at) => { aggregate.createdByOperation[placeOf.get(op) as number] = result.createdByOperation[at] ?? []; });
     aggregate.appliedCount += result.appliedCount;
     for (const entry of result.errors) {
@@ -846,6 +847,7 @@ export async function composeDocument(
     const seedCleanup = await engine.executeBatch({
       operations: [{ action: 'delete', target: blankSeedIds } as Operation],
       sequential: true,
+      keepIds: true,
     });
     const mergeSeedCleanupMeta = (): void => {
       for (const warning of seedCleanup.warnings ?? []) {
@@ -925,9 +927,9 @@ export async function composeDocument(
         // The field is marked dirty, so Word asks to update the fields on its own; the settings of the template stay as they were.
         const settingsBefore = parser.getZipAdapter().readTextOrNull('word/settings.xml');
         const noHeading = (errors: Array<{ error: string }>): boolean => errors.every((e) => /needs at least one heading/.test(e.error));
-        let built = await engine.executeBatch({ operations: rebuildContentsOperations(contents), sequential: true });
+        let built = await engine.executeBatch({ operations: rebuildContentsOperations(contents), sequential: true, keepIds: true });
         if (!built.success && noHeading(built.errors) && !contents.waiting) {
-          built = await engine.executeBatch({ operations: rebuildContentsOperations(contents, true), sequential: true });
+          built = await engine.executeBatch({ operations: rebuildContentsOperations(contents, true), sequential: true, keepIds: true });
         }
         if (built.success && settingsBefore !== null) parser.getZipAdapter().writeText('word/settings.xml', settingsBefore);
         if (!built.success && !noHeading(built.errors)) {
@@ -953,7 +955,7 @@ export async function composeDocument(
     applyInlineSpans(parser, ast as never, operations, inlineCodeFont(styleGuide));
     applyListIndents(ast as unknown as DocumentAST, operations);
     for (let start = 0; start < later.length; start += chunkSize) {
-      const result = await engine.executeBatch({ operations: later.slice(start, start + chunkSize), sequential: true });
+      const result = await engine.executeBatch({ operations: later.slice(start, start + chunkSize), sequential: true, keepIds: true });
       if (!result.success) throw new Error(result.errors.find((entry) => entry.operationIndex >= 0)?.error ?? 'a reference could not be written');
       aggregate.appliedCount += result.appliedCount;
       for (const warning of result.warnings) if (!aggregate.warnings.includes(warning) && !warning.includes(LITERAL_FORMULA_WARNING)) aggregate.warnings.push(warning);
@@ -970,7 +972,7 @@ export async function composeDocument(
   }
   if (front) {
     const fill = frontMatterFill(parser, ast as unknown as DocumentAST, front.values);
-    const filled = fill.operations.length > 0 ? await engine.executeBatch({ operations: fill.operations, sequential: true }) : null;
+    const filled = fill.operations.length > 0 ? await engine.executeBatch({ operations: fill.operations, sequential: true, keepIds: true }) : null;
     if (filled && !filled.success) {
       if (preBatchSnapshot !== null) parser.restorePackageSnapshot(preBatchSnapshot);
       return { ...aggregate, success: false, appliedCount: 0, createdByOperation: madeNothing(), rollbackTriggered: true, errors: filled.errors.map((entry) => ({ ...entry, operationIndex: -1 })) };
@@ -995,9 +997,9 @@ export async function composeDocument(
       renames.push({ action: 'replace', target: 'document', find: `[${name}]`, text: label, all: true, matchCase: false } as unknown as Operation);
       return label.slice(1, -1);
     });
-    const renamed = renames.length > 0 ? await engine.executeBatch({ operations: renames, sequential: true }) : null;
+    const renamed = renames.length > 0 ? await engine.executeBatch({ operations: renames, sequential: true, keepIds: true }) : null;
     const marks = renamed && !renamed.success ? [] : placeholderMarkOperations(parser, ast as unknown as DocumentAST, names);
-    const marked = renamed && !renamed.success ? renamed : marks.length > 0 ? await engine.executeBatch({ operations: marks, sequential: true }) : null;
+    const marked = renamed && !renamed.success ? renamed : marks.length > 0 ? await engine.executeBatch({ operations: marks, sequential: true, keepIds: true }) : null;
     if (marked && !marked.success) {
       if (preBatchSnapshot !== null) parser.restorePackageSnapshot(preBatchSnapshot);
       return { ...aggregate, success: false, appliedCount: 0, createdByOperation: madeNothing(), rollbackTriggered: true, errors: marked.errors.map((entry) => ({ ...entry, operationIndex: -1 })) };
@@ -1009,6 +1011,10 @@ export async function composeDocument(
     const identity = applyDocumentIdentity(ast, parser);
     if (identity.titleSetFrom) aggregate.titleSetFrom = identity.titleSetFrom;
   } catch { /* the properties are advisory; a failure here must not fail the compose */ }
+  // The batches above named each other's blocks by the ids they were composed with. Now each new block takes the id of the saved file.
+  const named = engine.nameNewBlocks(idsBefore, []);
+  for (const made of aggregate.createdByOperation) made.splice(0, made.length, ...made.map((id) => named[id] ?? id));
+  for (const ref of aggregate.possiblyStaleBodyRefs) ref.nodeId = named[ref.nodeId] ?? ref.nodeId;
   // What the Markdown did not fill: the cover fields of a template, or a content control without a value. The caller fills them with replace.
   const remaining = listPlaceholders(parser, ast);
   if (remaining.length > 0) aggregate.placeholdersRemaining = remaining;

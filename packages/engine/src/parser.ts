@@ -1139,6 +1139,38 @@ export class DocxParser {
     this.derivedTableIds.delete(id);
   }
 
+  /**
+   * Gives each block made in this session the id that a reopened file gives it: a paragraph its paragraph id, a table the
+   * paragraph id of its first cell. Returns the old and new id of each block renamed.
+   *
+   * @internal
+   */
+  public nameCreatedBlocks(blocks: AstNode[]): Record<string, string> {
+    if (blocks.length === 0) return {};
+    stampWordIds(this.documentDom);
+    const renamed: Record<string, string> = {};
+    for (const node of blocks) {
+      const element = node.xml as Element;
+      const table = element.tagName === 'w:tbl';
+      if (!table && element.tagName !== 'w:p') continue;
+      const paraId = (table ? namingParagraph(element) : element)?.getAttribute('w14:paraId');
+      if (!paraId) continue;
+      const from = node.id;
+      if (from === (table ? `t_${paraId}` : paraId)) continue;
+      this.nodeMap.delete(from);
+      this.derivedTableIds.delete(from);
+      let to = table ? this.freeTableId(paraId) : paraId;
+      // A second paragraph with the same paragraph id is named the way a reopened file names it.
+      for (let n = 1; !table && this.nodeMap.has(to); n++) to = `${paraId}_dup${n > 1 ? n : ''}`;
+      element.setAttribute('data-astra-id', to);
+      this.nodeMap.set(to, element);
+      if (this.cellScopedIds.delete(from)) this.cellScopedIds.add(to);
+      node.id = to;
+      renamed[from] = to;
+    }
+    return renamed;
+  }
+
   private freeTableId(paraId: string): string {
     let id = `t_${paraId}`;
     for (let n = 1; this.nodeMap.has(id); n++) id = `t_${paraId}_dup${n > 1 ? n : ''}`;

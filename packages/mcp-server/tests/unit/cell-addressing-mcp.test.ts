@@ -94,42 +94,20 @@ describe('tool descriptions', () => {
   });
 });
 
-describe('compose_document persistentIds', () => {
-  it('maps each created paragraph and table to the id the saved file carries', async () => {
+describe('compose_document ids', () => {
+  it('returns ids that a session opened on the saved file answers to', async () => {
     const { store, file, sessionId, result } = await composed();
-    const ids = result.persistentIds ?? {};
-    const mapped = Object.keys(ids);
-    expect(mapped.length).toBeGreaterThanOrEqual(3);
-    for (const [sessionIdOfNode, saved] of Object.entries(ids)) {
-      expect(sessionIdOfNode).toMatch(/^md_\d{4}$/);
-      expect(saved).toMatch(/^(t_)?[0-9A-F]{8}$/);
-    }
-    expect(Object.values(ids).filter((saved) => saved.startsWith('t_'))).toHaveLength(1);
+    expect(result.createdNodeIds.length).toBeGreaterThanOrEqual(3);
+    for (const id of result.createdNodeIds) expect(id).toMatch(/^(t_)?[0-9A-F]{8}$/);
+    expect(result.createdNodeIds.filter((id) => id.startsWith('t_'))).toHaveLength(1);
 
     const saved = (await LEAN6_HANDLERS.save_document(store, { sessionId, outPath: file })) as { ok: boolean };
     expect(saved.ok).toBe(true);
-
-    // A session opened on the saved file answers to the mapped ids.
     const reopened = (await LEAN6_HANDLERS.open_document(store, { path: file })) as { ok: boolean; sessionId: string };
     expect(reopened.ok).toBe(true);
-    const handle = store.get(reopened.sessionId);
-    const live = new Set(handle.ast.sections.flatMap((s) => s.nodes.map((n) => n.id)));
-    for (const savedId of Object.values(ids)) expect(live.has(savedId)).toBe(true);
-
-    // Same order as the document: the first mapped id is the heading.
-    const heading = Object.entries(ids)[0];
-    const headingNode = handle.ast.sections[0].nodes.find((n) => n.id === heading[1]);
-    expect(String(headingNode?.metadata.text)).toBe('Quarterly figures');
-  });
-
-  it('keeps the md_ ids working in the session after a save', async () => {
-    const { store, file, sessionId, result } = await composed();
-    const [firstMd] = Object.keys(result.persistentIds ?? {});
-    await LEAN6_HANDLERS.save_document(store, { sessionId, outPath: file });
-    const edited = (await LEAN6_HANDLERS.execute_batch(store, {
-      sessionId,
-      operations: [{ action: 'replace', target: firstMd, text: 'Renamed heading' }],
-    })) as { ok: boolean };
-    expect(edited.ok).toBe(true);
+    const nodes = store.get(reopened.sessionId)!.ast.sections.flatMap((s) => s.nodes);
+    for (const id of result.createdNodeIds) expect(nodes.map((n) => n.id)).toContain(id);
+    // Same order as the document: the first id is the heading.
+    expect(String(nodes.find((n) => n.id === result.createdNodeIds[0])?.metadata.text)).toBe('Quarterly figures');
   });
 });

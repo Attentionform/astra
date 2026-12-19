@@ -73,11 +73,10 @@ describe('table ids in the results', () => {
     expect(tables(await reopen(doc))).toEqual(Object.values(edited['renamedIds'] as object));
   });
 
-  it('compose says which id a new table has in the saved file', async () => {
+  it('compose gives a new table the id it has in the saved file', async () => {
     const { doc } = await opened();
     const composed = await runDocumentTool(doc, 'compose_document', { markdown: '| New |\n|---|\n| x |\n' });
-    const persistent = composed['persistentIds'] as Record<string, string>;
-    const made = (composed['createdNodeIds'] as string[]).find((id) => persistent[id]?.startsWith('t_'))!;
-    expect(tables(await reopen(doc))).toContain(persistent[made]);
+    const made = (composed['createdNodeIds'] as string[]).find((id) => id.startsWith('t_'))!;
+    expect(tables(await reopen(doc))).toContain(made);
   });
 });

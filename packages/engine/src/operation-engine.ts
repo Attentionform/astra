@@ -73,13 +73,6 @@ import { textWithMath } from './ooxml/math-text';
  *   EngineQuotaError ([E_QUOTA] with remedy) — never a silent partial apply,
  *   never null.
  */
-/**
- * Ids that compose_document mints: prefix `md`, `md2`, `md3`... then `_` and a sequence padded to at least four digits
- * (`md_0001`, ..., `md_9999`, `md_10000`). A caller-chosen `idPrefix` is not recognized.
- */
-export const COMPOSE_ID_PATTERN = /^md\d*_\d{4,}$/;
-const COMPOSE_ID_IN_MESSAGE = /\b(md\d*_\d{4,})\b/;
-
 export const ENGINE_MAX_OPS = 500;
 export const ENGINE_MAX_BYTES = 200 * 1024 * 1024;
 /** Documented default hint only (25) — NOT an enforced ceiling. Omit maxSteps for unbounded. */
@@ -217,6 +210,12 @@ export interface BatchPayload {
   dryRun?: boolean;
   /** Emitted per applied operation plus a terminal 'completed'/'error' event. */
   onProgress?: (processed: number, total: number, status: string) => void;
+  /**
+   * New blocks keep the ids their operations gave them. For a composer that runs several batches which name each other's blocks; it gives them their saved ids when it is done.
+   *
+   * @internal
+   */
+  keepIds?: boolean;
 }
 
 /**
@@ -378,6 +377,8 @@ function collectStaleBodyRefs(routeOut: unknown): ChartStaleBodyRef[] {
 }
 
 /** Snapshots node id -> text for the whole AST (dryRun before/after image). */
+const blockIds = (ast: DocumentAST): Set<string> => new Set(ast.sections.flatMap((section) => section.nodes.map((node) => node.id)));
+
 function snapshotNodeText(ast: DocumentAST): Map<string, string> {
   const out = new Map<string, string>();
   for (const section of ast.sections ?? []) {
@@ -651,6 +652,7 @@ export class OperationEngine {
       this.parser?.readHeaderFooterParts(this.ast);
       const renamedIds = this.renameMovedTables();
       this.validateASTIntegrity();
+      this.nameNewBlocks(blockIds(snapshot), [op]);
       this.history.push(op);
       return { warnings, ...(renamedIds ? { renamedIds } : {}) };
     } catch (err: unknown) {
@@ -740,7 +742,7 @@ export class OperationEngine {
         result.errors.push({
           operationIndex: i,
           error: `[E_VALIDATION] Duplicate operation id '${customId}' within the same batch.`,
-          hint: `Operation ids must be unique inside one batch. Omit 'id' to auto-generate unique _bk_new_* ids, or supply a distinct id per operation. Re-read ids via inspect_document and retry with a fresh id for '${customId}'.`
+          hint: `Operation ids must be unique inside one batch. Omit 'id' and each new block gets an id of its own, or supply a distinct id per operation. Re-read ids via inspect_document and retry with a fresh id for '${customId}'.`
         });
         // R-1: surface pre-batch pending revisions even on this early return
         // (no mutation happened, so this is the live remaining count).
@@ -752,7 +754,7 @@ export class OperationEngine {
         result.errors.push({
           operationIndex: i,
           error: `[E_VALIDATION] Operation id '${customId}' collides with a live node id in this session.`,
-          hint: `Ids are session-scoped and must be unique among live nodes. Omit 'id' to auto-generate a unique _bk_new_* id, or re-read ids via inspect_document and retry with a fresh id distinct from '${customId}'.`
+          hint: `An id you choose lasts for the session and must be unique among live nodes. Omit 'id' to get an id that is kept in the file, or re-read ids via inspect_document and retry with a fresh id distinct from '${customId}'.`
         });
         applyRevisionReport(result, this.countPendingRevisions(), undefined);
         return result;
@@ -1054,6 +1056,10 @@ export class OperationEngine {
       }
       this.validateASTIntegrity();
       this.keepLive(result.createdByOperation);
+      if (!batch.keepIds) {
+        const named = this.nameNewBlocks(blockIds(snapshot), batch.operations);
+        for (const made of result.createdByOperation) made.splice(0, made.length, ...made.map((id) => named[id] ?? id));
+      }
       batch.onProgress?.(result.appliedCount, sortedOps.length, 'completed');
       // R-1: remaining w:ins + w:del in the doc (batch-created + pre-existing).
       applyRevisionReport(result, this.countPendingRevisions(), result.revisionResolution);
@@ -1307,6 +1313,19 @@ export class OperationEngine {
   }
 
   /** Drops the ids of blocks that a later operation took away again. */
+  /**
+   * A block made since `before` was taken gets the id that the saved file gives it, so the id still works after
+   * reopening. An id that one of `operations` chose stays. Returns the old and new id of each block renamed.
+   *
+   * @internal
+   */
+  public nameNewBlocks(before: Set<string>, operations: ReadonlyArray<object>): Record<string, string> {
+    if (!this.parser) return {};
+    const chosen = new Set(operations.map((op) => (op as { id?: unknown }).id));
+    const made = this.ast.sections.flatMap((section) => section.nodes).filter((node) => !before.has(node.id) && !chosen.has(node.id));
+    return this.parser.nameCreatedBlocks(made);
+  }
+
   private keepLive(byOperation: string[][]): void {
     const live = new Set(this.ast.sections.flatMap((section) => section.nodes.map((node) => node.id)));
     for (const made of byOperation) made.splice(0, made.length, ...made.filter((id) => live.has(id)));
@@ -1620,7 +1639,7 @@ export class OperationEngine {
         if (n.id === customId) {
           throw new EngineValidationError(
             `Operation id '${customId}' collides with a live node id in this session.`,
-            `Ids are session-scoped and must be unique among live nodes. Omit 'id' to auto-generate a unique _bk_new_* id, or re-read ids via inspect_document and retry with a fresh id distinct from '${customId}'.`
+            `An id you choose lasts for the session and must be unique among live nodes. Omit 'id' to get an id that is kept in the file, or re-read ids via inspect_document and retry with a fresh id distinct from '${customId}'.`
           );
         }
       }
@@ -1657,24 +1676,12 @@ export class OperationEngine {
   }
 
   private generateHint(op: BaseOperation, errorMessage: string): string | undefined {
-    // A missing id that looks like one compose_document minted: say what that id is and how to recover,
-    // without claiming the cause (a reopen, a typo and a deleted node all end here).
-    // The id is read from the failure itself, so the hint is about the node that was actually missing and
-    // cannot hide a "not found" about another node.
-    const missing = errorMessage.includes('not found') && !errorMessage.includes('not found in node')
-      ? COMPOSE_ID_IN_MESSAGE.exec(errorMessage)
-      : null;
-    if (missing) {
-      return `"${missing[1]}" looks like an id from compose_document. It may be an id of a session that was closed and reopened, ` +
-        `a mistyped id, or a node that was deleted. If the document was reopened, use the paragraph id from persistentIds in the compose response, ` +
-        `find the text with search_content, or re-read ids with inspect_document. A table is named t_ and the paragraph id of its first cell, and is renamed when that cell is removed.`;
-    }
     // Stale node-id hint for every "not found" EXCEPT the word-level match
     // miss ("text ... not found in node ...", operations/style.ts), which
     // carries its own inspect-and-retry remedy that must not be overwritten.
     // Words that a `find` misses are not a missing node either: that error keeps its own advice.
     if (errorMessage.includes("not found") && !errorMessage.includes("not found in node") && !/The text .* was not found/s.test(errorMessage)) {
-      return `Check if the target node ID is correct. Node ids are session-scoped and go stale after reopen/edit; re-read ids via inspect_document; locate current text with search_content, or append without an id via anchor:end.`;
+      return `Check if the target node ID is correct: the node may have been deleted, and an id you chose yourself lasts only for the session; re-read ids via inspect_document; locate current text with search_content, or append without an id via anchor:end.`;
     }
     if (errorMessage.includes("Version mismatch")) {
       return `The document has been updated since you last read it. Call inspect_document to get the latest versions.`;

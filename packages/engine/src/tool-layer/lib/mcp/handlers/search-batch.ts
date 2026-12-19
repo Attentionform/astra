@@ -241,7 +241,7 @@ export async function handleExecuteBatch(
         }
       }
       // Snapshot pre-batch identity BEFORE the engine runs: the engine honors
-      // client-supplied op ids verbatim and mints _bk_new_*/type-prefixed ids
+      // client-supplied op ids verbatim and gives new blocks their saved ids
       // otherwise, but returns neither — the set difference is the exact
       // created set. Action labels are captured up front because the engine
       // rewrites action in place for image/chart compat ops.

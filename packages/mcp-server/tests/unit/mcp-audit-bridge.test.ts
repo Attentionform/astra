@@ -413,7 +413,7 @@ describe('mcp audit bridge', () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     const genId = second.createdNodeIds[0];
-    expect(genId).toMatch(/^_bk_new_/);
+    expect(genId).toMatch(/^[0-9A-F]{8}$/);
 
     // Chain on the generated id (no inspect between batches).
     const third = await LEAN6_HANDLERS.execute_batch(store, {

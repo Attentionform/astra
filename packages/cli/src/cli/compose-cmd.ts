@@ -201,11 +201,8 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     ? await recordBatchRevision({ file, target, parser: new DocxParser(buffer, macroOpts), message: `compose: ${composed.appliedCount} operation${composed.appliedCount === 1 ? '' : 's'}`, noHistory })
     : null;
 
-  // The new nodes by the ids that `inspect` reports for the saved file (the compose ids such as md_0001 and a table's number are not kept):
-  // the saved file lists the same nodes in the same order, so each new node takes the id at its place.
-  const liveAfter = await liveIds(parser);
-  const savedAfter = await liveIds(new DocxParser(buffer, macroOpts));
-  const createdNodeIds = liveAfter.flatMap((id, index) => (beforeIds.has(id) ? [] : [liveAfter.length === savedAfter.length ? savedAfter[index] : id]));
+  // Compose names each new block as the saved file does.
+  const createdNodeIds = (await liveIds(parser)).filter((id) => !beforeIds.has(id));
   if (tolerated) printStderr(`${CLI_NAME}: NOTE: ${toleratedNote(tolerated)}`);
   const placeholdersRemaining = await placeholdersOfWritten(buffer, macroOpts);
   notePlaceholders(placeholdersRemaining);
