@@ -99,11 +99,11 @@ function special() {
 
 const markdown = '# Plan\n\nA **bold** word, a [link](https://example.com) and `code`.\n\n- one\n- two\n\n1. first\n2. second\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n> quoted\n\n## Next\n\nA footnote.[^1]\n\n[^1]: The note.\n';
 
-function operations(file) {
+async function operations(file) {
   let ids = [];
   try {
     const parser = new DocxParser(readFileSync(file));
-    ids = [...parser.readDocumentXml().matchAll(/w14:paraId="([0-9A-F]{8})"/g)].map((m) => m[1]);
+    ids = (await parser.getAST()).sections.flatMap((section) => section.nodes).filter((node) => node.type === 'paragraph').map((node) => node.id);
   } catch {
     /* a file that cannot be opened gets the same operations; both builds must refuse it the same way */
   }
@@ -118,7 +118,7 @@ function operations(file) {
     targeted: [
       { action: 'replace', target: first, text: 'Replaced first paragraph' },
       { action: 'footnote', anchor: middle, text: 'A new note' },
-      { action: 'comment', operation: 'add', target: middle, text: 'A new comment' },
+      { action: 'comment', operation: 'insert', target: middle, text: 'A new comment' },
       { action: 'insert', type: 'paragraph', anchor: middle, position: 'after', text: 'After the middle' },
     ],
     tracked: [{ action: 'replace', target: middle, text: 'tracked words', trackChanges: true }],
@@ -137,10 +137,10 @@ cli('create report from markdown', { 'in.md': markdown }, [['create', 'out.docx'
 cli('import markdown', { 'in.md': markdown }, [['import', 'in.md', '-o', 'out.docx']]);
 
 const documents = [...fixtureFiles, ...special()];
-documents.forEach((file, i) => {
+for (const [i, file] of documents.entries()) {
   const name = path.relative(file.startsWith(oldRef) ? oldRef : root, file);
   const ext = path.extname(file);
-  const ops = operations(file);
+  const ops = await operations(file);
   const files = { [`in${ext}`]: file, 'in.md': markdown, 'plain.json': JSON.stringify(ops.plain), 'targeted.json': JSON.stringify(ops.targeted), 'tracked.json': JSON.stringify(ops.tracked) };
   const out = `out${ext}`;
   cli(`batch plain ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--out', out], ['validate', out]]);
@@ -151,7 +151,7 @@ documents.forEach((file, i) => {
     cli(`batch tracked in place ${name}`, files, [['batch', `in${ext}`, 'tracked.json']]);
     cli(`batch no-validate ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--no-validate', '--out', out]]);
     cli(`batch dry-run ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--dry-run']]);
-    cli(`batch stream ${name}`, { ...files, 'lines.jsonl': `${JSON.stringify({ operations: ops.plain })}\n${JSON.stringify({ operations: ops.targeted })}\n` }, [['batch', `in${ext}`, 'lines.jsonl', '--stream', '--on-error', 'continue']]);
+    cli(`batch stream ${name}`, files, [['batch', `in${ext}`, '-', '--stream', '--on-error', 'continue']], { input: `${JSON.stringify({ operations: ops.plain })}\n${JSON.stringify({ operations: ops.targeted })}\n` });
     cli(`batch no-history ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--no-history', '--out', out]]);
   }
   if (special_) {
@@ -159,17 +159,17 @@ documents.forEach((file, i) => {
     cli(`batch clear ${name}`, clear, [['batch', `in${ext}`, 'clear.json', '--out', out, '--backup']]);
     cli(`history around a batch ${name}`, files, [['history', `in${ext}`, '--init'], ['batch', `in${ext}`, 'targeted.json'], ['batch', `in${ext}`, 'plain.json'], ['history', `in${ext}`]]);
     cli(`batch with the clock by variable ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--out', out]], { env: { ...env, ASTRA_REPRODUCIBLE: '', ASTRA_NO_REPRODUCIBLE: '1' } });
-    cli(`batch stream with an author ${name}`, { ...files, 'lines.jsonl': `${JSON.stringify({ operations: ops.plain })}\n` }, [['batch', `in${ext}`, 'lines.jsonl', '--stream', '--author', 'A. Writer']]);
+    cli(`batch stream with an author ${name}`, files, [['batch', `in${ext}`, '-', '--stream', '--author', 'A. Writer']], { input: `${JSON.stringify({ operations: ops.plain })}\n` });
     cli(`batch with an author ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--author', 'A. Writer', '--out', out]]);
     cli(`batch strict ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--strict', '--out', out]]);
-    cli(`batch stream strict ${name}`, { ...files, 'lines.jsonl': `${JSON.stringify({ operations: ops.plain })}\n` }, [['batch', `in${ext}`, 'lines.jsonl', '--stream', '--strict']]);
+    cli(`batch stream strict ${name}`, files, [['batch', `in${ext}`, '-', '--stream', '--strict']], { input: `${JSON.stringify({ operations: ops.plain })}\n` });
     cli(`batch not reproducible ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--no-reproducible', '--out', out]]);
-    cli(`compose not reproducible ${name}`, files, [['compose', `in${ext}`, 'in.md', '--no-reproducible', '--out', out]]);
+    cli(`compose not reproducible ${name}`, files, [['compose', `in${ext}`, 'in.md', '--out', out]], { env: { ...env, ASTRA_REPRODUCIBLE: '', ASTRA_NO_REPRODUCIBLE: '1' } });
     cli(`batch to a plain name ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--allow-macros', '--out', 'plain-name.docx', '--backup']]);
     cli(`batch macros kept ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--allow-macros', '--out', out]]);
     cli(`create from this template ${name}`, files, [['create', 'made.docx', '--template', `in${ext}`]]);
   }
-});
+}
 
 const clean = (text, dir, ref) => text
   .split(dir).join('<dir>')
@@ -235,7 +235,7 @@ function runCli(job, ref) {
   const dir = folder(job);
   const result = {};
   job.steps.forEach((args, i) => {
-    const r = spawnSync(process.execPath, [path.join(ref, 'packages/cli/dist/cli.js'), ...args], { cwd: dir, env: job.env ?? env, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300000 });
+    const r = spawnSync(process.execPath, [path.join(ref, 'packages/cli/dist/cli.js'), ...args], { cwd: dir, env: job.env ?? env, input: job.input, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300000 });
     result[`step ${i} exit`] = String(r.status);
     const stdout = clean(r.stdout ?? '', dir, ref);
     // A history list names its commits by short hashes, which differ between any two runs.
@@ -250,12 +250,17 @@ const differing = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])]
 let failed = 0;
 let noisy = 0;
 let count = 0;
+// A command that fails on every document compares equal and proves nothing: every kind of job has to work somewhere.
+const worked = new Map();
+const succeeded = (result) => Object.entries(result).every(([k, v]) => (/^step \d+ exit$/.test(k) ? v === '0' : !(/^call /.test(k) && /"ok":\s*false|MCP error/.test(v))));
 async function compare(name, run) {
   if (only && !name.includes(only)) return;
   count++;
   const first = await run(oldRef);
   const again = await run(oldRef);
   const after = await run(newRef);
+  const kind = name.replace(/ [^ ]+\.doc[xm]$/, '');
+  worked.set(kind, (worked.get(kind) ?? 0) + (succeeded(first) ? 1 : 0));
   const noise = new Set(differing(first, again));
   if (noise.size) {
     noisy++;
@@ -318,7 +323,7 @@ if (process.env.KIND !== 'cli') {
   for (const file of documents) {
     const name = path.relative(file.startsWith(oldRef) ? oldRef : root, file);
     const ext = path.extname(file);
-    const ops = operations(file);
+    const ops = await operations(file);
     const files = { [`in${ext}`]: file };
     const open = ['open_document', (dir) => ({ path: path.join(dir, `in${ext}`), summaryOnly: true })];
     const save = (out, more = {}) => ['save_document', (dir, sessionId) => ({ sessionId, outPath: path.join(dir, out), ...more })];
@@ -333,4 +338,6 @@ if (process.env.KIND !== 'cli') {
 }
 
 console.log(`${count} jobs, ${failed} different, ${noisy} with noise`);
-if (failed) process.exit(1);
+const never = [...worked].filter(([, n]) => n === 0).map(([kind]) => kind);
+if (never.length) console.log(`NEVER WORKED: ${never.join('; ')}`);
+if (failed || (never.length && !only)) process.exit(1);
