@@ -14,8 +14,8 @@ jobs:
       matrix:
         kind: [cli, mcp]
     env:
-      OLD: 777aba2
-      NEW: cd80100
+      OLD: 78acd66
+      NEW: d296eb8
       KIND: ${{ matrix.kind }}
     steps:
       - uses: actions/checkout@v4
