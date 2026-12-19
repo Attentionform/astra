@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ['a71d35e', '6670f548']
+        ref: ['a71d35e', 'de68592', '9f54a71']
     steps:
       - uses: actions/checkout@v4
         with:
