@@ -33,10 +33,18 @@ export function bodySectPr(body: Element | null | undefined): Element | null {
   return body ? (directChildren(body, 'w:sectPr')[0] ?? null) : null;
 }
 
+/** The first child element of `el` with this tag. It allocates nothing: every paragraph is asked between two operations. */
+function firstChildNamed(el: Element, tag: string): Element | null {
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    if (node.nodeType === 1 && (node as Element).tagName === tag) return node as Element;
+  }
+  return null;
+}
+
 /** The w:sectPr a paragraph carries in its w:pPr, if any. */
 function paragraphSectPr(paragraph: Element): Element | null {
-  const pPr = directChildren(paragraph, 'w:pPr')[0];
-  return pPr ? (directChildren(pPr, 'w:sectPr')[0] ?? null) : null;
+  const pPr = firstChildNamed(paragraph, 'w:pPr');
+  return pPr ? firstChildNamed(pPr, 'w:sectPr') : null;
 }
 
 /**
@@ -317,6 +325,11 @@ function sectionsMatchFile(sections: Section[], fileSections: FileSection[]): bo
   return true;
 }
 
+/** The page settings a section has in the file. The gutter edge is a setting of the document, so the section keeps it. */
+function pageSetupOfFile(sectPr: Element | null, section: Section): PageSetupProperties {
+  return { ...pageSetupFromSectPr(sectPr), ...(section.pageSetup?.gutterAtTop ? { gutterAtTop: true } : {}) };
+}
+
 /**
  * Brings the model's sections in line with the section breaks the document
  * has, in place, and returns a sentence saying so, or null when they already
@@ -335,7 +348,13 @@ function sectionsMatchFile(sections: Section[], fileSections: FileSection[]): bo
 export function reconcileSections(sections: Section[], body: Element | null | undefined): string | null {
   if (!body || sections.length === 0) return null;
   const fileSections = listFileSections(body);
-  if (sectionsMatchFile(sections, fileSections)) return null;
+  if (sectionsMatchFile(sections, fileSections)) {
+    // A break can go away with the block list already right (section merge): what applies now is what the file says.
+    sections.forEach((section, i) => {
+      section.pageSetup = pageSetupOfFile(fileSections[i].sectPr, section);
+    });
+    return null;
+  }
 
   const blocks = sections.flatMap((section) => section.nodes);
   const known = new Set<Element>(blocks.map((block) => block.xml as Element));
@@ -371,7 +390,7 @@ export function reconcileSections(sections: Section[], body: Element | null | un
       previous.nodes.length === section.nodes.length && previous.nodes.every((node, i) => node === section.nodes[i]);
     section.version = previous.version + (sameBlocks ? 0 : 1);
     section.heading = previous.heading;
-    section.pageSetup = { ...(previous.pageSetup ?? {}), ...(section.pageSetup ?? {}) };
+    if (previous.pageSetup?.gutterAtTop) section.pageSetup = { ...section.pageSetup, gutterAtTop: true };
   });
 
   const before = sections.length;

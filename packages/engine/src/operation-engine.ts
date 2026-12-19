@@ -963,7 +963,12 @@ export class OperationEngine {
             result.appliedCount++;
           }
           this.history.push(op);
-          if (i < sortedOps.length - 1) this.readNewVersions(seen);
+          // The next operation sees the sections, page settings and block facts that this one left.
+          if (i < sortedOps.length - 1) {
+            const sectionNote = this.reconcileSections();
+            if (sectionNote && !result.warnings.includes(sectionNote)) result.warnings.push(sectionNote);
+            this.readNewVersions(seen);
+          }
           batch.onProgress?.(result.appliedCount, sortedOps.length, 'processing');
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -1292,7 +1297,8 @@ export class OperationEngine {
    */
   private reconcileSections(): string | null {
     if (!this.parser) return null;
-    const body = this.parser.getDocumentDom().getElementsByTagName('w:body')[0] ?? null;
+    // Found among the children of the root: a search by tag name walks the whole document, and this runs between operations.
+    const body = (Array.from(this.parser.getDocumentDom().documentElement.childNodes).find((node) => node.nodeName === 'w:body') ?? null) as Element | null;
     const note = reconcileSections(this.ast.sections, body);
     const lacksId = this.ast.sections.slice(0, -1).some((section) => {
       const opener = section.nodes.at(-1)?.xml as Element | undefined;
