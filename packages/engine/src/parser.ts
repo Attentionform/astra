@@ -1975,6 +1975,216 @@ export class DocxParser {
     } catch { ast.sectPrFlags = { titlePg: false, evenAndOddHeaders: false }; }
   }
 
+  /** Reads one block of the body as a reader of the file does: its type, its facts and, for a chart, what the chart part holds. */
+  private readBlock(id: string, element: Element): AstNode {
+    const xmlStr = this.serializer.serializeToString(element);
+
+    let nodeType: 'paragraph' | 'table' | 'chart' | 'chart3d' | 'image' | 'equation' | 'field' | 'list' = element.tagName === 'w:p' ? 'paragraph' : 'table';
+    let chartData: { title?: string; categories?: string[]; series?: { name: string; values: number[]; xValues?: number[]; unpairedX?: number; unpairedY?: number }[]; chartType?: string; holeSize?: number; style?: ChartStyle; synthetic?: boolean } | undefined = undefined;
+    // P2 loop-back: provisional 2D default; refined by sniffing the loaded
+    // chart part below (only true 3D parts become 'chart3d').
+    let detectedChart: { is3D: boolean; chartType: string } | undefined = undefined;
+
+    if (element.tagName === 'w:p' && (xmlStr.includes('http://schemas.openxmlformats.org/drawingml/2006/chart') || xmlStr.includes('c:chart'))) {
+      nodeType = 'chart';
+      const chartEl = element.getElementsByTagName('c:chart')[0];
+      const rId = chartEl?.getAttribute('r:id');
+      if (rId && this.zip) {
+        const relsEntry = this.zip.getEntry('word/_rels/document.xml.rels');
+        if (relsEntry) {
+          try {
+            const relsRaw = relsEntry.getData().toString('utf8');
+            assertNoXxe(relsRaw, 'word/_rels/document.xml.rels');
+            assertNoXxeAdjacent(relsRaw, 'word/_rels/document.xml.rels');
+            const relsDoc = this.parser.parseFromString(relsRaw, 'text/xml');
+            const relNodes = relationshipElements(relsDoc);
+            for (let i = 0; i < relNodes.length; i++) {
+              if (relNodes[i].getAttribute('Id') === rId) {
+                const target = relNodes[i].getAttribute('Target') || '';
+                const chartPath = target.startsWith('word/') ? target : `word/${target}`;
+                const chartEntry = this.zip.getEntry(chartPath);
+                if (chartEntry) {
+                  const chartXml = chartEntry.getData().toString('utf8');
+                  assertNoXxe(chartXml, chartPath);
+                  assertNoXxeAdjacent(chartXml, chartPath);
+                  // P2 loop-back: element sniffing of the loaded chart part —
+                  // never a hardcoded 3D label.
+                  detectedChart = detectChartKindFromXml(chartXml);
+                  nodeType = detectedChart.is3D ? 'chart3d' : 'chart';
+                  const chartDoc = this.parser.parseFromString(chartXml, 'text/xml');
+                  const chartRoot = chartDoc?.documentElement as Element | undefined;
+                  const titleEl = chartRoot ? chartTitleElement(chartRoot) : undefined;
+                  const titleText = titleEl ? (titleEl.getElementsByTagName('a:t')[0]?.textContent ?? undefined) : undefined;
+                  // Provenance: never fabricate a title. A missing title
+                  // stays undefined; it does not make the part synthetic.
+                  const title: string | undefined = titleText || undefined;
+                  const holeEl = chartRoot ? chartElementDescendants(chartRoot, 'holeSize')[0] : undefined;
+                  const holeSize = holeEl ? parseInt(holeEl.getAttribute('val') || '', 10) : undefined;
+                  const pickCache = (parent: Element, names: string[]): Element | undefined => {
+                    for (const name of names) {
+                      const found = chartElementDescendants(parent, name)[0];
+                      if (found) return found;
+                    }
+                    return undefined;
+                  };
+                  const pointValues = (container: Element): string[] => chartElementDescendants(container, 'pt')
+                    .map((pt) => chartElementDescendants(pt, 'v')[0]?.textContent ?? '');
+                  // Support both referenced caches and inline literals:
+                  // strCache (inside strRef) first, strLit as fallback.
+                  // xVal/yVal fallbacks are scatter-only: bubble parts also
+                  // use them but are not a supported shared-x family.
+                  const isScatterPart = detectedChart?.chartType === 'scatter';
+                  const scatterXText = isScatterPart && chartRoot
+                    ? chartScatterXValuesBySeries(chartRoot)
+                    : [];
+                  const catEl = chartRoot ? chartElementDescendants(chartRoot, 'cat')[0] : undefined;
+                  const catContainer = catEl
+                    ? pickCache(catEl, ['strCache', 'strLit'])
+                    : undefined;
+                  let categories: string[] = isScatterPart
+                    ? (scatterSeriesXList(scatterXText, 0) ?? (catContainer ? pointValues(catContainer) : []))
+                    : catContainer ? pointValues(catContainer) : [];
+                  const series: { name: string; values: number[]; xValues?: number[]; unpairedX?: number; unpairedY?: number; chartType?: 'column' | 'line'; axis?: 'primary' | 'secondary' }[] = [];
+                  const serEls = chartRoot ? chartElementDescendants(chartRoot, 'ser') : [];
+                  const comboPart = detectedChart?.chartType === 'combo';
+                  if (comboPart) {
+                    serEls.sort((a, b) => {
+                      const ai = Number(chartElementDescendants(a, 'idx')[0]?.getAttribute('val') ?? Number.NaN);
+                      const bi = Number(chartElementDescendants(b, 'idx')[0]?.getAttribute('val') ?? Number.NaN);
+                      return ai - bi;
+                    });
+                  }
+                  for (let sIdx = 0; sIdx < serEls.length; sIdx++) {
+                    const ser = serEls[sIdx];
+                    const txEl = chartElementDescendants(ser, 'tx')[0];
+                    const nameMatch = txEl ? chartElementDescendants(txEl, 'v')[0]?.textContent : undefined;
+                    const sName = nameMatch || 'Series';
+                    // numCache (inside numRef) first, numLit as fallback.
+                    const valEl = chartElementDescendants(ser, 'val')[0];
+                    const yValEl = isScatterPart && !valEl ? chartElementDescendants(ser, 'yVal')[0] : undefined;
+                    const valContainer = valEl
+                      ? pickCache(valEl, ['numCache', 'numLit'])
+                      : yValEl
+                        ? pickCache(yValEl, ['numCache', 'numLit'])
+                        : undefined;
+                    // Scatter reads x and y by c:pt idx, then pairs only
+                    // points where both sides exist, so a sparse list can
+                    // never shift one coordinate onto another point.
+                    const xOverride = isScatterPart ? scatterSeriesXList(scatterXText, sIdx) : undefined;
+                    if (isScatterPart && xOverride !== undefined && valContainer) {
+                      const paired = pairScatterPointTexts(xOverride, chartPointTextsByIndex(valContainer));
+                      series.push({
+                        name: sName,
+                        values: paired.values,
+                        ...(paired.xValues.length > 0 ? { xValues: paired.xValues } : {}),
+                        ...(paired.unpairedX > 0 ? { unpairedX: paired.unpairedX } : {}),
+                        ...(paired.unpairedY > 0 ? { unpairedY: paired.unpairedY } : {}),
+                      });
+                      continue;
+                    }
+                    if (isScatterPart && xOverride !== undefined) {
+                      // No y container: the whole x list is unpaired, but it
+                      // still belongs to the series and must be reported.
+                      const xOnly = scatterXOnlyValues(xOverride);
+                      series.push({
+                        name: sName,
+                        values: [],
+                        ...(xOnly.xValues.length > 0 ? { xValues: xOnly.xValues } : {}),
+                        ...(xOnly.unpairedX > 0 ? { unpairedX: xOnly.unpairedX } : {}),
+                      });
+                      continue;
+                    }
+                    const values = valContainer
+                      ? pointValues(valContainer).map((v) => parseFloat(v) || 0)
+                      : [];
+                    let comboType: 'column' | 'line' | undefined;
+                    let comboAxis: 'primary' | 'secondary' | undefined;
+                    if (comboPart) {
+                      let plot: Element | null = ser.parentNode as Element | null;
+                      while (plot && plot.localName !== 'barChart' && plot.localName !== 'lineChart') plot = plot.parentNode as Element | null;
+                      if (plot) {
+                        comboType = plot.localName === 'lineChart' ? 'line' : 'column';
+                        const axIds = chartElementDescendants(plot, 'axId').map((el) => el.getAttribute('val'));
+                        comboAxis = axIds.includes('2001') || axIds.includes('2002') ? 'secondary' : 'primary';
+                      }
+                    }
+                    series.push({
+                      name: sName,
+                      values,
+                      ...(comboType ? { chartType: comboType } : {}),
+                      ...(comboAxis ? { axis: comboAxis } : {}),
+                    });
+                  }
+                  // Scatter categories mirror the first series' paired x
+                  // list, so holes a sparse c:xVal list dropped cannot leave
+                  // categories.length out of step with xValues.length.
+                  if (isScatterPart && series.length > 0 && series[0].xValues !== undefined) {
+                    categories = series[0].xValues.map((value) => String(value));
+                  }
+                  // Provenance: never fabricate. A chart is synthetic only
+                  // when data could not be hydrated: no shared categories
+                  // and no per-series x list, no series, or no plot type.
+                  // A missing title alone does not hide real data.
+                  const hasPlot = findPlotElementLocalNames(chartXml).length > 0 || hasPlotLocalName(chartXml, 'view3D');
+                  const resolvedChartType: string | undefined = hasPlot ? detectedChart?.chartType : undefined;
+                  const hasAnyX = categories.length > 0 || series.some((s) => s.xValues !== undefined && s.xValues.length > 0);
+                  const synthetic = !hasAnyX || series.length === 0 || !resolvedChartType;
+                  let chartStyle: ChartStyle | undefined;
+                  try { chartStyle = readChartStyle(chartXml); } catch { chartStyle = undefined; }
+                  let chartFloating: ChartStyle['floating'];
+                  try { chartFloating = readChartFloating(element); } catch { chartFloating = undefined; }
+                  if (chartFloating !== undefined) chartStyle = { ...(chartStyle ?? {}), floating: chartFloating };
+                  chartData = {
+                    ...(title !== undefined ? { title } : {}),
+                    categories,
+                    series,
+                    chartType: resolvedChartType,
+                    ...(holeSize !== undefined ? { holeSize } : {}),
+                    ...(chartStyle !== undefined ? { style: chartStyle } : {}),
+                    ...(synthetic ? { synthetic: true } : {}),
+                  };
+                }
+                break;
+              }
+            }
+          } catch (e) {
+            if (e instanceof Error && (/XXE|DTD|E_VALIDATION/.test(e.message))) throw e;
+          }
+        }
+      }
+    }
+
+    if (nodeType === 'paragraph') nodeType = blockType(element, xmlStr);
+
+    // Persisted-callout rebuild: save strips data-astra-id, so a reopened
+    // callout table carries no marker — its structure is re-read here into
+    // the same metadata.callout shape live inserts carry.
+    const persistedCallout = element.tagName === 'w:tbl' && nodeType === 'table'
+      ? detectPersistedCallout(element)
+      : undefined;
+
+    const node: AstNode = {
+      id,
+      type: nodeType,
+      xml: element,
+      metadata: {
+        ...blockFacts(element, xmlStr),
+        ...(persistedCallout
+          ? { callout: { theme: persistedCallout.theme, title: persistedCallout.title } }
+          : {}),
+        chartData,
+        categories: chartData?.categories,
+        series: chartData?.series,
+        // Provenance: no 'column' default. Unknown stays undefined so TOON
+        // renders explicit-unknown ([CH:?]) instead of a fabricated type.
+        chartType: chartData?.chartType ?? detectedChart?.chartType,
+      },
+      version: 1,
+      checksum: ''
+    };
+    return checksumOnRead(node);
+  }
+
   /**
    * `getAST` without the promise: reading the document waits for nothing.
    *
@@ -2072,213 +2282,7 @@ export class DocxParser {
       // Identity recursion: cell-scoped paragraphs are addressable via
       // getNode/readNode but are NOT root AST nodes (the table owns them).
       if (this.cellScopedIds.has(id)) continue;
-      const xmlStr = this.serializer.serializeToString(element);
-
-      let nodeType: 'paragraph' | 'table' | 'chart' | 'chart3d' | 'image' | 'equation' | 'field' | 'list' = element.tagName === 'w:p' ? 'paragraph' : 'table';
-      let chartData: { title?: string; categories?: string[]; series?: { name: string; values: number[]; xValues?: number[]; unpairedX?: number; unpairedY?: number }[]; chartType?: string; holeSize?: number; style?: ChartStyle; synthetic?: boolean } | undefined = undefined;
-      // P2 loop-back: provisional 2D default; refined by sniffing the loaded
-      // chart part below (only true 3D parts become 'chart3d').
-      let detectedChart: { is3D: boolean; chartType: string } | undefined = undefined;
-
-      if (element.tagName === 'w:p' && (xmlStr.includes('http://schemas.openxmlformats.org/drawingml/2006/chart') || xmlStr.includes('c:chart'))) {
-        nodeType = 'chart';
-        const chartEl = element.getElementsByTagName('c:chart')[0];
-        const rId = chartEl?.getAttribute('r:id');
-        if (rId && this.zip) {
-          const relsEntry = this.zip.getEntry('word/_rels/document.xml.rels');
-          if (relsEntry) {
-            try {
-              const relsRaw = relsEntry.getData().toString('utf8');
-              assertNoXxe(relsRaw, 'word/_rels/document.xml.rels');
-              assertNoXxeAdjacent(relsRaw, 'word/_rels/document.xml.rels');
-              const relsDoc = this.parser.parseFromString(relsRaw, 'text/xml');
-              const relNodes = relationshipElements(relsDoc);
-              for (let i = 0; i < relNodes.length; i++) {
-                if (relNodes[i].getAttribute('Id') === rId) {
-                  const target = relNodes[i].getAttribute('Target') || '';
-                  const chartPath = target.startsWith('word/') ? target : `word/${target}`;
-                  const chartEntry = this.zip.getEntry(chartPath);
-                  if (chartEntry) {
-                    const chartXml = chartEntry.getData().toString('utf8');
-                    assertNoXxe(chartXml, chartPath);
-                    assertNoXxeAdjacent(chartXml, chartPath);
-                    // P2 loop-back: element sniffing of the loaded chart part —
-                    // never a hardcoded 3D label.
-                    detectedChart = detectChartKindFromXml(chartXml);
-                    nodeType = detectedChart.is3D ? 'chart3d' : 'chart';
-                    const chartDoc = this.parser.parseFromString(chartXml, 'text/xml');
-                    const chartRoot = chartDoc?.documentElement as Element | undefined;
-                    const titleEl = chartRoot ? chartTitleElement(chartRoot) : undefined;
-                    const titleText = titleEl ? (titleEl.getElementsByTagName('a:t')[0]?.textContent ?? undefined) : undefined;
-                    // Provenance: never fabricate a title. A missing title
-                    // stays undefined; it does not make the part synthetic.
-                    const title: string | undefined = titleText || undefined;
-                    const holeEl = chartRoot ? chartElementDescendants(chartRoot, 'holeSize')[0] : undefined;
-                    const holeSize = holeEl ? parseInt(holeEl.getAttribute('val') || '', 10) : undefined;
-                    const pickCache = (parent: Element, names: string[]): Element | undefined => {
-                      for (const name of names) {
-                        const found = chartElementDescendants(parent, name)[0];
-                        if (found) return found;
-                      }
-                      return undefined;
-                    };
-                    const pointValues = (container: Element): string[] => chartElementDescendants(container, 'pt')
-                      .map((pt) => chartElementDescendants(pt, 'v')[0]?.textContent ?? '');
-                    // Support both referenced caches and inline literals:
-                    // strCache (inside strRef) first, strLit as fallback.
-                    // xVal/yVal fallbacks are scatter-only: bubble parts also
-                    // use them but are not a supported shared-x family.
-                    const isScatterPart = detectedChart?.chartType === 'scatter';
-                    const scatterXText = isScatterPart && chartRoot
-                      ? chartScatterXValuesBySeries(chartRoot)
-                      : [];
-                    const catEl = chartRoot ? chartElementDescendants(chartRoot, 'cat')[0] : undefined;
-                    const catContainer = catEl
-                      ? pickCache(catEl, ['strCache', 'strLit'])
-                      : undefined;
-                    let categories: string[] = isScatterPart
-                      ? (scatterSeriesXList(scatterXText, 0) ?? (catContainer ? pointValues(catContainer) : []))
-                      : catContainer ? pointValues(catContainer) : [];
-                    const series: { name: string; values: number[]; xValues?: number[]; unpairedX?: number; unpairedY?: number; chartType?: 'column' | 'line'; axis?: 'primary' | 'secondary' }[] = [];
-                    const serEls = chartRoot ? chartElementDescendants(chartRoot, 'ser') : [];
-                    const comboPart = detectedChart?.chartType === 'combo';
-                    if (comboPart) {
-                      serEls.sort((a, b) => {
-                        const ai = Number(chartElementDescendants(a, 'idx')[0]?.getAttribute('val') ?? Number.NaN);
-                        const bi = Number(chartElementDescendants(b, 'idx')[0]?.getAttribute('val') ?? Number.NaN);
-                        return ai - bi;
-                      });
-                    }
-                    for (let sIdx = 0; sIdx < serEls.length; sIdx++) {
-                      const ser = serEls[sIdx];
-                      const txEl = chartElementDescendants(ser, 'tx')[0];
-                      const nameMatch = txEl ? chartElementDescendants(txEl, 'v')[0]?.textContent : undefined;
-                      const sName = nameMatch || 'Series';
-                      // numCache (inside numRef) first, numLit as fallback.
-                      const valEl = chartElementDescendants(ser, 'val')[0];
-                      const yValEl = isScatterPart && !valEl ? chartElementDescendants(ser, 'yVal')[0] : undefined;
-                      const valContainer = valEl
-                        ? pickCache(valEl, ['numCache', 'numLit'])
-                        : yValEl
-                          ? pickCache(yValEl, ['numCache', 'numLit'])
-                          : undefined;
-                      // Scatter reads x and y by c:pt idx, then pairs only
-                      // points where both sides exist, so a sparse list can
-                      // never shift one coordinate onto another point.
-                      const xOverride = isScatterPart ? scatterSeriesXList(scatterXText, sIdx) : undefined;
-                      if (isScatterPart && xOverride !== undefined && valContainer) {
-                        const paired = pairScatterPointTexts(xOverride, chartPointTextsByIndex(valContainer));
-                        series.push({
-                          name: sName,
-                          values: paired.values,
-                          ...(paired.xValues.length > 0 ? { xValues: paired.xValues } : {}),
-                          ...(paired.unpairedX > 0 ? { unpairedX: paired.unpairedX } : {}),
-                          ...(paired.unpairedY > 0 ? { unpairedY: paired.unpairedY } : {}),
-                        });
-                        continue;
-                      }
-                      if (isScatterPart && xOverride !== undefined) {
-                        // No y container: the whole x list is unpaired, but it
-                        // still belongs to the series and must be reported.
-                        const xOnly = scatterXOnlyValues(xOverride);
-                        series.push({
-                          name: sName,
-                          values: [],
-                          ...(xOnly.xValues.length > 0 ? { xValues: xOnly.xValues } : {}),
-                          ...(xOnly.unpairedX > 0 ? { unpairedX: xOnly.unpairedX } : {}),
-                        });
-                        continue;
-                      }
-                      const values = valContainer
-                        ? pointValues(valContainer).map((v) => parseFloat(v) || 0)
-                        : [];
-                      let comboType: 'column' | 'line' | undefined;
-                      let comboAxis: 'primary' | 'secondary' | undefined;
-                      if (comboPart) {
-                        let plot: Element | null = ser.parentNode as Element | null;
-                        while (plot && plot.localName !== 'barChart' && plot.localName !== 'lineChart') plot = plot.parentNode as Element | null;
-                        if (plot) {
-                          comboType = plot.localName === 'lineChart' ? 'line' : 'column';
-                          const axIds = chartElementDescendants(plot, 'axId').map((el) => el.getAttribute('val'));
-                          comboAxis = axIds.includes('2001') || axIds.includes('2002') ? 'secondary' : 'primary';
-                        }
-                      }
-                      series.push({
-                        name: sName,
-                        values,
-                        ...(comboType ? { chartType: comboType } : {}),
-                        ...(comboAxis ? { axis: comboAxis } : {}),
-                      });
-                    }
-                    // Scatter categories mirror the first series' paired x
-                    // list, so holes a sparse c:xVal list dropped cannot leave
-                    // categories.length out of step with xValues.length.
-                    if (isScatterPart && series.length > 0 && series[0].xValues !== undefined) {
-                      categories = series[0].xValues.map((value) => String(value));
-                    }
-                    // Provenance: never fabricate. A chart is synthetic only
-                    // when data could not be hydrated: no shared categories
-                    // and no per-series x list, no series, or no plot type.
-                    // A missing title alone does not hide real data.
-                    const hasPlot = findPlotElementLocalNames(chartXml).length > 0 || hasPlotLocalName(chartXml, 'view3D');
-                    const resolvedChartType: string | undefined = hasPlot ? detectedChart?.chartType : undefined;
-                    const hasAnyX = categories.length > 0 || series.some((s) => s.xValues !== undefined && s.xValues.length > 0);
-                    const synthetic = !hasAnyX || series.length === 0 || !resolvedChartType;
-                    let chartStyle: ChartStyle | undefined;
-                    try { chartStyle = readChartStyle(chartXml); } catch { chartStyle = undefined; }
-                    let chartFloating: ChartStyle['floating'];
-                    try { chartFloating = readChartFloating(element); } catch { chartFloating = undefined; }
-                    if (chartFloating !== undefined) chartStyle = { ...(chartStyle ?? {}), floating: chartFloating };
-                    chartData = {
-                      ...(title !== undefined ? { title } : {}),
-                      categories,
-                      series,
-                      chartType: resolvedChartType,
-                      ...(holeSize !== undefined ? { holeSize } : {}),
-                      ...(chartStyle !== undefined ? { style: chartStyle } : {}),
-                      ...(synthetic ? { synthetic: true } : {}),
-                    };
-                  }
-                  break;
-                }
-              }
-            } catch (e) {
-              if (e instanceof Error && (/XXE|DTD|E_VALIDATION/.test(e.message))) throw e;
-            }
-          }
-        }
-      }
-
-      if (nodeType === 'paragraph') nodeType = blockType(element, xmlStr);
-
-      // Persisted-callout rebuild: save strips data-astra-id, so a reopened
-      // callout table carries no marker — its structure is re-read here into
-      // the same metadata.callout shape live inserts carry.
-      const persistedCallout = element.tagName === 'w:tbl' && nodeType === 'table'
-        ? detectPersistedCallout(element)
-        : undefined;
-
-      const node: AstNode = {
-        id,
-        type: nodeType,
-        xml: element,
-        metadata: {
-          ...blockFacts(element, xmlStr),
-          ...(persistedCallout
-            ? { callout: { theme: persistedCallout.theme, title: persistedCallout.title } }
-            : {}),
-          chartData,
-          categories: chartData?.categories,
-          series: chartData?.series,
-          // Provenance: no 'column' default. Unknown stays undefined so TOON
-          // renders explicit-unknown ([CH:?]) instead of a fabricated type.
-          chartType: chartData?.chartType ?? detectedChart?.chartType,
-        },
-        version: 1,
-        checksum: ''
-      };
-      
-      rootNodes.push(checksumOnRead(node));
+      rootNodes.push(this.readBlock(id, element));
     }
     
     // Extract media files into AST
