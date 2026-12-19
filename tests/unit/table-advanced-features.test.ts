@@ -60,20 +60,20 @@ describe('Advanced Table Features Suite', () => {
 
     const repeatOp: TableOperation = {
       action: 'table',
-      target: 't_001',
+      target: 'table:1',
       operation: 'setHeaderRepeat',
       rowIndex: 1
     };
 
     const cantSplitOp: TableOperation = {
       action: 'table',
-      target: 't_001',
+      target: 'table:1',
       operation: 'setCantSplit'
     };
 
     const vAlignOp: TableOperation = {
       action: 'table',
-      target: 't_001',
+      target: 'table:1',
       operation: 'setVerticalAlign',
       params: { vAlign: 'center' }
     };
@@ -81,7 +81,7 @@ describe('Advanced Table Features Suite', () => {
     const result = await engine.executeBatch({ operations: [repeatOp, cantSplitOp, vAlignOp] as unknown as OperationInput[] });
     expect(result.success).toBe(true);
 
-    const tableNode = ast.sections[0].nodes.find(n => n.id === 't_001');
+    const tableNode = ast.sections[0].nodes.find(n => n.type === 'table');
     expect(tableNode).toBeDefined();
 
     const xmlStr = new XMLSerializer().serializeToString(tableNode!.xml);

@@ -33,7 +33,7 @@ describe('placeholders left after a CLI compose', () => {
     expect(r.stderr).toMatch(/NOTE: \d+ placeholders are left to fill: /);
     const list = lastJson(r.stdout).placeholdersRemaining as Placeholder[];
     const signatureName = list.find((p) => p.text === '[Name]' && p.kind === 'cell')!;
-    expect(signatureName.target).toMatch(/^t_\d+:r2c1:p1$/);
+    expect(signatureName.target).toMatch(/^t_[0-9A-F]{8}:r2c1:p1$/);
     fs.writeFileSync(path.join(dir, 'ops.json'), JSON.stringify([{ action: 'replace', target: signatureName.target, find: '[Name]', text: 'Ada Park' }]));
     expect(run(['--json', 'batch', out, path.join(dir, 'ops.json')]).status).toBe(0);
     const search = lastJson(run(['--json', 'search', out, 'Ada Park']).stdout) as { total: number; hits: Array<{ cell?: string }> };

@@ -1385,7 +1385,8 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     await writeDocx(target, finalBytes);
     // The ids of what the batch added, as `inspect` names them in the file just written.
     const sent = batchInput.operations as unknown as Array<Record<string, unknown>>;
-    const created = await withGatedEngineOutput(out, () => createdIdsAsSaved(idsBefore, ast, finalBytes, sent.map((op) => String(op['action'])), res.createdByOperation));
+    const known = new Set([...idsBefore, ...Object.values(res.renamedIds ?? {})]);
+    const created = await withGatedEngineOutput(out, () => createdIdsAsSaved(known, ast, finalBytes, sent.map((op) => String(op['action'])), res.createdByOperation));
     const history = await recordBatchRevision({ file, target, parser, message: batchRevisionMessage(res.appliedCount, engineOps), noHistory: ctx.noHistory === true });
     print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=${res.appliedCount}${cleared}${skipped} ${formatNormalizedInline(batchNormalized)})${rowSuffix}`);
     const resolution = revisionResolutionOf(res);
@@ -1406,6 +1407,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       appliedCount: res.appliedCount,
       cleared: clearCount,
       skippedIds: res.skippedIds,
+      ...(res.renamedIds ? { renamedIds: res.renamedIds } : {}),
       ...(created && created.createdNodeIds.length > 0 ? created : {}),
       normalized: batchNormalized,
       ...toleratedFields(tolerated),

@@ -114,6 +114,8 @@ function buildKitchenSinkDocx(): Buffer {
   return zip.toBuffer();
 }
 
+const tableId = (ast: DocumentAST, at: number): string => ast.sections.flatMap((s) => s.nodes).filter((n) => n.type === 'table')[at]!.id;
+
 function tableRowText(ast: DocumentAST, tableId: string, fidelity: 'compact' | 'standard' = 'standard'): { text: string; style: string; flags: string } {
   const gen = new ToonGenerator();
   const table = gen.toon(ast, { fidelity });
@@ -130,7 +132,7 @@ function cellAt(toonText: string, coord: string): string | null {
 describe('Wave-2D grid TOON (P1-2)', () => {
   it('table rows render delimited cells with exact coordinates', async () => {
     const ast = await new DocxParser(buildKitchenSinkDocx()).getAST();
-    const { text, flags } = tableRowText(ast, 't_001');
+    const { text, flags } = tableRowText(ast, tableId(ast, 0));
     expect(text).toBe(
       'r1c1 Name | r1c2 Q1 | r1c3 Q2 ; r2c1 Alpha | r2c2 hidden-cover | r2c3 9 ; r3c1 Beta | r3c2 3 | r3c3 4'
     );
@@ -139,7 +141,7 @@ describe('Wave-2D grid TOON (P1-2)', () => {
 
   it('agents address exact cells from TOON alone (no XML re-read)', async () => {
     const ast = await new DocxParser(buildKitchenSinkDocx()).getAST();
-    const { text } = tableRowText(ast, 't_001');
+    const { text } = tableRowText(ast, tableId(ast, 0));
     // Simulated agent: parse coordinates straight out of the TOON text.
     expect(cellAt(text, 'r1c1')).toBe('Name');
     expect(cellAt(text, 'r2c3')).toBe('9');
@@ -149,20 +151,20 @@ describe('Wave-2D grid TOON (P1-2)', () => {
 
   it('hMerge covers are tagged hidden-cover (never leak cover text as values)', async () => {
     const ast = await new DocxParser(buildKitchenSinkDocx()).getAST();
-    const { text } = tableRowText(ast, 't_001');
+    const { text } = tableRowText(ast, tableId(ast, 0));
     expect(text).toContain('r2c2 hidden-cover');
     expect(text).not.toMatch(/r2c2 [^h]/);
   });
 
   it('gridSpan origins are marked (spanN) and later cells skip covered columns', async () => {
     const ast = await new DocxParser(buildKitchenSinkDocx()).getAST();
-    const { text } = tableRowText(ast, 't_002');
+    const { text } = tableRowText(ast, tableId(ast, 1));
     expect(text).toBe('r1c1 H1 | r1c2 H2 | r1c3 H3 ; r2c1 Wide(span2) | r2c3 9');
   });
 
   it('compact stays terse: coordinates present, no standard-only suffix', async () => {
     const ast = await new DocxParser(buildKitchenSinkDocx()).getAST();
-    const compact = tableRowText(ast, 't_001', 'compact');
+    const compact = tableRowText(ast, tableId(ast, 0), 'compact');
     expect(compact.text).toContain('r1c1 Name');
     expect(compact.text).toContain('hidden-cover');
     expect(compact.flags).toBe('[TBL]');
@@ -170,8 +172,8 @@ describe('Wave-2D grid TOON (P1-2)', () => {
 
   it('table style token carries live grid dims (table:RxC)', async () => {
     const ast = await new DocxParser(buildKitchenSinkDocx()).getAST();
-    expect(tableRowText(ast, 't_001').style).toBe('table:3x3');
-    expect(tableRowText(ast, 't_002').style).toBe('table:2x3');
+    expect(tableRowText(ast, tableId(ast, 0)).style).toBe('table:3x3');
+    expect(tableRowText(ast, tableId(ast, 1)).style).toBe('table:2x3');
   });
 
   it('extractTableGrid tags bare hMerge and vMerge covers (ECMA bare-means-continue)', () => {
@@ -405,13 +407,13 @@ describe('Wave-2D docs honesty (P1-7)', () => {
     }
   });
 
-  it('realistic ids: paragraphs are 8-hex, tables t_NNN, section sec_root', async () => {
+  it('realistic ids: paragraphs are 8-hex, tables t_ and a paragraph id, section sec_root', async () => {
     const ast = await new DocxParser(buildKitchenSinkDocx()).getAST();
     expect(ast.sections.map((s) => s.id)).toContain('sec_root');
     const paras = ast.sections[0].nodes.filter((n) => n.type === 'paragraph');
     expect(paras.length).toBeGreaterThan(0);
     for (const p of paras) expect(p.id).toMatch(/^[0-9A-F]{8}$/);
-    expect(ast.sections[0].nodes.filter((n) => n.type === 'table').map((n) => n.id)).toEqual(['t_001', 't_002']);
+    expect(ast.sections[0].nodes.filter((n) => n.type === 'table').map((n) => n.id)).toEqual([expect.stringMatching(/^t_[0-9A-F]{8}$/), expect.stringMatching(/^t_[0-9A-F]{8}$/)]);
   });
 
   it('full fidelity without sectionId throws with remedy', async () => {

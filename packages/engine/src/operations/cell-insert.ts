@@ -1,5 +1,5 @@
 /**
- * `insert` of a paragraph, a table or a picture inside a table cell, named by the cell address (`t_001:r2c3`, or `:p<n>` for one of its paragraphs).
+ * `insert` of a paragraph, a table or a picture inside a table cell, named by the cell address (`t_3F2A9C1B:r2c3`, or `:p<n>` for one of its paragraphs).
  *
  * A picture that goes into a cell with only an empty paragraph takes that paragraph's place, as in Word.
  * The insert runs on a view of that one cell, with the same executor and rules as in the body; a table takes the width of the cell. Without `:p`,

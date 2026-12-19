@@ -1,3 +1,4 @@
+import { namingParagraph } from '../../ooxml/table-grid';
 import * as fs from 'fs';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as path from 'path';
@@ -131,18 +132,21 @@ export const COMPOSE_DOCUMENT_DESCRIPTION =
   'Front matter fills the cover: a block of name: value lines between --- lines at the top, with title, subtitle, client, author, date or any placeholder name; a name with no placeholder comes back in warnings; with a title there, a # heading stays a heading. ' +
   'An italic-only line right under the opening # title becomes the Subtitle. An empty or template dc:title is set from the first Title or Heading 1 (titleSetFrom). Citation numbers restart in each compose. ' +
   'styleGuide (bundled name or .md path) replaces the session guide for later batches and cannot be removed (open a new session to work without one). Without a guide the built-in `default` look applies; "legacy" gives the grey table header for this call only. ' +
-  'Returns {ok:true,opCount,appliedCount,revision,createdNodeIds,results,validation:{valid,errorCount,errors},persistentIds}: createdNodeIds are new ids in document order, usable as anchors; persistentIds maps each created paragraph id (md_0003) to the id the saved file carries after reopening. It clears the redo stack (redoCleared). ' +
+  'Returns {ok:true,opCount,appliedCount,revision,createdNodeIds,results,validation:{valid,errorCount,errors},persistentIds}: createdNodeIds are new ids in document order, usable as anchors; persistentIds maps each created paragraph or table id (md_0003) to the id the saved file carries after reopening. It clears the redo stack (redoCleared). ' +
   'Example {"sessionId":"sess_abc","markdown":"# Plan\\n\\n- a\\n- b\\n"}. Workflow: open_document or new_document -> compose_document -> save_document.';
 
 /** Created paragraph ids mapped to the w14:paraId a saved-and-reopened file reports for them. */
-function persistentParagraphIds(ast: DocHandle['ast'], createdIds: string[]): Record<string, string> {
+function persistentBlockIds(ast: DocHandle['ast'], createdIds: string[]): Record<string, string> {
   const wanted = new Set(createdIds);
   const out: Record<string, string> = {};
   for (const section of ast.sections) {
     for (const node of section.nodes) {
       if (!wanted.has(node.id)) continue;
-      const paraId = (node.xml as Element | undefined)?.getAttribute?.('w14:paraId');
-      if (paraId && paraId.toUpperCase() !== node.id) out[node.id] = paraId.toUpperCase();
+      const xml = node.xml as Element | undefined;
+      const table = xml?.tagName === 'w:tbl';
+      const paraId = (table ? namingParagraph(xml) : xml)?.getAttribute?.('w14:paraId')?.toUpperCase();
+      const saved = paraId && table ? `t_${paraId}` : paraId;
+      if (saved && saved !== node.id) out[node.id] = saved;
     }
   }
   return out;
@@ -542,7 +546,7 @@ export async function handleComposeDocument(
       const afterOrder = liveNodeIdsInOrder(handle.ast);
       const createdNodeIds = afterOrder.filter((id) => !beforeIds.has(id));
       const results = attributeCreatedIds(opActions, aggregate.createdByOperation, createdNodeIds);
-      const persistentIds = persistentParagraphIds(handle.ast, createdNodeIds);
+      const persistentIds = persistentBlockIds(handle.ast, createdNodeIds);
       store.accumulatePendingAudit(handle, appliedCount, [...opTargets, ...createdNodeIds]);
       const pendingRemedy = revisionsRemedyText ?? revisionsRemedy(revisionsPending);
 

@@ -286,14 +286,13 @@ describe('Engine transactional guarantees', () => {
           type: 'table',
           anchor: fAst.sections[0].nodes[0].id,
           position: 'after',
-          id: 't_001',
           params: { rows: 2, cols: 2, data: [['A', 'B'], ['C', 'D']] }
         }
       ]
     });
     const tableRes = await fEngine.executeBatch({
       operations: [
-        { action: 'table', target: 't_001', params: { op: 'unsupported_op' } }
+        { action: 'table', target: 'table:1', params: { op: 'unsupported_op' } }
       ]
     });
     expect(tableRes.success).toBe(false);

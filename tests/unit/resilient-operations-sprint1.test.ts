@@ -86,7 +86,7 @@ describe('Sprint 1 Resilient Operations Unit Tests', () => {
 
       const op: TableOperation = {
         action: 'table',
-        target: 't_1',
+        target: ast.sections[0].nodes.find((n) => n.type === 'table')!.id,
         op: 'setShading',
         headerFill: '#1E3A5F',
         fill: '#F8FAFC',
@@ -144,7 +144,7 @@ describe('Sprint 1 Resilient Operations Unit Tests', () => {
 
       const op: TableOperation = {
         action: 'table',
-        target: 't_1',
+        target: ast.sections[0].nodes.find((n) => n.type === 'table')!.id,
         op: 'setShading',
         fill: '#E2E8F0',
         zebra: false
@@ -173,7 +173,7 @@ describe('Sprint 1 Resilient Operations Unit Tests', () => {
 
       const op: TableOperation = {
         action: 'table',
-        target: 't_1',
+        target: ast.sections[0].nodes.find((n) => n.type === 'table')!.id,
         op: 'setHeaderRepeat',
         rowIndex: 1
       } as any;
@@ -201,7 +201,7 @@ describe('Sprint 1 Resilient Operations Unit Tests', () => {
 
       const op: TableOperation = {
         action: 'table',
-        target: 't_1',
+        target: ast.sections[0].nodes.find((n) => n.type === 'table')!.id,
         op: 'setCantSplit'
       } as any;
 
@@ -225,7 +225,7 @@ describe('Sprint 1 Resilient Operations Unit Tests', () => {
 
       const op: TableOperation = {
         action: 'table',
-        target: 't_1',
+        target: ast.sections[0].nodes.find((n) => n.type === 'table')!.id,
         op: 'setColumnWidths',
         widths: [2500, 3500, 4000]
       } as any;
@@ -259,7 +259,7 @@ describe('Sprint 1 Resilient Operations Unit Tests', () => {
 
       const op: TableOperation = {
         action: 'table',
-        target: 't_1',
+        target: ast.sections[0].nodes.find((n) => n.type === 'table')!.id,
         op: 'setColumnWidth',
         colIndex: 2,
         width: 4500
@@ -295,7 +295,7 @@ describe('Sprint 1 Resilient Operations Unit Tests', () => {
           {
             action: 'execute_operation',
             type: 'table',
-            target: 't_1',
+            target: ast.sections[0].nodes.find((n) => n.type === 'table')!.id,
             op: 'setShading',
             fill: 'F8FAFC'
           } as any
@@ -323,20 +323,20 @@ describe('Sprint 1 Resilient Operations Unit Tests', () => {
           {
             action: 'execute_operations',
             type: 'table',
-            target: 't_1',
+            target: ast.sections[0].nodes.find((n) => n.type === 'table')!.id,
             op: 'setHeaderRepeat',
             rowIndex: 1
           } as any,
           {
             action: 'execute_batch',
             targetType: 'table',
-            target: 't_1',
+            target: ast.sections[0].nodes.find((n) => n.type === 'table')!.id,
             op: 'setCantSplit'
           } as any,
           {
             action: 'operation',
             opType: 'table',
-            target: 't_1',
+            target: ast.sections[0].nodes.find((n) => n.type === 'table')!.id,
             op: 'setColumnWidths',
             widths: [2200, 3300, 4400]
           } as any

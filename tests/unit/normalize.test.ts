@@ -404,21 +404,22 @@ describe('allowlist normalizer', () => {
     const healed = parser.rezip();
     const tcPath = (r: number, c: number): string =>
       `/w:document[1]/w:body[1]/w:tbl[1]/w:tr[${r}]/w:tc[${c}]`;
+    const tableNodeId = /\(node (t_[0-9A-F]{8})\)/.exec(parser.lastNormalizations.join('\n'))?.[1];
     const expected: string[] = [];
     for (let r = 1; r <= 3; r++) {
       for (let c = 1; c <= 2; c++) {
-        expected.push(`Renamed w:tcBdr \u2192 w:tcBorders at ${tcPath(r, c)}/w:tcPr[1]/w:tcBorders[1] (node t_001)`);
+        expected.push(`Renamed w:tcBdr \u2192 w:tcBorders at ${tcPath(r, c)}/w:tcPr[1]/w:tcBorders[1] (node ${tableNodeId})`);
       }
     }
     for (let r = 1; r <= 3; r++) {
       for (let c = 1; c <= 2; c++) {
-        expected.push(`Infilled w:val="clear" on w:shd at ${tcPath(r, c)}/w:tcPr[1]/w:shd[1] (node t_001)`);
+        expected.push(`Infilled w:val="clear" on w:shd at ${tcPath(r, c)}/w:tcPr[1]/w:shd[1] (node ${tableNodeId})`);
       }
     }
     for (let r = 1; r <= 3; r++) {
       for (let c = 1; c <= 2; c++) {
         expected.push(
-          `Reordered w:tcPr into schema order at ${tcPath(r, c)}/w:tcPr[1] (node t_001): [w:shd,w:tcBorders,w:tcMar] \u2192 [w:tcBorders,w:shd,w:tcMar]`
+          `Reordered w:tcPr into schema order at ${tcPath(r, c)}/w:tcPr[1] (node ${tableNodeId}): [w:shd,w:tcBorders,w:tcMar] \u2192 [w:tcBorders,w:shd,w:tcMar]`
         );
       }
     }

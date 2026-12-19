@@ -106,7 +106,7 @@ import {
   contentTypeForRelationship,
 } from './parser/rel-utils';
 import { getNodeFromAST } from './parser/ast-utils';
-import { readTableGrid, rowCells, tableRows } from './ooxml/table-grid';
+import { readTableGrid, rowCells, tableRows, namingParagraph } from './ooxml/table-grid';
 import { detectPersistedCallout } from './parser/callout';
 import { hasLiveNumberingForSync } from './parser/numbering';
 
@@ -1119,14 +1119,48 @@ export class DocxParser {
     }
   }
 
+  private freeTableId(paraId: string): string {
+    let id = `t_${paraId}`;
+    for (let n = 1; this.nodeMap.has(id); n++) id = `t_${paraId}_dup${n > 1 ? n : ''}`;
+    return id;
+  }
+
+  /**
+   * Renames each table whose first cell now starts with another paragraph (a row or column was removed or put before it), to the id a
+   * reopened file gives it. Returns what each old id is now.
+   *
+   * @internal
+   */
+  public renameMovedTables(): Record<string, string> {
+    const moved: Array<{ from: string; element: Element; paraId: string }> = [];
+    for (const [id, element] of this.nodeMap) {
+      if (element.tagName !== 'w:tbl' || !id.startsWith('t_') || !element.parentNode) continue;
+      const named = namingParagraph(element);
+      if (!named) continue;
+      if (!isValidParaId(named.getAttribute('w14:paraId'))) stampWordIds(this.documentDom);
+      const paraId = named.getAttribute('w14:paraId')!;
+      if (id !== `t_${paraId}` && !id.startsWith(`t_${paraId}_dup`)) moved.push({ from: id, element, paraId });
+    }
+    // All old names are given up before any new one is taken: two tables can trade their first cells.
+    const scoped = new Set(moved.filter(({ from }) => this.cellScopedIds.delete(from)).map(({ from }) => from));
+    for (const { from } of moved) this.nodeMap.delete(from);
+    const renamed: Record<string, string> = {};
+    for (const { from, element, paraId } of moved) {
+      const to = this.freeTableId(paraId);
+      element.setAttribute('data-astra-id', to);
+      this.nodeMap.set(to, element);
+      if (scoped.has(from)) this.cellScopedIds.add(to);
+      renamed[from] = to;
+    }
+    return renamed;
+  }
+
   private assignStableIds() {
     this.nodeMap.clear();
     this.cellScopedIds.clear();
     const body = this.documentDom.getElementsByTagName('w:body')[0];
     if (!body) return;
 
-    let tCounter = 1;
-    let nestedTCounter = 1;
 
     // A-4: pre-scan valid native paraIds so minted ids never collide.
     const usedParaIds = new Set<string>();
@@ -1183,38 +1217,22 @@ export class DocxParser {
       if (cellScoped) this.cellScopedIds.add(id);
     };
 
+    // A table is named by the paragraph id of its first cell, so its id does not move when tables are added or removed above it.
     const registerTable = (node: Element, cellScoped = false) => {
-      if (cellScoped) {
-        // Nested tables: cell-scoped, excluded from root consumers, and kept
-        // off the body t_ counter so body t_ numbering matches legacy order.
-        let id = `t_cell_${nestedTCounter.toString().padStart(3, '0')}`;
-        let n = 1;
-        while (this.nodeMap.has(id)) {
-          id = `t_cell_${nestedTCounter.toString().padStart(3, '0')}_dup${n > 1 ? n : ''}`;
-          n++;
-        }
-        node.setAttribute('data-astra-id', id);
-        this.nodeMap.set(id, node);
-        this.cellScopedIds.add(id);
-        nestedTCounter++;
-        return;
-      }
-      let id = `t_${tCounter.toString().padStart(3, '0')}`;
-      let n = 1;
-      while (this.nodeMap.has(id)) {
-        id = `t_${tCounter.toString().padStart(3, '0')}_dup${n > 1 ? n : ''}`;
-        n++;
-      }
+      const named = namingParagraph(node);
+      let paraId = named?.getAttribute('w14:paraId');
+      if (named && (!paraId || !isValidParaId(paraId))) paraId = mintParaId(named);
+      const id = this.freeTableId(paraId ?? 'EMPTY');
       node.setAttribute('data-astra-id', id);
       this.nodeMap.set(id, node);
-      tCounter++;
+      if (cellScoped) this.cellScopedIds.add(id);
     };
 
     // Identity recursion: every w:p inside w:tr/w:tc gets the same stable
     // identity as a body paragraph (native w14:paraId reuse or minted id
     // from the shared pool — collisions with the body map are impossible
-    // by construction). Nested tables register cell-scoped (t_cell_ ids,
-    // off the body t_ counter) and recurse. Cell-scoped ids are flagged
+    // by construction). Nested tables register cell-scoped (the same t_ ids,
+    // not listed with the body tables) and recurse. Cell-scoped ids are flagged
     // so root-level consumers skip them while direct lookups
     // (getNode/readNode/updateNode) resolve them.
     const registerTableCellContent = (tbl: Element): void => {

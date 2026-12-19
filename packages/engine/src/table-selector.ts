@@ -17,7 +17,7 @@ export function numberedTables(ast: DocumentAST): Node[] {
   return ast.sections.flatMap((s) => s.nodes).filter((n) => n.type === 'table' && (n.xml as Element | undefined)?.tagName === 'w:tbl' && !isEquationTable(n.xml as Element));
 }
 
-/** `Table 2 (t_001) "Item | Owner"`: the number, the id and the first row. */
+/** `Table 2 (t_3F2A9C1B) "Item | Owner"`: the number, the id and the first row. */
 function describeTable(table: Node, number: number): string {
   const row = (table.xml as Element).getElementsByTagName('w:tr')[0];
   const cells = row ? Array.from(row.getElementsByTagName('w:tc'), (tc) => Array.from(tc.getElementsByTagName('w:p'), (p) => visibleText(p)).join(' ').trim()) : [];

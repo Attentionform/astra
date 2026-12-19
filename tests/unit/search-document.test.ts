@@ -38,7 +38,7 @@ describe('searchDocument reads every part of the document with one text', () => 
     expect(where).toEqual(['word/document.xml', 'word/endnotes.xml', 'word/footer1.xml', 'word/footnotes.xml', 'word/header1.xml']);
     expect(result.total).toBe(5);
     const tableHit = result.hits.find((h) => h.part === 'word/document.xml')!;
-    expect(tableHit.cell).toMatch(/^t_\d+:r2c2$/);
+    expect(tableHit.cell).toMatch(/^t_[0-9A-F]{8}:r2c2$/);
     expect(tableHit.nodeId).toMatch(/^t_/);
   });
 
@@ -149,7 +149,7 @@ describe('a table inside a table cell', () => {
     for (const q of ['outer', 'deep one', 'deep two']) {
       const r = await searchDocument(parser, ast, q);
       expect(r.total, q).toBe(1);
-      expect(r.hits[0].cell, q).toMatch(/^t_\d+:r1c1/);
+      expect(r.hits[0].cell, q).toMatch(/^t_[0-9A-F]{8}:r1c1/);
     }
   });
 });

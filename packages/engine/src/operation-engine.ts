@@ -245,6 +245,11 @@ export interface ExecutionResult {
    * operation of a batch that changed nothing (a failed one, or a dry run).
    */
   createdByOperation: string[][];
+  /**
+   * Tables whose id changed, from the old id to the new one: a table is named by the first paragraph of its first cell, so removing the
+   * first row or column, or putting one before it, renames it. The old id is valid until the batch ends.
+   */
+  renamedIds?: Record<string, string>;
   /** Advisory table warnings (e.g. low-contrast fills). Additive, never a failure. */
   warnings: string[];
   /** Tracked changes (insertions and deletions) that are still pending in the document after the batch. */
@@ -626,9 +631,10 @@ export class OperationEngine {
       if (drawingPrune?.skipped) warnings.push(`cleanupSkipped: ${drawingPrune.skipped}`);
       this.readEditedBlocks(versionsBefore);
       this.parser?.readHeaderFooterParts(this.ast);
+      const renamedIds = this.renameMovedTables();
       this.validateASTIntegrity();
       this.history.push(op);
-      return { warnings };
+      return { warnings, ...(renamedIds ? { renamedIds } : {}) };
     } catch (err: unknown) {
       this.owedRevisionRefresh = null;
       this.history.splice(historyBase);
@@ -1005,6 +1011,11 @@ export class OperationEngine {
       }
       this.readEditedBlocks(versionsBefore);
       this.parser?.readHeaderFooterParts(this.ast);
+      const renamed = this.renameMovedTables();
+      if (renamed) {
+        result.renamedIds = renamed;
+        for (const made of result.createdByOperation) made.splice(0, made.length, ...made.map((id) => renamed[id] ?? id));
+      }
       this.validateASTIntegrity();
       this.keepLive(result.createdByOperation);
       batch.onProgress?.(result.appliedCount, sortedOps.length, 'completed');
@@ -1027,6 +1038,7 @@ export class OperationEngine {
         this.restoreAfterFailedBatch(snapshot, pkgSnap);
         this.history.splice(historyBase);
         for (const made of result.createdByOperation) made.length = 0;
+        delete result.renamedIds;
         applyRevisionReport(result, this.countPendingRevisions(), result.revisionResolution);
       }
 
@@ -1049,6 +1061,7 @@ export class OperationEngine {
       // so callers cannot mistake rolled-back skips for live outcome.
       result.skippedIds = [];
       result.createdByOperation = batch.operations.map(() => []);
+      delete result.renamedIds;
       result.warnings = [];
       result.possiblyStaleBodyRefs = [];
       // R-1: rewound state — report what remains after rollback, not the attempt.
@@ -1138,6 +1151,19 @@ export class OperationEngine {
    * The text and flags of every block that the operations added or changed, read from the document as a reader of the saved file reads
    * them. An operation does not work them out itself. Blocks that no operation touched are not read again.
    */
+  /** Gives each table whose first cell changed the id a reopened file gives it, in the model too. Undefined when none did. */
+  private renameMovedTables(): Record<string, string> | undefined {
+    const renamed = this.parser?.renameMovedTables() ?? {};
+    if (Object.keys(renamed).length === 0) return undefined;
+    for (const section of this.ast.sections) {
+      for (const node of section.nodes) {
+        const to = renamed[node.id];
+        if (to !== undefined && this.parser!.nodeMap.get(to) === node.xml) node.id = to;
+      }
+    }
+    return renamed;
+  }
+
   private readEditedBlocks(before: Map<DocumentNode, number>): void {
     for (const section of this.ast.sections) {
       for (const node of section.nodes) {
@@ -1550,7 +1576,7 @@ export class OperationEngine {
     if (missing) {
       return `"${missing[1]}" looks like an id from compose_document. It may be an id of a session that was closed and reopened, ` +
         `a mistyped id, or a node that was deleted. If the document was reopened, use the paragraph id from persistentIds in the compose response, ` +
-        `find the text with search_content, or re-read ids with inspect_document. Table ids are renumbered by position (t_001...) after reopen.`;
+        `find the text with search_content, or re-read ids with inspect_document. A table is named t_ and the paragraph id of its first cell, and is renamed when that cell is removed.`;
     }
     // Stale node-id hint for every "not found" EXCEPT the word-level match
     // miss ("text ... not found in node ...", operations/style.ts), which

@@ -24,7 +24,7 @@ Needs `operation`, one of: `insert`.
 ## Notes
 
 - A client `id` is accepted.
-- anchor is a paragraph or a table cell (t_001:r2c1).
+- anchor is a paragraph or a table cell (t_3F2A9C1B:r2c1).
 - text is written as it is given. For a formula or bold words in a note, write the note with compose ([^1] and [^1]: ...).
 - To change the text of a note later, search for words of it: replace, style, namedStyle and clearFormat take the [paragraph: <id>] that search prints.
 

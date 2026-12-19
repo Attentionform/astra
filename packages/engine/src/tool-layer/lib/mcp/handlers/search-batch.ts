@@ -43,7 +43,7 @@ export interface SearchMatch {
   nodeId?: string;
   /** For a header or footer paragraph: its stable id, the same on every read and after a save and reload. */
   paragraphId?: string;
-  /** For a table: the address of the cell that holds the match, such as `t_001:r3c1`. */
+  /** For a table: the address of the cell that holds the match, such as `t_3F2A9C1B:r3c1`. */
   cell?: string;
   part: string;
   kind: string;
@@ -127,6 +127,8 @@ export async function handleExecuteBatch(
       warnings: string[];
       /** New node ids created by this batch, in post-batch document order. */
       createdNodeIds: string[];
+      /** Tables whose first row or column changed: old id to new id. */
+      renamedIds?: Record<string, string>;
       /** Per-op attribution (client `id` claims are exact; remainder best-effort). */
       results: BatchOpCreatedIds[];
       /** R-1: pending tracked revisions (w:ins + w:del) remaining after the batch. */
@@ -393,7 +395,8 @@ export async function handleExecuteBatch(
       // Created-id envelope: exact flat list (post-batch document order) plus
       // per-op attribution, then feed the since-save audit accumulator.
       const afterOrder = collectAstIdTexts(handle.ast).order;
-      const createdNodeIds = afterOrder.filter((id) => !beforeIds.has(id));
+      const renamedTo = new Set(Object.values(res.renamedIds ?? {}));
+      const createdNodeIds = afterOrder.filter((id) => !beforeIds.has(id) && !renamedTo.has(id));
       const results = attributeCreatedIds(opActions, res.createdByOperation, createdNodeIds);
       store.accumulatePendingAudit(handle, res.appliedCount, [...opTargets, ...createdNodeIds]);
       // R-1: carry the engine pending-revisions count through (same remedy
@@ -434,6 +437,7 @@ export async function handleExecuteBatch(
         ],
         createdNodeIds,
         results,
+        ...(res.renamedIds ? { renamedIds: res.renamedIds } : {}),
         revisionsPending: batchRevisionsPending,
         ...(res.revisionResolution ? { revisionResolution: res.revisionResolution } : {}),
         ...(res.revisionIds?.length ? { revisionIds: res.revisionIds } : {}),

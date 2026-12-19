@@ -310,7 +310,7 @@ export function findNode(ast: DocumentAST, id: unknown): Node | undefined {
   return standInFor(ast, table, addr, resolveCellParagraph(table, addr));
 }
 
-/** One paragraph of a table cell, with the address an edit can use for it (`t_001:r2c3`, plus `:p2` when the cell has several paragraphs). */
+/** One paragraph of a table cell, with the address an edit can use for it (`t_3F2A9C1B:r2c3`, plus `:p2` when the cell has several paragraphs). */
 export interface CellParagraph {
   address: string;
   paragraph: Element;
@@ -343,7 +343,7 @@ export function tableCellParagraphs(table: Node): CellParagraph[] {
   return out;
 }
 
-/** For a table hit: the cell addresses (`t_001:r2c3`) whose text passes `test`, usable as edit targets. */
+/** For a table hit: the cell addresses (`t_3F2A9C1B:r2c3`) whose text passes `test`, usable as edit targets. */
 export function cellAddressesMatching(table: Node, test: (text: string) => boolean, limit = 5): string[] {
   const out: string[] = [];
   for (const { address, paragraph } of tableCellParagraphs(table)) {

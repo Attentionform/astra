@@ -173,3 +173,20 @@ export function columnWidths(grid: TableGrid): number[] {
   const average = known.length ? Math.round(known.reduce((sum, w) => sum + w, 0) / known.length) : 2000;
   return Array.from({ length: grid.columns }, (_, i) => known[i] ?? average);
 }
+
+/** The paragraph that names a table: the first paragraph of its first cell, not one of a table inside that cell. */
+export function namingParagraph(tbl: Element): Element | undefined {
+  const first = (holder: Element): Element | undefined => {
+    for (const child of Array.from(holder.childNodes) as Element[]) {
+      if (child.tagName === 'w:p') return child;
+      if (child.tagName === 'w:sdt' || child.tagName === 'w:sdtContent' || child.tagName === 'w:customXml') {
+        const inner = first(child);
+        if (inner) return inner;
+      }
+    }
+    return undefined;
+  };
+  const row = tableRows(tbl)[0];
+  const cell = row && rowCells(row)[0];
+  return cell && first(cell);
+}

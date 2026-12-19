@@ -79,7 +79,7 @@ ASTra loads `.docx` zip packages directly into memory. At no point is an archive
 When a document is parsed, ASTra walks the `w:body` container and indexes all nodes with stable identifiers:
 - **Paragraphs (`w:p`)**: Reuses native `w14:paraId` 8-character hexadecimal tokens when present (e.g. `4F3A2B1C`), minting a valid replacement when missing. A repeat paragraph sharing one native paraId keeps a `<paraId>_dup` session id instead, and saving refuses until the repeat is deleted and its text reinserted for a fresh id.
 - **Ids Word asks for**: every paragraph and table row carries a `w14:paraId`, and every picture and shape a `wp14:anchorId` and `wp14:editId`. Word renews the ids of all paragraphs of a document in which one of these is missing.
-- **Tables (`w:tbl`)**: Indexed sequentially (`t_001`, `t_002`).
+- **Tables (`w:tbl`)**: `t_` and the paragraph id of the first cell (`t_3F2A9C1B`), so a table keeps its id when tables are added or removed around it. Removing the first row or column, or putting one before it, renames the table; the batch result lists the change in `renamedIds`.
 - **Structured Document Tags (`w:sdt`)**: Traversed recursively so wrapped forms, controls, and fields remain fully addressable.
 
 These IDs persist throughout the entire lifecycle of an editing session. An AI agent can inspect a document, retrieve a stable node ID, and target mutations with 100% precision without relying on fragile string offsets.

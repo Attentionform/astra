@@ -522,34 +522,34 @@ describe('contrast guardrail', () => {
 describe('schema gate for the new surface', () => {
   it('strict schema accepts the new sub-ops with flat args', () => {
     expect(validateOperationStrict({
-      action: 'table', target: 't_001', operation: 'setCellAlignment',
+      action: 'table', target: 'table:1', operation: 'setCellAlignment',
       rowIndex: 1, colIndex: 2, align: 'center',
     } as never).ok).toBe(true);
     expect(validateOperationStrict({
-      action: 'table', target: 't_001', operation: 'setCellPadding',
+      action: 'table', target: 'table:1', operation: 'setCellPadding',
       rowIndex: 1, colIndex: 2, padding: 100,
     } as never).ok).toBe(true);
     expect(validateOperationStrict({
-      action: 'table', target: 't_001', operation: 'setCellPadding',
+      action: 'table', target: 'table:1', operation: 'setCellPadding',
       padding: { top: 100, left: 150 },
     } as never).ok).toBe(true);
     expect(validateOperationStrict({
-      action: 'table', target: 't_001', operation: 'setColumnWidths',
+      action: 'table', target: 'table:1', operation: 'setColumnWidths',
       columnWidths: [2000, 3000],
     } as never).ok).toBe(true);
   });
 
   it('strict schema rejects bad align, negative padding, unknown sub-op', () => {
     expect(OperationSchema.safeParse({
-      action: 'table', target: 't_001', operation: 'setCellAlignment',
+      action: 'table', target: 'table:1', operation: 'setCellAlignment',
       rowIndex: 1, colIndex: 2, align: 'justify',
     }).success).toBe(false);
     expect(OperationSchema.safeParse({
-      action: 'table', target: 't_001', operation: 'setCellPadding',
+      action: 'table', target: 'table:1', operation: 'setCellPadding',
       rowIndex: 1, colIndex: 2, padding: -5,
     }).success).toBe(false);
     expect(() => validateOperationStrict({
-      action: 'table', target: 't_001', operation: 'frobCells',
+      action: 'table', target: 'table:1', operation: 'frobCells',
     })).toThrow(/E_VALIDATION/);
   });
 });
@@ -629,22 +629,25 @@ describe('nested tables keep legacy root shape', () => {
     const control = await freshTwoBodyTables();
     const controlSummary = new DocxParser(control.parser.rezip(control.ast)).getStructuralSummary();
     const controlSummaryTables = controlSummary.nodes.filter((n) => (n as any).type === 'table');
-    expect(controlSummaryTables.map((n) => n.id)).toEqual(['t_001', 't_002']);
+    const bodyTableIds = controlSummaryTables.map((n) => n.id);
+    expect(bodyTableIds).toEqual([expect.stringMatching(/^t_[0-9A-F]{8}$/), expect.stringMatching(/^t_[0-9A-F]{8}$/)]);
 
-    const live = await freshTwoBodyTables();
-    const firstTblEl = (live.ast.sections[0].nodes.find((n: any) => n.id === live.ids[0]).xml as Element);
+    // The same file, opened again, gets a table inside its first table: the body tables keep their ids.
+    const liveParser = new DocxParser(control.parser.rezip(control.ast));
+    const live = { parser: liveParser, ast: (await liveParser.getAST()) as any };
+    const firstTblEl = (live.ast.sections[0].nodes.find((n: any) => n.id === bodyTableIds[0]).xml as Element);
     const hostTc = directTcs(directTrs(firstTblEl)[0])[0];
     hostTc.appendChild(buildNestedTable(hostTc.ownerDocument, 'NESTED'));
     const reloaded = new DocxParser(live.parser.rezip(live.ast));
 
     const summary = reloaded.getStructuralSummary();
     const summaryTables = summary.nodes.filter((n) => (n as any).type === 'table');
-    expect(summaryTables.map((n) => n.id)).toEqual(['t_001', 't_002']);
+    expect(summaryTables.map((n) => n.id)).toEqual(bodyTableIds);
     expect(summary.nodes.length).toBe(controlSummary.nodes.length);
 
     const rast: any = await reloaded.getAST();
     const astTables = rast.sections[0].nodes.filter((n: any) => n.type === 'table');
-    expect(astTables.map((n: any) => n.id)).toEqual(['t_001', 't_002']);
+    expect(astTables.map((n: any) => n.id)).toEqual(bodyTableIds);
     const cast: any = await new DocxParser(control.parser.rezip(control.ast)).getAST();
     expect(rast.sections[0].nodes.length).toBe(cast.sections[0].nodes.length);
 
@@ -679,7 +682,7 @@ describe('nested tables keep legacy root shape', () => {
     expect(reloaded.isTableCellScopedId(nestedTblId!)).toBe(true);
     expect(summaryIds.has(nestedTblId!)).toBe(false);
     expect(astIds.has(nestedTblId!)).toBe(false);
-    expect(nestedTblId!.startsWith('t_cell_')).toBe(true);
+    expect(nestedTblId).toMatch(/^t_[0-9A-F]{8}$/);
   });
 });
 

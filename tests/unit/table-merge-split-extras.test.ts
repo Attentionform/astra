@@ -203,7 +203,7 @@ describe('columns on a merged table', () => {
   }
 
   it('deleteColumn through a merged cell keeps its text and narrows it', async () => {
-    const { parser, result } = await apply([{ action: 'table', operation: 'deleteColumn', target: 't_001', index: 2 }]);
+    const { parser, result } = await apply([{ action: 'table', operation: 'deleteColumn', target: 'table:1', index: 2 }]);
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
     const xml = parser.readDocumentXml();
     expect(xml).toContain('head');
@@ -212,7 +212,7 @@ describe('columns on a merged table', () => {
   });
 
   it('addColumn inside a merged cell widens it and adds a cell to the other rows', async () => {
-    const { parser, result } = await apply([{ action: 'table', operation: 'addColumn', target: 't_001', afterIndex: 1, width: 1000 }]);
+    const { parser, result } = await apply([{ action: 'table', operation: 'addColumn', target: 'table:1', afterIndex: 1, width: 1000 }]);
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
     const xml = parser.readDocumentXml();
     expect(xml.match(/<w:gridCol /g)).toHaveLength(5);
@@ -224,7 +224,7 @@ describe('columns on a merged table', () => {
   });
 
   it('setColumnWidths sets every cell from the grid, merged cells by their sum', async () => {
-    const { parser, result } = await apply([{ action: 'table', operation: 'setColumnWidths', target: 't_001', widths: [1000, 1000, 1000, 1000] }]);
+    const { parser, result } = await apply([{ action: 'table', operation: 'setColumnWidths', target: 'table:1', widths: [1000, 1000, 1000, 1000] }]);
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
     const xml = parser.readDocumentXml();
     expect(xml).toMatch(/<w:tcW w:w="3000" w:type="dxa"\/>/);
@@ -232,7 +232,7 @@ describe('columns on a merged table', () => {
   });
 
   it('setColumnWidths with the wrong number of widths is refused and names the grid', async () => {
-    const { result } = await apply([{ action: 'table', operation: 'setColumnWidths', target: 't_001', widths: [1000, 1000] }]);
+    const { result } = await apply([{ action: 'table', operation: 'setColumnWidths', target: 'table:1', widths: [1000, 1000] }]);
     expect(result.success).toBe(false);
     expect(JSON.stringify(result.errors)).toContain('4 grid columns');
   });
@@ -240,7 +240,7 @@ describe('columns on a merged table', () => {
   it('deleteColumn on a one-column table is refused', async () => {
     const parser = new DocxParser(makeDocx({ body: tableXml([4000], [['a'], ['b']]) }));
     const ast = await parser.getAST();
-    const result = await new OperationEngine(ast, parser).executeBatch({ operations: [{ action: 'table', operation: 'deleteColumn', target: 't_001', index: 1 }] as never });
+    const result = await new OperationEngine(ast, parser).executeBatch({ operations: [{ action: 'table', operation: 'deleteColumn', target: 'table:1', index: 1 }] as never });
     expect(result.success).toBe(false);
   });
 });
@@ -255,7 +255,7 @@ describe('rows beside vertical merges', () => {
   }
 
   it('deleting the first row of a merge keeps its text in the next row, which starts the merge', async () => {
-    const { parser, result } = await apply([{ action: 'table', operation: 'deleteRow', target: 't_001', index: 2 }]);
+    const { parser, result } = await apply([{ action: 'table', operation: 'deleteRow', target: 'table:1', index: 2 }]);
     expect(result.success, JSON.stringify(result.errors)).toBe(true);
     const xml = parser.readDocumentXml();
     expect(xml).toContain('keep');
@@ -265,7 +265,7 @@ describe('rows beside vertical merges', () => {
   });
 
   it('text for a new cell inside a merge is refused instead of hidden', async () => {
-    const { result } = await apply([{ action: 'table', operation: 'addRow', target: 't_001', afterIndex: 2, cells: ['x', 'hidden'] }]);
+    const { result } = await apply([{ action: 'table', operation: 'addRow', target: 'table:1', afterIndex: 2, cells: ['x', 'hidden'] }]);
     expect(result.success).toBe(false);
     expect(JSON.stringify(result.errors)).toContain('inside a merged cell');
   });

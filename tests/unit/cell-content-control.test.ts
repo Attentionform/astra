@@ -25,7 +25,7 @@ describe('paragraphs of a cell inside a content control', () => {
     const found = await searchDocument(parser, ast, 'Ada Park');
     expect(found.total).toBe(1);
     const cell = found.hits[0]!.cell!;
-    expect(cell).toMatch(/^t_\d+:r1c1$/);
+    expect(cell).toMatch(/^t_[0-9A-F]{8}:r1c1$/);
     const engine = new OperationEngine(ast, parser);
     const edit = await engine.executeBatch({ operations: [{ action: 'replace', target: cell, find: 'Ada', text: 'Grace' }] });
     expect(edit.success, JSON.stringify(edit.errors)).toBe(true);

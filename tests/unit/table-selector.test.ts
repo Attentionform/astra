@@ -50,8 +50,8 @@ describe('table:N', () => {
     expect(res.success).toBe(false);
     const said = JSON.stringify(res.errors);
     expect(said).toMatch(/2 tables/);
-    expect(said).toMatch(/Table 1 \(t_\d+\).*first/);
-    expect(said).toMatch(/Table 2 \(t_\d+\).*second/);
+    expect(said).toMatch(/Table 1 \(t_[0-9A-F]{8}\).*first/);
+    expect(said).toMatch(/Table 2 \(t_[0-9A-F]{8}\).*second/);
   });
 
   it('is shown beside each body table when asked for, as inspect on the command line asks', async () => {

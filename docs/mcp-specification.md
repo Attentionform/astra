@@ -320,8 +320,8 @@ Fast text search across paragraphs, table cells, and runs.
       "preview": "1. Executive Summary"
     },
     {
-      "id": "t_001",
-      "cell": "t_001:r3c1",
+      "id": "t_3F2A9C1B",
+      "cell": "t_3F2A9C1B:r3c1",
       "part": "word/document.xml",
       "kind": "cell",
       "headingPath": ["1. Executive Summary"],
@@ -332,7 +332,7 @@ Fast text search across paragraphs, table cells, and runs.
 }
 ```
 
-A table hit is one hit for each cell paragraph that holds the match. It has `id` (the table) and `cell` (the address of the paragraph, such as `t_001:r3c1`, or `t_001:r3c1:p2` when the cell has several paragraphs). Pass `cell` as the `target` of an edit (see **Table cells** under `execute_batch`).
+A table hit is one hit for each cell paragraph that holds the match. It has `id` (the table) and `cell` (the address of the paragraph, such as `t_3F2A9C1B:r3c1`, or `t_3F2A9C1B:r3c1:p2` when the cell has several paragraphs). Pass `cell` as the `target` of an edit (see **Table cells** under `execute_batch`).
 
 A result holds at most 50 matches. When more exist the response carries `"truncated": true`; narrow the query or search a smaller scope to see the rest.
 
@@ -349,7 +349,7 @@ Executes an atomic array of typed operations (1–500 ops) with schema validatio
 
 **Inline formatting in inserted table cells.** Cell strings accept inline Markdown: `**urgent**` makes bold text, `*note*` makes italic text, and `[site](https://example.com)` creates a link. Ordinary text such as `*.docx` and `5 * 2` stays literal. To display Markdown delimiters literally, escape each delimiter. For example, in a JSON operation, use `"rows": [["\\*\\*urgent\\*\\*"]]` to display `**urgent**` as unformatted text; each Markdown backslash is doubled for JSON. Backticks create code formatting.
 
-**Table cells.** The paragraph in a table cell has no id of its own, so name it as `<tableId>:r<row>c<col>` (for example `t_001:r3c2`). Rows and columns are 1-based, exactly as the `r1c1` grid in `inspect_document` prints them. A cell with several paragraphs needs `:p<n>` as well (`t_001:r3c2:p2`); the error lists them. The `replace`, `style`, `namedStyle`, `clearFormat`, `hyperlink`, `bookmark` and `comment` actions accept a cell address as `target`; every other action refuses one and names the fix (the `table` action takes the table id with `rowIndex`/`colIndex`, numbered the same way, so `t_001:r3c2` and `rowIndex: 3, colIndex: 2` are the same cell). Every row and column number in a table operation counts from 1: `rowIndex`, `colIndex`, `columnIndex`, `row`, `col`, `index`, `afterIndex` and `fromRow`/`toRow`/`fromCol`/`toCol`. Address the cell where a merge starts: a covered cell, or a column inside a `gridSpan`, is refused with the cell to use instead. `expectedVersion` checks the table's version, and each cell edit bumps it.
+**Table cells.** The paragraph in a table cell has no id of its own, so name it as `<tableId>:r<row>c<col>` (for example `t_3F2A9C1B:r3c2`). Rows and columns are 1-based, exactly as the `r1c1` grid in `inspect_document` prints them. A cell with several paragraphs needs `:p<n>` as well (`t_3F2A9C1B:r3c2:p2`); the error lists them. The `replace`, `style`, `namedStyle`, `clearFormat`, `hyperlink`, `bookmark` and `comment` actions accept a cell address as `target`; every other action refuses one and names the fix (the `table` action takes the table id with `rowIndex`/`colIndex`, numbered the same way, so `t_3F2A9C1B:r3c2` and `rowIndex: 3, colIndex: 2` are the same cell). Every row and column number in a table operation counts from 1: `rowIndex`, `colIndex`, `columnIndex`, `row`, `col`, `index`, `afterIndex` and `fromRow`/`toRow`/`fromCol`/`toCol`. Address the cell where a merge starts: a covered cell, or a column inside a `gridSpan`, is refused with the cell to use instead. `expectedVersion` checks the table's version, and each cell edit bumps it.
 
 **Merged cells, rows and columns.** Table operations work on the grid you see in `inspect_document`: a column is a grid column, and a merged cell covers several of them. `mergeCells` moves the text of every cell in the range into the top-left cell as paragraphs, in reading order (empty cells add nothing), and keeps that cell's formatting. A range that cuts through a merged cell grows to include it, and the result names the range merged. `splitCell` takes `columns` and `rows`: with neither, a merged cell is split back into every cell it covers and a plain cell into two columns; the cell's width is divided equally, other rows keep their layout, and the paragraphs are shared out in order. `rows` on a vertically merged cell must divide the height of the merge; on a plain cell it adds rows. `addColumn` inserts a grid column: a merged cell the position falls in gets wider, and every other row gets a new cell formatted like its neighbour; the new column is `width` twips wide, or as wide as the column now at that position (the last column when adding at the end), the other columns keep their width and the table grows. A table that fitted its space (the text width, or the cell it is in) and would no longer fit is scaled instead: every column shrinks in proportion so the table is as wide as that space, a `width` that was asked for is kept, and the result says so in `warnings` (a width that leaves the other columns less than 20 twips is refused). A table that was already wider than its space is left to grow, and a table with a percentage width keeps its percentage. Word's automation lets the table grow in every case; this is a deliberate difference. `deleteColumn` narrows a merged cell that crosses the column and keeps its text. `setColumnWidths` takes one width per grid column. `addRow` continues a vertical merge only where the row below belongs to it, and `deleteRow` on the first row of a merge hands its text and the start of the merge to the next row. A merge left with one row or one column becomes a plain cell again. Operations refuse a range, count or index that does not fit, and say what does.
 
@@ -481,9 +481,9 @@ An italic-only line directly under the opening `#` title becomes the `Subtitle` 
 }
 ```
 
-`placeholdersRemaining` lists what the Markdown did not fill: the cover fields of a template (`[Date]`, `[Client or audience]`), and Word content controls that still show their placeholder text, in the body, in table cells, in headers and footers, and in text boxes. Each entry has its `text` and a `target` (a paragraph id, or a cell address such as `t_002:r1c2`). Fill one with `execute_batch` `{"action":"replace","target":<target>,"find":<text>,"text":"..."}`. A placeholder in a footnote or endnote has no `target`. The field is absent when nothing is left.
+`placeholdersRemaining` lists what the Markdown did not fill: the cover fields of a template (`[Date]`, `[Client or audience]`), and Word content controls that still show their placeholder text, in the body, in table cells, in headers and footers, and in text boxes. Each entry has its `text` and a `target` (a paragraph id, or a cell address such as `t_5B10D4E7:r1c2`). Fill one with `execute_batch` `{"action":"replace","target":<target>,"find":<text>,"text":"..."}`. A placeholder in a footnote or endnote has no `target`. The field is absent when nothing is left.
 
-`createdNodeIds` are valid for the rest of the session, saved or not. `persistentIds` maps each created paragraph to the id the saved file carries, which is what a later session opened on that file reports. Tables have no paragraph id and are renumbered `t_001…` by position when the file is reopened, so they are not listed.
+`createdNodeIds` are valid for the rest of the session, saved or not. `persistentIds` maps each created paragraph and table to the id the saved file carries, which is what a later session opened on that file reports.
 
 ---
 

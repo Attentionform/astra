@@ -56,7 +56,7 @@ Generated from `OperationSchema`. Do not edit. Run `npm run gen:skill`.
 
 ## Notes
 
-- target may be a table, or a row, column or block of its cells: t_001:r2, t_001:c3, t_001:r2c1-r5c3 (table:2:r1 by number).
+- target may be a table, or a row, column or block of its cells: t_3F2A9C1B:r2, t_3F2A9C1B:c3, t_3F2A9C1B:r2c1-r5c3 (table:2:r1 by number).
 - lineSpacing is 240ths of a line, or a height such as "12pt" (exact; lineRule atLeast for a least height).
 - With regex:true, match is a regular expression; with a table or cells as target it is looked for in every cell (matchAll for every occurrence).
 - fill is the paragraph background; caps, smallCaps and letterSpacing apply to letters; tabStops replaces the tab stops of the paragraph.

@@ -98,7 +98,7 @@ export function sanitizeMcpClientMessage(raw: unknown): string {
     // Inline ` at foo (path:1:2)` fragments on the first line (engine joins
     // stack with newlines, but be safe for single-line blobs). The paren group
     // must carry a file:line marker so validator locations such as
-    // ` at /w:document[1]/w:body[1]/w:tbl[1] (table 1, node t_001)` survive.
+    // ` at /w:document[1]/w:body[1]/w:tbl[1] (table 1, node t_3F2A9C1B)` survive.
     const cut = line.search(/\s+at\s+\S+\s*\([^()\n]*:\d+[^()\n]*\)/);
     kept.push(cut >= 0 ? line.slice(0, cut) : line);
     // Only the first non-frame line carries the actionable message; extra

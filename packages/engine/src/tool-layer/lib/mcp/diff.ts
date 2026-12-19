@@ -549,7 +549,7 @@ export function collectTableNodeIdsInOrder(ast: unknown): string[] {
       for (const n of nodes) {
         const id = (n as { id?: unknown } | null)?.id;
         if (typeof id !== 'string' || !id) continue;
-        if ((n as { type?: unknown }).type === 'table' || /^t_\d+/.test(id)) out.push(id);
+        if ((n as { type?: unknown }).type === 'table' || id.startsWith('t_')) out.push(id);
       }
     }
     return out;

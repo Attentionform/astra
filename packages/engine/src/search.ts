@@ -49,7 +49,7 @@ export interface SearchHit {
   paragraphId?: string;
   /** For a comment: the id of the comment. `nodeId` is then the node the comment is attached to. */
   commentId?: string;
-  /** For a table: the address of the cell, such as `t_001:r2c3` (`:p2` when the cell has several paragraphs). */
+  /** For a table: the address of the cell, such as `t_3F2A9C1B:r2c3` (`:p2` when the cell has several paragraphs). */
   cell?: string;
   /** The package part that holds the text. */
   part: string;
@@ -73,7 +73,7 @@ export interface SearchMatch {
   nodeId?: string;
   /** For a header or footer paragraph: its stable id, the same on every read and after a save and reload. */
   paragraphId?: string;
-  /** For a table: the address of the cell that holds the match, such as `t_001:r3c1`. */
+  /** For a table: the address of the cell that holds the match, such as `t_3F2A9C1B:r3c1`. */
   cell?: string;
   part: string;
   kind: string;

@@ -20,7 +20,7 @@ export interface PlaceholderHit {
   /** The placeholder text as it reads, such as `[Client or audience]`. Pass it as `find` to `replace`, with `target`. */
   text: string;
   /**
-   * What an edit targets to reach it: a paragraph id or a table cell address (`t_001:r2c3`). A paragraph of a header, footer, footnote,
+   * What an edit targets to reach it: a paragraph id or a table cell address (`t_3F2A9C1B:r2c3`). A paragraph of a header, footer, footnote,
    * endnote or of a table inside a table is named by its paragraph id. Absent when the paragraph has no id.
    */
   target?: string;

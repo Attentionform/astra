@@ -240,7 +240,7 @@ The model never sees where the folders are on the host. A path in a result is re
 
 ### Stable node ids
 - The package is read in memory. Nothing is extracted to disk.
-- Each paragraph (`p_001`, or its `w14:paraId`), table (`t_001`) and container gets an id that stays the same between edits.
+- Each paragraph (`p_001`, or its `w14:paraId`), table (`t_3F2A9C1B`) and container gets an id that stays the same between edits.
 - An operation names a node by its id, so an agent or a script never depends on a text offset or a line number.
 
 ### Operations and batches

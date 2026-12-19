@@ -325,7 +325,7 @@ export type TableParams =
  */
 export interface TableOperation extends BaseOperation {
   action: 'table';
-  /** Table node id (e.g. 't_001'). Alias: tableId. */
+  /** Table node id (e.g. 't_3F2A9C1B'). Alias: tableId. */
   target?: string;
   tableId?: string;
   /** Op name may be given here instead of params.op. */
@@ -620,8 +620,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
     for (const section of ast.sections) {
       const found = section.nodes.find(n =>
         n.id === targetId ||
-        ((n.xml as Element | undefined)?.getAttribute?.('data-astra-id') === targetId) ||
-        (n.type === 'table' && /^t_\d+$/.test(targetId) && /^t_\d+$/.test(n.id) && targetId.replace(/^t_0*/, 't_') === n.id.replace(/^t_0*/, 't_'))
+        ((n.xml as Element | undefined)?.getAttribute?.('data-astra-id') === targetId)
       );
       if (found) {
         tableNode = found;
