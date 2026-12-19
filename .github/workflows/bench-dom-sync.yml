@@ -65,5 +65,5 @@ jobs:
       - run: npm install -g npm@^11
       - run: |
           git -C bench worktree add -q ../$REFS $REFS
-          (cd $REFS && npm ci && npm run build:packages)
+          (cd $REFS && npm ci && npm run build:packages && npm run build:native --workspace=@attentionform/ooxml-validator)
           node bench/bench/dom-sync/measure.mjs $REFS
