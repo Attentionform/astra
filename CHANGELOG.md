@@ -246,6 +246,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A command line error keeps the words after "at".** A message such as "a lock is marked at …" was cut there as if it were a stack trace, and a refused streamed `batch` now gives the advice for its cause, not "check the output path is writable".
 - **Large batches are much faster again.** Each operation listed the sections of the whole document; now only an operation on an even-page header or footer does.
 - **A refused `save_document` leaves the title of the open document as it was.**
 - **A refused streamed `batch` makes no backup,** whether the history or the output name refuses it.

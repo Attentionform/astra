@@ -33,9 +33,16 @@ describe('a stream flush that the history refuses', () => {
     const before = fs.readFileSync(file);
     fs.writeFileSync(path.join(getRepoDir(file), '.astra-init.lock'), JSON.stringify({ version: 2, pid: 999999, hostname: 'other-host', token: 'held' }));
     // 1 is a refused operation or write; 2 would be a command the CLI did not understand.
+    const written: string[] = [];
+    for (const stream of [process.stdout, process.stderr]) vi.spyOn(stream, 'write').mockImplementation(((chunk: unknown) => (written.push(String(chunk)), true)) as never);
     expect(await runWithStdin(['batch', file, '-', '--stream', '--backup'], LINE)).toBe(1);
     expect(fs.readFileSync(file).equals(before)).toBe(true);
     expect(fs.readdirSync(dir).filter((name) => name.includes('.bak'))).toEqual([]);
+    // The reply names the lock and says what to do about it, not something about the output path.
+    const said = [...vi.mocked(console.log).mock.calls, ...vi.mocked(console.error).mock.calls].join(' ') + written.join(' ');
+    expect(said).toContain('owner pid 999999');
+    expect(said).toContain('Do not delete the lock');
+    expect(said).not.toContain('output path is writable');
   });
 
   it('leaves no backup when the lock appears while the flush builds the file', async () => {
