@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      REFS: 'a71d35e de68592 9d5cf79'
+      REFS: 'a71d35e a8b59a2'
     steps:
       - uses: actions/checkout@v4
         with:
