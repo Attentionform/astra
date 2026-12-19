@@ -1,3 +1,4 @@
+import { TABLE_SUBOP_KEYS } from '../operation-params';
 import { blockText, visibleText } from '../ooxml/paragraph-text';
 import { sidesOf } from '../page/size';
 import { parseLength } from '../page/length';
@@ -606,6 +607,15 @@ function executeOnRange(opIn: TableOperation, ast: DocumentAST, guide?: StyleGui
   return { warnings: [...warnings], ...(revisionIds.length ? { revisionIds } : {}) };
 }
 
+/** The message for a table id that is not there, with the parameters of the operation the caller asked for. */
+function tableNotFound(target: string, available: string[], operation: string): string {
+  const reads = (TABLE_SUBOP_KEYS[operation] ?? []).filter((key) => !['rowIndex', 'colIndex', 'columnIndex'].includes(key));
+  return (
+    `Table target '${target}' not found. Available table nodes: ${available.join(', ') || 'none'}. ` +
+    `Expected shape: { action:'table', target:'<tableId>', operation:'${operation || 'updateCell'}' }${reads.length > 0 ? `, which also reads ${reads.join(', ')}` : ''}`
+  );
+}
+
 export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: StyleGuideConfig, parser?: DocxParser): TableOperationResult {
   const ranged = executeOnRange(opIn, ast, guide, parser);
   if (ranged) return ranged;
@@ -629,10 +639,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
     }
     if (!tableNode) {
       const available = ast.sections.flatMap(s => s.nodes.filter(n => n.type === 'table').map(n => n.id));
-      throw new Error(
-        `Table target '${targetId}' not found. Available table nodes: ${available.join(', ') || 'none'}. ` +
-        `Expected shape: { action:'table', target:'<tableId>', params:{ op:'updateCell', rowIndex:1, colIndex:2, text:'new text' } }`
-      );
+      throw new Error(tableNotFound(targetId, available, resolvedOp));
     }
   } else {
     // If targetId is not specified, try to find the first table node
@@ -654,10 +661,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       );
     }
     const available = ast.sections.flatMap(s => s.nodes.filter(n => n.type === 'table').map(n => n.id));
-    throw new Error(
-      `Table target '${targetId || '(missing)'}' not found. Available table nodes: ${available.join(', ') || 'none'}. ` +
-      `Expected shape: { action:'table', target:'<tableId>', params:{ op:'updateCell', rowIndex:1, colIndex:2, text:'new text' } }`
-    );
+    throw new Error(tableNotFound(targetId || '(missing)', available, resolvedOp));
   }
 
   if (tableNode.type !== 'table' || (tableNode.xml as Element)?.localName !== 'tbl') {

@@ -264,4 +264,21 @@ describe.each([
     const secondTable = ast.sections[0].nodes[1];
     expect(serializer.serializeToString(secondTable.xml)).toBe(initialXml2);
   });
+
+  it.each([
+    ['deleteRow', { action: 'table', operation: 'deleteRow', target: 'table_nonexistent', index: 1 }],
+    ['deleteColumn', { action: 'table', operation: 'deleteColumn', target: 'table_nonexistent', index: 1 }],
+    ['addRow', { action: 'table', operation: 'addRow', target: 'table_nonexistent', cells: ['x'] }],
+    ['setCaption', { action: 'table', operation: 'setCaption', target: 'table_nonexistent', captionText: 'Cap' }],
+  ])('shows an example for %s (not updateCell) when target is not found', (opName, op) => {
+    const { ast } = createMockMultiTableAST();
+    try {
+      executeTable(op as unknown as TableOperation, ast);
+      expect.unreachable('Should have thrown');
+    } catch (err: any) {
+      expect(err.message).toContain(`Table target 'table_nonexistent' not found`);
+      expect(err.message).toContain(`operation:'${opName}'`);
+      expect(err.message).not.toContain('updateCell');
+    }
+  });
 });

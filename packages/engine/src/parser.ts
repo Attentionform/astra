@@ -349,6 +349,8 @@ export class DocxParser {
    * resolvable via getNode/readNode/updateNode for traceability).
    */
   private cellScopedIds: Set<string> = new Set();
+  private readonly sharedEntryBytes = new WeakMap<object, Buffer>();
+  private readonly watchedEntries = new WeakSet<object>();
   /** Table ids this parser made from a paragraph id; an id a caller chose is kept as it is. */
   private derivedTableIds: Set<string> = new Set();
   private mediaCache: Record<string, { base64: string; mimeType: string }> | null = null;
@@ -853,7 +855,8 @@ export class DocxParser {
         this.noteDroppedRogueEntry(entry.entryName);
         continue;
       }
-      snapshot.set(entry.entryName, Buffer.from(entry.getData()));
+      // Pictures and other binary parts are large and rarely written: their bytes are read once and shared by the snapshots.
+      snapshot.set(entry.entryName, /\.(xml|rels)$/i.test(entry.entryName) ? Buffer.from(entry.getData()) : this.sharedBytes(entry));
     }
     // A-4: the live document DOM leads the zip bytes (mints + edits land in
     // the DOM; the zip is only flushed at rezip). Snapshot the live
@@ -870,6 +873,23 @@ export class DocxParser {
       if (styles !== this.storedDoms.styles) snapshot.set('word/styles.xml', Buffer.from(styles, 'utf8'));
     }
     return snapshot;
+  }
+
+  /** The bytes of a part as they are now. Nothing changes a buffer in place, so one can serve every snapshot until the part is written. */
+  private sharedBytes(entry: ReturnType<AdmZip['getEntries']>[number]): Buffer {
+    const held = this.sharedEntryBytes.get(entry);
+    if (held) return held;
+    const bytes = Buffer.from(entry.getData());
+    if (!this.watchedEntries.has(entry)) {
+      this.watchedEntries.add(entry);
+      const write = entry.setData.bind(entry);
+      entry.setData = (value) => {
+        this.sharedEntryBytes.delete(entry);
+        write(value);
+      };
+    }
+    this.sharedEntryBytes.set(entry, bytes);
+    return bytes;
   }
 
   /** Relationship ids of every header and footer the document refers to right now. */

@@ -1389,6 +1389,9 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     const created = await withGatedEngineOutput(out, () => createdIdsAsSaved(known, ast, finalBytes, sent.map((op) => String(op['action'])), res.createdByOperation));
     const history = await recordBatchRevision({ file, target, parser, message: batchRevisionMessage(res.appliedCount, engineOps), noHistory: ctx.noHistory === true });
     print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=${res.appliedCount}${cleared}${skipped} ${formatNormalizedInline(batchNormalized)})${rowSuffix}`);
+    if (res.renamedIds) {
+      for (const [from, to] of Object.entries(res.renamedIds)) print(out, `renamed ${from} -> ${to}`);
+    }
     const resolution = revisionResolutionOf(res);
     if (resolution) print(out, `revisions: resolved=${resolution.resolved} unresolved=${resolution.stuck}`);
     for (const w of batchWarnings) {
