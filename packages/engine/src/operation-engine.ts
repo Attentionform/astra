@@ -837,6 +837,7 @@ export class OperationEngine {
       // The notes of the steps that draw a cover (the text colour a dark band got) describe the design, not a choice of the caller's.
       const coverSteps = new Set<BaseOperation>();
       const knownIds = new Set(this.ast.sections.flatMap((section) => section.nodes.map((node) => node.id)));
+      const seen = new Map(versionsBefore);
       for (let i = 0; i < sortedOps.length; i++) {
         const op = sortedOps[i];
         // The index the caller gave the operation: sequential: false runs them in another order.
@@ -962,6 +963,7 @@ export class OperationEngine {
             result.appliedCount++;
           }
           this.history.push(op);
+          if (i < sortedOps.length - 1) this.readNewVersions(seen);
           batch.onProgress?.(result.appliedCount, sortedOps.length, 'processing');
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -1178,10 +1180,6 @@ export class OperationEngine {
     return new Map(this.ast.sections.flatMap((section) => section.nodes.map((node) => [node, node.version] as const)));
   }
 
-  /**
-   * The text and flags of every block that the operations added or changed, read from the document as a reader of the saved file reads
-   * them. An operation does not work them out itself. Blocks that no operation touched are not read again.
-   */
   /** Gives each table whose first cell changed the id a reopened file gives it, in the model too. Undefined when none did. */
   private renameMovedTables(): Record<string, string> | undefined {
     const renamed = this.parser?.renameMovedTables() ?? {};
@@ -1195,6 +1193,26 @@ export class OperationEngine {
     return renamed;
   }
 
+  /** Between two operations of a batch: the blocks the last one made or gave a new version are read again, for the next to see. */
+  private readNewVersions(seen: Map<DocumentNode, number>): void {
+    if (!this.parser) return;
+    const changed: DocumentNode[] = [];
+    for (const section of this.ast.sections) {
+      for (const node of section.nodes) {
+        if (seen.get(node) === node.version || !node.xml) continue;
+        seen.set(node, node.version);
+        checksumOnRead(node);
+        changed.push(node);
+      }
+    }
+    this.parser.readAgain(changed, this.ast);
+    this.parser.readHeaderFooterParts(this.ast);
+  }
+
+  /**
+   * The type and facts of every block that the call added or changed, read from the document as a reader of the saved file reads them.
+   * An operation does not work them out itself. A block whose XML changed without a new version gets one. Other blocks are not read again.
+   */
   private readEditedBlocks(before: Map<DocumentNode, number>, copies: DocumentAST): void {
     const was = new Map(copies.sections.flatMap((section) => section.nodes.map((node) => [node.id, node.xml as Element] as const)));
     const changed: DocumentNode[] = [];
