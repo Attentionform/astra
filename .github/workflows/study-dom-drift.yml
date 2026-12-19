@@ -1,0 +1,54 @@
+# DOM drift study (M8.1). Runs only on the study/dom-drift branch, never on main.
+# The whole test suite runs with ASTRA_DRIFT_DIR set, so every operation records where the block list and a fresh read
+# of the document disagree. Test failures do not fail the run: the report is the result.
+name: study-dom-drift
+on:
+  push:
+    branches: ['study/dom-drift']
+permissions:
+  contents: read
+concurrency:
+  group: dom-drift-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm install -g npm@^11
+      - run: npm ci
+      - run: npm run build:packages
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.403'
+          cache: true
+          cache-dependency-path: packages/ooxml-validator/native/packages.lock.json
+      - run: npm run build:native --workspace=@attentionform/ooxml-validator
+      - name: Install LibreOffice and Poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-writer libreoffice-calc poppler-utils fonts-crosextra-carlito fonts-crosextra-caladea
+      - name: Test suite with the drift check on
+        continue-on-error: true
+        env:
+          ASTRA_DRIFT_DIR: ${{ runner.temp }}/drift
+        run: npx vitest run --testTimeout=120000 --hookTimeout=120000 --reporter=default --reporter=json --outputFile=vitest.json
+      - name: Report
+        if: always()
+        run: |
+          python3 -I study/dom-drift/report.py "${{ runner.temp }}/drift" report
+          cat report/RESULT.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dom-drift
+          path: |
+            report/
+            ${{ runner.temp }}/drift/
+            vitest.json
+          retention-days: 30

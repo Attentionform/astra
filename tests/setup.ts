@@ -1,4 +1,5 @@
 // Global test setup for Vitest
+import { beforeEach, expect } from 'vitest';
 // Ensures in-memory localStorage stub exists in Node.js test environment
 
 let store: Record<string, string> = {};
@@ -16,4 +17,12 @@ if (!globalThis.localStorage) {
 }
 if (!(global as any).localStorage) {
   (global as any).localStorage = storageStub;
+}
+
+// DOM drift study: the findings are recorded under the name of the test that made them.
+if (process.env.ASTRA_DRIFT_DIR) {
+  beforeEach(() => {
+    const state = expect.getState();
+    (globalThis as any).__astraDriftTest = `${(state.testPath ?? '').replace(/^.*?(tests\/|packages\/)/, '$1')} > ${state.currentTestName ?? ''}`;
+  });
 }

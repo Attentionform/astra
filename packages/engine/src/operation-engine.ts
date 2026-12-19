@@ -10,6 +10,7 @@ import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
 import { DocumentAST, checksumOnRead, cloneAST, calculateNodeChecksumSync, type Node as DocumentNode } from './ast';
 import { refreshAstInPlace, sameXml } from './ast-refresh';
 import { nameSections, reconcileSections } from './parser/sections';
+import { checkDrift, driftBefore, type DriftBefore } from './debug/dom-drift';
 import { stampWordIds } from './ooxml/word-ids';
 import { DocxParser } from './parser';
 import type { OperationInput } from './operation-schema';
@@ -627,7 +628,9 @@ export class OperationEngine {
     const historyBase = this.history.length;
     forgetMediaFit(this.ast);
     try {
+      const driftWas = driftBefore(this.ast);
       const routeOut: unknown = this.routeOperation(op, this.engineAllowedDir);
+      checkDrift({ phase: 'op', op, ast: this.ast, parser: this.parser, before: driftWas });
       this.settleRevisionRefresh();
       const warnings = [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op), ...unreachedSectionWarnings(op, this.parser)];
       // A delete of an id that is not there succeeds, as in a batch (which lists it in `skippedIds`); it is said here.
@@ -650,12 +653,14 @@ export class OperationEngine {
       this.parser?.readHeaderFooterParts(this.ast);
       const renamedIds = this.renameMovedTables();
       this.validateASTIntegrity();
+      checkDrift({ phase: 'end', op, ast: this.ast, parser: this.parser, before: driftWas });
       this.history.push(op);
       return { warnings, ...(renamedIds ? { renamedIds } : {}) };
     } catch (err: unknown) {
       this.owedRevisionRefresh = null;
       this.history.splice(historyBase);
       this.restoreAfterFailedBatch(snapshot, pkgSnap);
+      checkDrift({ phase: 'rewound', op, ast: this.ast, parser: this.parser, before: null });
       throw err;
     }
   }
@@ -827,6 +832,7 @@ export class OperationEngine {
       const coverSteps = new Set<BaseOperation>();
       const knownIds = new Set(this.ast.sections.flatMap((section) => section.nodes.map((node) => node.id)));
       const seen = new Map(versionsBefore);
+      const driftAtStart: DriftBefore | null = driftBefore(this.ast);
       for (let i = 0; i < sortedOps.length; i++) {
         const op = sortedOps[i];
         // The index the caller gave the operation: sequential: false runs them in another order.
@@ -869,6 +875,7 @@ export class OperationEngine {
 
           this.checkExpectedVersion(op);
           // Route operation
+          const driftWas = driftBefore(this.ast, i);
           const routeOut: unknown = this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
           this.noteCreated(knownIds, result.createdByOperation[callerIndex] as string[]);
           for (const w of coverSteps.has(op) ? [] : [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op), ...unreachedSectionWarnings(op, this.parser)]) {
@@ -963,6 +970,7 @@ export class OperationEngine {
             const sectionNote = keepsSections ? null : this.reconcileSections();
             if (sectionNote && !result.warnings.includes(sectionNote)) result.warnings.push(sectionNote);
             this.readNewVersions(seen);
+            checkDrift({ phase: 'op', op, ast: this.ast, parser: this.parser, before: driftWas });
           }
           batch.onProgress?.(result.appliedCount, sortedOps.length, 'processing');
         } catch (err: unknown) {
@@ -1053,6 +1061,7 @@ export class OperationEngine {
       }
       this.validateASTIntegrity();
       this.keepLive(result.createdByOperation);
+      checkDrift({ phase: 'end', op: sortedOps.length === 1 ? sortedOps[0] : { action: 'batch' }, ast: this.ast, parser: this.parser, before: driftAtStart });
       batch.onProgress?.(result.appliedCount, sortedOps.length, 'completed');
       // R-1: remaining w:ins + w:del in the doc (batch-created + pre-existing).
       applyRevisionReport(result, this.countPendingRevisions(), result.revisionResolution);
@@ -1074,6 +1083,7 @@ export class OperationEngine {
         this.history.splice(historyBase);
         for (const made of result.createdByOperation) made.length = 0;
         delete result.renamedIds;
+        checkDrift({ phase: 'rewound', op: { action: 'dryRun' }, ast: this.ast, parser: this.parser, before: null });
         applyRevisionReport(result, this.countPendingRevisions(), result.revisionResolution);
       }
 
@@ -1087,6 +1097,7 @@ export class OperationEngine {
       const criticalStack = errorText(criticalErr, criticalMsg);
       // 4.4 Atomic Rollback
       const legacyDetail = this.restoreAfterFailedBatch(snapshot, pkgSnap);
+      checkDrift({ phase: 'rewound', op: { action: 'failed' }, ast: this.ast, parser: this.parser, before: null });
       // OX-06: truncate ops pushed before the failure so history[] describes
       // the rewound DOM, not the discarded attempt.
       this.history.splice(historyBase);
