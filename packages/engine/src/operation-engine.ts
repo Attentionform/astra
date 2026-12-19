@@ -50,7 +50,7 @@ import type { StyleGuideConfig } from './style-guide/types';
 import { rowCells, tableRows } from './ooxml/table-grid';
 import { ADDS_CONTENT, NOT_RECORDED_YET, revisionStampOf, trackingEntryOf, trackingKeyOf, trackingRequested, type NotTracked } from './tracking-policy';
 import { applyDocumentIdentity, syncTitleStyleFields } from './document-title';
-import { blockFacts } from './parser/block-facts';
+import { blockFacts, blockType } from './parser/block-facts';
 import { noteMarkOrder, orderNotesAfter } from './operations/note-order';
 import { listNewFonts, unlistedFonts } from './operations/font-table';
 import { trackPropertyChanges } from './ooxml/property-tracker';
@@ -1143,7 +1143,9 @@ export class OperationEngine {
       for (const node of section.nodes) {
         const element = node.xml as Element | undefined;
         if (!element || before.get(node) === node.version) continue;
-        Object.assign(node.metadata, blockFacts(element, new XMLSerializer().serializeToString(element)));
+        const xml = new XMLSerializer().serializeToString(element);
+        Object.assign(node.metadata, blockFacts(element, xml));
+        node.type = blockType(element, xml, node.type);
       }
     }
   }

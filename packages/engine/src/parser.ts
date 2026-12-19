@@ -1,7 +1,7 @@
 import { END_BOOKMARK, keepEndBookmark } from './ooxml/end-bookmark';
 import { stampWordIds, stampWordIdsInXml } from './ooxml/word-ids';
 import { SETTINGS_PART, settingsFlag } from './ooxml/settings';
-import { blockFacts } from './parser/block-facts';
+import { blockFacts, blockType } from './parser/block-facts';
 import { numberingRuns, runBookmark } from './ooxml/page-runs';
 import { writeParagraphText } from './ooxml/run-model';
 import { headingLevelOfStyle, headingLevelOfStyleId, ownParagraphStyleId } from './heading-style';
@@ -2017,7 +2017,6 @@ export class DocxParser {
       const xmlStr = this.serializer.serializeToString(element);
       const checksum = calculateNodeChecksumSync(xmlStr);
       
-      const runText = visibleText(element);
 
       let nodeType: 'paragraph' | 'table' | 'chart' | 'chart3d' | 'image' | 'equation' | 'field' | 'list' = element.tagName === 'w:p' ? 'paragraph' : 'table';
       let chartData: { title?: string; categories?: string[]; series?: { name: string; values: number[]; xValues?: number[]; unpairedX?: number; unpairedY?: number }[]; chartType?: string; holeSize?: number; style?: ChartStyle; synthetic?: boolean } | undefined = undefined;
@@ -2194,26 +2193,7 @@ export class DocxParser {
         }
       }
 
-      // B-7 node-type retention on reload: a w:p carrying Office Math is an
-      // equation node, and an otherwise-empty (non-chart) w:p carrying a
-      // real embedded picture (w:drawing + a:blip) is an image node. Either
-      // condition alone is insufficient: shape-only drawings (w:drawing with
-      // no a:blip) and text+image paragraphs keep 'paragraph'. Without this
-      // every reload demotes both to 'paragraph'.
-      if (nodeType === 'paragraph' && element.tagName === 'w:p') {
-        // runText, not text: math text must neither turn a pure equation paragraph into a paragraph nor hide an image.
-        const hasDisplayMath = element.getElementsByTagName('m:oMathPara').length > 0;
-        const hasInlineMath = element.getElementsByTagName('m:oMath').length > 0;
-        if (hasDisplayMath || (hasInlineMath && !hasWords(runText))) {
-          nodeType = 'equation';
-        } else if (
-          !hasWords(runText) &&
-          element.getElementsByTagName('w:drawing').length > 0 &&
-          element.getElementsByTagName('a:blip').length > 0
-        ) {
-          nodeType = 'image';
-        }
-      }
+      if (nodeType === 'paragraph') nodeType = blockType(element, xmlStr);
 
       // Persisted-callout rebuild: save strips data-astra-id, so a reopened
       // callout table carries no marker — its structure is re-read here into

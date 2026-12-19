@@ -2,7 +2,7 @@
  * What an agent reads about a body block: its text and what it holds. The reader takes it from here when a file is opened, and the engine
  * again after an edit, so a block reads the same before and after the file is saved.
  */
-import type { NodeMetadata } from '../ast';
+import type { Node, NodeMetadata } from '../ast';
 import { ownParagraphStyleId } from '../heading-style';
 import { formulaLatex, textWithMath } from '../ooxml/math-text';
 import { readTableGrid, tableRows } from '../ooxml/table-grid';
@@ -33,10 +33,26 @@ function blockTextOf(element: Element): string {
 
 type BlockFacts = Pick<NodeMetadata, 'text' | 'namedStyle' | 'hasCitation' | 'hasComment' | 'hasBookmark' | 'hasTrackedChanges' | 'hasEquation' | 'hasField' | 'hasImage' | 'hasHyperlink' | 'tableDimensions'>;
 
+const isChart = (xml: string): boolean => xml.includes('c:chart') || xml.includes('http://schemas.openxmlformats.org/drawingml/2006/chart');
+
+/**
+ * What a block is. `chart` is what the block was: whether a chart is 2D or 3D is said by its chart part, which the reader looks at and an
+ * edit of the block does not change.
+ */
+export function blockType(element: Element, xml: string, chart?: Node['type']): Node['type'] {
+  if (isChart(xml)) return chart === 'chart3d' ? 'chart3d' : 'chart';
+  if (element.tagName !== 'w:p') return 'table';
+  // The words without the math: math text must neither turn a formula into a paragraph nor hide a picture.
+  const words = hasWords(visibleText(element));
+  if (element.getElementsByTagName('m:oMathPara').length > 0 || (element.getElementsByTagName('m:oMath').length > 0 && !words)) return 'equation';
+  if (!words && element.getElementsByTagName('w:drawing').length > 0 && element.getElementsByTagName('a:blip').length > 0) return 'image';
+  return 'paragraph';
+}
+
 /** `xml` is `element` serialized; the caller has it for the checksum. */
 export function blockFacts(element: Element, xml: string): BlockFacts {
   // A chart is drawn in a w:drawing too, but it is no picture.
-  const chart = xml.includes('c:chart') || xml.includes('http://schemas.openxmlformats.org/drawingml/2006/chart');
+  const chart = isChart(xml);
   return {
     ...(element.tagName === 'w:tbl' ? { tableDimensions: { rows: tableRows(element).length, cols: readTableGrid(element).columns } } : {}),
     text: blockTextOf(element),
