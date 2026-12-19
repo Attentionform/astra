@@ -1,0 +1,38 @@
+# A speed step must not change what ASTra writes or says. OLD is the build before the step, NEW the step.
+name: bench-same-output
+on:
+  push:
+    branches: ['bench/same-output']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [cli, mcp]
+    env:
+      OLD: caa305c
+      NEW: caa305c
+      KIND: ${{ matrix.kind }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: bench
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.403'
+      - run: npm install -g npm@^11
+      - name: Build both
+        run: |
+          git -C bench worktree add -q --detach ../old $OLD
+          git -C bench worktree add -q --detach ../new $NEW
+          for d in old new; do (cd $d && npm ci && npm run build:packages && npm run build:native --workspace=@attentionform/ooxml-validator); done
+      - name: Compare
+        run: node bench/bench/same-output/run.mjs old new 2>&1 | tee result.txt; exit ${PIPESTATUS[0]}

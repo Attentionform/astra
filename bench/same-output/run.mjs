@@ -1,0 +1,261 @@
+// The same jobs, run by an old and a new build, must write the same files and give the same replies.
+// Usage: node run.mjs <old checkout> <new checkout> [kind]
+// Each job runs twice with the old build first: what differs there is noise of the job itself and is not counted.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+
+const [oldRef, newRef] = process.argv.slice(2, 4).map((p) => path.resolve(p));
+const only = process.argv[4];
+const require_ = createRequire(path.join(oldRef, 'package.json'));
+const AdmZip = require_('adm-zip');
+const { DocxParser } = require_(path.join(oldRef, 'packages/engine/dist/index.js'));
+const root = mkdtempSync(path.join(os.tmpdir(), 'same-'));
+const env = { ...process.env, SOURCE_DATE_EPOCH: '1700000000', ASTRA_REPRODUCIBLE: '1', TZ: 'UTC' };
+
+const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+const sha = (data) => createHash('sha256').update(data).digest('hex').slice(0, 16);
+
+const fixtureFiles = ['tests/fixtures', 'packages/engine/tests/fixtures', 'packages/ooxml-validator/tests/fixtures']
+  .flatMap((d) => (existsSync(path.join(oldRef, d)) ? walk(path.join(oldRef, d)) : []))
+  .filter((f) => /\.(docx|docm)$/.test(f))
+  .sort();
+
+/** Files with faults that the save path treats in its own way. */
+function special() {
+  const dir = path.join(root, 'special');
+  mkdirSync(dir, { recursive: true });
+  const base = DocxParser.createNewDocument('blank').rezip();
+  const make = (name, edit) => {
+    const zip = new AdmZip(base);
+    edit(zip);
+    const file = path.join(dir, `${name}.docx`);
+    writeFileSync(file, zip.toBuffer());
+    return file;
+  };
+  const body = (zip, xml) => {
+    const doc = zip.readAsText('word/document.xml');
+    const at = doc.indexOf('<w:body>') + 8;
+    zip.updateFile('word/document.xml', Buffer.from(doc.slice(0, at) + xml + doc.slice(doc.lastIndexOf('<w:sectPr'))));
+  };
+  const p = (text, extra = '') => `<w:p${extra}><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const w14 = 'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"';
+  return [
+    make('repeated-ids', (zip) => {
+      body(zip, p('one', ` ${w14} w14:paraId="11111111"`) + p('two', ` ${w14} w14:paraId="11111111"`) + p('three'));
+    }),
+    make('placeholder-title', (zip) => {
+      body(zip, '<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>Real Title</w:t></w:r></w:p>' + p('text'));
+      const core = zip.readAsText('docProps/core.xml');
+      if (core) zip.updateFile('docProps/core.xml', Buffer.from(core.replace(/<dc:title>.*?<\/dc:title>|<dc:title\/>/, '<dc:title>Report</dc:title>')));
+    }),
+    make('old-fault', (zip) => {
+      body(zip, p('one') + '<w:p><w:pPr><w:jc w:val="nonsense"/></w:pPr><w:r><w:t>two</w:t></w:r></w:p>' + p('three'));
+    }),
+    make('unknown-part', (zip) => {
+      zip.addFile('customXml/extra.xml', Buffer.from('<?xml version="1.0"?><extra>kept</extra>'));
+      body(zip, p('one') + p('two') + p('three'));
+    }),
+  ];
+}
+
+const markdown = '# Plan\n\nA **bold** word, a [link](https://example.com) and `code`.\n\n- one\n- two\n\n1. first\n2. second\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n> quoted\n\n## Next\n\nA footnote.[^1]\n\n[^1]: The note.\n';
+
+function operations(file) {
+  let ids = [];
+  try {
+    const parser = new DocxParser(readFileSync(file));
+    ids = [...parser.readDocumentXml().matchAll(/w14:paraId="([0-9A-F]{8})"/g)].map((m) => m[1]);
+  } catch {
+    /* a file that cannot be opened gets the same operations; both builds must refuse it the same way */
+  }
+  const first = ids[0] ?? '00000000';
+  const middle = ids[Math.floor(ids.length / 2)] ?? first;
+  return {
+    plain: [
+      { action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'Added at the end' },
+      { action: 'insert', type: 'table', anchor: 'end', position: 'after', rows: [['H1', 'H2'], ['a', 'b']] },
+      { action: 'headerFooter', operation: 'set', targetType: 'footer', text: 'Footer text' },
+    ],
+    targeted: [
+      { action: 'replace', target: first, text: 'Replaced first paragraph' },
+      { action: 'footnote', anchor: middle, text: 'A new note' },
+      { action: 'comment', operation: 'add', target: middle, text: 'A new comment' },
+      { action: 'insert', type: 'paragraph', anchor: middle, position: 'after', text: 'After the middle' },
+    ],
+    tracked: [{ action: 'replace', target: middle, text: 'tracked words', trackChanges: true }],
+  };
+}
+
+// -- jobs --------------------------------------------------------------------------------------
+
+const cliJobs = [];
+const cli = (name, files, steps) => cliJobs.push({ name, files, steps });
+
+const templates = ['blank', 'report', 'memo', 'letter', 'proposal', 'invoice', 'technical-spec', 'research-paper', 'research-paper-two-column', 'novel', 'newsletter'];
+for (const t of templates) cli(`create ${t}`, {}, [['create', 'out.docx', '--template', t]]);
+cli('create from markdown', { 'in.md': markdown }, [['create', 'out.docx', '--from-md', 'in.md']]);
+cli('create report from markdown', { 'in.md': markdown }, [['create', 'out.docx', '--template', 'report', '--from-md', 'in.md']]);
+cli('import markdown', { 'in.md': markdown }, [['import', 'in.md', '-o', 'out.docx']]);
+
+const documents = [...fixtureFiles, ...special()];
+documents.forEach((file, i) => {
+  const name = path.relative(file.startsWith(oldRef) ? oldRef : root, file);
+  const ext = path.extname(file);
+  const ops = operations(file);
+  const files = { [`in${ext}`]: file, 'in.md': markdown, 'plain.json': JSON.stringify(ops.plain), 'targeted.json': JSON.stringify(ops.targeted), 'tracked.json': JSON.stringify(ops.tracked) };
+  const out = `out${ext}`;
+  cli(`batch plain ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--out', out], ['validate', out]]);
+  cli(`batch targeted ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--out', out]]);
+  cli(`compose ${name}`, files, [['compose', `in${ext}`, 'in.md', '--out', out]]);
+  const special_ = !file.startsWith(oldRef);
+  if (special_ || i % 4 === 0) {
+    cli(`batch tracked in place ${name}`, files, [['batch', `in${ext}`, 'tracked.json']]);
+    cli(`batch no-validate ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--no-validate', '--out', out]]);
+    cli(`batch dry-run ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--dry-run']]);
+    cli(`batch stream ${name}`, { ...files, 'lines.jsonl': `${JSON.stringify({ operations: ops.plain })}\n${JSON.stringify({ operations: ops.targeted })}\n` }, [['batch', `in${ext}`, 'lines.jsonl', '--stream', '--on-error', 'continue']]);
+    cli(`batch not reproducible replies ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--no-history', '--out', out]]);
+  }
+});
+
+const clean = (text, dir, ref) => text
+  .split(dir).join('<dir>')
+  .split(ref).join('<ref>')
+  .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>')
+  // Wall-clock times and git commit names differ between any two runs. The pinned date stays.
+  .replace(/(?!2023-11-14)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, '<time>')
+  .replace(/\b[0-9a-f]{40}\b/g, '<commit>');
+
+/** Every file left in the folder, part by part for a package. Hidden folders (history) are listed by name only. */
+function contents(dir) {
+  const parts = {};
+  for (const file of walk(dir)) {
+    const name = path.relative(dir, file);
+    if (name.split(path.sep).some((s) => s.startsWith('.'))) continue;
+    if (/\.(docx|docm)$/.test(name)) {
+      try {
+        for (const entry of new AdmZip(file).getEntries()) if (!entry.isDirectory) parts[`${name}!${entry.entryName}`] = sha(entry.getData());
+        continue;
+      } catch {
+        /* not a zip: compared as bytes */
+      }
+    }
+    parts[name] = sha(readFileSync(file));
+  }
+  return parts;
+}
+
+function folder(job) {
+  const dir = path.join(root, 'job');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  for (const [name, value] of Object.entries(job.files)) {
+    if (name.startsWith('in.') && name !== 'in.md') copyFileSync(value, path.join(dir, name));
+    else writeFileSync(path.join(dir, name), value);
+  }
+  return dir;
+}
+
+function runCli(job, ref) {
+  const dir = folder(job);
+  const result = {};
+  job.steps.forEach((args, i) => {
+    const r = spawnSync(process.execPath, [path.join(ref, 'packages/cli/dist/cli.js'), ...args], { cwd: dir, env, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300000 });
+    result[`step ${i} exit`] = String(r.status);
+    result[`step ${i} stdout`] = clean(r.stdout ?? '', dir, ref);
+    result[`step ${i} stderr`] = clean(r.stderr ?? '', dir, ref);
+  });
+  return { ...result, ...contents(dir) };
+}
+
+const differing = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
+
+let failed = 0;
+let noisy = 0;
+let count = 0;
+async function compare(name, run) {
+  if (only && !name.includes(only)) return;
+  count++;
+  const first = await run(oldRef);
+  const again = await run(oldRef);
+  const after = await run(newRef);
+  const noise = new Set(differing(first, again));
+  if (noise.size) {
+    noisy++;
+    console.log(`NOISE ${name}: ${[...noise].slice(0, 6).join(', ')}`);
+    for (const k of [...noise].slice(0, 2)) {
+      const [a, b] = [String(first[k]), String(again[k])];
+      let at = 0;
+      while (at < a.length && a[at] === b[at]) at++;
+      console.log(`  first: ${a.slice(Math.max(0, at - 80), at + 80)}\n  again: ${b.slice(Math.max(0, at - 80), at + 80)}`);
+    }
+  }
+  const changed = differing(first, after).filter((k) => !noise.has(k));
+  if (changed.length) {
+    failed++;
+    console.log(`DIFFERENT ${name}: ${changed.slice(0, 8).join(', ')}`);
+    for (const k of changed.slice(0, 3)) console.log(`  old: ${String(first[k]).slice(0, 300)}\n  new: ${String(after[k]).slice(0, 300)}`);
+  }
+}
+
+if (process.env.KIND !== 'mcp') for (const job of cliJobs) await compare(job.name, async (ref) => runCli(job, ref));
+
+// -- MCP server ----------------------------------------------------------------------------------
+
+async function server(ref) {
+  const { Client } = require_('@modelcontextprotocol/sdk/client/index.js');
+  const { StdioClientTransport } = require_('@modelcontextprotocol/sdk/client/stdio.js');
+  const dir = path.join(root, 'job');
+  mkdirSync(dir, { recursive: true });
+  const client = new Client({ name: 'same', version: '0' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(ref, 'packages/mcp-server/dist/index.js'), '--allowed-dir', dir], env, stderr: 'ignore' }));
+  return client;
+}
+
+async function runMcp(ref, job) {
+  const dir = folder(job);
+  const client = await server(ref);
+  const result = {};
+  let sessionId;
+  try {
+    let i = 0;
+    for (const [tool, build] of job.calls) {
+      const args = build(dir, sessionId);
+      const reply = await client.callTool({ name: tool, arguments: args }, undefined, { timeout: 300000 });
+      const text = reply.content?.[0]?.text ?? '';
+      try {
+        sessionId = JSON.parse(text).sessionId ?? sessionId;
+      } catch {
+        /* a reply that is not JSON is compared as text */
+      }
+      const without = sessionId ? text.split(sessionId).join('<session>') : text;
+      result[`call ${i++} ${tool}`] = clean(without, dir, ref);
+    }
+  } finally {
+    await client.close();
+  }
+  return { ...result, ...contents(dir) };
+}
+
+if (process.env.KIND !== 'cli') {
+  for (const file of documents) {
+    const name = path.relative(file.startsWith(oldRef) ? oldRef : root, file);
+    const ext = path.extname(file);
+    const ops = operations(file);
+    const files = { [`in${ext}`]: file };
+    const open = ['open_document', (dir) => ({ path: path.join(dir, `in${ext}`), summaryOnly: true })];
+    const save = (out, more = {}) => ['save_document', (dir, sessionId) => ({ sessionId, outPath: path.join(dir, out), ...more })];
+    const batch = (operations_) => ['execute_batch', (_, sessionId) => ({ sessionId, operations: operations_ })];
+    await compare(`mcp edit and save ${name}`, (ref) => runMcp(ref, { files, calls: [open, batch(ops.plain), save(`out${ext}`), batch(ops.targeted), save(`copy${ext}`, { copy: true }), save(`again${ext}`)] }));
+    await compare(`mcp compose and save ${name}`, (ref) => runMcp(ref, { files, calls: [open, ['compose_document', (_, sessionId) => ({ sessionId, markdown })], save(`out${ext}`)] }));
+  }
+  for (const t of templates) {
+    await compare(`mcp new ${t}`, (ref) => runMcp(ref, { files: {}, calls: [['new_document', (dir) => ({ template: t, outPath: path.join(dir, 'out.docx') })]] }));
+  }
+}
+
+console.log(`${count} jobs, ${failed} different, ${noisy} with noise`);
+if (failed) process.exit(1);
