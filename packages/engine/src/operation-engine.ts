@@ -561,7 +561,7 @@ export class OperationEngine {
    * the text and version of every block before the first operation of the run. Settled before any other
    * operation, and before a batch finishes.
    */
-  private owedRevisionRefresh: Map<string, { version: number; xml: string }> | null = null;
+  private owedRevisionRefresh: Map<string, { version: number; xml: string; element: Element }> | null = null;
   /** Paragraph ids in use, shared by consecutive insert operations of one batch; null whenever anything else ran. */
   private insertParaIds: ParaIdScanCache | null = null;
 
@@ -651,6 +651,8 @@ export class OperationEngine {
       if (sectionNote) warnings.push(sectionNote);
       warnings.push(...fitAskedMedia(this.ast));
       keepPageCounts(this.ast, this.parser);
+      // A page count moves or adds the end bookmark of a section. It is done now, so that a save changes nothing the model does not have.
+      if (this.parser) this.parser.keepEndBookmarks(this.parser.getDocumentDom());
       syncTitleStyleFields(this.parser);
       if (noteOrderBefore) orderNotesAfter(this.parser!, noteOrderBefore);
       if (unlistedBefore) listNewFonts(this.parser!, unlistedBefore);
@@ -1036,6 +1038,8 @@ export class OperationEngine {
       result.warnings.push(...fitAskedMedia(this.ast));
       syncTitleStyleFields(this.parser);
       keepPageCounts(this.ast, this.parser);
+      // A page count moves or adds the end bookmark of a section. It is done now, so that a save changes nothing the model does not have.
+      if (this.parser) this.parser.keepEndBookmarks(this.parser.getDocumentDom());
       if (noteOrderBefore) orderNotesAfter(this.parser!, noteOrderBefore);
       if (unlistedBefore) listNewFonts(this.parser!, unlistedBefore);
       this.pruneOrphanedHeaderFooters(headerFooterBefore);
@@ -1799,8 +1803,10 @@ export class OperationEngine {
     this.owedRevisionRefresh = null;
     if (!before || !this.parser) return;
     refreshAstInPlace(this.ast, this.parser);
+    // Found by its element first: an id can change (a move that is rejected), and the block must not start at version 1 again.
+    const byElement = new Map([...before.values()].map((old) => [old.element, old] as const));
     for (const node of this.ast.sections.flatMap(section => section.nodes)) {
-      const old = before.get(node.id);
+      const old = byElement.get(node.xml as Element) ?? before.get(node.id);
       if (old) node.version = old.version + (old.xml === (node.xml as Element).toString() ? 0 : 1);
     }
   }
@@ -2243,6 +2249,7 @@ export class OperationEngine {
           const before = this.owedRevisionRefresh ?? new Map(this.ast.sections.flatMap(section => section.nodes).map(node => [node.id, {
             version: node.version,
             xml: (node.xml as Element).toString(),
+            element: node.xml as Element,
           }]));
           const resolution = executeTrackedChange(tracked, this.ast, this.parser);
           // Nothing was resolved, so the document is as it was and the model needs no refresh. Re-reading a large

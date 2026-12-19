@@ -245,6 +245,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- Accepting or rejecting a tracked change no longer sets a block back to version 1 when its id changes. A section that restarts its
+  page numbers holds, before the save, what the saved file holds.
 - After `section` `merge`, the model kept the page settings of the removed break, so a following table or picture was sized for
   the wrong page. Operations of a batch now see the sections and page settings that the ones before them left.
 - `replace` with `find` changes text in text boxes, as Word does; before, one text box holding the word made a document-wide

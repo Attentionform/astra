@@ -69,3 +69,15 @@ describe('the model after an edit', () => {
     expect(unversioned).toEqual([]);
   });
 });
+
+describe('the model after changes made beside the operations', () => {
+  it('holds what a save adds to a section that restarts its page numbers', async () => {
+    const doc = await start();
+    await doc.batch([
+      { action: 'insert', type: 'sectionBreak', anchor: ids(doc)[1], position: 'after' },
+      { action: 'pageSetup', sectionIndex: 2, pageNumberStart: 1 },
+      { action: 'headerFooter', operation: 'set', targetType: 'footer', sectionIndex: 1, text: '{page} of {pages}' },
+    ] as never);
+    expect(facts(doc)).toEqual(facts(await Document.open(await doc.toBuffer())));
+  });
+});

@@ -4,6 +4,7 @@
  * range takes in the paragraph mark. Word refused a file with w:delText inside w:moveFrom as corrupted, and with the
  * range end inside the paragraph it read the paragraph marks as a plain deletion and insertion (4 changes, not 2).
  */
+import { XMLSerializer } from '@xmldom/xmldom';
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
 import { DocxParser, OperationEngine, validateDocxBuffer } from '@attentionform/astra-engine';
@@ -21,7 +22,7 @@ async function session() {
   const ids = ast.sections[0].nodes.map((n: any) => n.id as string);
   const save = () => parser.rezip(ast);
   const xml = () => new AdmZip(save()).readAsText('word/document.xml');
-  return { engine, ids, save, xml, parser };
+  return { engine, ids, save, xml, parser, ast };
 }
 
 const bodyText = (xml: string) =>
@@ -47,6 +48,20 @@ describe('tracked move: the markup Word writes', () => {
     const reopened = new DocxParser(s.save());
     const ast: any = await reopened.getAST();
     expect(ast.sections[0].nodes.map((n: any) => n.metadata.text)).toEqual(['Intro paragraph.', '', 'Middle paragraph.', 'Move me please.', 'End paragraph.']);
+  });
+
+  it('gives a new version to each block that rejecting the move changes, also one whose id it changes', async () => {
+    const s = await session();
+    await s.engine.executeBatch({ operations: [{ action: 'move', target: s.ids[1], anchor: s.ids[2], position: 'after' }] } as any);
+    const all = () => s.ast.sections.flatMap((section: any) => section.nodes);
+    const written = (node: any) => new XMLSerializer().serializeToString(node.xml);
+    // The blocks are found again by their XML element: accept and reject rebuild the list, and a block's id can change.
+    const before = new Map<unknown, { version: number; xml: string }>(all().map((node: any) => [node.xml, { version: node.version, xml: written(node) }]));
+    const r = await s.engine.executeBatch({ operations: [{ action: 'trackedChange', operation: 'reject', ids: [s.parser.listPackageRevisions().revisions[0].id] }] } as any);
+    expect(r.success, JSON.stringify(r.errors)).toBe(true);
+    const changed = all().filter((node: any) => before.has(node.xml) && before.get(node.xml)!.xml !== written(node));
+    expect(changed.length).toBeGreaterThan(0);
+    expect(changed.filter((node: any) => node.version <= before.get(node.xml)!.version).map((node: any) => node.id)).toEqual([]);
   });
 
   it('accepting and rejecting the move by id leave one copy of the paragraph and no markers', async () => {
