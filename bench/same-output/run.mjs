@@ -43,7 +43,29 @@ function special() {
   };
   const p = (text, extra = '') => `<w:p${extra}><w:r><w:t>${text}</w:t></w:r></w:p>`;
   const w14 = 'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"';
+  const append = (zip, name, search, replacement) => {
+    const text = zip.readAsText(name);
+    if (text) zip.updateFile(name, Buffer.from(text.replace(search, replacement)));
+  };
+  const rels = 'word/_rels/document.xml.rels';
+  const macro = make('macro', (zip) => {
+    zip.addFile('word/vbaProject.bin', Buffer.from('fake-vba-bytes'));
+    append(zip, rels, '</Relationships>', '<Relationship Id="rMacro" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>');
+    append(zip, '[Content_Types].xml', '<Default ', '<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/><Default ');
+  });
+  const docm = macro.replace(/docx$/, 'docm');
+  copyFileSync(macro, docm);
+  rmSync(macro);
   return [
+    docm,
+    make('faults-in-several-parts', (zip) => {
+      body(zip, `<w:p ${w14} w14:paraId="22222222"><w:pPr><w:spacing w:after="0"/><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>one</w:t></w:r></w:p><w:p ${w14} w14:paraId="22222222"><w:r><w:rPr><w:sz w:val="20"/><w:b/></w:rPr><w:t>two</w:t></w:r></w:p>${p('three')}`);
+      append(zip, 'word/styles.xml', '<w:rPr>', '<w:rPr><w:sz w:val="22"/><w:b/>');
+    }),
+    make('broken-part', (zip) => {
+      body(zip, p('one') + p('two'));
+      zip.updateFile('word/styles.xml', Buffer.from('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style></w:styles>'));
+    }),
     make('repeated-ids', (zip) => {
       body(zip, p('one', ` ${w14} w14:paraId="11111111"`) + p('two', ` ${w14} w14:paraId="11111111"`) + p('three'));
     }),
@@ -117,7 +139,18 @@ documents.forEach((file, i) => {
     cli(`batch no-validate ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--no-validate', '--out', out]]);
     cli(`batch dry-run ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--dry-run']]);
     cli(`batch stream ${name}`, { ...files, 'lines.jsonl': `${JSON.stringify({ operations: ops.plain })}\n${JSON.stringify({ operations: ops.targeted })}\n` }, [['batch', `in${ext}`, 'lines.jsonl', '--stream', '--on-error', 'continue']]);
-    cli(`batch not reproducible replies ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--no-history', '--out', out]]);
+    cli(`batch no-history ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--no-history', '--out', out]]);
+  }
+  if (special_) {
+    const clear = { ...files, 'clear.json': JSON.stringify([{ action: 'clearDoc' }]) };
+    cli(`batch clear ${name}`, clear, [['batch', `in${ext}`, 'clear.json', '--out', out, '--backup']]);
+    cli(`batch strict ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--strict', '--out', out]]);
+    cli(`batch stream strict ${name}`, { ...files, 'lines.jsonl': `${JSON.stringify({ operations: ops.plain })}\n` }, [['batch', `in${ext}`, 'lines.jsonl', '--stream', '--strict']]);
+    cli(`batch not reproducible ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--no-reproducible', '--out', out]]);
+    cli(`compose not reproducible ${name}`, files, [['compose', `in${ext}`, 'in.md', '--no-reproducible', '--out', out]]);
+    cli(`batch to a plain name ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--allow-macros', '--out', 'plain-name.docx', '--backup']]);
+    cli(`batch macros kept ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--allow-macros', '--out', out]]);
+    cli(`create from this template ${name}`, files, [['create', 'made.docx', '--template', `in${ext}`]]);
   }
 });
 
@@ -250,6 +283,7 @@ if (process.env.KIND !== 'cli') {
     const save = (out, more = {}) => ['save_document', (dir, sessionId) => ({ sessionId, outPath: path.join(dir, out), ...more })];
     const batch = (operations_) => ['execute_batch', (_, sessionId) => ({ sessionId, operations: operations_ })];
     await compare(`mcp edit and save ${name}`, (ref) => runMcp(ref, { files, calls: [open, batch(ops.plain), save(`out${ext}`), batch(ops.targeted), save(`copy${ext}`, { copy: true }), save(`again${ext}`)] }));
+    if (!file.startsWith(oldRef)) await compare(`mcp strict save and copy ${name}`, (ref) => runMcp(ref, { files, calls: [open, batch(ops.targeted), save(`strict${ext}`, { strict: true }), save(`copy${ext}`, { copy: true, strict: true }), batch(ops.plain), save(`after${ext}`)] }));
     await compare(`mcp compose and save ${name}`, (ref) => runMcp(ref, { files, calls: [open, ['compose_document', (_, sessionId) => ({ sessionId, markdown })], save(`out${ext}`)] }));
   }
   for (const t of templates) {
