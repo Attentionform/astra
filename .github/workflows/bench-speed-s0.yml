@@ -1,0 +1,68 @@
+# S0 of the speed plan: what every way of using ASTra costs today. It changes no product code.
+name: bench-speed-s0
+on:
+  push:
+    branches: ['bench/speed-s0']
+permissions:
+  contents: read
+jobs:
+  measure:
+    # One machine for everything: numbers from two runners cannot be compared.
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      REF: caa305c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: bench
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.403'
+      - run: npm install -g npm@^11
+      - name: Build the measured commit
+        run: |
+          git -C bench worktree add -q ../ref $REF
+          cd ref && npm ci && npm run build:packages && npm run build:native --workspace=@attentionform/ooxml-validator
+      - name: Build the documents
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)"
+          mkdir -p out
+          node bench/bench/speed-s0/docs.mjs ref fixtures | tee out/documents.txt
+      - name: Engine and SDK
+        run: |
+          for doc in p1k p10k tables pictures tracked notes sections; do
+            S0_OUT=$PWD/out/results.tsv node --expose-gc --max-old-space-size=8192 bench/bench/speed-s0/engine.mjs ref fixtures $doc || echo "engine $doc" >> out/failed.txt
+          done
+      - name: MCP server and command line
+        run: |
+          for doc in p1k p10k tables pictures; do
+            S0_OUT=$PWD/out/results.tsv node bench/bench/speed-s0/mcp.mjs ref fixtures $doc || echo "mcp $doc" >> out/failed.txt
+            S0_OUT=$PWD/out/results.tsv node bench/bench/speed-s0/cli.mjs ref fixtures $doc || echo "cli $doc" >> out/failed.txt
+          done
+      - name: Python
+        run: |
+          python3 -m venv venv && venv/bin/pip install -q ./ref/python
+          chmod +x ref/packages/cli/dist/cli.js
+          for doc in p1k p10k pictures; do
+            ASTRA_BIN=$PWD/ref/packages/cli/dist/cli.js S0_OUT=$PWD/out/results.tsv venv/bin/python bench/bench/speed-s0/py.py fixtures $doc || echo "python $doc" >> out/failed.txt
+          done
+      - name: Profiles
+        run: |
+          profile() { S0_PROFILE_OUT=$PWD/out/profiles.txt node --expose-gc --max-old-space-size=8192 bench/bench/speed-s0/profile.mjs ref fixtures "$1" "$2" || echo "profile $1 $2" >> out/failed.txt; }
+          for what in 'open' 'one replace' '500 replaces' '500 inserts' 'save after one replace' 'save unchanged'; do profile p10k "$what"; done
+          for what in 'one replace' '500 replaces' 'save after one replace'; do profile tables "$what"; done
+          for what in 'one replace' 'save after one replace' 'save unchanged'; do profile pictures "$what"; done
+          profile notes 'one replace'
+          profile tracked 'one replace'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s0-results
+          path: out
+      - name: Say what failed
+        run: test ! -e out/failed.txt || { cat out/failed.txt; exit 1; }
