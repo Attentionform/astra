@@ -14,6 +14,11 @@ describe('the message of a CLI error', () => {
     'boom at async build (/app/dist/index.js:10:4)',
     'boom at new Parser (file:///app/dist/index.js:10:4)',
     'boom at Server.emit [as send] (node:events:524:28)',
+    // V8 frames that have no file position.
+    'boom at Array.map (<anonymous>)',
+    'boom at Array.forEach (native)',
+    'boom at async Promise.all (index 0)',
+    'boom at eval (eval at run (file:///app/dist/index.js:10:4), <anonymous>:1:1)',
   ])('drops the stack frame in "%s"', (raw) => {
     expect(cleanCliMessage(raw)).toBe('boom');
   });
