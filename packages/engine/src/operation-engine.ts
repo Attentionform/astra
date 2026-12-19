@@ -1,3 +1,4 @@
+import { elementsNamed } from './ooxml/elements-named';
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
 import { fitAskedMedia, forgetMediaFit } from './operations/media-fit';
 import { withPalette } from './operations/colour';
@@ -808,8 +809,8 @@ export class OperationEngine {
     const versionsBefore = this.blockVersions();
     const headerFooterBefore = this.parser?.headerFooterReferenceIds();
     const drawingUseBefore = this.parser?.drawingUseSnapshot(this.ast);
-    const brokenBefore = new Set(this.parser ? brokenReferences(this.parser.getDocumentDom().getElementsByTagName('w:body')[0]).map(({ field }) => field.begin) : []);
-    const numbersBefore = this.parser && fieldValues(this.parser.getDocumentDom().getElementsByTagName('w:body')[0], this.numberingContext());
+    const brokenBefore = new Set(this.parser ? brokenReferences(elementsNamed(this.parser.getDocumentDom(), 'w:body')[0]).map(({ field }) => field.begin) : []);
+    const numbersBefore = this.parser && fieldValues(elementsNamed(this.parser.getDocumentDom(), 'w:body')[0], this.numberingContext());
     const noteOrderBefore = this.parser && noteMarkOrder(this.parser);
     const unlistedBefore = this.parser && unlistedFonts(this.parser);
     // OX-06: rewind history[] on rollback — ops pushed before the failure
@@ -1308,7 +1309,7 @@ export class OperationEngine {
     if (!this.parser) return;
     const dom = this.parser.getDocumentDom();
     this.parser.keepEndBookmarks(dom);
-    const body = dom.getElementsByTagName('w:body')[0];
+    const body = elementsNamed(dom, 'w:body')[0];
     let last = body?.lastChild as Element | null | undefined;
     while (last && (last.nodeType !== 1 || last.tagName === 'w:sectPr')) last = last.previousSibling as Element | null;
     const section = this.ast.sections[this.ast.sections.length - 1];
@@ -1819,7 +1820,7 @@ export class OperationEngine {
   }
 
   private followNumbers(before: Map<Element, string>, brokenBefore: Set<Element>, operations: BaseOperation[]): void {
-    const body = this.parser!.getDocumentDom().getElementsByTagName('w:body')[0];
+    const body = elementsNamed(this.parser!.getDocumentDom(), 'w:body')[0];
     const broken = brokenReferences(body).filter(({ field }) => !brokenBefore.has(field.begin));
     if (broken.length > 0) this.settleBrokenReferences(broken, operations);
     const changes = renumberFields(body, this.numberingContext(), before);

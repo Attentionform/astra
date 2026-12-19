@@ -10,6 +10,7 @@
  * to insert elements in schema order and canonicalize entire XML trees before saving.
  */
 
+import { elementsNamed } from './elements-named';
 import crypto from 'crypto';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from './dom-parser';
@@ -297,10 +298,7 @@ export function appendInSchemaOrder(parent: Element, newChild: Element, order: r
  * while reading `.length` costs (elements x document size).
  */
 function snapshot(doc: Document, tagName: string): Element[] {
-  const list = doc.getElementsByTagName(tagName);
-  const out: Element[] = [];
-  for (let i = 0; i < list.length; i++) out.push(list[i] as unknown as Element);
-  return out;
+  return elementsNamed(doc, tagName);
 }
 
 export function sortChildrenBySchema(element: Element, order: readonly string[]): void {

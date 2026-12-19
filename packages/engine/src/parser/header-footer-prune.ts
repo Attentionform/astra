@@ -1,3 +1,4 @@
+import { elementsNamed } from '../ooxml/elements-named';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import { relationshipElements } from '../ooxml/relationships-dom';
@@ -49,7 +50,7 @@ const HEADER_FOOTER_PART = /^(header|footer)\d+\.xml$/;
 export function headerFooterRefIds(doc: Document): Set<string> {
   const ids = new Set<string>();
   for (const tag of ['w:headerReference', 'w:footerReference']) {
-    const refs = doc.getElementsByTagName(tag);
+    const refs = elementsNamed(doc, tag);
     for (let i = 0; i < refs.length; i++) {
       const id = refs[i].getAttribute('r:id');
       if (id) ids.add(id);

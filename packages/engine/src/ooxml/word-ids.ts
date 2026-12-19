@@ -1,3 +1,4 @@
+import { elementsNamed } from './elements-named';
 import { isValidParaId, W14_NS, XMLNS_NS } from '../parser/para-ids';
 import { generateValidParaId } from './schema-order';
 
@@ -22,7 +23,7 @@ const mint = (seed: string, used: Set<string>): string => {
  */
 export const movedFromId = (paraId: string): string => generateValidParaId(`moved-from:${paraId}`, 0);
 
-const elements = (dom: Document, ...tags: string[]): Element[] => tags.flatMap((tag) => Array.from(dom.getElementsByTagName(tag)));
+const elements = (dom: Document, ...tags: string[]): Element[] => tags.flatMap((tag) => elementsNamed(dom, tag));
 
 /** A prefix is declared once, on the root, not again on every element that gets an attribute. */
 const declare = (dom: Document, prefix: string, namespace: string): void => {

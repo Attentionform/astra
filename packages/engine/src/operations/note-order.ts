@@ -5,6 +5,7 @@
  * batch removed is removed from the part. The separator notes
  * (ids -1 and 0, or any note with a `w:type`) are not notes of the text and stay as they are.
  */
+import { elementsNamed } from '../ooxml/elements-named';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
 import type { DocxParser } from '../parser';
@@ -17,7 +18,7 @@ const KINDS = [
 
 export type NoteMarkOrder = string[][];
 
-const marksOf = (parser: DocxParser, mark: string): Element[] => Array.from(parser.getDocumentDom().getElementsByTagName(mark)) as unknown as Element[];
+const marksOf = (parser: DocxParser, mark: string): Element[] => elementsNamed(parser.getDocumentDom(), mark) as unknown as Element[];
 
 const insideMoveFrom = (el: Element): boolean => {
   for (let node = el.parentNode as Element | null; node; node = node.parentNode as Element | null) {

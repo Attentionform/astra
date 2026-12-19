@@ -1,3 +1,4 @@
+import { elementsNamed } from './ooxml/elements-named';
 import { END_BOOKMARK, keepEndBookmark } from './ooxml/end-bookmark';
 import { stampWordIds, stampWordIdsInXml, movedFromId } from './ooxml/word-ids';
 import { SETTINGS_PART, settingsFlag } from './ooxml/settings';
@@ -869,7 +870,7 @@ export class DocxParser {
     stampWordIds(this.documentDom);
     const tree = this.documentDom.cloneNode(true) as Document;
     const copyOf = new Map<Element, Element>();
-    let live = this.documentDom.getElementsByTagName('w:body')[0]?.firstChild;
+    let live = elementsNamed(this.documentDom, 'w:body')[0]?.firstChild;
     let copy = tree.getElementsByTagName('w:body')[0]?.firstChild;
     while (live && copy) {
       if (live.nodeType === 1) copyOf.set(live as unknown as Element, copy as unknown as Element);
@@ -1963,7 +1964,7 @@ export class DocxParser {
     delete ast.metadata.footerText;
 
     // Extract headers and footers
-    const body = this.documentDom.getElementsByTagName('w:body')[0];
+    const body = elementsNamed(this.documentDom, 'w:body')[0];
     const fileSections = listFileSections(body);
     // The first section's properties feed the parity flags below.
     const sectPr = fileSections[0].sectPr;
@@ -2824,7 +2825,7 @@ export class DocxParser {
   public keepEndBookmarks(dom: Document, parts?: ReadonlyMap<string, Buffer>): void {
     // A footer that counts pages to the end bookmark needs it in the last paragraph, after content was added or the paragraph was deleted.
     // Each run of page numbers ends with a bookmark of its own, for the headers and footers that count its pages.
-    const sectPrs = Array.from(dom.getElementsByTagName('w:sectPr')).filter((el) => ['w:body', 'w:pPr'].includes((el.parentNode as Element).tagName) && (el.parentNode as Element).parentNode?.nodeName !== 'w:pPrChange');
+    const sectPrs = elementsNamed(dom, 'w:sectPr').filter((el) => ['w:body', 'w:pPr'].includes((el.parentNode as Element).tagName) && (el.parentNode as Element).parentNode?.nodeName !== 'w:pPrChange');
     const runs = numberingRuns(sectPrs);
     const count = (runs[runs.length - 1] ?? 0) + 1;
     for (let run = 0; run < count - 1; run++) {
@@ -2885,9 +2886,8 @@ export class DocxParser {
   /** The ids of every paragraph of the body, and of the notes and comments, so no id given to a header or footer repeats one. */
   private paragraphIdsInUse(): { taken: Set<string>; reserved: Set<string> } {
     const taken = new Set<string>();
-    const paras = this.documentDom.getElementsByTagName('w:p');
-    for (let i = 0; i < paras.length; i++) {
-      const v = (paras[i] as unknown as Element).getAttribute?.('w14:paraId');
+    for (const para of elementsNamed(this.documentDom, 'w:p')) {
+      const v = para.getAttribute?.('w14:paraId');
       if (v && isValidParaId(v)) taken.add(v.toUpperCase());
     }
     const reserved = new Set<string>();
@@ -3370,7 +3370,7 @@ export class DocxParser {
     try {
       let datesChanged = false;
       for (const tag of ['w:ins', 'w:del']) {
-        const list = this.documentDom.getElementsByTagName(tag);
+        const list = elementsNamed(this.documentDom, tag);
         const els: Element[] = [];
         for (let i = 0; i < list.length; i++) els.push(list[i] as Element);
         for (const el of els) {
@@ -3423,7 +3423,7 @@ export class DocxParser {
       } catch { /* best-effort */ }
       if (pins.size > 0 && nowCover && ![...pins].includes(nowCover)) {
         let touched = false;
-        const texts = this.documentDom.getElementsByTagName('w:t');
+        const texts = elementsNamed(this.documentDom, 'w:t');
         for (let i = 0; i < texts.length; i++) {
           const t = texts[i] as Element;
           const cur = t.textContent || '';
