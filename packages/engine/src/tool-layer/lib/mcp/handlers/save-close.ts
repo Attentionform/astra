@@ -200,12 +200,15 @@ export async function executeSaveDocument(
     } catch {
       /* the properties are advisory; a failure here must not block the save */
     }
-    const validation = await handle.parser
-      .validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, duplicateParaIds: paraIdPolicy, officeVersion: serverOfficeVersion() })
+    // One build for the request: the validator checks the bytes that are written.
+    const { bytes: checkedBytes, validation } = await handle.parser
+      .buildChecked({ maxErrors: BASELINE_MAX_ERRORS, duplicateParaIds: paraIdPolicy, officeVersion: serverOfficeVersion() })
       .catch((err: unknown) => {
         putIdentityBack();
         throw err;
       });
+    // The repairs of that build, read before anything else can build again.
+    const saveNormalized = mergeNormalized(readParserNormalizations(handle.parser));
     // A file that already had validator errors may be saved when this edit adds none (not in strict
     // mode). Anything that cannot be compared is refused exactly as before.
     const verdict = validation.ok
@@ -247,12 +250,8 @@ export async function executeSaveDocument(
       }
       if (handle.parser.lastParaIdRenumbering.length > 0) await refreshAstInPlace(handle.ast, handle.parser);
     }
-    // Display-only: the gate above rezips through the core (healing +
-    // logging) — capture its log before the save rezip below replaces the
-    // field, then merge both so every rewrite is reported once.
-    const saveGateNormalized = readParserNormalizations(handle.parser);
-    const buf = handle.parser.rezip();
-    const saveNormalized = mergeNormalized(saveGateNormalized, readParserNormalizations(handle.parser));
+    // A tolerated guard refusal has no bytes, and this build raises it.
+    const buf = checkedBytes ?? handle.parser.rezip();
     if (copy) {
       // Save a Copy: the bytes go to the target; the session's file, revision markers, baseline and history stay.
       try {

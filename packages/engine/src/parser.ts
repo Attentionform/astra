@@ -3886,15 +3886,31 @@ export class DocxParser {
    * @public
    */
   public async validateOOXML(options?: { officeVersion?: OfficeVersion; maxErrors?: number; duplicateParaIds?: DuplicateParaIdPolicy }): Promise<ValidationResult> {
-    let buf: Buffer;
+    return (await this.buildChecked(options)).validation;
+  }
+
+  /**
+   * The bytes a save writes, and the validator's verdict on exactly those bytes. When a save guard refuses
+   * (repeated paragraph ids, macro parts, a corrupt part) the verdict carries its errors and there are no bytes.
+   *
+   * @internal
+   */
+  public async buildChecked(options?: {
+    officeVersion?: OfficeVersion;
+    maxErrors?: number;
+    duplicateParaIds?: DuplicateParaIdPolicy;
+    reproducible?: boolean;
+  }): Promise<{ bytes?: Buffer; validation: ValidationResult }> {
+    let bytes: Buffer;
     try {
-      buf = options?.duplicateParaIds ? this.rezip({ duplicateParaIds: options.duplicateParaIds }) : this.rezip();
+      bytes = this.rezip({ duplicateParaIds: options?.duplicateParaIds, reproducible: options?.reproducible });
     } catch (err) {
       const mapped = guardFailureToValidationErrors(err);
-      if (mapped) return { ok: false, errors: mapped } as unknown as ValidationResult;
+      if (mapped) return { validation: { ok: false, errors: mapped } as unknown as ValidationResult };
       throw err;
     }
-    return await validateDocxBuffer(buf, options);
+    const { officeVersion, maxErrors } = options ?? {};
+    return { bytes, validation: await validateDocxBuffer(bytes, { officeVersion, maxErrors }) };
   }
 
   /**

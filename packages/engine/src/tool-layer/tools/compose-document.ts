@@ -515,7 +515,14 @@ export async function handleComposeDocument(
       const revisionsRemedyText = aggregateRemedy ? aggregateRemedy : undefined;
 
       const revision = store.bumpRevision(handle);
-      store.refreshByteSize(handle);
+      // One build serves both: the size of the session and the verdict on the composed package. It runs before the
+      // new ids are read; a failure is raised where the verdict is used, after the edit is fully recorded.
+      let buildFailure: unknown;
+      const checked = await handle.parser.buildChecked({ officeVersion: serverOfficeVersion() }).catch((err: unknown) => {
+        buildFailure = err ?? new Error('the composed package could not be built');
+        return undefined;
+      });
+      if (checked?.bytes) handle.byteSize = checked.bytes.length;
       // A fresh edit invalidates the redo chain (same rule as execute_batch).
       // The drop is signaled on the envelope so no caller discovers the
       // cleared stack via a surprise empty redo.
@@ -529,7 +536,8 @@ export async function handleComposeDocument(
 
       // Validation proof: read-only OOXML verdict over the composed package
       // (save_document re-gates before writing; this proof never writes).
-      const validation = await handle.parser.validateOOXML({ officeVersion: serverOfficeVersion() });
+      if (!checked) throw buildFailure;
+      const validation = checked.validation;
       const rawErrors = Array.isArray(validation.errors) ? validation.errors.slice(0, COMPOSE_VALIDATION_ERRORS_MAX) : [];
       const validationErrors = rawErrors.map((e) => {
         const err = e as { description?: unknown; message?: unknown; xPath?: unknown; path?: unknown };

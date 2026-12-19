@@ -159,10 +159,13 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   for (const w of composed.warnings) printStderr(`${CLI_NAME}: WARNING: ${w}`);
 
   let tolerated: ToleratedVerdict | undefined;
+  // One build for the request: the validator checks the bytes that are written.
+  let checkedBytes: Buffer | undefined;
   try {
     const nameRefusal = macroOutputRefusal('compose', target, parser.getMacroParts(), stripMacros);
     if (nameRefusal !== null) return usage(out, nameRefusal);
-    const validation = await withGatedEngineOutput(out, () => parser.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
+    const { bytes, validation } = await withGatedEngineOutput(out, () => parser.buildChecked({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
+    checkedBytes = bytes;
     const verdict = await judgeGate(validation, strict, () => buf, out.officeVersion);
     if (verdict.kind === 'tolerated') tolerated = verdict;
     if (refuses(verdict)) {
@@ -191,7 +194,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     const before = new DocxParser(buf, macroOpts);
     await commitStateIfDiffersFromHead(file, before.readDocumentXml(), 'compose: state before', extrasRecord(trackedExtras(before.capturePackageSnapshot())));
   }
-  const buffer = parser.rezip();
+  const buffer = checkedBytes ?? parser.rezip();
   try {
     await writeDocx(target, buffer);
   } catch (err: unknown) {

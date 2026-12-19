@@ -1314,8 +1314,17 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       });
       return EXIT_OK;
     }
+    // A saved document never carries a template placeholder as its title: write it from the content.
+    try {
+      applyDocumentIdentity(ast, parser);
+    } catch {
+      /* the properties are advisory; a failure here must not block the write */
+    }
+    // One build for the request: the validator checks the bytes that are written.
+    let checkedBytes: Buffer | undefined;
     if (!skipValidate) {
-      const validation = await withGatedEngineOutput(out, () => parser.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
+      const { bytes, validation } = await withGatedEngineOutput(out, () => parser.buildChecked({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion, reproducible: ctx.reproducible }));
+      checkedBytes = bytes;
       const verdict = await judgeGate(validation, ctx.strict, () => docx, out.officeVersion);
       if (verdict.kind === 'tolerated') tolerated = verdict;
       if (refuses(verdict)) {
@@ -1363,19 +1372,9 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     if (busy !== undefined) return busy;
     const backupCode = await ensureBackupCopy(out, file, docx, target, ctx.backupState);
     if (backupCode !== undefined) return backupCode;
-    // Display-only: the post-batch gate above already rezipped through the
-    // core (healing + logging); capture that log before the save rezip below
-    // replaces it, then merge both so every rewrite is reported once. This
-    // line never heals, only reports.
-    const gateNormalized = skipValidate ? [] : readParserNormalizations(parser);
-    // A saved document never carries a template placeholder as its title: write it from the content.
-    try {
-      applyDocumentIdentity(ast, parser);
-    } catch {
-      /* the properties are advisory; a failure here must not block the write */
-    }
-    const finalBytes = parser.rezip({ reproducible: ctx.reproducible });
-    const batchNormalized = mergeNormalized(readEngineNormalized(res), gateNormalized, readParserNormalizations(parser));
+    // Without validation nothing is built yet. A tolerated guard refusal has no bytes either, and this build raises it.
+    const finalBytes = checkedBytes ?? parser.rezip({ reproducible: ctx.reproducible });
+    const batchNormalized = mergeNormalized(readEngineNormalized(res), readParserNormalizations(parser));
     if (dupPreState && batchNormalized.some((l) => l.startsWith('Renumbered duplicate'))) {
       await commitStateIfDiffersFromHead(file, dupPreState.xml, 'batch: state before duplicate paragraph ids were renumbered', dupPreState.extras);
     }
