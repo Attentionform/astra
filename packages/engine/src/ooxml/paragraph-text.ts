@@ -121,6 +121,29 @@ export function isRemoved(el: Element): boolean {
   return false;
 }
 
+/** Whether an element sits inside `mc:Fallback` (the duplicate copy of an `mc:AlternateContent` block). */
+export function isInFallback(el: Element): boolean {
+  for (let node = el.parentNode; node && node.nodeType === 1; node = node.parentNode) {
+    if ((node as Element).tagName === 'mc:Fallback') return true;
+  }
+  return false;
+}
+
+/**
+ * Placeholder text for a chart or picture `<w:drawing>`, or null for other drawings (such as shapes).
+ * With `withAlt`, uses `wp:docPr` `descr` or `title` like the Markdown export.
+ */
+export function drawingMarker(drawing: Element, withAlt = false): string | null {
+  const isChart = drawing.getElementsByTagName('c:chart').length > 0;
+  const isImage = !isChart && drawing.getElementsByTagName('a:blip').length > 0;
+  if (!isChart && !isImage) return null;
+  const kind = isChart ? 'Chart' : 'Image';
+  if (!withAlt) return `[${kind}]`;
+  const about = drawing.getElementsByTagName('wp:docPr')[0];
+  const label = (about?.getAttribute('descr') || about?.getAttribute('title') || kind).replace(/[[\]|]/g, '');
+  return `[${kind}: ${label}]`;
+}
+
 /** What one element of a tree walk adds to the visible text: nothing, unless it is text, a tab or a break. */
 export function characterInTree(el: Element): string {
   if (el.tagName === 'w:t') return isRemoved(el) || isUnreadText(el) ? '' : el.textContent ?? '';

@@ -1,4 +1,4 @@
-import { textWithRevisions } from './ooxml/paragraph-text';
+import { drawingMarker, isInFallback, isRemoved, textWithRevisions } from './ooxml/paragraph-text';
 import { textWithMath } from './ooxml/math-text';
 import { numberedTables } from './table-selector';
 import { XMLSerializer } from '@xmldom/xmldom';
@@ -454,6 +454,13 @@ function cellTextOf(tc: Element, withDeleted = false): string {
     for (const p of paras) {
       const text = withDeleted ? textWithRevisions(p).text : textWithMath(p);
       if (text.trim().length > 0) parts.push(text);
+      const drawings = p.getElementsByTagName('w:drawing');
+      for (let i = 0; i < drawings.length; i++) {
+        const d = drawings[i] as Element;
+        if ((!withDeleted && isRemoved(d)) || isInFallback(d)) continue;
+        const marker = drawingMarker(d, false);
+        if (marker) parts.push(marker);
+      }
     }
   } catch {
     return '';

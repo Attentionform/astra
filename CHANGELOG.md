@@ -245,6 +245,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- The HTML export draws the pictures and charts of a table cell; it dropped them. `inspect` marks them in the cell with `[Image]` and
+  `[Chart]`.
+- A new chart object is named `Chart N`, as Word names it, so the name no longer keeps a title that was changed later.
 - The words of a text box are read once. Where Word writes a box twice, `inspect` and the dry-run preview showed them twice.
 - `expectedVersion` is checked for every operation that names a block. `replace` with `find`, `list`, `bookmark`, `field` and others
   ignored it and ran on a block that had changed. With `target: "document"` it is now refused, since no block is named.
