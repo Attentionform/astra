@@ -494,6 +494,11 @@ export interface OperationEngineOptions {
   guideHeadingStyles?: boolean;
 }
 
+/** Actions that edit inside a block: no section break, and so no section or page setup, changes with them. */
+const WITHIN_BLOCK_ACTIONS: ReadonlySet<string> = new Set(['replace', 'style', 'clearFormat', 'namedStyle', 'comment', 'bookmark', 'hyperlink', 'footnote', 'endnote']);
+/** Inserts that add blocks and no section break. Where the break of the anchor moves to the new block, the engine notes it. */
+const BLOCK_INSERT_TYPES: ReadonlySet<string> = new Set(['paragraph', 'table', 'divider', 'horizontalRule', 'image', 'chart']);
+
 /**
  * Applies operations to an open document. Make one from the document's AST and its parser, then call `executeBatch`:
  *
@@ -853,7 +858,9 @@ export class OperationEngine {
           // Anchor 'start'/'end' resolves here — execution time, after prior
           // ops in this batch applied (order-sensitive by design).
           this.resolveAnchorAlias(op);
+          let movedBreak = false;
           keepInAnchorSection(this.ast, op, (holder) => {
+            movedBreak = true;
             stampMissingParaIds(holder, holder.ownerDocument as Document, `${op.anchor as string}:break`);
             const id = holder.getAttribute('w14:paraId') as string;
             this.parser?.nodeMap.set(id, holder);
@@ -950,7 +957,10 @@ export class OperationEngine {
           this.history.push(op);
           // The next operation sees the sections, page settings and block facts that this one left.
           if (i < sortedOps.length - 1) {
-            const sectionNote = this.reconcileSections();
+            // Listing the sections walks the body, so it is done only after an operation that can change them.
+            const type = (op as { type?: unknown }).type;
+            const keepsSections = !movedBreak && (WITHIN_BLOCK_ACTIONS.has(op.action) || (op.action === 'insert' && BLOCK_INSERT_TYPES.has(String(type))));
+            const sectionNote = keepsSections ? null : this.reconcileSections();
             if (sectionNote && !result.warnings.includes(sectionNote)) result.warnings.push(sectionNote);
             this.readNewVersions(seen);
           }
