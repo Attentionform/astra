@@ -155,6 +155,7 @@ documents.forEach((file, i) => {
   if (special_) {
     const clear = { ...files, 'clear.json': JSON.stringify([{ action: 'clearDoc' }]) };
     cli(`batch clear ${name}`, clear, [['batch', `in${ext}`, 'clear.json', '--out', out, '--backup']]);
+    cli(`history around a batch ${name}`, files, [['history', `in${ext}`, '--init'], ['batch', `in${ext}`, 'targeted.json'], ['batch', `in${ext}`, 'plain.json'], ['history', `in${ext}`]]);
     cli(`batch with an author ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--author', 'A. Writer', '--out', out]]);
     cli(`batch strict ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--strict', '--out', out]]);
     cli(`batch stream strict ${name}`, { ...files, 'lines.jsonl': `${JSON.stringify({ operations: ops.plain })}\n` }, [['batch', `in${ext}`, 'lines.jsonl', '--stream', '--strict']]);
@@ -174,7 +175,10 @@ const clean = (text, dir, ref) => text
   .replace(/(?!2023-11-14)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, '<time>')
   .replace(/\b[0-9a-f]{40}\b/g, '<commit>');
 
-/** Every file left in the folder, part by part for a package. Hidden folders (history) are listed by name only. */
+/** An XML part without its wall-clock times: the rest of the part is still compared when the run uses the clock. */
+const partHash = (name, data) => (/\.(xml|rels)$/.test(name) ? sha(data.toString('utf8').replace(/(?!2023-11-14)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, '<time>')) : sha(data));
+
+/** Every file left in the folder, part by part for a package. Hidden folders (history) are read through the `history` command. */
 function contents(dir) {
   const parts = {};
   for (const file of walk(dir)) {
@@ -182,7 +186,7 @@ function contents(dir) {
     if (name.split(path.sep).some((s) => s.startsWith('.'))) continue;
     if (/\.(docx|docm)$/.test(name)) {
       try {
-        for (const entry of new AdmZip(file).getEntries()) if (!entry.isDirectory) parts[`${name}!${entry.entryName}`] = sha(entry.getData());
+        for (const entry of new AdmZip(file).getEntries()) if (!entry.isDirectory) parts[`${name}!${entry.entryName}`] = partHash(entry.entryName, entry.getData());
         continue;
       } catch {
         /* not a zip: compared as bytes */
@@ -210,7 +214,9 @@ function runCli(job, ref) {
   job.steps.forEach((args, i) => {
     const r = spawnSync(process.execPath, [path.join(ref, 'packages/cli/dist/cli.js'), ...args], { cwd: dir, env, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300000 });
     result[`step ${i} exit`] = String(r.status);
-    result[`step ${i} stdout`] = clean(r.stdout ?? '', dir, ref);
+    const stdout = clean(r.stdout ?? '', dir, ref);
+    // A history list names its commits by short hashes, which differ between any two runs.
+    result[`step ${i} stdout`] = args[0] === 'history' ? stdout.replace(/\b[0-9a-f]{7,12}\b/g, '<commit>') : stdout;
     result[`step ${i} stderr`] = clean(r.stderr ?? '', dir, ref);
   });
   return { ...result, ...contents(dir) };
