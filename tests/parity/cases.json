@@ -502,7 +502,7 @@
         }
       ],
       "rows": [
-        ["table:2x1", "r1c1 ; r2c1 Harbour Redevelopment A plan for the east quay | [TBL] [IMG] [BKMK]"],
+        ["table:2x1", "r1c1 [Image] ; r2c1 Harbour Redevelopment A plan for the east quay | [TBL] [IMG] [BKMK]"],
         ["body:L-1", ""],
         ["table:2x3", "r1c1 Prepared for | r1c2 Prepared by | r1c3 Date ; r2c1 Northwind Ltd | r2c2 Ada Okafor | r2c3 12 December 2026 | [TBL] [BKMK]"],
         ["body:L-1", ""],
