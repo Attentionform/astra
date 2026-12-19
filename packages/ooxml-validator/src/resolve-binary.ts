@@ -100,12 +100,17 @@ export function resolveBinaryDetails(options: { execPath?: string } = {}): { bin
     };
   }
 
-  throw new Error(
+  const missing = new Error(
     `Missing optional dependency ${pkgName} for ${process.platform}-${process.arch} (${pkgName}/${binName}). ` +
       `Local dev binary not found at ${localDevPath}. ` +
       'Try building locally (npm run build:native) or set OOXML_VALIDATOR_CLI to your own CLI path.' +
       (requireErr ? ` Underlying error: ${(requireErr as Error).message}` : ''),
   );
+  // Read by the tools that report a failure with advice of its own, so that it is this advice.
+  throw Object.assign(missing, {
+    code: 'E_DEPENDENCY',
+    remedy: `install the validator with "npm install ${pkgName}" (optional packages must not be skipped), or set OOXML_VALIDATOR_CLI to a validator program`,
+  });
 }
 
 export function resolveEmbeddedBinary(options: { execPath?: string } = {}): string {
