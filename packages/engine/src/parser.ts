@@ -1,5 +1,5 @@
 import { END_BOOKMARK, keepEndBookmark } from './ooxml/end-bookmark';
-import { stampWordIds, stampWordIdsInXml } from './ooxml/word-ids';
+import { stampWordIds, stampWordIdsInXml, movedFromId } from './ooxml/word-ids';
 import { SETTINGS_PART, settingsFlag } from './ooxml/settings';
 import { blockFacts, blockType } from './parser/block-facts';
 import { numberingRuns, runBookmark } from './ooxml/page-runs';
@@ -4113,10 +4113,13 @@ export class DocxParser {
     this.assignStableIds();
     const renames = new Map<string, string>();
     const surviving = new Set<Element>();
+    // The old place of a rejected move takes the paragraph's id back, so it does not keep the id it was listed under there.
+    const movedBack = new Set<Element>();
     for (const [id, element] of this.nodeMap) {
       surviving.add(element);
       const previous = oldIds.get(element);
-      if (previous && previous !== id) renames.set(id, previous);
+      if (previous && previous !== id && previous === movedFromId(id)) movedBack.add(element);
+      else if (previous && previous !== id) renames.set(id, previous);
     }
     const scopedBefore = new Set(this.cellScopedIds);
     if (this.reassignNodeIds(renames)) {
@@ -4125,7 +4128,9 @@ export class DocxParser {
     } else {
       result.idsMayHaveChanged = true;
     }
-    result.removedNodeIds = [...oldIds].filter(([element]) => !surviving.has(element)).map(([, id]) => id);
+    result.removedNodeIds = [...oldIds]
+      .filter(([element, id]) => (!surviving.has(element) || movedBack.has(element)) && !this.nodeMap.has(id))
+      .map(([, id]) => id);
     this._bumpNodePagesRevision();
     return result;
   }

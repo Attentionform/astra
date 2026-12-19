@@ -12,8 +12,9 @@ import { makeDocx } from '../helpers/make-docx';
 
 const P = (id: string, text: string) => `<w:p w14:paraId="${id}" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:r><w:t>${text}</w:t></w:r></w:p>`;
 
-async function session() {
-  const body = P('10000001', 'Intro paragraph.') + P('10000002', 'Move me please.') + P('10000003', 'Middle paragraph.') + P('10000004', 'End paragraph.');
+async function session(paragraphs = 4) {
+  const words = ['Intro paragraph.', 'Move me please.', 'Middle paragraph.', 'End paragraph.', 'Fifth paragraph.', 'Sixth paragraph.'];
+  const body = words.slice(0, paragraphs).map((text, i) => P(`1000000${i + 1}`, text)).join('');
   const parser = new DocxParser(makeDocx({ body, settings: '<w:trackRevisions/>' }));
   const ast: any = await parser.getAST();
   ast.settings.trackChanges = true;
@@ -76,6 +77,28 @@ describe('tracked move: the markup Word writes', () => {
       expect(r.success, JSON.stringify(r.errors)).toBe(true);
       expect(all().map((node: any) => [node.id, node.metadata.text])).toEqual(start);
       for (const id of [s.ids[0], s.ids[1]]) expect(all().find((node: any) => node.id === id)!.version).toBeGreaterThan(held.get(id)!);
+    }
+  });
+
+  it('leaves the model with the ids of the file after several moves are rejected, in this session and after reopening', async () => {
+    for (const reopen of [false, true]) {
+      let s = await session(6);
+      const all = () => s.ast.sections.flatMap((section: any) => section.nodes);
+      const start = all().map((node: any) => [node.id, node.metadata.text]);
+      for (const target of [[s.ids[0], s.ids[2]], [s.ids[1]]]) {
+        const moved = await s.engine.executeBatch({ operations: [{ action: 'move', target, anchor: s.ids[5], position: 'after' }] } as any);
+        expect(moved.success, JSON.stringify(moved.errors)).toBe(true);
+      }
+      if (reopen) {
+        const parser = new DocxParser(s.parser.rezip());
+        const ast = parser.readAST();
+        s = { ...s, parser, ast, engine: new OperationEngine(ast, parser) };
+      }
+      const r = await s.engine.executeBatch({ operations: [{ action: 'trackedChange', operation: 'rejectAll' }] } as any);
+      expect(r.success, JSON.stringify(r.errors)).toBe(true);
+      for (const [id] of start) expect(r.revisionResolution?.removedNodeIds ?? [], `reopen ${reopen}`).not.toContain(id);
+      expect(all().map((node: any) => [node.id, node.metadata.text])).toEqual(start);
+      expect(new DocxParser(s.parser.rezip()).readAST().sections.flatMap((section) => section.nodes).map((node) => [node.id, node.metadata.text])).toEqual(start);
     }
   });
 

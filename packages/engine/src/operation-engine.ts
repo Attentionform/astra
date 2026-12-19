@@ -613,6 +613,7 @@ export class OperationEngine {
     this.assertClientIdNotLive(op);
     // Track-B: single ops share the batch byte quota (fail-closed, no OOM).
     measureBatchBytes([op]);
+    this.checkExpectedVersion(op);
     const snapshot = cloneAST(this.ast);
     const versionsBefore = this.blockVersions();
     // OP-01: mirror the batch path — capture the full package so a failed
@@ -1233,7 +1234,16 @@ export class OperationEngine {
       const nodes = this.ast.sections.flatMap((section) => section.nodes).filter((node) => ids.includes(node.id));
       for (const node of nodes) validateVersion(node, expected);
       if (nodes.length > 0) return;
+      if (this.namesPartParagraph(ids)) {
+        throw new EngineValidationError('A header, footer or note paragraph carries no version, so expectedVersion cannot guard it.', 'leave expectedVersion out.');
+      }
     }
+  }
+
+  private namesPartParagraph(ids: unknown[]): boolean {
+    if (!this.parser) return false;
+    const parts = [...this.parser.getHeaderFooterParagraphIds(), ...this.parser.getNoteParagraphIds()];
+    return ids.some((id) => typeof id === 'string' && (/^(header|footer):/.test(id) || parts.some((part) => part.ids.includes(id))));
   }
 
   /**

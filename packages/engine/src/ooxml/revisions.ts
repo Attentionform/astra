@@ -939,10 +939,14 @@ function resolveParagraphMoves(doc: Document, groups: Map<Element, MoveGroup>, c
     for (const [from, to] of back) {
       const id = to?.getAttribute('w14:paraId');
       if (!id || from.getAttribute('w14:paraId') !== movedFromId(id)) continue;
-      for (const name of ['w14:paraId', 'w14:textId', 'data-astra-id']) {
+      for (const name of ['w14:paraId', 'w14:textId']) {
         const value = to.getAttribute(name);
         if (value) from.setAttribute(name, value);
       }
+      // The id the model holds it under. The old place may carry one of its own, from a reader that found the copy there.
+      const held = to.getAttribute('data-astra-id');
+      if (held) from.setAttribute('data-astra-id', held);
+      else from.removeAttribute('data-astra-id');
     }
     for (const marker of group.markers) marker.parentNode?.removeChild(marker);
     for (const el of group.members) ctx.noteResolved(el);
