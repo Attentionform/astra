@@ -843,6 +843,60 @@ export class DocxParser {
    * Used by OperationEngine for transactional rollback of failed batches.
    */
   public capturePackageSnapshot(options?: { documentXml?: string }): Map<string, Buffer> {
+    const snapshot = this.captureParts();
+    // A-4: the live document DOM leads the zip bytes (mints + edits land in
+    // the DOM; the zip is only flushed at rezip). Snapshot the live
+    // serialization so rollback restores the exact pre-batch state instead
+    // of reloading stale bytes and re-minting fresh w14:paraIds.
+    // `documentXml` is a serialization the caller already made of this same DOM; passing it skips a second,
+    // identical serialization (the costly part of a snapshot on a large document).
+    try {
+      snapshot.set('word/document.xml', Buffer.from(options?.documentXml ?? this.readDocumentXml(), 'utf8'));
+    } catch { /* fall back to the zip bytes on serialization failure */ }
+    return snapshot;
+  }
+
+  /**
+   * The state a failed batch or a dry run goes back to, for one copy of the body tree: `copyOf` gives the copy of a live
+   * body block, for the copy of the block list, and `packageSnapshot` writes `word/document.xml` from the copy only when
+   * it is asked for. It answers what `capturePackageSnapshot` would have answered at the time of this call.
+   *
+   * @internal
+   */
+  public captureRollbackPoint(): { copyOf: Map<Element, Element>; packageSnapshot: () => Map<string, Buffer> } {
+    const parts = this.captureParts();
+    // Ids go on the live tree before it is copied, so that both carry the same ones.
+    stampWordIds(this.documentDom);
+    const tree = this.documentDom.cloneNode(true) as Document;
+    const copyOf = new Map<Element, Element>();
+    let live = this.documentDom.getElementsByTagName('w:body')[0]?.firstChild;
+    let copy = tree.getElementsByTagName('w:body')[0]?.firstChild;
+    while (live && copy) {
+      if (live.nodeType === 1) copyOf.set(live as unknown as Element, copy as unknown as Element);
+      live = live.nextSibling;
+      copy = copy.nextSibling;
+    }
+    // What the late write is compared with, read now: a build between here and there (the preview of a dry run) changes it.
+    const stored = this.isStoredPart('word/document.xml')
+      ? { xml: this.storedDoms.document, bytes: Buffer.from(this.zip.getEntry('word/document.xml')!.getData()) }
+      : null;
+    let written: Map<string, Buffer> | null = null;
+    const packageSnapshot = (): Map<string, Buffer> => {
+      if (written) return written;
+      const snapshot = new Map(parts);
+      try {
+        // The headers and footers of the snapshot decide the end bookmarks, not those an operation has since written.
+        const xml = this.writeDocumentXml(tree, undefined, parts);
+        snapshot.set('word/document.xml', stored && xml === stored.xml ? stored.bytes : Buffer.from(xml, 'utf8'));
+      } catch { /* fall back to the zip bytes on serialization failure */ }
+      written = snapshot;
+      return written;
+    };
+    return { copyOf, packageSnapshot };
+  }
+
+  /** Every entry of the package as it stands, with the styles as edited; `word/document.xml` as the zip holds it. */
+  private captureParts(): Map<string, Buffer> {
     // R-10: batch ingress drops rogues at snapshot time so a pre-batch
     // snapshot can neither carry them forward nor resurrect them on rewind.
     this.purgeRogueZipEntries();
@@ -863,15 +917,6 @@ export class DocxParser {
       // Pictures and other binary parts are large and rarely written: their bytes are read once and shared by the snapshots.
       snapshot.set(entry.entryName, /\.(xml|rels)$/i.test(entry.entryName) ? Buffer.from(entry.getData()) : this.sharedBytes(entry));
     }
-    // A-4: the live document DOM leads the zip bytes (mints + edits land in
-    // the DOM; the zip is only flushed at rezip). Snapshot the live
-    // serialization so rollback restores the exact pre-batch state instead
-    // of reloading stale bytes and re-minting fresh w14:paraIds.
-    // `documentXml` is a serialization the caller already made of this same DOM; passing it skips a second,
-    // identical serialization (the costly part of a snapshot on a large document).
-    try {
-      snapshot.set('word/document.xml', Buffer.from(options?.documentXml ?? this.readDocumentXml(), 'utf8'));
-    } catch { /* fall back to the zip bytes on serialization failure */ }
     // Styles are edited in their DOM too.
     if (this.stylesDom) {
       const styles = this.serializer.serializeToString(this.stylesDom);
@@ -2763,9 +2808,11 @@ export class DocxParser {
   }
 
   /** True when a header or footer of the package has a field that reads the end bookmark. */
-  private countsToEndBookmark(name: string): boolean {
+  private countsToEndBookmark(name: string, parts?: ReadonlyMap<string, Buffer>): boolean {
     const field = new RegExp(`PAGEREF ${name}(?![\\w])`);
-    return this.zip.getEntries().some((e) => /^word\/(header|footer)\d*\.xml$/.test(e.entryName) && field.test(e.getData().toString('utf8')));
+    const story = /^word\/(header|footer)\d*\.xml$/;
+    if (parts) return [...parts].some(([part, data]) => story.test(part) && field.test(data.toString('utf8')));
+    return this.zip.getEntries().some((e) => story.test(e.entryName) && field.test(e.getData().toString('utf8')));
   }
 
   /**
@@ -2774,7 +2821,7 @@ export class DocxParser {
    *
    * @internal
    */
-  public keepEndBookmarks(dom: Document): void {
+  public keepEndBookmarks(dom: Document, parts?: ReadonlyMap<string, Buffer>): void {
     // A footer that counts pages to the end bookmark needs it in the last paragraph, after content was added or the paragraph was deleted.
     // Each run of page numbers ends with a bookmark of its own, for the headers and footers that count its pages.
     const sectPrs = Array.from(dom.getElementsByTagName('w:sectPr')).filter((el) => ['w:body', 'w:pPr'].includes((el.parentNode as Element).tagName) && (el.parentNode as Element).parentNode?.nodeName !== 'w:pPrChange');
@@ -2782,9 +2829,9 @@ export class DocxParser {
     const count = (runs[runs.length - 1] ?? 0) + 1;
     for (let run = 0; run < count - 1; run++) {
       const name = runBookmark(run, count);
-      keepEndBookmark(dom, () => this.countsToEndBookmark(name), { name, section: runs.lastIndexOf(run) });
+      keepEndBookmark(dom, () => this.countsToEndBookmark(name, parts), { name, section: runs.lastIndexOf(run) });
     }
-    keepEndBookmark(dom, () => this.countsToEndBookmark(END_BOOKMARK));
+    keepEndBookmark(dom, () => this.countsToEndBookmark(END_BOOKMARK, parts));
   }
 
   /**
@@ -2812,7 +2859,12 @@ export class DocxParser {
   private serializeDocument(repairs?: string[]): string {
     // On the live document, so that an id stays the same from one save to the next.
     stampWordIds(this.documentDom);
-    const cleanDom = this.documentDom.cloneNode(true) as Document;
+    return this.writeDocumentXml(this.documentDom, repairs);
+  }
+
+  /** `word/document.xml` as `tree` says it. The tree is not changed; `parts` are the headers and footers that go with it. */
+  private writeDocumentXml(tree: Document, repairs?: string[], parts?: ReadonlyMap<string, Buffer>): string {
+    const cleanDom = tree.cloneNode(true) as Document;
     // Recursively strip temporary 'data-astra-id' attributes from all elements
     const stripAstraId = (el: Element) => {
       el.removeAttribute('data-astra-id');
@@ -2826,7 +2878,7 @@ export class DocxParser {
     }
     // Canonicalize DOM schema order (rPr, pPr, tblPr, tblBorders, tcPr, tblGrid, w14:paraId)
     canonicalizeDocumentDom(cleanDom, this.authoredMarkup, repairs);
-    this.keepEndBookmarks(cleanDom);
+    this.keepEndBookmarks(cleanDom, parts);
     return declareIgnorableExtensions(this.serializer.serializeToString(cleanDom));
   }
 

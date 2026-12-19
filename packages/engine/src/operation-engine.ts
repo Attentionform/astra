@@ -628,11 +628,11 @@ export class OperationEngine {
     // Track-B: single ops share the batch byte quota (fail-closed, no OOM).
     measureBatchBytes([op]);
     this.checkExpectedVersion(op);
-    const snapshot = cloneAST(this.ast);
-    const versionsBefore = this.blockVersions();
     // OP-01: mirror the batch path — capture the full package so a failed
-    // single op rewinds media/rels/styles, not just the AST.
-    const pkgSnap = this.parser?.capturePackageSnapshot();
+    // single op rewinds media/rels/styles, not just the AST. One copy of the tree serves both.
+    const point = this.parser?.captureRollbackPoint();
+    const snapshot = cloneAST(this.ast, point?.copyOf);
+    const versionsBefore = this.blockVersions();
     const headerFooterBefore = this.parser?.headerFooterReferenceIds();
     const drawingUseBefore = this.parser?.drawingUseSnapshot(this.ast);
     const noteOrderBefore = this.parser && noteMarkOrder(this.parser);
@@ -671,7 +671,7 @@ export class OperationEngine {
     } catch (err: unknown) {
       this.owedRevisionRefresh = null;
       this.history.splice(historyBase);
-      this.restoreAfterFailedBatch(snapshot, pkgSnap);
+      this.restoreAfterFailedBatch(snapshot, point?.packageSnapshot());
       throw err;
     }
   }
@@ -801,12 +801,11 @@ export class OperationEngine {
       return { ...op, ...(typeof op.params === 'object' && op.params !== null ? { params: { ...op.params } } : {}) } as BaseOperation;
     });
 
-    // 4.4 Atomic Rollback: Deep clone the AST and its DOM nodes
-    const snapshot = cloneAST(this.ast);
+    // 4.4 Atomic Rollback: copy the AST, and every zip entry so a failed batch can be rewound byte-for-byte, not just
+    // at the AST level. One copy of the body tree serves both; document.xml is written from it only when it is needed.
+    const point = this.parser?.captureRollbackPoint();
+    const snapshot = cloneAST(this.ast, point?.copyOf);
     const versionsBefore = this.blockVersions();
-    // Transactional safety net: clone every zip entry so a failed batch can be
-    // rewound byte-for-byte, not just at the AST level.
-    const pkgSnap = this.parser?.capturePackageSnapshot();
     const headerFooterBefore = this.parser?.headerFooterReferenceIds();
     const drawingUseBefore = this.parser?.drawingUseSnapshot(this.ast);
     const brokenBefore = new Set(this.parser ? brokenReferences(this.parser.getDocumentDom().getElementsByTagName('w:body')[0]).map(({ field }) => field.begin) : []);
@@ -1090,7 +1089,7 @@ export class OperationEngine {
           }
         }
         result.preview = buildDryRunPreview(dryRunBefore as Map<string, string>, dryRunTouched as string[], this.ast, dryRunPartBefore, this.parser);
-        this.restoreAfterFailedBatch(snapshot, pkgSnap);
+        this.restoreAfterFailedBatch(snapshot, point?.packageSnapshot());
         putStoredBack?.();
         this.history.splice(historyBase);
         for (const made of result.createdByOperation) made.length = 0;
@@ -1107,7 +1106,7 @@ export class OperationEngine {
       // text as the removed console.error/warns, behavior otherwise identical.
       const criticalStack = errorText(criticalErr, criticalMsg);
       // 4.4 Atomic Rollback
-      const legacyDetail = this.restoreAfterFailedBatch(snapshot, pkgSnap);
+      const legacyDetail = this.restoreAfterFailedBatch(snapshot, point?.packageSnapshot());
       // OX-06: truncate ops pushed before the failure so history[] describes
       // the rewound DOM, not the discarded attempt.
       this.history.splice(historyBase);
