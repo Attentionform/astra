@@ -59,7 +59,9 @@ function special() {
   const styled = path.join(dir, 'title-field.docx');
   {
     const zip = new AdmZip(DocxParser.createNewDocument('report').rezip());
-    body(zip, '<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>The Real Title</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Heading</w:t></w:r></w:p>' + p('text') + p('more text'));
+    const own = 'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"';
+    const line = (id, text, style) => `<w:p ${own} w14:paraId="${id}">${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ''}<w:r><w:t>${text}</w:t></w:r></w:p>`;
+    body(zip, line('1A000001', 'The Real Title', 'Title') + line('1A000002', 'Heading', 'Heading1') + line('1A000003', 'text') + line('1A000004', 'more text'));
     append(zip, 'docProps/core.xml', /<dc:title>[^<]*<\/dc:title>|<dc:title\/>/, '<dc:title>Report</dc:title>');
     for (const entry of zip.getEntries().map((e) => e.entryName).filter((n) => /^word\/header\d*\.xml$/.test(n))) {
       append(zip, entry, '</w:hdr>', '<w:p><w:fldSimple w:instr=" STYLEREF &quot;Document Title&quot; "><w:r><w:t>old title</w:t></w:r></w:fldSimple></w:p><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> STYLEREF "Document Title" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>old title</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:hdr>');
@@ -126,7 +128,7 @@ function operations(file) {
 // -- jobs --------------------------------------------------------------------------------------
 
 const cliJobs = [];
-const cli = (name, files, steps) => cliJobs.push({ name, files, steps });
+const cli = (name, files, steps, more = {}) => cliJobs.push({ name, files, steps, ...more });
 
 const templates = ['blank', 'report', 'memo', 'letter', 'proposal', 'invoice', 'technical-spec', 'research-paper', 'research-paper-two-column', 'novel', 'newsletter'];
 for (const t of templates) cli(`create ${t}`, {}, [['create', 'out.docx', '--template', t]]);
@@ -156,6 +158,8 @@ documents.forEach((file, i) => {
     const clear = { ...files, 'clear.json': JSON.stringify([{ action: 'clearDoc' }]) };
     cli(`batch clear ${name}`, clear, [['batch', `in${ext}`, 'clear.json', '--out', out, '--backup']]);
     cli(`history around a batch ${name}`, files, [['history', `in${ext}`, '--init'], ['batch', `in${ext}`, 'targeted.json'], ['batch', `in${ext}`, 'plain.json'], ['history', `in${ext}`]]);
+    cli(`batch with the clock by variable ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--out', out]], { env: { ...env, ASTRA_REPRODUCIBLE: '', ASTRA_NO_REPRODUCIBLE: '1' } });
+    cli(`batch stream with an author ${name}`, { ...files, 'lines.jsonl': `${JSON.stringify({ operations: ops.plain })}\n` }, [['batch', `in${ext}`, 'lines.jsonl', '--stream', '--author', 'A. Writer']]);
     cli(`batch with an author ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--author', 'A. Writer', '--out', out]]);
     cli(`batch strict ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--strict', '--out', out]]);
     cli(`batch stream strict ${name}`, { ...files, 'lines.jsonl': `${JSON.stringify({ operations: ops.plain })}\n` }, [['batch', `in${ext}`, 'lines.jsonl', '--stream', '--strict']]);
@@ -172,13 +176,16 @@ const clean = (text, dir, ref) => text
   .split(ref).join('<ref>')
   .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>')
   // Wall-clock times and git commit names differ between any two runs. The pinned date stays.
-  .replace(/(?!2023-11-14)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, '<time>')
+  .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, (time) => (Math.abs(new Date(time).getTime() - Date.now()) < 86400000 ? '<now>' : time))
   .replace(/\b[0-9a-f]{40}\b/g, '<commit>');
 
 /** An XML part without its wall-clock times: the rest of the part is still compared when the run uses the clock. */
+/** A time within a day of this run. */
+const isNow = (time) => Math.abs(new Date(time).getTime() - Date.now()) < 86400000;
+
 function partHash(name, data, random) {
   if (!/\.(xml|rels)$/.test(name)) return sha(data);
-  let text = data.toString('utf8').replace(/(?!2023-11-14)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, '<time>');
+  let text = data.toString('utf8').replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, (time) => (isNow(time) ? '<now>' : time));
   // A run without pinned output draws new ids: they are numbered in the order in which they appear, so that repeats still show.
   if (random) {
     const seen = new Map();
@@ -198,7 +205,11 @@ function contents(dir, random) {
     if (name.split(path.sep).some((s) => s.startsWith('.'))) continue;
     if (/\.(docx|docm)$/.test(name)) {
       try {
-        for (const entry of new AdmZip(file).getEntries()) if (!entry.isDirectory) parts[`${name}!${entry.entryName}`] = partHash(entry.entryName, entry.getData(), random);
+        for (const entry of new AdmZip(file).getEntries()) {
+          if (entry.isDirectory) continue;
+          parts[`${name}!${entry.entryName}`] = partHash(entry.entryName, entry.getData(), random);
+          parts[`${name}!${entry.entryName} time in the archive`] = isNow(entry.header.time) ? '<now>' : new Date(entry.header.time).toISOString();
+        }
         continue;
       } catch {
         /* not a zip: compared as bytes */
@@ -224,14 +235,14 @@ function runCli(job, ref) {
   const dir = folder(job);
   const result = {};
   job.steps.forEach((args, i) => {
-    const r = spawnSync(process.execPath, [path.join(ref, 'packages/cli/dist/cli.js'), ...args], { cwd: dir, env, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300000 });
+    const r = spawnSync(process.execPath, [path.join(ref, 'packages/cli/dist/cli.js'), ...args], { cwd: dir, env: job.env ?? env, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300000 });
     result[`step ${i} exit`] = String(r.status);
     const stdout = clean(r.stdout ?? '', dir, ref);
     // A history list names its commits by short hashes, which differ between any two runs.
     result[`step ${i} stdout`] = args[0] === 'history' ? stdout.replace(/\b[0-9a-f]{7,12}\b/g, '<commit>') : stdout;
     result[`step ${i} stderr`] = clean(r.stderr ?? '', dir, ref);
   });
-  return { ...result, ...contents(dir, job.steps.some((args) => args.includes('--no-reproducible'))) };
+  return { ...result, ...contents(dir, job.env !== undefined || job.steps.some((args) => args.includes('--no-reproducible'))) };
 }
 
 const differing = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
