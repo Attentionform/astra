@@ -15,7 +15,7 @@ jobs:
       matrix:
         doc: [p1k, p10k, tables, pictures, tracked, notes, sections]
     env:
-      REF: caa305c
+      REF: 80d29e7
       DOC: ${{ matrix.doc }}
     steps:
       - uses: actions/checkout@v4
