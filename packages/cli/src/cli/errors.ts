@@ -26,7 +26,7 @@ export function cleanCliMessage(raw: string): string {
   // Drop any trailing stack fragment glued onto the first line.
   // A frame ends in a position V8 writes in brackets: a file with line and column, or one of its fixed words.
   // Without that, "at" is an ordinary word of the message.
-  const noStack = first.split(/\s+at\s+(?:async\s+|new\s+)?[^\s()]+(?:\s+\[as [^\]]+\])?\s*\((?:[^()]*:\d+:\d+\)|<anonymous>\)|native\)|index \d+\)|eval at )/)[0];
+  const noStack = first.split(/\s+at\s+(?:async\s+|new\s+)?[^\s()]+(?:\s+\[as [^\]]+\])?\s*\((?:[^()]*:\d+:\d+\)|<anonymous>\)|native\)|eval at )|\s+at\s+async\s+Promise\.\w+\s*\(index \d+\)/)[0];
   // Drop a redundant `Error:` class prefix the engine prepends to messages.
   const noClass = noStack
     .replace(/^(Error|TypeError|RangeError):\s*/, '')

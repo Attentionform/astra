@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { cleanCliMessage } from '../../packages/cli/src/cli/errors';
 
 describe('the message of a CLI error', () => {
+  it('keeps a bracketed index that is part of the sentence', () => {
+    expect(cleanCliMessage('Look at cell (index 1) for details.')).toBe('Look at cell (index 1) for details.');
+  });
   it('keeps what follows the word "at" when it is not a stack frame', () => {
     // The absolute path is still hidden, as in every CLI message.
     expect(cleanCliMessage('A lock is marked at /tmp/a/.astra-init.lock (owner pid 7 on this host).')).toBe('A lock is marked at <path> (owner pid 7 on this host).');

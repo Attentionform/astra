@@ -1,4 +1,4 @@
-// A copy, or a refused save, does not renumber repeated paragraph ids in the open document.
+// A copy, or a save that writes nothing, leaves the open document as it was: repeated paragraph ids and the title.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,6 +17,9 @@ beforeEach(async () => {
   const xml = zip.readAsText('word/document.xml');
   const twin = (text: string) => `<w:p w14:paraId="11111111"><w:r><w:t>${text}</w:t></w:r></w:p>`;
   const at = xml.lastIndexOf('<w:sectPr');
+  const core = zip.readAsText('docProps/core.xml');
+  const titled = core.includes('<dc:title') ? core.replace(/<dc:title[^>]*?(\/>|>[\s\S]*?<\/dc:title>)/, '<dc:title>Report</dc:title>') : core.replace('</cp:coreProperties>', '<dc:title>Report</dc:title></cp:coreProperties>');
+  zip.updateFile('docProps/core.xml', Buffer.from(titled));
   zip.updateFile('word/document.xml', Buffer.from(xml.slice(0, at) + twin('one') + twin('two') + xml.slice(at)));
   fs.writeFileSync(file, zip.toBuffer());
 });
@@ -34,6 +37,8 @@ const open = async () => {
     store.withSession(sessionId, async (h) => ({
       listed: h.ast.sections.flatMap((s) => s.nodes).map((n) => n.id),
       xml: [...h.parser.readDocumentXml().matchAll(/w14:paraId="([0-9A-F]{8})"/g)].map((m) => m[1]),
+      title: h.ast.metadata?.title,
+      core: h.parser.getZipAdapter().readBuffer!('docProps/core.xml')?.toString(),
     }));
   return { call, sessionId, ids };
 };
@@ -49,14 +54,58 @@ const refuseOnce = () => {
   });
 };
 
-describe.each(['a saved copy', 'a refused save'] as const)('%s of a document with repeated ids', (kind) => {
-  it('leaves the ids of the open document, and the next save renumbers and lists them', async () => {
+const setBranchMode = (mode: number) => {
+  const heads = path.join(dir, '.astra', 'in.docx', '.git', 'refs', 'heads');
+  if (fs.existsSync(heads)) for (const branch of fs.readdirSync(heads)) fs.chmodSync(path.join(heads, branch), mode);
+};
+
+type Kind = {
+  /** Arranges the failure, and gives the save arguments. */
+  arrange: (sessionId: string) => Record<string, unknown>;
+  saves: boolean;
+};
+const blocked = () => {
+  // A folder where the file should go: the write fails.
+  fs.mkdirSync(path.join(dir, 'first.docx'));
+  return path.join(dir, 'first.docx');
+};
+const KINDS: Record<string, Kind> = {
+  'a saved copy': { arrange: () => ({ outPath: path.join(dir, 'first.docx'), copy: true }), saves: true },
+  'a refused save': { arrange: () => (refuseOnce(), { outPath: path.join(dir, 'first.docx') }), saves: false },
+  'a copy that cannot be written': { arrange: () => ({ outPath: blocked(), copy: true }), saves: false },
+  'a save that cannot be written': { arrange: () => ({ outPath: blocked() }), saves: false },
+  'a save while the history is locked': {
+    arrange: () => {
+      const repo = path.join(dir, '.astra', 'first.docx');
+      fs.mkdirSync(repo, { recursive: true });
+      fs.writeFileSync(path.join(repo, '.astra-init.lock'), JSON.stringify({ version: 1, pid: 999999, token: 'interrupted' }));
+      return { outPath: path.join(dir, 'first.docx') };
+    },
+    saves: false,
+  },
+  'a save whose history commit fails': {
+    arrange: () => {
+      // The history of the opened file exists. A read-only branch makes its next commit fail.
+      setBranchMode(0o400);
+      return {};
+    },
+    saves: false,
+  },
+};
+
+describe.each(Object.keys(KINDS))('%s of a document with repeated ids', (name) => {
+  const kind = KINDS[name]!;
+  it('leaves the open document as it was, and the next save renumbers and lists the ids', async () => {
     const { call, sessionId, ids } = await open();
     const before = await ids();
-    if (kind === 'a refused save') refuseOnce();
-    const first = await call('save_document', { sessionId, outPath: path.join(dir, 'first.docx'), ...(kind === 'a saved copy' ? { copy: true } : {}) });
-    expect(first.ok).toBe(kind === 'a saved copy');
-    if (kind === 'a saved copy') expect(new Set(written('first.docx')).size).toBe(2);
+    const args = kind.arrange(sessionId);
+    const first = await call('save_document', { sessionId, ...args });
+    expect(first.ok, JSON.stringify(first)).toBe(kind.saves);
+    setBranchMode(0o644);
+    if (name === 'a saved copy') {
+      expect(new Set(written('first.docx')).size).toBe(2);
+      expect(first['title']).toBe('Head');
+    }
     expect(await ids()).toEqual(before);
     // The listed ids still address their blocks.
     expect((await call('execute_batch', { sessionId, operations: [{ action: 'replace', target: before.listed.at(-1), text: 'changed' }] })).ok).toBe(true);

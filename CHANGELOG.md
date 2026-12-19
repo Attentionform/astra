@@ -246,11 +246,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
-- **A copy or a refused `save_document` leaves repeated paragraph ids as they were.** It renumbered them in the open document, so the next save no longer saw them and the block list kept an id the saved file did not have.
+- **A `save_document` that writes only a copy, is refused or fails leaves the open document as it was.** It could keep renumbered paragraph ids, a title and a creator that the document's own file did not have, and the block list then named ids that a later save did not write. A held history lock is also noticed before anything is committed to the history.
 - **`batch`, `compose`, `save_document` and `compose_document` build the saved file once,** and the validator checks the same bytes that are written. Before, the file was built once for the check and again for the write.
 - **A command line error keeps the words after "at".** A message such as "a lock is marked at …" was cut there as if it were a stack trace, and a refused streamed `batch` now gives the advice for its cause, not "check the output path is writable".
 - **Large batches are much faster again.** Each operation listed the sections of the whole document; now only an operation on an even-page header or footer does.
-- **A refused `save_document` leaves the title of the open document as it was.**
 - **A refused streamed `batch` makes no backup,** whether the history or the output name refuses it.
 - **A refused `batch` that only clears the document leaves no backup file.**
 - **`inspect` shows everything in a cell.** A table inside a cell is marked `[Table: …]` with its words, and the text of a content control in a cell is no longer left out.
