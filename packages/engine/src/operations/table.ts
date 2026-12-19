@@ -793,8 +793,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       // and HTML/Markdown render the sibling paragraph in node order.
       // The caption text lives ONLY in the sibling (never copied into
       // metadata.caption) so HTML/Markdown render it exactly once.
-      // metadata.captionPosition records the placement for the L-3
-      // exporter branches (ast.ts is untouched — Record cast, no `any`).
+      // Where it stands in the document says on which side of the table it is.
       const captionRaw = raw.captionText ?? op.captionText;
       if (captionRaw === undefined || captionRaw === null || String(captionRaw).trim() === '') {
         throw new Error(
@@ -928,7 +927,6 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       capNode.metadata.namedStyle = 'Caption';
       capNode.version += 1;
       capNode.checksum = calculateNodeChecksumSync(new XMLSerializer().serializeToString(capEl));
-      (tableNode.metadata as unknown as Record<string, unknown>).captionPosition = captionPosition;
       tableNode.version += 1;
       const label = pick('label', op.label);
       // A caption that calls itself a figure, as over pictures laid out side by side, is counted with the figures.

@@ -292,6 +292,15 @@ export function templatePageAndLook(name: string, callerPage?: NewPageOptions, g
   return { page, look: guideLook.look, warnings };
 }
 
+/** The colour a chart series is drawn in: the fill of its own shape properties, or of its line. A theme colour has no value to give. */
+function seriesFillColor(series: Element): string | undefined {
+  const child = (of: Element | undefined, name: string): Element | undefined =>
+    of ? (Array.from(of.childNodes) as Element[]).find((node) => node.localName === name) : undefined;
+  const shape = child(series, 'spPr');
+  const fill = child(shape, 'solidFill') ?? child(child(shape, 'ln'), 'solidFill');
+  return child(fill, 'srgbClr')?.getAttribute('val') || undefined;
+}
+
 /**
  * Opens a .docx file and gives access to its contents. The package is read once; edits go through `OperationEngine` and are written out with `rezip()`.
  *
@@ -2044,7 +2053,7 @@ export class DocxParser {
                   let categories: string[] = isScatterPart
                     ? (scatterSeriesXList(scatterXText, 0) ?? (catContainer ? pointValues(catContainer) : []))
                     : catContainer ? pointValues(catContainer) : [];
-                  const series: { name: string; values: number[]; xValues?: number[]; unpairedX?: number; unpairedY?: number; chartType?: 'column' | 'line'; axis?: 'primary' | 'secondary' }[] = [];
+                  const series: { name: string; color?: string; values: number[]; xValues?: number[]; unpairedX?: number; unpairedY?: number; chartType?: 'column' | 'line'; axis?: 'primary' | 'secondary' }[] = [];
                   const serEls = chartRoot ? chartElementDescendants(chartRoot, 'ser') : [];
                   const comboPart = detectedChart?.chartType === 'combo';
                   if (comboPart) {
@@ -2059,6 +2068,7 @@ export class DocxParser {
                     const txEl = chartElementDescendants(ser, 'tx')[0];
                     const nameMatch = txEl ? chartElementDescendants(txEl, 'v')[0]?.textContent : undefined;
                     const sName = nameMatch || 'Series';
+                      const seriesColor = seriesFillColor(ser);
                     // numCache (inside numRef) first, numLit as fallback.
                     const valEl = chartElementDescendants(ser, 'val')[0];
                     const yValEl = isScatterPart && !valEl ? chartElementDescendants(ser, 'yVal')[0] : undefined;
@@ -2075,6 +2085,7 @@ export class DocxParser {
                       const paired = pairScatterPointTexts(xOverride, chartPointTextsByIndex(valContainer));
                       series.push({
                         name: sName,
+                        ...(seriesColor ? { color: seriesColor } : {}),
                         values: paired.values,
                         ...(paired.xValues.length > 0 ? { xValues: paired.xValues } : {}),
                         ...(paired.unpairedX > 0 ? { unpairedX: paired.unpairedX } : {}),
@@ -2088,6 +2099,7 @@ export class DocxParser {
                       const xOnly = scatterXOnlyValues(xOverride);
                       series.push({
                         name: sName,
+                        ...(seriesColor ? { color: seriesColor } : {}),
                         values: [],
                         ...(xOnly.xValues.length > 0 ? { xValues: xOnly.xValues } : {}),
                         ...(xOnly.unpairedX > 0 ? { unpairedX: xOnly.unpairedX } : {}),
@@ -2110,6 +2122,7 @@ export class DocxParser {
                     }
                     series.push({
                       name: sName,
+                      ...(seriesColor ? { color: seriesColor } : {}),
                       values,
                       ...(comboType ? { chartType: comboType } : {}),
                       ...(comboAxis ? { axis: comboAxis } : {}),

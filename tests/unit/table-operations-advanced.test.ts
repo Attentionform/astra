@@ -782,7 +782,6 @@ describe('setCaption captionPosition', () => {
     const { tableIdx, captionIdx } = savedCaptionOrder(parser, ast, 'Table 1: Below');
     expect(tableIdx).toBeGreaterThanOrEqual(0);
     expect(captionIdx).toBe(tableIdx + 1);
-    expect((ast.sections[0].nodes.find((n: any) => n.id === tableId) as any).metadata.captionPosition).toBe('below');
     const res = await validateDocxBuffer(parser.rezip(ast));
     expect(res.ok).toBe(true);
   }, 120000);
@@ -796,7 +795,6 @@ describe('setCaption captionPosition', () => {
     const { tableIdx, captionIdx } = savedCaptionOrder(parser, ast, 'Table 1: Above');
     expect(tableIdx).toBeGreaterThanOrEqual(0);
     expect(captionIdx).toBe(tableIdx - 1);
-    expect((ast.sections[0].nodes.find((n: any) => n.id === tableId) as any).metadata.captionPosition).toBe('above');
   }, 120000);
 
   it('omitted captionPosition defaults to above', async () => {
@@ -808,7 +806,6 @@ describe('setCaption captionPosition', () => {
     const { tableIdx, captionIdx } = savedCaptionOrder(parser, ast, 'Table 1: Default');
     expect(tableIdx).toBeGreaterThanOrEqual(0);
     expect(captionIdx).toBe(tableIdx - 1);
-    expect((ast.sections[0].nodes.find((n: any) => n.id === tableId) as any).metadata.captionPosition).toBe('above');
   }, 120000);
 
   it('bad captionPosition fails closed with E_VALIDATION at engine and schema gate', async () => {
@@ -870,7 +867,6 @@ describe('setCaption re-set converges to one caption', () => {
     expect(captionIdx).toBe(tableIdx + 1);
     expect(countSavedCaptions(parser, ast)).toBe(1);
     expect(astCaptionIds(ast)).toHaveLength(1);
-    expect((ast.sections[0].nodes.find((n: any) => n.id === tableId) as any).metadata.captionPosition).toBe('below');
   }, 120000);
 
   it('below→above moves the single caption before the table', async () => {
@@ -888,7 +884,6 @@ describe('setCaption re-set converges to one caption', () => {
     expect(captionIdx).toBe(tableIdx - 1);
     expect(countSavedCaptions(parser, ast)).toBe(1);
     expect(astCaptionIds(ast)).toHaveLength(1);
-    expect((ast.sections[0].nodes.find((n: any) => n.id === tableId) as any).metadata.captionPosition).toBe('above');
   }, 120000);
 
   it('same-side re-set twice replaces text with exactly one caption', async () => {
@@ -926,7 +921,6 @@ describe('insert table honors captionText/captionPosition', () => {
     expect(tableIdx).toBeGreaterThanOrEqual(0);
     expect(captionIdx).toBe(tableIdx + 1);
     expect(countSavedCaptions(parser, ast)).toBe(1);
-    expect((tblNode as any).metadata.captionPosition).toBe('below');
   }, 120000);
 
   it('bad captionPosition on insert fails closed with E_VALIDATION at engine and schema gate', async () => {

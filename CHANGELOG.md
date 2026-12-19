@@ -242,6 +242,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A reopened chart keeps the colour of each series in the model. A table no longer has a `captionPosition` fact that existed only
+  before reopening.
 - `astra batch` prints each table id that changed (`renamed <old> -> <new>`), not only with `--json`. The error for a table id that
   is not there shows the operation you asked for.
 - A chart in a table cell is named in the Markdown export (`[Chart: …]`), as a picture there is. `addRow` with `row` or `rowIndex`
