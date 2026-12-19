@@ -232,6 +232,10 @@ export const DEFAULT_SERIES_PALETTE = ['0066CC', '10B981', 'F59E0B', 'EF4444', '
  * 3D, insert + update): shorthand `#RGB` is expanded here so emitted XML
  * always carries a valid 6-digit `ST_HexColor`. Already-6-hex input
  * returns verbatim (strip `#` only) — legacy bytes unchanged. */
+/** What a chart holds when an insert gives no data, in the file and in the model. */
+export const DEFAULT_CHART_CATEGORIES: string[] = ['Q1', 'Q2', 'Q3', 'Q4'];
+export const DEFAULT_CHART_SERIES = [{ name: 'Performance', values: [12.5, 14.8, 18.2, 22.0], color: '0066CC' }];
+
 export function defaultSeriesColor(color: string | undefined, seriesIdx: number): string {
   if (color) {
     // Hex, or a shortlisted colour name mapped to hex; surrounding whitespace is ignored.
@@ -327,11 +331,11 @@ export class Chart3DManipulator {
 
     const categories = options.categories && options.categories.length > 0
       ? options.categories
-      : ['Q1', 'Q2', 'Q3', 'Q4'];
+      : DEFAULT_CHART_CATEGORIES;
 
     const seriesList: Chart3DSeries[] = options.series && options.series.length > 0
       ? options.series
-      : [{ name: 'Performance', values: [12.5, 14.8, 18.2, 22.0], color: '0066CC' }];
+      : DEFAULT_CHART_SERIES;
 
     const shapeTag = options.shape ? `<c:shape val="${options.shape}"/>` : '';
 
@@ -578,11 +582,11 @@ export class Chart3DManipulator {
 
     const categories = options.categories && options.categories.length > 0
       ? options.categories
-      : ['Q1', 'Q2', 'Q3', 'Q4'];
+      : DEFAULT_CHART_CATEGORIES;
 
     const seriesList: Chart3DSeries[] = options.series && options.series.length > 0
       ? options.series
-      : [{ name: 'Performance', values: [12.5, 14.8, 18.2, 22.0], color: '0066CC' }];
+      : DEFAULT_CHART_SERIES;
 
     const widthEmu = options.widthEmu || DEFAULT_CHART_WIDTH_EMU;
     const heightEmu = options.heightEmu || DEFAULT_CHART_HEIGHT_3D_EMU;

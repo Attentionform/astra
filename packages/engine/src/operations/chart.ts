@@ -29,16 +29,7 @@ import { resolveReproducibleMode } from '../zip-hardening';
 import { assertNoXxe } from '../ooxml/xxe-guard';
 import { appendPoint, rememberAfter, anchorNotFound } from './after-point';
 import { BaseOperation, validateVersion } from './base';
-import {
-  Chart3DManipulator,
-  Chart3DType,
-  SUPPORTED_CHART_TYPES,
-  Bar3DShape,
-  View3DProperties,
-  Chart3DSeries,
-  defaultSeriesColor,
-  generateEmbeddedWorkbook
-} from '../manipulators/chart3d';
+import { Bar3DShape, Chart3DManipulator, Chart3DSeries, Chart3DType, DEFAULT_CHART_CATEGORIES, DEFAULT_CHART_SERIES, SUPPORTED_CHART_TYPES, View3DProperties, defaultSeriesColor, generateEmbeddedWorkbook } from '../manipulators/chart3d';
 import {
   Chart2DManipulator,
   Chart2DType,
@@ -506,12 +497,12 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
     }
 
     const chartSeed = `${rawChartType}:${resolved.title ?? fallbackTitle}:${JSON.stringify(resolved.categories ?? [])}:${JSON.stringify(resolved.series ?? [])}:${domAnchorId ?? ''}`;
-    const insertedSeries = preparedSeries || [{ name: 'Hours Saved', values: [24, 32, 65, 48, 18], color: '2563EB' }];
+    const insertedSeries = preparedSeries?.length ? preparedSeries : DEFAULT_CHART_SERIES;
     // For scatter every series carries its resolved x list; categories mirror
     // the shared input (or the first series' x when no categories were given).
     const insertedCategories = scatterXValues !== undefined
       ? (scatterXValues[0] ?? []).map((value) => String(value))
-      : resolved.categories || ['Requirements', 'Design', 'Implementation', 'Testing', 'Deployment'];
+      : resolved.categories?.length ? resolved.categories : DEFAULT_CHART_CATEGORIES;
     const newNode: Node = {
       id: resolved.id || drawingNodeId || (isChartReproducible() ? chartDeterministicId(chartSeed, ast) : `chart_${Date.now()}`),
       type: use3D ? 'chart3d' : 'chart',
@@ -522,7 +513,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
         series: insertedSeries,
         chartType: resolved.chartType || 'column',
         chartData: {
-          title: resolved.title || 'Time Saved by SDLC Stage (Hours)',
+          title: resolved.title || defaultTitle,
           categories: insertedCategories,
           series: insertedSeries,
           chartType: resolved.chartType || 'column',

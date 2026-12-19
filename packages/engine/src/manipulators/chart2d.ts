@@ -11,7 +11,7 @@ import { chartElementDescendants, chartPointTextsByIndex, chartScatterXValuesByS
 import { readChartStyle, type ChartFloatingStyle } from '../operations/chart-style';
 import { generateEmbeddedWorkbook } from './chart3d';
 import { buildChartDrawingContainer } from './chart-drawing';
-import { DEFAULT_SERIES_PALETTE, defaultSeriesColor } from './chart3d';
+import { DEFAULT_CHART_CATEGORIES, DEFAULT_CHART_SERIES, DEFAULT_SERIES_PALETTE, defaultSeriesColor } from './chart3d';
 // Series colors default per-series from the shared palette (chart3d.ts) —
 // explicit series colors always win. The same palette drives pie fills.
 import type { ChartXmlSummary } from './chart3d';
@@ -321,7 +321,7 @@ function generateCombo2DChartXml(
 ): string {
   const categories = options.categories && options.categories.length > 0
     ? options.categories
-    : ['Q1', 'Q2', 'Q3', 'Q4'];
+    : DEFAULT_CHART_CATEGORIES;
   const normalized = normalizeComboSeries(options.series);
   const primaryBars = normalized.filter((entry) => entry.kind === 'column' && entry.axis === 'primary');
   const primaryLines = normalized.filter((entry) => entry.kind === 'line' && entry.axis === 'primary');
@@ -431,11 +431,11 @@ export class Chart2DManipulator {
 
     const categories = options.categories && options.categories.length > 0
       ? options.categories
-      : ['Q1', 'Q2', 'Q3', 'Q4'];
+      : DEFAULT_CHART_CATEGORIES;
 
     const seriesList: Chart2DSeries[] = options.series && options.series.length > 0
       ? options.series
-      : [{ name: 'Performance', values: [12.5, 14.8, 18.2, 22.0], color: '0066CC' }];
+      : DEFAULT_CHART_SERIES;
 
     const buildCatXml = (): string => {
       let catPts = '';
@@ -753,11 +753,11 @@ export class Chart2DManipulator {
 
     const categories = options.categories && options.categories.length > 0
       ? options.categories
-      : ['Q1', 'Q2', 'Q3', 'Q4'];
+      : DEFAULT_CHART_CATEGORIES;
 
     const seriesList: Chart2DSeries[] = options.series && options.series.length > 0
       ? options.series
-      : [{ name: 'Performance', values: [12.5, 14.8, 18.2, 22.0], color: '0066CC' }];
+      : DEFAULT_CHART_SERIES;
 
     const widthEmu = options.widthEmu || DEFAULT_CHART_WIDTH_EMU;
     const heightEmu = options.heightEmu || DEFAULT_CHART_HEIGHT_2D_EMU;

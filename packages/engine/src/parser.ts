@@ -1895,9 +1895,6 @@ export class DocxParser {
             ast.headers[matchedRelId] = headerObj;
           }
           ast.headers[fileName] = headerObj;
-          if (text && (!ast.metadata.headerText || headerType === 'default')) {
-            ast.metadata.headerText = text;
-          }
         } catch { /* ignore — best-effort header parse */ }
       } else if (footerMatch) {
         try {
@@ -1918,12 +1915,19 @@ export class DocxParser {
             ast.footers[matchedRelId] = footerObj;
           }
           ast.footers[fileName] = footerObj;
-          if (text && (!ast.metadata.footerText || footerType === 'default')) {
-            ast.metadata.footerText = text;
-          }
         } catch { /* ignore — best-effort footer parse */ }
       }
     }
+
+    // The text of the first section that has one, its default page before its first or even page. A part no section shows comes last.
+    const firstText = (refs: typeof headerRefs, parts: NonNullable<typeof ast.headers>): string | undefined => {
+      const shown = [...refs].sort((a, b) => Number(a.type !== 'default') - Number(b.type !== 'default')).map((ref) => parts[ref.rId]?.text);
+      return shown.find(Boolean) ?? Object.keys(parts).sort().map((key) => parts[key]?.text).find(Boolean);
+    };
+    const headerText = firstText(headerRefs, ast.headers);
+    const footerText = firstText(footerRefs, ast.footers);
+    if (headerText) ast.metadata.headerText = headerText;
+    if (footerText) ast.metadata.footerText = footerText;
 
     // ST-09 G1b: expose sectPr parity flags on the AST for renderer parity gating.
     try {

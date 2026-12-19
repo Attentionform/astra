@@ -240,6 +240,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- `headerText` and `footerText` are those of the first section that has one. A dry run or a failed batch could leave another header's text there.
+- A chart inserted without data is reported with the sample data the file holds. The model reported other sample data.
 - A failed compose reports no new blocks; a header, footer or settings part is registered in a file whose relationships or content types another program wrote with single quotes or a self-closing root; a new drawing id no longer repeats another drawing's edit id.
 - **A chart, callout or field with a wrong `anchor` was added at the end of the document.** The operation reported success. An anchor that names no block of the body, such as a mistyped id or a paragraph of a table cell or header, is now refused with `E_NOT_FOUND`, as `insert` and `image` already did.
 - **A block's `type` could change on reopening.** An equation or a picture added as XML, or a paragraph that an edit left with only a formula, was a `paragraph` while the document was open. Operations that edit words now refuse it at once, as they did after reopening.
