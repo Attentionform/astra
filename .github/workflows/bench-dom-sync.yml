@@ -1,0 +1,32 @@
+name: bench-dom-sync
+on:
+  push:
+    branches: ['bench/dom-sync']
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ['a71d35e', '6670f548']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: bench
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: src
+          fetch-depth: 0
+      - run: git -C src checkout -q ${{ matrix.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g npm@^11
+      - run: npm ci && npm run build:packages
+        working-directory: src
+      - run: node bench/bench/dom-sync/run.mjs src | tee times.txt
+      - run: cat times.txt >> "$GITHUB_STEP_SUMMARY"
