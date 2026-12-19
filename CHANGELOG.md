@@ -242,6 +242,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A chart in a table cell is named in the Markdown export (`[Chart: …]`), as a picture there is. `addRow` with `row` or `rowIndex`
+  now says that `afterIndex` places the row.
 - `node.checksum` is the hash of the block as it is now. After an edit it could still be that of the old content. It is worked out
   when it is read.
 - A table with a chart in one of its cells was opened as a chart, so every table operation on it was refused. It is now a table, its

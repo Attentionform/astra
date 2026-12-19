@@ -379,6 +379,10 @@ function mdChildText(
           // A picture in a table cell has no place of its own in Markdown; its description stands for it, so that it is not lost without a word.
           const about = c.getElementsByTagName('wp:docPr')[0];
           parts.push(`[Image: ${(about?.getAttribute('descr') || about?.getAttribute('title') || 'Image').replace(/[[\]|]/g, '')}]`);
+        } else if (c.tagName === 'w:drawing' && ctx.namePictures && c.getElementsByTagName('c:chart').length > 0) {
+          // The same for a chart in a cell.
+          const about = c.getElementsByTagName('wp:docPr')[0];
+          parts.push(`[Chart: ${(about?.getAttribute('descr') || about?.getAttribute('title') || 'Chart').replace(/[[\]|]/g, '')}]`);
         } else if ((c as Element).tagName === 'm:oMath' || (c as Element).tagName === 'm:oMathPara') {
           const latex = formulaLatex(c as Element);
           if (!latex) parts.push('[Equation]');

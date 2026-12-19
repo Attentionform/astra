@@ -70,13 +70,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function unknownKeyError(label: string, unknown: string[], allowed: readonly string[]): Error {
+function unknownKeyError(label: string, unknown: string[], allowed: readonly string[], hint = ''): Error {
   const names = unknown.map((k) => `"${k}"`).join(', ');
   const list = allowed.length > 0 ? allowed.join(', ') : '(none besides the target)';
   return toError(
     'E_VALIDATION',
     `unknown parameter ${names} for ${label}; allowed: ${list}.`,
-    `Remove ${names} or correct its spelling. ${label} accepts: ${list}.`
+    `Remove ${names} or correct its spelling. ${label} accepts: ${list}.${hint}`
   );
 }
 
@@ -93,7 +93,9 @@ function tableParamsError(op: Record<string, unknown>, nested: Record<string, un
     }
   }
   const unknown = [...supplied].filter((key) => !allowed.includes(key));
-  return unknown.length > 0 ? unknownKeyError(`table ${sub}`, unknown, allowed) : null;
+  // A row number that addRow does not read is most often meant to say where the row goes.
+  const placed = sub === 'addRow' && unknown.some((key) => key === 'row' || key === 'rowIndex' || key === 'index');
+  return unknown.length > 0 ? unknownKeyError(`table ${sub}`, unknown, allowed, placed ? ' afterIndex: the row to add it after (counting from 1; left out, the row goes at the end).' : '') : null;
 }
 
 /**

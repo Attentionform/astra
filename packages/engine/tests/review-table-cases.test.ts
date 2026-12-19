@@ -163,3 +163,16 @@ describe('an id that a rename gave up', () => {
     await doc.batch([{ action: 'table', operation: 'updateCell', target: old, row: 2, col: 1, text: 'y' }] as never);
   });
 });
+
+describe('what a user is told', () => {
+  it.each(['rowIndex', 'row'])('addRow with %s says which parameter places the row', async (key) => {
+    const doc = await start();
+    const op = { action: 'table', operation: 'addRow', target: tables(doc)[0], [key]: 1 };
+    await expect(doc.batch([op] as never)).rejects.toThrow(/afterIndex: the row to add it after/);
+  });
+
+  it('a chart in a cell is named in the Markdown export', async () => {
+    const doc = await Document.open(await chartInCell());
+    expect(await doc.toMarkdown()).toMatch(/\|[^\n]*\[Chart[^\]]*\]/);
+  });
+});
