@@ -245,6 +245,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- Rejecting a tracked move that ASTra made gives the paragraph back the id it had before the move.
 - A document-wide `replace` changes tables inside tables. `astra replace` counts and changes the same places as the engine, text
   boxes included.
 - Accepting or rejecting a tracked change no longer sets a block back to version 1 when its id changes. A section that restarts its

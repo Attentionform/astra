@@ -1,3 +1,4 @@
+import { movedFromId } from './word-ids';
 import { REVISION_TAGS } from './revision-ids';
 import { TCPR_CHILD_ORDER, sortChildrenBySchema } from './schema-order';
 
@@ -931,7 +932,18 @@ function resolveParagraphMoves(doc: Document, groups: Map<Element, MoveGroup>, c
         unwrap(wrapper);
       }
     }
+    // A rejected move puts the paragraph back: it gets the id it had, which the copy at the new place carries.
+    const places = (side: string): Element[] => [...marked].filter(([, mark]) => sideOf(mark) === side).map(([paragraph]) => paragraph);
+    const back = ctx.mode === 'reject' ? places('moveFrom').map((paragraph, i) => [paragraph, places('moveTo')[i]] as const) : [];
     commitRemoval(ctx, drop, goneMarkers);
+    for (const [from, to] of back) {
+      const id = to?.getAttribute('w14:paraId');
+      if (!id || from.getAttribute('w14:paraId') !== movedFromId(id)) continue;
+      for (const name of ['w14:paraId', 'w14:textId', 'data-astra-id']) {
+        const value = to.getAttribute(name);
+        if (value) from.setAttribute(name, value);
+      }
+    }
     for (const marker of group.markers) marker.parentNode?.removeChild(marker);
     for (const el of group.members) ctx.noteResolved(el);
   }

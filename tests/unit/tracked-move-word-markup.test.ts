@@ -64,6 +64,21 @@ describe('tracked move: the markup Word writes', () => {
     expect(changed.filter((node: any) => node.version <= before.get(node.xml)!.version).map((node: any) => node.id)).toEqual([]);
   });
 
+  it('gives a paragraph back its id when the move is rejected, with a version no one has seen', async () => {
+    for (const reject of ['reject', 'rejectAll'] as const) {
+      const s = await session();
+      const all = () => s.ast.sections.flatMap((section: any) => section.nodes);
+      const start = all().map((node: any) => [node.id, node.metadata.text]);
+      await s.engine.executeBatch({ operations: [{ action: 'move', target: [s.ids[0], s.ids[1]], anchor: s.ids[3], position: 'after' }] } as any);
+      const held = new Map<string, number>(all().map((node: any) => [node.id, node.version]));
+      const ids = reject === 'reject' ? [s.parser.listPackageRevisions().revisions[0].id] : undefined;
+      const r = await s.engine.executeBatch({ operations: [{ action: 'trackedChange', operation: reject, ...(ids ? { ids } : {}) }] } as any);
+      expect(r.success, JSON.stringify(r.errors)).toBe(true);
+      expect(all().map((node: any) => [node.id, node.metadata.text])).toEqual(start);
+      for (const id of [s.ids[0], s.ids[1]]) expect(all().find((node: any) => node.id === id)!.version).toBeGreaterThan(held.get(id)!);
+    }
+  });
+
   it('accepting and rejecting the move by id leave one copy of the paragraph and no markers', async () => {
     for (const mode of ['accept', 'reject'] as const) {
       const s = await session();

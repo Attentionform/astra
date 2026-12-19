@@ -5,6 +5,8 @@ import { insertIntoSection } from '../parser/sections';
 import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { addMoveRange, markMovedContent, type RevisionContext } from '../ooxml/tracked-marks';
 import { takeRevisionId } from '../ooxml/revision-ids';
+import { movedFromId } from '../ooxml/word-ids';
+import { W14_NS } from '../parser/para-ids';
 
 /**
  * Move one or more nodes next to another node (`action: 'move'`). `anchor` is the node and `position` says on which side.
@@ -92,6 +94,11 @@ export function executeMove(op: MoveOperation, ast: DocumentAST, _parser?: DocxP
           let ghostId = `${node.id}_from`;
           for (let n = 2; taken.has(ghostId); n++) ghostId = `${node.id}_from${n}`;
           ghost.setAttribute('data-astra-id', ghostId);
+          const own = (node.xml as Element).getAttribute('w14:paraId');
+          if (own && !ast.sections.some((sec) => sec.nodes.some((other) => (other.xml as Element).getAttribute('w14:paraId') === movedFromId(own)))) {
+            ghost.setAttributeNS(W14_NS, 'w14:paraId', movedFromId(own));
+            ghost.setAttributeNS(W14_NS, 'w14:textId', '77777777');
+          }
           section.nodes.splice(index, 0, { ...node, id: ghostId, xml: ghost as never, metadata: { ...node.metadata, hasTrackedChanges: true }, version: 1 });
         }
         found = true;

@@ -16,6 +16,12 @@ const mint = (seed: string, used: Set<string>): string => {
   return id;
 };
 
+/**
+ * The paragraph id of the copy that a tracked move leaves at the old place. It is made from the id of the moved paragraph, so that
+ * rejecting the move, also in a reopened file, can tell a move that ASTra wrote and give the paragraph its id back.
+ */
+export const movedFromId = (paraId: string): string => generateValidParaId(`moved-from:${paraId}`, 0);
+
 const elements = (dom: Document, ...tags: string[]): Element[] => tags.flatMap((tag) => Array.from(dom.getElementsByTagName(tag)));
 
 /** A prefix is declared once, on the root, not again on every element that gets an attribute. */

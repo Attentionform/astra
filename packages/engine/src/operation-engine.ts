@@ -1806,8 +1806,11 @@ export class OperationEngine {
     // Found by its element first: an id can change (a move that is rejected), and the block must not start at version 1 again.
     const byElement = new Map([...before.values()].map((old) => [old.element, old] as const));
     for (const node of this.ast.sections.flatMap(section => section.nodes)) {
-      const old = byElement.get(node.xml as Element) ?? before.get(node.id);
-      if (old) node.version = old.version + (old.xml === (node.xml as Element).toString() ? 0 : 1);
+      const here = byElement.get(node.xml as Element);
+      const named = before.get(node.id);
+      const old = here ?? named;
+      // An id that another block had before comes with its version, so that no version handed out earlier passes again.
+      if (old) node.version = Math.max(old.version, named?.version ?? 0) + (old.xml === (node.xml as Element).toString() && (!named || named === old) ? 0 : 1);
     }
   }
 
