@@ -298,8 +298,7 @@ export class TOCManipulator {
    * with dot leaders, tab stops, hyperlinks, and page numbers.
    *
    * G2-7: baked page numbers are labeled estimates — an XML comment is stamped
-   * as the first child of the container plus a generator note in metadata
-   * (tocPageSource/tocPageEstimate), and Word is instructed to recalculate
+   * as the first child of the container, and Word is instructed to recalculate
    * exact numbers on open via updateFields. Callers should pass the renderer
    * map into scanHeadings when cheap so entries carry pageSource 'renderer'.
    */

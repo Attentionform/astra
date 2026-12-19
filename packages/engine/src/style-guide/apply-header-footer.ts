@@ -3,6 +3,7 @@
  * one paragraph with its left, centre and right text. It replaces the default (and even-page) parts of every section; first pages, such as a
  * cover, keep what they have. A header or footer that the guide says nothing about is not touched.
  */
+import { addRelationshipEntry, readRelationships, withContentTypeOverride } from '../ooxml/package-entries';
 import type AdmZip from '../adm-zip-safe';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -46,8 +47,7 @@ export function applyGuideHeaderFooter(zip: AdmZip, guide: StyleGuideConfig | un
   const sections = all(dom, 'w:sectPr').filter((s) => (s.parentNode as Element).tagName !== 'w:sectPrChange');
   if (sections.length === 0) return [];
   const targetOf = (id: string): string | undefined => {
-    const rel = new RegExp(`<Relationship [^>]*Id="${id}"[^>]*>`).exec(rels)?.[0];
-    const target = rel ? /Target="([^"]+)"/.exec(rel)?.[1] : undefined;
+    const target = readRelationships(rels, relsPath).find((relationship) => relationship.id === id)?.target;
     return target === undefined ? undefined : `word/${target.replace(/^\/?word\//, '')}`;
   };
   const isSpacer = (id: string): boolean => {
@@ -80,10 +80,11 @@ export function applyGuideHeaderFooter(zip: AdmZip, guide: StyleGuideConfig | un
       const section = sections.find((s) => references(s, other).some((r) => r.getAttribute('w:type') !== 'first')) ?? sections[0];
       let n = 1;
       while (zip.getEntry(`word/${kind}${n}.xml`)) n++;
+      const taken = new Set(readRelationships(rels, relsPath).map((relationship) => relationship.id));
       let id = 1;
-      while (rels.includes(`Id="rId${id}"`)) id++;
-      rels = rels.replace('</Relationships>', `<Relationship Id="rId${id}" Type="${R}/${kind}" Target="${kind}${n}.xml"/></Relationships>`);
-      types = types.replace('</Types>', `<Override PartName="/word/${kind}${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml"/></Types>`);
+      while (taken.has(`rId${id}`)) id++;
+      rels = addRelationshipEntry(rels, relsPath, { id: `rId${id}`, type: `${R}/${kind}`, target: `${kind}${n}.xml` });
+      types = withContentTypeOverride(types, `/word/${kind}${n}.xml`, `application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml`);
       const ref = dom.createElementNS(W, `w:${kind}Reference`);
       ref.setAttribute('w:type', 'default');
       ref.setAttributeNS(R, 'r:id', `rId${id}`);

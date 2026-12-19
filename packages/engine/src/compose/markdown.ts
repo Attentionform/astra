@@ -770,6 +770,7 @@ export async function composeDocument(
     }
   } catch { preBatchSnapshot = null; }
   const engine = new OperationEngine(ast, parser, styleGuide ? { styleGuide, guideHeadingStyles: options?.styleGuide !== undefined } : undefined);
+  const madeNothing = (): string[][] => operations.map(() => []);
   const aggregate: ExecutionResult = {
     success: true,
     appliedCount: 0,
@@ -829,6 +830,7 @@ export async function composeDocument(
         parser.restorePackageSnapshot(preBatchSnapshot);
         aggregate.appliedCount = 0;
         aggregate.rollbackTriggered = true;
+        aggregate.createdByOperation = madeNothing();
       } catch { /* restore best effort */ }
     }
     return aggregate;
@@ -882,6 +884,7 @@ export async function composeDocument(
       // to zero: nothing from this call survives. Delete-side revision and
       // advisory metadata still merges so the failure envelope keeps it.
       aggregate.appliedCount = 0;
+      aggregate.createdByOperation = madeNothing();
       mergeSeedCleanupMeta();
       aggregate.success = false;
       aggregate.rollbackTriggered = true;
@@ -939,6 +942,7 @@ export async function composeDocument(
         if (preBatchSnapshot !== null) parser.restorePackageSnapshot(preBatchSnapshot);
       } catch { /* restore best effort */ }
       aggregate.appliedCount = 0;
+      aggregate.createdByOperation = madeNothing();
       aggregate.success = false;
       aggregate.rollbackTriggered = true;
       aggregate.errors.push({ operationIndex: -1, error: `Template cleanup failed: ${err instanceof Error ? err.message : String(err)}`, hint: 'Retry the compose; nothing was changed.' });
@@ -969,7 +973,7 @@ export async function composeDocument(
     const filled = fill.operations.length > 0 ? await engine.executeBatch({ operations: fill.operations, sequential: true }) : null;
     if (filled && !filled.success) {
       if (preBatchSnapshot !== null) parser.restorePackageSnapshot(preBatchSnapshot);
-      return { ...aggregate, success: false, appliedCount: 0, rollbackTriggered: true, errors: filled.errors.map((entry) => ({ ...entry, operationIndex: -1 })) };
+      return { ...aggregate, success: false, appliedCount: 0, createdByOperation: madeNothing(), rollbackTriggered: true, errors: filled.errors.map((entry) => ({ ...entry, operationIndex: -1 })) };
     }
     const unused = fill.unused.filter((name) => !options?.templateVariables?.used.includes(name));
     if (unused.length > 0) {
@@ -996,7 +1000,7 @@ export async function composeDocument(
     const marked = renamed && !renamed.success ? renamed : marks.length > 0 ? await engine.executeBatch({ operations: marks, sequential: true }) : null;
     if (marked && !marked.success) {
       if (preBatchSnapshot !== null) parser.restorePackageSnapshot(preBatchSnapshot);
-      return { ...aggregate, success: false, appliedCount: 0, rollbackTriggered: true, errors: marked.errors.map((entry) => ({ ...entry, operationIndex: -1 })) };
+      return { ...aggregate, success: false, appliedCount: 0, createdByOperation: madeNothing(), rollbackTriggered: true, errors: marked.errors.map((entry) => ({ ...entry, operationIndex: -1 })) };
     }
   }
   // A composed document has real content now, so a title that is still a template placeholder

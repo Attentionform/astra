@@ -1,6 +1,6 @@
 /** A batch says which operation made which block, so that the next call edits the right one. */
-import { describe, expect, it } from 'vitest';
-import { Document } from '../src/index';
+import { describe, expect, it, vi } from 'vitest';
+import { composeDocument, Document, DocxParser, OperationEngine } from '../src/index';
 import { attributeCreatedIds } from '../src/tool-layer/lib/mcp/diff';
 
 async function start(): Promise<{ doc: Document; first: string; last: string }> {
@@ -70,5 +70,35 @@ describe('the blocks each operation made', () => {
       { index: 0, action: 'insert', createdNodeIds: ['b'] },
       { index: 1, action: 'replace', createdNodeIds: [] },
     ]);
+  });
+});
+
+describe('the blocks each operation made, at the edges', () => {
+  // What a block belongs to is told by its id, so no operation may take an id that an earlier one of the batch freed.
+  it.each([
+    ['of an inserted block that the batch deleted', (last: string) => [{ action: 'insert', type: 'paragraph', anchor: last, position: 'after', text: 'old', id: 'mine' }, { action: 'delete', target: 'mine' }, { action: 'insert', type: 'paragraph', anchor: last, position: 'after', text: 'new', id: 'mine' }]],
+    ['of a block of the document that the batch deleted', (last: string, first: string) => [{ action: 'delete', target: last }, { action: 'insert', type: 'paragraph', anchor: first, position: 'after', text: 'new', id: last }]],
+  ])('an id is refused: %s', async (_name, operations) => {
+    const { doc, first, last } = await start();
+    await expect(doc.batch(operations(last, first) as never)).rejects.toThrow(/E_VALIDATION/);
+  });
+
+  it.each([1, 2, 3])('a compose that fails in part %i of its work reports none', async (failing) => {
+    const real = OperationEngine.prototype.executeBatch;
+    let call = 0;
+    const spy = vi.spyOn(OperationEngine.prototype, 'executeBatch').mockImplementation(async function (this: OperationEngine, ...args: Parameters<typeof real>) {
+      call += 1;
+      const result = await real.apply(this, args);
+      if (call !== failing + 1) return result;
+      return { ...result, success: false, errors: [{ operationIndex: 0, error: 'made to fail' }], createdByOperation: [] };
+    });
+    try {
+      const parser = DocxParser.createNewDocument('blank');
+      const result = await composeDocument(parser, '# A\n\nOne.\n\nTwo.\n\nThree.\n\nFour.\n', { chunkSize: 1 });
+      expect(result.success).toBe(false);
+      expect(result.createdByOperation.flat()).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

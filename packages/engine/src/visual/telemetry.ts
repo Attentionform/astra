@@ -137,7 +137,7 @@ function isHeadingNode(node: { type?: unknown; metadata?: { namedStyle?: unknown
   return false;
 }
 
-/** The table's real grid, read from its XML (the model's `tableDimensions` is never filled). */
+/** The table's real grid, read from its XML. */
 function tableGridOf(node: unknown): ToonGrid | null {
   try {
     const xml = (node as { xml?: { getElementsByTagName?: unknown } } | null)?.xml;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
+import { DOMParser } from '../src/ooxml/dom-parser';
+import { stampWordIds } from '../src/ooxml/word-ids';
 import { SECTION_SHAPES } from '../../../tests/helpers/section-docs';
 import { Document, DocxParser, OperationEngine, type Operation } from '../src';
 const TEMPLATES = ['report', 'proposal', 'technical-spec', 'research-paper', 'memo', 'letter', 'invoice', 'newsletter', 'novel'] as const;
@@ -146,5 +148,19 @@ describe('the closing paragraph after a final table', () => {
     ])).rejects.toThrow();
     expect(await ids()).toEqual(before);
     await expect(doc.batch([{ action: 'replace', target: edited, text: 'Overwritten.', expectedVersion: 1 } as Operation])).rejects.toThrow(/version/i);
+  });
+});
+
+describe('a new drawing id', () => {
+  it('is not one that another drawing has as its edit id', () => {
+    const xml = (other: string) =>
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing"><w:body><wp:inline/>${other}</w:body></w:document>`;
+    const firstId = (other: string): string => {
+      const dom = new DOMParser().parseFromString(xml(other), 'text/xml');
+      stampWordIds(dom as never);
+      return (dom.getElementsByTagName('wp:inline')[0] as unknown as Element).getAttribute('wp14:anchorId')!;
+    };
+    const taken = firstId('');
+    expect(firstId(`<wp:inline wp14:anchorId="11111111" wp14:editId="${taken}"/>`)).not.toBe(taken);
   });
 });

@@ -60,8 +60,10 @@ export function stampWordIds(dom: Document): void {
   if (unnamedDrawings.length === 0) return;
   declare(dom, 'wp14', WP14_NS);
   for (const drawing of drawings) {
-    const id = drawing.getAttribute('wp14:anchorId');
-    if (id) used.add(id.toUpperCase());
+    for (const name of ['wp14:anchorId', 'wp14:editId']) {
+      const id = drawing.getAttribute(name);
+      if (id) used.add(id.toUpperCase());
+    }
   }
   unnamedDrawings.forEach((drawing, index) => {
     if (!drawing.getAttribute('wp14:anchorId')) drawing.setAttributeNS(WP14_NS, 'wp14:anchorId', mint(`anchor_${index}`, used));

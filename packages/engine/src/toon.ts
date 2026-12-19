@@ -104,7 +104,7 @@ export const TOON_FIDELITY_ALLOWLIST: Readonly<{
   fidelity: 'lossy',
   preserved: [
     'id', 'version', 'path', 'header', 'style-token', 'text', 'flags',
-    'heading/body/table/chart/list/image/equation', 'namedStyle', 'listLevel',
+    'heading/body/table/chart/list/image/equation', 'namedStyle', 'numbering-level',
     'grid-coordinates', 'span-markers', 'hidden-cover', 'chart-title-categories-series',
     '[TBL]', '[IMG]', '[EQ]', '[CITE]', '[CMT]', '[TRK]', '[DEL]', '[INS]', '[LNK]', '[BKMK]'
   ],
@@ -928,8 +928,9 @@ const OUTLINE_PATH_PART_LENGTH = 60;
  */
 export function withSectionList(text: string, sections: ReadonlyArray<{ id: string }>): string {
   if (sections.length < 2) return text;
-  const at = text.indexOf('\n') + 1;
-  return `${text.slice(0, at)}> sections: ${sections.map((section, index) => `${index + 1}=${section.id}`).join(' ')}\n${text.slice(at)}`;
+  const newline = text.indexOf('\n');
+  const [head, rest] = newline === -1 ? [`${text}\n`, ''] : [text.slice(0, newline + 1), text.slice(newline + 1)];
+  return `${head}> sections: ${sections.map((section, index) => `${index + 1}=${section.id}`).join(' ')}\n${rest}`;
 }
 
 /**

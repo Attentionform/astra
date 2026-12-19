@@ -240,6 +240,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A failed compose reports no new blocks; a header, footer or settings part is registered in a file whose relationships or content types another program wrote with single quotes or a self-closing root; a new drawing id no longer repeats another drawing's edit id.
 - **A chart, callout or field with a wrong `anchor` was added at the end of the document.** The operation reported success. An anchor that names no block of the body, such as a mistyped id or a paragraph of a table cell or header, is now refused with `E_NOT_FOUND`, as `insert` and `image` already did.
 - **A block's `type` could change on reopening.** An equation or a picture added as XML, or a paragraph that an edit left with only a formula, was a `paragraph` while the document was open. Operations that edit words now refuse it at once, as they did after reopening.
 - **A batch result named the wrong blocks for an operation.** With more than one operation that adds content, `results[].createdNodeIds` was a guess from document order, so two inserts could swap their ids. The engine now records what each operation made; `ExecutionResult.createdByOperation` has the same for TypeScript.

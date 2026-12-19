@@ -7,6 +7,7 @@ import { toError } from '../errors';
 import { RelationshipsManipulator } from '../manipulators/relationships';
 import { DOMParser } from '../ooxml/dom-parser';
 import { createWordElement } from '../ooxml/ns';
+import { addRelationshipEntry, readRelationships, withContentTypeOverride } from '../ooxml/package-entries';
 import { SETTINGS_CHILD_ORDER, sortChildrenBySchema } from '../ooxml/schema-order';
 import { SETTINGS_PART } from '../ooxml/settings';
 import { assertNoXxe } from '../ooxml/xxe-guard';
@@ -55,14 +56,13 @@ export function registerSettingsPart(parser: DocxParser, ast: DocumentAST): void
   const type = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings';
   const zip = parser.getZipAdapter();
   // Written into the package, not only the tree: a document saves without reading the tree's relationships again.
-  const add = (path: string, has: string, end: string, element: string): void => {
-    const xml = zip.readTextOrNull(path);
-    if (xml === null || xml.includes(has)) return;
-    assertNoXxe(xml, path);
-    zip.writeText(path, xml.replace(end, `${element}${end}`));
-  };
-  add('[Content_Types].xml', 'PartName="/word/settings.xml"', '</Types>', '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>');
+  const types = zip.readTextOrNull('[Content_Types].xml');
+  if (types !== null) zip.writeText('[Content_Types].xml', withContentTypeOverride(types, '/word/settings.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml'));
   const known = Object.entries(ast.relationships).find(([, relationship]) => relationship.type === type)?.[0];
   const id = known ?? new RelationshipsManipulator(ast).addRelationship(type, 'settings.xml');
-  add('word/_rels/document.xml.rels', `Type="${type}"`, '</Relationships>', `<Relationship Id="${id}" Type="${type}" Target="settings.xml"/>`);
+  const path = 'word/_rels/document.xml.rels';
+  const rels = zip.readTextOrNull(path);
+  if (rels !== null && !readRelationships(rels, path).some((relationship) => relationship.type === type)) {
+    zip.writeText(path, addRelationshipEntry(rels, path, { id, type, target: 'settings.xml' }));
+  }
 }

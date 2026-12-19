@@ -2825,7 +2825,7 @@ export class DocxParser {
     if (changed.length === 0) return;
     const used = new Set<string>();
     for (const entry of stories) {
-      for (const m of entry.getData().toString('utf8').matchAll(/\s(?:w14:paraId|wp14:anchorId)="([0-9A-Fa-f]{8})"/g)) used.add(m[1].toUpperCase());
+      for (const m of entry.getData().toString('utf8').matchAll(/\s(?:w14:paraId|wp14:anchorId|wp14:editId)="([0-9A-Fa-f]{8})"/g)) used.add(m[1].toUpperCase());
     }
     const notes = new Map(this.getNoteParagraphIds().map((part) => [part.part, part.ids]));
     for (const entry of changed) {

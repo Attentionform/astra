@@ -95,18 +95,16 @@ describe('tool descriptions', () => {
 });
 
 describe('compose_document persistentIds', () => {
-  it('maps each created paragraph to the id the saved file carries', async () => {
+  it('maps each created paragraph and table to the id the saved file carries', async () => {
     const { store, file, sessionId, result } = await composed();
     const ids = result.persistentIds ?? {};
     const mapped = Object.keys(ids);
     expect(mapped.length).toBeGreaterThanOrEqual(3);
     for (const [sessionIdOfNode, saved] of Object.entries(ids)) {
       expect(sessionIdOfNode).toMatch(/^md_\d{4}$/);
-      expect(saved).toMatch(/^[0-9A-F]{8}$/);
+      expect(saved).toMatch(/^(t_)?[0-9A-F]{8}$/);
     }
-    // The table has no paragraph id, so it is not listed.
-    const created = result.createdNodeIds;
-    expect(created.length).toBeGreaterThan(mapped.length);
+    expect(Object.values(ids).filter((saved) => saved.startsWith('t_'))).toHaveLength(1);
 
     const saved = (await LEAN6_HANDLERS.save_document(store, { sessionId, outPath: file })) as { ok: boolean };
     expect(saved.ok).toBe(true);
