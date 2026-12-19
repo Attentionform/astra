@@ -1081,6 +1081,7 @@ export class OperationEngine {
         // then rewind package + AST + history so nothing persists.
         // restoreAfterFailedBatch is reused as the rewind primitive (its
         // contract is "restore pre-batch state", independent of why).
+        const putStoredBack = this.parser?.holdStoredState();
         if (this.parser) {
           try {
             result.dryRunBytes = this.parser.rezip();
@@ -1090,6 +1091,7 @@ export class OperationEngine {
         }
         result.preview = buildDryRunPreview(dryRunBefore as Map<string, string>, dryRunTouched as string[], this.ast, dryRunPartBefore, this.parser);
         this.restoreAfterFailedBatch(snapshot, pkgSnap);
+        putStoredBack?.();
         this.history.splice(historyBase);
         for (const made of result.createdByOperation) made.length = 0;
         delete result.renamedIds;

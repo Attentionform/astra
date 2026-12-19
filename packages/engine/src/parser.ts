@@ -761,6 +761,21 @@ export class DocxParser {
     }
   }
 
+  /**
+   * Keeps what a save would leave as it is, for a build that is taken back afterwards (the preview of a dry run). Call the
+   * answer once the package has been restored: a part no edit changed is then left alone by the next save again.
+   *
+   * @internal
+   */
+  public holdStoredState(): () => void {
+    const parts = new Map(this.storedParts);
+    const doms = { ...this.storedDoms };
+    return () => {
+      this.storedParts = new Map(parts);
+      this.storedDoms = { ...doms };
+    };
+  }
+
   /** Takes the package and the DOMs as they stand as the state a save has nothing to add to. */
   private rememberStoredState(): void {
     this.rememberStoredParts();
