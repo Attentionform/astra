@@ -248,7 +248,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 - **Large batches are much faster again.** Each operation listed the sections of the whole document; now only an operation on an even-page header or footer does.
 - **A refused `save_document` leaves the title of the open document as it was.**
-- **A streamed `batch` that the history refuses makes no backup.**
+- **A refused streamed `batch` makes no backup,** whether the history or the output name refuses it.
 - **A refused `batch` that only clears the document leaves no backup file.**
 - **`inspect` shows everything in a cell.** A table inside a cell is marked `[Table: …]` with its words, and the text of a content control in a cell is no longer left out.
 - **A formula in a text box with two copies is found once** by search and written once in HTML.

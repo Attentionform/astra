@@ -5,12 +5,14 @@ import os from 'node:os';
 import path from 'node:path';
 import AdmZip from 'adm-zip';
 import { run } from '../../packages/cli/src/cli';
-import { Document } from '../../packages/engine/src/index';
+import { Document, DocxParser } from '../../packages/engine/src/index';
 import { getRepoDir } from '../../packages/engine/src/git';
+import { runWithStdin } from '../helpers/cli-stdin';
 import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 import { LEAN6_HANDLERS } from '../../packages/engine/src/tool-layer/lib/mcp-tool-adapter';
 
 let dir: string;
+const LINE = `${JSON.stringify({ operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'x' }] })}\n`;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-refused-'));
@@ -30,9 +32,27 @@ describe('a stream flush that the history refuses', () => {
     expect(await run(['history', file, '--init'])).toBe(0);
     const before = fs.readFileSync(file);
     fs.writeFileSync(path.join(getRepoDir(file), '.astra-init.lock'), JSON.stringify({ version: 2, pid: 999999, hostname: 'other-host', token: 'held' }));
-    const lines = path.join(dir, 'lines.jsonl');
-    fs.writeFileSync(lines, `${JSON.stringify({ operations: [{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'x' }] })}\n`);
-    expect(await run(['batch', file, lines, '--stream', '--backup'])).not.toBe(0);
+    // 1 is a refused operation or write; 2 would be a command the CLI did not understand.
+    expect(await runWithStdin(['batch', file, '-', '--stream', '--backup'], LINE)).toBe(1);
+    expect(fs.readFileSync(file).equals(before)).toBe(true);
+    expect(fs.readdirSync(dir).filter((name) => name.includes('.bak'))).toEqual([]);
+  });
+
+  it('leaves no backup when the lock appears while the flush builds the file', async () => {
+    const file = path.join(dir, 'in.docx');
+    fs.writeFileSync(file, await (await Document.create({ markdown: 'Text.\n' })).toBuffer());
+    expect(await run(['history', file, '--init'])).toBe(0);
+    const before = fs.readFileSync(file);
+    // The first build is the one the validator checks, the second is the one that would be written.
+    const build = DocxParser.prototype.rezip;
+    let builds = 0;
+    vi.spyOn(DocxParser.prototype, 'rezip').mockImplementation(function (this: DocxParser, options) {
+      if (++builds === 2) fs.writeFileSync(path.join(getRepoDir(file), '.astra-init.lock'), JSON.stringify({ version: 2, pid: 999999, hostname: 'other-host', token: 'held' }));
+      return build.call(this, options);
+    });
+    // 1 is a refused operation or write; 2 would be a command the CLI did not understand.
+    expect(await runWithStdin(['batch', file, '-', '--stream', '--backup'], LINE)).toBe(1);
+    expect(builds).toBeGreaterThanOrEqual(2);
     expect(fs.readFileSync(file).equals(before)).toBe(true);
     expect(fs.readdirSync(dir).filter((name) => name.includes('.bak'))).toEqual([]);
   });
