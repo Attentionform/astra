@@ -1,0 +1,66 @@
+# One speed step, old and new build timed on the same machine.
+name: bench-speed-final
+on:
+  push:
+    branches: ['bench/speed-final']
+    paths: ['.github/workflows/bench-speed-step.yml']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        doc: [p1k, p10k, tables, pictures, compose]
+    env:
+      OLD: caa305c
+      NEW: ec24457
+      DOC: ${{ matrix.doc }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: bench
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.403'
+      - run: npm install -g npm@^11
+      - name: Build both
+        run: |
+          git -C bench worktree add -q --detach ../old $OLD
+          git -C bench worktree add -q --detach ../new $NEW
+          for d in old new; do (cd $d && npm ci && npm run build:packages && npm run build:native --workspace=@attentionform/ooxml-validator); done
+      - name: Time both, twice each, in turn
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)"
+          mkdir -p out
+          if [ $DOC = compose ]; then
+            for round in 1 2; do for d in old new; do node bench/bench/speed-s0/compose.mjs $d | tee -a out/$d-$round.tsv || echo "compose $d" >> out/failed.txt; done; done
+            exit 0
+          fi
+          ONLY=$DOC node bench/bench/speed-s0/docs.mjs old fixtures
+          python=no
+          case $DOC in p1k|p10k|pictures)
+            python=yes
+            for d in old new; do python3 -m venv venv-$d && venv-$d/bin/pip install -q ./$d/python && chmod +x $d/packages/cli/dist/cli.js; done ;;
+          esac
+          for round in 1 2; do for d in old new; do
+            S0_OUT=$PWD/out/$d-$round.tsv node bench/bench/speed-s0/mcp.mjs $d fixtures $DOC || echo "mcp $d" >> out/failed.txt
+            S0_OUT=$PWD/out/$d-$round.tsv node bench/bench/speed-s0/cli.mjs $d fixtures $DOC || echo "cli $d" >> out/failed.txt
+            S0_OUT=$PWD/out/$d-$round.tsv node --expose-gc --max-old-space-size=8192 bench/bench/speed-s0/engine.mjs $d fixtures $DOC || echo "engine $d" >> out/failed.txt
+            if [ $python = yes ]; then
+              ASTRA_BIN=$PWD/$d/packages/cli/dist/cli.js S0_OUT=$PWD/out/$d-$round.tsv venv-$d/bin/python bench/bench/speed-s0/py.py fixtures $DOC || echo "python $d" >> out/failed.txt
+            fi
+          done; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: step-results-${{ matrix.doc }}
+          path: out
+      - name: Say what failed
+        run: test ! -e out/failed.txt || { cat out/failed.txt; exit 1; }
