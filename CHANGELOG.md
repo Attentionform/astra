@@ -251,6 +251,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **`batch`, `compose`, `save_document` and `compose_document` build the saved file once,** and the validator checks the same bytes that are written. Before, the file was built once for the check and again for the write.
 - **A command line error keeps the words after "at".** A message such as "a lock is marked at …" was cut there as if it were a stack trace, and a refused streamed `batch` now gives the advice for its cause, not "check the output path is writable".
 - **MCP write calls on large documents are faster.** After each one the session measured the file size by building the file with all the checks of a save; it now builds it without them. The save still runs them.
+- **Building a document from long Markdown is much faster.** The time grew with the square of the length: the line of each block was counted from the start of the text, and the search for the next formula read the whole rest of it. A formula further down also no longer changes how an earlier paragraph is split.
 - **Large batches are much faster again.** Each operation listed the sections of the whole document; now only an operation on an even-page header or footer does.
 - **A refused streamed `batch` makes no backup,** whether the history or the output name refuses it.
 - **A refused `batch` that only clears the document leaves no backup file.**

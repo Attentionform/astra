@@ -20,6 +20,8 @@ const BRACKET_FENCE = new RegExp(
   `^\\\\\\[[ \\t]*\\n?((?:(?!\\\\\\]|\\n[ \\t]*\\n)[\\s\\S]){1,${MAX_BLOCK_MATH}}?)\\n?\\\\\\][ \\t]*(?:\\n|$)`
 );
 const LINE_START = /^(?:\$\$|\\\[)/gm;
+/** The line break before a line that ends a paragraph (empty, or spaces only). */
+const PARAGRAPH_END = /\n *\n/;
 
 function matchBlockMath(src: string): RegExpExecArray | null {
   return DOLLAR_FENCE.exec(src) ?? DOLLAR_LINE.exec(src) ?? BRACKET_FENCE.exec(src);
@@ -29,8 +31,12 @@ const blockMath = {
   name: 'blockMath',
   level: 'block' as const,
   start(src: string): number | undefined {
+    // marked asks this for every block, with all the rest of the text, and only to end the next paragraph early.
+    // A paragraph ends at a blank line anyway, so nothing past it is looked at.
+    const end = src.search(PARAGRAPH_END);
+    const paragraph = end < 0 ? src : src.slice(0, end + 1);
     LINE_START.lastIndex = 0;
-    for (let m = LINE_START.exec(src); m !== null; m = LINE_START.exec(src)) {
+    for (let m = LINE_START.exec(paragraph); m !== null; m = LINE_START.exec(paragraph)) {
       if (matchBlockMath(src.slice(m.index, m.index + MAX_BLOCK_MATH + 64)) !== null) return m.index;
     }
     return undefined;
