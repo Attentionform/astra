@@ -8,6 +8,7 @@
  * A paragraph with text can carry a section break itself. "After" such a paragraph is still in its section, so before the insert runs the break
  * moves to a paragraph of its own behind it. An empty paragraph with a break is the break: what goes after it starts the next section.
  */
+import { toError } from '../errors';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { calculateNodeChecksumSync, type DocumentAST, type Node, type Section } from '../ast';
 import { createWordElement } from '../ooxml/ns';
@@ -43,6 +44,18 @@ export function appendPoint(ast: DocumentAST, anchor: Node, from: Element = anch
     xml = next;
   }
   return { node, xml };
+}
+
+/**
+ * The refusal for an `anchor` that names no block of the body: a mistyped id, or a paragraph of a table cell, a header or a footnote.
+ * Adding at the end instead would report success for content in the wrong place.
+ */
+export function anchorNotFound(anchor: string): Error {
+  return toError(
+    'E_NOT_FOUND',
+    `Anchor node '${anchor}' not found in document`,
+    "re-read the ids with inspect_document; an anchor is a block of the body (a paragraph, table or chart outside table cells, headers and footnotes), or 'start' or 'end'"
+  );
 }
 
 /** True when the operation asked for the end or the start of the document rather than naming a block. */

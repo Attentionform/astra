@@ -1,4 +1,5 @@
 import { printedPageEstimator } from '../manipulators/toc-printed-pages';
+import { anchorNotFound } from './after-point';
 import { END_BOOKMARK, ensureEndBookmark } from '../ooxml/end-bookmark';
 import { appendRunText } from '../ooxml/paragraph-text';
 import { textWidthTwipsOf } from './chart-size';
@@ -164,6 +165,8 @@ export function executeField(op: FieldOperation, ast: DocumentAST, parser?: Docx
           break;
         }
       }
+      // A header or footer field is placed by its part, so only a field of the body needs the anchor.
+      if (!anchorNode && hfTarget.target === 'body') throw anchorNotFound(resolvedAnchor);
     }
 
     if (!targetSection) throw new Error("No section found for field insertion");

@@ -48,7 +48,7 @@ describe('Callout Box Operation Suite', () => {
 
     const calloutOp: CalloutOperation = {
       action: 'callout',
-      anchor: 'p_001',
+      anchor: ast.sections[0].nodes[0].id,
       position: 'after',
       title: 'Key Strategic Finding',
       text: 'Enterprise AI adoption expanded by 180% year-over-year in Q3.',
@@ -79,7 +79,7 @@ describe('Callout Box Operation Suite', () => {
 
     const calloutOp: CalloutOperation = {
       action: 'callout',
-      anchor: 'p_001',
+      anchor: ast.sections[0].nodes[0].id,
       position: 'after',
       title: 'Security Notice',
       text: 'All credentials are encrypted at rest with AES-256.',

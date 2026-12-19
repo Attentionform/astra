@@ -1,7 +1,7 @@
 import { appendRunText } from '../ooxml/paragraph-text';
 import { createWordElement } from '../ooxml/ns';
 import { DocumentAST, Node, Section, calculateNodeChecksumSync } from '../ast';
-import { appendPoint, rememberAfter } from './after-point';
+import { appendPoint, rememberAfter, anchorNotFound } from './after-point';
 import { BaseOperation } from './base';
 import { DocxParser } from '../parser';
 import { bodySectPr, insertIntoSection, lastSection, ownerDocumentOf } from '../parser/sections';
@@ -115,6 +115,7 @@ export function executeCallout(op: CalloutOperation, ast: DocumentAST, parser?: 
         break;
       }
     }
+    if (!anchorNode) throw anchorNotFound(resolvedAnchor);
   }
 
   if (!targetSection) throw new Error('No section available for callout box insertion');

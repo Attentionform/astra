@@ -70,7 +70,7 @@ describe('Field Operations Suite (TOC & Field Codes)', () => {
     const tocOp: FieldOperation = {
       action: 'field',
       operation: 'insertTOC',
-      anchor: 'p_title',
+      anchor: ast.sections[0].nodes[0].id,
       position: 'after',
       title: 'Document Outline & Contents'
     };
@@ -98,7 +98,7 @@ describe('Field Operations Suite (TOC & Field Codes)', () => {
     const pageOp: FieldOperation = {
       action: 'field',
       operation: 'insertPageNumber',
-      anchor: 'p_title',
+      anchor: ast.sections[0].nodes[0].id,
       position: 'before'
     };
 

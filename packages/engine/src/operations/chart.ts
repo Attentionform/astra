@@ -27,7 +27,7 @@ import type { StyleGuideConfig } from '../style-guide/types';
 import { expandShorthandHex, isShorthandHex } from '../style-guide/parser';
 import { resolveReproducibleMode } from '../zip-hardening';
 import { assertNoXxe } from '../ooxml/xxe-guard';
-import { appendPoint, rememberAfter } from './after-point';
+import { appendPoint, rememberAfter, anchorNotFound } from './after-point';
 import { BaseOperation, validateVersion } from './base';
 import {
   Chart3DManipulator,
@@ -390,7 +390,8 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
         break;
       }
     }
-    if (chainHost) effectiveAnchor = before ? chainHost : appendPoint(ast, chainHost).node;
+    if (!chainHost) throw anchorNotFound(resolved.anchor);
+    effectiveAnchor = before ? chainHost : appendPoint(ast, chainHost).node;
   }
   const domAnchorId = effectiveAnchor ? effectiveAnchor.id : resolved.anchor;
   // The default size fits the text area of the section the chart goes into.
