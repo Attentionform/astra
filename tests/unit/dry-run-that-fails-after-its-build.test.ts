@@ -49,6 +49,9 @@ describe('a dry run whose preview fails', () => {
     fail.after = Infinity;
     expect(result.success).toBe(false);
     expect(result.errors[0].error).toContain('no preview');
+    // The result promises the package of a dry run only when the dry run succeeded.
+    expect(result.dryRunBytes).toBeUndefined();
+    expect(result.preview).toBeUndefined();
     expect(saved(tried.parser)).toEqual(saved(plain.parser));
   });
 });

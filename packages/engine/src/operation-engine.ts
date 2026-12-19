@@ -1122,6 +1122,8 @@ export class OperationEngine {
       result.skippedIds = [];
       result.createdByOperation = batch.operations.map(() => []);
       delete result.renamedIds;
+      // A dry run that built its package before it failed hands none out.
+      delete result.dryRunBytes;
       result.warnings = [];
       result.possiblyStaleBodyRefs = [];
       // R-1: rewound state — report what remains after rollback, not the attempt.
