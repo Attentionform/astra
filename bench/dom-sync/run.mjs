@@ -15,6 +15,7 @@ await seedDoc.batch([
 const seed = await seedDoc.toBuffer();
 
 async function time(name, operations, runs = 5) {
+  if (process.env.ONLY && name !== process.env.ONLY) return;
   const samples = [];
   for (let run = 0; run < runs; run++) {
     const doc = await Document.open(seed);

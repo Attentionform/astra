@@ -6,33 +6,42 @@ permissions:
   contents: read
 jobs:
   time:
+    # One machine for every commit: numbers from two runners cannot be compared.
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        ref: ['a71d35e', 'de68592', '9f54a71']
+    env:
+      REFS: 'a71d35e de68592 9d5cf79'
     steps:
       - uses: actions/checkout@v4
         with:
           path: bench
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          path: src
           fetch-depth: 0
-      - run: git -C src checkout -q ${{ matrix.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install -g npm@^11
-      - run: npm ci && npm run build:packages
-        working-directory: src
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.403'
-      - run: npm run build:native --workspace=@attentionform/ooxml-validator
-        working-directory: src
-      - run: node bench/bench/dom-sync/run.mjs src | tee times.txt
-        shell: bash
-      - run: cat times.txt >> "$GITHUB_STEP_SUMMARY"
+      - run: npm install -g npm@^11
+      - name: Build every commit
+        run: |
+          for ref in $REFS; do
+            git -C bench worktree add -q ../$ref $ref
+            (cd $ref && npm ci && npm run build:packages && npm run build:native --workspace=@attentionform/ooxml-validator)
+          done
+      - name: Time them, twice each, in turns
+        run: |
+          set -o pipefail
+          for round in 1 2; do
+            for ref in $REFS; do
+              echo "== $ref round $round"
+              node bench/bench/dom-sync/run.mjs $ref | tee -a times.txt
+            done
+          done
+      - name: Where the time goes with 500 replaces
+        run: |
+          for ref in $REFS; do
+            echo "== $ref"
+            ONLY='500 replaces' node --cpu-prof --cpu-prof-dir=prof-$ref bench/bench/dom-sync/run.mjs $ref
+            python3 -I bench/bench/dom-sync/profile.py prof-$ref
+          done
