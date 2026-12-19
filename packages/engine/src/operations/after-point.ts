@@ -33,12 +33,15 @@ const nextElement = (el: Element): Element | null => {
 /** The last block that goes before the new content, as a node of the model and as its element. `from` is the element of `anchor` that new content follows. */
 export function appendPoint(ast: DocumentAST, anchor: Node, from: Element = anchor.xml as Element, captionOf: (node: Node) => boolean = isCaption): { node: Node; xml: Element } {
   const earlier = new Map((((anchor as unknown as Host)._insertedAfter) ?? []).map((n) => [n.xml as Element, n]));
-  const all = new Map(ast.sections.flatMap((s: Section) => s.nodes).map((n: Node) => [n.xml as Element, n]));
+  // Every block by its element. Built only when an element that follows can matter: most inserts follow the last block,
+  // and building it for each of them cost the square of the document.
+  let map: Map<Element, Node> | null = null;
+  const all = (): Map<Element, Node> => (map ??= new Map(ast.sections.flatMap((s: Section) => s.nodes).map((n: Node) => [n.xml as Element, n])));
   let node = anchor;
   let xml = from;
   for (let next = nextElement(xml); next; next = nextElement(xml)) {
-    const below = xml.tagName === 'w:tbl' ? all.get(next) : undefined;
-    const found = below && captionOf(below) ? below : all.has(next) ? earlier.get(next) : undefined;
+    const below = xml.tagName === 'w:tbl' ? all().get(next) : undefined;
+    const found = below && captionOf(below) ? below : earlier.has(next) && all().has(next) ? earlier.get(next) : undefined;
     if (!found) break;
     node = found;
     xml = next;
@@ -91,8 +94,15 @@ export function keepInAnchorSection(ast: DocumentAST, op: object, makeId: (holde
   const params = (typeof fields.params === 'object' && fields.params !== null ? fields.params : {}) as Record<string, unknown>;
   const anchor = fields.anchor ?? params.anchor;
   if (typeof anchor !== 'string' || anchor === 'default' || askedForAnEnd(op) || (fields.position ?? params.position) === 'before' || !addsAfterAnchor(fields)) return;
-  const section = ast.sections.find((s: Section) => s.nodes.some((n: Node) => n.id === anchor));
-  const node = section?.nodes.find((n: Node) => n.id === anchor);
+  let section: Section | undefined;
+  let index = -1;
+  for (const s of ast.sections) {
+    index = s.nodes.findIndex((n: Node) => n.id === anchor);
+    if (index === -1) continue;
+    section = s;
+    break;
+  }
+  const node = section?.nodes[index];
   const xml = node?.xml as Element | undefined;
   if (!section || !node || !xml || xml.tagName !== 'w:p' || !endsSection(xml) || !hasContent(xml)) return;
   const doc = xml.ownerDocument as Document;
@@ -108,5 +118,5 @@ export function keepInAnchorSection(ast: DocumentAST, op: object, makeId: (holde
   const id = makeId(holder);
   xml.parentNode?.insertBefore(holder, xml.nextSibling);
   const carrier = { id, type: 'paragraph', xml: holder, metadata: { text: '' }, version: 1, checksum: calculateNodeChecksumSync(new XMLSerializer().serializeToString(holder)) } as unknown as Node;
-  insertIntoSection(ast.sections, section, section.nodes.indexOf(node) + 1, [carrier]);
+  insertIntoSection(ast.sections, section, index + 1, [carrier]);
 }

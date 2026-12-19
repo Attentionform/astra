@@ -1853,8 +1853,14 @@ export class OperationEngine {
   }
 
   /** Every block the document holds now, to tell the blocks that an operation adds from those it found. */
-  private blockNodes(): Set<unknown> {
-    return new Set(this.ast.sections.flatMap((section) => section.nodes));
+  /**
+   * The blocks that are there now, to tell new ones from them after an operation. The set is built at the first question:
+   * most documents never ask (no table above a new block), and building it for every insert cost the square of the document.
+   */
+  private blockNodes(): { has: (node: unknown) => boolean } {
+    const before = this.ast.sections.map((section) => section.nodes.slice());
+    let set: Set<unknown> | null = null;
+    return { has: (node) => (set ??= new Set<unknown>(before.flat())).has(node) };
   }
 
   /**
@@ -1863,7 +1869,7 @@ export class OperationEngine {
    * callout, an empty paragraph goes between it and a table that sits right before or after it. The
    * paragraph is an ordinary one: a caller can restyle or delete it.
    */
-  private separateTouchingTables(known: Set<unknown>): void {
+  private separateTouchingTables(known: { has: (node: unknown) => boolean }): void {
     const elementAfter = (el: Element): Element | null => {
       let next = el.nextSibling;
       while (next && next.nodeType !== 1) next = next.nextSibling;
@@ -1876,7 +1882,7 @@ export class OperationEngine {
       const nodes = section.nodes;
       for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i];
-        if (known.has(node) || node.type !== 'table') continue;
+        if (node.type !== 'table' || known.has(node)) continue;
         const before = nodes[i - 1];
         if (before && before.type === 'table' && elementAfter(before.xml as Element) === (node.xml as Element)) gaps.push({ before: node.id });
         const after = nodes[i + 1];
@@ -1899,7 +1905,7 @@ export class OperationEngine {
    * it names a paragraph style (a heading has its own spacing), already has space above it set, or is a page or
    * section break. A caller can change it with a `style` operation.
    */
-  private spaceBlocksAfterTable(known: Set<unknown>): void {
+  private spaceBlocksAfterTable(known: { has: (node: unknown) => boolean }): void {
     const elementAfter = (el: Element): Element | null => {
       let next = el.nextSibling;
       while (next && next.nodeType !== 1) next = next.nextSibling;
@@ -1909,9 +1915,9 @@ export class OperationEngine {
       const nodes = section.nodes;
       for (let i = 1; i < nodes.length; i++) {
         const node = nodes[i];
-        if (known.has(node) || !['paragraph', 'image', 'equation'].includes(node.type)) continue;
         const above = nodes[i - 1];
-        if (above.type !== 'table' || elementAfter(above.xml as Element) !== (node.xml as Element)) continue;
+        if (above.type !== 'table' || !['paragraph', 'image', 'equation'].includes(node.type) || known.has(node)) continue;
+        if (elementAfter(above.xml as Element) !== (node.xml as Element)) continue;
         const el = node.xml as Element;
         if (el.getElementsByTagName('w:sectPr').length > 0) continue;
         const breaks = Array.from(el.getElementsByTagName('w:br'));
@@ -1930,13 +1936,13 @@ export class OperationEngine {
    * unless the operation names its own `headerFill` or `zebraFill`. Without a guide and without those fields the table stays
    * plain.
    */
-  private shadeNewTable(op: Record<string, unknown>, known: Set<unknown>): void {
+  private shadeNewTable(op: Record<string, unknown>, known: { has: (node: unknown) => boolean }): void {
     const hex = (v: unknown): string | undefined => (typeof v === 'string' && /^#?[0-9A-Fa-f]{6}$/.test(v) ? v.replace(/^#/, '').toUpperCase() : undefined);
     const params = (op['params'] as Record<string, unknown> | undefined) ?? {};
     const headerFill = hex(params['headerFill'] ?? op['headerFill']) ?? hex(this.activeGuide?.tables?.headerFill);
     const zebraFill = hex(params['zebraFill'] ?? op['zebraFill']) ?? hex(this.activeGuide?.tables?.alternatingFill);
     if (!headerFill && !zebraFill) return;
-    const table = this.ast.sections.flatMap((s) => s.nodes).find((n) => !known.has(n) && n.type === 'table');
+    const table = this.ast.sections.flatMap((s) => s.nodes).find((n) => n.type === 'table' && !known.has(n));
     if (!table) return;
     const rows = (table.xml as Element).getElementsByTagName('w:tr').length;
     const cols = (table.xml as Element).getElementsByTagName('w:tr')[0]?.getElementsByTagName('w:tc').length ?? 0;

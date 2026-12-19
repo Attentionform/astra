@@ -253,6 +253,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **MCP write calls on large documents are faster.** After each one the session measured the file size by building the file with all the checks of a save; it now builds it without them. The save still runs them.
 - **Building a document from long Markdown is much faster.** The time grew with the square of the length: the line of each block was counted from the start of the text, and the search for the next formula read the whole rest of it. A formula further down also no longer changes how an earlier paragraph is split.
 - **An edit of a large document is faster.** The state a failed batch goes back to copied the body twice and wrote it as text before every operation; it now copies it once and writes it only when it is needed. A table row or a drawing with no id also no longer gets a new version from an edit elsewhere.
+- **Building a long document is faster again.** Each insert listed the whole document several times; most inserts now do not.
 - **A dry run changes nothing about a later save.** It could leave `word/document.xml` marked as changed, so a save rewrote a part that no edit had touched.
 - **Large batches are much faster again.** Each operation listed the sections of the whole document; now only an operation on an even-page header or footer does.
 - **A refused streamed `batch` makes no backup,** whether the history or the output name refuses it.
