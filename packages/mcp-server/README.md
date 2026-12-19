@@ -294,7 +294,7 @@ Compiles a Markdown string into OOXML structures and applies them cleanly to the
 | `anchor` | `string` | No | Where the blocks go: a node id, `"start"` or `"end"` (default: after the last node). |
 | `position` | `string` | No | `"before"` or `"after"` (default) the `anchor`. |
 
-**Returns:** `{ ok: true, sessionId, appliedCount, revision, createdNodeIds, persistentIds? }`. `createdNodeIds` (`md_0001…` for the first compose of a session, `md2_0001…` for the next, and so on) work for the whole session; `persistentIds` maps each created paragraph to the id the saved file carries, for addressing it after the file is reopened (tables are renumbered by position, so they are not listed).
+**Returns:** `{ ok: true, sessionId, appliedCount, revision, createdNodeIds }`. `createdNodeIds` are the ids of the new blocks, the same ids that the saved file carries.
 
 ---
 

@@ -3,6 +3,7 @@
  * gives readers nothing to choose a substitute by. A batch that starts to use a font adds its entry. Names that were already missing before
  * the batch are left as the file had them.
  */
+import { elementsNamed } from '../ooxml/elements-named';
 import { XMLSerializer } from '@xmldom/xmldom';
 import type { DocxParser } from '../parser';
 import { createWordElement } from '../ooxml/ns';
@@ -27,7 +28,7 @@ export function unlistedFonts(parser: DocxParser): string[] {
   const listed = new Set(Array.from(table.getElementsByTagName('w:font')).map((font) => (font.getAttribute('w:name') ?? '').toLowerCase()));
   const used = new Map<string, string>();
   for (const dom of [parser.getDocumentDom(), parser.getStylesDom()]) {
-    for (const fonts of dom ? Array.from(dom.getElementsByTagName('w:rFonts')) : []) {
+    for (const fonts of dom ? elementsNamed(dom, 'w:rFonts') : []) {
       for (const slot of SLOTS) {
         const name = fonts.getAttribute(slot);
         if (name && !listed.has(name.toLowerCase())) used.set(name.toLowerCase(), name);

@@ -1,3 +1,4 @@
+import { elementsNamed } from '../ooxml/elements-named';
 import { resolveDeterministicZipDate, resolveReproducibleMode } from '../zip-hardening';
 
 /**
@@ -96,7 +97,7 @@ function allAlternativeBranches(group: Element[]): boolean {
 export function findDuplicateParaIds(documentDom: Document): DuplicateParaId[] {
   const out: DuplicateParaId[] = [];
   try {
-    const all = documentDom.getElementsByTagName('w:p');
+    const all = elementsNamed(documentDom, 'w:p');
     const seen = new Map<string, Element[]>();
     for (let i = 0; i < all.length; i++) {
       const el = all[i] as unknown as Element;
@@ -127,7 +128,7 @@ export function findDuplicateParaIds(documentDom: Document): DuplicateParaId[] {
 export function findParagraphsToRenumber(documentDom: Document): { element: Element; paraId: string; xPath: string }[] {
   const out: { element: Element; paraId: string; xPath: string }[] = [];
   try {
-    const all = documentDom.getElementsByTagName('w:p');
+    const all = elementsNamed(documentDom, 'w:p');
     const seen = new Map<string, Element[]>();
     for (let i = 0; i < all.length; i++) {
       const el = all[i] as unknown as Element;

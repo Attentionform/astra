@@ -67,12 +67,12 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   replace  <docx> "old text" "new text" [--all] [--track-changes] [--dry-run] [--out <docx>]
   append   <docx> "text" [--after "heading text"] [--track-changes] [--dry-run] [--out <docx>]
   fill     <docx> [--set name=value ...] [--set-image name=file ...] [--all] [--track-changes] [--dry-run] [--out <docx>]
-  normalize <docx> [--out <docx>] [--dry-run] [--strict] [--no-history] [--backup[=<path>]]
+  normalize <docx> [--out <docx>] [--force] [--dry-run] [--strict] [--no-history] [--backup[=<path>]]
   export   <docx> [--format html|markdown|md|pdf] [-o <outPath>] [--force] [--renderer auto|word|libreoffice] [--allow-network-references] [--show-markup] [--require-verified-toc]
   search   <docx> <query> [--regex] [--case-sensitive] [--section <heading>] [--scope body|comments|all] [--include-deleted] [--offset <n>] [--limit <n>]
   create   <out.docx> [--template <name|file>] [--allow-macros|--strip-macros] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--from-md <file.md>] [--var name=value]... [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
   import   <file.md> [-o <out.docx>] [--template <name|file>] [--allow-macros|--strip-macros] [--page-size <paper|WxH>] [--landscape] [--margins <length>] [--force] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>]
-  compose  <docx> <file.md|-> [--anchor <nodeId|start|end>] [--position before|after] [--replace-body] [--out <docx>] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>] [--strict] [--no-history] [--backup[=<path>]]
+  compose  <docx> <file.md|-> [--anchor <nodeId|start|end>] [--position before|after] [--replace-body] [--out <docx>] [--force] [--allowed-dir <dir>] [--dollar-math] [--style-guide <name|path>] [--strict] [--no-history] [--backup[=<path>]]
   skill    install --agent <claude|codex|gemini|opencode|antigravity|all> [--scope user|project] [--dir <folder>] [--force] | list | print [<file>]
   guide    list | show <name|path> | init <file.md> [--force]
   template list | preview <name> [--style-guide <name|path>] --out <page.png> [--force] | recipe <name>
@@ -100,7 +100,7 @@ Single edit = 1-item batch. Failed batches roll back and never write.
 Sanitize is fail-closed: bare `sanitize in out` keeps body text (metadata/rsids/authors/comments/revisions still stripped);
   add --redact-pii (or --client-safe bundle) for body PII redaction. Lone --redact-pii carries the metadata preset.
 Sanitize --json carries survivors as warnings:[...] (bare and --metadata-only always warn; absent only when fully redacted and clean).
-Create/import refuse to overwrite without --force; batch/export/visual --out targets do too (exit 2 naming the file).
+Create/import refuse to overwrite without --force; batch/compose/normalize/export/visual --out targets do too (exit 2 naming the file).
 Inspect --visual adds spatial telemetry (<500 tok) + one headless page render (--page, PNG default, JPEG opt-in); missing renderer or Poppler degrades with E_DEPENDENCY hint.
 Rendering: --renderer auto|word|libreoffice picks the DOCX-to-PDF program (auto is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; word is Windows only and never falls back), --pdf-to-image auto|windows|poppler picks the page-image program (Windows: auto tries the built-in renderer, then Poppler); env ASTRA_RENDERER, ASTRA_PDF_TO_IMAGE. Network references in a document are not loaded unless --allow-network-references (env ASTRA_ALLOW_NETWORK_REFERENCES=1). Without --show-markup, Word draws the content only (tracked changes as if accepted, no comments) and LibreOffice draws tracked changes, deleted text included, but no comments; --show-markup (env ASTRA_SHOW_MARKUP=1) draws tracked changes and comments in both. That view scales pages, and the output shows author names, deleted text and comments.
 Visual renders the saved on-disk file (MCP visual_inspect renders session state incl. unsaved edits: save first for matching renders); inspect --visual is the same renderer as visual (alias: same --page/--format yields identical bytes).
@@ -156,7 +156,7 @@ Every command uses the same exit codes, so scripts and CI jobs can rely on them:
 - **Unknown settings are refused:** An operation that carries a setting it does not read, for example `bold` inside `params` of a table `updateCell`, is refused with `E_VALIDATION` (exit code 1) before anything is applied. The message names the setting and the ones the operation accepts: `unknown parameter "bold" for table updateCell; allowed: …`.
 - **Style operation refusal:** A `style` operation must set at least one style property, and border configurations read only `style`, `sz`, `color` and `space`. Submitting a style operation without properties or with unrecognized attributes is refused with `E_VALIDATION`.
 - **History safety checks:** History commands (`history`, `preview-revert`, `revert`, `redo`) strictly refuse any history directory whose `.git` entry is a redirect file with error code `E_IO`.
-- **Atomic batch execution:** A batch is all or nothing. If any operation fails, the whole batch is rolled back and the file remains untouched. Take node IDs from a fresh `inspect` or `search`; IDs of nodes created during an editing session (`_bk_new_...`) are valid only within that session.
+- **Atomic batch execution:** A batch is all or nothing. If any operation fails, the whole batch is rolled back and the file remains untouched. Take node IDs from a fresh `inspect` or `search`. A new paragraph or table has the id that the saved file gives it, so the id from one call still works after saving and reopening. An id that you chose yourself (`id` on an operation) lasts only for the session.
 
 ---
 
@@ -359,7 +359,7 @@ The match runs across runs and keeps the formatting around it. Text that a track
 
 **Style operations & validation:** A `style` operation must set at least one style property, and border configurations read only `style`, `sz`, `color` and `space`. Submitting a style operation without properties or with unrecognized attributes is refused with `E_VALIDATION`.
 
-**Atomic rollback & session scope:** A batch is all or nothing. If any single operation in a batch fails schema validation or execution, the entire batch rolls back and leaves the file untouched. Take node IDs from a fresh `inspect` or `search`; IDs of nodes created during an editing session (`_bk_new_...`) are valid only within that session.
+**Atomic rollback & session scope:** A batch is all or nothing. If any single operation in a batch fails schema validation or execution, the entire batch rolls back and leaves the file untouched. Take node IDs from a fresh `inspect` or `search`. A new paragraph or table has the id that the saved file gives it, so the id from one call still works after saving and reopening. An id that you chose yourself (`id` on an operation) lasts only for the session.
 
 **Callout op shape** (also in `astra batch --schema` as `callout_insert`):
 ```json
@@ -584,7 +584,8 @@ cat notes.md | astra compose report.docx - --anchor start --position before --ou
 | `--anchor <nodeId\|start\|end>` | `string` | Where the blocks go: a node id from `astra inspect`, `start` or `end`. Without it the blocks go after the last node. |
 | `--position before\|after` | `string` | The side of the anchor the first block goes on (default `after`). Needs `--anchor`. |
 | `--replace-body` | `flag` | Remove the sample body of a built-in template even when you edited it. Without it an untouched sample body is replaced, and an edited one is kept with the Markdown after it. The command line says `replaced the sample body` or `appended after the sample body`, and `--json` has `sampleBody`. Refused, with nothing written, when the document has no sample body and together with `--anchor`. In the tools and libraries it is `body: "replace"` (`body="replace"` in Python). |
-| `--out <docx>` | `string` | Write the result to another file and leave the input as it is. Without it the file is edited in place. |
+| `--out <docx>` | `string` | Write the result to another file and leave the input as it is. Without it the file is edited in place. A file that is already there is kept unless `--force` is given. |
+| `--force` | `flag` | Replace the file named by `--out` when it exists. |
 | `--allowed-dir`, `--dollar-math`, `--style-guide` | | As for `import`. |
 | `--strict`, `--no-history`, `--backup[=<path>]` | | As for `batch`. |
 
@@ -711,6 +712,8 @@ With a history repository and an in-place write, `normalize` commits the state b
 ```bash
 astra normalize legacy_doc.docx --out clean_doc.docx
 ```
+
+A file that `--out` names and that already exists is kept unless `--force` is given.
 
 ---
 

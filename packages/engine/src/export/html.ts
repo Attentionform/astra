@@ -1,4 +1,4 @@
-import { blockText, exportBlockText, exportCharacter, visibleText } from '../ooxml/paragraph-text';
+import { blockText, characterInTree, drawingMarker, exportBlockText, exportCharacter, isInFallback, isRemoved, visibleText } from '../ooxml/paragraph-text';
 import { isTitleStyle } from '../heading-style';
 import { DocumentAST } from '../ast';
 import type { DocxParser } from '../parser';
@@ -9,6 +9,8 @@ import { isMonospaceRun, isListItemParagraph, isOrderedListItem, codeBlockLangua
 import { ownElements, readTableMerges, type TableMerges } from './table-merges';
 import { effectiveRunBold, effectiveRunItalic, useStylesForExport } from './style-italic';
 import { newDocumentTitle } from '../ooxml/new-document-parts';
+import { readChartDataFromXml, type ParsedChartData } from '../parser/factory';
+import { wordPartPath } from '../parser/rel-utils';
 
 /**
  * The shape of a node that the HTML and Markdown exporters read.
@@ -340,7 +342,7 @@ function renderParagraphChild(
       const id = (runCmts[k] as Element).getAttribute('w:id') || '?';
       if (!ctx.commentIds.includes(id)) ctx.commentIds.push(id);
     }
-    const runMaths = el.getElementsByTagName('m:oMath');
+    const runMaths = Array.from(el.getElementsByTagName('m:oMath')).filter((math) => !isInFallback(math as Element));
     for (let k = 0; k < runMaths.length; k++) {
       const latex = Array.from((runMaths[k] as Element).getElementsByTagName('m:t')).map(t => (t as Element).textContent || '').join('');
       extra += `<span class="equation">${latex ? `[Equation: ${escapeHtml(latex)}]` : '[Equation]'}</span>`;
@@ -555,9 +557,111 @@ export function renderCallout(node: ExportNodeLike): string {
   return `<div class="callout">${titleHtml}${bodyHtml}</div>\n`;
 }
 
-/** Text, background and text colour of one table cell, as the table export shows them. */
-function tableCellFacts(tc: Element): { text: string; bg?: string; color?: string } {
-  const text = blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim();
+interface TableRenderContext {
+  ast?: DocumentAST;
+  parser?: DocxParser;
+}
+
+function readPartText(parser: DocxParser | undefined, partPath: string): string | null {
+  if (!parser) return null;
+  try {
+    const caps = asFootnoteZipCapable(parser);
+    if (typeof caps.getZipAdapter === 'function') return caps.getZipAdapter().readTextOrNull(partPath);
+    if (caps.zip && typeof caps.zip.getEntry === 'function') {
+      const entry = caps.zip.getEntry(partPath);
+      return entry ? entry.getData().toString('utf8') : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function readChartDataForDrawing(chartEl: Element, ctx?: TableRenderContext): ParsedChartData | null {
+  const rId = chartEl.getAttribute('r:id');
+  if (!rId || !ctx?.parser) return null;
+  let target = (ctx.ast?.relationships as Record<string, { target?: string }> | undefined)?.[rId]?.target || '';
+  if (!target) {
+    const relsXml = readPartText(ctx.parser, 'word/_rels/document.xml.rels');
+    if (relsXml) {
+      assertNoXxe(relsXml, 'word/_rels/document.xml.rels');
+      const relsDoc = new DOMParser().parseFromString(relsXml, 'text/xml');
+      const rels = relsDoc.getElementsByTagName('Relationship');
+      for (let i = 0; i < rels.length; i++) {
+        if ((rels[i] as Element).getAttribute('Id') === rId) {
+          target = (rels[i] as Element).getAttribute('Target') || '';
+          break;
+        }
+      }
+    }
+  }
+  if (!target) return null;
+  const chartPath = wordPartPath(target);
+  const chartXml = readPartText(ctx.parser, chartPath);
+  if (!chartXml) return null;
+  assertNoXxe(chartXml, chartPath);
+  try {
+    return readChartDataFromXml(chartXml, new DOMParser()).chartData;
+  } catch {
+    return null;
+  }
+}
+
+function renderDrawingInCell(drawing: Element, ctx?: TableRenderContext): string | null {
+  const chartEl = drawing.getElementsByTagName('c:chart')[0];
+  if (chartEl) {
+    const chartData = readChartDataForDrawing(chartEl, ctx);
+    if (chartData) return renderVectorSvgChart(chartData).trim();
+    const fallback = drawingMarker(drawing, true);
+    return fallback ? escapeHtml(fallback) : null;
+  }
+  if (drawing.getElementsByTagName('a:blip').length > 0) {
+    const img = ctx?.ast ? resolveNodeImage(ctx.ast, { xml: drawing, metadata: {} }) : null;
+    if (img) {
+      return `<img src="data:${img.mime};base64,${img.base64}" alt="${escapeHtml(img.alt)}" style="max-width:100%;height:auto;" />`;
+    }
+    const fallback = drawingMarker(drawing, true);
+    return fallback ? escapeHtml(fallback) : null;
+  }
+  return null;
+}
+
+/** Pre-escaped HTML for a table cell, rendering pictures as `<img>` and charts as `<svg>` in document order. */
+function tableCellHtml(tc: Element, ctx?: TableRenderContext): string {
+  if (tc.getElementsByTagName('w:drawing').length === 0) {
+    return escapeHtml(blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim());
+  }
+  const chunks: string[] = [];
+  let textBuf = '';
+  const flushText = (): void => {
+    const cleaned = textBuf.replace(/[\t\n\f\v]+/g, ' ').trim();
+    textBuf = '';
+    if (cleaned) chunks.push(escapeHtml(cleaned));
+  };
+  const all = tc.getElementsByTagName('*');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i] as Element;
+    if (el.tagName === 'w:p') {
+      flushText();
+      continue;
+    }
+    if (el.tagName === 'w:drawing' && !isRemoved(el) && !isInFallback(el)) {
+      const rendered = renderDrawingInCell(el, ctx);
+      if (rendered) {
+        flushText();
+        chunks.push(rendered);
+      }
+      continue;
+    }
+    textBuf += characterInTree(el);
+  }
+  flushText();
+  return chunks.join(' ');
+}
+
+/** Pre-escaped HTML, background and text colour of one table cell, as the table export shows them. */
+function tableCellFacts(tc: Element, ctx?: TableRenderContext): { html: string; bg?: string; color?: string } {
+  const html = tableCellHtml(tc, ctx);
 
   // Shading (<w:shd>)
   let bg: string | undefined = undefined;
@@ -580,7 +684,7 @@ function tableCellFacts(tc: Element): { text: string; bg?: string; color?: strin
   } else if (bg && isColorDark(bg)) {
     color = '#FFFFFF';
   }
-  return { text, bg, color };
+  return { html, bg, color };
 }
 
 function findParentTr(el: Element | null | undefined): Element | null {
@@ -627,7 +731,7 @@ function emptyGridCell(count: number): string {
  * The header is the first row, plus the rows below it that a header cell spans (a cell cannot span
  * across the head/body border of an HTML table).
  */
-function renderMergedTableHtml(merges: TableMerges): string {
+function renderMergedTableHtml(merges: TableMerges, ctx?: TableRenderContext): string {
   const rows = merges.rows;
   if (rows.length === 0) return '';
   const headRows = Math.min(
@@ -645,9 +749,9 @@ function renderMergedTableHtml(merges: TableMerges): string {
     if (before > 0) html += emptyGridCell(before);
     for (const cell of row) {
       if (cell.covered) continue;
-      const facts = tableCellFacts(cell.tc);
-      // Text of the cells that joined this one: the merged cell shows it, so the export does too.
-      const joined = [facts.text, ...cell.absorbed.map((tc) => tableCellFacts(tc).text)].filter((t) => t.length > 0).join(' ');
+      const facts = tableCellFacts(cell.tc, ctx);
+      // Content of the cells that joined this one: the merged cell shows it, so the export does too.
+      const joined = [facts.html, ...cell.absorbed.map((tc) => tableCellHtml(tc, ctx))].filter((t) => t.length > 0).join(' ');
       const spans = `${cell.colspan > 1 ? ` colspan="${cell.colspan}"` : ''}${cell.rowspan > 1 ? ` rowspan="${cell.rowspan}"` : ''}`;
       let styleAttr = '';
       if (inHead) {
@@ -660,7 +764,7 @@ function renderMergedTableHtml(merges: TableMerges): string {
         styleAttr = bgStyle || colorStyle ? ` style="${bgStyle} ${colorStyle}"` : '';
       }
       const tag = inHead ? 'th' : 'td';
-      html += `<${tag}${spans}${styleAttr}>${escapeHtml(joined)}</${tag}>`;
+      html += `<${tag}${spans}${styleAttr}>${joined}</${tag}>`;
     }
     if (after > 0) html += emptyGridCell(after);
     html += '</tr>\n';
@@ -673,7 +777,7 @@ function renderMergedTableHtml(merges: TableMerges): string {
  * L-3: Render table node to HTML string, placing caption before or after table
  * based on node.metadata?.captionPosition ('above' | 'below').
  */
-export function renderTable(node: ExportNodeLike): string {
+export function renderTable(node: ExportNodeLike, ctx?: TableRenderContext): string {
   const metaRec = metaRecordOf(node);
   const nodeHeaders = node.headers;
   let headers: string[] = Array.isArray(nodeHeaders) ? (nodeHeaders as unknown[]).map(String) : [];
@@ -687,6 +791,7 @@ export function renderTable(node: ExportNodeLike): string {
   };
   let rows: string[][] = Array.isArray(nodeRows) ? coerceRows(nodeRows) : [];
   let cellColors: Array<Array<{ bg?: string; color?: string }>> = [];
+  let xmlCells = false;
 
   if (headers.length === 0 && rows.length === 0 && Array.isArray(nodeRows)) {
     const extractedRows: string[][] = [];
@@ -711,10 +816,20 @@ export function renderTable(node: ExportNodeLike): string {
     }
   }
 
-  // Direct XML DOM table extraction with cell colors (<w:shd>, <w:color>)
+  // A table with merged cells is drawn from the XML grid so its colspan and rowspan keep its shape.
   const nodeXmlEl = node.xml as unknown as Element | undefined;
-  let rowOffsets: Array<{ before: number; after: number }> = [];
+  let merges: TableMerges | undefined;
   if (nodeXmlEl && typeof (nodeXmlEl as Element).getElementsByTagName === 'function') {
+    const tblEl = nodeXmlEl.tagName === 'w:tbl' ? nodeXmlEl : (nodeXmlEl.getElementsByTagName('w:tbl')[0] as Element | undefined);
+    if (tblEl) {
+      const read = readTableMerges(tblEl);
+      if (read.hasMerges) merges = read;
+    }
+  }
+
+  // Direct XML DOM table extraction with cell colors (<w:shd>, <w:color>)
+  let rowOffsets: Array<{ before: number; after: number }> = [];
+  if (!merges && nodeXmlEl && typeof (nodeXmlEl as Element).getElementsByTagName === 'function') {
     const trs = ownElements(nodeXmlEl as Element, 'w:tr');
     const tableData: string[][] = [];
     const extractedColors: Array<Array<{ bg?: string; color?: string }>> = [];
@@ -727,8 +842,8 @@ export function renderTable(node: ExportNodeLike): string {
       const rowColors: Array<{ bg?: string; color?: string }> = [];
 
       for (const tc of tcs) {
-        const { text: cellText, bg, color } = tableCellFacts(tc as Element);
-        rowCells.push(cellText);
+        const { html: cellHtml, bg, color } = tableCellFacts(tc as Element, ctx);
+        rowCells.push(cellHtml);
         rowColors.push({ bg, color });
       }
 
@@ -744,6 +859,7 @@ export function renderTable(node: ExportNodeLike): string {
       rows = tableData.slice(1);
       cellColors = extractedColors;
       rowOffsets = extractedOffsets;
+      xmlCells = true;
     }
   }
 
@@ -765,19 +881,9 @@ export function renderTable(node: ExportNodeLike): string {
   const captionPositionRaw = node.captionPosition || (metaRec['captionPosition'] as string | undefined) || (metaRec['captionPlacement'] as string | undefined) || 'above';
   const captionPosition: string = typeof captionPositionRaw === 'string' ? captionPositionRaw : 'above';
 
-  // A table with merged cells is drawn from the XML grid so its colspan and rowspan keep its shape.
-  let merges: TableMerges | undefined;
-  if (nodeXmlEl && typeof (nodeXmlEl as Element).getElementsByTagName === 'function') {
-    const tblEl = nodeXmlEl.tagName === 'w:tbl' ? nodeXmlEl : (nodeXmlEl.getElementsByTagName('w:tbl')[0] as Element | undefined);
-    if (tblEl) {
-      const read = readTableMerges(tblEl);
-      if (read.hasMerges) merges = read;
-    }
-  }
-
   let tableHtml = '';
   if (merges) {
-    tableHtml = renderMergedTableHtml(merges);
+    tableHtml = renderMergedTableHtml(merges, ctx);
   } else if (headers.length > 0 || rows.length > 0) {
     const headerRow = headers.length > 0 ? headers : rows[0] || [];
     const dataRows = headers.length > 0 ? rows : rows.slice(1);
@@ -794,7 +900,7 @@ export function renderTable(node: ExportNodeLike): string {
       const bgStyle = c?.bg ? `background-color: ${c.bg};` : 'background-color: #F1F5F9;';
       const colorStyle = c?.color ? `color: ${c.color};` : 'color: #0F172A;';
       const styleAttr = ` style="${bgStyle} ${colorStyle}"`;
-      tableHtml += `<th${styleAttr}>${escapeHtml(h)}</th>`;
+      tableHtml += `<th${styleAttr}>${xmlCells ? h : escapeHtml(h)}</th>`;
     });
     if (headerOffset.after > 0) {
       tableHtml += emptyGridCell(headerOffset.after);
@@ -812,7 +918,7 @@ export function renderTable(node: ExportNodeLike): string {
         const bgStyle = colorInfo?.bg ? `background-color: ${colorInfo.bg};` : '';
         const colorStyle = colorInfo?.color ? `color: ${colorInfo.color};` : '';
         const styleAttr = (bgStyle || colorStyle) ? ` style="${bgStyle} ${colorStyle}"` : '';
-        tableHtml += `<td${styleAttr}>${escapeHtml(c)}</td>`;
+        tableHtml += `<td${styleAttr}>${xmlCells ? c : escapeHtml(c)}</td>`;
       });
       if (offset.after > 0) {
         tableHtml += emptyGridCell(offset.after);
@@ -1048,7 +1154,7 @@ export function convertAstToHtml(
       } else if (node.type === 'table') {
         flushList();
         const calloutMeta = (node.metadata as unknown as Record<string, unknown> | undefined)?.['callout'];
-        bodyContent += calloutMeta ? renderCallout(node) : renderTable(node);
+        bodyContent += calloutMeta ? renderCallout(node) : renderTable(node, { ast, parser });
       } else if ((node.type as string) === 'chart' || (node.type as string) === 'chart3d') {
         flushList();
         const meta = (node.metadata as unknown as Record<string, unknown> | undefined) || {};

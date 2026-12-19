@@ -124,7 +124,28 @@ function insertHash8(input: string): string {
   }
 }
 
-function mintInsertId(seed: string, live: Set<string>, prefix: string): string {
+/**
+ * The ids of the body blocks, and those added to it. An insert asks for one or two, so the blocks are walked for the
+ * first few questions: putting every id into a set for each insert cost the square of the document.
+ *
+ * @internal
+ */
+export function idsInUse(ast: DocumentAST): IdsInUse {
+  const added = new Set<string>();
+  let all: Set<string> | null = null;
+  let asked = 0;
+  const has = (id: string): boolean => {
+    if (added.has(id)) return true;
+    if (!all && ++asked <= 4) return ast.sections.some((s) => s.nodes.some((n) => n.id === id));
+    all ??= new Set(ast.sections.flatMap((s) => s.nodes.map((n) => n.id)));
+    return all.has(id);
+  };
+  return { has, add: (id) => void added.add(id) };
+}
+
+type IdsInUse = { has: (id: string) => boolean; add: (id: string) => void };
+
+function mintInsertId(seed: string, live: IdsInUse, prefix: string): string {
   if (!isInsertReproducible()) return `${prefix}_${Date.now()}_${++generatedIdSeq}`;
   const base = `${prefix}_${insertHash8(seed)}`;
   let candidate = base;
@@ -917,12 +938,7 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
   const doc = anchorNode ? anchorNode.xml.ownerDocument : parser!.getDocumentDom();
   if (!doc) throw new Error("Document not found on anchor node");
 
-  const astNodeIds = new Set<string>();
-  for (const section of ast.sections) {
-    for (const n of section.nodes) {
-      astNodeIds.add(n.id);
-    }
-  }
+  const astNodeIds = idsInUse(ast);
 
   // Create new XML
   const newId = op.id || mintInsertId(deriveInsertSeed(op), astNodeIds, '_bk_new'); // Generate unique ID or use provided
@@ -1754,7 +1770,10 @@ export function executeInsert(op: InsertOperation, ast: DocumentAST, parser?: Do
     }
 
     let effSection: Section = bodyAnchorSection;
-    let effIdx = bodyAnchorSection.nodes.findIndex((n: Node) => n.id === effectiveAnchor.id);
+    // The anchor was found by id above: when the new content follows that very block, its place is known already.
+    let effIdx = bodyAnchorSection.nodes[anchorIndex] === effectiveAnchor && effectiveAnchor.id === op.anchor
+      ? anchorIndex
+      : bodyAnchorSection.nodes.findIndex((n: Node) => n.id === effectiveAnchor.id);
     if (effIdx === -1) {
       for (const s of ast.sections) {
         const i = s.nodes.findIndex((n: Node) => n.id === effectiveAnchor.id);

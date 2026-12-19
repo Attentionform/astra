@@ -1107,6 +1107,11 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       // Clear-only batch: the body reset IS the batch. Gate + write.
       // R-8: flag/file ceilings scope the DocxParser zip-bomb gate.
       const cleared = await withZipCeilingEnv(ceilings, () => new DocxParser(working, ctx.macroOpts));
+      // Refused before the backup and the history record: a refusal writes nothing.
+      if (!ctx.dryRun) {
+        const nameRefusal = macroOutputRefusal('batch', target, cleared.getMacroParts(), ctx.macroOpts !== undefined && 'stripMacros' in ctx.macroOpts);
+        if (nameRefusal !== null) return usage(out, nameRefusal);
+      }
       if (!skipValidate) {
         const validation = await withGatedEngineOutput(out, () => cleared.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
         const verdict = await judgeGate(validation, ctx.strict, () => docx, out.officeVersion);
@@ -1147,10 +1152,6 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       const clearGateNormalized = skipValidate ? [] : readParserNormalizations(cleared);
       const clearBytes = cleared.rezip({ reproducible: ctx.reproducible });
       const clearNormalized = mergeNormalized(clearGateNormalized, readParserNormalizations(cleared));
-      if (!ctx.dryRun) {
-        const nameRefusal = macroOutputRefusal('batch', target, cleared.getMacroParts(), ctx.macroOpts !== undefined && 'stripMacros' in ctx.macroOpts);
-        if (nameRefusal !== null) return usage(out, nameRefusal);
-      }
       await writeDocx(target, clearBytes);
       const clearHistory = await recordBatchRevision({ file, target, parser: cleared, message: 'batch: clear document', noHistory: ctx.noHistory === true });
       print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=${clearCount} cleared=${clearCount} ${formatNormalizedInline(clearNormalized)})${rowSuffix}`);
@@ -1313,8 +1314,17 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       });
       return EXIT_OK;
     }
+    // A saved document never carries a template placeholder as its title: write it from the content.
+    try {
+      applyDocumentIdentity(ast, parser);
+    } catch {
+      /* the properties are advisory; a failure here must not block the write */
+    }
+    // One build for the request: the validator checks the bytes that are written.
+    let checkedBytes: Buffer | undefined;
     if (!skipValidate) {
-      const validation = await withGatedEngineOutput(out, () => parser.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
+      const { bytes, validation } = await withGatedEngineOutput(out, () => parser.buildChecked({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion, reproducible: ctx.reproducible }));
+      checkedBytes = bytes;
       const verdict = await judgeGate(validation, ctx.strict, () => docx, out.officeVersion);
       if (verdict.kind === 'tolerated') tolerated = verdict;
       if (refuses(verdict)) {
@@ -1362,19 +1372,9 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     if (busy !== undefined) return busy;
     const backupCode = await ensureBackupCopy(out, file, docx, target, ctx.backupState);
     if (backupCode !== undefined) return backupCode;
-    // Display-only: the post-batch gate above already rezipped through the
-    // core (healing + logging); capture that log before the save rezip below
-    // replaces it, then merge both so every rewrite is reported once. This
-    // line never heals, only reports.
-    const gateNormalized = skipValidate ? [] : readParserNormalizations(parser);
-    // A saved document never carries a template placeholder as its title: write it from the content.
-    try {
-      applyDocumentIdentity(ast, parser);
-    } catch {
-      /* the properties are advisory; a failure here must not block the write */
-    }
-    const finalBytes = parser.rezip({ reproducible: ctx.reproducible });
-    const batchNormalized = mergeNormalized(readEngineNormalized(res), gateNormalized, readParserNormalizations(parser));
+    // Without validation nothing is built yet. A tolerated guard refusal has no bytes either, and this build raises it.
+    const finalBytes = checkedBytes ?? parser.rezip({ reproducible: ctx.reproducible });
+    const batchNormalized = mergeNormalized(readEngineNormalized(res), readParserNormalizations(parser));
     if (dupPreState && batchNormalized.some((l) => l.startsWith('Renumbered duplicate'))) {
       await commitStateIfDiffersFromHead(file, dupPreState.xml, 'batch: state before duplicate paragraph ids were renumbered', dupPreState.extras);
     }
@@ -1782,11 +1782,6 @@ export async function runStreamSession(
           };
         }
       }
-      if (backupState.path !== undefined && !backupState.done) {
-        await writeDocx(backupState.path, backupSource);
-        backupState.done = true;
-        printStderr(`${CLI_NAME}: note: stream backup ${file} -> ${backupState.path}`);
-      }
       const isStripped = opts.macroOpts !== undefined && 'stripMacros' in opts.macroOpts;
       const nameRefusal = macroOutputRefusal('batch', target, parser.getMacroParts(), isStripped);
       if (nameRefusal !== null) {
@@ -1804,6 +1799,12 @@ export async function runStreamSession(
       }
       const finalBytes = parser.rezip({ reproducible });
       await assertBatchHistoryWritable({ file, target, noHistory: opts.noHistory === true });
+      // The backup comes after every check that can refuse the write, so that a refusal writes nothing.
+      if (backupState.path !== undefined && !backupState.done) {
+        await writeDocx(backupState.path, backupSource);
+        backupState.done = true;
+        printStderr(`${CLI_NAME}: note: stream backup ${file} -> ${backupState.path}`);
+      }
       await writeDocx(target, finalBytes);
       lastWritten = finalBytes;
       await recordBatchRevision({ file, target, parser, message: `batch (stream): ${batchesApplied} batch(es)`, noHistory: opts.noHistory === true });
@@ -1816,7 +1817,8 @@ export async function runStreamSession(
         ok: false,
         code,
         message: rewriteMcpRemedies(cleanCliMessage(rawMsg)),
-        remedy: 'check the output path is writable, then retry',
+        // A refusal that says what to do keeps its own advice.
+        remedy: rewriteMcpRemedies((err as { remedy?: string }).remedy || 'check the output path is writable, then retry'),
       };
     }
   };

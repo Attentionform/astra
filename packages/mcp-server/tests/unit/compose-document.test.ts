@@ -253,7 +253,7 @@ describe('compose_document handler', () => {
     const second = await handleComposeDocument(store, { sessionId, markdown: '# Second\n\nBody two.\n' });
     expect(second.ok).toBe(true);
     if (!second.ok) throw new Error(`second compose failed: ${JSON.stringify(second)}`);
-    expect(second.createdNodeIds.every((id) => id.startsWith('md2_'))).toBe(true);
+    expect(second.createdNodeIds.every((id) => /^[0-9A-F]{8}$/.test(id))).toBe(true);
     expect(second.createdNodeIds.some((id) => first.createdNodeIds.includes(id))).toBe(false);
     const after = await LEAN6_HANDLERS.inspect_document(store, { sessionId });
     expect(after.ok).toBe(true);

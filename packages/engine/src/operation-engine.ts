@@ -1,3 +1,5 @@
+import { checkDrift, driftBefore, type DriftBefore } from './debug/dom-drift';
+import { elementsNamed } from './ooxml/elements-named';
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
 import { fitAskedMedia, forgetMediaFit } from './operations/media-fit';
 import { withPalette } from './operations/colour';
@@ -10,7 +12,6 @@ import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
 import { DocumentAST, checksumOnRead, cloneAST, calculateNodeChecksumSync, type Node as DocumentNode } from './ast';
 import { refreshAstInPlace, sameXml } from './ast-refresh';
 import { nameSections, reconcileSections } from './parser/sections';
-import { checkDrift, driftBefore, type DriftBefore } from './debug/dom-drift';
 import { stampWordIds } from './ooxml/word-ids';
 import { DocxParser } from './parser';
 import type { OperationInput } from './operation-schema';
@@ -29,7 +30,7 @@ import { NamedStyleOperation, executeNamedStyle } from './operations/namedStyle'
 import { FieldOperation, executeField } from './operations/field';
 import { EquationOperation, executeEquation, cellFormulas, equationOf, equationProblem } from './operations/equation';
 import { ListOperation, executeList } from './operations/list';
-import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange, unreachedSectionWarnings, followEvenPages, hasEvenPagePart } from './operations/headerFooter';
+import { HeaderFooterOperation, executeHeaderFooter, snapshotParts, trackPartChange, unreachedSectionWarnings, followEvenPages, hasEvenPagePart, writesEvenPagePart } from './operations/headerFooter';
 import { ChartOperation, executeChart, type ChartStaleBodyRef, type ChartUpdateReport } from './operations/chart';
 import { executeReplacePicture, fillPicturePlace, listPicturePlaces, newPicturePlace, type PictureSource } from './operations/picture-place';
 import { ImageOperation, executeImage } from './operations/image';
@@ -74,13 +75,6 @@ import { textWithMath } from './ooxml/math-text';
  *   EngineQuotaError ([E_QUOTA] with remedy) — never a silent partial apply,
  *   never null.
  */
-/**
- * Ids that compose_document mints: prefix `md`, `md2`, `md3`... then `_` and a sequence padded to at least four digits
- * (`md_0001`, ..., `md_9999`, `md_10000`). A caller-chosen `idPrefix` is not recognized.
- */
-export const COMPOSE_ID_PATTERN = /^md\d*_\d{4,}$/;
-const COMPOSE_ID_IN_MESSAGE = /\b(md\d*_\d{4,})\b/;
-
 export const ENGINE_MAX_OPS = 500;
 export const ENGINE_MAX_BYTES = 200 * 1024 * 1024;
 /** Documented default hint only (25) — NOT an enforced ceiling. Omit maxSteps for unbounded. */
@@ -218,6 +212,12 @@ export interface BatchPayload {
   dryRun?: boolean;
   /** Emitted per applied operation plus a terminal 'completed'/'error' event. */
   onProgress?: (processed: number, total: number, status: string) => void;
+  /**
+   * New blocks keep the ids their operations gave them. For a composer that runs several batches which name each other's blocks; it gives them their saved ids when it is done.
+   *
+   * @internal
+   */
+  keepIds?: boolean;
 }
 
 /**
@@ -379,6 +379,21 @@ function collectStaleBodyRefs(routeOut: unknown): ChartStaleBodyRef[] {
 }
 
 /** Snapshots node id -> text for the whole AST (dryRun before/after image). */
+/** A sentence that quotes the old id of a renamed block, or a cell of it, with the new id. */
+function nameInText(text: string, named: Record<string, string>): string {
+  return text.replace(/(['"`])([\w-]+)((?::r\d+c\d+)?)\1/g, (all, quote: string, id: string, cell: string) =>
+    Object.prototype.hasOwnProperty.call(named, id) ? `${quote}${named[id]}${cell}${quote}` : all);
+}
+
+/** Puts the new ids of renamed blocks wherever a batch result names them. */
+export function nameInResult(result: ExecutionResult, named: Record<string, string>): void {
+  for (const made of result.createdByOperation) made.splice(0, made.length, ...made.map((id) => named[id] ?? id));
+  result.warnings = result.warnings.map((warning) => nameInText(warning, named));
+  for (const ref of result.possiblyStaleBodyRefs) ref.nodeId = named[ref.nodeId] ?? ref.nodeId;
+}
+
+const blockIds = (ast: DocumentAST): Set<string> => new Set(ast.sections.flatMap((section) => section.nodes.map((node) => node.id)));
+
 function snapshotNodeText(ast: DocumentAST): Map<string, string> {
   const out = new Map<string, string>();
   for (const section of ast.sections ?? []) {
@@ -614,11 +629,13 @@ export class OperationEngine {
     this.assertClientIdNotLive(op);
     // Track-B: single ops share the batch byte quota (fail-closed, no OOM).
     measureBatchBytes([op]);
-    const snapshot = cloneAST(this.ast);
-    const versionsBefore = this.blockVersions();
+    this.checkExpectedVersion(op);
     // OP-01: mirror the batch path — capture the full package so a failed
-    // single op rewinds media/rels/styles, not just the AST.
-    const pkgSnap = this.parser?.capturePackageSnapshot();
+    // single op rewinds media/rels/styles, not just the AST. One copy of the tree serves both.
+    const point = this.parser?.captureRollbackPoint();
+    const snapshot = cloneAST(this.ast, point?.copyOf);
+    const driftWas = driftBefore(this.ast);
+    const versionsBefore = this.blockVersions();
     const headerFooterBefore = this.parser?.headerFooterReferenceIds();
     const drawingUseBefore = this.parser?.drawingUseSnapshot(this.ast);
     const noteOrderBefore = this.parser && noteMarkOrder(this.parser);
@@ -628,7 +645,6 @@ export class OperationEngine {
     const historyBase = this.history.length;
     forgetMediaFit(this.ast);
     try {
-      const driftWas = driftBefore(this.ast);
       const routeOut: unknown = this.routeOperation(op, this.engineAllowedDir);
       checkDrift({ phase: 'op', op, ast: this.ast, parser: this.parser, before: driftWas });
       this.settleRevisionRefresh();
@@ -654,12 +670,13 @@ export class OperationEngine {
       const renamedIds = this.renameMovedTables();
       this.validateASTIntegrity();
       checkDrift({ phase: 'end', op, ast: this.ast, parser: this.parser, before: driftWas });
+      const named = this.nameNewBlocks(blockIds(snapshot), [op]);
       this.history.push(op);
-      return { warnings, ...(renamedIds ? { renamedIds } : {}) };
+      return { warnings: warnings.map((warning) => nameInText(warning, named)), ...(renamedIds ? { renamedIds } : {}) };
     } catch (err: unknown) {
       this.owedRevisionRefresh = null;
       this.history.splice(historyBase);
-      this.restoreAfterFailedBatch(snapshot, pkgSnap);
+      this.restoreAfterFailedBatch(snapshot, point?.packageSnapshot());
       checkDrift({ phase: 'rewound', op, ast: this.ast, parser: this.parser, before: null });
       throw err;
     }
@@ -744,7 +761,7 @@ export class OperationEngine {
         result.errors.push({
           operationIndex: i,
           error: `[E_VALIDATION] Duplicate operation id '${customId}' within the same batch.`,
-          hint: `Operation ids must be unique inside one batch. Omit 'id' to auto-generate unique _bk_new_* ids, or supply a distinct id per operation. Re-read ids via inspect_document and retry with a fresh id for '${customId}'.`
+          hint: `Operation ids must be unique inside one batch. Omit 'id' and each new block gets an id of its own, or supply a distinct id per operation. Re-read ids via inspect_document and retry with a fresh id for '${customId}'.`
         });
         // R-1: surface pre-batch pending revisions even on this early return
         // (no mutation happened, so this is the live remaining count).
@@ -756,7 +773,7 @@ export class OperationEngine {
         result.errors.push({
           operationIndex: i,
           error: `[E_VALIDATION] Operation id '${customId}' collides with a live node id in this session.`,
-          hint: `Ids are session-scoped and must be unique among live nodes. Omit 'id' to auto-generate a unique _bk_new_* id, or re-read ids via inspect_document and retry with a fresh id distinct from '${customId}'.`
+          hint: `An id you choose lasts for the session and must be unique among live nodes. Omit 'id' to get an id that is kept in the file, or re-read ids via inspect_document and retry with a fresh id distinct from '${customId}'.`
         });
         applyRevisionReport(result, this.countPendingRevisions(), undefined);
         return result;
@@ -790,16 +807,16 @@ export class OperationEngine {
       return { ...op, ...(typeof op.params === 'object' && op.params !== null ? { params: { ...op.params } } : {}) } as BaseOperation;
     });
 
-    // 4.4 Atomic Rollback: Deep clone the AST and its DOM nodes
-    const snapshot = cloneAST(this.ast);
+    // 4.4 Atomic Rollback: copy the AST, and every zip entry so a failed batch can be rewound byte-for-byte, not just
+    // at the AST level. One copy of the body tree serves both; document.xml is written from it only when it is needed.
+    const point = this.parser?.captureRollbackPoint();
+    const snapshot = cloneAST(this.ast, point?.copyOf);
+    const driftAtStart: DriftBefore | null = driftBefore(this.ast);
     const versionsBefore = this.blockVersions();
-    // Transactional safety net: clone every zip entry so a failed batch can be
-    // rewound byte-for-byte, not just at the AST level.
-    const pkgSnap = this.parser?.capturePackageSnapshot();
     const headerFooterBefore = this.parser?.headerFooterReferenceIds();
     const drawingUseBefore = this.parser?.drawingUseSnapshot(this.ast);
-    const brokenBefore = new Set(this.parser ? brokenReferences(this.parser.getDocumentDom().getElementsByTagName('w:body')[0]).map(({ field }) => field.begin) : []);
-    const numbersBefore = this.parser && fieldValues(this.parser.getDocumentDom().getElementsByTagName('w:body')[0], this.numberingContext());
+    const brokenBefore = new Set(this.parser ? brokenReferences(elementsNamed(this.parser.getDocumentDom(), 'w:body')[0]).map(({ field }) => field.begin) : []);
+    const numbersBefore = this.parser && fieldValues(elementsNamed(this.parser.getDocumentDom(), 'w:body')[0], this.numberingContext());
     const noteOrderBefore = this.parser && noteMarkOrder(this.parser);
     const unlistedBefore = this.parser && unlistedFonts(this.parser);
     // OX-06: rewind history[] on rollback — ops pushed before the failure
@@ -825,6 +842,8 @@ export class OperationEngine {
 
     // With sequential: false every operation runs and every failure is reported; the batch is then rolled back as a whole (below the loop).
     let firstFailure: { code: NonNullable<ReturnType<typeof getEngineErrorCode>>; message: string; remedy: string } | null = null;
+    // Set while a dry run has built the file for its preview: calling it takes back what that build marked as stored.
+    let putStoredBack: (() => void) | undefined;
     try {
       let guidedHeadings = false;
       let expandedSteps = 0;
@@ -832,7 +851,6 @@ export class OperationEngine {
       const coverSteps = new Set<BaseOperation>();
       const knownIds = new Set(this.ast.sections.flatMap((section) => section.nodes.map((node) => node.id)));
       const seen = new Map(versionsBefore);
-      const driftAtStart: DriftBefore | null = driftBefore(this.ast);
       for (let i = 0; i < sortedOps.length; i++) {
         const op = sortedOps[i];
         // The index the caller gave the operation: sequential: false runs them in another order.
@@ -877,7 +895,6 @@ export class OperationEngine {
           // Route operation
           const driftWas = driftBefore(this.ast, i);
           const routeOut: unknown = this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
-          this.noteCreated(knownIds, result.createdByOperation[callerIndex] as string[]);
           for (const w of coverSteps.has(op) ? [] : [...collectRouteWarnings(routeOut), ...literalFormulaWarnings(op), ...unreachedSectionWarnings(op, this.parser)]) {
             if (!result.warnings.includes(w)) result.warnings.push(w);
           }
@@ -963,15 +980,16 @@ export class OperationEngine {
           }
           this.history.push(op);
           // The next operation sees the sections, page settings and block facts that this one left.
-          if (i < sortedOps.length - 1) {
+          const more = i < sortedOps.length - 1;
+          if (more) {
             // Listing the sections walks the body, so it is done only after an operation that can change them.
             const type = (op as { type?: unknown }).type;
             const keepsSections = !movedBreak && (WITHIN_BLOCK_ACTIONS.has(op.action) || (op.action === 'insert' && BLOCK_INSERT_TYPES.has(String(type))));
             const sectionNote = keepsSections ? null : this.reconcileSections();
             if (sectionNote && !result.warnings.includes(sectionNote)) result.warnings.push(sectionNote);
-            this.readNewVersions(seen);
-            checkDrift({ phase: 'op', op, ast: this.ast, parser: this.parser, before: driftWas });
           }
+          this.afterOperation(seen, knownIds, result.createdByOperation[callerIndex] as string[], more);
+          if (more) checkDrift({ phase: 'op', op, ast: this.ast, parser: this.parser, before: driftWas });
           batch.onProgress?.(result.appliedCount, sortedOps.length, 'processing');
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -1062,6 +1080,9 @@ export class OperationEngine {
       this.validateASTIntegrity();
       this.keepLive(result.createdByOperation);
       checkDrift({ phase: 'end', op: sortedOps.length === 1 ? sortedOps[0] : { action: 'batch' }, ast: this.ast, parser: this.parser, before: driftAtStart });
+      if (!batch.keepIds) {
+        nameInResult(result, this.nameNewBlocks(blockIds(snapshot), batch.operations));
+      }
       batch.onProgress?.(result.appliedCount, sortedOps.length, 'completed');
       // R-1: remaining w:ins + w:del in the doc (batch-created + pre-existing).
       applyRevisionReport(result, this.countPendingRevisions(), result.revisionResolution);
@@ -1071,6 +1092,7 @@ export class OperationEngine {
         // then rewind package + AST + history so nothing persists.
         // restoreAfterFailedBatch is reused as the rewind primitive (its
         // contract is "restore pre-batch state", independent of why).
+        putStoredBack = this.parser?.holdStoredState();
         if (this.parser) {
           try {
             result.dryRunBytes = this.parser.rezip();
@@ -1079,11 +1101,12 @@ export class OperationEngine {
           }
         }
         result.preview = buildDryRunPreview(dryRunBefore as Map<string, string>, dryRunTouched as string[], this.ast, dryRunPartBefore, this.parser);
-        this.restoreAfterFailedBatch(snapshot, pkgSnap);
+        this.restoreAfterFailedBatch(snapshot, point?.packageSnapshot());
+        checkDrift({ phase: 'rewound', op: { action: 'dryRun' }, ast: this.ast, parser: this.parser, before: null });
+        putStoredBack?.();
         this.history.splice(historyBase);
         for (const made of result.createdByOperation) made.length = 0;
         delete result.renamedIds;
-        checkDrift({ phase: 'rewound', op: { action: 'dryRun' }, ast: this.ast, parser: this.parser, before: null });
         applyRevisionReport(result, this.countPendingRevisions(), result.revisionResolution);
       }
 
@@ -1096,8 +1119,10 @@ export class OperationEngine {
       // text as the removed console.error/warns, behavior otherwise identical.
       const criticalStack = errorText(criticalErr, criticalMsg);
       // 4.4 Atomic Rollback
-      const legacyDetail = this.restoreAfterFailedBatch(snapshot, pkgSnap);
+      const legacyDetail = this.restoreAfterFailedBatch(snapshot, point?.packageSnapshot());
       checkDrift({ phase: 'rewound', op: { action: 'failed' }, ast: this.ast, parser: this.parser, before: null });
+      // A dry run that failed after its build also leaves what counts as stored as it was.
+      putStoredBack?.();
       // OX-06: truncate ops pushed before the failure so history[] describes
       // the rewound DOM, not the discarded attempt.
       this.history.splice(historyBase);
@@ -1206,19 +1231,26 @@ export class OperationEngine {
     return renamed;
   }
 
-  /** Between two operations of a batch: the blocks the last one made or gave a new version are read again, for the next to see. */
-  private readNewVersions(seen: Map<DocumentNode, number>): void {
-    if (!this.parser) return;
+  /**
+   * After an operation of a batch: notes the blocks it made and, when another operation follows, reads again those it made or gave a new
+   * version. One walk over the blocks, since this runs for every operation. `seen` holds the version each block had when it was last read.
+   */
+  private afterOperation(seen: Map<DocumentNode, number>, known: Set<string>, made: string[], more: boolean): void {
     const changed: DocumentNode[] = [];
     for (const section of this.ast.sections) {
       for (const node of section.nodes) {
-        if (seen.get(node) === node.version || !node.xml) continue;
+        if (seen.get(node) === node.version) continue;
+        if (!known.has(node.id)) {
+          known.add(node.id);
+          made.push(node.id);
+        }
+        if (!more || !node.xml) continue;
         seen.set(node, node.version);
         checksumOnRead(node);
         changed.push(node);
       }
     }
-    this.parser.readAgain(changed, this.ast);
+    if (more) this.parser?.readAgain(changed, this.ast);
   }
 
   /**
@@ -1237,7 +1269,16 @@ export class OperationEngine {
       const nodes = this.ast.sections.flatMap((section) => section.nodes).filter((node) => ids.includes(node.id));
       for (const node of nodes) validateVersion(node, expected);
       if (nodes.length > 0) return;
+      if (this.namesPartParagraph(ids)) {
+        throw new EngineValidationError('A header, footer or note paragraph carries no version, so expectedVersion cannot guard it.', 'leave expectedVersion out.');
+      }
     }
+  }
+
+  private namesPartParagraph(ids: unknown[]): boolean {
+    if (!this.parser) return false;
+    const parts = [...this.parser.getHeaderFooterParagraphIds(), ...this.parser.getNoteParagraphIds()];
+    return ids.some((id) => typeof id === 'string' && (/^(header|footer):/.test(id) || parts.some((part) => part.ids.includes(id))));
   }
 
   /**
@@ -1279,7 +1320,7 @@ export class OperationEngine {
     if (!this.parser) return;
     const dom = this.parser.getDocumentDom();
     this.parser.keepEndBookmarks(dom);
-    const body = dom.getElementsByTagName('w:body')[0];
+    const body = elementsNamed(dom, 'w:body')[0];
     let last = body?.lastChild as Element | null | undefined;
     while (last && (last.nodeType !== 1 || last.tagName === 'w:sectPr')) last = last.previousSibling as Element | null;
     const section = this.ast.sections[this.ast.sections.length - 1];
@@ -1300,18 +1341,20 @@ export class OperationEngine {
     });
   }
 
-  /** Adds to `made` the blocks that are new since the last look, and remembers them. */
-  private noteCreated(known: Set<string>, made: string[]): void {
-    for (const section of this.ast.sections) {
-      for (const node of section.nodes) {
-        if (known.has(node.id)) continue;
-        known.add(node.id);
-        made.push(node.id);
-      }
-    }
+  /** Drops the ids of blocks that a later operation took away again. */
+  /**
+   * A block made since `before` was taken gets the id that the saved file gives it, so the id still works after
+   * reopening. An id that one of `operations` chose stays. Returns the old and new id of each block renamed.
+   *
+   * @internal
+   */
+  public nameNewBlocks(before: Set<string>, operations: ReadonlyArray<object>): Record<string, string> {
+    if (!this.parser) return {};
+    const chosen = new Set(operations.map((op) => (op as { id?: unknown }).id));
+    const made = this.ast.sections.flatMap((section) => section.nodes).filter((node) => !before.has(node.id) && !chosen.has(node.id));
+    return this.parser.nameCreatedBlocks(made);
   }
 
-  /** Drops the ids of blocks that a later operation took away again. */
   private keepLive(byOperation: string[][]): void {
     const live = new Set(this.ast.sections.flatMap((section) => section.nodes.map((node) => node.id)));
     for (const made of byOperation) made.splice(0, made.length, ...made.filter((id) => live.has(id)));
@@ -1625,7 +1668,7 @@ export class OperationEngine {
         if (n.id === customId) {
           throw new EngineValidationError(
             `Operation id '${customId}' collides with a live node id in this session.`,
-            `Ids are session-scoped and must be unique among live nodes. Omit 'id' to auto-generate a unique _bk_new_* id, or re-read ids via inspect_document and retry with a fresh id distinct from '${customId}'.`
+            `An id you choose lasts for the session and must be unique among live nodes. Omit 'id' to get an id that is kept in the file, or re-read ids via inspect_document and retry with a fresh id distinct from '${customId}'.`
           );
         }
       }
@@ -1662,24 +1705,12 @@ export class OperationEngine {
   }
 
   private generateHint(op: BaseOperation, errorMessage: string): string | undefined {
-    // A missing id that looks like one compose_document minted: say what that id is and how to recover,
-    // without claiming the cause (a reopen, a typo and a deleted node all end here).
-    // The id is read from the failure itself, so the hint is about the node that was actually missing and
-    // cannot hide a "not found" about another node.
-    const missing = errorMessage.includes('not found') && !errorMessage.includes('not found in node')
-      ? COMPOSE_ID_IN_MESSAGE.exec(errorMessage)
-      : null;
-    if (missing) {
-      return `"${missing[1]}" looks like an id from compose_document. It may be an id of a session that was closed and reopened, ` +
-        `a mistyped id, or a node that was deleted. If the document was reopened, use the paragraph id from persistentIds in the compose response, ` +
-        `find the text with search_content, or re-read ids with inspect_document. A table is named t_ and the paragraph id of its first cell, and is renamed when that cell is removed.`;
-    }
     // Stale node-id hint for every "not found" EXCEPT the word-level match
     // miss ("text ... not found in node ...", operations/style.ts), which
     // carries its own inspect-and-retry remedy that must not be overwritten.
     // Words that a `find` misses are not a missing node either: that error keeps its own advice.
     if (errorMessage.includes("not found") && !errorMessage.includes("not found in node") && !/The text .* was not found/s.test(errorMessage)) {
-      return `Check if the target node ID is correct. Node ids are session-scoped and go stale after reopen/edit; re-read ids via inspect_document; locate current text with search_content, or append without an id via anchor:end.`;
+      return `Check if the target node ID is correct. Ids go stale when their block is deleted, and ids you chose yourself are session-scoped; re-read ids via inspect_document; locate current text with search_content, or append without an id via anchor:end.`;
     }
     if (errorMessage.includes("Version mismatch")) {
       return `The document has been updated since you last read it. Call inspect_document to get the latest versions.`;
@@ -1761,7 +1792,7 @@ export class OperationEngine {
     try {
       // Only another accept or reject can run on a model that is out of date.
       if (!OperationEngine.isRevisionResolution(op)) this.settleRevisionRefresh();
-      const hadEvenPart = !!this.parser && hasEvenPagePart(this.parser);
+      const hadEvenPart = !!this.parser && writesEvenPagePart(op) && hasEvenPagePart(this.parser);
       const out = this.routeOperationCore(op, allowedDir);
       const note = this.parser && followEvenPages(op, this.parser, this.ast, hadEvenPart);
       return note ? { ...((out ?? {}) as object), warnings: [...collectRouteWarnings(out), note] } : out;
@@ -1800,7 +1831,7 @@ export class OperationEngine {
   }
 
   private followNumbers(before: Map<Element, string>, brokenBefore: Set<Element>, operations: BaseOperation[]): void {
-    const body = this.parser!.getDocumentDom().getElementsByTagName('w:body')[0];
+    const body = elementsNamed(this.parser!.getDocumentDom(), 'w:body')[0];
     const broken = brokenReferences(body).filter(({ field }) => !brokenBefore.has(field.begin));
     if (broken.length > 0) this.settleBrokenReferences(broken, operations);
     const changes = renumberFields(body, this.numberingContext(), before);
@@ -1838,8 +1869,14 @@ export class OperationEngine {
   }
 
   /** Every block the document holds now, to tell the blocks that an operation adds from those it found. */
-  private blockNodes(): Set<unknown> {
-    return new Set(this.ast.sections.flatMap((section) => section.nodes));
+  /**
+   * The blocks that are there now, to tell new ones from them after an operation. The set is built at the first question:
+   * most documents never ask (no table above a new block), and building it for every insert cost the square of the document.
+   */
+  private blockNodes(): { has: (node: unknown) => boolean } {
+    const before = this.ast.sections.map((section) => section.nodes.slice());
+    let set: Set<unknown> | null = null;
+    return { has: (node) => (set ??= new Set<unknown>(before.flat())).has(node) };
   }
 
   /**
@@ -1848,7 +1885,7 @@ export class OperationEngine {
    * callout, an empty paragraph goes between it and a table that sits right before or after it. The
    * paragraph is an ordinary one: a caller can restyle or delete it.
    */
-  private separateTouchingTables(known: Set<unknown>): void {
+  private separateTouchingTables(known: { has: (node: unknown) => boolean }): void {
     const elementAfter = (el: Element): Element | null => {
       let next = el.nextSibling;
       while (next && next.nodeType !== 1) next = next.nextSibling;
@@ -1861,7 +1898,7 @@ export class OperationEngine {
       const nodes = section.nodes;
       for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i];
-        if (known.has(node) || node.type !== 'table') continue;
+        if (node.type !== 'table' || known.has(node)) continue;
         const before = nodes[i - 1];
         if (before && before.type === 'table' && elementAfter(before.xml as Element) === (node.xml as Element)) gaps.push({ before: node.id });
         const after = nodes[i + 1];
@@ -1884,7 +1921,7 @@ export class OperationEngine {
    * it names a paragraph style (a heading has its own spacing), already has space above it set, or is a page or
    * section break. A caller can change it with a `style` operation.
    */
-  private spaceBlocksAfterTable(known: Set<unknown>): void {
+  private spaceBlocksAfterTable(known: { has: (node: unknown) => boolean }): void {
     const elementAfter = (el: Element): Element | null => {
       let next = el.nextSibling;
       while (next && next.nodeType !== 1) next = next.nextSibling;
@@ -1894,9 +1931,9 @@ export class OperationEngine {
       const nodes = section.nodes;
       for (let i = 1; i < nodes.length; i++) {
         const node = nodes[i];
-        if (known.has(node) || !['paragraph', 'image', 'equation'].includes(node.type)) continue;
         const above = nodes[i - 1];
-        if (above.type !== 'table' || elementAfter(above.xml as Element) !== (node.xml as Element)) continue;
+        if (above.type !== 'table' || !['paragraph', 'image', 'equation'].includes(node.type) || known.has(node)) continue;
+        if (elementAfter(above.xml as Element) !== (node.xml as Element)) continue;
         const el = node.xml as Element;
         if (el.getElementsByTagName('w:sectPr').length > 0) continue;
         const breaks = Array.from(el.getElementsByTagName('w:br'));
@@ -1915,13 +1952,13 @@ export class OperationEngine {
    * unless the operation names its own `headerFill` or `zebraFill`. Without a guide and without those fields the table stays
    * plain.
    */
-  private shadeNewTable(op: Record<string, unknown>, known: Set<unknown>): void {
+  private shadeNewTable(op: Record<string, unknown>, known: { has: (node: unknown) => boolean }): void {
     const hex = (v: unknown): string | undefined => (typeof v === 'string' && /^#?[0-9A-Fa-f]{6}$/.test(v) ? v.replace(/^#/, '').toUpperCase() : undefined);
     const params = (op['params'] as Record<string, unknown> | undefined) ?? {};
     const headerFill = hex(params['headerFill'] ?? op['headerFill']) ?? hex(this.activeGuide?.tables?.headerFill);
     const zebraFill = hex(params['zebraFill'] ?? op['zebraFill']) ?? hex(this.activeGuide?.tables?.alternatingFill);
     if (!headerFill && !zebraFill) return;
-    const table = this.ast.sections.flatMap((s) => s.nodes).find((n) => !known.has(n) && n.type === 'table');
+    const table = this.ast.sections.flatMap((s) => s.nodes).find((n) => n.type === 'table' && !known.has(n));
     if (!table) return;
     const rows = (table.xml as Element).getElementsByTagName('w:tr').length;
     const cols = (table.xml as Element).getElementsByTagName('w:tr')[0]?.getElementsByTagName('w:tc').length ?? 0;

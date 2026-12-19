@@ -244,14 +244,14 @@ export function checksumOnRead(node: Node): Node {
 }
 
 /** A copy of a block with its own XML. Nothing is read from `checksum`, so the copy stays unhashed. */
-function copyBlock(node: Node): Node {
+function copyBlock(node: Node, copyOf?: ReadonlyMap<Element, Element>): Node {
   const copy: Record<string, unknown> = {};
   for (const key of Object.keys(node)) if (key !== 'checksum') copy[key] = (node as unknown as Record<string, unknown>)[key];
   copy['metadata'] = {
     ...node.metadata,
     tableDimensions: node.metadata.tableDimensions ? { ...node.metadata.tableDimensions } : undefined
   };
-  copy['xml'] = cloneXmlElement(node.xml);
+  copy['xml'] = copyOf?.get(node.xml) ?? cloneXmlElement(node.xml);
   return checksumOnRead(copy as unknown as Node);
 }
 
@@ -278,7 +278,12 @@ function cloneXmlElement(xml: Element): Element {
   return xml;
 }
 
-export function cloneAST(ast: DocumentAST): DocumentAST {
+/**
+ * A copy of the block list that later edits do not reach. `copyOf` names elements that were copied already (the body
+ * blocks of a copy of the tree), which are taken instead of being copied again. A caller that has such a copy rolls back
+ * from a package snapshot, so picture bytes are then shared; without one they are copied, as the copy is all there is.
+ */
+export function cloneAST(ast: DocumentAST, copyOf?: ReadonlyMap<Element, Element>): DocumentAST {
   const cloneStyles: StylesMap = {};
   for (const [styleId, def] of Object.entries(ast.styles ?? {})) {
     cloneStyles[styleId] = {
@@ -327,7 +332,7 @@ export function cloneAST(ast: DocumentAST): DocumentAST {
 
   const cloneMedia: MediaMap = {};
   for (const [name, buf] of Object.entries(ast.mediaFiles ?? {})) {
-    cloneMedia[name] = Buffer.isBuffer(buf) ? Buffer.from(buf) : buf;
+    cloneMedia[name] = !copyOf && Buffer.isBuffer(buf) ? Buffer.from(buf) : buf;
   }
 
   return {
@@ -352,11 +357,11 @@ export function cloneAST(ast: DocumentAST): DocumentAST {
                 ? { ...section.heading.metadata.tableDimensions }
                 : undefined,
             },
-            xml: cloneXmlElement(section.heading.xml),
+            xml: copyOf?.get(section.heading.xml) ?? cloneXmlElement(section.heading.xml),
           }
         : null,
       pageSetup: section.pageSetup ? { ...section.pageSetup } : null,
-      nodes: section.nodes.map(copyBlock)
+      nodes: section.nodes.map((node) => copyBlock(node, copyOf))
     }))
   };
 }

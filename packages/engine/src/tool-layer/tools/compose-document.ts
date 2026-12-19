@@ -1,4 +1,3 @@
-import { namingParagraph } from '../../ooxml/table-grid';
 import * as fs from 'fs';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as path from 'path';
@@ -121,7 +120,7 @@ export type ComposeDocumentInput = z.infer<typeof ComposeDocumentSchema>;
 
 export const COMPOSE_DOCUMENT_DESCRIPTION =
   'Compose a Markdown string into the open document: appended after the existing content, or at anchor (a node id, start or end) with position before|after. ' +
-  'Several compose calls can build one document (ids never collide: md_0001, md2_0001, ...). The compose is atomic: when it fails, the document stays as it was. ' +
+  'Several compose calls can build one document. The compose is atomic: when it fails, the document stays as it was. ' +
   'Supported: # to ###### headings (real Heading 1-6), paragraphs (single newlines join with a space), bullet and ordered lists with real numbering, nested too, task lists (check boxes), the inline tags <br> <sub> <sup> <u>, GitHub tables with a header separator row (header shaded and repeated), --- dividers, ' +
   'fenced or indented code blocks, [^label] footnotes, inline **bold**, *italic*, `code` and [text](url) with real hyperlinks, `> quote` blocks (Quote style; blank > lines start a paragraph; > > nests up to 3 levels; a table, heading or image inside fails), ' +
   '[!NOTE]-style alerts (callouts), and standalone images or charts ![alt](path) read from allowedDir (the folder that holds them; without it, or with a remote URL, they fail; a data URL works). ' +
@@ -132,25 +131,8 @@ export const COMPOSE_DOCUMENT_DESCRIPTION =
   'Front matter fills the cover: a block of name: value lines between --- lines at the top, with title, subtitle, client, author, date or any placeholder name; a name with no placeholder comes back in warnings; with a title there, a # heading stays a heading. ' +
   'An italic-only line right under the opening # title becomes the Subtitle. An empty or template dc:title is set from the first Title or Heading 1 (titleSetFrom). Citation numbers restart in each compose. ' +
   'styleGuide (bundled name or .md path) replaces the session guide for later batches and cannot be removed (open a new session to work without one). Without a guide the built-in `default` look applies; "legacy" gives the grey table header for this call only. ' +
-  'Returns {ok:true,opCount,appliedCount,revision,createdNodeIds,results,validation:{valid,errorCount,errors},persistentIds}: createdNodeIds are new ids in document order, usable as anchors; persistentIds maps each created paragraph or table id (md_0003) to the id the saved file carries after reopening. It clears the redo stack (redoCleared). ' +
+  'Returns {ok:true,opCount,appliedCount,revision,createdNodeIds,results,validation:{valid,errorCount,errors}}: createdNodeIds are the ids of the new blocks in document order, usable as anchors, and the same after save and reopen. It clears the redo stack (redoCleared). ' +
   'Example {"sessionId":"sess_abc","markdown":"# Plan\\n\\n- a\\n- b\\n"}. Workflow: open_document or new_document -> compose_document -> save_document.';
-
-/** Created paragraph ids mapped to the w14:paraId a saved-and-reopened file reports for them. */
-function persistentBlockIds(ast: DocHandle['ast'], createdIds: string[]): Record<string, string> {
-  const wanted = new Set(createdIds);
-  const out: Record<string, string> = {};
-  for (const section of ast.sections) {
-    for (const node of section.nodes) {
-      if (!wanted.has(node.id)) continue;
-      const xml = node.xml as Element | undefined;
-      const table = xml?.tagName === 'w:tbl';
-      const paraId = (table ? namingParagraph(xml) : xml)?.getAttribute?.('w14:paraId')?.toUpperCase();
-      const saved = paraId && table ? `t_${paraId}` : paraId;
-      if (saved && saved !== node.id) out[node.id] = saved;
-    }
-  }
-  return out;
-}
 
 type ComposeDocumentOk = {
   ok: true;
@@ -163,12 +145,6 @@ type ComposeDocumentOk = {
   dirty: boolean;
   /** New node ids created by this compose, in post-compose document order. */
   createdNodeIds: string[];
-  /**
-   * Created paragraph ids (`md_0003`) mapped to the w14:paraId the saved file carries (what
-   * a reopened session reports). Absent when nothing mapped; tables have no paraId and are
-   * renumbered by position on reopen.
-   */
-  persistentIds?: Record<string, string>;
   /** Set on a document made from a built-in template: whether its sample body was replaced or the content was appended after it. */
   sampleBody?: 'replaced' | 'appended';
   /** Set when dc:title was a template placeholder and is now written from the content: where it came from. */
@@ -539,7 +515,16 @@ export async function handleComposeDocument(
       const revisionsRemedyText = aggregateRemedy ? aggregateRemedy : undefined;
 
       const revision = store.bumpRevision(handle);
-      store.refreshByteSize(handle);
+      // One build serves both: the size of the session and the verdict on the composed package. It runs before the
+      // new ids are read; a failure is raised where the verdict is used, after the edit is fully recorded.
+      let buildFailure: unknown;
+      const checked = await handle.parser.buildChecked({ officeVersion: serverOfficeVersion() }).catch((err: unknown) => {
+        buildFailure = err ?? new Error('the composed package could not be built');
+        // The call fails, but the edit stays in the session, so its size is still measured.
+        store.refreshByteSize(handle);
+        return undefined;
+      });
+      if (checked?.bytes) handle.byteSize = checked.bytes.length;
       // A fresh edit invalidates the redo chain (same rule as execute_batch).
       // The drop is signaled on the envelope so no caller discovers the
       // cleared stack via a surprise empty redo.
@@ -548,13 +533,13 @@ export async function handleComposeDocument(
       const afterOrder = liveNodeIdsInOrder(handle.ast);
       const createdNodeIds = afterOrder.filter((id) => !beforeIds.has(id));
       const results = attributeCreatedIds(opActions, aggregate.createdByOperation, createdNodeIds);
-      const persistentIds = persistentBlockIds(handle.ast, createdNodeIds);
       store.accumulatePendingAudit(handle, appliedCount, [...opTargets, ...createdNodeIds]);
       const pendingRemedy = revisionsRemedyText ?? revisionsRemedy(revisionsPending);
 
       // Validation proof: read-only OOXML verdict over the composed package
       // (save_document re-gates before writing; this proof never writes).
-      const validation = await handle.parser.validateOOXML({ officeVersion: serverOfficeVersion() });
+      if (!checked) throw buildFailure;
+      const validation = checked.validation;
       const rawErrors = Array.isArray(validation.errors) ? validation.errors.slice(0, COMPOSE_VALIDATION_ERRORS_MAX) : [];
       const validationErrors = rawErrors.map((e) => {
         const err = e as { description?: unknown; message?: unknown; xPath?: unknown; path?: unknown };
@@ -576,7 +561,6 @@ export async function handleComposeDocument(
         revision,
         dirty: store.isDirty(handle),
         createdNodeIds,
-        ...(Object.keys(persistentIds).length > 0 ? { persistentIds } : {}),
         ...(aggregate.sampleBody ? { sampleBody: aggregate.sampleBody } : {}),
         ...(aggregate.titleSetFrom ? { titleSetFrom: aggregate.titleSetFrom } : {}),
         ...(aggregate.placeholdersRemaining ? { placeholdersRemaining: aggregate.placeholdersRemaining } : {}),

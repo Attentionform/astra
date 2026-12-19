@@ -7,8 +7,9 @@ describe('getAST lists blocks in document order', () => {
     await composeDocument(parser, '# Head\n\nAlpha.\n\nOmega.\n');
     const before = await parser.getAST();
     const engine = new OperationEngine(before, parser);
+    const alpha = before.sections[0]!.nodes.find((n) => n.metadata?.text === 'Alpha.')!.id;
     const res = await engine.executeBatch({
-      operations: [{ action: 'insert', type: 'paragraph', anchor: 'md_0002', position: 'after', text: 'Between', id: 'zz_mid' }] as never,
+      operations: [{ action: 'insert', type: 'paragraph', anchor: alpha, position: 'after', text: 'Between', id: 'zz_mid' }] as never,
       sequential: true,
     });
     expect(res.success).toBe(true);

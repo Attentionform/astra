@@ -1,5 +1,6 @@
+import { elementsNamed } from './ooxml/elements-named';
 import { END_BOOKMARK, keepEndBookmark } from './ooxml/end-bookmark';
-import { stampWordIds, stampWordIdsInXml } from './ooxml/word-ids';
+import { stampWordIds, stampWordIdsInXml, movedFromId } from './ooxml/word-ids';
 import { SETTINGS_PART, settingsFlag } from './ooxml/settings';
 import { blockFacts, blockType } from './parser/block-facts';
 import { numberingRuns, runBookmark } from './ooxml/page-runs';
@@ -62,18 +63,7 @@ import type { StyleGuideConfig } from './style-guide/types';
 import { assertWordPrefix } from './ooxml/word-prefix-guard';
 import type { PackageReport } from './package-report';
 import { addNodeInDocumentOrder, bodySectPr, listFileSections, splitIntoSections } from './parser/sections';
-import {
-  chartElementDescendants,
-  chartPointTextsByIndex,
-  chartScatterXValuesBySeries,
-  chartTitleElement,
-  detectChartKindFromXml,
-  findPlotElementLocalNames,
-  hasPlotLocalName,
-  pairScatterPointTexts,
-  scatterSeriesXList,
-  scatterXOnlyValues,
-} from './parser/factory';
+import { detectChartKindFromXml, readChartDataFromXml } from './parser/factory';
 import { readChartFloating, readChartStyle, type ChartStyle } from './operations/chart-style';
 import type {
   DocxParserMacroOptions,
@@ -104,6 +94,7 @@ import {
 import {
   partNameForRelationshipTarget,
   contentTypeForRelationship,
+  wordPartPath,
 } from './parser/rel-utils';
 import { getNodeFromAST } from './parser/ast-utils';
 import { readTableGrid, rowCells, tableRows, namingParagraph } from './ooxml/table-grid';
@@ -290,15 +281,6 @@ export function templatePageAndLook(name: string, callerPage?: NewPageOptions, g
   const guideLook = templateLookOf(guide);
   warnings.push(...guideLook.notes);
   return { page, look: guideLook.look, warnings };
-}
-
-/** The colour a chart series is drawn in: the fill of its own shape properties, or of its line. A theme colour has no value to give. */
-function seriesFillColor(series: Element): string | undefined {
-  const child = (of: Element | undefined, name: string): Element | undefined =>
-    of ? (Array.from(of.childNodes) as Element[]).find((node) => node.localName === name) : undefined;
-  const shape = child(series, 'spPr');
-  const fill = child(shape, 'solidFill') ?? child(child(shape, 'ln'), 'solidFill');
-  return child(fill, 'srgbClr')?.getAttribute('val') || undefined;
 }
 
 /**
@@ -780,6 +762,21 @@ export class DocxParser {
     }
   }
 
+  /**
+   * Keeps what a save would leave as it is, for a build that is taken back afterwards (the preview of a dry run). Call the
+   * answer once the package has been restored: a part no edit changed is then left alone by the next save again.
+   *
+   * @internal
+   */
+  public holdStoredState(): () => void {
+    const parts = new Map(this.storedParts);
+    const doms = { ...this.storedDoms };
+    return () => {
+      this.storedParts = new Map(parts);
+      this.storedDoms = { ...doms };
+    };
+  }
+
   /** Takes the package and the DOMs as they stand as the state a save has nothing to add to. */
   private rememberStoredState(): void {
     this.rememberStoredParts();
@@ -847,6 +844,60 @@ export class DocxParser {
    * Used by OperationEngine for transactional rollback of failed batches.
    */
   public capturePackageSnapshot(options?: { documentXml?: string }): Map<string, Buffer> {
+    const snapshot = this.captureParts();
+    // A-4: the live document DOM leads the zip bytes (mints + edits land in
+    // the DOM; the zip is only flushed at rezip). Snapshot the live
+    // serialization so rollback restores the exact pre-batch state instead
+    // of reloading stale bytes and re-minting fresh w14:paraIds.
+    // `documentXml` is a serialization the caller already made of this same DOM; passing it skips a second,
+    // identical serialization (the costly part of a snapshot on a large document).
+    try {
+      snapshot.set('word/document.xml', Buffer.from(options?.documentXml ?? this.readDocumentXml(), 'utf8'));
+    } catch { /* fall back to the zip bytes on serialization failure */ }
+    return snapshot;
+  }
+
+  /**
+   * The state a failed batch or a dry run goes back to, for one copy of the body tree: `copyOf` gives the copy of a live
+   * body block, for the copy of the block list, and `packageSnapshot` writes `word/document.xml` from the copy only when
+   * it is asked for. It answers what `capturePackageSnapshot` would have answered at the time of this call.
+   *
+   * @internal
+   */
+  public captureRollbackPoint(): { copyOf: Map<Element, Element>; packageSnapshot: () => Map<string, Buffer> } {
+    const parts = this.captureParts();
+    // Ids go on the live tree before it is copied, so that both carry the same ones.
+    stampWordIds(this.documentDom);
+    const tree = this.documentDom.cloneNode(true) as Document;
+    const copyOf = new Map<Element, Element>();
+    let live = elementsNamed(this.documentDom, 'w:body')[0]?.firstChild;
+    let copy = tree.getElementsByTagName('w:body')[0]?.firstChild;
+    while (live && copy) {
+      if (live.nodeType === 1) copyOf.set(live as unknown as Element, copy as unknown as Element);
+      live = live.nextSibling;
+      copy = copy.nextSibling;
+    }
+    // What the late write is compared with, read now: a build between here and there (the preview of a dry run) changes it.
+    const stored = this.isStoredPart('word/document.xml')
+      ? { xml: this.storedDoms.document, bytes: Buffer.from(this.zip.getEntry('word/document.xml')!.getData()) }
+      : null;
+    let written: Map<string, Buffer> | null = null;
+    const packageSnapshot = (): Map<string, Buffer> => {
+      if (written) return written;
+      const snapshot = new Map(parts);
+      try {
+        // The headers and footers of the snapshot decide the end bookmarks, not those an operation has since written.
+        const xml = this.writeDocumentXml(tree, undefined, parts);
+        snapshot.set('word/document.xml', stored && xml === stored.xml ? stored.bytes : Buffer.from(xml, 'utf8'));
+      } catch { /* fall back to the zip bytes on serialization failure */ }
+      written = snapshot;
+      return written;
+    };
+    return { copyOf, packageSnapshot };
+  }
+
+  /** Every entry of the package as it stands, with the styles as edited; `word/document.xml` as the zip holds it. */
+  private captureParts(): Map<string, Buffer> {
     // R-10: batch ingress drops rogues at snapshot time so a pre-batch
     // snapshot can neither carry them forward nor resurrect them on rewind.
     this.purgeRogueZipEntries();
@@ -867,15 +918,6 @@ export class DocxParser {
       // Pictures and other binary parts are large and rarely written: their bytes are read once and shared by the snapshots.
       snapshot.set(entry.entryName, /\.(xml|rels)$/i.test(entry.entryName) ? Buffer.from(entry.getData()) : this.sharedBytes(entry));
     }
-    // A-4: the live document DOM leads the zip bytes (mints + edits land in
-    // the DOM; the zip is only flushed at rezip). Snapshot the live
-    // serialization so rollback restores the exact pre-batch state instead
-    // of reloading stale bytes and re-minting fresh w14:paraIds.
-    // `documentXml` is a serialization the caller already made of this same DOM; passing it skips a second,
-    // identical serialization (the costly part of a snapshot on a large document).
-    try {
-      snapshot.set('word/document.xml', Buffer.from(options?.documentXml ?? this.readDocumentXml(), 'utf8'));
-    } catch { /* fall back to the zip bytes on serialization failure */ }
     // Styles are edited in their DOM too.
     if (this.stylesDom) {
       const styles = this.serializer.serializeToString(this.stylesDom);
@@ -1157,6 +1199,38 @@ export class DocxParser {
    */
   public claimId(id: string): void {
     this.derivedTableIds.delete(id);
+  }
+
+  /**
+   * Gives each block made in this session the id that a reopened file gives it: a paragraph its paragraph id, a table the
+   * paragraph id of its first cell. Returns the old and new id of each block renamed.
+   *
+   * @internal
+   */
+  public nameCreatedBlocks(blocks: AstNode[]): Record<string, string> {
+    if (blocks.length === 0) return {};
+    stampWordIds(this.documentDom);
+    const renamed: Record<string, string> = {};
+    for (const node of blocks) {
+      const element = node.xml as Element;
+      const table = element.tagName === 'w:tbl';
+      if (!table && element.tagName !== 'w:p') continue;
+      const paraId = (table ? namingParagraph(element) : element)?.getAttribute('w14:paraId');
+      if (!paraId) continue;
+      const from = node.id;
+      if (from === (table ? `t_${paraId}` : paraId)) continue;
+      this.nodeMap.delete(from);
+      this.derivedTableIds.delete(from);
+      let to = table ? this.freeTableId(paraId) : paraId;
+      // A second paragraph with the same paragraph id is named the way a reopened file names it.
+      for (let n = 1; !table && this.nodeMap.has(to); n++) to = `${paraId}_dup${n > 1 ? n : ''}`;
+      element.setAttribute('data-astra-id', to);
+      this.nodeMap.set(to, element);
+      if (this.cellScopedIds.delete(from)) this.cellScopedIds.add(to);
+      node.id = to;
+      renamed[from] = to;
+    }
+    return renamed;
   }
 
   private freeTableId(paraId: string): string {
@@ -1890,7 +1964,7 @@ export class DocxParser {
     delete ast.metadata.footerText;
 
     // Extract headers and footers
-    const body = this.documentDom.getElementsByTagName('w:body')[0];
+    const body = elementsNamed(this.documentDom, 'w:body')[0];
     const fileSections = listFileSections(body);
     // The first section's properties feed the parity flags below.
     const sectPr = fileSections[0].sectPr;
@@ -2025,7 +2099,7 @@ export class DocxParser {
             for (let i = 0; i < relNodes.length; i++) {
               if (relNodes[i].getAttribute('Id') === rId) {
                 const target = relNodes[i].getAttribute('Target') || '';
-                const chartPath = target.startsWith('word/') ? target : `word/${target}`;
+                const chartPath = wordPartPath(target);
                 const chartEntry = this.zip.getEntry(chartPath);
                 if (chartEntry) {
                   const chartXml = chartEntry.getData().toString('utf8');
@@ -2033,143 +2107,17 @@ export class DocxParser {
                   assertNoXxeAdjacent(chartXml, chartPath);
                   // P2 loop-back: element sniffing of the loaded chart part —
                   // never a hardcoded 3D label.
-                  detectedChart = detectChartKindFromXml(chartXml);
+                  const parsedChart = readChartDataFromXml(chartXml, this.parser);
+                  detectedChart = parsedChart.detected;
                   nodeType = detectedChart.is3D ? 'chart3d' : 'chart';
-                  const chartDoc = this.parser.parseFromString(chartXml, 'text/xml');
-                  const chartRoot = chartDoc?.documentElement as Element | undefined;
-                  const titleEl = chartRoot ? chartTitleElement(chartRoot) : undefined;
-                  const titleText = titleEl ? (titleEl.getElementsByTagName('a:t')[0]?.textContent ?? undefined) : undefined;
-                  // Provenance: never fabricate a title. A missing title
-                  // stays undefined; it does not make the part synthetic.
-                  const title: string | undefined = titleText || undefined;
-                  const holeEl = chartRoot ? chartElementDescendants(chartRoot, 'holeSize')[0] : undefined;
-                  const holeSize = holeEl ? parseInt(holeEl.getAttribute('val') || '', 10) : undefined;
-                  const pickCache = (parent: Element, names: string[]): Element | undefined => {
-                    for (const name of names) {
-                      const found = chartElementDescendants(parent, name)[0];
-                      if (found) return found;
-                    }
-                    return undefined;
-                  };
-                  const pointValues = (container: Element): string[] => chartElementDescendants(container, 'pt')
-                    .map((pt) => chartElementDescendants(pt, 'v')[0]?.textContent ?? '');
-                  // Support both referenced caches and inline literals:
-                  // strCache (inside strRef) first, strLit as fallback.
-                  // xVal/yVal fallbacks are scatter-only: bubble parts also
-                  // use them but are not a supported shared-x family.
-                  const isScatterPart = detectedChart?.chartType === 'scatter';
-                  const scatterXText = isScatterPart && chartRoot
-                    ? chartScatterXValuesBySeries(chartRoot)
-                    : [];
-                  const catEl = chartRoot ? chartElementDescendants(chartRoot, 'cat')[0] : undefined;
-                  const catContainer = catEl
-                    ? pickCache(catEl, ['strCache', 'strLit'])
-                    : undefined;
-                  let categories: string[] = isScatterPart
-                    ? (scatterSeriesXList(scatterXText, 0) ?? (catContainer ? pointValues(catContainer) : []))
-                    : catContainer ? pointValues(catContainer) : [];
-                  const series: { name: string; color?: string; values: number[]; xValues?: number[]; unpairedX?: number; unpairedY?: number; chartType?: 'column' | 'line'; axis?: 'primary' | 'secondary' }[] = [];
-                  const serEls = chartRoot ? chartElementDescendants(chartRoot, 'ser') : [];
-                  const comboPart = detectedChart?.chartType === 'combo';
-                  if (comboPart) {
-                    serEls.sort((a, b) => {
-                      const ai = Number(chartElementDescendants(a, 'idx')[0]?.getAttribute('val') ?? Number.NaN);
-                      const bi = Number(chartElementDescendants(b, 'idx')[0]?.getAttribute('val') ?? Number.NaN);
-                      return ai - bi;
-                    });
-                  }
-                  for (let sIdx = 0; sIdx < serEls.length; sIdx++) {
-                    const ser = serEls[sIdx];
-                    const txEl = chartElementDescendants(ser, 'tx')[0];
-                    const nameMatch = txEl ? chartElementDescendants(txEl, 'v')[0]?.textContent : undefined;
-                    const sName = nameMatch || 'Series';
-                      const seriesColor = seriesFillColor(ser);
-                    // numCache (inside numRef) first, numLit as fallback.
-                    const valEl = chartElementDescendants(ser, 'val')[0];
-                    const yValEl = isScatterPart && !valEl ? chartElementDescendants(ser, 'yVal')[0] : undefined;
-                    const valContainer = valEl
-                      ? pickCache(valEl, ['numCache', 'numLit'])
-                      : yValEl
-                        ? pickCache(yValEl, ['numCache', 'numLit'])
-                        : undefined;
-                    // Scatter reads x and y by c:pt idx, then pairs only
-                    // points where both sides exist, so a sparse list can
-                    // never shift one coordinate onto another point.
-                    const xOverride = isScatterPart ? scatterSeriesXList(scatterXText, sIdx) : undefined;
-                    if (isScatterPart && xOverride !== undefined && valContainer) {
-                      const paired = pairScatterPointTexts(xOverride, chartPointTextsByIndex(valContainer));
-                      series.push({
-                        name: sName,
-                        ...(seriesColor ? { color: seriesColor } : {}),
-                        values: paired.values,
-                        ...(paired.xValues.length > 0 ? { xValues: paired.xValues } : {}),
-                        ...(paired.unpairedX > 0 ? { unpairedX: paired.unpairedX } : {}),
-                        ...(paired.unpairedY > 0 ? { unpairedY: paired.unpairedY } : {}),
-                      });
-                      continue;
-                    }
-                    if (isScatterPart && xOverride !== undefined) {
-                      // No y container: the whole x list is unpaired, but it
-                      // still belongs to the series and must be reported.
-                      const xOnly = scatterXOnlyValues(xOverride);
-                      series.push({
-                        name: sName,
-                        ...(seriesColor ? { color: seriesColor } : {}),
-                        values: [],
-                        ...(xOnly.xValues.length > 0 ? { xValues: xOnly.xValues } : {}),
-                        ...(xOnly.unpairedX > 0 ? { unpairedX: xOnly.unpairedX } : {}),
-                      });
-                      continue;
-                    }
-                    const values = valContainer
-                      ? pointValues(valContainer).map((v) => parseFloat(v) || 0)
-                      : [];
-                    let comboType: 'column' | 'line' | undefined;
-                    let comboAxis: 'primary' | 'secondary' | undefined;
-                    if (comboPart) {
-                      let plot: Element | null = ser.parentNode as Element | null;
-                      while (plot && plot.localName !== 'barChart' && plot.localName !== 'lineChart') plot = plot.parentNode as Element | null;
-                      if (plot) {
-                        comboType = plot.localName === 'lineChart' ? 'line' : 'column';
-                        const axIds = chartElementDescendants(plot, 'axId').map((el) => el.getAttribute('val'));
-                        comboAxis = axIds.includes('2001') || axIds.includes('2002') ? 'secondary' : 'primary';
-                      }
-                    }
-                    series.push({
-                      name: sName,
-                      ...(seriesColor ? { color: seriesColor } : {}),
-                      values,
-                      ...(comboType ? { chartType: comboType } : {}),
-                      ...(comboAxis ? { axis: comboAxis } : {}),
-                    });
-                  }
-                  // Scatter categories mirror the first series' paired x
-                  // list, so holes a sparse c:xVal list dropped cannot leave
-                  // categories.length out of step with xValues.length.
-                  if (isScatterPart && series.length > 0 && series[0].xValues !== undefined) {
-                    categories = series[0].xValues.map((value) => String(value));
-                  }
-                  // Provenance: never fabricate. A chart is synthetic only
-                  // when data could not be hydrated: no shared categories
-                  // and no per-series x list, no series, or no plot type.
-                  // A missing title alone does not hide real data.
-                  const hasPlot = findPlotElementLocalNames(chartXml).length > 0 || hasPlotLocalName(chartXml, 'view3D');
-                  const resolvedChartType: string | undefined = hasPlot ? detectedChart?.chartType : undefined;
-                  const hasAnyX = categories.length > 0 || series.some((s) => s.xValues !== undefined && s.xValues.length > 0);
-                  const synthetic = !hasAnyX || series.length === 0 || !resolvedChartType;
                   let chartStyle: ChartStyle | undefined;
                   try { chartStyle = readChartStyle(chartXml); } catch { chartStyle = undefined; }
                   let chartFloating: ChartStyle['floating'];
                   try { chartFloating = readChartFloating(element); } catch { chartFloating = undefined; }
                   if (chartFloating !== undefined) chartStyle = { ...(chartStyle ?? {}), floating: chartFloating };
                   chartData = {
-                    ...(title !== undefined ? { title } : {}),
-                    categories,
-                    series,
-                    chartType: resolvedChartType,
-                    ...(holeSize !== undefined ? { holeSize } : {}),
+                    ...parsedChart.chartData,
                     ...(chartStyle !== undefined ? { style: chartStyle } : {}),
-                    ...(synthetic ? { synthetic: true } : {}),
                   };
                 }
                 break;
@@ -2861,9 +2809,11 @@ export class DocxParser {
   }
 
   /** True when a header or footer of the package has a field that reads the end bookmark. */
-  private countsToEndBookmark(name: string): boolean {
+  private countsToEndBookmark(name: string, parts?: ReadonlyMap<string, Buffer>): boolean {
     const field = new RegExp(`PAGEREF ${name}(?![\\w])`);
-    return this.zip.getEntries().some((e) => /^word\/(header|footer)\d*\.xml$/.test(e.entryName) && field.test(e.getData().toString('utf8')));
+    const story = /^word\/(header|footer)\d*\.xml$/;
+    if (parts) return [...parts].some(([part, data]) => story.test(part) && field.test(data.toString('utf8')));
+    return this.zip.getEntries().some((e) => story.test(e.entryName) && field.test(e.getData().toString('utf8')));
   }
 
   /**
@@ -2872,17 +2822,17 @@ export class DocxParser {
    *
    * @internal
    */
-  public keepEndBookmarks(dom: Document): void {
+  public keepEndBookmarks(dom: Document, parts?: ReadonlyMap<string, Buffer>): void {
     // A footer that counts pages to the end bookmark needs it in the last paragraph, after content was added or the paragraph was deleted.
     // Each run of page numbers ends with a bookmark of its own, for the headers and footers that count its pages.
-    const sectPrs = Array.from(dom.getElementsByTagName('w:sectPr')).filter((el) => ['w:body', 'w:pPr'].includes((el.parentNode as Element).tagName) && (el.parentNode as Element).parentNode?.nodeName !== 'w:pPrChange');
+    const sectPrs = elementsNamed(dom, 'w:sectPr').filter((el) => ['w:body', 'w:pPr'].includes((el.parentNode as Element).tagName) && (el.parentNode as Element).parentNode?.nodeName !== 'w:pPrChange');
     const runs = numberingRuns(sectPrs);
     const count = (runs[runs.length - 1] ?? 0) + 1;
     for (let run = 0; run < count - 1; run++) {
       const name = runBookmark(run, count);
-      keepEndBookmark(dom, () => this.countsToEndBookmark(name), { name, section: runs.lastIndexOf(run) });
+      keepEndBookmark(dom, () => this.countsToEndBookmark(name, parts), { name, section: runs.lastIndexOf(run) });
     }
-    keepEndBookmark(dom, () => this.countsToEndBookmark(END_BOOKMARK));
+    keepEndBookmark(dom, () => this.countsToEndBookmark(END_BOOKMARK, parts));
   }
 
   /**
@@ -2910,7 +2860,12 @@ export class DocxParser {
   private serializeDocument(repairs?: string[]): string {
     // On the live document, so that an id stays the same from one save to the next.
     stampWordIds(this.documentDom);
-    const cleanDom = this.documentDom.cloneNode(true) as Document;
+    return this.writeDocumentXml(this.documentDom, repairs);
+  }
+
+  /** `word/document.xml` as `tree` says it. The tree is not changed; `parts` are the headers and footers that go with it. */
+  private writeDocumentXml(tree: Document, repairs?: string[], parts?: ReadonlyMap<string, Buffer>): string {
+    const cleanDom = tree.cloneNode(true) as Document;
     // Recursively strip temporary 'data-astra-id' attributes from all elements
     const stripAstraId = (el: Element) => {
       el.removeAttribute('data-astra-id');
@@ -2924,16 +2879,15 @@ export class DocxParser {
     }
     // Canonicalize DOM schema order (rPr, pPr, tblPr, tblBorders, tcPr, tblGrid, w14:paraId)
     canonicalizeDocumentDom(cleanDom, this.authoredMarkup, repairs);
-    this.keepEndBookmarks(cleanDom);
+    this.keepEndBookmarks(cleanDom, parts);
     return declareIgnorableExtensions(this.serializer.serializeToString(cleanDom));
   }
 
   /** The ids of every paragraph of the body, and of the notes and comments, so no id given to a header or footer repeats one. */
   private paragraphIdsInUse(): { taken: Set<string>; reserved: Set<string> } {
     const taken = new Set<string>();
-    const paras = this.documentDom.getElementsByTagName('w:p');
-    for (let i = 0; i < paras.length; i++) {
-      const v = (paras[i] as unknown as Element).getAttribute?.('w14:paraId');
+    for (const para of elementsNamed(this.documentDom, 'w:p')) {
+      const v = para.getAttribute?.('w14:paraId');
       if (v && isValidParaId(v)) taken.add(v.toUpperCase());
     }
     const reserved = new Set<string>();
@@ -3416,7 +3370,7 @@ export class DocxParser {
     try {
       let datesChanged = false;
       for (const tag of ['w:ins', 'w:del']) {
-        const list = this.documentDom.getElementsByTagName(tag);
+        const list = elementsNamed(this.documentDom, tag);
         const els: Element[] = [];
         for (let i = 0; i < list.length; i++) els.push(list[i] as Element);
         for (const el of els) {
@@ -3469,7 +3423,7 @@ export class DocxParser {
       } catch { /* best-effort */ }
       if (pins.size > 0 && nowCover && ![...pins].includes(nowCover)) {
         let touched = false;
-        const texts = this.documentDom.getElementsByTagName('w:t');
+        const texts = elementsNamed(this.documentDom, 'w:t');
         for (let i = 0; i < texts.length; i++) {
           const t = texts[i] as Element;
           const cur = t.textContent || '';
@@ -3999,15 +3953,31 @@ export class DocxParser {
    * @public
    */
   public async validateOOXML(options?: { officeVersion?: OfficeVersion; maxErrors?: number; duplicateParaIds?: DuplicateParaIdPolicy }): Promise<ValidationResult> {
-    let buf: Buffer;
+    return (await this.buildChecked(options)).validation;
+  }
+
+  /**
+   * The bytes a save writes, and the validator's verdict on exactly those bytes. When a save guard refuses
+   * (repeated paragraph ids, macro parts, a corrupt part) the verdict carries its errors and there are no bytes.
+   *
+   * @internal
+   */
+  public async buildChecked(options?: {
+    officeVersion?: OfficeVersion;
+    maxErrors?: number;
+    duplicateParaIds?: DuplicateParaIdPolicy;
+    reproducible?: boolean;
+  }): Promise<{ bytes?: Buffer; validation: ValidationResult }> {
+    let bytes: Buffer;
     try {
-      buf = options?.duplicateParaIds ? this.rezip({ duplicateParaIds: options.duplicateParaIds }) : this.rezip();
+      bytes = this.rezip({ duplicateParaIds: options?.duplicateParaIds, reproducible: options?.reproducible });
     } catch (err) {
       const mapped = guardFailureToValidationErrors(err);
-      if (mapped) return { ok: false, errors: mapped } as unknown as ValidationResult;
+      if (mapped) return { validation: { ok: false, errors: mapped } as unknown as ValidationResult };
       throw err;
     }
-    return await validateDocxBuffer(buf, options);
+    const { officeVersion, maxErrors } = options ?? {};
+    return { bytes, validation: await validateDocxBuffer(bytes, { officeVersion, maxErrors }) };
   }
 
   /**
@@ -4259,10 +4229,13 @@ export class DocxParser {
     this.assignStableIds();
     const renames = new Map<string, string>();
     const surviving = new Set<Element>();
+    // The old place of a rejected move takes the paragraph's id back, so it does not keep the id it was listed under there.
+    const movedBack = new Set<Element>();
     for (const [id, element] of this.nodeMap) {
       surviving.add(element);
       const previous = oldIds.get(element);
-      if (previous && previous !== id) renames.set(id, previous);
+      if (previous && previous !== id && previous === movedFromId(id)) movedBack.add(element);
+      else if (previous && previous !== id) renames.set(id, previous);
     }
     const scopedBefore = new Set(this.cellScopedIds);
     if (this.reassignNodeIds(renames)) {
@@ -4271,7 +4244,9 @@ export class DocxParser {
     } else {
       result.idsMayHaveChanged = true;
     }
-    result.removedNodeIds = [...oldIds].filter(([element]) => !surviving.has(element)).map(([, id]) => id);
+    result.removedNodeIds = [...oldIds]
+      .filter(([element, id]) => (!surviving.has(element) || movedBack.has(element)) && !this.nodeMap.has(id))
+      .map(([, id]) => id);
     this._bumpNodePagesRevision();
     return result;
   }

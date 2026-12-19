@@ -144,6 +144,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **A new block has its saved id at once.** Ids of blocks made by operations, composing and cover pages were temporary (`_bk_new_...`, `md_0001`, `band`) and stopped working when the file was reopened. They are now the ids that the saved file carries. An id that you chose yourself is kept for the session. `compose_document` no longer returns `persistentIds`: `createdNodeIds` are already those ids.
 - **Breaking:** after a `batch` or a single operation, each block that changed holds what a reader of the saved file finds, and has a
   new `version`. That includes blocks changed on the way (a bookmark or a section break moved onto them), so a `expectedVersion`
   from before the change no longer passes.
@@ -245,6 +246,32 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **The block list of an MCP session names the ids the document has.** Where a file repeated paragraph ids, an `execute_batch`, `revert_document` or `redo_document` could renumber them without the list following, so a later save wrote ids that were never listed.
+- **A `save_document` that writes only a copy, is refused or fails leaves the open document as it was.** It could keep renumbered paragraph ids, a title and a creator that the document's own file did not have, and the block list then named ids that a later save did not write. A held history lock is also noticed before anything is committed to the history.
+- **`batch`, `compose`, `save_document` and `compose_document` build the saved file once,** and the validator checks the same bytes that are written. Before, the file was built once for the check and again for the write.
+- **A command line error keeps the words after "at".** A message such as "a lock is marked at …" was cut there as if it were a stack trace, and a refused streamed `batch` now gives the advice for its cause, not "check the output path is writable".
+- **MCP write calls on large documents are faster.** After each one the session measured the file size by building the file with all the checks of a save; it now builds it without them. The save still runs them.
+- **Building a document from long Markdown is much faster.** The time grew with the square of the length: the line of each block was counted from the start of the text, and the search for the next formula read the whole rest of it. A formula further down also no longer changes how an earlier paragraph is split.
+- **An edit of a large document is faster.** The state a failed batch goes back to copied the body twice and wrote it as text before every operation; it now copies it once and writes it only when it is needed. A table row or a drawing with no id also no longer gets a new version from an edit elsewhere.
+- **Building a long document is faster again.** Each insert listed the whole document several times; most inserts now do not.
+- **A missing validator program is named as such.** The MCP server and the library answered `E_VALIDATION`, and `new_document` advised a retry with the blank template. They now answer `E_DEPENDENCY` with the command that installs it.
+- **A picture given as a web address is refused in those words.** The message said the reference pointed outside the allowed folder; it now says pictures are not fetched and to save the file there.
+- **An edit of a large document spends less time searching it.** One edit searched the whole body some thirty times; the searches of one state of the document now share a single pass.
+- **A dry run changes nothing about a later save.** It could leave `word/document.xml` marked as changed, so a save rewrote a part that no edit had touched.
+- **Large batches are much faster again.** Each operation listed the sections of the whole document; now only an operation on an even-page header or footer does.
+- **A refused streamed `batch` makes no backup,** whether the history or the output name refuses it.
+- **A refused `batch` that only clears the document leaves no backup file.**
+- **`inspect` shows everything in a cell.** A table inside a cell is marked `[Table: …]` with its words, and the text of a content control in a cell is no longer left out.
+- **A formula in a text box with two copies is found once** by search and written once in HTML.
+- **Warnings name new blocks by their saved ids.**
+- **A formula in a text box is read once.** The words after the box stayed split, with the formula repeated between them.
+- **Parts named from the package root are found.** A chart, header or footer whose relationship target starts with `/word/` was not read; an HTML export showed `[Chart: …]` for such a chart in a table cell.
+- **`astra normalize` and `astra compose` no longer replace a file named by `--out`.** They refuse, as `batch` does, unless `--force` is given.
+- `expectedVersion` is also checked by `OperationEngine.execute`. A header, footer or note paragraph carries no version, so passing
+  one for it is refused instead of accepted.
+- The HTML export draws the pictures and charts of a table cell; it dropped them. `inspect` marks them in the cell with `[Image]` and
+  `[Chart]`.
+- A new chart object is named `Chart N`, as Word names it, so the name no longer keeps a title that was changed later.
 - The words of a text box are read once. Where Word writes a box twice, `inspect` and the dry-run preview showed them twice.
 - `expectedVersion` is checked for every operation that names a block. `replace` with `find`, `list`, `bookmark`, `field` and others
   ignored it and ran on a block that had changed. With `target: "document"` it is now refused, since no block is named.

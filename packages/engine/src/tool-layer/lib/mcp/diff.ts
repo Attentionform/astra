@@ -94,7 +94,7 @@ export function diffChangedValues(
 /**
  * Across-parse value diff for save/preview envelopes (advisory, additive,
  * bounded). Same-parse ids are stable, but a FRESH parse mints positional
- * ids (t_001…) while in-session inserts keep minted ids (_bk_new_…), so an
+ * ids for nodes without a paragraph id while in-session inserts may keep ids the caller chose, so an
  * id-keyed diff across a save/preview boundary reports phantom
  * added+removed pairs for unchanged nodes. Strategy: shared ids diff by id
  * (walked in live document order); remaining orphans zip positionally when
@@ -249,7 +249,7 @@ export function collectAstIdTexts(ast: {
 
 /**
  * The nodes a batch created, under the ids they have when the saved file is opened again. An id of the running session
- * (`_bk_new_...`, or one the caller chose) is not in the file; the node is found by its place in the document. An empty
+ * (one the caller chose) is not in the file; the node is found by its place in the document. An empty
  * result when the saved file does not hold the same nodes as the session, so that no wrong id is ever given.
  */
 export async function createdIdsAsSaved(

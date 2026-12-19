@@ -29,6 +29,7 @@
  * parse/serialize round-trip).
  */
 
+import { elementsNamed } from './elements-named';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from './dom-parser';
 import {
@@ -110,10 +111,7 @@ function locationSuffix(el: Element): string {
 }
 
 function snapshotElements(doc: Document, tag: string): Element[] {
-  const list = doc.getElementsByTagName(tag);
-  const out: Element[] = [];
-  for (let i = 0; i < list.length; i++) out.push(list[i] as unknown as Element);
-  return out;
+  return elementsNamed(doc, tag);
 }
 
 /** Pass 1: strict alias renames (attributes + children transferred). */

@@ -12,6 +12,7 @@ import type { DocumentAST, Node } from '../ast';
 import type { StyleGuideConfig } from './types';
 import { rowCells, tableRows } from '../ooxml/table-grid';
 import { guideContrastFindings } from './guide-contrast';
+import { wordPartPath } from '../parser/rel-utils';
 import {
   contrastRatio,
   TABLE_CONTRAST_MIN_RATIO,
@@ -196,7 +197,7 @@ export function chartXmlGetterForAst(
       const rel = (ast as DocumentAST).relationships?.[rId];
       const target = rel?.target;
       if (!target) return undefined;
-      const part = target.startsWith('word/') ? target : `word/${target}`;
+      const part = wordPartPath(target);
       const text = readText(part);
       return typeof text === 'string' && text.length > 0 ? text : undefined;
     } catch {

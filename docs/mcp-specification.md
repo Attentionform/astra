@@ -97,7 +97,7 @@ ASTra restricts the server to the folders you name, so an AI client cannot read 
 - **Unknown settings are refused:** An operation that carries a setting it does not read, for example `bold` inside `params` of a table `updateCell`, is refused with `E_VALIDATION` before anything is applied. The message names the setting and the ones the operation accepts: `unknown parameter "bold" for table updateCell; allowed: …`.
 - **Style operation validation:** A `style` operation in `execute_batch` must set at least one style property, and border configurations read only `style`, `sz`, and `color`. Submitting a style operation without properties or with unrecognized attributes is refused with `E_VALIDATION`.
 - **History safety check:** History tools (`get_document_history`, `preview_revert`, `revert_document`, `redo_document`) strictly refuse any history directory whose `.git` entry is a redirect file with error code `E_IO`.
-- **Batch execution semantics & session node IDs:** A batch is all or nothing. If an operation fails, the whole batch is rolled back and the in-memory document is as before, whether it ran in the order given (the default) or with `sequential: false`. Take node IDs from a fresh `inspect_document` or `search_content` call; IDs of nodes created during a session (`_bk_new_...`) are valid only within that session: they survive a failed batch, a dry run and a failed single operation (ids and versions are restored; if they cannot be, the error says so), but not closing and reopening the file. Sections are numbered by position when a file is opened (`sec_root`, `sec_2`, `sec_3`, …); after each batch they are rebuilt from the document's section breaks if a break was deleted, moved or added, and the batch result carries a warning.
+- **Batch execution semantics & session node IDs:** A batch is all or nothing. If an operation fails, the whole batch is rolled back and the in-memory document is as before, whether it ran in the order given (the default) or with `sequential: false`. Take node IDs from a fresh `inspect_document` or `search_content` call, or from `createdNodeIds`. A new paragraph or table has the id that the saved file gives it, so the id from one call still works after saving and reopening. An id that you chose yourself (`id` on an operation) lasts only for the session. Ids survive a failed batch, a dry run and a failed single operation (ids and versions are restored; if they cannot be, the error says so). Sections are numbered by position when a file is opened (`sec_root`, `sec_2`, `sec_3`, …); after each batch they are rebuilt from the document's section breaks if a break was deleted, moved or added, and the batch result carries a warning.
 - **Equations & inline math options:** Equation accents and inline math options (`dollarMath: true` on markdown composition): `$...$` syntax is treated as inline math only when `dollarMath` is explicitly enabled; display equations (`$$...$$`), standard LaTeX inline delimiters (`\(...\)`), and equation accents are always parsed and compiled into native Office Math.
 
 ---
@@ -407,7 +407,7 @@ The resolver reports revision kinds it cannot safely apply. In particular, accep
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "appliedCount": 3,
   "revision": 2,
-  "createdNodeIds": ["_bk_new_6e7accf7"]
+  "createdNodeIds": ["5B1C0D2E"]
 }
 ```
 
@@ -440,7 +440,7 @@ Compiles a Markdown document into valid OOXML structures and applies them to the
 | `anchor` | `string` | No | Where the composed blocks go: a node id, `"start"` or `"end"`. Omitted: after the last node. |
 | `position` | `string` | No | `"before"` or `"after"` (default) the `anchor`. Needs `anchor`. |
 
-A document can be built in several compose calls. The first compose of a session mints ids `md_0001…`; a later compose mints `md2_0001…`, then `md3_0001…`, so ids never collide, and `persistentIds` covers only the nodes of that call. A later compose appends at the end, or goes at `anchor` with `position`, so an agent can add a section in the middle without another tool. The blocks keep their order: only the first is placed against the anchor. A compose is atomic as a whole: if any part fails, the document stays as it was. Citation numbers and the References list restart in each compose call. A chart cannot be the first block of a compose that goes `before` a node.
+A document can be built in several compose calls. A later compose appends at the end, or goes at `anchor` with `position`, so an agent can add a section in the middle without another tool. The blocks keep their order: only the first is placed against the anchor. A compose is atomic as a whole: if any part fails, the document stays as it was. Citation numbers and the References list restart in each compose call. A chart cannot be the first block of a compose that goes `before` a node.
 
 **Front matter** (`name: value` lines between two `---` lines at the top) fills placeholders: `title`, `subtitle`, `client`, `author`, `date`, or any placeholder name. `date` fills only the first date; `title` and `author` also set the document properties; a name with no placeholder is returned in `warnings`; with a `title`, a leading `#` stays a heading.
 
@@ -473,8 +473,7 @@ An italic-only line directly under the opening `#` title becomes the `Subtitle` 
   "appliedCount": 8,
   "revision": 2,
   "dirty": true,
-  "createdNodeIds": ["md_0001", "md_0002", "md_0003"],
-  "persistentIds": { "md_0001": "41E5F245", "md_0002": "6E34034E", "md_0003": "2A8D004A" },
+  "createdNodeIds": ["41E5F245", "6E34034E", "2A8D004A"],
   "placeholdersRemaining": [
     { "text": "[Client or audience]", "target": "5B1C0D2E", "part": "word/document.xml", "kind": "paragraph" }
   ]
@@ -483,7 +482,7 @@ An italic-only line directly under the opening `#` title becomes the `Subtitle` 
 
 `placeholdersRemaining` lists what the Markdown did not fill: the cover fields of a template (`[Date]`, `[Client or audience]`), and Word content controls that still show their placeholder text, in the body, in table cells, in headers and footers, and in text boxes. Each entry has its `text` and a `target` (a paragraph id, or a cell address such as `t_5B10D4E7:r1c2`). Fill one with `execute_batch` `{"action":"replace","target":<target>,"find":<text>,"text":"..."}`. A placeholder in a footnote or endnote has no `target`. The field is absent when nothing is left.
 
-`createdNodeIds` are valid for the rest of the session, saved or not. `persistentIds` maps each created paragraph and table to the id the saved file carries, which is what a later session opened on that file reports.
+`createdNodeIds` are the ids of the new blocks. They are the ids that the saved file carries, so they also work after the file is opened again.
 
 ---
 
@@ -840,7 +839,7 @@ Adds the content of a Markdown file to an open session. It reads Markdown only, 
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "appliedCount": 3,
   "revision": 2,
-  "createdNodeIds": ["md_0001", "md_0002"],
+  "createdNodeIds": ["41E5F245", "6E34034E"],
   "warnings": []
 }
 ```

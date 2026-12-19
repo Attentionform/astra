@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { Document } from '../../../engine/src/index';
+import { Document, OperationEngine } from '../../../engine/src/index';
 import { createMcpSessionStore } from '../../../engine/src/tool-layer/lib/session-store';
 import { LEAN6_HANDLERS, GIT_HISTORY_HANDLERS } from '../../../engine/src/tool-layer/lib/mcp-tool-adapter';
 import { handleComposeDocument } from '../../../engine/src/tool-layer/tools/compose-document';
@@ -92,5 +92,25 @@ describe('expectedVersion', () => {
       await expect(doc.batch([{ ...operation, expectedVersion: 1 }] as never, { dryRun: true }), JSON.stringify(operation)).resolves.toMatchObject({ success: true });
     }
     await expect(doc.batch([{ action: 'replace', target: 'document', find: 'one', text: 'two', expectedVersion: 1 }] as never)).rejects.toThrow(/names none/);
+  });
+
+  it('guards a single operation run with execute too', async () => {
+    const doc = await Document.create({ markdown: 'Word one.\n' });
+    const inner = doc as unknown as { _ast: Parameters<typeof blocks>[0]; _parser: ConstructorParameters<typeof OperationEngine>[1] };
+    const engine = new OperationEngine(inner._ast as never, inner._parser);
+    const target = blocks(inner._ast)[0]!.id;
+    await expect(engine.execute({ action: 'bookmark', target, name: 'stale', expectedVersion: 9 } as never)).rejects.toThrow(/Version mismatch/);
+  });
+
+  it('refuses a version for a header or note paragraph, which carries none', async () => {
+    const doc = await Document.create({ markdown: 'Body.\n' });
+    const id = blocks((doc as unknown as { _ast: Parameters<typeof blocks>[0] })._ast)[0]!.id;
+    await doc.batch([{ action: 'headerFooter', operation: 'set', targetType: 'header', text: 'Draft head' }, { action: 'footnote', anchor: id, text: 'Draft note' }] as never);
+    const parser = (doc as unknown as { _parser: { getHeaderFooterParagraphIds(): Array<{ ids: string[] }>; getNoteParagraphIds(): Array<{ ids: string[] }> } })._parser;
+    const found = [...parser.getHeaderFooterParagraphIds(), ...parser.getNoteParagraphIds()].flatMap((part) => part.ids);
+    expect(found.length).toBeGreaterThanOrEqual(2);
+    for (const target of found) {
+      await expect(doc.batch([{ action: 'replace', target, find: 'Draft', text: 'First', expectedVersion: 1 }] as never)).rejects.toThrow(/carries no version/);
+    }
   });
 });

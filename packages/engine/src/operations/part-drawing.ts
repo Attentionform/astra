@@ -13,6 +13,7 @@ import type { DocxParser } from '../parser';
 import type { BaseOperation } from './base';
 import { appendElementsToHeaderFooter, pagedSections, resolveHeaderFooterTarget } from './headerFooter';
 import { decodeImageBytes, declareImageType } from './image';
+import { wordPartPath } from '../parser/rel-utils';
 
 const IMAGE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
 const RELS_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -57,7 +58,7 @@ function moveRelationships(ast: DocumentAST, parser: DocxParser, part: string, p
     const file = rel.target.replace(/^media\//, '');
     const bytes = ast.mediaFiles?.[file];
     if (bytes) {
-      zip.writeBuffer(`word/${rel.target}`, bytes);
+      zip.writeBuffer(wordPartPath(rel.target), bytes);
       const { ext, contentType } = decodeImageBytes(Buffer.from(bytes));
       declareImageType(zip, ext, contentType);
     }

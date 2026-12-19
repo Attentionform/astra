@@ -430,3 +430,152 @@ export function detectChartKindFromXml(chartXml: string): { is3D: boolean; chart
 // NOTE: DocxParser-backed factories (createEmptyDocument,
 // createBlankDocxBuffer) live in ../parser.ts — importing DocxParser here
 // would reintroduce an ESM value cycle (parser <-> factory).
+
+export interface ParsedChartSeries {
+  name: string;
+  color?: string;
+  values: number[];
+  xValues?: number[];
+  unpairedX?: number;
+  unpairedY?: number;
+  chartType?: 'column' | 'line';
+  axis?: 'primary' | 'secondary';
+}
+
+export interface ParsedChartData {
+  title?: string;
+  categories: string[];
+  series: ParsedChartSeries[];
+  chartType?: string;
+  holeSize?: number;
+  synthetic?: boolean;
+}
+
+/** The colour a chart series is drawn in: the fill of its own shape properties, or of its line. A theme colour has no value to give. */
+function seriesFillColor(series: Element): string | undefined {
+  const child = (of: Element | undefined, name: string): Element | undefined =>
+    of ? (Array.from(of.childNodes) as Element[]).find((node) => node.localName === name) : undefined;
+  const shape = child(series, 'spPr');
+  const fill = child(shape, 'solidFill') ?? child(child(shape, 'ln'), 'solidFill');
+  return child(fill, 'srgbClr')?.getAttribute('val') || undefined;
+}
+
+/** Parse a chart part XML (`word/charts/chartN.xml`) into detected kind + structured chart data. */
+export function readChartDataFromXml(
+  chartXml: string,
+  domParser: { parseFromString: (xml: string, mime: string) => Document },
+): { detected: { is3D: boolean; chartType: string }; chartData: ParsedChartData } {
+  const detected = detectChartKindFromXml(chartXml);
+  const chartDoc = domParser.parseFromString(chartXml, 'text/xml');
+  const chartRoot = chartDoc?.documentElement as Element | undefined;
+  const titleEl = chartRoot ? chartTitleElement(chartRoot) : undefined;
+  const titleText = titleEl ? (titleEl.getElementsByTagName('a:t')[0]?.textContent ?? undefined) : undefined;
+  // Provenance: never fabricate a title. A missing title stays undefined; it does not make the part synthetic.
+  const title: string | undefined = titleText || undefined;
+  const holeEl = chartRoot ? chartElementDescendants(chartRoot, 'holeSize')[0] : undefined;
+  const holeSize = holeEl ? parseInt(holeEl.getAttribute('val') || '', 10) : undefined;
+  const pickCache = (parent: Element, names: string[]): Element | undefined => {
+    for (const name of names) {
+      const found = chartElementDescendants(parent, name)[0];
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const pointValues = (container: Element): string[] => chartElementDescendants(container, 'pt')
+    .map((pt) => chartElementDescendants(pt, 'v')[0]?.textContent ?? '');
+  // Support both referenced caches and inline literals: strCache (inside strRef) first, strLit as fallback.
+  // xVal/yVal fallbacks are scatter-only: bubble parts also use them but are not a supported shared-x family.
+  const isScatterPart = detected.chartType === 'scatter';
+  const scatterXText = isScatterPart && chartRoot ? chartScatterXValuesBySeries(chartRoot) : [];
+  const catEl = chartRoot ? chartElementDescendants(chartRoot, 'cat')[0] : undefined;
+  const catContainer = catEl ? pickCache(catEl, ['strCache', 'strLit']) : undefined;
+  let categories: string[] = isScatterPart
+    ? (scatterSeriesXList(scatterXText, 0) ?? (catContainer ? pointValues(catContainer) : []))
+    : catContainer ? pointValues(catContainer) : [];
+  const series: ParsedChartSeries[] = [];
+  const serEls = chartRoot ? chartElementDescendants(chartRoot, 'ser') : [];
+  const comboPart = detected.chartType === 'combo';
+  if (comboPart) {
+    serEls.sort((a, b) => {
+      const ai = Number(chartElementDescendants(a, 'idx')[0]?.getAttribute('val') ?? Number.NaN);
+      const bi = Number(chartElementDescendants(b, 'idx')[0]?.getAttribute('val') ?? Number.NaN);
+      return ai - bi;
+    });
+  }
+  for (let sIdx = 0; sIdx < serEls.length; sIdx++) {
+    const ser = serEls[sIdx];
+    const txEl = chartElementDescendants(ser, 'tx')[0];
+    const nameMatch = txEl ? chartElementDescendants(txEl, 'v')[0]?.textContent : undefined;
+    const sName = nameMatch || 'Series';
+    const seriesColor = seriesFillColor(ser);
+    const valEl = chartElementDescendants(ser, 'val')[0];
+    const yValEl = isScatterPart && !valEl ? chartElementDescendants(ser, 'yVal')[0] : undefined;
+    const valContainer = valEl
+      ? pickCache(valEl, ['numCache', 'numLit'])
+      : yValEl
+        ? pickCache(yValEl, ['numCache', 'numLit'])
+        : undefined;
+    // Scatter reads x and y by c:pt idx, then pairs only points where both sides exist.
+    const xOverride = isScatterPart ? scatterSeriesXList(scatterXText, sIdx) : undefined;
+    if (isScatterPart && xOverride !== undefined && valContainer) {
+      const paired = pairScatterPointTexts(xOverride, chartPointTextsByIndex(valContainer));
+      series.push({
+        name: sName,
+        ...(seriesColor ? { color: seriesColor } : {}),
+        values: paired.values,
+        ...(paired.xValues.length > 0 ? { xValues: paired.xValues } : {}),
+        ...(paired.unpairedX > 0 ? { unpairedX: paired.unpairedX } : {}),
+        ...(paired.unpairedY > 0 ? { unpairedY: paired.unpairedY } : {}),
+      });
+      continue;
+    }
+    if (isScatterPart && xOverride !== undefined) {
+      const xOnly = scatterXOnlyValues(xOverride);
+      series.push({
+        name: sName,
+        ...(seriesColor ? { color: seriesColor } : {}),
+        values: [],
+        ...(xOnly.xValues.length > 0 ? { xValues: xOnly.xValues } : {}),
+        ...(xOnly.unpairedX > 0 ? { unpairedX: xOnly.unpairedX } : {}),
+      });
+      continue;
+    }
+    const values = valContainer ? pointValues(valContainer).map((v) => parseFloat(v) || 0) : [];
+    let comboType: 'column' | 'line' | undefined;
+    let comboAxis: 'primary' | 'secondary' | undefined;
+    if (comboPart) {
+      let plot: Element | null = ser.parentNode as Element | null;
+      while (plot && plot.localName !== 'barChart' && plot.localName !== 'lineChart') plot = plot.parentNode as Element | null;
+      if (plot) {
+        comboType = plot.localName === 'lineChart' ? 'line' : 'column';
+        const axIds = chartElementDescendants(plot, 'axId').map((el) => el.getAttribute('val'));
+        comboAxis = axIds.includes('2001') || axIds.includes('2002') ? 'secondary' : 'primary';
+      }
+    }
+    series.push({
+      name: sName,
+      ...(seriesColor ? { color: seriesColor } : {}),
+      values,
+      ...(comboType ? { chartType: comboType } : {}),
+      ...(comboAxis ? { axis: comboAxis } : {}),
+    });
+  }
+  if (isScatterPart && series.length > 0 && series[0].xValues !== undefined) {
+    categories = series[0].xValues.map((value) => String(value));
+  }
+  const hasPlot = findPlotElementLocalNames(chartXml).length > 0 || hasPlotLocalName(chartXml, 'view3D');
+  const resolvedChartType: string | undefined = hasPlot ? detected.chartType : undefined;
+  const hasAnyX = categories.length > 0 || series.some((s) => s.xValues !== undefined && s.xValues.length > 0);
+  const synthetic = !hasAnyX || series.length === 0 || !resolvedChartType;
+  return {
+    detected,
+    chartData: {
+      ...(title !== undefined ? { title } : {}),
+      categories,
+      series,
+      chartType: resolvedChartType,
+      ...(holeSize !== undefined ? { holeSize } : {}),
+      ...(synthetic ? { synthetic: true } : {}),
+    },
+  };
+}

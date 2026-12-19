@@ -3,6 +3,7 @@
  * and LibreOffice both compute and which follows the numbering as it runs (it restarts after the cover). `SECTIONPAGES` is computed by
  * Word only. The bookmark has to sit in the last paragraph of the body, so a save moves it there when content has been added after it.
  */
+import { elementsNamed } from './elements-named';
 import { createWordElement } from './ns';
 
 export const END_BOOKMARK = '_AstraEnd';
@@ -41,14 +42,14 @@ function blocksOf(body: Element, section: number | undefined): Element[] {
  */
 export function keepEndBookmark(dom: Document, asked: () => boolean, place: EndBookmarkPlace = {}): void {
   const name = place.name ?? END_BOOKMARK;
-  const body = dom.getElementsByTagName('w:body')[0];
+  const body = elementsNamed(dom, 'w:body')[0];
   if (!body) return;
-  const all = Array.from(dom.getElementsByTagName('w:bookmarkStart'));
+  const all = elementsNamed(dom, 'w:bookmarkStart');
   const starts = all.filter((el) => el.getAttribute('w:name') === name);
   if (starts.length > 1) return;
   const start = starts[0];
   const id = start?.getAttribute('w:id') ?? String(Math.max(0, ...all.map((el) => Number(el.getAttribute('w:id')) || 0)) + 1);
-  const end = start ? Array.from(dom.getElementsByTagName('w:bookmarkEnd')).find((el) => el.getAttribute('w:id') === id) : undefined;
+  const end = start ? elementsNamed(dom, 'w:bookmarkEnd').find((el) => el.getAttribute('w:id') === id) : undefined;
   if (start && !end) return;
   const blocks = blocksOf(body, place.section);
   const final = blocks[blocks.length - 1];

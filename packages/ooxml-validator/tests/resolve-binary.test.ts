@@ -12,7 +12,7 @@ const execFileAsync = promisify(execFile);
 // A file:// URL, because the child process imports it and a Windows path such as D:\... is not a valid import specifier.
 const RESOLVE = pathToFileURL(fileURLToPath(new URL('../dist/resolve-binary.js', import.meta.url))).href;
 
-async function resolveAs(platform: string, arch: string): Promise<{ path?: string; error?: string }> {
+async function resolveAs(platform: string, arch: string): Promise<{ path?: string; error?: string; code?: string; remedy?: string }> {
   const script = `
     Object.defineProperty(process, 'platform', { value: ${JSON.stringify(platform)} });
     Object.defineProperty(process, 'arch', { value: ${JSON.stringify(arch)} });
@@ -20,7 +20,7 @@ async function resolveAs(platform: string, arch: string): Promise<{ path?: strin
       try {
         console.log(JSON.stringify({ path: resolveEmbeddedBinary() }));
       } catch (e) {
-        console.log(JSON.stringify({ error: e.message }));
+        console.log(JSON.stringify({ error: e.message, code: e.code, remedy: e.remedy }));
       }
     });
   `;
@@ -48,6 +48,14 @@ describe('resolveEmbeddedBinary', () => {
         error?.includes(specifier);
       expect(isResolved).toBe(true);
     }
+  });
+
+  it('a missing platform package says how to get it', async () => {
+    const { error, code, remedy } = await resolveAs('win32', 'arm64');
+    if (error === undefined) return; // this checkout has that program
+    expect(code).toBe('E_DEPENDENCY');
+    expect(remedy).toContain('npm install @attentionform/ooxml-validator-win32-arm64');
+    expect(remedy).toContain('OOXML_VALIDATOR_CLI');
   });
 
   it('an unsupported platform says so by name', async () => {

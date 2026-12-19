@@ -365,6 +365,8 @@ export async function handleRevertDocument(
         handle.parser.restorePackageSnapshot(merged, { registerCoreProperties: !target.complete, asSaved: true });
         await refreshHandleAstInPlace(handle);
         const buf = handle.parser.rezip();
+        // A restored state that repeats paragraph ids is written with new ones; the block list names those.
+        if (handle.parser.lastParaIdRenumbering.length > 0) await refreshHandleAstInPlace(handle);
         const candidate = await validateForBaseline(buf);
         if (!candidate.ok && (await judgeRestoredPackage(handle, candidate)).kind !== 'tolerated') {
           throw invalidRestoreError('revert_document', candidate.errors, 'restore candidate', collectTableNodeIdsInOrder(handle.ast));
@@ -580,6 +582,8 @@ export async function handleRedoDocument(
         handle.parser.restorePackageSnapshot(new Map<string, Buffer>(snap), { asSaved: true });
         await refreshHandleAstInPlace(handle);
         const buf = handle.parser.rezip();
+        // A restored state that repeats paragraph ids is written with new ones; the block list names those.
+        if (handle.parser.lastParaIdRenumbering.length > 0) await refreshHandleAstInPlace(handle);
         const candidate = await validateForBaseline(buf);
         if (!candidate.ok && (await judgeRestoredPackage(handle, candidate)).kind !== 'tolerated') {
           throw invalidRestoreError('redo_document', candidate.errors, 'redo candidate', collectTableNodeIdsInOrder(handle.ast));

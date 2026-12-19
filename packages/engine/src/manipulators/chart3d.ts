@@ -599,7 +599,7 @@ export class Chart3DManipulator {
     } catch { parserDom = null; }
     const docPrId = allocateNextDrawingDocPrId(parserDom, this.parser?.highestHeaderFooterDrawingId() ?? 0);
 
-    const drawingXml = this.generateDrawingEmbedXml(rId, docPrId, options.title || `Chart ${maxNum}`, widthEmu, heightEmu, options.floating, options.altText);
+    const drawingXml = this.generateDrawingEmbedXml(rId, docPrId, `Chart ${maxNum}`, widthEmu, heightEmu, options.floating, options.altText);
 
     if (this.parser) {
       const workbookPartName = `embeddings/Microsoft_Excel_Worksheet${maxNum}.xlsx`;

@@ -119,6 +119,25 @@ export interface DocumentIdentityResult {
   creatorSet?: string;
 }
 
+/** The parts that `applyDocumentIdentity` may write. All are small. */
+const IDENTITY_PARTS = /^(docProps\/core\.xml|\[Content_Types\]\.xml|_rels\/\.rels|word\/(header|footer)\d*\.xml)$/;
+
+/**
+ * Keeps what `applyDocumentIdentity` may change, and returns a function that puts it back. A save that is refused must leave the open
+ * document as it was.
+ */
+export function holdDocumentIdentity(ast: DocumentAST, parser: DocxParser): () => void {
+  const zip = parser.getZipAdapter();
+  const names = () => (zip.entryNames?.() ?? []).filter((name) => IDENTITY_PARTS.test(name));
+  const held = new Map(names().map((name) => [name, Buffer.from(zip.readBuffer!(name)!)]));
+  const metadata = ast.metadata ? { ...ast.metadata } : ast.metadata;
+  return () => {
+    for (const name of names()) if (!held.has(name)) zip.removeFile!(name);
+    for (const [name, bytes] of held) if (!zip.readBuffer!(name)?.equals(bytes)) zip.writeBuffer!(name, bytes);
+    ast.metadata = metadata;
+  };
+}
+
 /**
  * A document ASTra made should not be saved with a placeholder title (none, or the template's own name), and a document made under a
  * configured author (--author, ASTRA_AUTHOR, or the session's author) should name that author. Both changes are

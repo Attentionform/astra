@@ -8,7 +8,7 @@ import type { DocumentAST, Node } from './ast';
 import type { DocxParser } from './parser';
 import { toError } from './errors';
 import { DOMParser } from './ooxml/dom-parser';
-import { textWithRevisions, visibleText } from './ooxml/paragraph-text';
+import { isInFallback, textWithRevisions, visibleText } from './ooxml/paragraph-text';
 import { inlineFormulas, isDeletedMath } from './ooxml/math-text';
 import { tableCellParagraphs } from './operations/base';
 import { headingOfNode } from './heading-style';
@@ -160,6 +160,8 @@ type Extras = { relationshipsOf: (part: string) => Record<string, string> | unde
 function equationUnits(p: Element, part: string, base: Omit<SearchUnit, 'text' | 'part' | 'revision' | 'kind'>, includeDeleted: boolean): SearchUnit[] {
   const out: SearchUnit[] = [];
   for (const m of Array.from(p.getElementsByTagName('m:oMath'))) {
+    // The second copy of a text box holds the same formula.
+    if (isInFallback(m as Element)) continue;
     const texts = Array.from(m.getElementsByTagName('m:t'));
     const live = texts.filter((t) => !isDeletedMath(t));
     const removed = isDeletedMath(m) || (texts.length > 0 && live.length === 0);

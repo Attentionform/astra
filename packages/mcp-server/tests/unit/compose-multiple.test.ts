@@ -25,24 +25,22 @@ function bodyTexts(store: ReturnType<typeof createMcpSessionStore>, sessionId: s
 }
 
 describe('compose_document more than once per session', () => {
-  it('keeps md_ ids for the first compose and gives later composes their own prefix', async () => {
+  it('adds after what the earlier compose made, under ids of its own', async () => {
     const { store, sessionId } = await openBlank();
     const first = await handleComposeDocument(store, { sessionId, markdown: '# One\n\nFirst body.\n' });
     if (!first.ok) throw new Error(JSON.stringify(first));
-    expect(first.createdNodeIds.every((id) => id.startsWith('md_'))).toBe(true);
+    expect(first.createdNodeIds.every((id) => /^[0-9A-F]{8}$/.test(id))).toBe(true);
 
     const second = await handleComposeDocument(store, { sessionId, markdown: '## Two\n\nSecond body.\n' });
     if (!second.ok) throw new Error(JSON.stringify(second));
     expect(second.createdNodeIds.length).toBeGreaterThan(0);
-    expect(second.createdNodeIds.every((id) => id.startsWith('md2_'))).toBe(true);
+    expect(second.createdNodeIds.some((id) => first.createdNodeIds.includes(id))).toBe(false);
 
     const third = await handleComposeDocument(store, { sessionId, markdown: 'Third body.\n' });
     if (!third.ok) throw new Error(JSON.stringify(third));
-    expect(third.createdNodeIds.every((id) => id.startsWith('md3_'))).toBe(true);
+    expect(third.createdNodeIds.some((id) => [...first.createdNodeIds, ...second.createdNodeIds].includes(id))).toBe(false);
 
     expect(bodyTexts(store, sessionId)).toEqual(['One', 'First body.', 'Two', 'Second body.', 'Third body.']);
-    // persistentIds is per call: only the ids this call created.
-    for (const id of Object.keys(second.persistentIds ?? {})) expect(id.startsWith('md2_')).toBe(true);
     expect(second.validation.valid).toBe(true);
   });
 

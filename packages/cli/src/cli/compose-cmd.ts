@@ -10,6 +10,7 @@ import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, typ
 import { extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { type BackupState, ensureBackupCopy, resolveBackupPath } from './batch-cmd';
 import * as fsp from 'fs/promises';
+import * as fs from 'fs';
 import { markdownFolders, resolveNamedGuide } from './named-files';
 import { projectDefaults } from './config-cmd';
 
@@ -32,6 +33,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   const values: Partial<Record<(typeof VALUE_FLAGS)[number], string>> = {};
   let dollarMath = false;
   let replaceBody = false;
+  let force = false;
   let noHistory = false;
   let strict = false;
   let allowMacros = false;
@@ -51,6 +53,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
       values[name as (typeof VALUE_FLAGS)[number]] = value;
     } else if (a === '--dollar-math') dollarMath = true;
     else if (a === '--replace-body') replaceBody = true;
+    else if (a === '--force') force = true;
     else if (a === '--no-history') noHistory = true;
     else if (a === '--strict') strict = true;
     else if (a === '--allow-macros') allowMacros = true;
@@ -80,6 +83,9 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   }
   const macroOpts = macroOptsFromFlags({ allowMacros, stripMacros });
   const target = values['--out'] ?? file;
+  if (!force && values['--out'] !== undefined && fs.existsSync(target)) {
+    return usage(out, `compose: --out target "${path.basename(target)}" already exists (refusing to overwrite without --force)`);
+  }
   if (stripMacros) {
     const refusal = macroStripNameRefusal('compose', target, 'write the result to a .docx with --out <name>.docx, or use --allow-macros to keep the macro parts in the .docm');
     if (refusal !== null) return usage(out, refusal);
@@ -153,10 +159,13 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   for (const w of composed.warnings) printStderr(`${CLI_NAME}: WARNING: ${w}`);
 
   let tolerated: ToleratedVerdict | undefined;
+  // One build for the request: the validator checks the bytes that are written.
+  let checkedBytes: Buffer | undefined;
   try {
     const nameRefusal = macroOutputRefusal('compose', target, parser.getMacroParts(), stripMacros);
     if (nameRefusal !== null) return usage(out, nameRefusal);
-    const validation = await withGatedEngineOutput(out, () => parser.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
+    const { bytes, validation } = await withGatedEngineOutput(out, () => parser.buildChecked({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
+    checkedBytes = bytes;
     const verdict = await judgeGate(validation, strict, () => buf, out.officeVersion);
     if (verdict.kind === 'tolerated') tolerated = verdict;
     if (refuses(verdict)) {
@@ -185,7 +194,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     const before = new DocxParser(buf, macroOpts);
     await commitStateIfDiffersFromHead(file, before.readDocumentXml(), 'compose: state before', extrasRecord(trackedExtras(before.capturePackageSnapshot())));
   }
-  const buffer = parser.rezip();
+  const buffer = checkedBytes ?? parser.rezip();
   try {
     await writeDocx(target, buffer);
   } catch (err: unknown) {
@@ -195,11 +204,8 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     ? await recordBatchRevision({ file, target, parser: new DocxParser(buffer, macroOpts), message: `compose: ${composed.appliedCount} operation${composed.appliedCount === 1 ? '' : 's'}`, noHistory })
     : null;
 
-  // The new nodes by the ids that `inspect` reports for the saved file (the compose ids such as md_0001 and a table's number are not kept):
-  // the saved file lists the same nodes in the same order, so each new node takes the id at its place.
-  const liveAfter = await liveIds(parser);
-  const savedAfter = await liveIds(new DocxParser(buffer, macroOpts));
-  const createdNodeIds = liveAfter.flatMap((id, index) => (beforeIds.has(id) ? [] : [liveAfter.length === savedAfter.length ? savedAfter[index] : id]));
+  // Compose names each new block as the saved file does.
+  const createdNodeIds = (await liveIds(parser)).filter((id) => !beforeIds.has(id));
   if (tolerated) printStderr(`${CLI_NAME}: NOTE: ${toleratedNote(tolerated)}`);
   const placeholdersRemaining = await placeholdersOfWritten(buffer, macroOpts);
   notePlaceholders(placeholdersRemaining);

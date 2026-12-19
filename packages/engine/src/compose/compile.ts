@@ -140,15 +140,24 @@ function lineAt(src: string, offset: number): number {
 function buildLineIndex(src: string, tokens: readonly Token[]): Map<Token, number> {
   const out = new Map<Token, number>();
   let cursor = 0;
+  // The offsets asked for only grow, so the line breaks are counted once, not from the start for every block.
+  let scanned = 0;
+  let line = 1;
+  const lineOf = (offset: number): number => {
+    for (; scanned < offset && scanned < src.length; scanned++) {
+      if (src.charCodeAt(scanned) === 10) line++;
+    }
+    return line;
+  };
   for (const token of tokens) {
     const raw = (token as { raw?: unknown }).raw;
     if (typeof raw !== 'string' || raw.length === 0) {
-      out.set(token, lineAt(src, cursor));
+      out.set(token, lineOf(cursor));
       continue;
     }
     const found = src.indexOf(raw, cursor);
     const at = found === -1 ? cursor : found;
-    out.set(token, lineAt(src, at));
+    out.set(token, lineOf(at));
     cursor = at + raw.length;
   }
   return out;
@@ -630,7 +639,7 @@ export function compileMarkdownDetailed(
       return { id: inlineId, kind: 'image' };
     }
     if (hasUriScheme(target)) {
-      fail(line, 'image reference points outside the allowed directory', 'keep referenced files inside the allowed directory and use a relative path');
+      fail(line, 'the image is given as an address, and pictures are not fetched', 'save the picture in the allowed directory and write its relative path');
     }
     if (assetDirs.length === 0) {
       fail(line, 'image needs the folder holding the picture file', 'pass allowedDir pointing at the folder with the picture (CLI --allowed-dir), or move the picture into that folder');

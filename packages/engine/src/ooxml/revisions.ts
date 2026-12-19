@@ -1,3 +1,4 @@
+import { elementsNamed } from './elements-named';
 import { movedFromId } from './word-ids';
 import { REVISION_TAGS } from './revision-ids';
 import { TCPR_CHILD_ORDER, sortChildrenBySchema } from './schema-order';
@@ -97,7 +98,7 @@ const authorOf = (el: Element): string => el.getAttributeNS(W_NS, 'author') ?? '
  * of its own. Changes come in document order.
  */
 export function groupChanges(doc: Document): Change[] {
-  const all = Array.from(doc.getElementsByTagName('*')).filter(el => el.namespaceURI === W_NS && REVISION_NAMES.has(el.localName));
+  const all = elementsNamed(doc, '*').filter(el => el.namespaceURI === W_NS && REVISION_NAMES.has(el.localName));
   if (!all.length) return [];
   const order = new Map(all.map((el, i) => [el, i] as const));
   const owner = new Map<Element, Change>();
@@ -810,7 +811,7 @@ interface BlockContext {
 }
 
 const revisionElementsIn = (root: Element): Element[] =>
-  Array.from(root.getElementsByTagName('*')).filter(el => el.namespaceURI === W_NS && REVISION_NAMES.has(el.localName));
+  elementsNamed(root, '*').filter(el => el.namespaceURI === W_NS && REVISION_NAMES.has(el.localName));
 
 const allSelected = (ctx: BlockContext, elements: readonly Element[]): boolean =>
   !ctx.options.selected || elements.every(el => ctx.options.selected!.has(el));
@@ -939,10 +940,14 @@ function resolveParagraphMoves(doc: Document, groups: Map<Element, MoveGroup>, c
     for (const [from, to] of back) {
       const id = to?.getAttribute('w14:paraId');
       if (!id || from.getAttribute('w14:paraId') !== movedFromId(id)) continue;
-      for (const name of ['w14:paraId', 'w14:textId', 'data-astra-id']) {
+      for (const name of ['w14:paraId', 'w14:textId']) {
         const value = to.getAttribute(name);
         if (value) from.setAttribute(name, value);
       }
+      // The id the model holds it under. The old place may carry one of its own, from a reader that found the copy there.
+      const held = to.getAttribute('data-astra-id');
+      if (held) from.setAttribute('data-astra-id', held);
+      else from.removeAttribute('data-astra-id');
     }
     for (const marker of group.markers) marker.parentNode?.removeChild(marker);
     for (const el of group.members) ctx.noteResolved(el);

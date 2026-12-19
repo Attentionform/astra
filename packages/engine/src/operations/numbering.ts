@@ -1,5 +1,6 @@
 // Numbers and cross-references as real Word fields: `SEQ` numbers things, `REF` and `NOTEREF` cite them, and this module keeps the text that
 // those fields show up to date, so a viewer that does not compute fields shows the same numbers as Word.
+import { elementsNamed } from '../ooxml/elements-named';
 import { characterInTree } from '../ooxml/paragraph-text';
 import { paragraphOutlineLevel } from '../ooxml/heading-level';
 import type { NumberingMap, StylesMap } from '../ast';
@@ -78,7 +79,7 @@ function isDeleted(el: Element): boolean {
 export function fieldsIn(root: Element): Field[] {
   const fields: Field[] = [];
   const open: (Field & { inResult: boolean })[] = [];
-  const all = root.getElementsByTagName('*');
+  const all = elementsNamed(root, '*');
   for (let i = 0; i < all.length; i++) {
     const el = all[i] as Element;
     const tag = el.tagName;
@@ -171,7 +172,7 @@ function formatted(n: number, format: string | undefined): string {
 function bookmarkText(root: Element, name: string, values: Map<Element, string>): string | null {
   let id: string | null = null;
   let text = '';
-  const all = root.getElementsByTagName('*');
+  const all = elementsNamed(root, '*');
   for (let i = 0; i < all.length; i++) {
     const el = all[i] as Element;
     if (id === null) {
@@ -192,9 +193,9 @@ function bookmarkText(root: Element, name: string, values: Map<Element, string>)
 function footnoteNumber(root: Element, name: string): number | string | null {
   let id: string | null = null;
   // The footnotes of a document can start at another number than 1.
-  const given = Array.from(root.getElementsByTagName('w:footnotePr'))[0]?.getElementsByTagName('w:numStart')[0]?.getAttribute('w:val');
+  const given = elementsNamed(root, 'w:footnotePr')[0]?.getElementsByTagName('w:numStart')[0]?.getAttribute('w:val');
   let count = given ? Number(given) - 1 : 0;
-  const all = root.getElementsByTagName('*');
+  const all = elementsNamed(root, '*');
   for (let i = 0; i < all.length; i++) {
     const el = all[i] as Element;
     if (el.tagName === 'w:bookmarkStart' && el.getAttribute('w:name')?.toLowerCase() === name.toLowerCase()) id = el.getAttribute('w:id');
@@ -231,7 +232,7 @@ export function fieldSpan(field: Field): Element[] {
 
 /** The live references whose target is gone: removed, or deleted by a tracked change. Only the hidden `_Ref` bookmarks of cross-references count. */
 export function brokenReferences(body: Element): { field: Field; target: string }[] {
-  const starts = new Map(Array.from(body.getElementsByTagName('w:bookmarkStart')).map((b) => [(b.getAttribute('w:name') ?? '').toLowerCase(), b]));
+  const starts = new Map(elementsNamed(body, 'w:bookmarkStart').map((b) => [(b.getAttribute('w:name') ?? '').toLowerCase(), b]));
   const gone = (name: string): boolean => {
     const start = starts.get(name.toLowerCase());
     if (!start || isDeleted(start)) return true;
@@ -287,7 +288,7 @@ export interface NumberingContext {
 
 /** The paragraph that a bookmark starts in, or before. */
 function bookmarkParagraph(body: Element, name: string): Element | null {
-  const start = Array.from(body.getElementsByTagName('w:bookmarkStart')).find((b) => b.getAttribute('w:name')?.toLowerCase() === name.toLowerCase());
+  const start = elementsNamed(body, 'w:bookmarkStart').find((b) => b.getAttribute('w:name')?.toLowerCase() === name.toLowerCase());
   if (!start) return null;
   return ancestor(start, ['w:p']) ?? (start.nextSibling as Element | null);
 }
@@ -306,7 +307,7 @@ function computeFields(body: Element, { styles, numbering }: NumberingContext): 
   // Sequences first: what cites them reads their new text.
   const headings: number[] = [];
   const place = new Map<Element, number>();
-  const paragraphs = body.getElementsByTagName('w:p');
+  const paragraphs = elementsNamed(body, 'w:p');
   for (let i = 0; i < paragraphs.length; i++) {
     const p = paragraphs[i] as Element;
     place.set(p, i);
