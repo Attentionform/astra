@@ -1107,6 +1107,11 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       // Clear-only batch: the body reset IS the batch. Gate + write.
       // R-8: flag/file ceilings scope the DocxParser zip-bomb gate.
       const cleared = await withZipCeilingEnv(ceilings, () => new DocxParser(working, ctx.macroOpts));
+      // Refused before the backup and the history record: a refusal writes nothing.
+      if (!ctx.dryRun) {
+        const nameRefusal = macroOutputRefusal('batch', target, cleared.getMacroParts(), ctx.macroOpts !== undefined && 'stripMacros' in ctx.macroOpts);
+        if (nameRefusal !== null) return usage(out, nameRefusal);
+      }
       if (!skipValidate) {
         const validation = await withGatedEngineOutput(out, () => cleared.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
         const verdict = await judgeGate(validation, ctx.strict, () => docx, out.officeVersion);
@@ -1147,10 +1152,6 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       const clearGateNormalized = skipValidate ? [] : readParserNormalizations(cleared);
       const clearBytes = cleared.rezip({ reproducible: ctx.reproducible });
       const clearNormalized = mergeNormalized(clearGateNormalized, readParserNormalizations(cleared));
-      if (!ctx.dryRun) {
-        const nameRefusal = macroOutputRefusal('batch', target, cleared.getMacroParts(), ctx.macroOpts !== undefined && 'stripMacros' in ctx.macroOpts);
-        if (nameRefusal !== null) return usage(out, nameRefusal);
-      }
       await writeDocx(target, clearBytes);
       const clearHistory = await recordBatchRevision({ file, target, parser: cleared, message: 'batch: clear document', noHistory: ctx.noHistory === true });
       print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=${clearCount} cleared=${clearCount} ${formatNormalizedInline(clearNormalized)})${rowSuffix}`);
