@@ -123,7 +123,7 @@ function compare(ast: DocumentAST, parser: DocxParser, before: DriftBefore | nul
   if (before) {
     for (const node of nodes) {
       const was = before.get(node.xml as Element);
-      if (was && was.version === node.version && serialize(node.xml as Element) !== was.xml) findings.push({ kind: 'unversioned', blockType: node.type });
+      if (was && was.version === node.version && serialize(node.xml as Element) !== was.xml) { const now = serialize(node.xml as Element); let at = 0; while (now[at] === was.xml[at]) at++; findings.push({ kind: 'unversioned', blockType: node.type, example: `was ${was.xml.slice(Math.max(0, at - 160), at + 160)} NOW ${now.slice(Math.max(0, at - 160), at + 160)}` }); }
     }
   }
 
@@ -142,7 +142,7 @@ function compare(ast: DocumentAST, parser: DocxParser, before: DriftBefore | nul
     const differ = (field: string, live: unknown, read: unknown): void => {
       const a = stable(live);
       const b = stable(read);
-      if (a !== b) findings.push({ kind: 'field', field, blockType: other.type, versionMoved, example: `${a.slice(0, 60)} | ${b.slice(0, 60)}` });
+      if (a !== b) findings.push({ kind: 'field', field, blockType: other.type, versionMoved, example: `${a.slice(0, 60)} | ${b.slice(0, 60)}`, xml: serialize(node.xml as Element).slice(0, 900), freshXml: serialize(other.xml as Element) === serialize(node.xml as Element) ? 'same' : serialize(other.xml as Element).slice(0, 900) } as never);
     };
     differ('type', node.type, other.type);
     differ('checksum', node.checksum, other.checksum);
