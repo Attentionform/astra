@@ -520,6 +520,8 @@ export async function handleComposeDocument(
       let buildFailure: unknown;
       const checked = await handle.parser.buildChecked({ officeVersion: serverOfficeVersion() }).catch((err: unknown) => {
         buildFailure = err ?? new Error('the composed package could not be built');
+        // The call fails, but the edit stays in the session, so its size is still measured.
+        store.refreshByteSize(handle);
         return undefined;
       });
       if (checked?.bytes) handle.byteSize = checked.bytes.length;

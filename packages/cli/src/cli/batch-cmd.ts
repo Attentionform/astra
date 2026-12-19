@@ -1818,7 +1818,7 @@ export async function runStreamSession(
         code,
         message: rewriteMcpRemedies(cleanCliMessage(rawMsg)),
         // A refusal that says what to do keeps its own advice.
-        remedy: rewriteMcpRemedies((err as { remedy?: string }).remedy ?? 'check the output path is writable, then retry'),
+        remedy: rewriteMcpRemedies((err as { remedy?: string }).remedy || 'check the output path is writable, then retry'),
       };
     }
   };

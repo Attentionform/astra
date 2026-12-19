@@ -5,7 +5,7 @@ import { serverOfficeVersion } from '../validation-target';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { getOriginalInfo, getEngineErrorCode, lintDocumentStyle, type StyleWarning } from '../../../../internal';
-import { BASELINE_MAX_ERRORS, applyDocumentIdentity, holdDocumentIdentity, judgeAgainstBaseline, assertWriteTargetNoSymlink, chartXmlGetterForAst, commitChange, assertHistoryReadyForWrite, commitStateIfDiffersFromHead, refreshAstInPlace, macroChoiceError, revisionsRemedy, writeFileNoFollow, type DocumentIdentityResult } from '../../../../internal';
+import { BASELINE_MAX_ERRORS, cloneAST, applyDocumentIdentity, holdDocumentIdentity, judgeAgainstBaseline, assertWriteTargetNoSymlink, chartXmlGetterForAst, commitChange, assertHistoryReadyForWrite, commitStateIfDiffersFromHead, refreshAstInPlace, macroChoiceError, revisionsRemedy, writeFileNoFollow, type DocumentIdentityResult } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
 import { collectTrackedExtrasForGit, ensureGitRepo, validateSaveTarget } from '../../session-store';
 import { readParserNormalizations, mergeNormalized } from '../normalize-read';
@@ -200,10 +200,19 @@ export async function executeSaveDocument(
     } catch {
       /* the properties are advisory; a failure here must not block the save */
     }
+    // Building renumbers repeated ids in the open document. A save that writes nothing, or only a copy, puts them back.
+    // The same way back as after a failed batch: restore the package, then re-read the blocks under the ids they had.
+    const beforeRenumbering = dupPreState ? { pkg: handle.parser.capturePackageSnapshot(), ast: cloneAST(handle.ast) } : null;
+    const putIdsBack = () => {
+      if (!beforeRenumbering) return;
+      handle.parser.restorePackageSnapshot(beforeRenumbering.pkg);
+      refreshAstInPlace(handle.ast, handle.parser, { carryIdentityFrom: beforeRenumbering.ast });
+    };
     // One build for the request: the validator checks the bytes that are written.
     const { bytes: checkedBytes, validation } = await handle.parser
       .buildChecked({ maxErrors: BASELINE_MAX_ERRORS, duplicateParaIds: paraIdPolicy, officeVersion: serverOfficeVersion() })
       .catch((err: unknown) => {
+        putIdsBack();
         putIdentityBack();
         throw err;
       });
@@ -217,7 +226,10 @@ export async function executeSaveDocument(
         ? ({ kind: 'incomparable', reason: 'no-baseline' } as const)
         : judgeAgainstBaseline(validation, await resolveBaseline(handle));
     // A refused save leaves the open document as it was.
-    if (verdict.kind !== 'clean' && verdict.kind !== 'tolerated') putIdentityBack();
+    if (verdict.kind !== 'clean' && verdict.kind !== 'tolerated') {
+      putIdsBack();
+      putIdentityBack();
+    }
     if (verdict.kind === 'introduced') throw introducedError('save_document', verdict);
     if (verdict.kind !== 'clean' && verdict.kind !== 'tolerated') {
       const first = validation.errors[0] as unknown as
@@ -253,6 +265,7 @@ export async function executeSaveDocument(
     // A tolerated guard refusal has no bytes, and this build raises it.
     const buf = checkedBytes ?? handle.parser.rezip();
     if (copy) {
+      putIdsBack();
       // Save a Copy: the bytes go to the target; the session's file, revision markers, baseline and history stay.
       try {
         assertWriteTargetNoSymlink(target);
