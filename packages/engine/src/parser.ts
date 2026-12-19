@@ -93,6 +93,7 @@ import {
 import {
   partNameForRelationshipTarget,
   contentTypeForRelationship,
+  wordPartPath,
 } from './parser/rel-utils';
 import { getNodeFromAST } from './parser/ast-utils';
 import { readTableGrid, rowCells, tableRows, namingParagraph } from './ooxml/table-grid';
@@ -2037,7 +2038,7 @@ export class DocxParser {
             for (let i = 0; i < relNodes.length; i++) {
               if (relNodes[i].getAttribute('Id') === rId) {
                 const target = relNodes[i].getAttribute('Target') || '';
-                const chartPath = target.startsWith('word/') ? target : `word/${target}`;
+                const chartPath = wordPartPath(target);
                 const chartEntry = this.zip.getEntry(chartPath);
                 if (chartEntry) {
                   const chartXml = chartEntry.getData().toString('utf8');

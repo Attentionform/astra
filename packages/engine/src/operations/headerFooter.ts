@@ -20,6 +20,7 @@ import { revisionStampOf, trackingRequested } from '../tracking-policy';
 import { placeholderOf, preparePlaceholder, type PlaceholderMark } from './placeholder';
 import { markPlaceholder } from './style';
 import { visibleText } from '../ooxml/paragraph-text';
+import { wordPartPath } from '../parser/rel-utils';
 
 /**
  * Set or remove the content of a header or a footer (`action: 'headerFooter'`). `targetType` picks which, and `pageType` picks the first page, even pages or all the others.
@@ -523,7 +524,7 @@ export function appendElementsToHeaderFooter(
   if (existingRId && ast.relationships[existingRId]) {
     const rel = ast.relationships[existingRId];
     if (rel.type === relType && partRe.test(rel.target)) {
-      const partPath = rel.target.startsWith('word/') ? rel.target : `word/${rel.target.replace(/^\//, '')}`;
+      const partPath = wordPartPath(rel.target);
       if (zip.hasFile(partPath)) {
         parser?.pinHeaderFooterParagraphIds(partPath);
         const partDom = new DOMParser().parseFromString(zip.readText(partPath), 'text/xml');

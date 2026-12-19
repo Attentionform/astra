@@ -10,6 +10,7 @@ import { ownElements, readTableMerges, type TableMerges } from './table-merges';
 import { effectiveRunBold, effectiveRunItalic, useStylesForExport } from './style-italic';
 import { newDocumentTitle } from '../ooxml/new-document-parts';
 import { readChartDataFromXml, type ParsedChartData } from '../parser/factory';
+import { wordPartPath } from '../parser/rel-utils';
 
 /**
  * The shape of a node that the HTML and Markdown exporters read.
@@ -595,7 +596,7 @@ function readChartDataForDrawing(chartEl: Element, ctx?: TableRenderContext): Pa
     }
   }
   if (!target) return null;
-  const chartPath = target.startsWith('word/') ? target : `word/${target}`;
+  const chartPath = wordPartPath(target);
   const chartXml = readPartText(ctx.parser, chartPath);
   if (!chartXml) return null;
   assertNoXxe(chartXml, chartPath);

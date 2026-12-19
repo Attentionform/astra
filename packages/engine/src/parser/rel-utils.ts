@@ -2,6 +2,11 @@
  * Relationship/content-type mapping helpers for DocxParser save sync
  * (verbatim move from parser.ts). Pure: no parser instance state.
  */
+/** The package path of a part that `word/_rels/document.xml.rels` names, by a relative target or one from the package root. */
+export function wordPartPath(target: string): string {
+  return `word/${target.replace(/^\/?word\//, '')}`;
+}
+
 export function partNameForRelationshipTarget(target: string): string | null {
   if (!target || target.includes('..')) return null;
   // External hyperlink-style targets are not package parts.

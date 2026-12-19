@@ -32,6 +32,11 @@ export function inlineFormulas(element: Element): { at: number; text: string }[]
   const all = element.getElementsByTagName('*');
   for (let i = 0; i < all.length; i++) {
     const el = all[i] as Element;
+    // The same content as `textWithMath` reads, so that a formula stands where its text does.
+    if (el.tagName === 'mc:Fallback') {
+      i += el.getElementsByTagName('*').length;
+      continue;
+    }
     const character = characterInTree(el);
     if (character && !inside(el, 'm:oMath')) at += character.length;
     else if (el.tagName === 'm:oMath' && !inside(el, 'm:oMathPara') && !isDeletedFormula(el)) {

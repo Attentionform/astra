@@ -246,6 +246,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A formula in a text box is read once.** The words after the box stayed split, with the formula repeated between them.
+- **Parts named from the package root are found.** A chart, header or footer whose relationship target starts with `/word/` was not read; an HTML export showed `[Chart: …]` for such a chart in a table cell.
 - **`astra normalize` and `astra compose` no longer replace a file named by `--out`.** They refuse, as `batch` does, unless `--force` is given.
 - `expectedVersion` is also checked by `OperationEngine.execute`. A header, footer or note paragraph carries no version, so passing
   one for it is refused instead of accepted.
