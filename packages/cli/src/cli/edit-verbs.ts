@@ -52,8 +52,7 @@ const refuse = (out: GlobalOpts, message: string, remedy: string): number => fai
 
 /** Runs the verb through `batch`; all operations of one command are one change: all of them apply or none does. */
 const throughBatch = (out: GlobalOpts, file: string, passed: string[], name: string, build: (parser: DocxParser, ast: DocumentAST) => OpsFile | number): Promise<number> => {
-  const verb: BatchVerb = { name, build };
-  return cmdBatch(out, [file, ...passed], verb);
+  return cmdBatch(out, [file, ...passed], { name, build });
 };
 
 const clip = (text: string): string => (text.length > 70 ? `${text.slice(0, 69)}…` : text);
@@ -64,7 +63,7 @@ export async function cmdReplace(out: GlobalOpts, args: string[]): Promise<numbe
   if (typeof read === 'string') return usage(out, read);
   const [file, find, text, ...rest] = read.words;
   if (!file || !find || text === undefined || rest.length > 0) return usage(out, 'replace takes <docx> "old text" "new text"');
-  return throughBatch(out, file, read.passed, 'replace', (parser, ast) => {
+  const verb: BatchVerb = { name: 'replace', build: (parser, ast) => {
     const places = new Map<string, { kind: string; text: string; count: number }>();
     for (const unit of collectUnits(parser, ast, { scope: 'body', includeDeleted: false })) {
       if (!unit.source) continue;
@@ -90,8 +89,12 @@ export async function cmdReplace(out: GlobalOpts, args: string[]): Promise<numbe
       return refuse(out, `${total} matches of "${find}" (in ${[...places.keys()].slice(0, 10).join(', ')}${places.size > 10 ? ', …' : ''}), so it is not clear which to replace.`, 'pass --all to replace every match, or a longer piece of text that occurs once');
     }
     const track = read.switches.has('--track-changes') ? { trackChanges: true } : {};
+    if (places.size > 1) {
+      verb.replacedSummary = `Replaced ${total} occurrence${total === 1 ? '' : 's'} of '${find}' in ${places.size} places.`;
+    }
     return { sequential: true, operations: [...places.keys()].map((target) => ({ action: 'replace', target, find, text, all: true, ...track })) };
-  });
+  } };
+  return cmdBatch(out, [file, ...read.passed], verb);
 }
 
 const styleOf = (node: DocumentAST['sections'][number]['nodes'][number]): string | null => {

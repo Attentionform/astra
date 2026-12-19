@@ -41,7 +41,7 @@ import { PageBorderOperation, executePageBorder } from './operations/pageBorder'
 import { CoverPageOperation, coverPageOperations } from './operations/coverPage';
 import { anchoredByAlias, keepInAnchorSection } from './operations/after-point';
 import { applyGuideHeadingStyles, mentionsGuidedHeading } from './style-guide/apply-headings';
-import { replaceEverywhere, replacesInDocument, runOnHeaderFooterParagraph } from './operations/part-paragraphs';
+import { replaceEverywhere, replacesInDocument, runOnHeaderFooterParagraph, snapshotPartParagraphTexts } from './operations/part-paragraphs';
 import { anchorAliasOf } from './anchor-alias';
 import { resolveTableSelectors } from './table-selector';
 import { HyperlinkOperation, executeHyperlink } from './operations/hyperlink';
@@ -444,7 +444,9 @@ function collectBatchTouchedIds(ops: BaseOperation[], ast: DocumentAST): string[
 function buildDryRunPreview(
   before: Map<string, string>,
   touched: string[],
-  ast: DocumentAST
+  ast: DocumentAST,
+  beforeParts?: Map<string, string> | null,
+  parser?: DocxParser
 ): DryRunPreview[] {
   const after = snapshotNodeText(ast);
   const touchedSet = new Set(touched);
@@ -461,6 +463,14 @@ function buildDryRunPreview(
   }
   for (const [id, beforeText] of before) {
     if (!after.has(id)) out.push({ nodeId: id, before: beforeText, after: null });
+  }
+  if (beforeParts && parser) {
+    for (const [id, afterText] of snapshotPartParagraphTexts(parser)) {
+      const beforeText = beforeParts.get(id);
+      if (beforeText !== undefined && beforeText !== afterText) {
+        out.push({ nodeId: id, before: beforeText, after: afterText });
+      }
+    }
   }
   return out;
 }
@@ -810,6 +820,9 @@ export class OperationEngine {
     // happened yet) so the preview diffs exactly what this batch would do.
     const dryRun = batch.dryRun === true;
     const dryRunBefore = dryRun ? snapshotNodeText(this.ast) : null;
+    const dryRunPartBefore = dryRun && this.parser && sortedOps.some(replacesInDocument)
+      ? snapshotPartParagraphTexts(this.parser)
+      : null;
     const dryRunTouched = dryRun ? collectBatchTouchedIds(sortedOps, this.ast) : null;
     // B-1: faults the document already has do not refuse this batch; only faults it adds do.
     const structuralBaseline = this.structuralBaselineFor(sortedOps);
@@ -1052,7 +1065,7 @@ export class OperationEngine {
             /* preview still served without out-of-band bytes */
           }
         }
-        result.preview = buildDryRunPreview(dryRunBefore as Map<string, string>, dryRunTouched as string[], this.ast);
+        result.preview = buildDryRunPreview(dryRunBefore as Map<string, string>, dryRunTouched as string[], this.ast, dryRunPartBefore, this.parser);
         this.restoreAfterFailedBatch(snapshot, pkgSnap);
         this.history.splice(historyBase);
         for (const made of result.createdByOperation) made.length = 0;

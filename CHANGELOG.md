@@ -245,6 +245,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A dry run of a document-wide `replace` also lists the header, footer, footnote and endnote paragraphs it would change.
+  `astra replace --all` over several places reports one total.
 - A reopened chart keeps the colour of each series in the model. A table no longer has a `captionPosition` fact that existed only
   before reopening.
 - `astra batch` prints each table id that changed (`renamed <old> -> <new>`), not only with `--json`. The error for a table id that

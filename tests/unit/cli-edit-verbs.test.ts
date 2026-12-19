@@ -61,6 +61,9 @@ describe('astra replace', () => {
     expect(await run(['replace', file, 'Acme', 'Globex', '--all'])).toBe(0);
     expect((await texts(file)).join(' ')).not.toContain('Acme');
     expect((await texts(file)).join(' ').match(/Globex/g)).toHaveLength(3);
+    const lines = err.filter((line) => /Replaced \d+ occurrences? of /.test(line));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/Replaced 3 occurrences of 'Acme'/);
   });
 
   it('says so when the text is not there', async () => {

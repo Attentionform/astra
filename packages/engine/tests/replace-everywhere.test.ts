@@ -65,6 +65,18 @@ describe('replace in the whole document', () => {
     expect(await parts(doc)).toEqual(before);
   });
 
+  it('includes header, footer, footnote and endnote paragraphs in dry-run preview', async () => {
+    const doc = await start();
+    const before = await parts(doc);
+    const result = await doc.batch([everywhere] as never, { dryRun: true });
+    const preview = result.preview ?? [];
+    for (const word of ['header', 'footer', 'footnote', 'endnote']) {
+      expect(preview.some((item) => item.before?.trim() === `Acme ${word}` && item.after?.trim() === `Globex ${word}`), word).toBe(true);
+    }
+    expect(preview.some((item) => item.before === 'Acme body' && item.after === 'Globex body')).toBe(true);
+    expect(await parts(doc)).toEqual(before);
+  });
+
   it('writes inline Markdown in every part', async () => {
     const doc = await start();
     await doc.batch([{ ...everywhere, text: '**Globex**', markdown: true }] as never);

@@ -185,6 +185,24 @@ export function replacesInDocument(op: BaseOperation): boolean {
   return (params['target'] ?? fields['target']) === 'document' && (params['find'] ?? fields['find']) !== undefined;
 }
 
+/** Paragraph id -> text for headers, footers, footnotes and endnotes (used for dry-run previews of document-wide replace). */
+export function snapshotPartParagraphTexts(parser: DocxParser): Map<string, string> {
+  const out = new Map<string, string>();
+  const zip = parser.getZipAdapter();
+  for (const { part, ids } of [...parser.getHeaderFooterParagraphIds(), ...parser.getNoteParagraphIds()]) {
+    const xml = zip.readTextOrNull(part);
+    if (!xml) continue;
+    const paragraphs = Array.from(new DOMParser().parseFromString(xml, 'text/xml').getElementsByTagName('w:p'));
+    paragraphs.forEach((p, i) => {
+      const id = ids[i];
+      if (!id || out.has(id)) return;
+      const el = p as unknown as Element;
+      out.set(id, textAroundMath(el)?.text ?? visibleText(el));
+    });
+  }
+  return out;
+}
+
 /**
  * A `replace` with `find` on the whole document, as Word's Replace All does it: the body, then the headers and footers that a section uses,
  * then the footnotes and endnotes. They are one view, so that matches are counted, tracked and written the same way everywhere.
