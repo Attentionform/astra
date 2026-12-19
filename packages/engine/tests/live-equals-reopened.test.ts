@@ -37,6 +37,20 @@ const edits: Array<[string, (doc: Doc) => object[]]> = [
   ['section break', (doc) => [{ action: 'insert', type: 'sectionBreak', anchor: ids(doc)[1], position: 'after' }]],
   ['table at the end', () => [{ action: 'insert', type: 'table', anchor: 'end', position: 'after', headers: ['H'], rows: [['x']] }]],
   ['footnote', (doc) => [{ action: 'footnote', anchor: ids(doc)[1], text: 'note' }]],
+  ['callout', () => [{ action: 'callout', anchor: 'end', theme: 'amber', title: 'Careful', text: 'body' }]],
+  ['bulleted list', (doc) => [{ action: 'list', operation: 'create', target: ids(doc)[1], listType: 'bullet' }]],
+  ['tracked replace', (doc) => [{ action: 'replace', target: ids(doc)[1], text: 'other words', trackChanges: true }]],
+  ['tracked delete accepted', (doc) => [{ action: 'delete', target: ids(doc)[1], trackChanges: true }, { action: 'trackedChange', operation: 'acceptAll' }]],
+  ['tracked replace rejected', (doc) => [{ action: 'replace', target: ids(doc)[1], text: 'other words', trackChanges: true }, { action: 'trackedChange', operation: 'rejectAll' }]],
+  ['tracked table rejected', () => [{ action: 'insert', type: 'table', anchor: 'end', position: 'after', headers: ['H'], rows: [['x']], trackChanges: true }, { action: 'trackedChange', operation: 'rejectAll' }]],
+  ['equation', () => [{ action: 'equation', operation: 'insert', anchor: 'end', latex: 'a^2' }]],
+  ['chart updated', () => [{ action: 'chart', operation: 'insert', id: 'c9', anchor: 'end', chartType: 'bar', title: 'T', categories: ['x'], series: [{ name: 's', values: [1] }] }, { action: 'chart', operation: 'update', target: 'c9', series: [{ name: 'q', values: [2] }], categories: ['y'] }]],
+  ['bookmark and link', (doc) => [{ action: 'bookmark', target: ids(doc)[1], name: 'here' }, { action: 'hyperlink', operation: 'insert', target: ids(doc)[3], bookmarkName: 'here', text: 'see' }]],
+  ['move', (doc) => [{ action: 'move', target: ids(doc)[3], anchor: ids(doc)[0], position: 'after' }]],
+  ['style on a table', (doc) => [{ action: 'style', target: ids(doc)[2], properties: { alignment: 'center' } }]],
+  ['cell text', (doc) => [{ action: 'table', operation: 'updateCell', target: ids(doc)[2], rowIndex: 2, colIndex: 1, text: 'new' }]],
+  ['page setup', () => [{ action: 'pageSetup', orientation: 'landscape' }]],
+  ['cover page', () => [{ action: 'coverPage', title: 'Report', subtitle: 'Sub' }]],
 ];
 
 describe('the model after an edit', () => {
