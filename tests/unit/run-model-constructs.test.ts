@@ -36,13 +36,14 @@ describe('text boxes in a paragraph (FX-06)', () => {
       it('has a baseline that validates', async () => {
         const doc = await fromBody(`<w:p>${box}${run('alpha beta gamma')}</w:p>${SECOND}`);
         expect((await validateDocxBuffer(doc.parser.rezip(doc.ast))).ok).toBe(true);
-        expect(doc.text).toBe('boxed'.repeat(copies) + 'alpha beta gamma');
+        // Word writes the box twice in the file; its words are read once.
+        expect(doc.text).toBe('boxedalpha beta gamma');
       });
 
       for (const tracked of [false, true]) {
         it(`${tracked ? 'tracked' : 'untracked'} replace outside the box keeps the box and its text`, async () => {
           const doc = await fromBody(`<w:p>${box}${run('alpha beta gamma')}</w:p>${SECOND}`);
-          const result = await doc.engine.executeBatch({ operations: [{ action: 'replace', target: doc.id, text: 'boxed'.repeat(copies) + 'alpha BETA gamma', trackChanges: tracked }] } as never);
+          const result = await doc.engine.executeBatch({ operations: [{ action: 'replace', target: doc.id, text: 'boxedalpha BETA gamma', trackChanges: tracked }] } as never);
           expect(result.success, JSON.stringify(result.errors)).toBe(true);
           const xml = bodyXml(doc.parser);
           expect(count(xml, 'boxed')).toBe(copies);
