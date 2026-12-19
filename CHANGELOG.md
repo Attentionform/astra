@@ -245,6 +245,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- `expectedVersion` is checked for every operation that names a block. `replace` with `find`, `list`, `bookmark`, `field` and others
+  ignored it and ran on a block that had changed. With `target: "document"` it is now refused, since no block is named.
+- A block version no longer starts again at 1 after `compose`, a revert or redo, `scrub` or `normalize`, so an `expectedVersion`
+  from before a change does not pass after them.
 - Rejecting a tracked move that ASTra made gives the paragraph back the id it had before the move.
 - A document-wide `replace` changes tables inside tables. `astra replace` counts and changes the same places as the engine, text
   boxes included.

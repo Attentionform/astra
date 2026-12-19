@@ -5,7 +5,7 @@ import * as path from 'path';
 import { z } from 'zod';
 import type { PlaceholderHit } from '../../placeholders';
 import { composeDocument, getEngineErrorCode, resolveStyleGuide, type EngineErrorCode, type ResolvedStyleGuide, type StyleGuideConfig } from '../../internal';
-import { compileMarkdown, hasUriScheme, isFileGuideRef, refreshAstInPlace, revisionsRemedy, summarizeStyleGuide, validateComposedOperations, nextComposeIdPrefix, type StyleGuideSummary } from '../../internal';
+import { compileMarkdown, hasUriScheme, isFileGuideRef, cloneAST, refreshAstInPlace, revisionsRemedy, summarizeStyleGuide, validateComposedOperations, nextComposeIdPrefix, type StyleGuideSummary } from '../../internal';
 import {
   canonicalizeForMcp,
   describeAllowedFolders,
@@ -464,6 +464,8 @@ export async function handleComposeDocument(
       // aggregate on runtime batch errors.
       // What runs is what the results and the audit count: the pre-compile above knows nothing of a template's title slot,
       // of the session guide or of the ids of a later compose.
+      // Compose changes the parser's elements in place; the copy tells afterwards which blocks it changed.
+      const earlier = cloneAST(handle.ast);
       const aggregate = await composeDocument(handle.parser, parsed.data.markdown, {
         onOperations: (ran) => {
           ({ actions: opActions, targets: opTargets } = shadowsOf(ran));
@@ -498,7 +500,7 @@ export async function handleComposeDocument(
       // composeDocument works on a fresh AST from the parser, so refresh the
       // session handle in place (same object the session engine holds) before
       // diffing ids or serving later reads.
-      await refreshAstInPlace(handle.ast, handle.parser);
+      await refreshAstInPlace(handle.ast, handle.parser, { earlier });
 
       const appliedCount = aggregate.appliedCount;
       const warnings: string[] = [];

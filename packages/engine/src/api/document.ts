@@ -659,7 +659,7 @@ export class Document extends Editor {
         this.revision = revision;
         throw new BatchError(result);
       }
-      await refreshAstInPlace(this._ast, this._parser);
+      await refreshAstInPlace(this._ast, this._parser, { earlier: identity });
       this.revision += 1;
       return result;
     });
@@ -697,6 +697,7 @@ export class Document extends Editor {
   normalize(): Promise<{ normalized: string[]; remaining: number; rolledBack: { rule: string; reason: string }[] }> {
     return this.enqueue(async () => {
       const before = this._parser.capturePackageSnapshot();
+      const held = cloneAST(this._ast);
       const rezipped = this._parser.rezip();
       const repair = await repairDocxBuffer(rezipped, { officeVersion: this.officeVersion });
       if (repair.normalized.length > 0) {
@@ -707,7 +708,7 @@ export class Document extends Editor {
         const check = await validateDocxBuffer(this._parser.rezip(), { maxErrors: BASELINE_MAX_ERRORS, officeVersion: this.officeVersion });
         if (!check.ok && judgeAgainstBaseline(check, await this.baselineOfOpenFile()).kind !== 'tolerated') {
           this._parser.restorePackageSnapshot(before);
-          await refreshAstInPlace(this._ast, this._parser);
+          await refreshAstInPlace(this._ast, this._parser, { earlier: held });
           throw new AstraError('E_VALIDATION', 'The repairs left the document invalid, so it was put back as it was.', 'Fix the errors that validate() lists by hand.');
         }
         this.revision += 1;

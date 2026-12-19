@@ -23,7 +23,7 @@ import { adoptForkNumbering } from '../../fork-numbering';
 import * as fs from 'fs';
 import * as path from 'path';
 import { DocxParser, type DocumentAST, computeDocStats, sanitizeDocxBuffer, type ValidationResult } from '../../../../internal';
-import { AdmZip, PII_COVERAGE, roundedPageTerms, piiCoverageSentence, refreshAstInPlace, revisionsRemedy, toError, validateSanitizeOptionsStrict, BASELINE_MAX_ERRORS, judgeAgainstBaseline, repairDocxBuffer, commitStateIfDiffersFromHead, type BaselineVerdict } from '../../../../internal';
+import { AdmZip, PII_COVERAGE, roundedPageTerms, piiCoverageSentence, refreshAstInPlace, cloneAST, revisionsRemedy, toError, validateSanitizeOptionsStrict, BASELINE_MAX_ERRORS, judgeAgainstBaseline, repairDocxBuffer, commitStateIfDiffersFromHead, type BaselineVerdict } from '../../../../internal';
 import { introducedError, resolveBaseline, strictValidationDefault, toAuditValidation, type AuditValidation } from '../baseline-gate';
 import {
   canonicalizeForMcp,
@@ -57,8 +57,8 @@ const IMPORT_FILE_MAX_BYTES = COMPOSE_MARKDOWN_MAX;
  * later batches keep working on the identical handle. Refresh recipe mirrors
  * the compose tool (tools/compose-document.ts): fresh parse, splice in place.
  */
-async function refreshSessionAst(handle: DocHandle): Promise<void> {
-  await refreshAstInPlace(handle.ast, handle.parser);
+async function refreshSessionAst(handle: DocHandle, earlier?: DocumentAST): Promise<void> {
+  await refreshAstInPlace(handle.ast, handle.parser, earlier ? { earlier } : {});
 }
 
 /**
@@ -367,6 +367,7 @@ export async function handleNormalizeDocument(
     return await store.withSession(parsed.data.sessionId, async (handle) => {
       const before = handle.parser.capturePackageSnapshot();
       const beforeRevision = handle.revision;
+      const held = cloneAST(handle.ast);
       let normalized: string[];
       // The state before the change, for the history: one revert returns to it.
       const preXml = handle.parser.readDocumentXml();
@@ -391,7 +392,7 @@ export async function handleNormalizeDocument(
       } catch (err: unknown) {
         try {
           handle.parser.restorePackageSnapshot(before);
-          await refreshSessionAst(handle);
+          await refreshSessionAst(handle, held);
         } catch {
           /* restore is best-effort; the original throw carries the verdict */
         }
@@ -408,7 +409,7 @@ export async function handleNormalizeDocument(
       if (!validation.valid && verdict.kind !== 'tolerated') {
         try {
           handle.parser.restorePackageSnapshot(before);
-          await refreshSessionAst(handle);
+          await refreshSessionAst(handle, held);
         } catch {
           /* restore is best-effort; the refusal below carries the verdict */
         }

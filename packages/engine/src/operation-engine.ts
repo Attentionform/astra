@@ -8,13 +8,13 @@ import { placeholderOf, preparePlaceholder } from './operations/placeholder';
 import { listPlaceholders, planFill, type PlaceholderHit } from './placeholders';
 import type { DrawingUseBefore } from './ooxml/prune-unused-parts';
 import { DocumentAST, checksumOnRead, cloneAST, calculateNodeChecksumSync, type Node as DocumentNode } from './ast';
-import { refreshAstInPlace } from './ast-refresh';
+import { refreshAstInPlace, sameXml } from './ast-refresh';
 import { nameSections, reconcileSections } from './parser/sections';
 import { stampWordIds } from './ooxml/word-ids';
 import { DocxParser } from './parser';
 import type { OperationInput } from './operation-schema';
 import { getEngineErrorCode, libraryRemedy, toError } from './errors';
-import { BaseOperation, assertNoCellAddress, findNode, parseCellAddress, syncCellStandIns } from './operations/base';
+import { BaseOperation, assertNoCellAddress, findNode, parseCellAddress, syncCellStandIns, validateVersion } from './operations/base';
 import { ReplaceOperation, executeReplace } from './operations/replace';
 import { StyleOperation, executeStyle, unknownStyleKeyWarnings } from './operations/style';
 import { ClearFormatOperation, executeClearFormat } from './operations/clearFormat';
@@ -494,24 +494,6 @@ export interface OperationEngineOptions {
   guideHeadingStyles?: boolean;
 }
 
-/** Whether two nodes are written as the same XML. */
-function sameXml(left: Node, right: Node): boolean {
-  if (left.nodeType !== right.nodeType || left.nodeName !== right.nodeName) return false;
-  if (left.nodeType !== 1) return left.nodeValue === right.nodeValue;
-  const a = (left as Element).attributes;
-  const b = (right as Element).attributes;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i].name !== b[i].name || a[i].value !== b[i].value) return false;
-  let x = left.firstChild;
-  let y = right.firstChild;
-  while (x && y) {
-    if (!sameXml(x, y)) return false;
-    x = x.nextSibling;
-    y = y.nextSibling;
-  }
-  return !x && !y;
-}
-
 /**
  * Applies operations to an open document. Make one from the document's AST and its parser, then call `executeBatch`:
  *
@@ -878,6 +860,7 @@ export class OperationEngine {
             return id;
           });
 
+          this.checkExpectedVersion(op);
           // Route operation
           const routeOut: unknown = this.routeOperation(op, batch.allowedDir ?? this.engineAllowedDir);
           this.noteCreated(knownIds, result.createdByOperation[callerIndex] as string[]);
@@ -1215,6 +1198,25 @@ export class OperationEngine {
       }
     }
     this.parser.readAgain(changed, this.ast);
+  }
+
+  /**
+   * `expectedVersion` guards the block that an operation names, whatever the operation does with it: the target, or the anchor when the
+   * target names no block. A cell address names its table. A header, footer or note paragraph carries no version and is not checked here.
+   */
+  private checkExpectedVersion(op: BaseOperation): void {
+    const fields = op as BaseOperation & { expectedVersion?: number; anchor?: unknown; params?: { expectedVersion?: number; target?: unknown; anchor?: unknown } };
+    const expected = fields.expectedVersion ?? fields.params?.expectedVersion;
+    if (expected === undefined) return;
+    if (replacesInDocument(op)) {
+      throw new EngineValidationError("expectedVersion guards a block, and target 'document' names none.", 'leave expectedVersion out, or target the block.');
+    }
+    for (const named of [fields.target ?? fields.params?.target, fields.anchor ?? fields.params?.anchor]) {
+      const ids = (Array.isArray(named) ? named : [named]).map((ref) => parseCellAddress(ref)?.tableId ?? ref);
+      const nodes = this.ast.sections.flatMap((section) => section.nodes).filter((node) => ids.includes(node.id));
+      for (const node of nodes) validateVersion(node, expected);
+      if (nodes.length > 0) return;
+    }
   }
 
   /**

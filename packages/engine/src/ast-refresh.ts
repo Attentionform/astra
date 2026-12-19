@@ -13,6 +13,11 @@ const MAP_KEYS = ['styles', 'numbering', 'relationships', 'headers', 'footers', 
 
 export interface RefreshOptions {
   /**
+   * The document as it was, when the XML was changed in place since: `target` then holds the changed elements itself and cannot tell
+   * what they were.
+   */
+  earlier?: DocumentAST;
+  /**
    * The AST as it was before the package was rewound to that same state (a
    * failed or previewed batch). The document read now is the document that AST
    * described, so its blocks and sections get the ids and versions they had,
@@ -68,6 +73,36 @@ function carryIdentity(parser: DocxParser, before: DocumentAST, fresh: DocumentA
   return 'Section ids were re-read from the document after the rollback.';
 }
 
+/** Whether two nodes are written as the same XML. */
+export function sameXml(left: globalThis.Node, right: globalThis.Node): boolean {
+  if (left.nodeType !== right.nodeType || left.nodeName !== right.nodeName) return false;
+  if (left.nodeType !== 1) return left.nodeValue === right.nodeValue;
+  const a = (left as Element).attributes;
+  const b = (right as Element).attributes;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i].name !== b[i].name || a[i].value !== b[i].value) return false;
+  let x = left.firstChild;
+  let y = right.firstChild;
+  while (x && y) {
+    if (!sameXml(x, y)) return false;
+    x = x.nextSibling;
+    y = y.nextSibling;
+  }
+  return !x && !y;
+}
+
+/**
+ * A block version only grows while the document is open, so a version handed out earlier never passes again after a rebuild: a block
+ * that reads as before keeps its number, one that does not gets the next.
+ */
+function carryVersions(earlier: DocumentAST, fresh: DocumentAST): void {
+  const before = new Map(earlier.sections.flatMap((section) => section.nodes).map((node) => [node.id, node]));
+  for (const node of fresh.sections.flatMap((section) => section.nodes)) {
+    const old = before.get(node.id);
+    if (old) node.version = old.version + (sameXml(old.xml as never, node.xml as never) ? 0 : 1);
+  }
+}
+
 /**
  * Re-reads the document from the parser and updates `target` to match, in
  * place. Returns sentences to show the caller when something could not be kept.
@@ -82,6 +117,8 @@ export function refreshAstInPlace(
   if (options.carryIdentityFrom) {
     const note = carryIdentity(parser, options.carryIdentityFrom, fresh);
     if (note) notes.push(note);
+  } else {
+    carryVersions(options.earlier ?? target, fresh);
   }
 
   target.sections.splice(0, target.sections.length, ...fresh.sections);
