@@ -270,6 +270,8 @@ class Document:
     def save(self, path: Optional[str] = None, **options: Any) -> Dict[str, Any]:
         """Writes the document to its file, or to ``path`` (as Word's Save As: later saves go there too). The session stays open.
 
+        A file that changed on disk since it was opened or last saved is not overwritten (``AstraError`` ``E_CONFLICT``); ``overwrite=True`` replaces it.
+
         A document made by ``Astra.create()`` without a path has no file yet, so ``save()`` needs a ``path``.
         """
         params: Dict[str, Any] = dict(options)
@@ -362,17 +364,18 @@ class Document:
         steps: Optional[int] = None,
         commit_oid: Optional[str] = None,
         discard_unsaved: Optional[bool] = None,
+        overwrite: Optional[bool] = None,
         message: Optional[str] = None,
         author: Optional[str] = None,
         reason: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Returns the document to an earlier saved version (``steps`` back, or ``commit_oid``) and records the return as a new version, so :meth:`redo`
-        can undo it. A document with unsaved edits is refused unless ``discard_unsaved`` is true."""
-        return self._call("revert_document", _given(steps=steps, commitOid=commit_oid, discardUnsaved=discard_unsaved, message=message, author=author, reason=reason))
+        can undo it. A document with unsaved edits is refused unless ``discard_unsaved`` is true, and a file changed on disk unless ``overwrite`` is true."""
+        return self._call("revert_document", _given(steps=steps, commitOid=commit_oid, discardUnsaved=discard_unsaved, overwrite=overwrite, message=message, author=author, reason=reason))
 
-    def redo(self, *, message: Optional[str] = None, author: Optional[str] = None, reason: Optional[str] = None) -> Dict[str, Any]:
+    def redo(self, *, overwrite: Optional[bool] = None, message: Optional[str] = None, author: Optional[str] = None, reason: Optional[str] = None) -> Dict[str, Any]:
         """Undoes the last :meth:`revert`: the document returns to the state it had before it."""
-        return self._call("redo_document", _given(message=message, author=author, reason=reason))
+        return self._call("redo_document", _given(overwrite=overwrite, message=message, author=author, reason=reason))
 
     def export_original(self, path: str, *, overwrite: Optional[bool] = None) -> Dict[str, Any]:
         """Writes the file exactly as it was when ASTra first opened it to ``path`` (``overwrite=True`` replaces a file that is there)."""

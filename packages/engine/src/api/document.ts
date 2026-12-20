@@ -8,6 +8,7 @@ import * as os from 'node:os';
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { DocxParser, readDocxFileBuffer } from '../parser';
+import { assertFileUnchanged, isSameFile } from '../file-fingerprint';
 import { composeDocument } from '../compose/markdown';
 import type { ComposeOptions } from '../compose/markdown';
 import { OperationEngine } from '../operation-engine';
@@ -384,6 +385,8 @@ export class Document extends Editor {
     this.engine = shared?.engine ?? new OperationEngine(ast, parser, options.engine);
     this.state = shared?.state ?? { revision: 0, savedRevision: 0 };
     if (this.state.filePath === undefined) this.state.filePath = filePath;
+    // What the file held when it was opened: `save` compares it with the disk before it writes over that file.
+    if (filePath !== null && sourceBytes !== null && this.state.lastWrittenSha256 === undefined) this.state.lastWrittenSha256 = createHash('sha256').update(sourceBytes).digest('hex');
     if (options.history) this.historyOpen = { xml: parser.readDocumentXml(), extras: this.trackedExtras() };
   }
 
@@ -811,14 +814,33 @@ export class Document extends Editor {
   /**
    * Writes the document to `target` (default: the path it was opened from) after checking it. The write is atomic: the file is replaced whole or
    * not at all. With `history: true` the save is recorded in the history of the file.
+   *
+   * When the document's own file changed on disk after it was opened or last saved, the save is refused (`E_CONFLICT`) and nothing is written.
+   * `overwrite: true` replaces the file anyway; with `history: true` what it replaced is one version back. The file is not locked, so a change made in the instant of the write is not seen.
    */
-  save(target?: string): Promise<SaveResult> {
+  save(target?: string, options: { overwrite?: boolean } = {}): Promise<SaveResult> {
     return this.enqueue(async () => {
       const dest = target !== undefined ? path.resolve(target) : this.filePath;
       if (dest === null) {
         throw new AstraError('E_STATE', 'The document has no file path to save to.', 'Pass a path: doc.save("out.docx").');
       }
       const { bytes, tolerated } = await this.checkedBytes();
+      if (options.overwrite !== true && this.filePath !== null && (await isSameFile(dest, this.filePath))) {
+        await assertFileUnchanged(dest, this.state.lastWrittenSha256, 'save',
+          'Open the file again to work on the new content, save to another path, or call save(path, { overwrite: true }) to replace it with this document.').catch((err: unknown) => {
+          throw asAstraError(err, 'E_IO');
+        });
+      }
+      // What `overwrite` replaces is recorded before the write, after the state the document was opened in, so that it is one version back.
+      // When it cannot be recorded, nothing is written.
+      if (options.overwrite === true && this.options.history) {
+        try {
+          await this.prepareHistory(dest);
+          await (await import('../tool-layer/lib/session-store.js')).keepReplacedVersion(dest, 'save');
+        } catch (err) {
+          throw asAstraError(err, 'E_IO');
+        }
+      }
       let historyId: string | undefined;
       try {
         await fsp.mkdir(path.dirname(dest), { recursive: true });
@@ -843,6 +865,14 @@ export class Document extends Editor {
 
   /** Records the saved state in the history of `dest`: the first save also records the state the document was opened in. */
   private async record(dest: string): Promise<string> {
+    await this.prepareHistory(dest);
+    const oid = await commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras());
+    this.historyDest = dest;
+    return oid;
+  }
+
+  /** Starts the history of `dest`, or adds to it the state the document was opened in, once. */
+  private async prepareHistory(dest: string): Promise<void> {
     if (this.historyOpen === null && this.historyDest !== null && dest !== this.historyDest && !fs.existsSync(path.join(getRepoDir(dest), '.git'))) {
       // Saved to another file: that file has no history yet, so its history starts with the state saved there. The bytes the document was opened from belong to the first file.
       this.historyOpen = { xml: this._parser.readDocumentXml(), extras: this.trackedExtras() };
@@ -862,9 +892,6 @@ export class Document extends Editor {
       this.historyOpen = null;
       this.historyOpenWithoutSource = false;
     }
-    const oid = await commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras());
-    this.historyDest = dest;
-    return oid;
   }
 
   /**
@@ -931,12 +958,12 @@ export class Document extends Editor {
    * Returns the document to an earlier saved version (`steps` back, or the version `commitOid`) and records the return as a new version, so the
    * revert can be undone with `redo`. A document with unsaved edits is refused unless `discardUnsaved` is true.
    */
-  revert(options: { steps?: number; commitOid?: string; discardUnsaved?: boolean; message?: string; author?: string; reason?: string } = {}): Promise<Record<string, unknown>> {
+  revert(options: { steps?: number; commitOid?: string; discardUnsaved?: boolean; overwrite?: boolean; message?: string; author?: string; reason?: string } = {}): Promise<Record<string, unknown>> {
     return this.tool('revert_document', options);
   }
 
   /** Undoes the last `revert`: the document returns to the state it had before it. */
-  redo(options: { message?: string; author?: string; reason?: string } = {}): Promise<Record<string, unknown>> {
+  redo(options: { overwrite?: boolean; message?: string; author?: string; reason?: string } = {}): Promise<Record<string, unknown>> {
     return this.tool('redo_document', options);
   }
 

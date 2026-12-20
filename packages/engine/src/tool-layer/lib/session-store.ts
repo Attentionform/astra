@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomUUID, createHash } from 'crypto';
 import { type DocumentAST, type DocxParserMacroOptions, DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, type OriginalInfo, type StyleGuideConfig } from '../../internal';
-import { canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
+import { commitStateIfDiffersFromHead, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
 
 /**
  * Sprint-2 Muse session store (MCP Lean-6 backing).
@@ -853,6 +853,18 @@ export function collectFileStateForGit(target: string): GitBaseline | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Records a file as a version of its history before it is replaced, when it differs from the last version there: what `overwrite: true`
+ * replaces can then be brought back. It throws when the version cannot be recorded (a full history, a folder that cannot be written), so that
+ * the caller replaces nothing. A file that cannot be read as a document has nothing to record, and the caller asked for it to be replaced.
+ */
+export async function keepReplacedVersion(target: string, operation: string): Promise<void> {
+  const state = collectFileStateForGit(target);
+  if (!state) return;
+  await ensureGitRepo(target, state.xml, state.extras);
+  await commitStateIfDiffersFromHead(target, state.xml, `${operation}: the file as it was before it was replaced`, state.extras, undefined, true);
 }
 
 const sha256Of = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');

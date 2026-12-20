@@ -207,6 +207,8 @@ Creates a fresh `.docx` file from a verified ECMA-376 template and opens it into
 #### `save_document`
 Runs pre-write ECMA-376 schema validation and commits all modified XML parts to disk. Also records an append-only commit in local history (`.astra/`).
 
+**A file changed outside the session** (by another program, a person or another agent) is not overwritten: the save fails with `E_CONFLICT` and writes nothing. Close and open the file again, save to another file with `outPath`, or pass `overwrite: true`; what is replaced is first recorded as a version in the file's history, when it can be read as a document. `revert_document` and `redo_document` do the same. The file is not locked, so a change made in the instant of the write is not seen.
+
 **Input Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
@@ -218,6 +220,7 @@ Runs pre-write ECMA-376 schema validation and commits all modified XML parts to 
 | `stripMacros` | `boolean` | No | Explicit macro policy to strip macros on save. |
 | `strict` | `boolean` | No | Refuse a save with any validator errors, including errors already present when opened. Defaults to the server setting. |
 | `copy` | `boolean` | No | Write a copy to `outPath`, as Word's Save a Copy. The session keeps its own file, its unsaved changes and its history, and nothing is committed; the result has `copy: true` and no `commitOid`. Needs an `outPath` other than the document's own file. |
+| `overwrite` | `boolean` | No | Write even when the document's own file changed on disk after it was opened or last saved. |
 
 The default save policy permits an already-invalid file when no additional normalized error signatures are detected; the `validation` result reports tolerated errors. Strict mode can be enabled per call, by `--strict-validation`, or by `ASTRA_STRICT_VALIDATION=1`. The comparison counts errors by normalized signature, so fixing one error and introducing another with the same signature within one save can be missed; strict mode refuses both.
 
@@ -668,6 +671,7 @@ default revert (no author/reason/message) quotes the target commit message in th
 | `steps` | `number` | No | Saved commits to walk back from the head: `1` = the previous saved commit (must be `< totalCommits`; default: `1`). |
 | `commitOid` | `string` | No | Target commit SHA (mutually exclusive with `steps`). |
 | `discardUnsaved` | `boolean` | No | Drop uncommitted in-memory changes (default: `false`). |
+| `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
 | `message` | `string` | No | Custom commit message for the restore commit. |
 
 **Success Response:**
@@ -710,6 +714,7 @@ batch envelope), so the cleared stack never surfaces as a surprise.
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `message` | `string` | No | Commit message for the redo operation. |
+| `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
 
 **Success Response:**
 ```json
@@ -927,7 +932,7 @@ All ASTra errors return a standardized JSON envelope with actionable guidance:
 | `E_SANDBOX` | Path is outside `--allowed-dir`. | Move document into allowed directory or pass `--allowed-dir` flag. |
 | `E_VALIDATION` | Schema violation, invalid parameters, no-op style operation, refusing invalid input to sanitize or PDF export, or an attempt to save an invalid document. | Follow `remedy` instructions to correct parameter types or XML order. |
 | `E_SESSION` | Session ID is invalid or has expired. | Call `open_document` to start a fresh editing session. |
-| `E_CONFLICT` | Overwrite conflict on file creation or dirty revert. | Pass `force: true` or `discardUnsaved: true`. Net-zero edits still count as dirty (pending revisions, not a content diff); the conflict carries `dirtyReason` with the pending count. |
+| `E_CONFLICT` | Overwrite conflict on file creation, dirty revert, or a file changed on disk since it was opened or saved. | Pass `force: true`, `discardUnsaved: true` or `overwrite: true`. Net-zero edits still count as dirty (pending revisions, not a content diff); the conflict carries `dirtyReason` with the pending count. |
 | `E_DEPENDENCY` | External system tool missing (e.g. LibreOffice). | Install `libreoffice` and ensure it is available in system `PATH`. |
 | `E_QUOTA` | Operation batch exceeds maximum allowed steps. | Split operations into batches under 500 items. |
 | `E_IO` | File system read or write failure, or history folder whose `.git` entry is a redirect file. | Check file permissions, disk space, or history repository configuration. |

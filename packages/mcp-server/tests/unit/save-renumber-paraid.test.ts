@@ -124,7 +124,8 @@ describe('revert_document after a save that renumbered repeated paragraph ids', 
     zip.updateFile('word/document.xml', Buffer.from(docXml(file).replace('first copy', 'changed by hand'), 'utf8'));
     fs.writeFileSync(file, zip.toBuffer());
     await s.addLine();
-    const saved = await s.run('save_document');
+    expect(await s.run('save_document')).toMatchObject({ ok: false, code: 'E_CONFLICT' });
+    const saved = await s.run('save_document', { overwrite: true });
     expect(saved.ok, JSON.stringify(saved)).toBe(true);
     expect((await s.run('revert_document')).ok).toBe(true);
     expect(docXml(file)).toContain('changed by hand');

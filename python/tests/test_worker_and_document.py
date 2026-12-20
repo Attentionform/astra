@@ -914,3 +914,22 @@ def test_inspect_reads_the_whole_of_a_long_document_unless_a_window_is_asked(ast
     assert outline.count("> fidelity:") == 1
     assert [line for line in doc.inspect(limit=10).splitlines() if " | " in line and line.split(" | ")[1].isdigit()][-1].split(" | ")[5] == "Paragraph 10."
     assert len(doc.inspect(offset=440).splitlines()) < 20
+
+
+def test_a_file_changed_outside_is_not_overwritten(astra):
+    path = astra.work / "shared.docx"
+    other = astra.work / "other.docx"
+    astra.create(path=str(other), markdown="# Other\n\nwritten by another program\n").close()
+    doc = astra.create(path=str(path), markdown="# Mine\n\nfirst\n")
+    doc.save()
+    doc.save()
+    outside = other.read_bytes()
+    path.write_bytes(outside)
+    for write in (doc.save, lambda: doc.revert(steps=1)):
+        with pytest.raises(AstraError) as refused:
+            write()
+        assert refused.value.code == "E_CONFLICT"
+        assert path.read_bytes() == outside
+    doc.save(overwrite=True)
+    assert path.read_bytes() != outside
+    doc.close()

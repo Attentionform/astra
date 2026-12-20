@@ -70,6 +70,7 @@ const TABLE: Record<string, Record<string, Equivalent>> = {
     stripMacros: { cli: 'batch --strip-macros' },
     strict: { cli: 'batch --strict' },
     copy: { cli: 'batch --out' }, // a command writes its result to --out and leaves the input file as it was
+    overwrite: SESSION_STATE('`overwrite` replaces a file that changed while the session held it open; a command reads and writes in one go.'),
   },
   close_document: { sessionId: SESSION },
   new_document: {
@@ -145,12 +146,14 @@ const TABLE: Record<string, Record<string, Equivalent>> = {
     steps: { cli: 'revert --steps' },
     commitOid: { mcpOnly: 'The CLI reverts by `--steps`; a commit id is for the MCP history list.' },
     discardUnsaved: SESSION_STATE('`discardUnsaved` drops unsaved edits of the session.'),
+    overwrite: SESSION_STATE('`overwrite` replaces a file that changed while the session held it open.'),
     message: { mcpOnly: 'The CLI writes its own history message.' },
     author: { cli: 'batch --author' },
     reason: { mcpOnly: 'The CLI writes its own history message.' },
   },
   redo_document: {
     sessionId: SESSION,
+    overwrite: SESSION_STATE('`overwrite` replaces a file that changed while the session held it open.'),
     message: { mcpOnly: 'The CLI writes its own history message.' },
     author: { cli: 'batch --author' },
     reason: { mcpOnly: 'The CLI writes its own history message.' },

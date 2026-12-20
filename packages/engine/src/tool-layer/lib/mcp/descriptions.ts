@@ -76,7 +76,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
   ),
   save_document: withSharedDocs(
     'Validate the document, then write it to its file (or to outPath: later saves go there too; copy:true with outPath writes a copy and leaves the session and its history as they are). ' +
-      'A document made in memory needs an outPath. A save never adds a validation error: when the edit introduces one, it is refused with E_VALIDATION (errorCount and the first 10 errors[{description,xPath}]; validate_document lists all) and the file stays as it was. ' +
+      'A document made in memory needs an outPath. A file changed on disk since it was opened or saved is refused with E_CONFLICT (overwrite:true replaces it). A save never adds a validation error: when the edit introduces one, it is refused with E_VALIDATION (errorCount and the first 10 errors[{description,xPath}]; validate_document lists all) and the file stays as it was. ' +
       'A file that already had errors is saved when the edit adds none; the answer then has validation:{ok:false,tolerated:true,preExistingErrors,introducedErrors:0}. strict:true refuses every validator error. ' +
       'Each save is a history commit: message (a single line, up to 500 characters) and author (up to 100 characters, default ASTra Agent) name it. ' +
       'Paragraphs that share a paraId are given new ids (listed in `normalized`; revert_document returns the earlier state); strict refuses such a document. ' +
@@ -120,6 +120,7 @@ export const GIT_HISTORY_DESCRIPTIONS: Record<GitHistoryToolName, string> = {
     'Restore an earlier SAVED state as a new head commit (history only grows). ' +
       'Target one commit with steps:N (N saved commits back; 1 is the previous one) or commitOid, not both. ' +
       'Unsaved edits refuse with E_CONFLICT unless discardUnsaved:true; what was discarded is returned as {wasDirty,discardedNodeCount,discardedNodeIds}. ' +
+      'A file changed on disk since it was opened or saved also refuses, unless overwrite:true. ' +
       'author and reason (or message) go into the commit subject. The state before is kept for redo_document. ' +
       'Node ids die on a revert: inspect or search again before editing. ' +
       'To undo one edit in the middle: preview_revert, revert to the older state, find the new ids, apply the later edits again with execute_batch, save_document. ' +
@@ -127,7 +128,7 @@ export const GIT_HISTORY_DESCRIPTIONS: Record<GitHistoryToolName, string> = {
   ),
   redo_document: withSharedDocs(
     'Re-apply the state that the last revert_document undid, as a new head commit. ' +
-      'An empty stack fails with E_NOT_FOUND and atLatestState:true; a new execute_batch edit clears the stack and each redo uses one entry. ' +
+      'A file changed on disk refuses with E_CONFLICT unless overwrite:true. An empty stack fails with E_NOT_FOUND and atLatestState:true; a new execute_batch edit clears the stack and each redo uses one entry. ' +
       'author and reason are optional, as in revert_document. Returns {ok:true,revision,dirty:false,changedValues}. Example {"sessionId":"sess_abc"}.'
   ),
 };

@@ -4,10 +4,10 @@ import { createHash } from 'crypto';
 import { serverOfficeVersion } from '../validation-target';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { getOriginalInfo, getEngineErrorCode, lintDocumentStyle, type StyleWarning } from '../../../../internal';
+import { assertFileUnchanged, isSameFile, getOriginalInfo, getEngineErrorCode, lintDocumentStyle, type StyleWarning } from '../../../../internal';
 import { BASELINE_MAX_ERRORS, cloneAST, applyDocumentIdentity, holdDocumentIdentity, judgeAgainstBaseline, assertWriteTargetNoSymlink, chartXmlGetterForAst, commitChange, assertHistoryReadyForWrite, commitStateIfDiffersFromHead, refreshAstInPlace, macroChoiceError, revisionsRemedy, writeFileNoFollow, type DocumentIdentityResult } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
-import { collectFileStateForGit, collectTrackedExtrasForGit, ensureGitRepo, validateSaveTarget } from '../../session-store';
+import { collectFileStateForGit, collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, validateSaveTarget } from '../../session-store';
 import { readParserNormalizations, mergeNormalized } from '../normalize-read';
 import {
   mcpError,
@@ -138,6 +138,13 @@ export async function executeSaveDocument(
     // Macro disposition override for this save (refuse-default): strip
     // removes macro parts now, allow preserves them byte-identical. Omitted
     // keeps the session disposition; the gates below still refuse by default.
+    // Refused here, before anything changes the open document (stripMacros purges parts), and again just before the write.
+    const refuseOutsideChange = async (file: string): Promise<void> => {
+      if (parsed.data.overwrite === true || parsed.data.copy === true || !path.isAbsolute(handle.filePath) || !(await isSameFile(file, handle.filePath))) return;
+      await assertFileUnchanged(file, handle.lastWrittenSha256, 'save_document',
+        'Close and open the file again to work on the new content (unsaved edits here are lost), save to another file with outPath, or pass overwrite: true to replace it with this document.');
+    };
+    await refuseOutsideChange(path.resolve(parsed.data.outPath ?? handle.filePath));
     if (saveMacroOpts) handle.parser.applyMacroChoice(saveMacroOpts, 'save');
     // M3: jail the save target BEFORE validation/write (covers both the
     // default session path and an explicit outPath, including symlink-parent
@@ -151,7 +158,8 @@ export async function executeSaveDocument(
     const rawTarget = parsed.data.outPath ?? handle.filePath;
     const target = validateSaveTarget(rawTarget);
     const copy = parsed.data.copy === true;
-    if (copy && (parsed.data.outPath === undefined || target === handle.filePath)) {
+    const ownFile = path.isAbsolute(handle.filePath) && (await isSameFile(target, handle.filePath));
+    if (copy && (parsed.data.outPath === undefined || ownFile)) {
       throw Object.assign(new Error('E_VALIDATION: save_document: copy writes a copy, so it needs an outPath other than the document\'s own file'), {
         code: 'E_VALIDATION',
         remedy: 'Give outPath a new .docx path with copy: true, or leave copy out to save the document itself.',
@@ -256,7 +264,10 @@ export async function executeSaveDocument(
       }
       // Refuse before the target or its history is touched when an initialization lock is held or an interrupted
       // initialization left no history, instead of writing and rolling back after the commit fails.
+      // Again after the build, which takes time: writing over the document's own file must not lose a change made meanwhile.
+      await refuseOutsideChange(target);
       if (!copy) await assertHistoryReadyForWrite(target);
+      if (parsed.data.overwrite === true && ownFile && !copy) await keepReplacedVersion(target, 'save_document');
       if (dupPreState && !copy) {
         try {
           await ensureGitRepo(target, dupPreState.xml, dupPreState.extras);
@@ -409,6 +420,8 @@ export async function executeSaveDocument(
       }
       // The file and its history hold the saved document, so the open one stays as written.
       settled = true;
+      // Before anything that can throw: the file holds these bytes now, so the next save must not take them for someone else's.
+      handle.lastWrittenSha256 = createHash('sha256').update(buf).digest('hex');
       try {
         handle.filePath = target;
         if (prevFilePath !== target || !handle.originalInfo) {
@@ -419,7 +432,6 @@ export async function executeSaveDocument(
         if (!handle.originalInfo.available && !['predates-feature', 'not-applicable'].includes(handle.originalInfo.reason)) {
           handle.originalWarning = `Exact-original recovery is unavailable: ${handle.originalInfo.reason}. Keep a separate copy of the input file.`;
         }
-        handle.lastWrittenSha256 = createHash('sha256').update(buf).digest('hex');
         handle.byteSize = buf.length;
         // Audit bridge: snapshot the since-save footprint BEFORE markSaved
         // resets the accumulator, then annotate the new head commit.

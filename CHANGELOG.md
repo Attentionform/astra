@@ -257,6 +257,11 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A save no longer overwrites a change made outside the session.** When something else changed the open file, `save_document`,
+  `revert_document`, `redo_document` and `Document.save` wrote over it and reported success (also in 0.5.4). They now fail
+  with `E_CONFLICT` and write nothing; `overwrite: true` replaces the file and keeps the replaced version in its history (the SDK's `Document` keeps a history only
+  with `history: true`); when that version cannot be recorded, nothing is replaced. A command such as `astra batch` whose file
+  changes while it runs now fails the same way instead of writing over the change.
 - A valid document whose root declares no relationships namespace, as small generators write it, takes links: a link
   in a new table cell or in composed Markdown was refused, and with `--no-validate` the file written could not be opened.
 - A document without a relationships part takes comments, footnotes and links; each was refused.

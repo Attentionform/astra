@@ -985,7 +985,7 @@
  },
  {
   "name": "redo_document",
-  "description": "Re-apply the state that the last revert_document undid, as a new head commit. An empty stack fails with E_NOT_FOUND and atLatestState:true; a new execute_batch edit clears the stack and each redo uses one entry. author and reason are optional, as in revert_document. Returns {ok:true,revision,dirty:false,changedValues}. Example {\"sessionId\":\"sess_abc\"}.",
+  "description": "Re-apply the state that the last revert_document undid, as a new head commit. A file changed on disk refuses with E_CONFLICT unless overwrite:true. An empty stack fails with E_NOT_FOUND and atLatestState:true; a new execute_batch edit clears the stack and each redo uses one entry. author and reason are optional, as in revert_document. Returns {ok:true,revision,dirty:false,changedValues}. Example {\"sessionId\":\"sess_abc\"}.",
   "input_schema": {
    "$schema": "http://json-schema.org/draft-07/schema#",
    "type": "object",
@@ -994,6 +994,9 @@
      "type": "string",
      "minLength": 1,
      "maxLength": 128
+    },
+    "overwrite": {
+     "type": "boolean"
     },
     "message": {
      "type": "string",
@@ -1038,7 +1041,7 @@
  },
  {
   "name": "revert_document",
-  "description": "Restore an earlier SAVED state as a new head commit (history only grows). Target one commit with steps:N (N saved commits back; 1 is the previous one) or commitOid, not both. Unsaved edits refuse with E_CONFLICT unless discardUnsaved:true; what was discarded is returned as {wasDirty,discardedNodeCount,discardedNodeIds}. author and reason (or message) go into the commit subject. The state before is kept for redo_document. Node ids die on a revert: inspect or search again before editing. To undo one edit in the middle: preview_revert, revert to the older state, find the new ids, apply the later edits again with execute_batch, save_document. Returns {ok:true,revertedToCommit,revision,dirty:false,discardedUnsaved,commitOid,commitMessage}. Example {\"sessionId\":\"sess_abc\",\"steps\":1}.",
+  "description": "Restore an earlier SAVED state as a new head commit (history only grows). Target one commit with steps:N (N saved commits back; 1 is the previous one) or commitOid, not both. Unsaved edits refuse with E_CONFLICT unless discardUnsaved:true; what was discarded is returned as {wasDirty,discardedNodeCount,discardedNodeIds}. A file changed on disk since it was opened or saved also refuses, unless overwrite:true. author and reason (or message) go into the commit subject. The state before is kept for redo_document. Node ids die on a revert: inspect or search again before editing. To undo one edit in the middle: preview_revert, revert to the older state, find the new ids, apply the later edits again with execute_batch, save_document. Returns {ok:true,revertedToCommit,revision,dirty:false,discardedUnsaved,commitOid,commitMessage}. Example {\"sessionId\":\"sess_abc\",\"steps\":1}.",
   "input_schema": {
    "$schema": "http://json-schema.org/draft-07/schema#",
    "type": "object",
@@ -1059,6 +1062,9 @@
      "maxLength": 128
     },
     "discardUnsaved": {
+     "type": "boolean"
+    },
+    "overwrite": {
      "type": "boolean"
     },
     "message": {
@@ -1132,7 +1138,7 @@
  },
  {
   "name": "save_document",
-  "description": "Validate the document, then write it to its file (or to outPath: later saves go there too; copy:true with outPath writes a copy and leaves the session and its history as they are). A document made in memory needs an outPath. A save never adds a validation error: when the edit introduces one, it is refused with E_VALIDATION (errorCount and the first 10 errors[{description,xPath}]; validate_document lists all) and the file stays as it was. A file that already had errors is saved when the edit adds none; the answer then has validation:{ok:false,tolerated:true,preExistingErrors,introducedErrors:0}. strict:true refuses every validator error. Each save is a history commit: message (a single line, up to 500 characters) and author (up to 100 characters, default ASTra Agent) name it. Paragraphs that share a paraId are given new ids (listed in `normalized`; revert_document returns the earlier state); strict refuses such a document. An empty or template title (such as \"Report\") is set from the cover title or the first heading and reported as titleSetFrom; a title already set is kept. Returns {ok:true,path,revision,dirty:false,validation,revisionsPending,changedValues:[{nodeId,before,after}] (at most 20 entries, each side up to 200 characters),styleWarnings?} (styleWarnings are advice and never block). Example {\"sessionId\":\"sess_abc\"} -> {\"ok\":true,\"path\":\"report.docx\"}. Workflow: open_document -> inspect_document -> search_content -> execute_batch -> save_document -> close_document. Always inspect first, batch second, save third.",
+  "description": "Validate the document, then write it to its file (or to outPath: later saves go there too; copy:true with outPath writes a copy and leaves the session and its history as they are). A document made in memory needs an outPath. A file changed on disk since it was opened or saved is refused with E_CONFLICT (overwrite:true replaces it). A save never adds a validation error: when the edit introduces one, it is refused with E_VALIDATION (errorCount and the first 10 errors[{description,xPath}]; validate_document lists all) and the file stays as it was. A file that already had errors is saved when the edit adds none; the answer then has validation:{ok:false,tolerated:true,preExistingErrors,introducedErrors:0}. strict:true refuses every validator error. Each save is a history commit: message (a single line, up to 500 characters) and author (up to 100 characters, default ASTra Agent) name it. Paragraphs that share a paraId are given new ids (listed in `normalized`; revert_document returns the earlier state); strict refuses such a document. An empty or template title (such as \"Report\") is set from the cover title or the first heading and reported as titleSetFrom; a title already set is kept. Returns {ok:true,path,revision,dirty:false,validation,revisionsPending,changedValues:[{nodeId,before,after}] (at most 20 entries, each side up to 200 characters),styleWarnings?} (styleWarnings are advice and never block). Example {\"sessionId\":\"sess_abc\"} -> {\"ok\":true,\"path\":\"report.docx\"}. Workflow: open_document -> inspect_document -> search_content -> execute_batch -> save_document -> close_document. Always inspect first, batch second, save third.",
   "input_schema": {
    "$schema": "http://json-schema.org/draft-07/schema#",
    "type": "object",
@@ -1163,6 +1169,9 @@
      "type": "boolean"
     },
     "copy": {
+     "type": "boolean"
+    },
+    "overwrite": {
      "type": "boolean"
     }
    },

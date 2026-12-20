@@ -242,6 +242,7 @@ Validates all modified XML parts against ECMA-376 schema and commits changes to 
 | `stripMacros` | `boolean` | No | Explicit macro policy to strip macros on save. |
 | `strict` | `boolean` | No | Refuse every validator error, including errors the file already had when it was opened. Also refuses paragraphs that share a `w14:paraId`, which a save otherwise renumbers. Default: off, or the server flag `--strict-validation` / `ASTRA_STRICT_VALIDATION=1`. |
 | `copy` | `boolean` | No | Write a copy to `outPath` (Word's Save a Copy): the session keeps its own file, unsaved changes and history; nothing is committed. Needs an `outPath` other than the document's own file. |
+| `overwrite` | `boolean` | No | Write even when the file changed on disk after it was opened or last saved. Without it that save fails with `E_CONFLICT` and writes nothing. |
 
 **Returns:** `{ ok: true, sessionId, path, revision, commitOid, validation }`. When the file already had validator errors and the edit added none, `validation` is `{ ok: false, tolerated: true, preExistingErrors, introducedErrors: 0, messages }`; otherwise `{ ok: true }`.
 
@@ -438,6 +439,7 @@ Rolls back the document state to a previous commit, creating an append-only rest
 | `steps` | `number` | No | Number of commits to roll back. |
 | `commitOid` | `string` | No | Specific commit hash target to restore. |
 | `discardUnsaved` | `boolean` | No | Drop uncommitted changes (default: `false`). |
+| `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
 | `message` | `string` | No | Revert commit message (≤ 500 chars). |
 | `author` | `string` | No | Author identifier for revert commit (≤ 100 chars). |
 | `reason` | `string` | No | Audit reason string for revert log (≤ 500 chars). |
@@ -456,6 +458,7 @@ Re-applies the version undone by the last revert.
 | `message` | `string` | No | Redo commit message (≤ 500 chars). |
 | `author` | `string` | No | Author identifier for redo commit (≤ 100 chars). |
 | `reason` | `string` | No | Audit reason string for redo log (≤ 500 chars). |
+| `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
 
 **Returns:** `{ ok: true, sessionId, revision, commitOid }`
 

@@ -3,10 +3,10 @@ import { createHash } from 'crypto';
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 2275-2290 + 2300-3029).
 // Zero logic edits (sidecar/COMMIT_OID_RE/refresh/restore helpers live in ../diff and ../errors).
 import * as fsp from 'fs/promises';
-import { getEngineErrorCode, type OriginalInfo } from '../../../../internal';
+import { assertFileUnchanged, getEngineErrorCode, type OriginalInfo } from '../../../../internal';
 import { assertWriteTargetNoSymlink, checkoutCommit, commitChange, assertHistoryReadyForWrite, getHistory, getSidecarHistoryWarning, INCOMPLETE_SNAPSHOT_WARNING, trackedPredicateFor, writeFileNoFollow } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
-import { collectTrackedExtrasForGit, ensureGitRepo, resolveSessionOriginal } from '../../session-store';
+import { collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, resolveSessionOriginal } from '../../session-store';
 import {
   mcpError,
   mcpErrorFrom,
@@ -256,6 +256,10 @@ export async function handleRevertDocument(
           }
         );
       }
+      if (parsed.data.overwrite !== true && sidecarRepoExists(handle.filePath)) {
+        await assertFileUnchanged(handle.filePath, handle.lastWrittenSha256, 'revert_document',
+          'Close and open the file again to work on the new content, or pass overwrite: true to replace it with the earlier version.');
+      }
       if (!sidecarRepoExists(handle.filePath)) {
         throw Object.assign(new Error('revert_document: no saved history for this session yet'), {
           code: 'E_NOT_FOUND',
@@ -337,6 +341,7 @@ export async function handleRevertDocument(
         };
       }
       await assertHistoryReadyForWrite(handle.filePath);
+      if (parsed.data.overwrite === true) await keepReplacedVersion(handle.filePath, 'revert_document');
       let target: Awaited<ReturnType<typeof checkoutCommit>>;
       try {
         target = await checkoutCommit(handle.filePath, targetOid);
@@ -549,6 +554,10 @@ export async function handleRedoDocument(
             'call revert_document first to create a redoable state, then retry redo_document.',
         });
       }
+      if (parsed.data.overwrite !== true) {
+        await assertFileUnchanged(handle.filePath, handle.lastWrittenSha256, 'redo_document',
+          'Close and open the file again to work on the new content, or pass overwrite: true to replace it with the redone version.');
+      }
       // Author/reason hygiene matches the save/revert path (single-line,
       // capped; blank author falls back to the default). reason is preferred
       // over the legacy message when both are given.
@@ -557,6 +566,7 @@ export async function handleRedoDocument(
       const redoReasonText = redoReasonProvided ? sanitizeCommitMessage(parsed.data.reason, '') : '';
       const authorName = sanitizeCommitAuthor(parsed.data.author);
       await assertHistoryReadyForWrite(handle.filePath);
+      if (parsed.data.overwrite === true) await keepReplacedVersion(handle.filePath, 'redo_document');
       const redoBefore = collectAstIdTexts(handle.ast);
       // Snapshots for atomic rollback: revision markers, stack depth, the
       // live package and the on-disk bytes.

@@ -1,3 +1,4 @@
+import { assertFileUnchanged, isSameFile } from './file-fingerprint';
 import type { RevisionResolution } from './ooxml/revisions';
 import fs from 'fs';
 import fsp from 'fs/promises';
@@ -468,13 +469,16 @@ export class DocumentManager {
    */
   public async saveAsDocument(
     targetPath: string,
-    options?: { applyTypography?: boolean; typographyOptions?: TypographyOptions }
+    options?: { applyTypography?: boolean; typographyOptions?: TypographyOptions; overwrite?: boolean }
   ): Promise<{ astraDocPath: string; summary: StructuralSummary; typographyFixes: TypographicFix[]; styleWarnings: StyleWarning[] }> {
     if (!this.parser) {
       throw new Error("No active document loaded.");
     }
     // S1b follow-up item 1: at-use re-validation for the write target.
     const trustedTarget = assertSandboxPathAtUse(targetPath);
+    if (options?.overwrite !== true && this.activeDocPath && (await isSameFile(trustedTarget, this.activeDocPath))) {
+      await this.assertOwnFileUnchanged('saveDocument');
+    }
     const targetDir = path.dirname(trustedTarget);
     if (!fs.existsSync(targetDir)) {
       fs.mkdirSync(targetDir, { recursive: true });
@@ -516,6 +520,10 @@ export class DocumentManager {
     // The package parts for the history are collected BEFORE the destination is written, so a failure here
     // leaves the destination untouched.
     const packageExtras = this.collectPackageExtras();
+    // Only a save that is going to happen records what it replaces.
+    if (options?.overwrite === true) {
+      await (await import('./tool-layer/lib/session-store.js')).keepReplacedVersion(trustedTarget, 'saveDocument');
+    }
     await atomicWriteFile(trustedTarget, docxBuf);
     this.lastPersistedBuf = docxBuf;
 
@@ -589,6 +597,20 @@ export class DocumentManager {
     this.lastPersistedBuf = buf;
   }
 
+  /**
+   * Called before a change is made or written to the open file: something else may have changed the file since it was read or written here.
+   * Nothing is changed when this refuses.
+   */
+  private async assertOwnFileUnchanged(operation: 'saveDocument' | 'commitTransaction' | 'updateNode' | 'applyTrackedChanges' | 'undoLastAction' | 'redoLastAction'): Promise<void> {
+    if (!this.activeDocPath || !this.lastPersistedBuf) return;
+    await assertFileUnchanged(this.activeDocPath, createHash('sha256').update(this.lastPersistedBuf).digest('hex'), operation,
+      operation === 'saveDocument'
+        ? 'Open the document again to work on the new content, save to another path with saveAsDocument, or call saveDocument({ overwrite: true }) to replace the file.'
+        : operation === 'undoLastAction' || operation === 'redoLastAction'
+          ? 'Open the document again to work on the new content.'
+          : `Open the document again to work on the new content, or call saveDocument({ overwrite: true }) to replace the file and then ${operation} again.`);
+  }
+
   private restoreLastPersisted(): void {
     if (!this.parser || !this.lastPersistedBuf) return;
     const entries = new Map<string, Buffer>();
@@ -628,6 +650,7 @@ export class DocumentManager {
     if (!this.parser || !this.activeDocPath) {
       throw new Error("No active document.");
     }
+    await this.assertOwnFileUnchanged('commitTransaction');
     this.transactionSnapshot = null;
     // UX-C item 1: empty-autosave no-op gate (autosave only).
     if (opts?.autosave === true && this.lastCommittedXmlHash !== null) {
@@ -680,6 +703,7 @@ export class DocumentManager {
     if (!this.parser || !this.activeDocPath) {
       throw new Error("No active document.");
     }
+    await this.assertOwnFileUnchanged('updateNode');
 
     // Update in-memory DOM
     this.parser.updateNode(nodeId, newXml);
@@ -707,7 +731,7 @@ export class DocumentManager {
    * @public
    */
   public async saveDocument(
-    options?: { applyTypography?: boolean; typographyOptions?: TypographyOptions }
+    options?: { applyTypography?: boolean; typographyOptions?: TypographyOptions; overwrite?: boolean }
   ): Promise<{ astraDocPath: string; summary: StructuralSummary; typographyFixes: TypographicFix[]; styleWarnings: StyleWarning[] }> {
     if (!this.activeDocPath) {
       throw new Error("No active document path.");
@@ -764,6 +788,7 @@ export class DocumentManager {
     if (!this.parser || !this.activeDocPath) {
       throw new Error("No active document.");
     }
+    await this.assertOwnFileUnchanged('undoLastAction');
 
     try {
       // 1. Revert the git tree (document.xml + media/rels/styles/headers) and
@@ -864,6 +889,7 @@ export class DocumentManager {
    */
   public async applyTrackedChanges(mode: 'accept' | 'reject'): Promise<RevisionResolution> {
     if (!this.parser) throw new Error("No active document.");
+    await this.assertOwnFileUnchanged('applyTrackedChanges');
     const result = this.parser.applyTrackedChanges(mode);
     if (!this.activeDocPath) return result;
     const resolvedBuf = this.parser.rezip();
@@ -913,6 +939,7 @@ export class DocumentManager {
     if (!this.parser || !this.activeDocPath) {
       throw new Error("No active document.");
     }
+    await this.assertOwnFileUnchanged('redoLastAction');
     const redoSnapshot = this.redoStack.pop();
     if (!redoSnapshot) {
       return { success: false, atLatestState: true };

@@ -14,6 +14,8 @@ ASTra edits a `.docx` file in place and checks the result before it writes. You 
 
 Both give the same results: the same operations, the same node ids, the same checks.
 
+Use one way per file. While a document is open with the MCP tools, do not change the file with `astra` commands: `save_document` then refuses with `E_CONFLICT`. Save and close first, or open it again.
+
 ## The loop
 
 1. **Read the outline.** MCP `inspect_document` with `fidelity: "outline"`, or `astra inspect <file> --outline`. Do not read the whole document to find one paragraph.

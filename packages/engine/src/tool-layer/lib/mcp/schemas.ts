@@ -136,6 +136,8 @@ export const SaveDocumentSchema = z
     // copy:true writes a copy to outPath, as Word's Save a Copy: the session keeps its own file, its unsaved
     // changes and its history; nothing is committed. Needs an outPath other than the document's own file.
     copy: z.boolean().optional(),
+    // overwrite:true writes even when the document's own file changed on disk after it was opened or last saved.
+    overwrite: z.boolean().optional(),
   })
   .strict();
 
@@ -159,6 +161,7 @@ export const RevertDocumentSchema = z
     steps: z.number().int().min(1).optional(),
     commitOid: z.string().min(1).max(128).optional(),
     discardUnsaved: z.boolean().optional(),
+    overwrite: z.boolean().optional(),
     message: z.string().max(500).optional(),
     author: z.string().max(100).optional(),
     reason: z.string().max(500).optional(),
@@ -168,6 +171,7 @@ export const RevertDocumentSchema = z
 export const RedoDocumentSchema = z
   .object({
     sessionId: z.string().min(1).max(128),
+    overwrite: z.boolean().optional(),
     message: z.string().max(500).optional(),
     author: z.string().max(100).optional(),
     reason: z.string().max(500).optional(),

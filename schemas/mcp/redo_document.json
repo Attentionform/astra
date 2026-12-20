@@ -1,6 +1,6 @@
 {
   "name": "redo_document",
-  "description": "Re-apply the state that the last revert_document undid, as a new head commit. An empty stack fails with E_NOT_FOUND and atLatestState:true; a new execute_batch edit clears the stack and each redo uses one entry. author and reason are optional, as in revert_document. Returns {ok:true,revision,dirty:false,changedValues}. Example {\"sessionId\":\"sess_abc\"}.",
+  "description": "Re-apply the state that the last revert_document undid, as a new head commit. A file changed on disk refuses with E_CONFLICT unless overwrite:true. An empty stack fails with E_NOT_FOUND and atLatestState:true; a new execute_batch edit clears the stack and each redo uses one entry. author and reason are optional, as in revert_document. Returns {ok:true,revision,dirty:false,changedValues}. Example {\"sessionId\":\"sess_abc\"}.",
   "parameters": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
@@ -9,6 +9,9 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 128
+      },
+      "overwrite": {
+        "type": "boolean"
       },
       "message": {
         "type": "string",

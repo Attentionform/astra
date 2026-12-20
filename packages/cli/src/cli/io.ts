@@ -1,11 +1,24 @@
+import { createHash } from 'node:crypto';
+import { assertFileUnchanged } from '@attentionform/astra-engine/internal';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { AdmZip, clampZipEntryTimes, ZIP_CEILING_MAX_RATIO_ENV, ZIP_CEILING_MAX_UNCOMPRESSED_ENV } from '@attentionform/astra-engine/internal';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 
+/** What each file held when this command read it. */
+const readHashes = new Map<string, string>();
+const sha256 = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex');
+
+/** Starts a new command: what an earlier one read says nothing about the files now. */
+export function forgetReadFiles(): void {
+  readHashes.clear();
+}
+
 export async function readDocx(file: string): Promise<Buffer> {
   try {
-    return await fsp.readFile(file);
+    const bytes = await fsp.readFile(file);
+    readHashes.set(path.resolve(file), sha256(bytes));
+    return bytes;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     throw new Error(`cannot read "${file}": ${msg}`);
@@ -271,6 +284,8 @@ export function clearDocumentBody(buf: Buffer): Buffer {
 }
 
 export async function writeDocx(file: string, buf: Buffer): Promise<void> {
+  // Another command or program may have changed the file while this one worked on what it had read.
+  await assertFileUnchanged(path.resolve(file), readHashes.get(path.resolve(file)), 'write', 'Run the command again: it reads the new content.');
   try {
     const abs = path.resolve(file);
     await fsp.mkdir(path.dirname(abs), { recursive: true });
@@ -280,6 +295,7 @@ export async function writeDocx(file: string, buf: Buffer): Promise<void> {
     try {
       await fsp.writeFile(tmp, buf);
       await fsp.rename(tmp, abs);
+      readHashes.set(abs, sha256(buf));
     } catch (err: unknown) {
       try {
         await fsp.unlink(tmp);

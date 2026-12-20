@@ -1677,7 +1677,8 @@ export async function commitStateIfDiffersFromHead(
   xmlContent: string,
   message: string,
   extraFiles: Record<string, Buffer> = {},
-  author?: string
+  author?: string,
+  required = false
 ): Promise<string | null> {
   try {
     const entries = await getHistory(docPath);
@@ -1693,7 +1694,9 @@ export async function commitStateIfDiffersFromHead(
     }
     if (same) return null;
     return await commitChange(docPath, xmlContent, message, extraFiles, undefined, author);
-  } catch {
+  } catch (err) {
+    // `required`: the caller is about to destroy this state, so a version that cannot be recorded must stop it.
+    if (required) throw err;
     return null;
   }
 }
