@@ -291,8 +291,9 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     }
     // `everyRow` is a field of the worker protocol, not of the MCP tool: inspect_document then answers with the whole document at once.
     const everyRow = method === 'inspect_document' && params['everyRow'] === true;
-    const { everyRow: _asked, ...toolParams } = params;
-    const parsed = tool.schema.safeParse(everyRow ? toolParams : params);
+    const toolParams = { ...params };
+    if (everyRow) delete toolParams['everyRow'];
+    const parsed = tool.schema.safeParse(toolParams);
     if (!parsed.success) {
       const { message: why, remedy } = describeValidationFailure(method, parsed.error.issues, params);
       fail(id, { code: 'E_VALIDATION', message: why, remedy });
