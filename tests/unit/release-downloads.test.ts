@@ -64,7 +64,7 @@ describe('release workflow: downloads', () => {
 
 describe('a dry run', () => {
   it('asks for no environment: an empty string before || would still pick the protected one', () => {
-    const text = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../../.github/workflows/release.yml'), 'utf8') as string;
+    const text = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/release.yml'), 'utf8');
     expect(text).not.toMatch(/&& '' \|\|/);
     expect(text.match(/!inputs\.dry_run && 'release' \|\| ''/g)).toHaveLength(2);
   });
