@@ -350,8 +350,8 @@ describe('Wave 1F: Deterministic zip timestamps (P0-8) & Zip bomb ceilings (T-2)
           {
             entryName: 'word/document.xml',
             header: {
-              size: 10240, // 10 KB
-              compressedSize: 50, // ratio 204.8:1 > 100:1
+              size: 6291456, // 6 MB, above the floor for XML parts
+              compressedSize: 30720, // ratio 204.8:1 > 100:1
               time: new Date(),
             },
           },
@@ -359,7 +359,7 @@ describe('Wave 1F: Deterministic zip timestamps (P0-8) & Zip bomb ceilings (T-2)
       };
 
       expect(() => checkZipBombCeilings(mockZip)).toThrowError(
-        /\[E_LIMIT\] zip bomb ceiling: entry 'word\/document\.xml' ratio 204.8:1 exceeds 100:1 \(size 10240, compressed 50\)/
+        /\[E_LIMIT\] zip bomb ceiling: entry 'word\/document\.xml' ratio 204.8:1 exceeds 100:1 \(size 6291456, compressed 30720\)/
       );
     });
 
@@ -369,7 +369,7 @@ describe('Wave 1F: Deterministic zip timestamps (P0-8) & Zip bomb ceilings (T-2)
       // Patch styles.xml in CD to claim ratio > 100:1
       const crafted = patchCentralDirectory(validDocx, (entry) => {
         if (entry.name === 'word/styles.xml') {
-          return { uncompressedSize: 5000, compressedSize: 20 }; // 250:1 ratio
+          return { uncompressedSize: 6000000, compressedSize: 24000 }; // 250:1 ratio
         }
       });
 
@@ -386,17 +386,17 @@ describe('Wave 1F: Deterministic zip timestamps (P0-8) & Zip bomb ceilings (T-2)
       const entries = Array.from({ length: 20 }, (_, i) => ({
         entryName: `part${i}.xml`,
         header: {
-          size: 500,
-          compressedSize: 400,
+          size: 500000,
+          compressedSize: 400000,
           time: new Date(),
         },
       }));
 
       const mockZip: ZipLike = { getEntries: () => entries };
 
-      // Wire is 80 bytes -> overall ratio = 10000 / 80 = 125:1 > 100:1
-      expect(() => checkZipBombCeilings(mockZip, { sourceCompressedBytes: 80 })).toThrowError(
-        /\[E_LIMIT\] zip bomb ceiling: overall ratio 125\.0:1 exceeds 100:1 \(total 10000, wire 80\)/
+      // Wire is 80000 bytes -> overall ratio = 10000000 / 80000 = 125:1 > 100:1
+      expect(() => checkZipBombCeilings(mockZip, { sourceCompressedBytes: 80000 })).toThrowError(
+        /\[E_LIMIT\] zip bomb ceiling: overall ratio 125\.0:1 exceeds 100:1 \(total 10000000, wire 80000\)/
       );
     });
 
@@ -407,7 +407,7 @@ describe('Wave 1F: Deterministic zip timestamps (P0-8) & Zip bomb ceilings (T-2)
       // above it: ten entries of 69,000 bytes against a wire size of about 5KB is ~136:1. The wire size
       // moves when the template grows, so the entry size leaves room for a wire size up to ~6.9KB.
       const crafted = patchCentralDirectory(validDocx, () => {
-        return { uncompressedSize: 69000, compressedSize: 700 };
+        return { uncompressedSize: 690000, compressedSize: 7000 };
       });
 
       expect(() => new DocxParser(crafted)).toThrowError(
@@ -622,7 +622,7 @@ describe('R-8: tunable zip-bomb ceilings (env + flags) and single-prefix E_LIMIT
       getEntries: () => [
         {
           entryName: 'word/document.xml',
-          header: { size: 45056, compressedSize: 400, time: new Date() },
+          header: { size: 6000000, compressedSize: 50000, time: new Date() },
         },
       ],
     };
@@ -634,7 +634,7 @@ describe('R-8: tunable zip-bomb ceilings (env + flags) and single-prefix E_LIMIT
     // bytes = 126.5:1). Headers are truthful, so the payload inflates fine
     // once the ceiling is raised — no header lying involved.
     const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-    const run = 'A'.repeat(43000);
+    const run = 'A'.repeat(6_000_000);
     const minDoc =
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t xml:space="preserve">${run}</w:t></w:r></w:p>` +
@@ -690,7 +690,7 @@ describe('R-8: tunable zip-bomb ceilings (env + flags) and single-prefix E_LIMIT
 
   it('legit 44 KB repeat entry is rejected at default but passes with raised knob', () => {
     expect(() => checkZipBombCeilings(repeatEntryZip())).toThrowError(
-      /\[E_LIMIT\] zip bomb ceiling: entry 'word\/document\.xml' ratio 112\.6:1 exceeds 100:1/
+      /\[E_LIMIT\] zip bomb ceiling: entry 'word\/document\.xml' ratio 120\.0:1 exceeds 100:1/
     );
     expect(() => checkZipBombCeilings(repeatEntryZip(), { maxRatio: 200 })).not.toThrow();
     process.env[RATIO_ENV] = '200';
@@ -703,7 +703,7 @@ describe('R-8: tunable zip-bomb ceilings (env + flags) and single-prefix E_LIMIT
       expect.unreachable('should have thrown');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      expect(msg).toMatch(/Remedy: raise ASTRA_MAX_RATIO \/ --max-ratio above 112\.6 \(current ceiling 100\)/);
+      expect(msg).toMatch(/Remedy: raise ASTRA_MAX_RATIO \/ --max-ratio above 120\.0 \(current ceiling 100\)/);
     }
   });
 
@@ -727,9 +727,9 @@ describe('R-8: tunable zip-bomb ceilings (env + flags) and single-prefix E_LIMIT
   it('real DocxParser load honors ASTRA_MAX_RATIO env (reject default, load raised)', () => {
     const crafted = craftRepeatDocx();
     expect(() => new DocxParser(crafted)).toThrowError(
-      /\[E_LIMIT\] zip bomb ceiling: entry 'word\/document\.xml' ratio 126\.5:1 exceeds 100:1/
+      /\[E_LIMIT\] zip bomb ceiling: entry 'word\/document\.xml' ratio \d+\.\d:1 exceeds 100:1/
     );
-    process.env[RATIO_ENV] = '200';
+    process.env[RATIO_ENV] = '2000';
     const parser = new DocxParser(crafted);
     expect(parser.getStructuralSummary().nodes.length).toBeGreaterThan(0);
   });
@@ -745,7 +745,7 @@ describe('R-8: tunable zip-bomb ceilings (env + flags) and single-prefix E_LIMIT
       expect(stderr).not.toContain('[E_VALIDATION]');
       expect(stderr).not.toContain('[E_LIMIT][E_LIMIT]');
       expect(stderr).toMatch(/Remedy:.*ASTRA_MAX_RATIO/);
-      expect(stderr).toMatch(/126\.5/);
+      expect(stderr).toMatch(/\d+\.\d:1/);
     } finally {
       fs.unlinkSync(file);
     }
@@ -755,7 +755,7 @@ describe('R-8: tunable zip-bomb ceilings (env + flags) and single-prefix E_LIMIT
     const file = writeTmp(craftRepeatDocx(), 'flag');
     try {
       const cap = captureConsole();
-      const code = await runCli(['validate', file, '--max-ratio', '200']);
+      const code = await runCli(['validate', file, '--max-ratio', '2000']);
       expect(code).toBe(EXIT_OK);
       expect(cap.out.join('\n')).toContain(`VALID ${file}`);
 
@@ -776,7 +776,7 @@ describe('R-8: tunable zip-bomb ceilings (env + flags) and single-prefix E_LIMIT
       expect((cap.err.join('\n').match(/\[E_LIMIT\]/g) ?? []).length).toBe(1);
 
       const cap2 = captureConsole();
-      expect(await runCli(['inspect', file, '--max-ratio=200'])).toBe(EXIT_OK);
+      expect(await runCli(['inspect', file, '--max-ratio=2000'])).toBe(EXIT_OK);
       expect(cap2.out.join('\n')).toMatch(/rows=\d+/);
     } finally {
       fs.unlinkSync(file);
@@ -787,7 +787,7 @@ describe('R-8: tunable zip-bomb ceilings (env + flags) and single-prefix E_LIMIT
     const file = writeTmp(craftRepeatDocx(), 'batch-in');
     const outFile = path.join(os.tmpdir(), `astra-r8-${process.pid}-${Date.now()}-batch-out.docx`);
     try {
-      process.env[RATIO_ENV] = '200';
+      process.env[RATIO_ENV] = '2000';
       const target = new DocxParser(fs.readFileSync(file)).getStructuralSummary().nodes[0].id;
       delete process.env[RATIO_ENV];
       const opsPath = path.join(os.tmpdir(), `astra-r8-${process.pid}-${Date.now()}-ops.json`);
@@ -798,7 +798,7 @@ describe('R-8: tunable zip-bomb ceilings (env + flags) and single-prefix E_LIMIT
         expect((cap.err.join('\n').match(/\[E_LIMIT\]/g) ?? []).length).toBe(1);
 
         const cap2 = captureConsole();
-        expect(await runCli(['batch', file, opsPath, '--out', outFile, '--max-ratio', '200'])).toBe(EXIT_OK);
+        expect(await runCli(['batch', file, opsPath, '--out', outFile, '--max-ratio', '2000'])).toBe(EXIT_OK);
         expect(cap2.out.join('\n')).toContain('BATCH OK');
         expect(fs.existsSync(outFile)).toBe(true);
       } finally {

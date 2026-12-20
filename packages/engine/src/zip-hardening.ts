@@ -114,6 +114,16 @@ export const ZIP_BOMB_MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 /** Fail-closed ceiling for compression ratio (100:1). */
 export const ZIP_BOMB_MAX_RATIO = 100;
 
+/**
+ * Without a ratio of the caller's own, a picture part has no ratio rule (it is never parsed), an XML part has it only above this size (short
+ * repeated paragraphs pack far past 100:1 and are ordinary documents), and every other part has it from the small floor. The limit on the
+ * unpacked total applies to all of them.
+ */
+export const ZIP_BOMB_XML_RATIO_MIN_BYTES = 5 * 1024 * 1024;
+
+const PICTURE_PART = /(^|\/)media\/[^/]+\.(bmp|png|jpe?g|gif|tiff?|emf|wmf)$/i;
+const XML_PART = /\.(xml|rels|svg|vml)$/i;
+
 /** Entries smaller than this skip ratio checks (avoids tiny-file noise). */
 export const ZIP_BOMB_RATIO_MIN_ENTRY_BYTES = 1024;
 
@@ -309,6 +319,9 @@ export function checkZipBombCeilings(
   const maxUncompressed =
     opts?.maxUncompressedBytes ?? resolveMaxUncompressedBytes();
   const maxRatio = opts?.maxRatio ?? resolveMaxRatio();
+  // A ratio the caller chose, by option or environment, is applied to every part.
+  const chosen = opts?.maxRatio !== undefined || Number(process.env[ZIP_CEILING_MAX_RATIO_ENV]?.trim() || NaN) > 0;
+  let pictureBytes = 0;
   const entries = zip.getEntries() ?? [];
   if (!Array.isArray(entries)) {
     throw new Error(
@@ -360,7 +373,10 @@ export function checkZipBombCeilings(
           `Remedy: raise ASTRA_MAX_UNCOMPRESSED_BYTES / --max-uncompressed-bytes above ${total} (current ceiling ${maxUncompressed}) or use a smaller document`
       );
     }
-    if (size >= ZIP_BOMB_RATIO_MIN_ENTRY_BYTES) {
+    const picture = !chosen && PICTURE_PART.test(name);
+    if (picture) pictureBytes += size;
+    const floor = !chosen && XML_PART.test(name) ? ZIP_BOMB_XML_RATIO_MIN_BYTES : ZIP_BOMB_RATIO_MIN_ENTRY_BYTES;
+    if (!picture && size >= floor) {
       const ratio = size / Math.max(1, compressed);
       if (ratio > maxEntryRatio) maxEntryRatio = ratio;
       if (ratio > maxRatio) {
@@ -375,7 +391,8 @@ export function checkZipBombCeilings(
   const wire = opts?.sourceCompressedBytes;
   if (typeof wire === 'number' && Number.isFinite(wire) && wire > 0) {
     overallRatio = total / wire;
-    if (overallRatio > maxRatio) {
+    const judged = total - pictureBytes;
+    if (judged / wire > maxRatio && (chosen || judged >= ZIP_BOMB_XML_RATIO_MIN_BYTES)) {
       throw new Error(
         `[E_LIMIT] zip bomb ceiling: overall ratio ${overallRatio.toFixed(1)}:1 exceeds ${maxRatio}:1 (total ${total}, wire ${wire}). ` +
           `Remedy: raise ASTRA_MAX_RATIO / --max-ratio above ${overallRatio.toFixed(1)} (current ceiling ${maxRatio}) or use a less compressible document`

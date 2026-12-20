@@ -69,7 +69,7 @@ Document validation on buffer workflows uses `@attentionform/ooxml-validator`'s 
 
 ### 3.3 Resource Limits & Decompression Bombs
 To protect against zip bombs and decompression exhaustion attacks:
-- **Maximum Compression Ratio**: By default, decompression ratios exceeding 100:1 are rejected (`--max-ratio`).
+- **Maximum Compression Ratio**: By default, a part that unpacks past 100:1 is rejected. An XML part is judged this way only above 5 MB, because short repeated paragraphs pack far past 100:1, and a picture part under `media/` is not judged, because it is never parsed. A ratio you pass (`--max-ratio`, `maxRatio`, `ASTRA_MAX_RATIO`) applies to every part.
 - **Uncompressed Size Limit**: The total uncompressed archive size is capped at 200MB by default (`--max-uncompressed-bytes`).
 - **Validator Worker Decompression Bounds**: In the streaming schema validator, incoming compressed archives are bounded by `maxDocBytes` (64 MiB) and execution is guarded by the client timeout (default 20 s); highly compressed XML parts are unpacked into bounded streams subject to .NET OpenXmlPackage reading limits.
 
