@@ -4,7 +4,7 @@ import * as path from 'path';
 import { type BaseOperation, type OperationInput, getEngineErrorCode } from '../../../../internal';
 import { searchDocument, searchMatches, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '../../../../search';
 import { assertEngineQuotas, BatchOperationsSchema, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, operationIssueRemedy, revisionsRemedy, validateOperationsStrict } from '../../../../internal';
-import { canonicalizeForMcp, getMcpAllowedRoots, type McpSessionStore } from '../../session-store';
+import { canonicalizeForMcp, soleNamedRoot, getMcpAllowedRoots, type McpSessionStore } from '../../session-store';
 import { assertPathAllowed, resolveMcpStyleGuide } from '../../../tools/compose-document';
 import { readEngineNormalized, readParserNormalizations, mergeNormalized } from '../normalize-read';
 import {
@@ -228,6 +228,8 @@ export async function handleExecuteBatch(
           batchAllowedDir = assertPathAllowed(explicit, getMcpAllowedRoots());
         } else if (path.isAbsolute(handle.filePath)) {
           batchAllowedDir = canonicalizeForMcp(path.resolve(path.dirname(handle.filePath)));
+        } else if (soleNamedRoot() !== undefined) {
+          batchAllowedDir = assertPathAllowed(soleNamedRoot()!, getMcpAllowedRoots());
         } else {
           throw Object.assign(
             new Error(

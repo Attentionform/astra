@@ -542,6 +542,15 @@ export function describeAllowedFolders(): string {
 setTrustedWriteRootsProvider(getMcpAllowedRoots);
 
 /**
+ * The one folder the server was given, when it was given exactly one. A document that has no file yet reads its pictures from there; the
+ * caller could name the same folder as `allowedDir`, so this reaches nothing new.
+ */
+export function soleNamedRoot(): string | undefined {
+  const named = [...new Set(getExistingExtraRoots())];
+  return named.length === 1 ? named[0] : undefined;
+}
+
+/**
  * H2: explicit-flag/env extra roots that actually exist as directories.
  * Non-existent entries (typos, stale mounts, phantom widening) are dropped
  * instead of joining the jail lexically.

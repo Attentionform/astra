@@ -9,6 +9,7 @@ import {
   canonicalizeForMcp,
   describeAllowedFolders,
   getMcpAllowedRoots,
+  soleNamedRoot,
   type DocHandle,
   type McpSessionStore,
 } from '../lib/session-store';
@@ -330,7 +331,13 @@ export async function handleComposeDocument(
     );
   }
 
-  const allowedDir = parsed.data.allowedDir;
+  let allowedDir = parsed.data.allowedDir;
+  // A document with no file yet and pictures or charts to read: the server's one folder, when it was given exactly one.
+  const sole = soleNamedRoot();
+  if (allowedDir === undefined && sole !== undefined && parsed.data.markdown.includes('![')) {
+    const inMemory = await store.withSession(parsed.data.sessionId, async (handle) => !path.isAbsolute(handle.filePath)).catch(() => false);
+    if (inMemory) allowedDir = sole;
+  }
 
   // Jail gate before any compile or asset read: an allowedDir outside the
   // workspace roots fails closed here, even for sources without asset refs.

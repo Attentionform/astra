@@ -13,6 +13,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **A new MCP document can use pictures from the server's folder.** When the server was started with exactly one allowed folder, `execute_batch` and `compose_document` on a document that has no file yet read picture and chart files from it without `allowedDir`.
 - **A table row can go above the first.** `addRow` with `afterIndex: 0` puts the row on top, with the first row's format; above a repeated header row it repeats too.
 - **A header or footer without `sectionIndex` reaches every section except a full-bleed cover.** On a report or proposal it went onto the cover only. It now writes each section that has its own, warns when one differed, and leaves a `first` page header on section 1. A picture, table or page number inserted into a header or footer goes into the first section after the cover. This changes behavior.
 - **A page number or word count inserted into the body showed the words `PAGE` or `NUMWORDS` in Word.** The field now holds the number this engine counts or estimates, and Word updates it when the file is opened. A word count in a header or footer showed nothing and now does the same.
