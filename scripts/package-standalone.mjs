@@ -56,16 +56,30 @@ mkdirSync(outDir, { recursive: true });
 const work = mkdtempSync(path.join(tmpdir(), 'astra-package-'));
 try {
   let validator = option('--validator');
-  let notices = [];
   if (!validator) {
     run('npm', ['pack', `@attentionform/ooxml-validator-${target}@${version}`, '--pack-destination', work, '--silent'], work);
     const tgz = readdirSync(work).find((f) => f.endsWith('.tgz'));
     if (!tgz) fail(`npm gave no package for @attentionform/ooxml-validator-${target}@${version}`);
     run(tarProgram(), ['-xzf', tgz], work);
     validator = path.join(work, 'package', windows ? 'ooxml-validator.exe' : 'ooxml-validator');
-    notices = ['NOTICE', 'THIRD_PARTY_NOTICES.md', 'DOTNET-LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT'].map((n) => path.join(work, 'package', n)).filter(existsSync);
   }
   if (!existsSync(validator)) fail(`the validator file '${validator}' does not exist`);
+
+  // The licence files, by the name they have in the archive. A release without one of them breaks the terms of what it holds.
+  const notices = {
+    LICENSE: path.join(root, 'LICENSE'),
+    NOTICE: path.join(root, 'NOTICE'),
+    'THIRD_PARTY_NOTICES.md': path.join(root, 'THIRD_PARTY_NOTICES.md'),
+    'BUN-NOTICES.md': path.join(root, 'packaging', 'BUN-NOTICES.md'),
+    'LGPL-2.0.txt': path.join(root, 'packaging', 'LGPL-2.0.txt'),
+    'LGPL-2.1.txt': path.join(root, 'packaging', 'LGPL-2.1.txt'),
+    'BUNDLED-NOTICES.txt': `${binary}.notices.txt`,
+    'DOTNET-LICENSE.TXT': path.join(path.dirname(validator), 'DOTNET-LICENSE.TXT'),
+    'THIRD-PARTY-NOTICES.TXT': path.join(path.dirname(validator), 'THIRD-PARTY-NOTICES.TXT'),
+  };
+  for (const [as, file] of Object.entries(notices)) {
+    if (!existsSync(file)) fail(`the licence file ${as} is missing (${file}). Remedy: build the program with scripts/build-standalone.mjs and the validator with its build:native script; both leave their notices beside them.`);
+  }
 
   const name = `astra-${version}-${target}`;
   const folder = path.join(work, name);
@@ -76,11 +90,7 @@ try {
     chmodSync(path.join(folder, 'astra'), 0o755);
     chmodSync(path.join(folder, 'ooxml-validator'), 0o755);
   }
-  copyFileSync(path.join(root, 'LICENSE'), path.join(folder, 'LICENSE'));
-  for (const n of [path.join(root, 'NOTICE'), ...notices]) {
-    const dest = path.join(folder, path.basename(n) === 'NOTICE' && n !== path.join(root, 'NOTICE') ? 'VALIDATOR-NOTICE' : path.basename(n));
-    if (existsSync(n)) copyFileSync(n, dest);
-  }
+  for (const [as, file] of Object.entries(notices)) copyFileSync(file, path.join(folder, as));
 
   const archive = `${name}.${windows ? 'zip' : 'tar.gz'}`;
   const archivePath = path.join(outDir, archive);

@@ -44,8 +44,8 @@ function Test-SameFolder([string]$A, [string]$B) {
   return ($x -ieq $y)
 }
 
-# The licence files that the release carries are kept beside the program.
-$notices = @('LICENSE', 'NOTICE', 'VALIDATOR-NOTICE', 'THIRD_PARTY_NOTICES.md', 'DOTNET-LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')
+# The licence files that the release carries are kept in the folder astra-licenses beside the program: the program folder is shared with other tools.
+$notices = @('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'BUN-NOTICES.md', 'LGPL-2.0.txt', 'LGPL-2.1.txt', 'BUNDLED-NOTICES.txt', 'DOTNET-LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')
 
 function Remove-FromUserPath([string]$Folder) {
   $current = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -58,14 +58,21 @@ if ($Uninstall) {
   # What setup put into the assistants goes first: it needs the program.
   $program = Join-Path $Dir 'astra.exe'
   if (Test-Path -LiteralPath $program) {
-    & $program setup --remove
-    if ($LASTEXITCODE -ne 0) { Write-Output 'note: some assistant settings were not changed (see above)' }
+    # A program that cannot run (damaged, or built for another processor) must not stop the uninstall.
+    try {
+      & $program setup --remove
+      if ($LASTEXITCODE -ne 0) { Write-Output 'note: some assistant settings were not changed (see above)' }
+    } catch {
+      Write-Output "note: the program did not run, so the assistant settings were not changed: $($_.Exception.Message)"
+    }
   }
   foreach ($f in @('astra.exe', 'ooxml-validator.exe')) {
     $p = Join-Path $Dir $f
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force; Write-Output "removed $p" }
   }
-  foreach ($f in $notices) { Remove-Item -LiteralPath (Join-Path $Dir $f) -Force -ErrorAction SilentlyContinue }
+  $licences = Join-Path $Dir 'astra-licenses'
+  foreach ($f in $notices) { Remove-Item -LiteralPath (Join-Path $licences $f) -Force -ErrorAction SilentlyContinue }
+  if ((Test-Path -LiteralPath $licences) -and -not (Get-ChildItem -LiteralPath $licences -Force)) { Remove-Item -LiteralPath $licences -Force }
   if (-not $NoPath) { Remove-FromUserPath $Dir }
   exit 0
 }
@@ -125,9 +132,11 @@ try {
     # A program that is running keeps its old file: it is removed by the next install.
     if (Test-Path -LiteralPath "$dest.old") { Write-Output "note: $dest.old is still in use; the next install removes it" }
   }
+  $licences = Join-Path $Dir 'astra-licenses'
+  New-Item -ItemType Directory -Force -Path $licences | Out-Null
   foreach ($f in $notices) {
     $from = Join-Path $src $f
-    if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $Dir $f) -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $licences $f) -Force }
   }
 
   if (-not $NoPath) {

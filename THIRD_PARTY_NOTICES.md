@@ -2,6 +2,8 @@
 
 ASTra includes third-party software. The notices below are provided as required by their licenses.
 
+The standalone `astra` program (release archives, the `attentionform-astra` wheels and the server image) holds more: the Bun runtime with its libraries, listed in `BUN-NOTICES.md`, and the npm packages bundled into it, listed with their licences in `BUNDLED-NOTICES.txt`. Both files are part of every such download.
+
 ---
 
 ## 1. xarsh/ooxml-validator

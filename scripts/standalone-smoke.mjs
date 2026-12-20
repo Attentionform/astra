@@ -62,6 +62,9 @@ try {
   let r = install(windows ? ['-NoSetup'] : ['--no-setup']);
   check(r.status === 0, `the installer installs the archive (${(r.stderr || r.stdout).trim().split('\n').pop()})`);
   check(existsSync(path.join(bin, exe('astra'))) && existsSync(path.join(bin, exe('ooxml-validator'))), 'the program and the validator are in the folder');
+  const licences = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'BUN-NOTICES.md', 'LGPL-2.0.txt', 'LGPL-2.1.txt', 'BUNDLED-NOTICES.txt', 'DOTNET-LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT'];
+  const absent = licences.filter((f) => !existsSync(path.join(bin, 'astra-licenses', f)));
+  check(absent.length === 0, `every licence file is installed${absent.length ? ` (missing: ${absent.join(', ')})` : ''}`);
 
   // Run with a PATH that has no Node.js and no OOXML_VALIDATOR_CLI: the validator must be found beside the program.
   const systemPath = windows ? [process.env.SystemRoot ? path.join(process.env.SystemRoot, 'System32') : 'C:\\Windows\\System32', process.env.SystemRoot ?? 'C:\\Windows'] : ['/usr/bin', '/bin'];

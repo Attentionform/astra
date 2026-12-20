@@ -16,8 +16,8 @@
 #                       <base>/latest/download/<file> and <base>/download/v<version>/<file>. A file:// URL works.
 set -eu
 
-# The licence files that the release carries are kept beside the program.
-NOTICES="LICENSE NOTICE VALIDATOR-NOTICE THIRD_PARTY_NOTICES.md DOTNET-LICENSE.TXT THIRD-PARTY-NOTICES.TXT"
+# The licence files that the release carries are kept in the folder astra-licenses beside the program: the program folder is shared with other tools.
+NOTICES="LICENSE NOTICE THIRD_PARTY_NOTICES.md BUN-NOTICES.md LGPL-2.0.txt LGPL-2.1.txt BUNDLED-NOTICES.txt DOTNET-LICENSE.TXT THIRD-PARTY-NOTICES.TXT"
 
 BASE="${ASTRA_DOWNLOAD_BASE:-https://github.com/Attentionform/astra/releases}"
 VERSION="${ASTRA_VERSION:-}"
@@ -57,7 +57,8 @@ if [ "$UNINSTALL" = 1 ]; then
   for f in astra ooxml-validator; do
     if [ -e "$DIR/$f" ]; then rm -f "$DIR/$f"; printf 'removed %s\n' "$DIR/$f"; fi
   done
-  for f in $NOTICES; do rm -f "$DIR/$f"; done
+  for f in $NOTICES; do rm -f "$DIR/astra-licenses/$f"; done
+  rmdir "$DIR/astra-licenses" 2>/dev/null || true
   exit 0
 fi
 
@@ -129,8 +130,9 @@ for f in ooxml-validator astra; do
   chmod 755 "$DIR/.$f.new.$$"
   mv -f "$DIR/.$f.new.$$" "$DIR/$f"
 done
+mkdir -p "$DIR/astra-licenses" || die "cannot make $DIR/astra-licenses."
 for f in $NOTICES; do
-  if [ -f "$SRC/$f" ]; then cp "$SRC/$f" "$DIR/$f" 2>/dev/null || true; fi
+  if [ -f "$SRC/$f" ]; then cp "$SRC/$f" "$DIR/astra-licenses/$f" || die "cannot write the licence files to $DIR/astra-licenses."; fi
 done
 
 SHOWN="$("$DIR/astra" --version 2>/dev/null | sed 's/^astra //' || true)"

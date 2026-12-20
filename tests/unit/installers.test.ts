@@ -17,6 +17,15 @@ const cpu = process.arch === 'arm64' ? 'arm64' : 'x64';
 const hostTarget = `${process.platform === 'darwin' ? 'darwin' : 'linux'}-${cpu}`;
 const unix = process.platform === 'linux' || process.platform === 'darwin';
 
+/** The licence files that every release archive holds (row 44: Bun, the LGPL libraries in it, the bundled packages and the .NET runtime). */
+const LICENCES = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'BUN-NOTICES.md', 'LGPL-2.0.txt', 'LGPL-2.1.txt', 'BUNDLED-NOTICES.txt', 'DOTNET-LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT'];
+
+/** The notice files that the build leaves beside the program and the validator. */
+function noticesBeside(astra: string, validator: string): void {
+  writeFileSync(`${astra}.notices.txt`, 'notices of the bundled packages\n');
+  for (const f of ['DOTNET-LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT']) writeFileSync(path.join(path.dirname(validator), f), `${f}\n`);
+}
+
 function standIn(dir: string, name: string, version: string): string {
   const file = path.join(dir, name);
   writeFileSync(file, `#!/bin/sh\necho "astra ${version}"\n`);
@@ -35,6 +44,7 @@ function makeRelease(root: string, target: string, versions: string[], latest: s
     const astra = exe ? path.join(stub, 'astra.exe') : standIn(stub, 'astra', v);
     const validator = exe ? path.join(stub, 'ooxml-validator.exe') : standIn(stub, 'ooxml-validator', v);
     if (exe) { writeFileSync(astra, 'MZ'); writeFileSync(validator, 'MZ'); }
+    noticesBeside(astra, validator);
     const r = spawnSync(process.execPath, [PACK, '--target', target, '--binary', astra, '--validator', validator, '--version', v, '--out-dir', out], { encoding: 'utf8' });
     if (r.status !== 0) throw new Error(`package failed: ${r.stdout}${r.stderr}`);
   }
@@ -52,10 +62,24 @@ describe('release archives', () => {
     const release = makeRelease(path.join(dir, 'a'), hostTarget, ['1.2.3'], '1.2.3');
     const archive = path.join(release, 'download', 'v1.2.3', `astra-1.2.3-${hostTarget}.tar.gz`);
     const listing = spawnSync(process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-tzf', archive], { encoding: 'utf8' }).stdout;
-    for (const f of ['astra', 'ooxml-validator', 'LICENSE', 'NOTICE']) expect(listing).toContain(`astra-1.2.3-${hostTarget}/${f}\n`);
+    for (const f of ['astra', 'ooxml-validator', ...LICENCES]) expect(listing).toContain(`astra-1.2.3-${hostTarget}/${f}\n`);
     const sums = readFileSync(path.join(release, 'download', 'v1.2.3', 'SHA256SUMS'), 'utf8');
     const sha = spawnSync('sha256sum', [archive], { encoding: 'utf8' }).stdout.split(' ')[0];
     expect(sums).toBe(`${sha}  astra-1.2.3-${hostTarget}.tar.gz\n`);
+  });
+
+  it.runIf(unix)('refuses to pack without the notices of the bundled packages or of the .NET runtime', () => {
+    for (const missing of ['BUNDLED', 'DOTNET']) {
+      const stub = path.join(dir, `no-${missing}`);
+      mkdirSync(stub, { recursive: true });
+      const astra = standIn(stub, 'astra', '1.0.0');
+      const validator = standIn(stub, 'ooxml-validator', '1.0.0');
+      noticesBeside(astra, validator);
+      rmSync(missing === 'BUNDLED' ? `${astra}.notices.txt` : path.join(stub, 'DOTNET-LICENSE.TXT'));
+      const r = spawnSync(process.execPath, [PACK, '--target', hostTarget, '--binary', astra, '--validator', validator, '--version', '1.0.0', '--out-dir', path.join(stub, 'out')], { encoding: 'utf8' });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('Remedy');
+    }
   });
 
   it('refuses an unknown target and a missing binary with a remedy', () => {
@@ -72,6 +96,7 @@ describe('release archives', () => {
     const stub = path.join(dir, 'multi-stub');
     mkdirSync(stub, { recursive: true });
     const exe = standIn(stub, 'astra', '1.0.0');
+    noticesBeside(exe, standIn(stub, 'ooxml-validator', '1.0.0'));
     for (const t of ['linux-x64', 'linux-arm64', 'linux-x64']) {
       const r = spawnSync(process.execPath, [PACK, '--target', t, '--binary', exe, '--validator', exe, '--version', '1.0.0', '--out-dir', out], { encoding: 'utf8' });
       expect(r.status, r.stderr).toBe(0);
@@ -160,9 +185,13 @@ describe.runIf(unix)('install.sh', () => {
     const r = sh(['--dir', bin], { PATH: tools });
     expect(r.status, r.stderr).toBe(0);
     expect(version(bin)).toBe('astra 1.1.0');
-    expect(existsSync(path.join(bin, 'LICENSE'))).toBe(true);
-    expect(sh(['--uninstall', '--dir', bin]).status).toBe(0);
+    // In a folder of their own: a program folder is shared with other tools, which may have a LICENSE there.
+    for (const f of LICENCES) expect(existsSync(path.join(bin, 'astra-licenses', f)), f).toBe(true);
     expect(existsSync(path.join(bin, 'LICENSE'))).toBe(false);
+    writeFileSync(path.join(bin, 'LICENSE'), 'of another tool');
+    expect(sh(['--uninstall', '--dir', bin]).status).toBe(0);
+    expect(existsSync(path.join(bin, 'astra-licenses'))).toBe(false);
+    expect(readFileSync(path.join(bin, 'LICENSE'), 'utf8')).toBe('of another tool');
   });
 
   it('uninstalls, and an uninstall with nothing installed is not an error', () => {

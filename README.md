@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://attentionform.com"><img src="https://img.shields.io/badge/Website-attentionform.com-0b0b0c" alt="Website: attentionform.com" /></a>
-  <a href="https://discord.gg/QRuq6w7UV"><img src="https://img.shields.io/badge/Discord-Join_the_server-5865F2?logo=discord&logoColor=white" alt="Join the ASTra Discord server" /></a>
+  <a href="https://discord.gg/N66TCBb6WM"><img src="https://img.shields.io/badge/Discord-Join_the_server-5865F2?logo=discord&logoColor=white" alt="Join the ASTra Discord server" /></a>
   <a href="https://x.com/attentionform"><img src="https://img.shields.io/badge/X-%40attentionform-000000?logo=x&logoColor=white" alt="Follow @attentionform on X" /></a>
 </p>
 
@@ -431,7 +431,7 @@ npm test
 
 ## Community and support
 
-- **Discord:** [join the server](https://discord.gg/YmJrmXUNF) to ask for help or show what you built.
+- **Discord:** [join the server](https://discord.gg/N66TCBb6WM) to ask for help or show what you built.
 - **X:** [@attentionform](https://x.com/attentionform) for release news.
 - **Bugs and feature requests:** [GitHub issues](https://github.com/Attentionform/astra/issues). Include the smallest file or command that shows the problem, and no real personal or confidential documents.
 - **Email:** astra@attentionform.com for questions, commercial licenses and security reports. A second address, attentionform@protonmail.com, reaches the same person; use it if you want a Proton Mail end-to-end encrypted message or the first address bounces.

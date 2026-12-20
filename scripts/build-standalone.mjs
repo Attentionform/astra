@@ -11,7 +11,7 @@
  */
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,32 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function option(name) {
   const i = process.argv.indexOf(name);
   return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+/** The name, version, licence and licence text of every npm package that has a file among `inputs` (paths from the folder of the run). */
+function bundledNotices(inputs) {
+  const folders = new Set();
+  for (const input of inputs) {
+    const found = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(input.replaceAll('\\', '/'));
+    if (found) folders.add(path.resolve(found[1]));
+  }
+  const entries = new Map();
+  for (const folder of folders) {
+    const pkg = JSON.parse(readFileSync(path.join(folder, 'package.json'), 'utf8'));
+    if (pkg.name.startsWith('@attentionform/')) continue;
+    const licence = typeof pkg.license === 'string' ? pkg.license : (pkg.license?.type ?? pkg.licenses?.map((l) => l.type).join(' OR '));
+    const texts = readdirSync(folder)
+      .filter((f) => /^(licen[sc]e|copying|notice)/i.test(f) && statSync(path.join(folder, f)).isFile())
+      .sort()
+      .map((f) => readFileSync(path.join(folder, f), 'utf8').trim());
+    const author = typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;
+    if (!licence && texts.length === 0) throw new Error(`build-standalone: ${pkg.name} states no licence and has no licence file. Remedy: check its terms before it is bundled.`);
+    const text = texts.length ? texts.join('\n\n') : `The package has no licence file. Its package.json states the licence above${author ? ` and the author ${author}` : ''}.`;
+    entries.set(`${pkg.name}@${pkg.version}`, `${'-'.repeat(80)}\n${pkg.name} ${pkg.version} (${licence ?? 'see the text'})\n${'-'.repeat(80)}\n${text}\n`);
+  }
+  if (entries.size === 0) throw new Error('build-standalone: no bundled package was found, so the notices would be empty.');
+  const sorted = [...entries.keys()].sort().map((k) => entries.get(k));
+  return `The astra program includes these npm packages. Their licences and notices follow.\n\n${sorted.join('\n')}`;
 }
 
 const target = option('--target');
@@ -33,7 +59,8 @@ mkdirSync(path.dirname(out), { recursive: true });
 const work = mkdtempSync(path.join(tmpdir(), 'astra-standalone-'));
 try {
   const bundle = path.join(work, 'astra.mjs');
-  await build({
+  const { metafile } = await build({
+    metafile: true,
     entryPoints: [path.join(root, 'packages/cli/src/standalone.ts')],
     bundle: true,
     platform: 'node',
@@ -46,6 +73,8 @@ try {
     // Some dependencies call require(); an ES module has none, so give the bundle one.
     banner: { js: "import { createRequire as __astraCreateRequire } from 'node:module'; const require = __astraCreateRequire(import.meta.url);" },
   });
+  // The licences of those packages ask for their notices in every copy, and the program is a copy of all of them.
+  writeFileSync(`${out}.notices.txt`, bundledNotices(Object.keys(metafile.inputs)));
   const args = ['build', '--compile', bundle, '--outfile', out];
   if (target) args.push(`--target=${target}`);
   const result = spawnSync('bun', args, { stdio: 'inherit' });

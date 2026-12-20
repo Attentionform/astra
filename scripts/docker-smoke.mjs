@@ -41,6 +41,13 @@ let r = sh('docker', ['run', '--rm', image]);
 if (r.status !== 2 || !/token/.test(r.stderr)) fail('the container starts without a token', `exit ${r.status}: ${r.stderr}`);
 ok('without a token the container refuses to start');
 
+// The image is a copy of the programs, so it carries their licences too.
+r = sh('docker', ['run', '--rm', '--entrypoint', 'ls', image, '/opt/astra']);
+const held = r.stdout.split('\n');
+const absent = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'BUN-NOTICES.md', 'LGPL-2.0.txt', 'LGPL-2.1.txt', 'BUNDLED-NOTICES.txt', 'DOTNET-LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT'].filter((f) => !held.includes(f));
+if (r.status !== 0 || absent.length) fail('the image holds every licence file', `missing: ${absent.join(', ')} ${r.stderr}`);
+ok('the image holds every licence file');
+
 // 2. Start it as it should run: read-only, no capabilities, limits.
 r = sh('docker', ['run', '-d', '--name', name, '-p', '127.0.0.1:0:8787', '-e', `ASTRA_SERVER_TOKEN=${token}`, '--read-only', '--tmpfs', '/work:uid=10001,mode=0700', '--tmpfs', '/tmp', '--tmpfs', '/home/astra:uid=10001',
   '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--memory', '2g', '--pids-limit', '512', image]);
