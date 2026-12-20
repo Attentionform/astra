@@ -138,7 +138,7 @@ jobs:
           npx tsx scripts/release-plan.ts --selected "$selected" $flags
 
   test:
-    name: Test (Node ${{ matrix.node-version }})
+    name: Test
     needs: plan
     if: needs.plan.outputs.needs_tests == 'true'
     runs-on: ubuntu-latest
@@ -213,7 +213,7 @@ jobs:
     uses: ./.github/workflows/platform-smoke.yml
 
   publish:
-    name: ${{ inputs.dry_run && 'Dry run' || 'Publish' }}
+    name: Publish or dry run
     needs: [plan, test, smoke, platforms]
     # Runs when a platform failed (the publish step decides whether the wrapper can still go out), not
     # when the plan, the tests or the platform smoke failed or the run was cancelled.
@@ -330,7 +330,7 @@ jobs:
     uses: ./.github/workflows/standalone.yml
 
   python:
-    name: Python packages (${{ inputs.python }})
+    name: Python packages
     needs: downloads
     if: inputs.python != 'none'
     runs-on: ubuntu-latest

@@ -152,7 +152,7 @@ jobs:
   # The Python package (docs/python-sdk.md): a wheel built from each system's release archive, installed into an empty environment, and tested
   # from there (the tests find the program inside the wheel). The shared cases of tests/parity run here and in the Node tests.
   python:
-    name: Python ${{ matrix.python }} on ${{ matrix.rid }}
+    name: Python
     needs: build
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
