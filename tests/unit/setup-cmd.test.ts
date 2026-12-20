@@ -74,6 +74,33 @@ describe('astra setup', () => {
     expect(has('.gemini', 'skills', 'astra', 'SKILL.md')).toBe(true);
   });
 
+  it('leaves the entry and the skill of another install of ASTra that runs with the same Node', async () => {
+    await cmdSetup(out, ['--assistants', 'cursor', '--yes'], env, null);
+    register('cursor', [process.execPath, '/elsewhere/astra/cli.js', 'mcp'], env);
+    expect(await cmdSetup(out, ['--remove'], env, null)).toBe(0);
+    expect(currentCommand('cursor', env)).not.toBeNull();
+    expect(has('.cursor', 'skills', 'astra', 'SKILL.md')).toBe(true);
+  });
+
+  it('refuses a temporary npx copy before it installs anything', async () => {
+    const script = process.argv[1];
+    process.argv[1] = path.join(home, '_npx', 'x', 'cli.js');
+    try {
+      expect(await cmdSetup(out, ['--yes'], env, null)).not.toBe(0);
+    } finally {
+      process.argv[1] = script;
+    }
+    expect(has('.cursor', 'skills')).toBe(false);
+  });
+
+  it('keeps the opencode skill in the settings folder that XDG_CONFIG_HOME names', async () => {
+    env.vars.XDG_CONFIG_HOME = path.join(home, 'x');
+    expect(await cmdSetup(out, ['--assistants', 'opencode'], env, null)).toBe(0);
+    expect(has('x', 'opencode', 'skills', 'astra', 'SKILL.md')).toBe(true);
+    expect(await cmdSetup(out, ['--remove'], env, null)).toBe(0);
+    expect(has('x', 'opencode', 'skills', 'astra')).toBe(false);
+  });
+
   it('writes one copy of the skill for agents that read the same folder', () => {
     expect(skillTargets(['claude', 'cursor', 'vscode'])).toEqual(['claude', 'vscode']);
     expect(skillTargets(['codex', 'cursor', 'vscode'])).toEqual(['codex']);

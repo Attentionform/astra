@@ -123,14 +123,16 @@ try {
     $dest = Join-Path $Dir $f
     # A running program cannot be overwritten on Windows, but it can be renamed.
     if (Test-Path -LiteralPath $dest) {
-      $old = "$dest.old"
-      Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+      # A name of its own: the file of an earlier upgrade may still be in use.
+      $old = "$dest.$([Guid]::NewGuid().ToString('N')).old"
       Move-Item -LiteralPath $dest -Destination $old -Force
     }
     Copy-Item -LiteralPath (Join-Path $src $f) -Destination $dest -Force
-    Remove-Item -LiteralPath "$dest.old" -Force -ErrorAction SilentlyContinue
-    # A program that is running keeps its old file: it is removed by the next install.
-    if (Test-Path -LiteralPath "$dest.old") { Write-Output "note: $dest.old is still in use; the next install removes it" }
+    # A program that is running keeps its old file: it is removed by a later install.
+    foreach ($left in @(Get-ChildItem -LiteralPath $Dir -Filter "$f*.old" -Force)) {
+      Remove-Item -LiteralPath $left.FullName -Force -ErrorAction SilentlyContinue
+      if (Test-Path -LiteralPath $left.FullName) { Write-Output "note: $($left.FullName) is still in use; a later install removes it" }
+    }
   }
   $licences = Join-Path $Dir 'astra-licenses'
   New-Item -ItemType Directory -Force -Path $licences | Out-Null

@@ -38,8 +38,10 @@ export function skillFileText(rel: string): string {
   return (SKILL_FILES[rel] ?? '').replace('{{astraVersion}}', CLI_VERSION);
 }
 
-export function skillRoot(agent: string, scope: 'user' | 'project', cwd = process.cwd(), home = os.homedir()): string {
+export function skillRoot(agent: string, scope: 'user' | 'project', cwd = process.cwd(), home = os.homedir(), vars: NodeJS.ProcessEnv = process.env): string {
   const spec = SKILL_AGENTS[agent];
+  // opencode keeps everything in its settings folder, which XDG_CONFIG_HOME moves.
+  if (agent === 'opencode' && scope === 'user' && vars.XDG_CONFIG_HOME) return path.join(vars.XDG_CONFIG_HOME, 'opencode', 'skills');
   return path.join(scope === 'user' ? home : cwd, ...(scope === 'user' ? spec.user : spec.project));
 }
 
@@ -76,8 +78,8 @@ export function installInto(agent: string, root: string, force: boolean): Instal
 }
 
 /** Takes out the skill folder of an agent, when this command made it. Returns the folder that was removed, or null. */
-export function removeSkill(agent: string, home = os.homedir()): string | null {
-  const dir = path.join(skillRoot(agent, 'user', process.cwd(), home), SKILL_NAME);
+export function removeSkill(agent: string, home = os.homedir(), vars: NodeJS.ProcessEnv = process.env): string | null {
+  const dir = path.join(skillRoot(agent, 'user', process.cwd(), home, vars), SKILL_NAME);
   const skillMd = path.join(dir, 'SKILL.md');
   if (!fs.existsSync(skillMd) || !STAMP.test(fs.readFileSync(skillMd, 'utf8'))) return null;
   fs.rmSync(dir, { recursive: true, force: true });

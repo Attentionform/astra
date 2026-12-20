@@ -44,8 +44,10 @@ while [ $# -gt 0 ]; do
     --uninstall) UNINSTALL=1; shift ;;
     --no-setup) SETUP=0; shift ;;
     --no-skill|--no-mcp|--yes) add_setup "$1"; shift ;;
-    --assistants|--allowed-dir) [ $# -ge 2 ] || die "$1 needs a value."; add_setup "$1"; add_setup "$2"; shift 2 ;;
-    --assistants=*|--allowed-dir=*) add_setup "$1"; shift ;;
+    # An empty word would be lost on the way to setup, which would then read the next option as the value.
+    --assistants|--allowed-dir) [ -n "${2:-}" ] || die "$1 needs a value."; add_setup "$1"; add_setup "$2"; shift 2 ;;
+    --assistants=?*|--allowed-dir=?*) add_setup "$1"; shift ;;
+    --assistants=|--allowed-dir=) die "${1%=} needs a value." ;;
     -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option '$1'. Remedy: see --help." ;;
   esac

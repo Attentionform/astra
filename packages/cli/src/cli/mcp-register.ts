@@ -28,7 +28,10 @@ interface JsonAssistant {
   file(env: Env): string;
   /** The folders of which one shows that the assistant is used on this computer. */
   folders(env: Env): string[];
-  key: string;
+  /** Where in the file the servers are listed. */
+  at: string[];
+  /** Where an earlier version of the assistant listed them. An entry found there is moved. */
+  earlierAt?: string[];
   entry(command: string[]): Record<string, unknown>;
 }
 
@@ -89,6 +92,8 @@ export const ASSISTANTS: Record<string, Assistant> = {
       const found = findProgram('codex', env);
       if (!found) return null;
       const result = spawn.sync(found, ['mcp', 'get', SERVER_KEY, '--json'], { encoding: 'utf8', timeout: 30_000, env: env.vars });
+      // A program that does not run says nothing about the entry. A status other than 0 is how it says there is none.
+      if (result.error) throw result.error;
       if (result.status !== 0) return null;
       try {
         const data = JSON.parse(String(result.stdout)) as { transport?: { command?: string; args?: string[] }; command?: string; args?: string[] };
@@ -104,7 +109,7 @@ export const ASSISTANTS: Record<string, Assistant> = {
     label: 'Gemini CLI',
     file: (env) => path.join(env.home, '.gemini', 'settings.json'),
     folders: (env) => [path.join(env.home, '.gemini', 'tmp'), path.join(env.home, '.gemini', 'settings.json')],
-    key: 'mcpServers',
+    at: ['mcpServers'],
     entry: stdio,
   },
   antigravity: {
@@ -112,7 +117,7 @@ export const ASSISTANTS: Record<string, Assistant> = {
     label: 'Antigravity',
     file: (env) => path.join(env.home, '.gemini', 'config', 'mcp_config.json'),
     folders: (env) => [path.join(env.home, '.gemini', 'config'), path.join(env.home, '.gemini', 'antigravity'), path.join(env.home, '.gemini', 'antigravity-cli')],
-    key: 'mcpServers',
+    at: ['mcpServers'],
     entry: stdio,
   },
   opencode: {
@@ -120,15 +125,16 @@ export const ASSISTANTS: Record<string, Assistant> = {
     label: 'opencode',
     file: opencodeFile,
     folders: (env) => [path.join(configHome(env), 'opencode')],
-    key: 'mcp',
-    entry: (command) => ({ type: 'local', command, enabled: true }),
+    at: ['mcp', 'servers'],
+    earlierAt: ['mcp'],
+    entry: (command) => ({ type: 'local', command }),
   },
   cursor: {
     kind: 'json',
     label: 'Cursor',
     file: (env) => path.join(env.home, '.cursor', 'mcp.json'),
     folders: (env) => [path.join(env.home, '.cursor')],
-    key: 'mcpServers',
+    at: ['mcpServers'],
     entry: stdio,
   },
   vscode: {
@@ -136,7 +142,7 @@ export const ASSISTANTS: Record<string, Assistant> = {
     label: 'VS Code',
     file: (env) => path.join(vscodeUserFolder(env), 'mcp.json'),
     folders: (env) => [vscodeUserFolder(env)],
-    key: 'servers',
+    at: ['servers'],
     entry: (command) => ({ type: 'stdio', ...stdio(command) }),
   },
 };
@@ -145,12 +151,16 @@ export function findProgram(name: string, env: Env): string | null {
   const extensions = env.platform === 'win32' ? ['.exe', '.cmd', '.bat'] : [''];
   for (const dir of (env.vars.PATH ?? env.vars.Path ?? '').split(path.delimiter)) {
     if (!dir) continue;
+    // Windows allows a quoted folder in PATH.
+    const folder = env.platform === 'win32' ? dir.replace(/^"(.*)"$/, '$1') : dir;
     for (const extension of extensions) {
-      const candidate = path.join(dir, name + extension);
+      const candidate = path.join(folder, name + extension);
       try {
-        if (fs.statSync(candidate).isFile()) return candidate;
+        if (!fs.statSync(candidate).isFile()) continue;
+        if (env.platform !== 'win32') fs.accessSync(candidate, fs.constants.X_OK);
+        return candidate;
       } catch {
-        /* not here */
+        /* not here, or not a program */
       }
     }
   }
@@ -226,12 +236,22 @@ const commandOf = (entry: unknown): string[] | null => {
   return typeof e?.command === 'string' ? [e.command, ...(e.args ?? [])] : null;
 };
 
+/** The `astra` entry listed at `at`, if the file has one there. */
+function entryAt(data: Record<string, unknown> | null, at: string[]): string[] | null {
+  let node: unknown = data;
+  for (const part of [...at, SERVER_KEY]) node = (node as Record<string, unknown> | undefined)?.[part];
+  return commandOf(node);
+}
+
 export function currentCommand(id: string, env: Env): string[] | null {
   const assistant = ASSISTANTS[id];
   if (assistant.kind === 'cli') return assistant.current(env);
-  const servers = readJson(assistant.file(env))?.[assistant.key] as Record<string, unknown> | undefined;
-  return commandOf(servers?.[SERVER_KEY]);
+  const data = readJson(assistant.file(env));
+  return entryAt(data, assistant.at) ?? (assistant.earlierAt ? entryAt(data, assistant.earlierAt) : null);
 }
+
+/** The text with the value at `at` set, or taken out when the value is undefined. */
+const changed = (text: string, at: string[], value: unknown) => applyEdits(text, modify(text, at, value, FORMAT));
 
 function runProgram(assistant: CliAssistant, args: string[], env: Env): { status: number; output: string } {
   const found = findProgram(assistant.program, env);
@@ -249,7 +269,8 @@ export function register(id: string, command: string[], env: Env): Change {
   const assistant = ASSISTANTS[id];
   const file = assistant.file(env);
   const previous = currentCommand(id, env);
-  if (same(previous, command)) return { file, action: 'unchanged' };
+  const misplaced = assistant.kind === 'json' && assistant.earlierAt !== undefined && entryAt(readJson(file), assistant.earlierAt) !== null;
+  if (same(previous, command) && !misplaced) return { file, action: 'unchanged' };
   const action: Change['action'] = previous ? 'updated' : 'added';
   const backup = backUp(file);
   if (assistant.kind === 'cli') {
@@ -258,8 +279,10 @@ export function register(id: string, command: string[], env: Env): Change {
       const { status, output } = runProgram(assistant, args, env);
       // Only the last step adds the entry: an earlier one removes an entry that may not be there.
       if (status !== 0 && index === steps.length - 1) {
+        // The earlier step took the old entry out, so it goes back in.
+        const restored = previous !== null && runProgram(assistant, assistant.add(previous).at(-1)!, env).status === 0;
         throw Object.assign(new Error(`\`${assistant.program} ${args.slice(0, 2).join(' ')}\` failed: ${output.slice(0, 400)}`), {
-          remedy: backup ? `the settings from before are in "${backup}"` : `add the server with \`${assistant.program} mcp add\``,
+          remedy: restored ? 'the entry from before is still there' : backup ? `the settings from before are in "${backup}"` : `add the server with \`${assistant.program} mcp add\``,
         });
       }
     }
@@ -267,7 +290,8 @@ export function register(id: string, command: string[], env: Env): Change {
     let text = readText(file) ?? '';
     if (text.trim() === '') text = '{}\n';
     parseSettings(text, file);
-    replaceFile(file, applyEdits(text, modify(text, [assistant.key, SERVER_KEY], assistant.entry(command), FORMAT)));
+    if (misplaced) text = changed(text, [...assistant.earlierAt!, SERVER_KEY], undefined);
+    replaceFile(file, changed(text, [...assistant.at, SERVER_KEY], assistant.entry(command)));
   }
   return { file, action, ...(backup ? { backup } : {}), ...(previous ? { previous } : {}) };
 }
@@ -282,8 +306,11 @@ export function unregister(id: string, env: Env): Change {
     const { status, output } = runProgram(assistant, assistant.remove, env);
     if (status !== 0) throw new Error(`\`${assistant.program} mcp remove\` failed: ${output.slice(0, 400)}`);
   } else {
-    const text = readText(file) as string;
-    replaceFile(file, applyEdits(text, modify(text, [assistant.key, SERVER_KEY], undefined, FORMAT)));
+    let text = readText(file) as string;
+    for (const at of [assistant.at, assistant.earlierAt]) {
+      if (at && entryAt(parseSettings(text, file), at) !== null) text = changed(text, [...at, SERVER_KEY], undefined);
+    }
+    replaceFile(file, text);
   }
   return { file, action: 'removed', previous, ...(backup ? { backup } : {}) };
 }

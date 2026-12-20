@@ -36,13 +36,14 @@ describe.each(json)('%s settings', (id) => {
   });
 
   it('keep comments, other servers, other settings, permissions, and a copy of what was there', () => {
-    const key = (ASSISTANTS[id] as { key: string }).key;
-    const before = `{\n  // my note\n  "theme": "dark",\n  "${key}": {\n    "other": { "command": "other-server" },\n  },\n}\n`;
+    const at = (ASSISTANTS[id] as { at: string[] }).at;
+    const listed = at.reduceRight((inner, part) => `{ "${part}": ${inner} }`, '{ "other": { "command": "other-server" } }').slice(1, -1).trim();
+    const before = `{\n  // my note\n  "theme": "dark",\n  ${listed},\n}\n`;
     write(fileOf(id), before, 0o600);
     const change = register(id, command, env);
     const after = fs.readFileSync(fileOf(id), 'utf8');
     for (const kept of ['// my note', '"theme": "dark"']) expect(after).toContain(kept);
-    const servers = () => (parse(fs.readFileSync(fileOf(id), 'utf8')) as Record<string, Record<string, unknown>>)[key];
+    const servers = () => at.reduce((node, part) => (node as Record<string, unknown>)[part], parse(fs.readFileSync(fileOf(id), 'utf8')) as unknown) as Record<string, unknown>;
     expect(servers().other).toEqual({ command: 'other-server' });
     expect(Object.keys(servers()).sort()).toEqual(['astra', 'other']);
     expect(fs.statSync(fileOf(id)).mode & 0o777).toBe(0o600);
@@ -61,6 +62,25 @@ describe.each(json)('%s settings', (id) => {
   it('say what the entry was before when it is replaced', () => {
     register(id, ['old-astra', 'mcp'], env);
     expect(register(id, command, env)).toMatchObject({ action: 'updated', previous: ['old-astra', 'mcp'] });
+  });
+});
+
+describe('opencode', () => {
+  const read = () => (parse(fs.readFileSync(fileOf('opencode'), 'utf8')) as { mcp: Record<string, unknown> }).mcp;
+
+  it('gets the server under mcp.servers, where opencode 2 looks', () => {
+    register('opencode', command, env);
+    expect(read()).toEqual({ servers: { astra: { type: 'local', command } } });
+  });
+
+  it('has an entry in the older place moved, not doubled, and removed from either', () => {
+    write(fileOf('opencode'), JSON.stringify({ mcp: { astra: { type: 'local', command: ['old'] }, other: { type: 'local' } } }));
+    expect(register('opencode', command, env)).toMatchObject({ action: 'updated', previous: ['old'] });
+    expect(read()).toEqual({ other: { type: 'local' }, servers: { astra: { type: 'local', command } } });
+    write(fileOf('opencode'), JSON.stringify({ mcp: { astra: { type: 'local', command } } }));
+    expect(register('opencode', command, env)).toMatchObject({ action: 'updated' });
+    expect(unregister('opencode', env)).toMatchObject({ action: 'removed' });
+    expect(currentCommand('opencode', env)).toBeNull();
   });
 });
 
@@ -100,6 +120,20 @@ describe.skipIf(process.platform === 'win32')('assistants that keep their own se
     const calls = fake('claude');
     expect(register('claude', command, env)).toMatchObject({ action: 'added' });
     expect(calls()).toEqual(['mcp|remove|--scope|user|astra|', `mcp|add|--scope|user|astra|--|${command.join('|')}|`]);
+  });
+
+  it('claude gets the old entry back when adding the new one fails', () => {
+    const log = path.join(home, 'claude.log');
+    // Fails to add the new command, and takes the old one.
+    write(path.join(home, 'bin', 'claude'), `#!/bin/sh\nprintf '%s|' "$@" >> "${log}"\necho >> "${log}"\ncase "$*" in *"/opt/astra"*) exit 1;; esac\n`, 0o755);
+    write(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { astra: { command: 'old-astra', args: ['mcp'] } } }));
+    expect(() => register('claude', command, env)).toThrow(/claude mcp add/);
+    expect(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1)).toBe('mcp|add|--scope|user|astra|--|old-astra|mcp|');
+  });
+
+  it('does not take a file that cannot run for the program', () => {
+    write(path.join(home, 'bin', 'claude'), 'text\n', 0o644);
+    expect(isDetected('claude', env)).toBe(false);
   });
 
   it('reports a command that fails', () => {

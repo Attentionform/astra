@@ -59,19 +59,26 @@ async function askFolder(out: GlobalOpts, ask: Ask, env: Env): Promise<string | 
   return null;
 }
 
+/** Whether an entry starts this install of ASTra: the same program, and under Node the same script. */
+function startsThisProgram(command: string[], env: Env): boolean {
+  const plain = (part: string) => (env.platform === 'win32' ? path.resolve(part).toLowerCase() : path.resolve(part));
+  return selfCommand().every((part, i) => command[i] !== undefined && plain(command[i]) === plain(part));
+}
+
 function remove(out: GlobalOpts, env: Env): number {
-  const program = selfCommand()[0];
   const removed: string[] = [];
   const failed: string[] = [];
   for (const id of IDS()) {
     try {
-      // An entry that starts another copy of ASTra (an npm install, say) belongs to that copy.
-      if (currentCommand(id, env)?.[0] === program && unregister(id, env).action === 'removed') removed.push(`the astra server in ${ASSISTANTS[id].label}`);
+      const command = currentCommand(id, env);
+      // An entry that starts another copy of ASTra (an npm install, say) belongs to that copy, and so does the skill there.
+      if (command !== null && !startsThisProgram(command, env)) continue;
+      if (command !== null && unregister(id, env).action === 'removed') removed.push(`the astra server in ${ASSISTANTS[id].label}`);
     } catch (err: unknown) {
       failed.push(`${ASSISTANTS[id].label}: ${err instanceof Error ? err.message : String(err)}`);
     }
     try {
-      const dir = removeSkill(id, env.home);
+      const dir = removeSkill(id, env.home, env.vars);
       if (dir) removed.push(dir);
     } catch (err: unknown) {
       failed.push(`${ASSISTANTS[id].label} skill: ${err instanceof Error ? err.message : String(err)}`);
@@ -109,6 +116,10 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
     else return usage(out, `setup: unknown argument "${args[i]}"`);
   }
   if (removing) return remove(out, env);
+  // Before anything is put in: the server would point into a folder that npm clears.
+  if (mcp && selfCommand().some((part) => part.split(path.sep).includes('_npx'))) {
+    return failWithCode(out, 'this program runs from a temporary npx folder', 'E_DEPENDENCY', {}, `install it first (npm install -g @attentionform/astra), or add --no-mcp to install only the skill`);
+  }
   const missing = given.find((dir) => !isFolder(dir));
   if (missing !== undefined) return usage(out, `setup: --allowed-dir "${missing}" is not a folder`);
 
@@ -156,7 +167,7 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
     };
     for (const id of skill ? skillTargets(ids) : []) {
       try {
-        const r = installInto(id, skillRoot(id, 'user', process.cwd(), env.home), false);
+        const r = installInto(id, skillRoot(id, 'user', process.cwd(), env.home, env.vars), false);
         if ('error' in r) throw new Error(`${r.error}. ${r.remedy}`);
         results.push({ assistant: id, what: 'skill', action: r.action, path: r.dir });
         print(out, `${ASSISTANTS[id].label}: skill ${r.action} in ${r.dir}`);
@@ -168,7 +179,6 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
       const command = [...selfCommand(), 'mcp', ...dirs.flatMap((dir) => ['--allowed-dir', dir])];
       for (const id of ids) {
         try {
-          if (command.some((part) => part.split(path.sep).includes('_npx'))) throw new Error('this program runs from a temporary npx folder. Install it first: npm install -g @attentionform/astra');
           const change = register(id, command, env);
           results.push({ assistant: id, what: 'mcp', ...change });
           print(out, `${ASSISTANTS[id].label}: server ${change.action} in ${change.file}${change.backup ? ` (before: ${change.backup})` : ''}`);

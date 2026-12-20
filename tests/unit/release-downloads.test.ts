@@ -1,9 +1,10 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import yaml from 'js-yaml';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
 /** The release workflow publishes downloads too: PyPI, the GitHub release and the container image (docs/releasing.md). */
+const yaml = createRequire(import.meta.url)('js-yaml') as { load(text: string): unknown };
 const text = fs.readFileSync(path.resolve(__dirname, '..', '..', '.github', 'workflows', 'release.yml'), 'utf8');
 type Step = { run?: string; env?: Record<string, string>; uses?: string };
 type Job = { needs?: string | string[]; if?: string; uses?: string; environment?: string; permissions?: Record<string, string>; steps?: Step[] };
@@ -51,5 +52,12 @@ describe('release workflow: downloads', () => {
     expect(wf.jobs.python.permissions).toEqual({ contents: 'read' });
     expect(wf.jobs['github-release'].permissions).toEqual({ contents: 'write', 'id-token': 'write', attestations: 'write' });
     expect(wf.jobs.image.permissions).toEqual({ contents: 'read', packages: 'write' });
+  });
+
+  it('builds the program with the Bun that its licence notices name', () => {
+    const read = (file: string) => fs.readFileSync(path.resolve(__dirname, '..', '..', file), 'utf8');
+    const pins = [...read('.github/workflows/standalone.yml').matchAll(/bun-version:\s*'([^']+)'/g)].map((m) => m[1]);
+    expect(pins.length).toBeGreaterThan(0);
+    for (const pin of pins) expect(read('packaging/BUN-NOTICES.md')).toContain(`bun-v${pin}\``);
   });
 });

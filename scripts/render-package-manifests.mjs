@@ -75,6 +75,7 @@ const formula = `class Astra < Formula
     # The validator must stay next to the program: astra looks for it there.
     bin.install "astra"
     bin.install "ooxml-validator"
+    (pkgshare/"licenses").install Dir["*.md", "*.txt", "*.TXT", "LICENSE", "NOTICE"]
   end
 
   test do

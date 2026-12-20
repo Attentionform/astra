@@ -639,7 +639,7 @@ astra mcp remove all
 | `codex` | OpenAI Codex | through `codex mcp add` |
 | `gemini` | Gemini CLI | `~/.gemini/settings.json` |
 | `antigravity` | Antigravity | `~/.gemini/config/mcp_config.json` |
-| `opencode` | opencode | `~/.config/opencode/opencode.json` or `.jsonc` |
+| `opencode` | opencode | `~/.config/opencode/opencode.json` or `.jsonc`, under `mcp.servers` (opencode 2) |
 | `cursor` | Cursor | `~/.cursor/mcp.json` |
 | `vscode` | VS Code (Copilot) | the user `mcp.json` of VS Code |
 
