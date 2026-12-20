@@ -16,8 +16,8 @@ jobs:
       matrix:
         doc: [p1k, p10k, tables, pictures, compose]
     env:
-      OLD: 30520ed
-      NEW: ec24457
+      OLD: a240fff
+      NEW: f4669ba
       DOC: ${{ matrix.doc }}
     steps:
       - uses: actions/checkout@v4
