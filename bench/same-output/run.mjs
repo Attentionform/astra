@@ -146,6 +146,9 @@ for (const [i, file] of documents.entries()) {
   cli(`batch plain ${name}`, files, [['batch', `in${ext}`, 'plain.json', '--out', out], ['validate', out]]);
   cli(`batch targeted ${name}`, files, [['batch', `in${ext}`, 'targeted.json', '--out', out]]);
   cli(`compose ${name}`, files, [['compose', `in${ext}`, 'in.md', '--out', out]]);
+  cli(`read ${name}`, files, [['inspect', `in${ext}`, '--fidelity', 'outline'], ['inspect', `in${ext}`], ['inspect', `in${ext}`, '--fidelity', 'standard'], ['search', `in${ext}`, 'the']]);
+  cli(`export markdown ${name}`, files, [['export', `in${ext}`, '--format', 'markdown', '-o', 'out.md']]);
+  cli(`export html ${name}`, files, [['export', `in${ext}`, '--format', 'html', '-o', 'out.html']]);
   const special_ = !file.startsWith(oldRef);
   if (special_ || i % 4 === 0) {
     cli(`batch tracked in place ${name}`, files, [['batch', `in${ext}`, 'tracked.json']]);
@@ -276,6 +279,9 @@ async function compare(name, run) {
   if (changed.length) {
     failed++;
     console.log(`DIFFERENT ${name}: ${changed.slice(0, 8).join(', ')}`);
+    // Export is meant to differ only where a document has a text box.
+    const source = documents.find((f) => name.endsWith(path.basename(f)));
+    if (name.startsWith('export') && source) console.log(`  text box in source: ${new AdmZip(source).getEntries().some((e) => /\.xml$/.test(e.entryName) && e.getData().includes('txbxContent'))}`);
     for (const k of changed.slice(0, 3)) console.log(`  old: ${String(first[k]).slice(0, 300)}\n  new: ${String(after[k]).slice(0, 300)}`);
   }
 }
