@@ -49,5 +49,12 @@ const edit = async () => {
 await measure('sdk', 'dry run of one replace', open, (doc) => doc.batch(cases['one replace'](), { dryRun: true }));
 await measure('sdk', 'save after one replace', edit, (doc) => doc.toBuffer());
 await measure('sdk', 'save unchanged', open, (doc) => doc.toBuffer());
+// A session saves more than once: the second save after a second edit.
+await measure('sdk', 'second save after an edit', async () => {
+  const doc = await edit();
+  await doc.toBuffer();
+  await doc.batch(cases['one replace']());
+  return doc;
+}, (doc) => doc.toBuffer());
 await measure('sdk', 'normalize', open, (doc) => doc.normalize());
 await measure('sdk', 'transaction with one replace', open, (doc) => doc.transaction((tx) => tx.replace(meta.targets[Math.floor(meta.targets.length / 2)], 'changed words')));

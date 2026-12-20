@@ -1,4 +1,5 @@
 # One speed step, old and new build timed on the same machine.
+# Also times the second save of a session.
 name: bench-speed-final
 on:
   push:
