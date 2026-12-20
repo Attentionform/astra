@@ -913,7 +913,7 @@ CLI capture occurs only at explicit `history --init`. Older history stores have 
 
 When a document first receives a history, ASTra reads its bytes from disk before parsing them, stores them next to the history, and records their SHA-256. `--export-original` and `--restore-original` return exactly those bytes, and only after reading them back and checking the hash. The guarantee holds when all of these are true:
 
-- the history was created by ASTra 0.5.0 or later (older histories have no original and are not migrated);
+- the history was created with original capture (older histories without an original are not migrated);
 - the history folder is still there, together with `.git/astra-original/original.snapshot` inside it;
 - one ASTra process at a time works on the document (see "One writer per document" below).
 
@@ -923,9 +923,9 @@ If any check fails, ASTra reports why (`original.reason`, for example `predates-
 
 #### One writer per document
 
-ASTra coordinates only the creation of a history. After that, each writer holds its own copy of the document and overwrites the whole file when it saves, and two history commits can run at the same time. If two ASTra processes (two agents, an agent and a CLI run, two CLI runs) edit and save the same document, one of them can lose its edit without an error, a save can fail with "history commit failed, file restored", and in rare cases the file can end up truncated. In a test of 0.4.2 with two MCP servers saving to one file, 28 of 30 trials lost one writer's edit, 8 saves failed and 2 left an unreadable `.docx`; the Git history itself stayed intact. This is not new in 0.5.0 and 0.5.0 does not change it. Give each document to one writer at a time, or give each writer its own copy. Merging edits from two agents is not supported.
+ASTra coordinates only the creation of a history, and checks a session file's SHA-256 fingerprint before writing (`E_CONFLICT` if changed outside the session), without holding an OS file lock. Give each document to one writer at a time, or give each writer its own copy. Merging edits from two agents is not supported.
 
-Do not run ASTra 0.4.x and 0.5.x on the same document at the same time. 0.4.x does not take part in the history-creation lock described below and does not know about the stored original.
+Do not run older ASTra versions that do not participate in the history-creation lock on the same document at the same time.
 
 #### Interrupted captures and a stuck initialization lock
 
@@ -963,7 +963,7 @@ target oid: 3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b
 
 ### 4.14 Revert to Recorded State (`astra revert`)
 
-Restores the package state `--steps <n>` commits back and records the restoration as a new append-only commit. Every package part is restored, including comment metadata, document properties and custom XML; a part the target commit does not have is removed. Commits recorded by ASTra versions before 0.4.2 hold fewer parts: restoring from one prints a warning (and `snapshotComplete: false` with `--json`), and the parts it never recorded keep their current content.
+Restores the package state `--steps <n>` commits back and records the restoration as a new append-only commit. Every package part is restored, including comment metadata, document properties and custom XML; a part the target commit does not have is removed. Commits recorded by older versions that hold fewer parts print a warning when restored (and `snapshotComplete: false` with `--json`), and the parts they never recorded keep their current content.
 
 ```bash
 # Revert document state by 1 commit

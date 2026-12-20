@@ -8,7 +8,9 @@
 pip install attentionform-astra
 ```
 
-The wheel for your system carries the ASTra program and its validator, so there is no Node.js or .NET to install. Wheels exist for Linux, macOS and Windows on x64 and arm64, for Python 3.10 and later. To use a program that you installed yourself, set `ASTRA_BIN` to it or pass `Astra(command=[...])`. The order is: `command`, then `ASTRA_BIN`, then the program in the wheel, then `astra` on `PATH`.
+The wheel for your system installs `attentionform-astra` (the SDK and `astra` worker) and automatically installs the matching `attentionform-astra-validator` wheel, so there is no Node.js or .NET to install. Python is the SDK only and adds no `astra` command; install the command line, MCP server, and skill using the install script or npm. Wheels exist for Linux (glibc), macOS and Windows on x64 and arm64, for Python 3.10 and later. Alpine and other musl Linux systems are not supported. To use a program that you installed yourself, set `ASTRA_BIN` to it or pass `Astra(command=[...])`. The order is: `command`, then `ASTRA_BIN`, then the program in the wheel, then `astra` on `PATH`.
+
+Saving to a file records history automatically in the `.astra` folder next to the file (in-memory documents keep no history). If the file changed on disk outside the session, `doc.save()` refuses with `E_CONFLICT` (`overwrite=True` replaces it). See [Saving, checking, and history](saving-and-history.md).
 
 The package name is the one that the project uses on the registries; it is published only when the owner decides.
 

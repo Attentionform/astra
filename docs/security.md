@@ -28,6 +28,8 @@ ASTra is designed to process documents it does not control, such as files receiv
 - **Fail-Closed Execution**: If an operation breaks a safety rule or tries to reach a file outside the allowed folders, ASTra stops with a structured error code (`E_SANDBOX`, `E_SECURITY` or `E_VALIDATION`) and writes nothing to disk.
 - **No Remote Leakage**: The engine, CLI and MCP server run entirely on your machine. They send no document contents and no telemetry anywhere.
 
+For HTTP server security controls, see [Server mode](server-mode.md). For conflict detection (`E_CONFLICT`), history retention, and organizational evaluation details, see [Saving, checking, and history](saving-and-history.md) and [For companies](companies.md).
+
 ---
 
 ## 2. Filesystem Sandboxing & Jail Architecture
