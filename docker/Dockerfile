@@ -24,7 +24,7 @@ RUN chmod 0755 /opt/astra /opt/astra/astra /opt/astra/ooxml-validator \
  && chmod -R a+rX /opt/astra
 
 # The server and the health check both read ASTRA_PORT: change the port with `-e ASTRA_PORT=<n>`, not with --port.
-ENV HOME=/home/astra ASTRA_TMPDIR=/tmp ASTRA_PORT=8787
+ENV HOME=/home/astra ASTRA_PORT=8787
 USER 10001:10001
 WORKDIR /work
 EXPOSE 8787
