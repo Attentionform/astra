@@ -1,5 +1,13 @@
 # @attentionform/ooxml-validator
 
+> **ASTra** — Let AI edit Word files. See what changed, and undo it.
+> By default, a change that would add a schema error to the file is not saved.
+>
+> - **Not a screen editor.** Page images and PDFs need Word (Windows) or LibreOffice. A schema check is not a layout check.
+> - **History (undo):** automatic for file saves in the assistant (MCP) and Python; opt-in in the terminal (`astra history <file> --init`) and TypeScript `Document` (`history: true`).
+> - **License:** Business Source License 1.1 (`BUSL-1.1`, source-available, not open source). Free for individuals working alone, schools, qualifying non-profits, public bodies, small organizations (under USD 250,000 gross revenue and at most 10 people), and products under USD 250,000 gross revenue; competing offerings require a commercial license. Each version converts to Apache-2.0 four years after release.
+> - **Links:** [Docs](https://github.com/Attentionform/astra/blob/main/docs/README.md) · [For companies](https://github.com/Attentionform/astra/blob/main/docs/companies.md) · [Discord](https://discord.gg/N66TCBb6WM)
+
 Cross-platform OOXML (ECMA-376 / ISO-29500) document schema validator powered by .NET 10 OpenXmlValidator.
 
 Portions of the code are adapted from `xarsh/ooxml-validator` (MIT). See `THIRD_PARTY_NOTICES.md`.
@@ -134,4 +142,4 @@ npm test
 
 This package is licensed under BUSL-1.1. It incorporates and adapts code from `xarsh/ooxml-validator` (Copyright (c) 2025 Takao Naito, MIT License) and uses Microsoft's DocumentFormat.OpenXml SDK (MIT License). See `THIRD_PARTY_NOTICES.md` for full attribution and license texts.
 
-The six platform packages (`@attentionform/ooxml-validator-<platform>`) are not listed in this package's `package.json` in the repository: they are built from the native binaries at release time, and listing packages that are not on npm yet would make `npm ci` fail. The published wrapper lists them as optional dependencies at the range of native binaries it accepts, which is declared in the repository manifest as `validatorBinary.range` (for example `>=0.1.0 <0.2.0`). The platform packages carry that binary version, which changes only when the native validator changes and is separate from the wrapper's own version. So a platform whose newest binary could not be published keeps the last one inside the range, and the wrapper is not released while any platform has no binary in the range. See [Releasing](../../docs/releasing.md).
+The six platform packages (`@attentionform/ooxml-validator-<platform>`) are not listed in this package's `package.json` in the repository: they are built from the native binaries at release time, and listing packages that are not on npm yet would make `npm ci` fail. The published wrapper lists them as optional dependencies at the range of native binaries it accepts, which is declared in the repository manifest as `validatorBinary.range` (for example `>=0.1.0 <0.7.0`). The platform packages carry that binary version, which changes only when the native validator changes and is separate from the wrapper's own version. So a platform whose newest binary could not be published keeps the last one inside the range, and the wrapper is not released while any platform has no binary in the range. See [Releasing](../../docs/releasing.md).

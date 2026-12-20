@@ -1,6 +1,14 @@
 # attentionform-astra
 
-ASTra for Python. Read, edit, review and lay out Word (`.docx`) files from Python, and give the same tools to an AI agent. Nothing is sent over a network, and there is no Node.js or .NET to install: a platform wheel carries the ASTra program and its validator.
+> **ASTra** — Let AI edit Word files. See what changed, and undo it.
+> By default, a change that would add a schema error to the file is not saved.
+>
+> - **Not a screen editor.** Page images and PDFs need Word (Windows) or LibreOffice. A schema check is not a layout check.
+> - **History (undo):** automatic for file saves in the assistant (MCP) and Python; opt-in in the terminal (`astra history <file> --init`) and TypeScript `Document` (`history: true`).
+> - **License:** Business Source License 1.1 (`BUSL-1.1`, source-available, not open source). Free for individuals working alone, schools, qualifying non-profits, public bodies, small organizations (under USD 250,000 gross revenue and at most 10 people), and products under USD 250,000 gross revenue; competing offerings require a commercial license. Each version converts to Apache-2.0 four years after release.
+> - **Links:** [Docs](https://github.com/Attentionform/astra/blob/main/docs/README.md) · [For companies](https://github.com/Attentionform/astra/blob/main/docs/companies.md) · [Discord](https://discord.gg/N66TCBb6WM)
+
+ASTra for Python (SDK only; adds no `astra` command). Read, edit, review and lay out Word (`.docx`) files from Python, and give the same tools to an AI agent. Nothing is sent over a network, and there is no Node.js or .NET to install: a platform wheel carries the ASTra program and its validator.
 
 ```python
 from attentionform_astra import Astra
@@ -40,6 +48,8 @@ for block in response.content:
 
 ## Install
 
-`pip install attentionform-astra` installs the wheel for your system (Linux, macOS and Windows; x64 and arm64) with the program inside. To use a program that you installed yourself, set `ASTRA_BIN` to it, or pass `Astra(command=[...])`.
+`pip install attentionform-astra` installs the wheel for your system (Linux glibc, macOS and Windows; x64 and arm64) and automatically installs the matching `attentionform-astra-validator` wheel. Alpine and other musl Linux systems are not supported. Python is the SDK only and adds no `astra` command; install the command line, MCP server, and skill using the install script or npm. To use a program that you installed yourself, set `ASTRA_BIN` to it, or pass `Astra(command=[...])`.
 
-Licence: see `LICENSING.md` of the ASTra project. Hosting ASTra for other people is a competing offering and needs its own licence.
+Saving to a file records history automatically in the `.astra` folder next to the file (in-memory documents keep no history). If the file changed on disk since it was opened or last saved, `doc.save()` refuses with `E_CONFLICT` (`overwrite=True` replaces it).
+
+License: see `LICENSE` and `LICENSING.md` of the ASTra project. Hosting ASTra for other people is a competing offering and needs its own license.

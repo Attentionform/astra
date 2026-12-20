@@ -1,5 +1,13 @@
 # @attentionform/astra-engine
 
+> **ASTra** — Let AI edit Word files. See what changed, and undo it.
+> By default, a change that would add a schema error to the file is not saved.
+>
+> - **Not a screen editor.** Page images and PDFs need Word (Windows) or LibreOffice. A schema check is not a layout check.
+> - **History (undo):** automatic for file saves in the assistant (MCP) and Python; opt-in in the terminal (`astra history <file> --init`) and TypeScript `Document` (`history: true`).
+> - **License:** Business Source License 1.1 (`BUSL-1.1`, source-available, not open source). Free for individuals working alone, schools, qualifying non-profits, public bodies, small organizations (under USD 250,000 gross revenue and at most 10 people), and products under USD 250,000 gross revenue; competing offerings require a commercial license. Each version converts to Apache-2.0 four years after release.
+> - **Links:** [Docs](https://github.com/Attentionform/astra/blob/main/docs/README.md) · [For companies](https://github.com/Attentionform/astra/blob/main/docs/companies.md) · [Discord](https://discord.gg/N66TCBb6WM)
+
 The engine behind ASTra, as a package for Node.js. It opens a Word (`.docx`) file, gives each paragraph and table a stable id, changes them with typed operations that either all apply or none do,
 checks the result against the Office schema, and keeps a history that you can step back through. It runs on your machine and needs Node.js 22.19 or newer.
 
@@ -118,7 +126,7 @@ const parser = DocxParser.createNewDocument('memo', { page: { size: 'A4' } }); /
 fs.writeFileSync('memo.docx', parser.rezip());
 ```
 
-`blank` is one empty paragraph. The other nine are designed starting documents with placeholder text in square brackets. A template is built for the page you ask for, so its tables, tab stops and cover fit that paper: `page.size` is a paper name (Letter, Legal, Tabloid, Executive, Statement, Folio, A3, A4, A5, A6, B4, B5, B6) or a size such as `"6x9in"` or `{ width: "150mm", height: "200mm" }` (1 in to 22 in a side), `page.orientation` is `portrait` or `landscape`, and `page.margins` is one length or `{ top, bottom, left, right, header, footer, gutter }`. A page that cannot be laid out throws `E_VALIDATION`; `parser.newDocumentWarnings` lists a valid page that suits the template poorly. The old `pageSize` option was replaced by `page.size`. Runnable examples are in `packages/engine/examples/`.
+`blank` is one empty paragraph. The other ten are designed starting documents with placeholder text in square brackets. A template is built for the page you ask for, so its tables, tab stops and cover fit that paper: `page.size` is a paper name (Letter, Legal, Tabloid, Executive, Statement, Folio, A3, A4, A5, A6, B4, B5, B6) or a size such as `"6x9in"` or `{ width: "150mm", height: "200mm" }` (1 in to 22 in a side), `page.orientation` is `portrait` or `landscape`, and `page.margins` is one length or `{ top, bottom, left, right, header, footer, gutter }`. A page that cannot be laid out throws `E_VALIDATION`; `parser.newDocumentWarnings` lists a valid page that suits the template poorly. The old `pageSize` option was replaced by `page.size`. Runnable examples are in `packages/engine/examples/`.
 
 ### Typed operations and untyped data
 

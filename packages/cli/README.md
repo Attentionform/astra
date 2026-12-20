@@ -1,5 +1,13 @@
 # @attentionform/astra
 
+> **ASTra** — Let AI edit Word files. See what changed, and undo it.
+> By default, a change that would add a schema error to the file is not saved.
+>
+> - **Not a screen editor.** Page images and PDFs need Word (Windows) or LibreOffice. A schema check is not a layout check.
+> - **History (undo):** automatic for file saves in the assistant (MCP) and Python; opt-in in the terminal (`astra history <file> --init`) and TypeScript `Document` (`history: true`).
+> - **License:** Business Source License 1.1 (`BUSL-1.1`, source-available, not open source). Free for individuals working alone, schools, qualifying non-profits, public bodies, small organizations (under USD 250,000 gross revenue and at most 10 people), and products under USD 250,000 gross revenue; competing offerings require a commercial license. Each version converts to Apache-2.0 four years after release.
+> - **Links:** [Docs](https://github.com/Attentionform/astra/blob/main/docs/README.md) · [For companies](https://github.com/Attentionform/astra/blob/main/docs/companies.md) · [Discord](https://discord.gg/N66TCBb6WM)
+
 The official command-line interface for the ASTra document engine (`astra`).
 
 `@attentionform/astra` provides high-performance terminal inspection, ECMA-376 schema validation, atomic batch editing, privacy sanitization, and multi-format export for Microsoft Word (`.docx`) files. The interactive chat IDE moved to the separate `astra-agent` binary.
@@ -166,7 +174,7 @@ Renders one saved-file page to PNG/JPEG via a headless renderer (same renderer a
 Lists recorded sidecar commits newest first; read-only; `--init` (alias `--track`) records the current file as the baseline when no sidecar exists yet.
 
 ### 25. Revert to Recorded State (`astra revert`)
-Restores the package state `--steps <n>` commits back (every package part, comment metadata and document properties included) and records the restore as a new commit (append-only). Commits recorded before 0.4.2 hold fewer parts, so restoring from one prints a warning; `preview-revert` previews the same change read-only.
+Restores the package state `--steps <n>` commits back (every package part, comment metadata and document properties included) and records the restore as a new commit (append-only). Older histories that hold fewer parts print a warning when restored; `preview-revert` previews the same change read-only.
 
 ### 26. Redo Reverted State (`astra redo`)
 Re-applies the state replaced by the most recent revert (one redo per revert head).
@@ -273,4 +281,4 @@ Business Source License 1.1 (`BUSL-1.1`): source-available. Who can use it for f
 
 Run `astra history report.docx --init` before editing to opt into history and exact original capture. `astra history report.docx --export-original original.docx` writes the verified original to a new file; add `--force` to replace an existing destination. `astra history report.docx --restore-original` restores it in place, refusing unrecorded disk changes and appending history. History output reports whether an original is available. If restore succeeds with `durabilityUnconfirmed: true` in JSON, the exact bytes were replaced but the filesystem did not confirm that the directory update was durably synced. Older histories are not migrated. Sanitize cleans only the working document; the retained original and history can still contain sensitive data. Only direct original recovery promises exact bytes; normal saves and revert/redo can reserialize the DOCX.
 
-The guarantee needs a history created by 0.5.0 or later, the history folder intact, and one ASTra process at a time on the document: concurrent writers on one file can lose edits (not new in 0.5.0, not changed by it), and 0.4.x must not run on the same document. A crash can leave a temporary `.original.snapshot.astra-tmp-<uuid>` file or an `.astra-init.lock`; never delete `original.snapshot` itself. See [the CLI guide](../../docs/cli-guide.md#what-the-original-recovery-guarantee-covers) for the exact conditions and the step-by-step clearing procedure.
+The guarantee needs a history created with original capture, the history folder intact, and one ASTra process at a time on the document: concurrent writers on one file are not locked (saving over a file changed outside a session fails with `E_CONFLICT`, without a file lock). A crash can leave a temporary `.original.snapshot.astra-tmp-<uuid>` file or an `.astra-init.lock`; never delete `original.snapshot` itself. See [the CLI guide](../../docs/cli-guide.md#what-the-original-recovery-guarantee-covers) for the exact conditions and the step-by-step clearing procedure.
