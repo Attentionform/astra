@@ -75,7 +75,8 @@ const formula = `class Astra < Formula
     # The validator must stay next to the program: astra looks for it there.
     bin.install "astra"
     bin.install "ooxml-validator"
-    (pkgshare/"licenses").install Dir["*.md", "*.txt", "*.TXT", "LICENSE", "NOTICE"]
+    # uniq: a disk that ignores case can list one file for both *.txt and *.TXT, and a file is moved only once.
+    (pkgshare/"licenses").install Dir["*.md", "*.txt", "*.TXT", "LICENSE", "NOTICE"].uniq
   end
 
   test do

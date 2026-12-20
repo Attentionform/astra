@@ -593,19 +593,35 @@ async function convertWithFilter(
           const child = spawn(
             binary,
             [`-env:UserInstallation=${pathToFileURL(path.join(tmpDir, 'lo_profile')).href}`, '--headless', '--convert-to', filterSpec, tmpDocxPath, '--outdir', tmpDir],
-            { stdio: ['ignore', 'pipe', 'pipe'] }
+            { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' }
           );
 
           let stderr = '';
-          child.stderr.on('data', (d) => { stderr += d.toString(); });
+          const MAX_STDERR_BYTES = 8 * 1024;
+          child.stderr.on('data', (d) => {
+            if (stderr.length < MAX_STDERR_BYTES) stderr += d.toString().slice(0, MAX_STDERR_BYTES - stderr.length);
+          });
+
+          let settled = false;
+          const killTree = () => {
+            if (child.pid && process.platform !== 'win32') {
+              try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+            } else {
+              child.kill('SIGKILL');
+            }
+          };
 
           const timeout = setTimeout(() => {
-            child.kill('SIGKILL');
+            if (settled) return;
+            settled = true;
+            killTree();
             reject(new Error(`PDF conversion timed out after ${options?.timeoutMs || 30000}ms`));
           }, options?.timeoutMs || 30000);
 
           child.on('close', (code) => {
             clearTimeout(timeout);
+            if (settled) return;
+            settled = true;
             if (code === 0) {
               resolve();
             } else {
@@ -615,6 +631,8 @@ async function convertWithFilter(
 
           child.on('error', (err) => {
             clearTimeout(timeout);
+            if (settled) return;
+            settled = true;
             reject(err);
           });
         });

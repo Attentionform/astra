@@ -429,3 +429,157 @@ describe('the document store holds as many documents as the server allows sessio
     }
   });
 });
+
+describe('what a caller may not reach or hold', () => {
+  it('takes a built-in template by name only: a file of the server is never opened', async () => {
+    const secret = path.join(work, 'secret.docx');
+    fs.writeFileSync(secret, docx);
+    // The operator may have allowed more folders for the tools; a caller over HTTP still names none of their files.
+    const roots = process.env.ASTRA_EXTRA_DOC_ROOTS;
+    process.env.ASTRA_EXTRA_DOC_ROOTS = [roots, work].join(path.delimiter);
+    for (const template of [secret, 'secret.docx', '../secret.docx', 'notes.md']) {
+      const r = await tool('new_document', { template });
+      expect(r.status, template).toBe(403);
+      expect(r.json.code).toBe('E_SANDBOX');
+    }
+    process.env.ASTRA_EXTRA_DOC_ROOTS = roots;
+    const ok = await tool('new_document', { template: 'report' });
+    expect(ok.status).toBe(200);
+    await call('DELETE', `/v1/documents/${ok.json.sessionId}`);
+  });
+
+  it('keeps counting work that outlived its time limit, and then leaves nothing of it behind', async () => {
+    const dir = path.join(work, 'slow');
+    const slow = await startHttpServer({ token: TOKEN, port: 0, workDir: dir, requestTimeoutMs: 1, maxConcurrent: 1 });
+    const headers = { Authorization: `Bearer ${TOKEN}` };
+    const at = `http://127.0.0.1:${slow.port}/v1`;
+    try {
+      const first = await fetch(`${at}/tools/new_document`, { method: 'POST', headers, body: '{}' });
+      expect(first.status).toBe(504);
+      expect((await fetch(`${at}/tools`, { headers })).status).toBe(503);
+      await expect.poll(async () => (await fetch(`${at}/tools`, { headers })).status, { timeout: 20_000 }).toBe(200);
+      expect(fs.readdirSync(dir)).toEqual([]);
+    } finally {
+      await slow.close();
+    }
+  });
+});
+
+describe('settings the operator did not give', () => {
+  it('does not take network access from the environment, and refuses a cross-origin rule that names nobody', async () => {
+    const before = process.env.ASTRA_ALLOW_NETWORK_REFERENCES;
+    process.env.ASTRA_ALLOW_NETWORK_REFERENCES = '1';
+    const other = await startHttpServer({ token: TOKEN, port: 0, workDir: path.join(work, 'env') });
+    try {
+      expect(process.env.ASTRA_ALLOW_NETWORK_REFERENCES).toBeUndefined();
+    } finally {
+      await other.close();
+      if (before !== undefined) process.env.ASTRA_ALLOW_NETWORK_REFERENCES = before;
+    }
+    for (const corsOrigin of ['*', 'null', 'example.com']) {
+      await expect(startHttpServer({ token: TOKEN, port: 0, corsOrigin })).rejects.toThrow(/origin/i);
+    }
+  });
+
+  it('holds maxSessions also when uploads arrive together', async () => {
+    const two = await startHttpServer({ token: TOKEN, port: 0, workDir: path.join(work, 'race'), maxSessions: 2, maxConcurrent: 8 });
+    try {
+      const statuses = await Promise.all([1, 2, 3, 4, 5].map(async () => (await fetch(`http://127.0.0.1:${two.port}/v1/documents`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: docx as never })).status));
+      expect(statuses.sort()).toEqual([200, 200, 429, 429, 429]);
+    } finally {
+      await two.close();
+    }
+  });
+
+  it('does not let a valid token reset another caller\'s wrong-token count', async () => {
+    const strict = await startHttpServer({ token: TOKEN, port: 0, workDir: path.join(work, 'throttle-reset') });
+    try {
+      const url = `http://127.0.0.1:${strict.port}/v1/tools`;
+      for (let i = 0; i < 9; i++) expect((await fetch(url, { headers: { Authorization: 'Bearer bad-token-bad-token-bad' } })).status).toBe(401);
+      expect((await fetch(url, { headers: { Authorization: `Bearer ${TOKEN}` } })).status).toBe(200);
+      expect((await fetch(url, { headers: { Authorization: 'Bearer bad-token-bad-token-bad' } })).status).toBe(401);
+      expect((await fetch(url, { headers: { Authorization: 'Bearer bad-token-bad-token-bad' } })).status).toBe(429);
+    } finally {
+      await strict.close();
+    }
+  });
+
+  it('rejects a mismatched Origin on CORS preflight', async () => {
+    const cors = await startHttpServer({ token: TOKEN, port: 0, workDir: path.join(work, 'cors-host'), corsOrigin: 'https://app.example' });
+    try {
+      const badPre = await fetch(`http://127.0.0.1:${cors.port}/v1/tools`, { method: 'OPTIONS', headers: { Origin: 'https://evil.example' } });
+      expect(badPre.headers.get('access-control-allow-origin')).toBeNull();
+      const goodPre = await fetch(`http://127.0.0.1:${cors.port}/v1/tools`, { method: 'OPTIONS', headers: { Origin: 'https://app.example' } });
+      expect(goodPre.status).toBe(204);
+      expect(goodPre.headers.get('access-control-allow-origin')).toBe('https://app.example');
+    } finally {
+      await cors.close();
+    }
+  });
+
+  it('serializes concurrent file uploads so maxSessionBytes cannot be bypassed', async () => {
+    const capped = await startHttpServer({ token: TOKEN, port: 0, workDir: path.join(work, 'bytes-race'), maxSessionBytes: 250 * 1024, maxConcurrent: 8 });
+    try {
+      const b = `http://127.0.0.1:${capped.port}`;
+      const auth = { Authorization: `Bearer ${TOKEN}` };
+      const opened = (await (await fetch(`${b}/v1/documents`, { method: 'POST', headers: auth, body: docx as never })).json()) as { sessionId: string };
+      const chunk = Buffer.alloc(120 * 1024, 0x41);
+      const statuses = await Promise.all([1, 2, 3, 4].map(async (n) => (await fetch(`${b}/v1/documents/${opened.sessionId}/files/part-${n}.bin`, { method: 'PUT', headers: auth, body: chunk as never })).status));
+      const okCount = statuses.filter((s) => s === 200).length;
+      const limitCount = statuses.filter((s) => s === 413).length;
+      expect(okCount).toBeLessThanOrEqual(2);
+      expect(okCount + limitCount).toBe(4);
+      expect(limitCount).toBeGreaterThanOrEqual(2);
+    } finally {
+      await capped.close();
+    }
+  });
+
+  it('redacts bare work paths and internal error details, and refuses weak limits or tokens', async () => {
+    await expect(startHttpServer({ token: 'a'.repeat(30), port: 0 })).rejects.toThrow(/token/i);
+    await expect(startHttpServer({ token: TOKEN, port: 0, maxConcurrent: 0 })).rejects.toThrow(/maxConcurrent/i);
+    await expect(startHttpServer({ token: TOKEN, port: 0, maxSessions: 0 })).rejects.toThrow(/maxSessions/i);
+    await expect(startHttpServer({ token: TOKEN, port: 0, requestTimeoutMs: 0 })).rejects.toThrow(/requestTimeoutMs/i);
+
+    const errDir = path.join(work, 'err-redact');
+    const boom = await startHttpServer({
+      token: TOKEN,
+      port: 0,
+      workDir: errDir,
+      store: new Proxy({} as any, { get: () => { throw new Error(`secret crash at ${errDir} and /etc/shadow`); } }),
+    });
+    try {
+      const r = await fetch(`http://127.0.0.1:${boom.port}/v1/documents`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: docx as never });
+      expect(r.status).toBe(422);
+      const errText = await r.text();
+      expect(errText).not.toContain(work);
+      expect(errText).not.toContain('/etc/shadow');
+
+      fs.rmSync(errDir, { recursive: true, force: true });
+      const internal = await fetch(`http://127.0.0.1:${boom.port}/v1/documents`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: docx as never });
+      expect(internal.status).toBe(500);
+      const internalText = await internal.text();
+      expect(internalText).not.toContain(work);
+      expect(internalText).toContain('The request failed.');
+    } finally {
+      await boom.close();
+    }
+  });
+
+  it('ignores ASTRA_ALLOW_NETWORK_REFERENCES even if set after startup', async () => {
+    const before = process.env.ASTRA_ALLOW_NETWORK_REFERENCES;
+    try {
+      process.env.ASTRA_ALLOW_NETWORK_REFERENCES = '1';
+      const { sessionId } = await upload();
+      const pdf = await tool('export_document', { sessionId, format: 'pdf', outPath: 'net.pdf' });
+      // When LibreOffice is absent, skip the reference report assertion; when present, it must show network loading was off.
+      if (pdf.status === 200) {
+        expect(pdf.json.references?.networkAllowed ?? false).toBe(false);
+      }
+      await call('DELETE', `/v1/documents/${sessionId}`);
+    } finally {
+      if (before === undefined) delete process.env.ASTRA_ALLOW_NETWORK_REFERENCES;
+      else process.env.ASTRA_ALLOW_NETWORK_REFERENCES = before;
+    }
+  }, 60_000);
+});

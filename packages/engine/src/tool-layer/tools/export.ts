@@ -8,6 +8,7 @@ import { McpSessionStore, canonicalizeForMcp, getMcpAllowedRoots } from '../lib/
 import { assertValidDocx, convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, getEngineErrorCode, type DocumentAST, type PreflightIssue, type MarkupReport, type ReferenceReport, type RendererReport, type TocReport } from '../../internal';
 import { AdmZip, exportView, assertWriteTargetNoSymlink, collectMarkdownImageAssets, htmlDocumentTitle, effectiveRendererPreference, planPdfRenderers, runPreflightChecks, writeFileNoFollow } from '../../internal';
 import { NETWORK_REFERENCES_PARAM_NOTE, SHOW_MARKUP_PARAM_NOTE, mcpFlagNames, renderNotes } from '../lib/mcp/render-notes';
+import { redactHostPaths } from '../../sandbox/paths';
 
 export const ExportDocumentSchema = z.object({
   sessionId: z.string().describe('Active document session ID returned by open_document'),
@@ -56,8 +57,8 @@ export function mapExportError(err: unknown): { code: string; message: string; r
   }
   return {
     code,
-    message: mcpFlagNames(`Export failed: ${msg}`),
-    remedy: mcpFlagNames((err as { remedy?: string })?.remedy || 'Check disk space, file permissions, and backend availability.'),
+    message: mcpFlagNames(`Export failed: ${redactHostPaths(msg)}`),
+    remedy: mcpFlagNames(redactHostPaths((err as { remedy?: string })?.remedy || 'Check disk space, file permissions, and backend availability.')),
   };
 }
 

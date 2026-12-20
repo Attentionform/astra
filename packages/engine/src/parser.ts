@@ -693,7 +693,7 @@ export class DocxParser {
     for (const entry of this.zip.getEntries()) {
       const name = entry.entryName;
       if (isRogueZipEntry(name) || isBlockedExecutableEntry(name)) continue;
-      if (name.endsWith('.xml') || name.endsWith('.rels')) {
+      if (name.toLowerCase().endsWith('.xml') || name.toLowerCase().endsWith('.rels')) {
         const text = decodeXmlPart(readPartData(entry, name));
         assertNoXxe(text, name);
         assertNoXxeAdjacent(text, name);

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { toError } from '../errors';
-import { assertNoXxe } from '../ooxml/xxe-guard';
+import { assertNoSvgActiveContent, assertNoXxe, assertNoXxeAdjacent } from '../ooxml/xxe-guard';
 import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
 
 /**
@@ -292,7 +292,10 @@ export function decodeImageBytes(
     );
   }
   if (magic.ext === 'svg') {
-    assertNoXxe(imgBuffer.toString('utf8'), 'image SVG payload');
+    const text = imgBuffer.toString('utf8');
+    assertNoXxe(text, 'image SVG payload');
+    assertNoXxeAdjacent(text, 'image SVG payload');
+    assertNoSvgActiveContent(text, 'image SVG payload');
   }
   return { ext: magic.ext, contentType: magic.contentType };
 }

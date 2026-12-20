@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { runServe } from '../src/cli/serve-cmd';
 
 const CLI_JS = path.resolve(__dirname, '../dist/cli.js');
 const TOKEN = 'cli-serve-token-0123456789abcdef-xyz';
@@ -87,4 +88,43 @@ describe('astra serve', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it('refuses weak or blank tokens, and zero or non-whole limits', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-cli-sec-'));
+    const origToken = process.env.ASTRA_SERVER_TOKEN;
+    const origError = console.error;
+    const capture = async (args: string[], envToken?: string) => {
+      if (envToken === undefined) delete process.env.ASTRA_SERVER_TOKEN;
+      else process.env.ASTRA_SERVER_TOKEN = envToken;
+      let err = '';
+      console.error = (...parts: unknown[]) => { err += `${parts.map(String).join(' ')}\n`; };
+      try {
+        const code = await runServe(args);
+        return { code, err };
+      } finally {
+        console.error = origError;
+      }
+    };
+    try {
+      expect((await capture(['serve', '--http'], ' '.repeat(30))).code).toBe(2);
+      expect((await capture(['serve', '--http'], 'a'.repeat(30))).code).toBe(2);
+
+      for (const bad of [
+        ['--max-upload-mb', '0'],
+        ['--max-sessions', '0'],
+        ['--max-concurrent', '0'],
+        ['--timeout-ms', '0'],
+        ['--session-idle-ms', '0'],
+        ['--max-sessions', '1.5'],
+        ['--port', '70000'],
+      ]) {
+        const res = await capture(['serve', '--http', ...bad], TOKEN);
+        expect(res.code, bad.join(' ')).toBe(2);
+      }
+    } finally {
+      if (origToken === undefined) delete process.env.ASTRA_SERVER_TOKEN;
+      else process.env.ASTRA_SERVER_TOKEN = origToken;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

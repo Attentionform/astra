@@ -7,11 +7,11 @@
 ## Start it
 
 ```bash
-openssl rand -hex 32 > token
+(umask 077 && openssl rand -hex 32 > token)
 astra serve --http --token-file token          # http://127.0.0.1:8787
 ```
 
-The token comes from `--token-file` or the environment variable `ASTRA_SERVER_TOKEN`, and has at least 24 characters. It is never taken from an option, so it does not show in a process list. Without a token the server does not start.
+The token comes from `--token-file` or the environment variable `ASTRA_SERVER_TOKEN`, and has at least 24 characters (not blank or one repeated character). On Linux and macOS the server warns when other users can read the token file; keep it yours alone (`chmod 600`). It is never taken from an option, so it does not show in a process list. Without a valid token the server does not start.
 
 The server speaks plain HTTP and listens on `127.0.0.1`. To reach it from another machine, use `--host`, and put a proxy with TLS in front of it. Do not expose the plain port.
 
@@ -60,12 +60,14 @@ The tools `open_document` and `import_document` read a file of the server by pat
 
 ## What the server does for safety
 
-- **Authentication is required.** A wrong or missing token gets 401. The token is compared in constant time. An address that sends ten wrong tokens in a minute is refused for the rest of that minute.
-- **One private folder for each session.** A document and the files of its session live in a folder that only the server process can enter. Two sessions never share a folder, and closing a session, or an idle session expiring, deletes the folder.
-- **A client names files, never places.** A parameter that is a path (`path`, `allowedDir`, `filePath`, `inPath`) is refused with 403. An output name (`outPath`) must be a plain file name, such as `export.pdf`, and is written in the session folder. `visual_inspect` writes its page images in the session folder (its `outputDir` is refused); each image it names downloads with `GET /v1/documents/<sessionId>/files/<name>`. Images for an operation are uploaded first and named by that plain name. The answers never contain a folder of the server.
-- **Limits.** Upload size (also when the length is not declared), JSON size, request time, concurrent requests, open sessions, and the bytes in a session folder. Archives are checked at open for size and compression ratio, so a zip bomb is refused and leaves nothing behind. Regular-expression searches have a time budget.
-- **No network loading.** `allowNetworkReferences: true` is refused unless the operator started the server with `--allow-network-references`.
-- **Browsers.** No cross-origin call is allowed unless `--cors-origin` names one origin.
+- **Authentication is required.** A wrong or missing token gets 401. The token is compared in constant time. An address that sends ten wrong tokens in a minute is refused for the rest of that minute; a valid token does not clear that count. Behind a TLS proxy, every request comes from the proxy's address, so one client sending ten wrong tokens can block other callers behind that proxy for up to a minute — put per-client rate limiting at the TLS proxy.
+- **One private folder for each session.** On Linux and macOS, the work folder and session folders are locked to mode `0700` and files to mode `0600`. On Windows, the server cannot set or verify NTFS folder permissions (ACLs) for `--work-dir` or `--token-file`: make sure those paths grant access only to the account running the server, or run the server in the Linux container. Two sessions never share a folder, and closing a session, or an idle session expiring, deletes the folder.
+- **A client names files, never places.** A parameter that is a path (`path`, `allowedDir`, `filePath`, `inPath`) is refused with 403. `new_document` accepts only built-in template names over HTTP, never a file path. An inherited `ASTRA_EXTRA_DOC_ROOTS` is ignored for HTTP requests. An output name (`outPath`) must be a plain file name, such as `export.pdf`, and is written in the session folder. `visual_inspect` writes its page images in the session folder (its `outputDir` is refused); each image it names downloads with `GET /v1/documents/<sessionId>/files/<name>`. Images for an operation are uploaded first and named by that plain name. Error messages hide host paths, and answers never contain a folder of the server.
+- **Limits.** Upload size (also when the length is not declared), JSON size, request time, concurrent requests, open sessions, and the bytes in a session folder. Archives are checked at open for size and compression ratio, so a zip bomb is refused and leaves nothing behind. Regular-expression searches have a time budget. Limit options must be whole numbers above 0 (only `--port` may be `0`).
+- **Timeouts and background work.** If a request passes `--timeout-ms`, the server answers 504 while the running work finishes, keeps its concurrency slot (and session slot for opens/creates) taken until it finishes, and cleans up any session it created afterward. Stopping a slow LibreOffice render in the middle (cancelling its child processes) is not yet supported by the server.
+- **No network loading.** `allowNetworkReferences: true` is refused unless the operator started the server with `--allow-network-references`. Without that flag, an inherited `ASTRA_ALLOW_NETWORK_REFERENCES` environment variable is cleared and ignored.
+- **Browsers.** No cross-origin call is allowed unless `--cors-origin` names one exact `http://` or `https://` origin (`*`, `null`, and paths are refused), and `Access-Control-Allow-Origin` is sent only when a request's `Origin` matches it (or is absent).
+- **Memory and temporary files.** `maxSessionBytes` (200 MiB) and the session store's byte cap measure compressed `.docx` files on disk, not unpacked memory, AST trees, or LibreOffice render memory. On render or PDF failures, the engine may keep a copy of the document temporarily under `$ASTRA_TMPDIR` (up to 20 items, 50 MiB, 24 hours), outside the session folder, and deleting the session does not remove it. Keep `$ASTRA_TMPDIR` on a private temporary folder or size-limited `tmpfs`.
 
 The tests (`tests/unit/http-server.test.ts`) run these against a listening server: path traversal, oversized and streamed bodies, a zip bomb, an XML external entity and an entity expansion, a catastrophic pattern, parallel requests, session and size limits, idle expiry and the throttle.
 
@@ -76,13 +78,19 @@ The image holds the program, its validator, LibreOffice, Poppler and fonts, and 
 ```bash
 tar -xzf astra-<version>-linux-x64.tar.gz
 docker build -f docker/Dockerfile -t astra-server astra-<version>-linux-x64
+export ASTRA_SERVER_TOKEN="$(openssl rand -hex 32)"
 docker run --rm -p 127.0.0.1:8787:8787 \
-  -e ASTRA_SERVER_TOKEN="$(openssl rand -hex 32)" \
-  --read-only --tmpfs /work:uid=10001,mode=0700 --tmpfs /tmp --tmpfs /home/astra:uid=10001 \
+  -e ASTRA_SERVER_TOKEN \
+  --read-only \
+  --tmpfs /work:uid=10001,mode=0700,size=512m \
+  --tmpfs /tmp:uid=10001,mode=0700,size=256m \
+  --tmpfs /home/astra:uid=10001,mode=0700,size=64m \
   --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 256 \
   astra-server
 ```
 
+A variable set this way shows in `docker inspect`. Where that matters, mount the token as a secret that the container's user (uid 10001) can read, and add `--host 0.0.0.0 --work-dir /work --token-file <path>` after the image name. The image sets `ASTRA_TMPDIR=/tmp`, so temporary and forensic render files stay inside the size-limited private `/tmp` tmpfs. It uses `tini` as PID 1 to reap killed child processes (such as `soffice.bin`). For production builds, pin the base image by digest (`debian:bookworm-slim@sha256:<digest>`) in `docker/Dockerfile`. The default container command binds `0.0.0.0` so Docker port publishing works; always publish it on loopback (`-p 127.0.0.1:8787:8787`) behind a TLS proxy rather than exposing plain HTTP.
+
 To serve on another port, set `-e ASTRA_PORT=<n>` (and publish that port): the server and the image's health check both read it. A `--port` option added to the command would move the server but not the health check, and Docker would mark the container unhealthy.
 
-The memory and process limits belong to the container: set them with `--memory` and `--pids-limit` to what your load needs. A render of a large document uses much more memory than an edit.
+The memory and process limits belong to the container: set them with `--memory` and `--pids-limit` to what your load needs. Because `--max-sessions` and `--max-upload-mb` count compressed `.docx` bytes rather than unpacked RAM, lower `--max-sessions` (or raise `--memory`) when serving large documents or heavy renders under `--memory 2g`.

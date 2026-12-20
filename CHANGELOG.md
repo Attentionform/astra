@@ -37,6 +37,13 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **Documents from other tools and exports.** Valid files without a relationships namespace or part now accept links, comments, and footnotes. Repetitive files and flat bitmaps no longer trip zip-bomb limits. Markdown and HTML exports keep text box text, table cell marks, and inline code/math formatting.
 - **Security and reliability.** `sanitize --client-safe` strips `mailto:`/`tel:`/email link targets. Agent toolkits redact host paths and refuse symlink targets. Session daemon isolates `--allowed-dir` per client. HTTP server handles oversized chunked uploads, malformed `%` URLs, and `Retry-After` on rate limits.
 
+### Security
+
+- Server mode (`astra serve --http`): `new_document` takes a built-in template name only, never a file of the server. Work that outlives its time limit stays counted and leaves no session behind. The session and size limits hold when requests arrive together. The network and folder settings of the environment are ignored. Error answers hide server paths.
+- The server refuses weak tokens, limits of zero, and a CORS origin that is not one exact origin.
+- Documents: at most 20,000 parts in a package; active content in SVG images is refused from batches too; XML parts named in capitals are checked; a PDF renderer that runs too long is stopped with its child processes.
+- The container image runs under `tini` and copies only the release files.
+
 ### Details
 
 #### Breaking

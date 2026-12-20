@@ -65,7 +65,7 @@ const SERVE_USAGE = [
   `Usage: ${CLI_NAME} serve --http [--host <addr>] [--port <n>] [--token-file <file>] [--work-dir <dir>] [--max-upload-mb <n>] [--max-sessions <n>] [--max-concurrent <n>] [--timeout-ms <n>] [--session-idle-ms <n>] [--cors-origin <origin>] [--allow-network-references]`,
   '',
   'Serve the MCP tools over HTTP for a web or mobile client. Documents are uploaded (POST /v1/documents), edited with the tools (POST /v1/tools/<tool>), and downloaded (GET /v1/documents/<sessionId>/file).',
-  '  The token comes from --token-file, or from the environment variable ASTRA_SERVER_TOKEN (at least 24 characters, for example `openssl rand -hex 32`). It is never taken from an option, so it stays out of process lists. A request without it gets 401.',
+  '  The token comes from --token-file, or from the environment variable ASTRA_SERVER_TOKEN (at least 24 characters, for example `(umask 077 && openssl rand -hex 32 > token)`). It is never taken from an option, so it stays out of process lists. A request without it gets 401.',
   '  --host <addr>          address to listen on (default 127.0.0.1). Any other address needs a TLS proxy in front: the server speaks plain HTTP.',
   '  --port <n>             port (default: ASTRA_PORT, else 8787).  --work-dir <dir>  where the session folders go (default: a new private folder in the temporary folder).',
   '  --max-upload-mb <n> 25 · --max-sessions <n> 32 · --max-concurrent <n> 8 · --timeout-ms <n> 120000 · --session-idle-ms <n> 900000: the limits.',
@@ -97,31 +97,49 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
     printStderr(`${CLI_NAME}: serve needs --http. Remedy: run \`${CLI_NAME} serve --http\` (see --help).`);
     return 2;
   }
-  const number = (name: string, scale = 1): number | undefined => {
+  const wholeNumber = (name: string, allowZero = false): number | undefined => {
     if (opts[name] === undefined) return undefined;
-    const n = Number(opts[name]);
-    if (!Number.isFinite(n) || n < 0) throw new Error(`${name} must be a number`);
-    return Math.round(n * scale);
+    const raw = opts[name];
+    if (!/^[0-9]+$/.test(raw)) throw new Error(`${name} must be a whole number`);
+    const n = Number(raw);
+    if (!Number.isSafeInteger(n) || (allowZero ? n < 0 : n <= 0)) {
+      throw new Error(`${name} must be a whole number ${allowZero ? '0 or above' : 'above 0'}`);
+    }
+    return n;
   };
   // The port can also come from ASTRA_PORT, so a container's health check and its server read the same value.
   if (opts['--port'] === undefined && process.env.ASTRA_PORT) opts['--port'] = process.env.ASTRA_PORT;
-  let token = process.env.ASTRA_SERVER_TOKEN ?? '';
+  let token = (process.env.ASTRA_SERVER_TOKEN ?? '').trim();
   try {
-    if (opts['--token-file']) token = fs.readFileSync(opts['--token-file'], 'utf8').trim();
-    if (token.length < 24) {
-      printStderr(`${CLI_NAME}: serve: a token of at least 24 characters is required. Remedy: put one in a file (\`openssl rand -hex 32 > token\`) and pass --token-file, or set ASTRA_SERVER_TOKEN.`);
+    const port = wholeNumber('--port', true);
+    if (port !== undefined && port > 65535) throw new Error('--port must be between 0 and 65535');
+    const maxUploadMb = wholeNumber('--max-upload-mb');
+    const maxSessions = wholeNumber('--max-sessions');
+    const maxConcurrent = wholeNumber('--max-concurrent');
+    const timeoutMs = wholeNumber('--timeout-ms');
+    const sessionIdleMs = wholeNumber('--session-idle-ms');
+    if (opts['--token-file']) {
+      const tokenFile = opts['--token-file'];
+      // A warning only: a secret that a container or a cluster mounts is often readable by all inside it.
+      if (process.platform !== 'win32' && (fs.statSync(tokenFile).mode & 0o077) !== 0) {
+        printStderr(`${CLI_NAME}: serve: warning: other users of this computer can read the token file. Make it yours alone: chmod 600 "${tokenFile}"`);
+      }
+      token = fs.readFileSync(tokenFile, 'utf8').trim();
+    }
+    if (token.length < 24 || new Set(token).size < 4) {
+      printStderr(`${CLI_NAME}: serve: a token of at least 24 characters (not blank or one repeated character) is required. Remedy: put one in a file (\`(umask 077 && openssl rand -hex 32 > token)\`) and pass --token-file, or set ASTRA_SERVER_TOKEN.`);
       return 2;
     }
     const running = await server.startHttpServer({
       token,
       ...(opts['--host'] ? { host: opts['--host'] } : {}),
-      ...(number('--port') !== undefined ? { port: number('--port') } : {}),
+      ...(port !== undefined ? { port } : {}),
       ...(opts['--work-dir'] ? { workDir: opts['--work-dir'] } : {}),
-      ...(number('--max-upload-mb', 1024 * 1024) !== undefined ? { maxUploadBytes: number('--max-upload-mb', 1024 * 1024) } : {}),
-      ...(number('--max-sessions') !== undefined ? { maxSessions: number('--max-sessions') } : {}),
-      ...(number('--max-concurrent') !== undefined ? { maxConcurrent: number('--max-concurrent') } : {}),
-      ...(number('--timeout-ms') !== undefined ? { requestTimeoutMs: number('--timeout-ms') } : {}),
-      ...(number('--session-idle-ms') !== undefined ? { sessionIdleMs: number('--session-idle-ms') } : {}),
+      ...(maxUploadMb !== undefined ? { maxUploadBytes: maxUploadMb * 1024 * 1024 } : {}),
+      ...(maxSessions !== undefined ? { maxSessions } : {}),
+      ...(maxConcurrent !== undefined ? { maxConcurrent } : {}),
+      ...(timeoutMs !== undefined ? { requestTimeoutMs: timeoutMs } : {}),
+      ...(sessionIdleMs !== undefined ? { sessionIdleMs } : {}),
       ...(opts['--cors-origin'] ? { corsOrigin: opts['--cors-origin'] } : {}),
       ...(allowNetwork ? { allowNetworkReferences: true } : {}),
     });

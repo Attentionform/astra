@@ -70,11 +70,12 @@ describe('validator native build configuration', () => {
     expect(read('.github/workflows/validator-check.yml')).not.toMatch(/upload-artifact|download-artifact/);
   });
 
-  it('only the platform workflow caller may ask for the token that provenance needs, and only the publish job does', () => {
+  it('only the two jobs that sign provenance ask for its token: the npm publish and the GitHub release', () => {
     expect(read('.github/workflows/validator-platform.yml')).not.toMatch(/id-token/);
     const release = read('.github/workflows/release.yml');
-    expect(release.match(/id-token: write/g)).toHaveLength(1);
-    expect(release.slice(release.indexOf('\n  publish:'))).toMatch(/id-token: write/);
+    const jobs = release.slice(release.indexOf('\njobs:')).split(/^(?= {2}[a-z-]+:$)/m);
+    const asking = jobs.filter((job) => job.includes('id-token: write')).map((job) => job.slice(0, job.indexOf(':')).trim());
+    expect(asking).toEqual(['publish', 'github-release']);
   });
 
   it('the release workflow is manual only: no push, tag or schedule can start it', () => {

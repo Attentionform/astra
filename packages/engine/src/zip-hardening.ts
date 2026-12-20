@@ -111,6 +111,9 @@ export function runReproducibly<T>(build: () => T): T {
 /** Fail-closed ceiling for total declared uncompressed bytes (200 MiB). */
 export const ZIP_BOMB_MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 
+/** Maximum number of package entries. This also bounds per-entry guard work. */
+export const ZIP_BOMB_MAX_ENTRIES = 20_000;
+
 /** Fail-closed ceiling for compression ratio (100:1). */
 export const ZIP_BOMB_MAX_RATIO = 100;
 
@@ -195,6 +198,8 @@ export interface ZipEntryLike {
 
 export interface ZipLike {
   getEntries(): ZipEntryLike[];
+  /** Reads the central-directory count without constructing entry objects. */
+  getEntryCount?(): number;
 }
 
 export interface ZipBombCeilingOptions {
@@ -322,11 +327,24 @@ export function checkZipBombCeilings(
   // A ratio the caller chose, by option or environment, is applied to every part.
   const chosen = opts?.maxRatio !== undefined || Number(process.env[ZIP_CEILING_MAX_RATIO_ENV]?.trim() || NaN) > 0;
   let pictureBytes = 0;
+  const headerCount = zip.getEntryCount?.();
+  if (typeof headerCount === 'number' && headerCount > ZIP_BOMB_MAX_ENTRIES) {
+    throw new Error(
+      `[E_LIMIT] zip bomb ceiling: package has ${headerCount} entries (maximum ${ZIP_BOMB_MAX_ENTRIES}). ` +
+        'Remedy: remove unnecessary package parts and retry'
+    );
+  }
   const entries = zip.getEntries() ?? [];
   if (!Array.isArray(entries)) {
     throw new Error(
       '[E_LIMIT] zip bomb ceiling: unreadable central directory. ' +
         'Remedy: re-export the file from Word (or pick a valid .docx) and retry'
+    );
+  }
+  if (entries.length > ZIP_BOMB_MAX_ENTRIES) {
+    throw new Error(
+      `[E_LIMIT] zip bomb ceiling: package has ${entries.length} entries (maximum ${ZIP_BOMB_MAX_ENTRIES}). ` +
+        'Remedy: remove unnecessary package parts and retry'
     );
   }
   let total = 0;

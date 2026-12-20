@@ -23,6 +23,7 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
+import { TEMPLATE_NAMES, redactHostPaths, withExtraRoots } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { toolTable, describeValidationFailure, type Tool } from '@attentionform/astra-engine/internal/tool-layer/tool-table';
 
@@ -126,6 +127,33 @@ function dirSize(dir: string): number {
 const DRAIN_MS = 5_000;
 /** How long wrong tokens from one address are counted: ten in this window and the address waits until it ends. */
 const AUTH_WINDOW_MS = 60_000;
+/** Cap on tracked client addresses for auth throttling, so a flood of addresses cannot grow memory without bound. */
+const AUTH_MAX_ENTRIES = 10_000;
+/** How long close() waits for timed-out work to finish before removing the work folder. */
+const CLOSE_DRAIN_MS = 5_000;
+
+function requirePositive(name: string, value: number | undefined, fallback: number): number {
+  const n = value ?? fallback;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) {
+    throw new Error(`${name} must be a positive number.`);
+  }
+  return n;
+}
+
+function validateCorsOrigin(origin: string | undefined): string | undefined {
+  if (origin === undefined) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    throw new Error(`Invalid corsOrigin "${origin}": use one exact http:// or https:// origin (for example https://app.example).`);
+  }
+  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.origin !== origin || parsed.username || parsed.password) {
+    throw new Error(`Invalid corsOrigin "${origin}": use one exact http:// or https:// origin without a wildcard, path, or query.`);
+  }
+  return parsed.origin;
+}
+
 function drain(req: http.IncomingMessage): void {
   req.removeAllListeners('data');
   req.on('data', () => undefined);
@@ -165,17 +193,20 @@ function checkName(name: string, what: string): string {
 }
 
 export async function startHttpServer(options: HttpServerOptions): Promise<RunningHttpServer> {
-  if (typeof options.token !== 'string' || options.token.length < 24) {
-    throw new Error('The server needs a token of at least 24 characters. Make one with: openssl rand -hex 32');
+  const trimmedToken = typeof options.token === 'string' ? options.token.trim() : '';
+  if (trimmedToken.length < 24 || new Set(trimmedToken).size < 4) {
+    throw new Error('The server needs a token of at least 24 characters (not blank or one repeated character). Make one with: (umask 077 && openssl rand -hex 32 > token)');
   }
+  const corsOrigin = validateCorsOrigin(options.corsOrigin);
+  if (!options.allowNetworkReferences) delete process.env.ASTRA_ALLOW_NETWORK_REFERENCES;
   const host = options.host ?? '127.0.0.1';
-  const maxUpload = options.maxUploadBytes ?? 25 * 1024 * 1024;
-  const maxJson = options.maxJsonBytes ?? 8 * 1024 * 1024;
-  const timeoutMs = options.requestTimeoutMs ?? 120_000;
-  const maxConcurrent = options.maxConcurrent ?? 8;
-  const maxSessions = options.maxSessions ?? 32;
-  const idleMs = options.sessionIdleMs ?? 15 * 60 * 1000;
-  const maxSessionBytes = options.maxSessionBytes ?? 200 * 1024 * 1024;
+  const maxUpload = requirePositive('maxUploadBytes', options.maxUploadBytes, 25 * 1024 * 1024);
+  const maxJson = requirePositive('maxJsonBytes', options.maxJsonBytes, 8 * 1024 * 1024);
+  const timeoutMs = requirePositive('requestTimeoutMs', options.requestTimeoutMs, 120_000);
+  const maxConcurrent = requirePositive('maxConcurrent', options.maxConcurrent, 8);
+  const maxSessions = requirePositive('maxSessions', options.maxSessions, 32);
+  const idleMs = requirePositive('sessionIdleMs', options.sessionIdleMs, 15 * 60 * 1000);
+  const maxSessionBytes = requirePositive('maxSessionBytes', options.maxSessionBytes, 200 * 1024 * 1024);
   const madeWorkDir = options.workDir === undefined;
   const workRoot = options.workDir ? path.resolve(options.workDir) : fs.mkdtempSync(path.join(os.tmpdir(), 'astra-http-'));
   fs.mkdirSync(workRoot, { recursive: true, mode: 0o700 });
@@ -190,9 +221,6 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     }
   }
   const realRoot = fs.realpathSync(workRoot);
-  // The tools check every path against the allowed folders; the work folder is the only one the server adds.
-  const current = (process.env.ASTRA_EXTRA_DOC_ROOTS || '').split(path.delimiter).filter(Boolean);
-  process.env.ASTRA_EXTRA_DOC_ROOTS = [...new Set([...current, realRoot])].join(path.delimiter);
 
   // One document for each session, so the store holds as many as the sessions (its default is 10, which would close the documents of
   // idle sessions once more than 10 are open), and room for each to reach the upload limit.
@@ -200,7 +228,9 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   const tools = toolTable();
   const sessions = new Map<string, SessionInfo>();
   const failures = new Map<string, { count: number; since: number }>();
+  const inflight = new Set<Promise<unknown>>();
   let active = 0;
+  let pendingSessions = 0;
 
   const sessionOf = (id: unknown): SessionInfo => {
     const info = typeof id === 'string' ? sessions.get(id) : undefined;
@@ -209,24 +239,85 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     return info;
   };
 
-  /** Runs `work` after the earlier work of the same session. */
+  /** Runs `work` after the earlier work of the same session, scoped to that session's folder only. */
   const inSession = <T>(info: SessionInfo, work: () => Promise<T>): Promise<T> => {
-    const mine = info.tail.then(work, work);
+    const scoped = (): Promise<T> => withExtraRoots([info.dir], path.delimiter, work);
+    const mine = info.tail.then(scoped, scoped);
     info.tail = mine.catch(() => undefined);
     return mine;
   };
 
-  const withTimeout = <T>(work: Promise<T>): Promise<T> =>
-    new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new HttpError(504, 'E_TIMEOUT', `The request did not finish within ${timeoutMs} ms.`, 'The work may still complete: read the document again before you repeat an edit.', { maybeApplied: true })),
-        timeoutMs,
-      );
-      work.then(
-        (v) => { clearTimeout(timer); resolve(v); },
-        (e) => { clearTimeout(timer); reject(e); },
-      );
+  /**
+   * Runs `work` under the request timeout. If it times out, the caller's concurrency slot (and any pending session slot)
+   * stays held until `work` finishes, and `onTimedOutSettled` cleans up anything `work` created afterward.
+   */
+  const runTimed = async <T>(
+    work: Promise<T>,
+    holdSlot: () => () => void,
+    onTimedOutSettled?: (outcome: { ok: true; value: T } | { ok: false; err: unknown }) => Promise<void> | void,
+  ): Promise<T> => {
+    let timedOut = false;
+    const tracked = work.then(
+      (value) => ({ ok: true as const, value }),
+      (err: unknown) => ({ ok: false as const, err }),
+    );
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(new HttpError(504, 'E_TIMEOUT', `The request did not finish within ${timeoutMs} ms.`, 'The work may still complete: read the document again before you repeat an edit.', { maybeApplied: true }));
+      }, timeoutMs);
     });
+    try {
+      const outcome = await Promise.race([tracked, timeout]);
+      if (outcome.ok) return outcome.value;
+      throw outcome.err;
+    } catch (err) {
+      if (timedOut) {
+        const release = holdSlot();
+        const bg = tracked
+          .then((outcome) => onTimedOutSettled?.(outcome))
+          .catch(() => undefined)
+          .finally(() => {
+            inflight.delete(bg);
+            release();
+          });
+        inflight.add(bg);
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  const cleanupLateSession = async (outcome: { ok: true; value: unknown } | { ok: false; err: unknown }, dir: string): Promise<void> => {
+    const made = outcome.ok && isRecord(outcome.value) && outcome.value['ok'] !== false ? outcome.value['sessionId'] : undefined;
+    if (typeof made === 'string') {
+      try {
+        await withExtraRoots([dir], path.delimiter, () => tools['close_document'].handler(store, { sessionId: made }));
+      } catch {
+        /* closed below with the folder */
+      }
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  };
+
+  const recordAuthFailure = (addr: string, existing: { count: number; since: number } | undefined): void => {
+    const now = Date.now();
+    if (existing && now - existing.since < AUTH_WINDOW_MS) {
+      existing.count += 1;
+      failures.set(addr, existing);
+      return;
+    }
+    if (failures.size >= AUTH_MAX_ENTRIES) {
+      for (const [k, v] of failures) if (now - v.since >= AUTH_WINDOW_MS) failures.delete(k);
+      if (failures.size >= AUTH_MAX_ENTRIES) {
+        const oldest = failures.keys().next().value;
+        if (oldest !== undefined) failures.delete(oldest);
+      }
+    }
+    failures.set(addr, { count: 1, since: now });
+  };
 
   const forget = async (id: string): Promise<void> => {
     const info = sessions.get(id);
@@ -234,7 +325,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     sessions.delete(id);
     await info.tail.catch(() => undefined);
     try {
-      await tools['close_document'].handler(store, { sessionId: id });
+      await withExtraRoots([info.dir], path.delimiter, () => tools['close_document'].handler(store, { sessionId: id }));
     } catch {
       /* closed below with the folder */
     }
@@ -255,8 +346,22 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     for (const key of REFUSED_KEYS) {
       if (out[key] !== undefined) throw new HttpError(403, 'E_SANDBOX', `The parameter "${key}" names a place on the server and is not accepted over HTTP.`, key === 'path' ? 'Open a document by uploading it with POST /v1/documents.' : 'Upload the file with PUT /v1/documents/<sessionId>/files/<name> and leave this parameter out.');
     }
-    if (out['allowNetworkReferences'] === true && !options.allowNetworkReferences) {
-      throw new HttpError(403, 'E_SANDBOX', 'This server does not allow loading content from the network while it renders.', 'Leave allowNetworkReferences out.');
+    if (name === 'new_document' && out['template'] !== undefined) {
+      if (typeof out['template'] !== 'string') {
+        throw new HttpError(400, 'E_VALIDATION', 'template must be the name of a built-in template.');
+      }
+      const tpl = out['template'].trim();
+      if (!(TEMPLATE_NAMES as readonly string[]).includes(tpl)) {
+        throw new HttpError(403, 'E_SANDBOX', `Only built-in template names are accepted over HTTP (${TEMPLATE_NAMES.join(', ')}).`, 'Use a built-in template name such as "report", or upload a document with POST /v1/documents.');
+      }
+      out['template'] = tpl;
+    }
+    if (!options.allowNetworkReferences) {
+      if (out['allowNetworkReferences'] === true) {
+        throw new HttpError(403, 'E_SANDBOX', 'This server does not allow loading content from the network while it renders.', 'Leave allowNetworkReferences out.');
+      }
+      if (name === 'export_document' && out['format'] === 'pdf') out['allowNetworkReferences'] = false;
+      if (name === 'visual_inspect' && out['withVisual'] === true) out['allowNetworkReferences'] = false;
     }
     const guide = out['styleGuide'];
     if (guide !== undefined && !(typeof guide === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(guide))) {
@@ -284,18 +389,24 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   };
 
   /** The text of a result with the server's folders taken out: a client sees file names, never paths. */
-  const jsonText = (text: string): string => JSON.stringify(text).slice(1, -1);
   const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   /** A session's own folder with its separator (`<root>/s-Ab12Cd/`): the random folder name is the server's, so it goes out with the root. */
-  const sessionFolder = new RegExp(`${escapeRegExp(jsonText(realRoot + path.sep))}s-[A-Za-z0-9]+${escapeRegExp(jsonText(path.sep))}`, 'g');
-  const prefixes = [...new Set([realRoot, workRoot])].map((root) => jsonText(root + path.sep));
+  const sessionFolder = new RegExp(`${escapeRegExp(realRoot + path.sep)}s-[A-Za-z0-9]+${escapeRegExp(path.sep)}`, 'g');
+  const rootPrefixes = [...new Set([realRoot + path.sep, workRoot + path.sep])];
+  const bareRoots = [...new Set([realRoot, workRoot])].sort((a, b) => b.length - a.length);
   /** A session's folder named on its own (an output folder such as visual_inspect's outDir) is the session itself: ".". */
-  const sessionFolderValue = new RegExp(`${escapeRegExp(jsonText(realRoot + path.sep))}s-[A-Za-z0-9]+(?=")`, 'g');
-  const publish = (value: unknown): string =>
-    prefixes.reduce((text, prefix) => text.split(prefix).join(''), JSON.stringify(value).replace(sessionFolder, '').replace(sessionFolderValue, '.'));
+  const sessionFolderValue = new RegExp(`${escapeRegExp(realRoot + path.sep)}s-[A-Za-z0-9]+$`, 'g');
+  const scrubString = (text: string, redactAll: boolean): string => {
+    let out = text.replace(sessionFolder, '').replace(sessionFolderValue, '.');
+    for (const prefix of rootPrefixes) out = out.split(prefix).join('');
+    for (const root of bareRoots) out = out.split(root).join('[redacted-path]');
+    return redactAll ? redactHostPaths(out) : out;
+  };
+  const publish = (value: unknown, isError = false): string =>
+    JSON.stringify(value, (_k, v: unknown) => (typeof v === 'string' ? scrubString(v, isError) : v));
 
   const send = (res: http.ServerResponse, status: number, body: unknown, extraHeaders: Record<string, string> = {}): void => {
-    const text = publish(body);
+    const text = publish(body, status >= 400);
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(text), ...extraHeaders });
     res.end(text);
   };
@@ -305,23 +416,26 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
       send(res, err.status, { ok: false, code: err.code, message: err.message, ...(err.remedy ? { remedy: err.remedy } : {}), ...(err.extra ?? {}) }, { ...(err.status === 503 ? { 'Retry-After': '1' } : {}), ...(err.headers ?? {}) });
       return;
     }
-    const message = err instanceof Error ? err.message.split('\n')[0] : 'The request failed.';
-    send(res, 500, { ok: false, code: 'E_INTERNAL', message });
+    send(res, 500, { ok: false, code: 'E_INTERNAL', message: 'The request failed.' });
   };
 
   /** Calls a tool and sends its result, with the status of its error code when it failed. */
-  const callTool = async (res: http.ServerResponse, name: string, tool: Tool, params: Record<string, unknown>, info: SessionInfo | undefined): Promise<void> => {
+  const callTool = async (res: http.ServerResponse, name: string, tool: Tool, params: Record<string, unknown>, info: SessionInfo | undefined, id: string | undefined, holdSlot: () => () => void): Promise<void> => {
     const parsed = tool.schema.safeParse(params);
     if (!parsed.success) {
       const why = describeValidationFailure(name, parsed.error.issues, params);
       throw new HttpError(400, 'E_VALIDATION', why.message, `${why.remedy} GET /v1/tools lists the tools.`);
     }
-    const run = (): Promise<unknown> => tool.handler(store, parsed.data);
-    const result = await withTimeout(info ? inSession(info, run) : run());
+    const run = async (): Promise<unknown> => {
+      if (info && id !== undefined && sessions.get(id) !== info) {
+        throw new HttpError(404, 'E_SESSION', `Unknown session "${id}" (expired or never opened).`, 'Upload the document again with POST /v1/documents.');
+      }
+      return tool.handler(store, parsed.data);
+    };
+    const result = await runTimed(info ? inSession(info, run) : run(), holdSlot);
     if (info) {
       info.lastUse = Date.now();
       if (dirSize(info.dir) > maxSessionBytes) {
-        const id = [...sessions].find(([, v]) => v === info)?.[0];
         if (id) await forget(id);
         throw new HttpError(413, 'E_LIMIT', `The session folder grew past ${maxSessionBytes} bytes; the session was closed.`, 'Open the document again and write fewer or smaller files.');
       }
@@ -332,9 +446,8 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
       return;
     }
     // A document closed through the tool frees its slot and its folder at once, as DELETE does.
-    if (info && name === 'close_document' && typeof parsed.data === 'object' && parsed.data !== null) {
-      const id = (parsed.data as { sessionId?: unknown }).sessionId;
-      if (typeof id === 'string') await forget(id);
+    if (info && name === 'close_document' && typeof id === 'string') {
+      await forget(id);
     }
     send(res, 200, result);
   };
@@ -343,14 +456,26 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
    * new_document over HTTP: the server makes the session and its folder and names the file, as an upload does;
    * the result's sessionId works with every tool and with GET /v1/documents/<sessionId>/file.
    */
-  const newDocument = async (res: http.ServerResponse, tool: Tool, params: Record<string, unknown>): Promise<void> => {
+  const newDocument = async (res: http.ServerResponse, tool: Tool, params: Record<string, unknown>, holdSlot: () => () => void): Promise<void> => {
     for (const key of ['sessionId', 'outPath'] as const) {
       if (params[key] !== undefined) {
         throw new HttpError(400, 'E_VALIDATION', `${key} is not taken by new_document over HTTP: the server keeps the new document in a session of its own.`, 'Leave it out; the result gives the sessionId, and GET /v1/documents/<sessionId>/file downloads the document.');
       }
     }
-    if (sessions.size >= maxSessions) throw new HttpError(429, 'E_QUOTA', `The server holds ${sessions.size} open sessions, its limit.`, 'Close a session (DELETE /v1/documents/<sessionId>) or wait.');
     const prepared = prepare('new_document', params, undefined);
+    if (sessions.size + pendingSessions >= maxSessions) throw new HttpError(429, 'E_QUOTA', `The server holds ${sessions.size + pendingSessions} open sessions, its limit.`, 'Close a session (DELETE /v1/documents/<sessionId>) or wait.');
+    pendingSessions += 1;
+    let sessionHeld = false;
+    let deferred = false;
+    const holdBoth = () => {
+      sessionHeld = true;
+      deferred = true;
+      const releaseActive = holdSlot();
+      return () => {
+        pendingSessions -= 1;
+        releaseActive();
+      };
+    };
     const dir = fs.mkdtempSync(path.join(realRoot, 's-'));
     fs.chmodSync(dir, 0o700);
     try {
@@ -359,7 +484,8 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
         const why = describeValidationFailure('new_document', parsed.error.issues, params);
         throw new HttpError(400, 'E_VALIDATION', why.message, `${why.remedy} GET /v1/tools lists the tools.`);
       }
-      const made = await withTimeout(tool.handler(store, parsed.data));
+      const task = withExtraRoots([dir], path.delimiter, () => tool.handler(store, parsed.data));
+      const made = await runTimed(task, holdBoth, (outcome) => cleanupLateSession(outcome, dir));
       if (isRecord(made) && made['ok'] === false) {
         fs.rmSync(dir, { recursive: true, force: true });
         const code = typeof made['code'] === 'string' ? made['code'] : 'E_FAILED';
@@ -369,8 +495,10 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
       sessions.set(sessionId, { dir, lastUse: Date.now(), tail: Promise.resolve() });
       return send(res, 200, made);
     } catch (err) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      if (!deferred) fs.rmSync(dir, { recursive: true, force: true });
       throw err;
+    } finally {
+      if (!sessionHeld) pendingSessions -= 1;
     }
   };
 
@@ -395,120 +523,154 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
       throw new HttpError(429, 'E_QUOTA', 'Too many requests with a wrong token.', `Wait ${wait} seconds.`, undefined, { 'Retry-After': String(wait) });
     }
     if (!given || !sameToken(given, options.token)) {
-      const now = Date.now();
-      const entry = failed && now - failed.since < AUTH_WINDOW_MS ? failed : { count: 0, since: now };
-      entry.count += 1;
-      failures.set(address, entry);
+      recordAuthFailure(address, failed);
       res.setHeader('WWW-Authenticate', 'Bearer');
       throw new HttpError(401, 'E_AUTH', 'A valid bearer token is required.', 'Send the header "Authorization: Bearer <token>".');
     }
-    failures.delete(address);
 
     if (active >= maxConcurrent) throw new HttpError(503, 'E_BUSY', 'The server is busy.', 'Try again in a moment.');
     active += 1;
+    let slotHeld = false;
+    const holdSlot = () => {
+      slotHeld = true;
+      return () => { active -= 1; };
+    };
     try {
-      if (parts[0] !== 'v1') throw new HttpError(404, 'E_NOT_FOUND', 'No such route.');
+      return await withExtraRoots([realRoot], path.delimiter, async () => {
+        if (parts[0] !== 'v1') throw new HttpError(404, 'E_NOT_FOUND', 'No such route.');
 
-      if (method === 'GET' && parts[1] === 'tools' && parts.length === 2) {
-        return send(res, 200, { ok: true, tools: Object.keys(tools).filter((n) => !NOT_OVER_HTTP.has(n)) });
-      }
-
-      if (method === 'POST' && parts[1] === 'documents' && parts.length === 2) {
-        if (sessions.size >= maxSessions) throw new HttpError(429, 'E_QUOTA', `The server holds ${sessions.size} open sessions, its limit.`, 'Close a session (DELETE /v1/documents/<sessionId>) or wait.');
-        const bytes = await readBody(req, maxUpload);
-        if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new HttpError(400, 'E_VALIDATION', 'The body is not a .docx file (a ZIP archive).', 'Send the bytes of the document.');
-        const dir = fs.mkdtempSync(path.join(realRoot, 's-'));
-        fs.chmodSync(dir, 0o700);
-        const file = path.join(dir, DOCUMENT_NAME);
-        fs.writeFileSync(file, bytes, { mode: 0o600 });
-        let opened: unknown;
-        try {
-          opened = await withTimeout(tools['open_document'].handler(store, { path: file }));
-        } catch (err) {
-          fs.rmSync(dir, { recursive: true, force: true });
-          throw err;
+        if (method === 'GET' && parts[1] === 'tools' && parts.length === 2) {
+          return send(res, 200, { ok: true, tools: Object.keys(tools).filter((n) => !NOT_OVER_HTTP.has(n)) });
         }
-        if (isRecord(opened) && opened['ok'] === false) {
-          fs.rmSync(dir, { recursive: true, force: true });
-          const code = typeof opened['code'] === 'string' ? opened['code'] : 'E_FAILED';
-          return send(res, STATUS_BY_CODE[code] ?? 422, opened);
-        }
-        const sessionId = isRecord(opened) ? String(opened['sessionId']) : '';
-        sessions.set(sessionId, { dir, lastUse: Date.now(), tail: Promise.resolve() });
-        return send(res, 200, opened);
-      }
 
-      if (method === 'POST' && parts[1] === 'tools' && parts.length === 3) {
-        const name = parts[2];
-        const tool = Object.prototype.hasOwnProperty.call(tools, name) ? tools[name] : undefined;
-        if (!tool || NOT_OVER_HTTP.has(name)) throw new HttpError(404, 'E_NOT_FOUND', `No such tool "${name}".`, 'GET /v1/tools lists the tools.');
-        const body = await readBody(req, maxJson);
-        let params: unknown = {};
-        if (body.length > 0) {
+        if (method === 'POST' && parts[1] === 'documents' && parts.length === 2) {
+          if (sessions.size + pendingSessions >= maxSessions) throw new HttpError(429, 'E_QUOTA', `The server holds ${sessions.size + pendingSessions} open sessions, its limit.`, 'Close a session (DELETE /v1/documents/<sessionId>) or wait.');
+          pendingSessions += 1;
+          let sessionHeld = false;
+          let deferred = false;
+          const holdBoth = () => {
+            sessionHeld = true;
+            deferred = true;
+            const releaseActive = holdSlot();
+            return () => {
+              pendingSessions -= 1;
+              releaseActive();
+            };
+          };
+          let dir: string | undefined;
           try {
-            params = JSON.parse(body.toString('utf8'));
-          } catch {
-            throw new HttpError(400, 'E_VALIDATION', 'The body is not valid JSON.');
-          }
-        }
-        if (!isRecord(params)) throw new HttpError(400, 'E_VALIDATION', 'The body must be a JSON object.');
-        if (name === 'new_document') return await newDocument(res, tool, params);
-        const info = params['sessionId'] === undefined ? undefined : sessionOf(params['sessionId']);
-        return await callTool(res, name, tool, prepare(name, params, info), info);
-      }
-
-      if (parts[1] === 'documents' && parts.length >= 3) {
-        const id = parts[2];
-        if (method === 'DELETE' && parts.length === 3) {
-          sessionOf(id);
-          await forget(id);
-          return send(res, 200, { ok: true, closed: true });
-        }
-        if (method === 'GET' && parts.length === 4 && parts[3] === 'file') {
-          const info = sessionOf(id);
-          const saved = await withTimeout(inSession(info, () => tools['save_document'].handler(store, { sessionId: id })));
-          if (isRecord(saved) && saved['ok'] === false) {
-            const code = typeof saved['code'] === 'string' ? saved['code'] : 'E_FAILED';
-            return send(res, STATUS_BY_CODE[code] ?? 422, saved);
-          }
-          const bytes = fs.readFileSync(path.join(info.dir, DOCUMENT_NAME));
-          res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Length': bytes.length, 'Content-Disposition': 'attachment; filename="document.docx"' });
-          res.end(bytes);
-          return;
-        }
-        if (parts[3] === 'files' && parts.length === 5) {
-          const info = sessionOf(id);
-          const name = checkName(parts[4], 'The file name');
-          const target = path.join(info.dir, name);
-          if (method === 'PUT') {
             const bytes = await readBody(req, maxUpload);
-            if (dirSize(info.dir) + bytes.length > maxSessionBytes) throw new HttpError(413, 'E_LIMIT', `The session folder would pass ${maxSessionBytes} bytes.`, 'Upload a smaller file.');
-            fs.writeFileSync(target, bytes, { mode: 0o600 });
-            return send(res, 200, { ok: true, name, bytes: bytes.length });
+            if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new HttpError(400, 'E_VALIDATION', 'The body is not a .docx file (a ZIP archive).', 'Send the bytes of the document.');
+            dir = fs.mkdtempSync(path.join(realRoot, 's-'));
+            fs.chmodSync(dir, 0o700);
+            const file = path.join(dir, DOCUMENT_NAME);
+            fs.writeFileSync(file, bytes, { mode: 0o600 });
+            const sessionDir = dir;
+            const task = withExtraRoots([sessionDir], path.delimiter, () => tools['open_document'].handler(store, { path: file }));
+            const opened = await runTimed(task, holdBoth, (outcome) => cleanupLateSession(outcome, sessionDir));
+            if (isRecord(opened) && opened['ok'] === false) {
+              fs.rmSync(sessionDir, { recursive: true, force: true });
+              const code = typeof opened['code'] === 'string' ? opened['code'] : 'E_FAILED';
+              return send(res, STATUS_BY_CODE[code] ?? 422, opened);
+            }
+            const sessionId = isRecord(opened) ? String(opened['sessionId']) : '';
+            sessions.set(sessionId, { dir: sessionDir, lastUse: Date.now(), tail: Promise.resolve() });
+            return send(res, 200, opened);
+          } catch (err) {
+            if (dir && !deferred) fs.rmSync(dir, { recursive: true, force: true });
+            throw err;
+          } finally {
+            if (!sessionHeld) pendingSessions -= 1;
           }
-          if (method === 'GET') {
-            if (!fs.existsSync(target) || !fs.statSync(target).isFile()) throw new HttpError(404, 'E_NOT_FOUND', `No file "${name}" in this session.`);
-            const bytes = fs.readFileSync(target);
-            res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': bytes.length, 'Content-Disposition': `attachment; filename="${name}"` });
-            res.end(bytes);
+        }
+
+        if (method === 'POST' && parts[1] === 'tools' && parts.length === 3) {
+          const name = parts[2];
+          const tool = Object.prototype.hasOwnProperty.call(tools, name) ? tools[name] : undefined;
+          if (!tool || NOT_OVER_HTTP.has(name)) throw new HttpError(404, 'E_NOT_FOUND', `No such tool "${name}".`, 'GET /v1/tools lists the tools.');
+          const body = await readBody(req, maxJson);
+          let params: unknown = {};
+          if (body.length > 0) {
+            try {
+              params = JSON.parse(body.toString('utf8'));
+            } catch {
+              throw new HttpError(400, 'E_VALIDATION', 'The body is not valid JSON.');
+            }
+          }
+          if (!isRecord(params)) throw new HttpError(400, 'E_VALIDATION', 'The body must be a JSON object.');
+          if (name === 'new_document') return await newDocument(res, tool, params, holdSlot);
+          const id = typeof params['sessionId'] === 'string' ? params['sessionId'] : undefined;
+          const info = params['sessionId'] === undefined ? undefined : sessionOf(params['sessionId']);
+          return await callTool(res, name, tool, prepare(name, params, info), info, id, holdSlot);
+        }
+
+        if (parts[1] === 'documents' && parts.length >= 3) {
+          const id = parts[2];
+          if (method === 'DELETE' && parts.length === 3) {
+            sessionOf(id);
+            await forget(id);
+            return send(res, 200, { ok: true, closed: true });
+          }
+          if (method === 'GET' && parts.length === 4 && parts[3] === 'file') {
+            const info = sessionOf(id);
+            const result = await runTimed(inSession(info, async (): Promise<{ failed: Record<string, unknown> } | { bytes: Buffer }> => {
+              if (sessions.get(id) !== info) throw new HttpError(404, 'E_SESSION', `Unknown session "${id}" (expired or never opened).`, 'Upload the document again with POST /v1/documents.');
+              const saved = await tools['save_document'].handler(store, { sessionId: id });
+              if (isRecord(saved) && saved['ok'] === false) return { failed: saved };
+              return { bytes: fs.readFileSync(path.join(info.dir, DOCUMENT_NAME)) };
+            }), holdSlot);
+            if ('failed' in result) {
+              const code = typeof result.failed['code'] === 'string' ? result.failed['code'] : 'E_FAILED';
+              return send(res, STATUS_BY_CODE[code] ?? 422, result.failed);
+            }
+            res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Length': result.bytes.length, 'Content-Disposition': 'attachment; filename="document.docx"' });
+            res.end(result.bytes);
             return;
           }
+          if (parts[3] === 'files' && parts.length === 5) {
+            const info = sessionOf(id);
+            const name = checkName(parts[4], 'The file name');
+            const target = path.join(info.dir, name);
+            if (method === 'PUT') {
+              const bytes = await readBody(req, maxUpload);
+              await runTimed(inSession(info, async () => {
+                if (sessions.get(id) !== info) throw new HttpError(404, 'E_SESSION', `Unknown session "${id}" (expired or never opened).`, 'Upload the document again with POST /v1/documents.');
+                const existing = fs.existsSync(target) && fs.statSync(target).isFile() ? fs.statSync(target).size : 0;
+                if (dirSize(info.dir) - existing + bytes.length > maxSessionBytes) throw new HttpError(413, 'E_LIMIT', `The session folder would pass ${maxSessionBytes} bytes.`, 'Upload a smaller file.');
+                fs.writeFileSync(target, bytes, { mode: 0o600 });
+              }), holdSlot);
+              return send(res, 200, { ok: true, name, bytes: bytes.length });
+            }
+            if (method === 'GET') {
+              const bytes = await runTimed(inSession(info, async () => {
+                if (sessions.get(id) !== info) throw new HttpError(404, 'E_SESSION', `Unknown session "${id}" (expired or never opened).`, 'Upload the document again with POST /v1/documents.');
+                if (!fs.existsSync(target) || !fs.statSync(target).isFile()) throw new HttpError(404, 'E_NOT_FOUND', `No file "${name}" in this session.`);
+                return fs.readFileSync(target);
+              }), holdSlot);
+              res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': bytes.length, 'Content-Disposition': `attachment; filename="${name}"` });
+              res.end(bytes);
+              return;
+            }
+          }
         }
-      }
-      throw new HttpError(404, 'E_NOT_FOUND', 'No such route.');
+        throw new HttpError(404, 'E_NOT_FOUND', 'No such route.');
+      });
     } finally {
-      active -= 1;
+      if (!slotHeld) active -= 1;
     }
   };
 
   const server = http.createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (options.corsOrigin) {
-      res.setHeader('Access-Control-Allow-Origin', options.corsOrigin);
+    if (corsOrigin) {
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
+      const origin = req.headers.origin;
+      if (origin === undefined || origin === corsOrigin) {
+        res.setHeader('Access-Control-Allow-Origin', corsOrigin);
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
+      }
       if (req.method === 'OPTIONS') {
         res.writeHead(204);
         res.end();
@@ -541,6 +703,12 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
         server.close(() => resolve());
         server.closeAllConnections();
       });
+      if (inflight.size > 0) {
+        await Promise.race([
+          Promise.allSettled([...inflight]),
+          new Promise<void>((resolve) => setTimeout(resolve, CLOSE_DRAIN_MS).unref()),
+        ]);
+      }
       for (const id of [...sessions.keys()]) await forget(id);
       try {
         store.clear();

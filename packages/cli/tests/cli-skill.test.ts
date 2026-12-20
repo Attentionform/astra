@@ -12,7 +12,7 @@ describe('astra skill', () => {
   let home: string;
   let cwd: string;
   const run = (args: string[]) => {
-    const res = spawnSync(process.execPath, [CLI_JS, ...args], { encoding: 'utf8', cwd, env: { ...process.env, HOME: home, USERPROFILE: home } });
+    const res = spawnSync(process.execPath, [CLI_JS, ...args], { encoding: 'utf8', cwd, env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config') } });
     return { status: res.status ?? 99, stdout: res.stdout ?? '', stderr: res.stderr ?? '' };
   };
   beforeEach(() => {
