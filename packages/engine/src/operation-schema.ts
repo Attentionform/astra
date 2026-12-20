@@ -546,7 +546,7 @@ const tableOp = z.object({
   text: z.string().max(100_000).optional(),
   removeFields: z.boolean().describe('updateCell, setCaption: as in replace.').optional(),
   cells: z.array(z.string().max(100_000)).max(100).describe('addRow: the text of the new cells, from the first column.').optional(),
-  afterIndex: z.number().int().describe('addRow: insert after this row number; addColumn: after this column number (counting from 1; default the last).').optional(),
+  afterIndex: z.number().int().describe('addRow: insert after this row number, 0 for above the first; addColumn: after this column number (counting from 1; default the last).').optional(),
   index: z.number().int().describe('deleteRow, deleteColumn: the number to remove.').optional(),
   fill: colourField({}, 32).optional(),
   headerFill: colourField({}, 32).optional(),

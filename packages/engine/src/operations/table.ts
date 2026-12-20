@@ -943,8 +943,10 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
     }
     case 'addRow': {
       const { afterIndex } = P;
-      if (pick('afterIndex', op.afterIndex) !== undefined) assertRowInRange('addRow', 'afterIndex', afterIndex, rows.length);
-      const refRow = rows[afterIndex] || rows[rows.length - 1];
+      // afterIndex 0 (shifted to -1 here): the row goes above the first and takes its format.
+      const first = pick('afterIndex', op.afterIndex) !== undefined && afterIndex === -1;
+      if (!first && pick('afterIndex', op.afterIndex) !== undefined) assertRowInRange('addRow', 'afterIndex', afterIndex, rows.length);
+      const refRow = first ? rows[0]! : rows[afterIndex] || rows[rows.length - 1];
       // A value with no cell to hold it would be dropped without a word.
       const width = rowCells(refRow).length;
       if (Array.isArray(P.cells) && P.cells.length > width) {
@@ -965,7 +967,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
           const source = refCells[i];
           if (!source) return;
           const under = below ? cellCovering(below, source.col) : undefined;
-          const continues = under?.vMerge === 'continue';
+          const continues = !first && under?.vMerge === 'continue';
           const given = Array.isArray(P.cells) ? P.cells[i] : undefined;
           if (continues && given !== undefined && given !== null && String(given) !== '') {
             throw new Error(
@@ -977,21 +979,21 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
         });
       }
       // B-6 pagination hygiene: a new data row keeps cantSplit but must
-      // never inherit tblHeader (only the true header row repeats).
+      // never inherit tblHeader (only the true header row repeats). A row above the first keeps it: repeated header rows start at the top.
       let newTrPr = directChildren(newRow, 'w:trPr')[0];
       if (!newTrPr) {
         newTrPr = createWordElement(tblEl.ownerDocument, 'w:trPr');
         newRow.insertBefore(newTrPr, newRow.firstChild);
       }
       const staleHeader = newTrPr.getElementsByTagName('w:tblHeader')[0];
-      if (staleHeader) newTrPr.removeChild(staleHeader);
+      if (staleHeader && !first) newTrPr.removeChild(staleHeader);
       if (!newTrPr.getElementsByTagName('w:cantSplit')[0]) {
         newTrPr.appendChild(createWordElement(tblEl.ownerDocument, 'w:cantSplit'));
         sortChildrenBySchema(newTrPr, TRPR_CHILD_ORDER);
       }
       const zebra = detectZebra(rows);
       // The new row goes beside the row it is added after, so a row inside a content control gets its neighbour there.
-      (refRow.parentNode as Element).insertBefore(newRow, refRow.nextSibling);
+      (refRow.parentNode as Element).insertBefore(newRow, first ? refRow : refRow.nextSibling);
       if (zebra) restripe(tblEl, zebra);
       if (rowTracking()) {
         // Word marks a new row as an inserted row with its content inserted.
