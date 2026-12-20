@@ -4,7 +4,7 @@ import path from 'path';
 import { SUPPORTED_CHART_2D_AND_3D_TYPES } from '../chart-types';
 import { parseChartSize } from '../operations/chart-size';
 import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
-import { containsSvgActiveContent, containsXxeAdjacent } from '../ooxml/xxe-guard';
+import { assertNoXxe, containsSvgActiveContent, containsXxeAdjacent } from '../ooxml/xxe-guard';
 import {
   ALLOWED_IMAGE_EXTS,
   COMPOSE_EMU_PER_PX,
@@ -428,7 +428,9 @@ export function readAssetBytesHardened(
  * viewBox for sizing) pass untouched.
  */
 export function assertSvgAssetClean(text: string, line: number, base: string): void {
-  if (/<!DOCTYPE|<!ENTITY/i.test(text) || containsXxeAdjacent(text) || containsSvgActiveContent(text)) {
+  let hasXxe = false;
+  try { assertNoXxe(text, 'SVG asset'); } catch { hasXxe = true; }
+  if (hasXxe || containsXxeAdjacent(text) || containsSvgActiveContent(text)) {
     fail(
       line,
       `image SVG carries active or entity markup (${base})`,

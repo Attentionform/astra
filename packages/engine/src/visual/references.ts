@@ -36,6 +36,7 @@ import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import AdmZip from '../adm-zip-safe';
 import { checkZipBombCeilings } from '../zip-hardening';
 import { codedError } from './renderer-preference';
+import { assertNoXxe } from '../ooxml/xxe-guard';
 
 export const NETWORK_REFERENCES_ENV = 'ASTRA_ALLOW_NETWORK_REFERENCES';
 export const INERT_TARGET = 'astra-reference-not-loaded';
@@ -386,7 +387,7 @@ function relTypeTail(type: string): string {
 }
 
 function parseXml(name: string, xml: string): Document {
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw failClosed(`part "${name}" carries a DOCTYPE or entity declaration`);
+  try { assertNoXxe(xml, `part "${name}"`); } catch { throw failClosed(`part "${name}" carries a DOCTYPE or entity declaration`); }
   const problems: string[] = [];
   const doc = new DOMParser({
     errorHandler: {

@@ -439,36 +439,11 @@ parentPort.on('message', ({ id, texts, source, flags }) => {
 type Found = [index: number, start: number, end: number];
 type WorkerReply = { id: number; found?: Found[]; error?: string; gaveUp?: boolean };
 
-/** One worker thread serves every regular-expression search of the process; it is started on the first one and stopped when a search runs too long. */
-let shared: { worker: Worker; online: Promise<void> } | null = null;
-let nextRequest = 1;
-/** Searches that wait for the worker now. */
-let busy = 0;
-
-function sharedWorker(): { worker: Worker; online: Promise<void> } {
-  if (shared) return shared;
-  const worker = new Worker(WORKER_SOURCE, { eval: true });
-  // An idle worker never keeps the process alive: a program that has finished its work exits without stopping it. A search in progress does (see `findInWorker`).
-  worker.unref();
-  const online = new Promise<void>((resolve, reject) => {
-    worker.once('online', () => resolve());
-    worker.once('error', reject);
-  });
-  const entry = { worker, online };
-  const drop = (): void => {
-    if (shared === entry) shared = null;
-  };
-  worker.once('exit', drop);
-  worker.once('error', drop);
-  shared = entry;
-  return entry;
-}
-
 const stoppedPattern = (): Error =>
   toError('E_QUOTA', 'search: the regular expression took too long and was stopped.', 'Use a simpler pattern, or omit regex to search for the words themselves.');
 
 /**
- * Runs the pattern in a worker thread. A search that takes longer than `timeoutMs` stops the thread (the next search starts a new one), so a pattern
+ * Runs the pattern in its own worker thread. A search that takes longer than `timeoutMs` stops only that thread, so a pattern
  * that never finishes cannot hold the caller. The time for starting the thread is not counted against the search.
  */
 async function findInWorker(texts: string[], source: string, flags: string, timeoutMs: number): Promise<Found[]> {
@@ -478,34 +453,27 @@ async function findInWorker(texts: string[], source: string, flags: string, time
   } catch (err) {
     throw toError('E_VALIDATION', `search: invalid regular expression (${(err as Error).message}).`, 'Fix the regular-expression syntax and retry, or omit regex to search for the words themselves.');
   }
-  let entry = sharedWorker();
-  // While a search waits for the thread, the thread keeps the process alive; when none waits, it does not.
-  entry.worker.ref();
-  busy += 1;
-  const settleBusy = (): void => {
-    busy -= 1;
-    if (busy === 0) entry.worker.unref();
-  };
+  const worker = new Worker(WORKER_SOURCE, { eval: true });
   try {
-    await entry.online;
+    await new Promise<void>((resolve, reject) => {
+      worker.once('online', resolve);
+      worker.once('error', reject);
+    });
   } catch (err) {
-    settleBusy();
-    shared = null;
+    void worker.terminate();
     throw toError('E_STATE', `search: the regular-expression worker could not start (${(err as Error).message}).`, 'Retry, or omit regex to search for the words themselves.');
   }
-  entry = shared ?? entry;
-  const { worker } = entry;
-  const id = nextRequest++;
+  const id = 1;
   return new Promise<Found[]>((resolve, reject) => {
     let settled = false;
     const finish = (action: () => void): void => {
       if (settled) return;
       settled = true;
-      settleBusy();
       clearTimeout(timer);
       worker.off('message', onMessage);
       worker.off('error', onError);
       worker.off('exit', onExit);
+      void worker.terminate();
       action();
     };
     const onMessage = (reply: WorkerReply): void => {
@@ -516,11 +484,7 @@ async function findInWorker(texts: string[], source: string, flags: string, time
     const onError = (err: Error): void => finish(() => reject(toError('E_STATE', `search: the regular-expression worker failed (${err.message}).`, 'Retry, or omit regex to search for the words themselves.')));
     const onExit = (): void => finish(() => reject(toError('E_STATE', 'search: the regular-expression worker stopped.', 'Retry, or omit regex to search for the words themselves.')));
     const timer = setTimeout(() => {
-      finish(() => {
-        if (shared === entry) shared = null;
-        void worker.terminate();
-        reject(stoppedPattern());
-      });
+      finish(() => reject(stoppedPattern()));
     }, timeoutMs);
     worker.on('message', onMessage);
     worker.on('error', onError);

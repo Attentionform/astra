@@ -8,8 +8,8 @@
 #   docker run --rm -p 127.0.0.1:8787:8787 -e ASTRA_SERVER_TOKEN \
 #     --read-only --tmpfs /work:uid=10001,mode=0700,size=512m --tmpfs /tmp:uid=10001,mode=0700,size=256m --tmpfs /home/astra:uid=10001,mode=0700,size=64m \
 #     --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 256 astra-server
-# For production builds, pin the base image by digest (debian:bookworm-slim@sha256:<digest>).
-FROM debian:bookworm-slim
+# The base image is pinned, so a rebuild does not change it unseen. Update the digest when you take a newer Debian.
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \

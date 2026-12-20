@@ -5,7 +5,7 @@ import { toError } from '../errors';
 import type { StyleGuideCalloutTag, StyleGuideConfig } from '../style-guide/types';
 import { createDefaultStyleGuide } from '../style-guide/defaults';
 import { hasUriScheme } from '../sandbox/paths';
-import { containsSvgActiveContent, containsXxeAdjacent } from '../ooxml/xxe-guard';
+import { assertNoXxe, containsSvgActiveContent, containsXxeAdjacent } from '../ooxml/xxe-guard';
 import {
   decodeImagePixels,
   detectImageKind,
@@ -616,7 +616,9 @@ export function compileMarkdownDetailed(
       }
       if (inlineKind === 'svg') {
         const svgText = inlineBuf.toString('utf8');
-        if (/<!DOCTYPE|<!ENTITY/i.test(svgText) || /<script/i.test(svgText) || containsXxeAdjacent(svgText) || containsSvgActiveContent(svgText)) {
+        let hasXxe = false;
+        try { assertNoXxe(svgText, 'SVG asset'); } catch { hasXxe = true; }
+        if (hasXxe || /<script/i.test(svgText) || containsXxeAdjacent(svgText) || containsSvgActiveContent(svgText)) {
           fail(line, 'image SVG carries active or entity markup', 'use a plain SVG without doctype, entities, script, event attributes, or javascript: hrefs (plain <style> blocks pass ingest and are stripped with report on sanitize)');
         }
       }
