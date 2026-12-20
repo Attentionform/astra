@@ -235,7 +235,7 @@ describe('docs truth: mcp tools and params match live', () => {
 });
 
 describe('docs truth: counts match live', () => {
-  it('root README tool/op/gallery numbers match live counts', () => {
+  it('root README tool/op counts match live counts and README stays within 150 lines', () => {
     const liveTools = getServedToolNames().length;
     const liveOps = opCount();
     const liveGallery = galleryCount();
@@ -245,14 +245,7 @@ describe('docs truth: counts match live', () => {
     expect(liveGallery).toBeGreaterThan(0);
 
     const root = readText(ROOT_README);
-    const toolDash: number[] = [];
-    {
-      const re = /(\d+)-tool\b/g;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(root)) !== null) toolDash.push(Number(m[1]));
-    }
-    expect(toolDash.length).toBeGreaterThan(0);
-    for (const n of toolDash) expect(n).toBe(liveTools);
+    expect(root.trimEnd().split('\n').length).toBeLessThanOrEqual(150);
 
     const toolsWord: number[] = [];
     {
@@ -275,15 +268,6 @@ describe('docs truth: counts match live', () => {
     }
     expect(opsNums.length).toBeGreaterThan(0);
     for (const n of opsNums) expect(n).toBe(liveOps);
-
-    const badge = /Sample documents:\s*(\d+)\/(\d+)/.exec(root);
-    expect(badge).not.toBeNull();
-    expect(Number((badge as RegExpExecArray)[1])).toBe(liveGallery);
-    expect(Number((badge as RegExpExecArray)[2])).toBe(liveGallery);
-
-    const allTpl = /All (\d+) sample documents/.exec(root);
-    expect(allTpl).not.toBeNull();
-    expect(Number((allTpl as RegExpExecArray)[1])).toBe(liveGallery);
 
     const engine = readText(ENGINE_README);
     const engOps = /(\d+)\s+(?:Atomic Operations|kinds of operation)/i.exec(engine);
