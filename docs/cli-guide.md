@@ -617,7 +617,33 @@ The folders are the ones that each agent's own documentation names. The skill go
 
 ---
 
-### 4.6.3 Edit session (`astra session`)
+### 4.6.3 MCP server in an assistant (`astra mcp add`)
+
+`astra mcp` is the MCP server. `add`, `remove` and `list` put it into the settings of the AI assistants on the computer, so that nobody edits a settings file by hand.
+
+```bash
+astra mcp list                                   # every assistant, its settings file, and what is added there
+astra mcp add claude                             # the Documents folder
+astra mcp add cursor,vscode --allowed-dir ~/work/contracts
+astra mcp add all --allowed-dir ~/Documents      # every assistant found on this computer
+astra mcp remove all
+```
+
+| Name | Assistant | What is changed |
+|---|---|---|
+| `claude` | Claude Code | through `claude mcp add --scope user` |
+| `codex` | OpenAI Codex | through `codex mcp add` |
+| `gemini` | Gemini CLI | `~/.gemini/settings.json` |
+| `antigravity` | Antigravity | `~/.gemini/config/mcp_config.json` |
+| `opencode` | opencode | `~/.config/opencode/opencode.json` or `.jsonc` |
+| `cursor` | Cursor | `~/.cursor/mcp.json` |
+| `vscode` | VS Code (Copilot) | the user `mcp.json` of VS Code |
+
+Only the `astra` entry is written. The file is first copied to `<file>.astra-backup`, comments and other settings stay, and a file that is not valid JSON is left as it is. `--allowed-dir` (repeatable) names the folders the assistant may read and write through ASTra; without it that is your Documents folder. Restart the assistant afterwards.
+
+---
+
+### 4.6.4 Edit session (`astra session`)
 
 Each `astra batch` starts a process, reads the file and writes it. For an edit in many steps, `astra session` keeps the document open in a background process, as an MCP session does, and the steps talk to it.
 

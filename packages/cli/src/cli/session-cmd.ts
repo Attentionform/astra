@@ -24,6 +24,7 @@ import { failWithCode, type KnownCliCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage, usageVerbatim } from './usage';
 import { readStdinText } from './io';
 import { projectDefaults } from './config-cmd';
+import { selfCommand } from './self-command';
 
 const IDLE_MS_DEFAULT = 30 * 60 * 1000;
 const START_WAIT_MS = 15_000;
@@ -240,11 +241,6 @@ async function alive(state: DaemonState): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function selfCommand(): string[] {
-  const compiled = Boolean(process.versions.bun) && /\$bunfs|~BUN/.test(process.argv[1] ?? '');
-  return compiled ? [process.execPath] : [process.execPath, process.argv[1]];
 }
 
 async function startDaemon(dir: string): Promise<DaemonState> {

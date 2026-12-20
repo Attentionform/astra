@@ -48,12 +48,15 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@xmldom/xmldom": "0.8.15",
     "adm-zip": "0.6.1",
+    "cross-spawn": "7.0.6",
     "isomorphic-git": "^1.25.0",
+    "jsonc-parser": "3.3.1",
     "marked": "18.0.5",
     "p-limit": "^3.1.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@types/cross-spawn": "6.0.6",
     "@types/node": "^25.9.1",
     "esbuild": "^0.25.12",
     "typescript": "^5.2.2",

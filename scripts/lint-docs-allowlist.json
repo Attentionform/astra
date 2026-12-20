@@ -26,6 +26,11 @@
       "file": "packages/cli/README.md",
       "match": "Antigr[a]vity",
       "why": "Antigravity is a real coding agent that `astra skill install` supports; it is named as a product, not as an internal term"
+    },
+    {
+      "file": "docs/cli-guide.md",
+      "match": "Antigr[a]vity|`antigr[a]vity`|[.]gemini/antigr[a]vity",
+      "why": "Antigravity is a product that `astra mcp add` and `astra skill install` support"
     }
   ]
 }

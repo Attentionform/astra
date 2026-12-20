@@ -11,7 +11,9 @@ import { CLI_NAME, EXIT_FAIL } from './output';
 
 /** True when the arguments ask for the MCP server or the worker, which take over standard input and output. */
 export function isServeRequest(argv: readonly string[]): boolean {
-  return argv[0] === 'mcp' || argv[0] === 'serve' || argv.includes('--stdio-worker');
+  // `mcp add`, `mcp remove` and `mcp list` are ordinary commands about the settings of an assistant; `mcp` with anything else is the server.
+  if (argv[0] === 'mcp') return !['add', 'remove', 'list'].includes(argv[1] ?? '');
+  return argv[0] === 'serve' || argv.includes('--stdio-worker');
 }
 
 export async function runServe(argv: readonly string[]): Promise<number> {
