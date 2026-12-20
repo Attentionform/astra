@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomUUID, createHash } from 'crypto';
 import { type DocumentAST, type DocxParserMacroOptions, DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, type OriginalInfo, type StyleGuideConfig } from '../../internal';
-import { canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, type ValidationBaseline } from '../../internal';
+import { canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
 
 /**
  * Sprint-2 Muse session store (MCP Lean-6 backing).
@@ -830,6 +830,19 @@ function collectBaselineForGit(parser: DocxParser): GitBaseline {
     return { xml, extras };
   } catch (err: unknown) {
     throw snapshotCollectionError(err);
+  }
+}
+
+/**
+ * The state of the file at `target` as a history entry holds it. Null when there is no file there or it cannot be read as a document: the history
+ * then has nothing to record for it.
+ */
+export function collectFileStateForGit(target: string): GitBaseline | null {
+  try {
+    // Macro parts are only read for the record, so a .docm opened with allowMacros is recorded too.
+    return collectBaselineForGit(new DocxParser(readDocxFileBuffer(target), { allowMacros: true }));
+  } catch {
+    return null;
   }
 }
 

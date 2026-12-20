@@ -7,7 +7,7 @@ import * as path from 'path';
 import { getOriginalInfo, getEngineErrorCode, lintDocumentStyle, type StyleWarning } from '../../../../internal';
 import { BASELINE_MAX_ERRORS, cloneAST, applyDocumentIdentity, holdDocumentIdentity, judgeAgainstBaseline, assertWriteTargetNoSymlink, chartXmlGetterForAst, commitChange, assertHistoryReadyForWrite, commitStateIfDiffersFromHead, refreshAstInPlace, macroChoiceError, revisionsRemedy, writeFileNoFollow, type DocumentIdentityResult } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
-import { collectTrackedExtrasForGit, ensureGitRepo, validateSaveTarget } from '../../session-store';
+import { collectFileStateForGit, collectTrackedExtrasForGit, ensureGitRepo, validateSaveTarget } from '../../session-store';
 import { readParserNormalizations, mergeNormalized } from '../normalize-read';
 import {
   mcpError,
@@ -184,12 +184,10 @@ export async function executeSaveDocument(
     }
     const strict = parsed.data.strict ?? strictValidationDefault();
     // Paragraphs that share a w14:paraId are renumbered by the validation below (and logged); strict keeps the refusal.
-    // The state before is kept for the history so one revert returns the repeated ids.
+    // The history then records the target file as it is on disk before this save, so one revert returns it.
     const paraIdPolicy = strict ? 'refuse' : 'renumber';
-    const dupPreState =
-      paraIdPolicy === 'renumber' && handle.parser.getDuplicateParaIds().length > 0
-        ? { xml: handle.parser.readDocumentXml(), extras: collectTrackedExtrasForGit(handle.parser) }
-        : null;
+    const renumbers = paraIdPolicy === 'renumber' && handle.parser.getDuplicateParaIds().length > 0;
+    const dupPreState = renumbers ? collectFileStateForGit(target) : null;
     // A saved document never carries a template placeholder as its title (for example "Report"): when
     // dc:title still is one, it is written from the cover, the Title or the first Heading 1. The save
     // result names what was done (titleSetFrom), so the change is never hidden.
@@ -202,7 +200,7 @@ export async function executeSaveDocument(
     }
     // Building renumbers repeated ids in the open document. The same way back as after a failed batch: restore the
     // package, then re-read the blocks under the ids they had.
-    const beforeRenumbering = dupPreState ? { pkg: handle.parser.capturePackageSnapshot(), ast: cloneAST(handle.ast) } : null;
+    const beforeRenumbering = renumbers ? { pkg: handle.parser.capturePackageSnapshot(), ast: cloneAST(handle.ast) } : null;
     // The open document keeps what the build changed (those ids, the title and creator) only when its own file was
     // written. Every other way out puts it back: a refusal, a failed write or history commit, a copy.
     let settled = false;
@@ -262,12 +260,12 @@ export async function executeSaveDocument(
       if (dupPreState && !copy) {
         try {
           await ensureGitRepo(target, dupPreState.xml, dupPreState.extras);
-          await commitStateIfDiffersFromHead(target, dupPreState.xml, 'save_document: state before duplicate paragraph ids were renumbered', dupPreState.extras);
+          await commitStateIfDiffersFromHead(target, dupPreState.xml, 'save_document: the file before a save that renumbered its repeated paragraph ids', dupPreState.extras);
         } catch {
           /* history is best effort here; the save below records its own commit */
         }
-        if (handle.parser.lastParaIdRenumbering.length > 0) await refreshAstInPlace(handle.ast, handle.parser);
       }
+      if (renumbers && !copy && handle.parser.lastParaIdRenumbering.length > 0) await refreshAstInPlace(handle.ast, handle.parser);
       // A tolerated guard refusal has no bytes, and this build raises it.
       const buf = checkedBytes ?? handle.parser.rezip();
       if (copy) {
