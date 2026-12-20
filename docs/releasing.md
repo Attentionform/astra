@@ -16,6 +16,24 @@ Tick any mix, or `all`. `all` goes in this order.
 
 A package whose version is already on npm is skipped. A run that would publish nothing stops with an error.
 
+## Downloads: PyPI, the GitHub release and the server image
+
+The same **Release** workflow publishes them, chosen apart from the npm packages:
+
+| Choice | What it does |
+|---|---|
+| `python: check` | Builds the twelve wheels (`attentionform-astra` and `attentionform-astra-validator`, six systems) and checks them. |
+| `python: testpypi` | Uploads them to TestPyPI, as a rehearsal. This works in a dry run too. |
+| `python: pypi` | Uploads them to PyPI. Needs `dry_run` off and an approval. |
+| `github_release` | Makes a **draft** release `v<version>` with the six archives, `SHA256SUMS`, `install.sh`, `install.ps1` and a provenance attestation. Publish the draft by hand: the installers then find it. |
+| `docker` | Pushes `ghcr.io/attentionform/astra:<version>`, for linux-x64. No `latest` tag is set; add it by hand after the install checks. |
+
+Each run first builds the program on all six systems, installs each archive with its installer and tests each wheel (`standalone.yml`). A dry run of `github_release` or `docker` does everything except the upload.
+
+One-time setup: an environment `pypi` that asks for approval, with the secret `PYPI_API_TOKEN`; an environment `testpypi` with `TEST_PYPI_API_TOKEN`; an environment `release` that asks for approval. After the first push of the image, set its visibility to public in the package settings on GitHub.
+
+If a run stops half way, run it again with the same choices: PyPI keeps the files it has, and a draft release is filled again. A published release, image or PyPI file is never replaced; a faulty one is followed by a new patch version.
+
 ## Every release is two runs
 
 1. **Dry run** (the default). It plans, tests, builds the platform packages on their own operating systems, installs the packed packages into an empty project and uses them, and runs `npm publish --dry-run`. Nothing is published or tagged.

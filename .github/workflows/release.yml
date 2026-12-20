@@ -1,6 +1,6 @@
 name: Release
 
-# The only way packages reach npm. Started by hand from the Actions tab; nothing starts it on its own,
+# The only way packages reach npm, PyPI, the GitHub releases and the container registry. Started by hand from the Actions tab; nothing starts it on its own,
 # and pushing a tag does not publish.
 #
 # Pick what to release (any mix, or "all"):
@@ -21,6 +21,16 @@ name: Release
 # Only the publish job uses that environment, so build and test steps never see the token. A dry run
 # uses the `npm-dry-run` environment, which has no approval; add the same secret there if you want the
 # rehearsal to check the npm login too.
+
+#
+# The downloads are chosen apart from the npm packages, and a run may hold only them:
+#   python          check: build the wheels and check them. testpypi: upload them to TestPyPI, as a rehearsal (also in a dry run).
+#                   pypi: upload them to PyPI (only with dry_run off).
+#   github_release  a draft release v<version> with the six archives, SHA256SUMS and both installers. A person publishes the draft.
+#   docker          the server image, ghcr.io/attentionform/astra:<version>
+# All three come from one build of standalone.yml on the commit of the run, installed and tested on each system before anything is uploaded.
+# The PyPI tokens are secrets of the environments `pypi` (PYPI_API_TOKEN, requires approval) and `testpypi` (TEST_PYPI_API_TOKEN); the
+# GitHub release and the image wait for approval in the environment `release`.
 
 on:
   workflow_dispatch:
@@ -57,6 +67,19 @@ on:
         description: 'Publish the wrapper only if every platform has the current binary (use for the first release)'
         type: boolean
         default: false
+      python:
+        description: 'Python packages: none, check, testpypi (rehearsal) or pypi'
+        type: choice
+        options: [none, check, testpypi, pypi]
+        default: none
+      github_release:
+        description: 'GitHub release (a draft) with the downloads and installers'
+        type: boolean
+        default: false
+      docker:
+        description: 'Server image on ghcr.io'
+        type: boolean
+        default: false
 
 concurrency:
   group: release
@@ -68,6 +91,7 @@ permissions:
 jobs:
   plan:
     name: Plan
+    if: inputs.all || inputs.validator_platforms || inputs.validator_wrapper || inputs.engine || inputs.cli || inputs.mcp_server
     runs-on: ubuntu-latest
     outputs:
       selected: ${{ steps.plan.outputs.selected }}
@@ -296,3 +320,147 @@ jobs:
           # Provenance needs a public repository.
           if [ "$PRIVATE_REPO" = "false" ]; then args="$args --provenance"; fi
           npx tsx scripts/release-publish.ts $args
+
+  # The program, its archives and the wheels, installed and tested on each system. No token here.
+  downloads:
+    name: Downloads
+    if: inputs.python != 'none' || inputs.github_release || inputs.docker
+    permissions:
+      contents: read
+    uses: ./.github/workflows/standalone.yml
+
+  python:
+    name: Python packages (${{ inputs.python }})
+    needs: downloads
+    if: inputs.python != 'none'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.python == 'testpypi' && 'testpypi' || (inputs.python == 'pypi' && !inputs.dry_run) && 'pypi' || '' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Get the wheels of the six systems
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*-py3.12
+          path: wheels
+          merge-multiple: true
+
+      - name: Check the wheels
+        run: |
+          python -m pip install twine
+          version="$(node -p "require('./packages/cli/package.json').version")"
+          validator="$(node -p "require('./packages/ooxml-validator/package.json').validatorBinary.version")"
+          ls -l wheels
+          test "$(ls wheels/attentionform_astra-"$version"-*.whl | wc -l)" = 6
+          test "$(ls wheels/attentionform_astra_validator-"$validator"-*.whl | wc -l)" = 6
+          test "$(ls wheels | wc -l)" = 12
+          python -m twine check --strict wheels/*.whl
+
+      - name: Upload
+        if: inputs.python == 'testpypi' || inputs.python == 'pypi'
+        env:
+          TARGET: ${{ inputs.python }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ inputs.python == 'testpypi' && secrets.TEST_PYPI_API_TOKEN || secrets.PYPI_API_TOKEN }}
+        run: |
+          if [ "$TARGET" = "pypi" ] && [ "$DRY_RUN" = "true" ]; then echo "Dry run: nothing is uploaded to PyPI."; exit 0; fi
+          if [ -z "$TWINE_PASSWORD" ]; then echo "::error::the API token of $TARGET is not set in its environment."; exit 1; fi
+          # A file that is there already is left as it is, so a run that stopped half way can be run again.
+          # The validator goes first: the main package requires it.
+          python -m twine upload --non-interactive --skip-existing --repository "$TARGET" wheels/attentionform_astra_validator-*.whl
+          python -m twine upload --non-interactive --skip-existing --repository "$TARGET" wheels/attentionform_astra-*.whl
+
+  github-release:
+    name: GitHub release (draft)
+    needs: downloads
+    if: inputs.github_release
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.dry_run && '' || 'release' }}
+    permissions:
+      contents: write        # the draft release
+      id-token: write        # the signature of the provenance attestation
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Get the six archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          path: archives
+          merge-multiple: true
+
+      # Each build job wrote a SHA256SUMS of its own archive and the download merged them into one file, so write it again.
+      - name: Write SHA256SUMS
+        run: |
+          cd archives
+          rm -f SHA256SUMS
+          for f in astra-*; do sha256sum "$f"; done | sort -k2 > SHA256SUMS
+          cat SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" = 6
+
+      - name: Attest where the archives were built
+        if: ${{ !inputs.dry_run && !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: archives/astra-*
+
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          version="$(node -p "require('./packages/cli/package.json').version")"
+          files="$(ls archives/astra-* archives/SHA256SUMS) install/install.sh install/install.ps1"
+          if [ "$DRY_RUN" = "true" ]; then echo "Dry run: the draft v$version would hold:"; ls -l $files; exit 0; fi
+          state="$(gh release view "v$version" --json isDraft --jq .isDraft 2>/dev/null || echo missing)"
+          case "$state" in
+            missing) gh release create "v$version" --draft --target "$GITHUB_SHA" --title "ASTra $version" --notes "See CHANGELOG.md." $files ;;
+            true) gh release upload "v$version" --clobber $files ;;
+            *) echo "::error::v$version is published already; a published release is not changed."; exit 1 ;;
+          esac
+
+  image:
+    name: Server image
+    needs: downloads
+    if: inputs.docker
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.dry_run && '' || 'release' }}
+    permissions:
+      contents: read
+      packages: write        # the push to ghcr.io
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Get the linux-x64 archive
+        uses: actions/download-artifact@v4
+        with:
+          name: archive-linux-x64
+          path: release-out
+
+      - name: Build the image, and push it outside a dry run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          version="$(node -p "require('./packages/cli/package.json').version")"
+          image="ghcr.io/attentionform/astra:$version"
+          mkdir context
+          tar -xzf release-out/astra-*-linux-x64.tar.gz -C context --strip-components=1
+          docker build -f docker/Dockerfile --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.version=$version" -t "$image" context
+          if [ "$DRY_RUN" = "true" ]; then echo "Dry run: $image is not pushed."; exit 0; fi
+          if docker manifest inspect "$image" >/dev/null 2>&1; then echo "::error::$image is pushed already; a published version is not replaced."; exit 1; fi
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
+
