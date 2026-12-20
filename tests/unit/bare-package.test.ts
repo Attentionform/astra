@@ -53,3 +53,9 @@ it('a dry run and a refused batch leave a document without the part as it was', 
   await expect(doc.batch([insert, { action: 'replace', target: 'FFFFFFF0', text: 'y' }] as never)).rejects.toThrow('not found');
   expect(new AdmZip(await doc.toBuffer()).getEntry(RELS)).toBeNull();
 });
+
+it('a text edit that needs no relationship adds no part to a document without one', async () => {
+  const doc = await Document.open(await bare('part'));
+  await doc.batch([{ action: 'insert', type: 'paragraph', text: 'more', ...end }] as never);
+  expect(new AdmZip(await doc.toBuffer()).getEntry(RELS)).toBeNull();
+});

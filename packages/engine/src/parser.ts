@@ -528,6 +528,9 @@ export class DocxParser {
     return [...this.droppedRogueEntries].sort();
   }
 
+  /** True once an edit needed a relationships part that the file did not have. */
+  private madeRelationshipsPart = false;
+
   /**
    * BX-03 route-around fix (D1 follow-up): bare rezip() is the production save
    * path (document-manager.ts:91 createNewDocument, :155 saveAsDocument,
@@ -870,6 +873,15 @@ export class DocxParser {
     const path = 'word/_rels/document.xml.rels';
     if (zip.hasFile(path)) return;
     zip.writeText(path, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>');
+    this.madeRelationshipsPart = true;
+  }
+
+  /** The part that was made for an edit is left out of the saved file when the edit put nothing in it. */
+  private dropUnusedRelationshipsPart(): void {
+    if (!this.madeRelationshipsPart) return;
+    const path = 'word/_rels/document.xml.rels';
+    const xml = this.getZipAdapter().readTextOrNull(path);
+    if (xml && !/<(\w+:)?Relationship[\s/>]/.test(xml)) this.zip.deleteFile(path);
   }
 
   /**
@@ -3319,6 +3331,7 @@ export class DocxParser {
         this.syncNumberingRelAndContentTypeBare(this.lastAstForNumbering);
       } catch { /* numbering sync stays best-effort — document.xml already written */ }
     }
+    this.dropUnusedRelationshipsPart();
 
     // R-10: AST syncs above can stage new parts (e.g. media); purge again
     // so a blocked name staged mid-save cannot reach the output bytes.
