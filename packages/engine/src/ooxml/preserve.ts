@@ -63,11 +63,15 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   wp14: 'http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing',
 };
 const MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
 /**
  * Declares, on the root element, every Word extension namespace the part uses and lists it in mc:Ignorable, so a
  * consumer that does not know the extension can skip it (Office 2007 refuses the part otherwise). Only the root
  * start tag is edited. A part that needs nothing is returned unchanged.
+ *
+ * The `r:` prefix of links and pictures is declared too when the root lacks it: a valid file may leave it out, and the
+ * attributes an edit writes would then make the part unreadable.
  */
 export function declareIgnorableExtensions(xml: string): string {
   // Comments, CDATA, processing instructions and the doctype are blanked (same length), so that only markup is read: a prefix in text or a comment is not a use.
@@ -76,6 +80,7 @@ export function declareIgnorableExtensions(xml: string): string {
   const extension = /^(w14|w15|w16cex|w16cid|w16du|w16sdtdh|w16sdtfl|w16se|w16|wp14):/;
   const used = new Set<string>();
   let root: { 0: string; index: number } | null = null;
+  let usesRelationships = false;
   for (let m = startTag.exec(markup); m; m = startTag.exec(markup)) {
     root ??= { 0: xml.slice(m.index, m.index + m[0].length), index: m.index };
     const element = extension.exec(m[1]);
@@ -83,22 +88,27 @@ export function declareIgnorableExtensions(xml: string): string {
     for (const attribute of m[2].matchAll(/([^\s=]+)\s*=\s*(?:"[^"]*"|'[^']*')/g)) {
       const prefixed = extension.exec(attribute[1]);
       if (prefixed) used.add(prefixed[1]);
+      if (attribute[1].startsWith('r:')) usesRelationships = true;
     }
   }
-  if (!root || used.size === 0) return xml;
-
+  if (!root) return xml;
   const tag = root[0];
+  const relationships = usesRelationships && !/\sxmlns:r\s*=/.test(tag) ? ` xmlns:r="${R}"` : '';
+  const declaredR = relationships ? tag.replace(/\s*(\/?>)$/, `${relationships}$1`) : tag;
+  const withR = (next: string): string => xml.slice(0, root!.index) + next + xml.slice(root!.index + tag.length);
+  if (used.size === 0) return relationships ? withR(declaredR) : xml;
+
   const ignorable = /\smc:Ignorable\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(tag);
   const listed = new Set((ignorable?.[1] ?? ignorable?.[2] ?? '').split(/\s+/).filter(Boolean));
   const missing = [...used].filter((prefix) => !listed.has(prefix)).sort();
   const undeclared = [...used].filter((prefix) => !new RegExp(`\\sxmlns:${prefix}\\s*=`).test(tag)).sort();
-  if (missing.length === 0 && undeclared.length === 0) return xml;
+  if (missing.length === 0 && undeclared.length === 0) return relationships ? withR(declaredR) : xml;
 
-  let added = undeclared.map((prefix) => ` xmlns:${prefix}="${EXTENSIONS[prefix]}"`).join('');
+  let added = relationships + undeclared.map((prefix) => ` xmlns:${prefix}="${EXTENSIONS[prefix]}"`).join('');
   if (!/\sxmlns:mc\s*=/.test(tag)) added += ` xmlns:mc="${MC}"`;
   const value = [...listed, ...missing].join(' ');
   let next = ignorable ? tag.replace(ignorable[0], ` mc:Ignorable="${value}"`) : tag;
   const attributes = ignorable ? added : `${added} mc:Ignorable="${value}"`;
   next = next.replace(/\s*(\/?>)$/, `${attributes}$1`);
-  return xml.slice(0, root.index) + next + xml.slice(root.index + tag.length);
+  return withR(next);
 }

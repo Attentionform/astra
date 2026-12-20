@@ -860,6 +860,19 @@ export class DocxParser {
   }
 
   /**
+   * A document with no links, styles or pictures may have no relationships part. An edit that adds a comment, a note or
+   * a link needs one, so an empty one is made. A rollback takes it away again.
+   *
+   * @internal
+   */
+  public ensureDocumentRelationshipsPart(): void {
+    const zip = this.getZipAdapter();
+    const path = 'word/_rels/document.xml.rels';
+    if (zip.hasFile(path)) return;
+    zip.writeText(path, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>');
+  }
+
+  /**
    * The state a failed batch or a dry run goes back to, for one copy of the body tree: `copyOf` gives the copy of a live
    * body block, for the copy of the block list, and `packageSnapshot` writes `word/document.xml` from the copy only when
    * it is asked for. It answers what `capturePackageSnapshot` would have answered at the time of this call.

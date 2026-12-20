@@ -257,6 +257,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A valid document whose root declares no relationships namespace, as small generators write it, takes links: a link
+  in a new table cell or in composed Markdown was refused, and with `--no-validate` the file written could not be opened.
+- A document without a relationships part takes comments, footnotes and links; each was refused.
 - **Markdown and HTML export keep the words of text boxes.** They were left out. They follow the block that holds the box, once.
 - **Ordinary repetitive files open.** A document of many equal short lines, or with a flat bitmap, was refused as a zip bomb at 100:1. Now a picture part has no ratio rule and an XML part has it only above 5 MB. A ratio you pass (`--max-ratio`, `maxRatio`, `ASTRA_MAX_RATIO`) still applies to every part, and the 200 MB limit on unpacked data is unchanged.
 - **The block list of an MCP session names the ids the document has.** Where a file repeated paragraph ids, an `execute_batch`, `revert_document` or `redo_document` could renumber them without the list following, so a later save wrote ids that were never listed. A write call no longer renumbers them; a save does. So `save_document` with `strict` now refuses such a file after an edit, as it already did before one.

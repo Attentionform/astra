@@ -632,6 +632,7 @@ export class OperationEngine {
     // OP-01: mirror the batch path — capture the full package so a failed
     // single op rewinds media/rels/styles, not just the AST. One copy of the tree serves both.
     const point = this.parser?.captureRollbackPoint();
+    this.parser?.ensureDocumentRelationshipsPart();
     const snapshot = cloneAST(this.ast, point?.copyOf);
     const versionsBefore = this.blockVersions();
     const headerFooterBefore = this.parser?.headerFooterReferenceIds();
@@ -805,6 +806,7 @@ export class OperationEngine {
     // 4.4 Atomic Rollback: copy the AST, and every zip entry so a failed batch can be rewound byte-for-byte, not just
     // at the AST level. One copy of the body tree serves both; document.xml is written from it only when it is needed.
     const point = this.parser?.captureRollbackPoint();
+    this.parser?.ensureDocumentRelationshipsPart();
     const snapshot = cloneAST(this.ast, point?.copyOf);
     const versionsBefore = this.blockVersions();
     const headerFooterBefore = this.parser?.headerFooterReferenceIds();
