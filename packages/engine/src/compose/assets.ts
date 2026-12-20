@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { assertChartData } from '../manipulators/chart3d';
 import path from 'path';
 import { SUPPORTED_CHART_2D_AND_3D_TYPES } from '../chart-types';
 import { parseChartSize } from '../operations/chart-size';
@@ -597,6 +598,11 @@ export function readChartAsset(absPath: string, line: number, allowedDir: string
   const heightIn = optionalNumber('heightIn');
   const widthEmu = optionalNumber('widthEmu');
   const heightEmu = optionalNumber('heightEmu');
+  try {
+    assertChartData(categories, series);
+  } catch (err) {
+    fail(line, (err as Error).message.replace(/^E_VALIDATION: /, ''), 'give the chart JSON categories and series, with one value per category');
+  }
   try {
     parseChartSize({ widthIn, heightIn, widthEmu, heightEmu });
   } catch (err) {

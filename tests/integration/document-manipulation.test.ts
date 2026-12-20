@@ -179,7 +179,9 @@ describe('End-to-End Document Manipulation Features Integration Suite', () => {
         action: 'chart',
         operation: 'insert',
         chartType: 'bar3D',
-        title: 'Quarterly Revenue Performance'
+        title: 'Quarterly Revenue Performance',
+        categories: ['Q1', 'Q2'],
+        series: [{ name: 'Revenue', values: [1, 2] }]
       } as any);
 
       // Re-serialize AST & Rezip

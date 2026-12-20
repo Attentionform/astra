@@ -36,7 +36,7 @@ async function insertCombo(id = 'combo', series: Array<Record<string, unknown>> 
   const parser = DocxParser.createNewDocument('blank');
   const ast = await parser.getAST();
   executeChart(
-    { action: 'chart', chartType: 'combo', id, title: 'Revenue and Margin', categories: ['Q1', 'Q2', 'Q3'], series: series as unknown as Chart2DSeries[], ...opts },
+    { action: 'chart', chartType: 'combo', id, title: 'Revenue and Margin', categories: ['Q1', 'Q2', 'Q3'].slice(0, (series[0]!.values as number[]).length), series: series as unknown as Chart2DSeries[], ...opts },
     ast,
     parser
   );

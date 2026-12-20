@@ -615,6 +615,8 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
         {
           action: 'chart',
           chartType: 'column',
+          categories: ['Q1', 'Q2'],
+          series: [{ name: 'S', values: [1, 2] }],
           title: 'Existing Chart',
           id: 'existing_chart_node',
         },
@@ -655,6 +657,8 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
         {
           action: 'chart',
           chartType: 'column',
+          categories: ['Q1', 'Q2'],
+          series: [{ name: 'S', values: [1, 2] }],
           title: 'Existing Chart',
           id: 'chart_node_real',
         },
@@ -755,6 +759,8 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
         {
           action: 'chart',
           chartType: 'column',
+          categories: ['Q1', 'Q2'],
+          series: [{ name: 'S', values: [1, 2] }],
           title: 'Chart One',
           id: 'chart_1_node',
         },
@@ -766,6 +772,8 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
         {
           action: 'chart',
           chartType: 'line',
+          categories: ['Q1', 'Q2'],
+          series: [{ name: 'S', values: [1, 2] }],
           title: 'Chart Two',
           id: 'chart_2_node',
         },
@@ -800,6 +808,8 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
         {
           action: 'chart',
           chartType: 'column',
+          categories: ['Q1', 'Q2'],
+          series: [{ name: 'S', values: [1, 2] }],
           title: 'Valid Base Chart',
           id: 'c_val_node',
         },
@@ -837,6 +847,8 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
         {
           action: 'chart',
           chartType: 'column',
+          categories: ['Q1', 'Q2'],
+          series: [{ name: 'S', values: [1, 2] }],
           title: 'Valid Base Chart',
           id: 'c_empty_node',
         },
@@ -889,6 +901,8 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
         {
           action: 'chart',
           chartType: 'column',
+          categories: ['Q1', 'Q2'],
+          series: [{ name: 'S', values: [1, 2] }],
           title: 'Valid Base Chart',
           id: 'c_inv_node',
         },
@@ -962,6 +976,8 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
         {
           action: 'chart',
           chartType: 'column',
+          categories: ['Q1', 'Q2'],
+          series: [{ name: 'S', values: [1, 2] }],
           title: 'Valid Base Chart',
           id: 'c_shape_node',
         },
@@ -1044,6 +1060,8 @@ describe('Wave 1C: Chart in-place update without duplication (P0-4)', () => {
         {
           action: 'chart',
           chartType: 'column',
+          categories: ['Q1', 'Q2'],
+          series: [{ name: 'S', values: [1, 2] }],
           title: 'Versioned Chart',
           id: 'versioned_node',
         },

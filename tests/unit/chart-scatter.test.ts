@@ -1417,10 +1417,10 @@ function nodeChartData(ast: DocumentAST, id: string): { chartType?: string; cate
       chartType: 'column', title: '', categories: ['Q1'], series: [{ name: 'S', values: [1] }],
     });
     expect(explicitEmpty).not.toContain('<c:title>');
-    const defaulted = generator.generate2DChartXml({
+    const omitted = generator.generate2DChartXml({
       chartType: 'column', categories: ['Q1'], series: [{ name: 'S', values: [1] }],
     });
-    expect(defaulted).toContain('<a:t>Chart Analysis</a:t>');
+    expect(omitted).not.toContain('<c:title>');
 
     const threeD = DocxParser.createNewDocument('blank');
     const threeDAst = await threeD.getAST();

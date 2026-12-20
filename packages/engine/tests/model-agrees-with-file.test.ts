@@ -44,9 +44,9 @@ describe('a chart that was given no data', () => {
     series: (n.metadata.chartData?.series as Array<{ name: string; values: number[] }>).map(({ name, values }) => ({ name, values })),
   }));
 
-  it.each(['column', 'bar3D'])('is reported with the sample data the file holds: %s', async (chartType) => {
+  it.each(['column', 'bar3D'])('is reported with the data the file holds and no title of its own: %s', async (chartType) => {
     const doc = await Document.create({ markdown: 'one\n' });
-    await doc.batch([{ action: 'chart', operation: 'insert', anchor: 'end', chartType }] as never);
+    await doc.batch([{ action: 'chart', operation: 'insert', anchor: 'end', chartType, categories: ['A', 'B'], series: [{ name: 'S', values: [1, 2] }] }] as never);
     expect(facts(doc)).toEqual(facts(await reopen(doc)));
   });
 });

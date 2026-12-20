@@ -29,7 +29,7 @@ import { resolveReproducibleMode } from '../zip-hardening';
 import { assertNoXxe } from '../ooxml/xxe-guard';
 import { appendPoint, rememberAfter, anchorNotFound } from './after-point';
 import { BaseOperation, validateVersion } from './base';
-import { Bar3DShape, Chart3DManipulator, Chart3DSeries, Chart3DType, DEFAULT_CHART_CATEGORIES, DEFAULT_CHART_SERIES, SUPPORTED_CHART_TYPES, View3DProperties, defaultSeriesColor, generateEmbeddedWorkbook } from '../manipulators/chart3d';
+import { Bar3DShape, Chart3DManipulator, Chart3DSeries, Chart3DType, assertChartData, SUPPORTED_CHART_TYPES, View3DProperties, defaultSeriesColor, generateEmbeddedWorkbook } from '../manipulators/chart3d';
 import {
   Chart2DManipulator,
   Chart2DType,
@@ -362,11 +362,11 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
   }
   if (rawChartType === 'scatter') {
     assertScatterData(resolved.categories, resolved.series as Chart2DSeries[] | undefined);
+  } else {
+    assertChartData(resolved.categories, resolved.series as Array<{ name?: unknown; values?: unknown }> | undefined);
   }
   const insertAltText = validateChartAltText(resolved.altText);
-  const defaultTitle = use3D ? '3D Chart Analysis' : 'Chart Analysis';
-  const fallbackText = use3D ? 'Q1-Q4 Financial 3D Analysis' : 'Q1-Q4 Financial Analysis';
-  const fallbackTitle = use3D ? 'Time Saved by SDLC Stage (Hours)' : 'Time Saved by SDLC Stage (Hours)';
+  const title = resolved.title ?? '';
 
   // A run of inserts on one anchor keeps its order (see after-point.ts). The id of the last block of the run is the DOM anchor, so the drawing
   // lands there in both the model and the document.
@@ -449,7 +449,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
   if (use3D) {
     const chartRes = manipulator3D.insert3DChart({
       chartType: rawChartType as Chart3DType,
-      title: resolved.title || defaultTitle,
+      title,
       view3D: resolved.view3D,
       shape: resolved.shape,
       categories: resolved.categories,
@@ -468,7 +468,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
     const manipulator2D = new Chart2DManipulator(ast, parser);
     const chartRes = manipulator2D.insert2DChart({
       chartType: rawChartType as Chart2DType,
-      title: resolved.title || defaultTitle,
+      title,
       categories: resolved.categories,
       series: preparedSeries,
       holeSize: resolved.holeSize,
@@ -496,24 +496,24 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
       chartXmlNode = createWordElement(doc, 'w:p');
     }
 
-    const chartSeed = `${rawChartType}:${resolved.title ?? fallbackTitle}:${JSON.stringify(resolved.categories ?? [])}:${JSON.stringify(resolved.series ?? [])}:${domAnchorId ?? ''}`;
-    const insertedSeries = preparedSeries?.length ? preparedSeries : DEFAULT_CHART_SERIES;
+    const chartSeed = `${rawChartType}:${title}:${JSON.stringify(resolved.categories ?? [])}:${JSON.stringify(resolved.series ?? [])}:${domAnchorId ?? ''}`;
+    const insertedSeries = preparedSeries!;
     // For scatter every series carries its resolved x list; categories mirror
     // the shared input (or the first series' x when no categories were given).
     const insertedCategories = scatterXValues !== undefined
       ? (scatterXValues[0] ?? []).map((value) => String(value))
-      : resolved.categories?.length ? resolved.categories : DEFAULT_CHART_CATEGORIES;
+      : resolved.categories!;
     const newNode: Node = {
       id: resolved.id || drawingNodeId || (isChartReproducible() ? chartDeterministicId(chartSeed, ast) : `chart_${Date.now()}`),
       type: use3D ? 'chart3d' : 'chart',
       xml: chartXmlNode,
       metadata: {
-        text: resolved.title || fallbackText,
+        text: title,
         categories: insertedCategories,
         series: insertedSeries,
         chartType: resolved.chartType || 'column',
         chartData: {
-          title: resolved.title || defaultTitle,
+          ...(title !== '' ? { title } : {}),
           categories: insertedCategories,
           series: insertedSeries,
           chartType: resolved.chartType || 'column',

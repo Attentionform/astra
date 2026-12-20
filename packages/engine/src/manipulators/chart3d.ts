@@ -233,8 +233,30 @@ export const DEFAULT_SERIES_PALETTE = ['0066CC', '10B981', 'F59E0B', 'EF4444', '
  * always carries a valid 6-digit `ST_HexColor`. Already-6-hex input
  * returns verbatim (strip `#` only) — legacy bytes unchanged. */
 /** What a chart holds when an insert gives no data, in the file and in the model. */
-export const DEFAULT_CHART_CATEGORIES: string[] = ['Q1', 'Q2', 'Q3', 'Q4'];
-export const DEFAULT_CHART_SERIES = [{ name: 'Performance', values: [12.5, 14.8, 18.2, 22.0], color: '0066CC' }];
+/**
+ * A new chart needs the caller's own data: at least one category, at least one series, and one value per category in every series.
+ * Nothing is filled in, because made-up figures read as real ones in the document.
+ */
+export function assertChartData(
+  categories: readonly unknown[] | undefined,
+  series: ReadonlyArray<{ name?: unknown; values?: unknown }> | undefined,
+): void {
+  const refuse = (what: string): never => {
+    throw Object.assign(new Error(`E_VALIDATION: ${what}`), {
+      code: 'E_VALIDATION',
+      retryable: false,
+      remedy: 'Pass categories and series with one value per category, for example categories:["North","South"], series:[{"name":"Revenue","values":[10,12]}].',
+    });
+  };
+  if (!Array.isArray(categories) || categories.length === 0) refuse('a chart needs categories, a list with at least one label.');
+  if (!Array.isArray(series) || series.length === 0) refuse('a chart needs series, a list with at least one {name, values}.');
+  series!.forEach((entry, index) => {
+    const got = Array.isArray(entry?.values) ? entry.values.length : 0;
+    if (got !== categories!.length) {
+      refuse(`chart series ${index + 1}${typeof entry?.name === 'string' ? ` ("${entry.name}")` : ''} has ${got} value(s) for ${categories!.length} categories.`);
+    }
+  });
+}
 
 export function defaultSeriesColor(color: string | undefined, seriesIdx: number): string {
   if (color) {
@@ -299,10 +321,8 @@ export class Chart3DManipulator {
    * Generates ISO/IEC 29500-1 Clause 21.2 compliant <c:chartSpace> XML string for 3D charts.
    */
   public generate3DChartXml(options: CreateChart3DOptions, externalDataRId?: string): string {
-    // A part with no title must stay titleless: only an absent option gets
-    // the historical default, an explicit empty title omits <c:title>.
-    const rawTitle = options.title === undefined ? '3D Chart Analysis' : options.title;
-    const title = rawTitle;
+    // Without a title the part has no <c:title> element.
+    const title = options.title ?? '';
     const titleXml = title.length > 0 ? `
     ${chartTitleXml(title)}` : '';
 
@@ -329,13 +349,8 @@ export class Chart3DManipulator {
       depthPercent: options.view3D?.depthPercent
     };
 
-    const categories = options.categories && options.categories.length > 0
-      ? options.categories
-      : DEFAULT_CHART_CATEGORIES;
-
-    const seriesList: Chart3DSeries[] = options.series && options.series.length > 0
-      ? options.series
-      : DEFAULT_CHART_SERIES;
+    const categories = options.categories ?? [];
+    const seriesList: Chart3DSeries[] = options.series ?? [];
 
     const shapeTag = options.shape ? `<c:shape val="${options.shape}"/>` : '';
 
@@ -561,6 +576,7 @@ export class Chart3DManipulator {
         }
       );
     }
+    assertChartData(options.categories, options.series);
 
     const relsManipulator = new RelationshipsManipulator(this.ast);
 
@@ -580,13 +596,8 @@ export class Chart3DManipulator {
     const relType = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart';
     const rId = relsManipulator.addRelationship(relType, chartPartName);
 
-    const categories = options.categories && options.categories.length > 0
-      ? options.categories
-      : DEFAULT_CHART_CATEGORIES;
-
-    const seriesList: Chart3DSeries[] = options.series && options.series.length > 0
-      ? options.series
-      : DEFAULT_CHART_SERIES;
+    const categories = options.categories ?? [];
+    const seriesList: Chart3DSeries[] = options.series ?? [];
 
     const widthEmu = options.widthEmu || DEFAULT_CHART_WIDTH_EMU;
     const heightEmu = options.heightEmu || DEFAULT_CHART_HEIGHT_3D_EMU;

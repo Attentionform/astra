@@ -654,14 +654,14 @@ export function compileMarkdownDetailed(
         fail(line, 'a chart cannot be the first block when the compose goes before a node', 'start the Markdown with a paragraph, or place the compose after the node');
       }
       const asset = readChartAsset(absPath, line, allowedDir);
-      const title = asset.title ?? (alt.trim().length > 0 ? alt.trim() : 'Chart');
+      const title = asset.title ?? alt.trim();
       ops.push({
         action: 'chart',
         operation: 'insert',
         anchor: chartAnchor.anchor,
         id,
         chartType: asset.chartType,
-        title,
+        ...(title !== '' ? { title } : {}),
         ...(asset.categories ? { categories: asset.categories } : {}),
         ...(asset.series ? { series: asset.series } : {}),
         ...(asset.widthIn !== undefined ? { widthIn: asset.widthIn } : {}),

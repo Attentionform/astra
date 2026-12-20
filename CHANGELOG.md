@@ -6,6 +6,11 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ## [Unreleased]
 
+### Breaking
+
+- **A chart insert writes only your own data.** It needs `categories` and `series`, with one value per category in every series (scatter keeps its own rule), and writes no title when none is given. Before, missing data was filled with invented figures ("Performance" over Q1 to Q4) and a missing title became "Chart Analysis". Chart JSON files used from Markdown need the same.
+- **`addRow` refuses more cells than the row it copies holds.** Before, the extra values were dropped without a warning.
+
 ### Added
 
 - **A header or footer without `sectionIndex` reaches every section except a full-bleed cover.** On a report or proposal it went onto the cover only. It now writes each section that has its own, warns when one differed, and leaves a `first` page header on section 1. A picture, table or page number inserted into a header or footer goes into the first section after the cover. This changes behavior.
