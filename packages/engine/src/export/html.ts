@@ -1174,10 +1174,10 @@ export function convertAstToHtml(
               : '';
             bodyContent += `<pre><code${langAttr}>${escapeHtml(trimmed)}</code></pre>\n`;
           } else if (text || innerContent) {
-            bodyContent += `<p class="paragraph"${alignStyle}>${innerContent}</p>\n`;
+            if (innerContent || !(node.xml && hasTextBox(node.xml as Element))) bodyContent += `<p class="paragraph"${alignStyle}>${innerContent}</p>\n`;
           }
         } else if (text || innerContent) {
-          bodyContent += `<p class="paragraph"${alignStyle}>${innerContent}</p>\n`;
+          if (innerContent || !(node.xml && hasTextBox(node.xml as Element))) bodyContent += `<p class="paragraph"${alignStyle}>${innerContent}</p>\n`;
         }
       } else if (node.type === 'table') {
         flushList();

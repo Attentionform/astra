@@ -26,7 +26,7 @@ Needs `operation`, one of: `updateCell`, `setCaption`, `addRow`, `deleteRow`, `a
 | `text` | string (up to 100000 characters) | no |  |
 | `removeFields` | boolean | no | updateCell, setCaption: as in replace. |
 | `cells` | array of string (up to 100 items) | no | addRow: the text of the new cells, from the first column. |
-| `afterIndex` | integer | no | addRow: insert after this row number; addColumn: after this column number (counting from 1; default the last). |
+| `afterIndex` | integer | no | addRow: insert after this row number, 0 for above the first; addColumn: after this column number (counting from 1; default the last). |
 | `index` | integer | no | deleteRow, deleteColumn: the number to remove. |
 | `fill` | string (up to 32 characters) | no | (see below) |
 | `headerFill` | string (up to 32 characters) | no | (see below) |

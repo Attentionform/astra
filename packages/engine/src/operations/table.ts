@@ -535,7 +535,7 @@ const shown = (n: number): number => (Number.isInteger(n) ? n + 1 : n);
 function assertRowInRange(opName: string, param: string, zeroBased: number, rowCount: number): void {
   if (!Number.isInteger(zeroBased) || zeroBased < 0 || zeroBased >= rowCount) {
     throw new Error(
-      `E_VALIDATION: ${opName} row index ${shown(zeroBased)} out of bounds (table has ${rowCount} rows). Remedy: pass ${param} in [1, ${rowCount}], counting from 1.`
+      `E_VALIDATION: ${opName} row index ${shown(zeroBased)} out of bounds (table has ${rowCount} rows). Remedy: pass ${param} in [${opName === 'addRow' ? '0' : '1'}, ${rowCount}], counting from 1${opName === 'addRow' ? '; 0 puts the row above the first' : ''}.`
     );
   }
 }

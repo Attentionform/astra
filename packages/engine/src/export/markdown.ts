@@ -1173,7 +1173,11 @@ export function convertAstToMarkdown(
       for (const paragraph of textBoxParagraphs(xml)) {
         const para = mdParagraph({ xml: paragraph } as MarkdownNodeLike, ast);
         for (const id of para.footnoteIds) if (!footnoteOrder.includes(id)) footnoteOrder.push(id);
-        if (para.text) lines.push(`\n${para.text}\n`);
+        if (!para.text) continue;
+        // One blank line between blocks: after a list item there is none yet.
+        const last = lines[lines.length - 1];
+        if (last !== undefined && last !== '' && !last.endsWith('\n')) lines.push('');
+        lines.push(`${para.text}\n`);
       }
     };
     for (let ni = 0; ni < section.nodes.length; ni++) {
@@ -1223,6 +1227,8 @@ export function convertAstToMarkdown(
         const pStyleVal = pStyleEl ? pStyleEl.getAttribute('w:val') || '' : '';
         const style = (node.metadata?.namedStyle || (metaRecordOf(node)['style'] as string | undefined) || pStyleVal).toLowerCase();
         let text = para.text || (xml?.getElementsByTagName && hasTextBox(xml) ? '' : (node.metadata?.text || '').trim());
+        // A paragraph that only anchors a text box has nothing of its own to show.
+        if (!text && xml?.getElementsByTagName && hasTextBox(xml)) continue;
 
         if (isDivider(node, text)) {
           // A divider paragraph may still carry text — never drop it.

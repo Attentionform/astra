@@ -35,6 +35,9 @@ describe('export of text boxes', () => {
     for (const words of ['boxed first', 'boxed second', 'box alone', 'E=mc', 'boxed in cell']) {
       expect(out.split(words).length - 1, words).toBe(1);
     }
+    // Up to the table: the space after a table is the exporter's usual one.
+    expect(out.slice(0, out.indexOf('cell words'))).not.toContain('\n\n\n');
+    expect(out).not.toContain('<p class="paragraph"></p>');
     expect(out.indexOf('holder words')).toBeLessThan(out.indexOf('boxed first'));
     expect(out.indexOf('boxed second')).toBeLessThan(out.indexOf('box alone'));
     expect(out.indexOf('boxed in cell')).toBeLessThan(out.indexOf('last words'));

@@ -59,13 +59,13 @@ const hasHeaderRepeat = (f: Fixture): boolean => (tableOf(f).xml as Element).get
 const BAD_NUMBERS = [0, 4, 99, -1];
 
 describe('addRow afterIndex', () => {
-  it.each(BAD_NUMBERS)('afterIndex %i is refused with the valid range and nothing changes', async (afterIndex) => {
+  it.each([4, 99, -1])('afterIndex %i is refused with the valid range and nothing changes', async (afterIndex) => {
     const f = await withTable();
     const before = shape(f);
     const result = await table(f, { operation: 'addRow', afterIndex, cells: ['x', 'y', 'z'] });
     expect(result.success).toBe(false);
     expect(JSON.stringify(result.errors)).toMatch(
-      new RegExp(`addRow row index ${afterIndex} out of bounds \\(table has 3 rows\\)\\. Remedy: pass afterIndex in \\[1, 3\\], counting from 1`),
+      new RegExp(`addRow row index ${afterIndex} out of bounds \\(table has 3 rows\\)\\. Remedy: pass afterIndex in \\[0, 3\\], counting from 1; 0 puts the row above the first`),
     );
     expect(shape(f)).toEqual(before);
   });
