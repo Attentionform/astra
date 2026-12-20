@@ -384,7 +384,7 @@ jobs:
     needs: downloads
     if: inputs.github_release
     runs-on: ubuntu-latest
-    environment: ${{ inputs.dry_run && '' || 'release' }}
+    environment: ${{ !inputs.dry_run && 'release' || '' }}
     permissions:
       contents: write        # the draft release
       id-token: write        # the signature of the provenance attestation
@@ -435,7 +435,7 @@ jobs:
     needs: downloads
     if: inputs.docker
     runs-on: ubuntu-latest
-    environment: ${{ inputs.dry_run && '' || 'release' }}
+    environment: ${{ !inputs.dry_run && 'release' || '' }}
     permissions:
       contents: read
       packages: write        # the push to ghcr.io

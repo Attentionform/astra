@@ -61,3 +61,11 @@ describe('release workflow: downloads', () => {
     for (const pin of pins) expect(read('packaging/BUN-NOTICES.md')).toContain(`bun-v${pin}\``);
   });
 });
+
+describe('a dry run', () => {
+  it('asks for no environment: an empty string before || would still pick the protected one', () => {
+    const text = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../../.github/workflows/release.yml'), 'utf8') as string;
+    expect(text).not.toMatch(/&& '' \|\|/);
+    expect(text.match(/!inputs\.dry_run && 'release' \|\| ''/g)).toHaveLength(2);
+  });
+});
