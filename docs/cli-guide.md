@@ -641,7 +641,7 @@ astra mcp remove all
 | `antigravity` | Antigravity | `~/.gemini/config/mcp_config.json` |
 | `opencode` | opencode | `~/.config/opencode/opencode.json` or `.jsonc`, under `mcp.servers` (opencode 2) |
 | `cursor` | Cursor | `~/.cursor/mcp.json` |
-| `vscode` | VS Code (Copilot) | the user `mcp.json` of VS Code |
+| `vscode` | VS Code (Copilot) and Copilot CLI | `~/.copilot/mcp-config.json` (or in `$COPILOT_HOME`) |
 
 Only the `astra` entry is written. The file is first copied to `<file>.astra-backup`, comments and other settings stay, and a file that is not valid JSON is left as it is. `--allowed-dir` (repeatable) names the folders the assistant may read and write through ASTra; without it that is your Documents folder. Restart the assistant afterwards.
 

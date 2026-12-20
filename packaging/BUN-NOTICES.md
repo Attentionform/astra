@@ -2,6 +2,16 @@
 
 The standalone `astra` program is compiled with [Bun](https://github.com/oven-sh/bun/tree/bun-v1.5.0) **`bun-v1.5.0`** (MIT licence; see [`LICENSE.md`](https://github.com/oven-sh/bun/blob/bun-v1.5.0/LICENSE.md)), and therefore contains the Bun runtime. These notices do not apply to the npm packages, which run on Node.js.
 
+## Bun's licence
+
+Bun's `LICENSE.md` at that tag says: "Bun itself is MIT-licensed." Its repository publishes no separate copyright line; Bun is developed by Oven and its contributors. The MIT licence reads:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## LGPL libraries included in `astra`
 
 Bun statically links these GNU LGPL-licensed libraries into the `astra` executable:

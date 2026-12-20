@@ -34,7 +34,8 @@ def bundled_validator_env(command: str, env: Dict[str, str]) -> Dict[str, str]:
     if program is None or env.get("OOXML_VALIDATOR_CLI"):
         return env
     try:
-        if not os.path.samefile(command, program):
+        # A bare name (ASTRA_BIN=astra) is the program that PATH gives for it.
+        if not os.path.samefile(shutil.which(command) or command, program):
             return env
         from attentionform_astra_validator import binary_path
     except (OSError, ImportError):

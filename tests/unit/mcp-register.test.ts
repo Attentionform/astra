@@ -96,9 +96,14 @@ describe('settings kept elsewhere', () => {
   });
 
   it('are found where each system keeps them', () => {
-    expect(ASSISTANTS.vscode.file({ home: '/u', platform: 'darwin', vars: {} })).toBe(path.join('/u', 'Library', 'Application Support', 'Code', 'User', 'mcp.json'));
-    expect(ASSISTANTS.vscode.file({ home: '/u', platform: 'win32', vars: { APPDATA: '/r' } })).toBe(path.join('/r', 'Code', 'User', 'mcp.json'));
+    expect(ASSISTANTS.vscode.file({ home: '/u', platform: 'darwin', vars: {} })).toBe(path.join('/u', '.copilot', 'mcp-config.json'));
+    expect(ASSISTANTS.vscode.file({ home: '/u', platform: 'win32', vars: { COPILOT_HOME: '/c' } })).toBe(path.join('/c', 'mcp-config.json'));
     expect(ASSISTANTS.opencode.file({ home, platform: 'linux', vars: { XDG_CONFIG_HOME: path.join(home, 'x') } })).toBe(path.join(home, 'x', 'opencode', 'opencode.json'));
+  });
+
+  it('give VS Code the entry its Copilot agent reads, with all tools on', () => {
+    register('vscode', command, env);
+    expect(parse(fs.readFileSync(fileOf('vscode'), 'utf8'))).toEqual({ mcpServers: { astra: { type: 'stdio', command: command[0], args: command.slice(1), tools: ['*'] } } });
   });
 
   it('are changed only for an assistant that is there when asked for all of them', () => {

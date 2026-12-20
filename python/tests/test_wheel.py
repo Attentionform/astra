@@ -104,10 +104,15 @@ def test_installed_in_an_empty_environment_it_uses_the_program_inside_the_wheel(
         "print(b.bundled_validator_env(bundled, {}).get('OOXML_VALIDATOR_CLI', ''))\n"
         "print(b.bundled_validator_env(bundled, {'OOXML_VALIDATOR_CLI': 'mine'})['OOXML_VALIDATOR_CLI'])\n"
         f"print(b.bundled_validator_env({str(astra)!r}, {{}}))\n"
+        # By a name found on PATH, as ASTRA_BIN=astra gives it.
+        "import os\n"
+        "os.environ['PATH'] = os.path.dirname(bundled) + os.pathsep + os.environ['PATH']\n"
+        "print(b.bundled_validator_env('astra', {}).get('OOXML_VALIDATOR_CLI', ''))\n"
     )
     told = subprocess.run([str(python), "-c", probe], capture_output=True, text=True, env=clean_env, cwd=tmp_path)
     assert told.returncode == 0, told.stderr
-    found, kept, other_program = told.stdout.splitlines()
+    found, kept, other_program, by_name = told.stdout.splitlines()
+    assert by_name == found
     assert "site-packages/attentionform_astra_validator/_bin/ooxml-validator" in found and kept == "mine" and other_program == "{}"
 
 

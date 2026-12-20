@@ -58,6 +58,9 @@ function vscodeUserFolder(env: Env): string {
   return path.join(configHome(env), 'Code', 'User');
 }
 
+/** Where the Copilot agent of VS Code (and the Copilot command line) keeps its own servers. The `mcp.json` of the VS Code profile is for the harness that VS Code has deprecated. */
+const copilotHome = (env: Env) => env.vars.COPILOT_HOME || path.join(env.home, '.copilot');
+
 function opencodeFile(env: Env): string {
   const dir = path.join(configHome(env), 'opencode');
   const jsonc = path.join(dir, 'opencode.jsonc');
@@ -140,10 +143,10 @@ export const ASSISTANTS: Record<string, Assistant> = {
   vscode: {
     kind: 'json',
     label: 'VS Code',
-    file: (env) => path.join(vscodeUserFolder(env), 'mcp.json'),
-    folders: (env) => [vscodeUserFolder(env)],
-    at: ['servers'],
-    entry: (command) => ({ type: 'stdio', ...stdio(command) }),
+    file: (env) => path.join(copilotHome(env), 'mcp-config.json'),
+    folders: (env) => [vscodeUserFolder(env), copilotHome(env)],
+    at: ['mcpServers'],
+    entry: (command) => ({ type: 'stdio', ...stdio(command), tools: ['*'] }),
   },
 };
 
