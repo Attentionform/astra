@@ -66,4 +66,18 @@ describe('chart insert without data', () => {
     expect(() => new Chart2DManipulator(ast, parser).insert2DChart({ chartType: 'column' })).toThrow(/categories/);
     expect(parts()).toEqual(before);
   });
+
+  it('refuses an update whose new values and labels do not pair up, and takes a title-only one', async () => {
+    const parser = DocxParser.createNewDocument('blank');
+    const ast = await parser.getAST();
+    executeChart({ action: 'chart', operation: 'insert', id: 'c1', chartType: 'column', ...DATA } as never, ast, parser);
+    const update = (opts: Record<string, unknown>) => () => executeChart({ action: 'chart', operation: 'update', target: 'c1', ...opts } as never, ast, parser);
+    expect(update({ categories: ['a', 'b', 'c', 'd'], series: [{ name: 'S', values: [1, 2] }] })).toThrow(/categories/);
+    expect(update({ title: 'Renamed' })).not.toThrow();
+  });
+
+  it('writes no title element for a blank title', async () => {
+    const { xml } = await insert({ chartType: 'column', title: '   ', ...DATA });
+    expect(xml).not.toContain('<c:title>');
+  });
 });

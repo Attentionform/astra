@@ -366,7 +366,7 @@ export function executeChart(op: ChartOperation, ast: DocumentAST, parser?: Docx
     assertChartData(resolved.categories, resolved.series as Array<{ name?: unknown; values?: unknown }> | undefined);
   }
   const insertAltText = validateChartAltText(resolved.altText);
-  const title = resolved.title ?? '';
+  const title = resolved.title?.trim() ? resolved.title : '';
 
   // A run of inserts on one anchor keeps its order (see after-point.ts). The id of the last block of the run is the DOM anchor, so the drawing
   // lands there in both the model and the document.
@@ -1734,6 +1734,11 @@ export function executeChartUpdate(op: ChartOperation, ast: DocumentAST, parser?
         };
       })
     : (existing.series as Chart2DSeries[]);
+  // Labels and values given in one call must pair up, as on insert. An update of only one of them may grow or shrink the chart.
+  if (rawChartType !== 'scatter' && resolved.categories !== undefined) {
+    const given = ((resolved.series ?? []) as Array<{ name?: unknown; values?: unknown }>).filter((s) => s.values !== undefined);
+    if (given.length > 0) assertChartData(resolved.categories, given);
+  }
   // Scatter resolves every series' x before merging. A categories-only update
   // moves series that still track the shared list and leaves divergent series
   // alone; a series update uses its own xValues, falling back to the stored x.

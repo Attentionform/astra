@@ -482,7 +482,7 @@ export interface ChartAsset {
   chartType: string;
   title?: string;
   categories?: string[];
-  series?: Array<{ name: string; values: number[]; color?: string }>;
+  series?: Array<{ name: string; values: number[]; color?: string; xValues?: number[] }>;
   /** Drawing size, either form per dimension (the operation refuses both). Range and conflicts are checked by the chart operation. */
   widthIn?: number;
   heightIn?: number;
@@ -570,9 +570,11 @@ export function readChartAsset(absPath: string, line: number, allowedDir: string
         }
         return v as number;
       });
-      const out: { name: string; values: number[]; color?: string } = {
+      const out: { name: string; values: number[]; color?: string; xValues?: number[] } = {
         name: (srec['name'] as string).trim(),
         values,
+        // Scatter only; the chart operation checks them.
+        ...(chartType === 'scatter' && Array.isArray(srec['xValues']) ? { xValues: srec['xValues'] as number[] } : {}),
       };
       if (srec['color'] !== undefined) {
         if (typeof srec['color'] !== 'string' || (srec['color'] as string).trim().length === 0) {
@@ -599,7 +601,8 @@ export function readChartAsset(absPath: string, line: number, allowedDir: string
   const widthEmu = optionalNumber('widthEmu');
   const heightEmu = optionalNumber('heightEmu');
   try {
-    assertChartData(categories, series);
+    // A scatter chart whose series carry their own x values needs no shared categories.
+    if (!series?.length || !series.every((s) => s.xValues !== undefined)) assertChartData(categories, series);
   } catch (err) {
     fail(line, (err as Error).message.replace(/^E_VALIDATION: /, ''), 'give the chart JSON categories and series, with one value per category');
   }

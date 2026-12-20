@@ -950,7 +950,7 @@ export function executeTable(opIn: TableOperation, ast: DocumentAST, guide?: Sty
       if (Array.isArray(P.cells) && P.cells.length > width) {
         throw Object.assign(new Error(`E_VALIDATION: addRow has ${P.cells.length} cells, but the row it copies has ${width}.`), {
           code: 'E_VALIDATION',
-          remedy: `Pass at most ${width} cells, or add a column first (addColumn).`,
+          remedy: `Pass at most ${width} cells; a merged cell counts once.`,
         });
       }
       const newRow = rowLike(refRow, Array.isArray(P.cells) ? P.cells : [], { ast, parser });
