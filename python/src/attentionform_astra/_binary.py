@@ -5,7 +5,7 @@ import os
 import shutil
 import sys
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 from .errors import WorkerStartError
 
@@ -22,6 +22,25 @@ def bundled_binary() -> Optional[Path]:
         except OSError:
             pass
     return path
+
+
+def bundled_validator_env(command: str, env: Dict[str, str]) -> Dict[str, str]:
+    """``env`` for starting ``command``: with ``OOXML_VALIDATOR_CLI`` naming the installed validator when ``command`` is the program in the wheel.
+
+    The program in the wheel has no validator beside it (it is a package of its own). Another program brings its own, and a variable that
+    is already set stays.
+    """
+    program = bundled_binary()
+    if program is None or env.get("OOXML_VALIDATOR_CLI"):
+        return env
+    try:
+        if not os.path.samefile(command, program):
+            return env
+        from attentionform_astra_validator import binary_path
+    except (OSError, ImportError):
+        return env
+    validator = binary_path()
+    return env if validator is None else {**env, "OOXML_VALIDATOR_CLI": str(validator)}
 
 
 def find_command(command: Optional[Sequence[str]] = None) -> List[str]:

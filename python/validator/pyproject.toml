@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "attentionform-astra-validator"
+version = "0.5.4"
+description = "The Word file (OOXML) validator program used by attentionform-astra."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Attentionform" }]
+
+[project.urls]
+Homepage = "https://github.com/Attentionform/astra"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+attentionform_astra_validator = ["_bin/*"]

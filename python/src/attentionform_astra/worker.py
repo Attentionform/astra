@@ -10,7 +10,7 @@ import subprocess
 import threading
 from typing import Any, Dict, List, Optional, Sequence
 
-from ._binary import find_command
+from ._binary import bundled_validator_env, find_command
 from .errors import AstraError, WorkerCrashed, WorkerStartError, WorkerTimeout, error_from_body
 
 PROTOCOL = 1
@@ -78,7 +78,7 @@ class WorkerClient:
         argv = [*self._command, "--stdio-worker", "--show-paths", *self._limits]
         for root in self._roots:
             argv += ["--allowed-dir", root]
-        env = {**os.environ, **(self._env or {})}
+        env = bundled_validator_env(argv[0], {**os.environ, **(self._env or {})})
         self._stderr_tail.clear()
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, bufsize=0)

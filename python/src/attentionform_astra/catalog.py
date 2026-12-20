@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from typing import Any, Dict, List, Optional, Sequence
 
-from ._binary import find_command
+from ._binary import bundled_validator_env, find_command
 from .errors import AstraError, ValidationError
 
 __all__ = ["list_templates", "template_recipe", "list_style_guides", "describe_style_guide"]
@@ -14,7 +15,7 @@ __all__ = ["list_templates", "template_recipe", "list_style_guides", "describe_s
 def _ask(arguments: List[str], command: Optional[Sequence[str]], timeout: float) -> Dict[str, Any]:
     argv = [*find_command(command), "--json", *arguments]
     try:
-        done = subprocess.run(argv, capture_output=True, encoding="utf-8", timeout=timeout, check=False)
+        done = subprocess.run(argv, capture_output=True, encoding="utf-8", timeout=timeout, check=False, env=bundled_validator_env(argv[0], dict(os.environ)))
     except (OSError, subprocess.TimeoutExpired) as err:
         raise AstraError("E_IO", f"Cannot run {argv[0]}: {err}", "Check that the astra program exists and can run.") from err
     try:
