@@ -149,6 +149,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **Edits and reads are faster on large documents.** The working copy of the XML tree that a batch, a save and a read make is built about ten times faster. On 10,000 paragraphs one replace took 84 ms instead of 215 ms in the library on the development machine.
 - **A new block has its saved id at once.** Ids of blocks made by operations, composing and cover pages were temporary (`_bk_new_...`, `md_0001`, `band`) and stopped working when the file was reopened. They are now the ids that the saved file carries. An id that you chose yourself is kept for the session. `compose_document` no longer returns `persistentIds`: `createdNodeIds` are already those ids.
 - **Breaking:** after a `batch` or a single operation, each block that changed holds what a reader of the saved file finds, and has a
   new `version`. That includes blocks changed on the way (a bookmark or a section break moved onto them), so a `expectedVersion`

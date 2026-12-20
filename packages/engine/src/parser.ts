@@ -1,4 +1,5 @@
 import { elementsNamed } from './ooxml/elements-named';
+import { copyDocument } from './ooxml/copy-document';
 import { END_BOOKMARK, keepEndBookmark } from './ooxml/end-bookmark';
 import { stampWordIds, stampWordIdsInXml, movedFromId } from './ooxml/word-ids';
 import { SETTINGS_PART, settingsFlag } from './ooxml/settings';
@@ -869,7 +870,7 @@ export class DocxParser {
     const parts = this.captureParts();
     // Ids go on the live tree before it is copied, so that both carry the same ones.
     stampWordIds(this.documentDom);
-    const tree = this.documentDom.cloneNode(true) as Document;
+    const tree = copyDocument(this.documentDom);
     const copyOf = new Map<Element, Element>();
     let live = elementsNamed(this.documentDom, 'w:body')[0]?.firstChild;
     let copy = tree.getElementsByTagName('w:body')[0]?.firstChild;
@@ -2866,7 +2867,7 @@ export class DocxParser {
 
   /** `word/document.xml` as `tree` says it. The tree is not changed; `parts` are the headers and footers that go with it. */
   private writeDocumentXml(tree: Document, repairs?: string[], parts?: ReadonlyMap<string, Buffer>): string {
-    const cleanDom = tree.cloneNode(true) as Document;
+    const cleanDom = copyDocument(tree);
     // Recursively strip temporary 'data-astra-id' attributes from all elements
     const stripAstraId = (el: Element) => {
       el.removeAttribute('data-astra-id');
@@ -4212,7 +4213,7 @@ export class DocxParser {
       const blockers: UnresolvedRevision[] = [];
       for (const {part, document} of parts) {
         const original = Array.from(document.getElementsByTagName('*'));
-        const clone = document.cloneNode(true) as Document;
+        const clone = copyDocument(document);
         const copy = Array.from(clone.getElementsByTagName('*'));
         const chosen = new Set(original.flatMap((el, i) => selected.get(document)?.has(el) ? [copy[i]] : []));
         if (!chosen.size) continue;

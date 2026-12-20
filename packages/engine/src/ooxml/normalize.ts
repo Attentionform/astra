@@ -29,6 +29,7 @@
  * parse/serialize round-trip).
  */
 
+import { copyDocument } from './copy-document';
 import { elementsNamed } from './elements-named';
 import { XMLSerializer } from '@xmldom/xmldom';
 import { DOMParser } from './dom-parser';
@@ -221,7 +222,7 @@ export function normalizeDocumentDom(doc: Document): string[] {
 
 /** Dry-run over a live DOM: counts would-be transforms without mutating. */
 export function previewDocumentDom(doc: Document): string[] {
-  const clone = doc.cloneNode(true) as Document;
+  const clone = copyDocument(doc);
   return normalizeDocumentDom(clone);
 }
 
