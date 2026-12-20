@@ -63,6 +63,7 @@ astra sanitize proposal.docx proposal_clean.docx
 | `import` | Compiles Markdown files directly into `.docx` | `astra import spec.md -o spec.docx` |
 | `compose` | Adds Markdown to an existing `.docx`, at an anchor | `astra compose doc.docx part.md --anchor <id>` |
 | `skill` | Installs the ASTra skill for a coding agent | `astra skill install --agent claude` |
+| `setup` | Asks which AI assistants to connect, then installs the skill and the MCP server in them | `astra setup` |
 | `mcp` | Runs the MCP server, and `add`, `remove` or `list` it in an assistant's settings | `astra mcp add claude` |
 | `guide` | Lists style guides, shows what one sets, and writes a starter guide | `astra guide show corporate` |
 | `template` | Lists the built-in templates and renders the first page of one | `astra template preview report --out report.png` |

@@ -13,6 +13,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Added
 
+- **The install scripts set up your AI assistants.** After installing the program, `install.sh` and `install.ps1` run
+  `astra setup`: it asks which of the assistants on the computer to connect and which folder they may read and write,
+  installs the skill (now also for Cursor and VS Code) and the MCP server, and says what `astra doctor` finds. Flags
+  answer the questions for scripts; `--uninstall` takes out what was put in.
 - **`astra mcp add | remove | list`** puts the MCP server into the settings of Claude Code, Codex, Gemini CLI, Antigravity,
   opencode, Cursor and VS Code. Only the `astra` entry is changed, after a copy of the settings file is made.
 - **A new MCP document can use pictures from the server's folder.** When the server was started with exactly one allowed folder, `execute_batch` and `compose_document` on a document that has no file yet read picture and chart files from it without `allowedDir`.

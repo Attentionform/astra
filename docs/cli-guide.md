@@ -612,6 +612,8 @@ astra skill print references/review.md
 | `gemini` (Gemini CLI) | `~/.gemini/skills` | `.gemini/skills` |
 | `opencode` | `~/.config/opencode/skills` | `.opencode/skills` |
 | `antigravity` | `~/.gemini/config/skills` | `.agents/skills` |
+| `cursor` (Cursor; also reads the `claude` and `codex` folders) | `~/.cursor/skills` | `.cursor/skills` |
+| `vscode` (VS Code Copilot; also reads the `codex` folder) | `~/.copilot/skills` | `.github/skills` |
 
 The folders are the ones that each agent's own documentation names. The skill goes into `<folder>/astra/`. Install again after an upgrade: the same version is left as it is, an older one is replaced, and a folder named `astra` that this command did not make is refused unless you pass `--force`. `--dir <folder>` copies the skill into any other skills folder.
 
@@ -640,6 +642,21 @@ astra mcp remove all
 | `vscode` | VS Code (Copilot) | the user `mcp.json` of VS Code |
 
 Only the `astra` entry is written. The file is first copied to `<file>.astra-backup`, comments and other settings stay, and a file that is not valid JSON is left as it is. `--allowed-dir` (repeatable) names the folders the assistant may read and write through ASTra; without it that is your Documents folder. Restart the assistant afterwards.
+
+---
+
+### 4.6.3a Connect your assistants in one step (`astra setup`)
+
+`astra setup` does the two things above for every assistant at once. In a terminal it lists the assistants it found, asks which to set up and which folder they may read and write, installs the skill, adds the MCP server and ends with what `astra doctor` says. The install scripts of the program run it after installing.
+
+```bash
+astra setup                                                        # asks
+astra setup --yes                                                  # every assistant found, the Documents folder
+astra setup --assistants claude,cursor --allowed-dir ~/contracts   # asks nothing
+astra setup --remove                                               # takes out what it put in
+```
+
+`--no-skill` and `--no-mcp` leave one half out. Where two assistants read the same skill folder, the skill is copied once. `--remove` takes out the skill folders that ASTra made and only those `astra` entries that start this same program.
 
 ---
 

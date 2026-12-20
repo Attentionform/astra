@@ -21,7 +21,17 @@ export const SKILL_AGENTS: Record<string, { label: string; user: string[]; proje
   gemini: { label: 'Gemini CLI', user: ['.gemini', 'skills'], project: ['.gemini', 'skills'] },
   opencode: { label: 'opencode', user: ['.config', 'opencode', 'skills'], project: ['.opencode', 'skills'] },
   antigravity: { label: 'Antigravity', user: ['.gemini', 'config', 'skills'], project: ['.agents', 'skills'] },
+  cursor: { label: 'Cursor', user: ['.cursor', 'skills'], project: ['.cursor', 'skills'] },
+  vscode: { label: 'VS Code', user: ['.copilot', 'skills'], project: ['.github', 'skills'] },
 };
+
+/** Agents that also read the skill folder of another agent: with that one set up, a copy of their own would list the skill twice. */
+const ALSO_READS: Record<string, string[]> = { cursor: ['claude', 'codex'], vscode: ['codex'] };
+
+/** The agents of a list that need a copy of their own. */
+export function skillTargets(agents: readonly string[]): string[] {
+  return agents.filter((agent) => !(ALSO_READS[agent] ?? []).some((other) => agents.includes(other)));
+}
 
 /** The text of a skill file, with the version of this program in the stamp. */
 export function skillFileText(rel: string): string {
@@ -33,14 +43,14 @@ export function skillRoot(agent: string, scope: 'user' | 'project', cwd = proces
   return path.join(scope === 'user' ? home : cwd, ...(scope === 'user' ? spec.user : spec.project));
 }
 
-interface Installed {
+export interface Installed {
   agent: string;
   dir: string;
   action: 'installed' | 'updated' | 'unchanged';
   from?: string;
 }
 
-function installInto(agent: string, root: string, force: boolean): Installed | { error: string; remedy: string } {
+export function installInto(agent: string, root: string, force: boolean): Installed | { error: string; remedy: string } {
   const dir = path.join(root, SKILL_NAME);
   const skillMd = path.join(dir, 'SKILL.md');
   let action: Installed['action'] = 'installed';
@@ -63,6 +73,15 @@ function installInto(agent: string, root: string, force: boolean): Installed | {
     }
   }
   return { agent, dir, action, ...(from !== undefined ? { from } : {}) };
+}
+
+/** Takes out the skill folder of an agent, when this command made it. Returns the folder that was removed, or null. */
+export function removeSkill(agent: string, home = os.homedir()): string | null {
+  const dir = path.join(skillRoot(agent, 'user', process.cwd(), home), SKILL_NAME);
+  const skillMd = path.join(dir, 'SKILL.md');
+  if (!fs.existsSync(skillMd) || !STAMP.test(fs.readFileSync(skillMd, 'utf8'))) return null;
+  fs.rmSync(dir, { recursive: true, force: true });
+  return dir;
 }
 
 /** `astra skill install | list | print`. */
@@ -117,7 +136,7 @@ export async function cmdSkill(out: GlobalOpts, args: string[]): Promise<number>
   const results: Array<Installed | { error: string; remedy: string; agent: string }> = [];
   const targets: Array<[string, string]> = [];
   if (agentsRaw !== undefined) {
-    const names = agentsRaw === 'all' ? Object.keys(SKILL_AGENTS) : agentsRaw.split(',').map((s) => s.trim());
+    const names = agentsRaw === 'all' ? skillTargets(Object.keys(SKILL_AGENTS)) : agentsRaw.split(',').map((s) => s.trim());
     for (const name of names) {
       if (!(name in SKILL_AGENTS)) return usage(out, `skill install: unknown agent "${name}". The agents are: ${Object.keys(SKILL_AGENTS).join(', ')}, all`);
       targets.push([name, skillRoot(name, scope)]);

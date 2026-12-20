@@ -3,10 +3,13 @@
 #
 #   curl -fsSL https://github.com/Attentionform/astra/releases/latest/download/install.sh | sh
 #   sh install.sh [--version <x.y.z>] [--dir <folder>] [--uninstall]
+#                 [--assistants <names|all|none>] [--allowed-dir <folder>] [--no-skill] [--no-mcp] [--yes] [--no-setup]
 #
 # The program and `ooxml-validator` go into one folder (default ~/.local/bin; the validator is found beside the program). The script downloads
-# SHA256SUMS and the archive, checks the checksum, and only then replaces the installed files. Running it again upgrades. It writes nothing
-# else and needs no root. Options may also come from the environment:
+# SHA256SUMS and the archive, checks the checksum, and only then replaces the installed files. Running it again upgrades. It needs no root.
+# Then it runs `astra setup`, which asks which AI assistants to connect (skill and MCP server) and which folder they may use; without a
+# terminal, or with --no-setup, it changes no assistant. --uninstall takes out what setup put in, and the program. Options may also come from
+# the environment:
 #   ASTRA_VERSION       version to install (default: the latest release)
 #   ASTRA_INSTALL_DIR   folder to install into
 #   ASTRA_DOWNLOAD_BASE where releases are (default https://github.com/Attentionform/astra/releases). It has the layout of GitHub releases:
@@ -20,6 +23,12 @@ BASE="${ASTRA_DOWNLOAD_BASE:-https://github.com/Attentionform/astra/releases}"
 VERSION="${ASTRA_VERSION:-}"
 DIR="${ASTRA_INSTALL_DIR:-$HOME/.local/bin}"
 UNINSTALL=0
+SETUP=1
+# Options passed on to `astra setup`, one per line, so that a folder with spaces stays one word.
+SETUP_ARGS=""
+NL='
+'
+add_setup() { SETUP_ARGS="$SETUP_ARGS${SETUP_ARGS:+$NL}$1"; }
 
 die() {
   printf 'install.sh: %s\n' "$1" >&2
@@ -33,12 +42,18 @@ while [ $# -gt 0 ]; do
     --dir) [ $# -ge 2 ] || die "--dir needs a value. Remedy: --dir \$HOME/bin"; DIR="$2"; shift 2 ;;
     --dir=*) DIR="${1#--dir=}"; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
-    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --no-setup) SETUP=0; shift ;;
+    --no-skill|--no-mcp|--yes) add_setup "$1"; shift ;;
+    --assistants|--allowed-dir) [ $# -ge 2 ] || die "$1 needs a value."; add_setup "$1"; add_setup "$2"; shift 2 ;;
+    --assistants=*|--allowed-dir=*) add_setup "$1"; shift ;;
+    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option '$1'. Remedy: see --help." ;;
   esac
 done
 
 if [ "$UNINSTALL" = 1 ]; then
+  # What setup put into the assistants goes first: it needs the program.
+  if [ -x "$DIR/astra" ]; then "$DIR/astra" setup --remove || printf 'note: some assistant settings were not changed (see above)\n'; fi
   for f in astra ooxml-validator; do
     if [ -e "$DIR/$f" ]; then rm -f "$DIR/$f"; printf 'removed %s\n' "$DIR/$f"; fi
   done
@@ -125,3 +140,23 @@ case ":$PATH:" in
   *":$DIR:"*) ;;
   *) printf 'note: %s is not on your PATH. Add it, for example: export PATH="%s:$PATH"\n' "$DIR" "$DIR" ;;
 esac
+
+[ "$SETUP" = 1 ] || exit 0
+# The arguments become "$@" again, split at the line ends only.
+OLD_IFS="$IFS"
+IFS="$NL"
+set -f
+# shellcheck disable=SC2086
+set -- $SETUP_ARGS
+set +f
+IFS="$OLD_IFS"
+# Under `curl ... | sh` the standard input is the script itself, so the questions are read from the terminal.
+if [ -t 0 ]; then
+  "$DIR/astra" setup "$@" || printf 'note: astra is installed, but setup was not complete. Run it again: %s/astra setup\n' "$DIR"
+elif [ $# -gt 0 ]; then
+  "$DIR/astra" setup "$@" </dev/null || printf 'note: astra is installed, but setup was not complete. Run: %s/astra setup\n' "$DIR"
+elif (: </dev/tty) 2>/dev/null; then
+  "$DIR/astra" setup </dev/tty || printf 'note: astra is installed, but setup was not complete. Run it again: %s/astra setup\n' "$DIR"
+else
+  printf 'to connect your AI assistants, run: %s/astra setup\n' "$DIR"
+fi

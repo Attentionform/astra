@@ -24,6 +24,7 @@ import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine
 import { officeVersionChoices, operationActions, resolveOfficeVersion, setDuplicateParaIdPolicy } from '@attentionform/astra-engine/internal';
 import { isServeRequest, runServe } from './serve-cmd';
 import { cmdMcp } from './mcp-cmd';
+import { cmdSetup } from './setup-cmd';
 import { forgetReadFiles } from './io';
 import { cmdHistory, cmdPreviewRevert, cmdRedo, cmdRevert } from './history-cmd';
 
@@ -104,6 +105,8 @@ export async function run(argv: string[]): Promise<number> {
         return await cmdCompose(out, cmdArgs);
       case 'skill':
         return await cmdSkill(out, cmdArgs);
+      case 'setup':
+        return await cmdSetup(out, cmdArgs);
       case 'mcp':
         return await cmdMcp(out, cmdArgs);
       case 'guide':
@@ -141,7 +144,7 @@ export async function run(argv: string[]): Promise<number> {
         // `help <action>`, and `help batch <action>` for the names that are commands as well (replace, fill).
         if (cmdArgs[0] === 'batch' && cmdArgs.length > 1) return printOperationHelp(out, cmdArgs[1]);
         if (operationActions().includes(cmdArgs[0]) && commandHelpText(cmdArgs[0]) === undefined) return printOperationHelp(out, cmdArgs[0]);
-        if (['inspect', 'validate', 'sanitize', 'batch', 'replace', 'append', 'fill', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'mcp', 'guide', 'template', 'config', 'doctor', 'session', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
+        if (['inspect', 'validate', 'sanitize', 'batch', 'replace', 'append', 'fill', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'mcp', 'setup', 'guide', 'template', 'config', 'doctor', 'session', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
           return printCommandHelp(out, cmdArgs[0]);
         }
         return usage(out, `unknown help topic "${cmdArgs[0]}"`);

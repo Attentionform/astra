@@ -1,0 +1,82 @@
+// `astra setup`: what it asks, what it puts in, and that `--remove` takes out only that.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { cmdSetup, type Ask } from '../../packages/cli/src/cli/setup-cmd';
+import { currentCommand, register, type Env } from '../../packages/cli/src/cli/mcp-register';
+import { skillTargets } from '../../packages/cli/src/cli/skill-cmd';
+
+vi.mock('../../packages/cli/src/cli/doctor-cmd', () => ({ cmdDoctor: async () => 0 }));
+
+let home: string;
+let env: Env;
+const out = { json: false, verbose: false } as never;
+const has = (...parts: string[]) => fs.existsSync(path.join(home, ...parts));
+const answers = (...list: string[]): Ask => async () => list.shift() ?? '';
+
+beforeEach(() => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-setup-'));
+  env = { home, platform: 'linux', vars: { PATH: '' } };
+  for (const dir of ['.cursor', '.gemini/config', 'Documents']) fs.mkdirSync(path.join(home, dir), { recursive: true });
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+describe('astra setup', () => {
+  it('sets up every assistant found, with the Documents folder, when the answers are empty', async () => {
+    expect(await cmdSetup(out, [], env, answers('', ''))).toBe(0);
+    for (const id of ['antigravity', 'cursor']) expect(currentCommand(id, env)!.slice(-2)).toEqual(['--allowed-dir', path.join(home, 'Documents')]);
+    expect(has('.cursor', 'skills', 'astra', 'SKILL.md')).toBe(true);
+    expect(has('.gemini', 'config', 'skills', 'astra', 'SKILL.md')).toBe(true);
+  });
+
+  it('takes a choice by number and a typed folder, and asks again for one that is not there', async () => {
+    fs.mkdirSync(path.join(home, 'work'));
+    expect(await cmdSetup(out, [], env, answers('nine', '2', '~/none', '~/work'))).toBe(0);
+    expect(currentCommand('cursor', env)!.at(-1)).toBe(path.join(home, 'work'));
+    expect(currentCommand('antigravity', env)).toBeNull();
+  });
+
+  it('does nothing for none', async () => {
+    expect(await cmdSetup(out, [], env, answers('none'))).toBe(0);
+    expect(currentCommand('cursor', env)).toBeNull();
+    expect(has('.cursor', 'skills')).toBe(false);
+  });
+
+  it('with no terminal and no answer given, says how to run it and changes nothing', async () => {
+    expect(await cmdSetup(out, [], env, null)).toBe(2);
+    expect(currentCommand('cursor', env)).toBeNull();
+  });
+
+  it('follows the flags: --yes, one half only, named assistants', async () => {
+    expect(await cmdSetup(out, ['--yes', '--no-skill'], env, null)).toBe(0);
+    expect(currentCommand('cursor', env)).not.toBeNull();
+    expect(has('.cursor', 'skills')).toBe(false);
+    expect(await cmdSetup(out, ['--assistants=cursor', '--no-mcp'], env, null)).toBe(0);
+    expect(has('.cursor', 'skills', 'astra')).toBe(true);
+  });
+
+  it('removes what it put in, and leaves an entry that starts another program and a folder it did not make', async () => {
+    await cmdSetup(out, ['--yes'], env, null);
+    register('gemini', ['/usr/bin/other-astra', 'mcp'], env);
+    fs.mkdirSync(path.join(home, '.gemini', 'skills', 'astra'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.gemini', 'skills', 'astra', 'SKILL.md'), 'mine\n');
+    expect(await cmdSetup(out, ['--remove'], env, null)).toBe(0);
+    expect(currentCommand('cursor', env)).toBeNull();
+    expect(has('.cursor', 'skills', 'astra')).toBe(false);
+    expect(currentCommand('gemini', env)).not.toBeNull();
+    expect(has('.gemini', 'skills', 'astra', 'SKILL.md')).toBe(true);
+  });
+
+  it('writes one copy of the skill for agents that read the same folder', () => {
+    expect(skillTargets(['claude', 'cursor', 'vscode'])).toEqual(['claude', 'vscode']);
+    expect(skillTargets(['codex', 'cursor', 'vscode'])).toEqual(['codex']);
+    expect(skillTargets(['cursor', 'vscode'])).toEqual(['cursor', 'vscode']);
+  });
+});

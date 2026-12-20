@@ -9,7 +9,7 @@
  * checksum and unpack code runs; only the host name is replaced by a file:// URL.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { readFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -59,7 +59,7 @@ try {
       ? spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'install', 'install.ps1'), '-Version', version, '-Dir', bin, '-NoPath', ...extra], { encoding: 'utf8', env: { ...process.env, ASTRA_DOWNLOAD_BASE: base } })
       : spawnSync('sh', [path.join(root, 'install', 'install.sh'), '--version', version, '--dir', bin, ...extra], { encoding: 'utf8', env: { ...process.env, ASTRA_DOWNLOAD_BASE: base } });
 
-  let r = install();
+  let r = install(windows ? ['-NoSetup'] : ['--no-setup']);
   check(r.status === 0, `the installer installs the archive (${(r.stderr || r.stdout).trim().split('\n').pop()})`);
   check(existsSync(path.join(bin, exe('astra'))) && existsSync(path.join(bin, exe('ooxml-validator'))), 'the program and the validator are in the folder');
 
@@ -103,13 +103,25 @@ try {
   r = run(['search', doc, 'session text']);
   check(r.status === 0 && r.stdout.includes('session text'), 'the text saved by the session is in the file');
 
-  // Upgrade in place (the same version again) and uninstall.
-  r = install();
+  // Upgrade in place (the same version again), this time connecting an assistant, then uninstall.
+  // A home of its own, so that no settings of the machine that runs this are touched.
+  const home = path.join(work, 'home');
+  mkdirSync(path.join(home, '.cursor'), { recursive: true });
+  mkdirSync(path.join(home, 'My Documents'), { recursive: true });
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  const folder = path.join(home, 'My Documents');
+  r = install(windows ? ['-Assistants', 'cursor', '-AllowedDir', folder] : ['--assistants', 'cursor', '--allowed-dir', folder]);
   check(r.status === 0, 'running the installer again works');
+  const settings = path.join(home, '.cursor', 'mcp.json');
+  const entry = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')).mcpServers?.astra : undefined;
+  check(entry?.args?.at(-1) === folder && existsSync(entry.command), `setup adds the server with the folder to the assistant (${(r.stdout || r.stderr).trim().split('\n').slice(-6).join(' | ')})`);
+  check(existsSync(path.join(home, '.cursor', 'skills', 'astra', 'SKILL.md')), 'setup installs the skill');
   r = windows
     ? spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'install', 'install.ps1'), '-Uninstall', '-Dir', bin, '-NoPath'], { encoding: 'utf8' })
     : spawnSync('sh', [path.join(root, 'install', 'install.sh'), '--uninstall', '--dir', bin], { encoding: 'utf8' });
   check(r.status === 0 && !existsSync(path.join(bin, exe('astra'))) && !existsSync(path.join(bin, exe('ooxml-validator'))), 'uninstall removes both files');
+  check(JSON.parse(readFileSync(settings, 'utf8')).mcpServers?.astra === undefined && !existsSync(path.join(home, '.cursor', 'skills', 'astra')), 'uninstall takes the server and the skill out of the assistant');
   console.log(`standalone-smoke: all steps passed for ${target}`);
 } catch (err) {
   console.error(`standalone-smoke: error at '${step}': ${err instanceof Error ? err.message : String(err)}`);

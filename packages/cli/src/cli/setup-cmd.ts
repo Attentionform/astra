@@ -1,0 +1,189 @@
+/**
+ * `astra setup`: connects ASTra to the AI assistants on this computer, with the skill and the MCP server. The install scripts run it, so that the
+ * questions are written once and work the same on every system. `--remove` takes out what it put in.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as readline from 'node:readline/promises';
+import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } from './output';
+import { failWithCode } from './errors';
+import { hasHelpFlag, printCommandHelp, usage } from './usage';
+import { selfCommand } from './self-command';
+import { cmdDoctor } from './doctor-cmd';
+import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Env } from './mcp-register';
+import { installInto, removeSkill, skillRoot, skillTargets } from './skill-cmd';
+
+/** Asks one question and gives the answer. */
+export type Ask = (question: string) => Promise<string>;
+
+const IDS = () => Object.keys(ASSISTANTS);
+
+const expandHome = (text: string, env: Env) => (text === '~' || text.startsWith('~/') || text.startsWith('~\\') ? path.join(env.home, text.slice(1)) : text);
+
+const isFolder = (dir: string) => fs.existsSync(dir) && fs.statSync(dir).isDirectory();
+
+/** The assistants named by a text such as `all`, `none`, `claude,cursor` or `1 3`; a string is what is wrong with it. */
+function choose(text: string, found: string[]): string[] | string {
+  const words = text.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  if (words.length === 1 && words[0] === 'none') return [];
+  const ids: string[] = [];
+  for (const word of words) {
+    if (word === 'all') ids.push(...found);
+    else if (/^\d+$/.test(word) && found[Number(word) - 1]) ids.push(found[Number(word) - 1]);
+    else if (word in ASSISTANTS) ids.push(word);
+    else return `"${word}" is not one of them`;
+  }
+  return [...new Set(ids)];
+}
+
+async function askAssistants(out: GlobalOpts, ask: Ask, found: string[]): Promise<string[]> {
+  print(out, 'AI assistants found on this computer:');
+  found.forEach((id, i) => print(out, `  ${i + 1}. ${ASSISTANTS[id].label} (${id})`));
+  for (let tries = 0; tries < 3; tries++) {
+    const chosen = choose((await ask('Set up which? Numbers or names, or none [all]: ')).trim() || 'all', found);
+    if (typeof chosen !== 'string') return chosen;
+    print(out, chosen);
+  }
+  return [];
+}
+
+async function askFolder(out: GlobalOpts, ask: Ask, env: Env): Promise<string | null> {
+  const documents = path.join(env.home, 'Documents');
+  const suggestion = isFolder(documents) ? documents : null;
+  for (let tries = 0; tries < 3; tries++) {
+    const answer = (await ask(`Folder the assistants may read and write through ASTra${suggestion ? ` [${suggestion}]` : ''}: `)).trim();
+    const dir = answer === '' ? suggestion : path.resolve(expandHome(answer, env));
+    if (dir !== null && isFolder(dir)) return dir;
+    print(out, dir === null ? 'Name a folder.' : `"${dir}" is not a folder.`);
+  }
+  return null;
+}
+
+function remove(out: GlobalOpts, env: Env): number {
+  const program = selfCommand()[0];
+  const removed: string[] = [];
+  const failed: string[] = [];
+  for (const id of IDS()) {
+    try {
+      // An entry that starts another copy of ASTra (an npm install, say) belongs to that copy.
+      if (currentCommand(id, env)?.[0] === program && unregister(id, env).action === 'removed') removed.push(`the astra server in ${ASSISTANTS[id].label}`);
+    } catch (err: unknown) {
+      failed.push(`${ASSISTANTS[id].label}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    try {
+      const dir = removeSkill(id, env.home);
+      if (dir) removed.push(dir);
+    } catch (err: unknown) {
+      failed.push(`${ASSISTANTS[id].label} skill: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  for (const line of removed) print(out, `removed ${line}`);
+  if (removed.length === 0 && failed.length === 0) print(out, 'Nothing to remove.');
+  if (failed.length > 0) return failWithCode(out, `not everything was removed. ${failed.join('; ')}`, 'E_IO', { removed }, 'remove the rest by hand');
+  printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, removed });
+  return EXIT_OK;
+}
+
+export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = currentEnv(), ask?: Ask | null): Promise<number> {
+  if (hasHelpFlag(args)) return printCommandHelp(out, 'setup');
+  let chosenText: string | undefined;
+  const given: string[] = [];
+  let skill = true;
+  let mcp = true;
+  let yes = false;
+  let removing = false;
+  for (let i = 0; i < args.length; i++) {
+    const [flag, inline] = args[i].split(/=(.*)/s, 2);
+    const value = () => inline ?? args[++i];
+    if (flag === '--assistants') {
+      chosenText = value();
+      if (!chosenText) return usage(out, 'setup: --assistants needs names, all or none');
+    } else if (flag === '--allowed-dir') {
+      const dir = value();
+      if (!dir) return usage(out, 'setup: --allowed-dir needs a folder');
+      given.push(path.resolve(expandHome(dir, env)));
+    } else if (args[i] === '--no-skill') skill = false;
+    else if (args[i] === '--no-mcp') mcp = false;
+    else if (args[i] === '--yes') yes = true;
+    else if (args[i] === '--remove') removing = true;
+    else return usage(out, `setup: unknown argument "${args[i]}"`);
+  }
+  if (removing) return remove(out, env);
+  const missing = given.find((dir) => !isFolder(dir));
+  if (missing !== undefined) return usage(out, `setup: --allowed-dir "${missing}" is not a folder`);
+
+  let reader: readline.Interface | undefined;
+  if (ask === undefined) {
+    ask = null;
+    if (!yes && !out.json && process.stdin.isTTY && process.stdout.isTTY) {
+      reader = readline.createInterface({ input: process.stdin, output: process.stdout });
+      const open = reader;
+      ask = (question) => open.question(question);
+    }
+  }
+  try {
+    const found = IDS().filter((id) => isDetected(id, env));
+    let ids: string[];
+    if (chosenText !== undefined) {
+      const chosen = choose(chosenText, found);
+      if (typeof chosen === 'string') return usage(out, `setup: --assistants: ${chosen}. The assistants are: ${IDS().join(', ')}, all, none`);
+      ids = chosen;
+    } else if (found.length === 0) ids = [];
+    else if (ask) ids = await askAssistants(out, ask, found);
+    else if (yes) ids = found;
+    else {
+      return usage(out, `setup asks questions, so run it in a terminal, or say what to do: ${CLI_NAME} setup --yes, or ${CLI_NAME} setup --assistants <names> --allowed-dir <dir>`);
+    }
+    if (ids.length === 0) {
+      print(out, found.length === 0 ? `No AI assistant was found on this computer. When you install one, run: ${CLI_NAME} setup` : `Nothing was set up. Run \`${CLI_NAME} setup\` to do it later.`);
+      printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, assistants: [], results: [] });
+      return EXIT_OK;
+    }
+
+    let dirs = given;
+    if (mcp && dirs.length === 0) {
+      const documents = path.join(env.home, 'Documents');
+      const dir = ask ? await askFolder(out, ask, env) : isFolder(documents) ? documents : null;
+      if (dir === null) return usage(out, 'setup: say which folder the assistants may read and write with --allowed-dir <dir>');
+      dirs = [dir];
+    }
+
+    const results: Array<Record<string, unknown>> = [];
+    const problems: string[] = [];
+    const problem = (what: string, err: unknown) => {
+      problems.push(`${what}: ${err instanceof Error ? err.message : String(err)}`);
+      print(out, `${what}: not changed. ${err instanceof Error ? err.message : String(err)}`);
+    };
+    for (const id of skill ? skillTargets(ids) : []) {
+      try {
+        const r = installInto(id, skillRoot(id, 'user', process.cwd(), env.home), false);
+        if ('error' in r) throw new Error(`${r.error}. ${r.remedy}`);
+        results.push({ assistant: id, what: 'skill', action: r.action, path: r.dir });
+        print(out, `${ASSISTANTS[id].label}: skill ${r.action} in ${r.dir}`);
+      } catch (err: unknown) {
+        problem(`${ASSISTANTS[id].label} skill`, err);
+      }
+    }
+    if (mcp) {
+      const command = [...selfCommand(), 'mcp', ...dirs.flatMap((dir) => ['--allowed-dir', dir])];
+      for (const id of ids) {
+        try {
+          if (command.some((part) => part.split(path.sep).includes('_npx'))) throw new Error('this program runs from a temporary npx folder. Install it first: npm install -g @attentionform/astra');
+          const change = register(id, command, env);
+          results.push({ assistant: id, what: 'mcp', ...change });
+          print(out, `${ASSISTANTS[id].label}: server ${change.action} in ${change.file}${change.backup ? ` (before: ${change.backup})` : ''}`);
+        } catch (err: unknown) {
+          problem(`${ASSISTANTS[id].label} server`, err);
+        }
+      }
+      print(out, `The assistants may read and write: ${dirs.join(', ')}`);
+    }
+    print(out, 'Restart the assistants to load ASTra.\n');
+    if (!out.json) await cmdDoctor(out, []);
+    if (problems.length > 0) return failWithCode(out, `setup was not complete. ${problems.join('; ')}`, 'E_IO', { results }, 'fix what is named and run setup again');
+    printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, assistants: ids, results });
+    return EXIT_OK;
+  } finally {
+    reader?.close();
+  }
+}

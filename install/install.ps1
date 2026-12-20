@@ -5,17 +5,25 @@ Installs the standalone astra program (and its validator) on Windows.
 .DESCRIPTION
   irm https://github.com/Attentionform/astra/releases/latest/download/install.ps1 | iex
   .\install.ps1 [-Version 0.5.4] [-Dir <folder>] [-NoPath] [-Uninstall]
+              [-Assistants <names|all|none>] [-AllowedDir <folder>] [-NoSkill] [-NoMcp] [-Yes] [-NoSetup]
 
 The program and ooxml-validator.exe go into one folder (default %LOCALAPPDATA%\Programs\astra), which is added to the user's PATH. The script
 downloads SHA256SUMS and the archive, checks the checksum, and only then replaces the installed files. Running it again upgrades. It needs no
-administrator rights. Environment: ASTRA_VERSION, ASTRA_INSTALL_DIR, and ASTRA_DOWNLOAD_BASE (default https://github.com/Attentionform/astra/releases,
+administrator rights. Then it runs `astra setup`, which asks which AI assistants to connect (skill and MCP server) and which folder they may
+use; with redirected input, or with -NoSetup, it changes no assistant. -Uninstall takes out what setup put in, and the program. Environment: ASTRA_VERSION, ASTRA_INSTALL_DIR, and ASTRA_DOWNLOAD_BASE (default https://github.com/Attentionform/astra/releases,
 with the layout of GitHub releases: <base>/latest/download/<file> and <base>/download/v<version>/<file>).
 #>
 param(
   [string]$Version = $env:ASTRA_VERSION,
   [string]$Dir = $env:ASTRA_INSTALL_DIR,
   [switch]$NoPath,
-  [switch]$Uninstall
+  [switch]$Uninstall,
+  [string]$Assistants,
+  [string]$AllowedDir,
+  [switch]$NoSkill,
+  [switch]$NoMcp,
+  [switch]$Yes,
+  [switch]$NoSetup
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -47,6 +55,12 @@ function Remove-FromUserPath([string]$Folder) {
 }
 
 if ($Uninstall) {
+  # What setup put into the assistants goes first: it needs the program.
+  $program = Join-Path $Dir 'astra.exe'
+  if (Test-Path -LiteralPath $program) {
+    & $program setup --remove
+    if ($LASTEXITCODE -ne 0) { Write-Output 'note: some assistant settings were not changed (see above)' }
+  }
   foreach ($f in @('astra.exe', 'ooxml-validator.exe')) {
     $p = Join-Path $Dir $f
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force; Write-Output "removed $p" }
@@ -128,6 +142,21 @@ try {
   $shown = ''
   try { $shown = (& (Join-Path $Dir 'astra.exe') --version 2>$null) -replace '^astra ', '' } catch { $shown = '' }
   Write-Output "installed astra $shown to $Dir"
+
+  if (-not $NoSetup) {
+    $setup = @('setup')
+    if ($Assistants) { $setup += @('--assistants', $Assistants) }
+    if ($AllowedDir) { $setup += @('--allowed-dir', $AllowedDir) }
+    if ($NoSkill) { $setup += '--no-skill' }
+    if ($NoMcp) { $setup += '--no-mcp' }
+    if ($Yes) { $setup += '--yes' }
+    if ($setup.Count -gt 1 -or -not [Console]::IsInputRedirected) {
+      & (Join-Path $Dir 'astra.exe') @setup
+      if ($LASTEXITCODE -ne 0) { Write-Output "note: astra is installed, but setup was not complete. Run it again: astra setup" }
+    } else {
+      Write-Output 'to connect your AI assistants, run: astra setup'
+    }
+  }
 }
 finally {
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
