@@ -41,6 +41,8 @@ try {
     format: 'esm',
     outfile: bundle,
     logLevel: 'warning',
+    // The default entry of jsonc-parser is a UMD wrapper whose require() calls no bundler can follow: the program then lacks its parts.
+    alias: { 'jsonc-parser': 'jsonc-parser/lib/esm/main.js' },
     // Some dependencies call require(); an ES module has none, so give the bundle one.
     banner: { js: "import { createRequire as __astraCreateRequire } from 'node:module'; const require = __astraCreateRequire(import.meta.url);" },
   });
