@@ -149,6 +149,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **The validator starts faster.** It is now precompiled: it answered in 175 ms instead of 403 ms for 1,000 paragraphs on the development machine. Each platform download grows by about 9 MB.
+- **History commits are faster for documents with many parts.** All parts are staged in one call instead of one each. A save over MCP of a document with 200 pictures spends about a second less.
 - **Edits and reads are faster on large documents.** The working copy of the XML tree that a batch, a save and a read make is built about ten times faster. On 10,000 paragraphs one replace took 84 ms instead of 215 ms in the library on the development machine.
 - **A new block has its saved id at once.** Ids of blocks made by operations, composing and cover pages were temporary (`_bk_new_...`, `md_0001`, `band`) and stopped working when the file was reopened. They are now the ids that the saved file carries. An id that you chose yourself is kept for the session. `compose_document` no longer returns `persistentIds`: `createdNodeIds` are already those ids.
 - **Breaking:** after a `batch` or a single operation, each block that changed holds what a reader of the saved file finds, and has a

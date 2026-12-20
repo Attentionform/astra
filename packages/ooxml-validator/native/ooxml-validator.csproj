@@ -10,6 +10,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <InvariantGlobalization>true</InvariantGlobalization>
     <PublishSingleFile>true</PublishSingleFile>
+    <!-- Precompiled, so the validator starts in about half the time; the download per platform grows by about 9 MB. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
     <!--
       Publishing a single file makes the SDK turn on the single-file analyzer, and that adds the trimming
       package Microsoft.NET.ILLink.Tasks, whose version comes from the SDK that happens to run. The lock file
