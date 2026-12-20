@@ -12,6 +12,7 @@ import type { Readable, Writable } from 'stream';
 import { latexToOmml } from '@attentionform/astra-engine';
 import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
+import { handleInspectDocument } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/handlers/open-inspect';
 import { showHostPathsInErrors } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
 import { toolTable, describeValidationFailure, toolErrorBody, type ToolErrorBody } from '@attentionform/astra-engine/internal/tool-layer/tool-table';
 import packageJson from '../package.json';
@@ -149,8 +150,9 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     return { type: 'response', id, ok: true, resultPath: target, bytes };
   };
 
-  const execute = (id: string | number, method: string, params: Record<string, unknown>, timeoutMs: number, resultPath: unknown): Promise<void> => {
-    const tool = tools[method];
+  const execute = (id: string | number, method: string, params: Record<string, unknown>, timeoutMs: number, resultPath: unknown, everyRow: boolean): Promise<void> => {
+    const listed = tools[method];
+    const tool = everyRow ? { ...listed!, handler: (s: McpSessionStore, input: unknown) => handleInspectDocument(s, input, true) } : listed;
     const sessionKey = typeof params['sessionId'] === 'string' ? params['sessionId'] : null;
     return new Promise<void>((finish) => {
       let settled = false;
@@ -287,7 +289,10 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       fail(id, { code: 'E_PROTOCOL', message: `The id '${id}' is already in use by a request that has not finished.`, remedy: 'Give each request its own id.' });
       return;
     }
-    const parsed = tool.schema.safeParse(params);
+    // `everyRow` is a field of the worker protocol, not of the MCP tool: inspect_document then answers with the whole document at once.
+    const everyRow = method === 'inspect_document' && params['everyRow'] === true;
+    const { everyRow: _asked, ...toolParams } = params;
+    const parsed = tool.schema.safeParse(everyRow ? toolParams : params);
     if (!parsed.success) {
       const { message: why, remedy } = describeValidationFailure(method, parsed.error.issues, params);
       fail(id, { code: 'E_VALIDATION', message: why, remedy });
@@ -295,7 +300,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     }
     const requested = message['timeoutMs'];
     const timeoutMs = typeof requested === 'number' && requested > 0 ? Math.min(requested, 24 * 3600 * 1000) : defaultTimeoutMs;
-    const job = execute(id, method, parsed.data as Record<string, unknown>, timeoutMs, message['resultPath']).finally(() => done.delete(job));
+    const job = execute(id, method, parsed.data as Record<string, unknown>, timeoutMs, message['resultPath'], everyRow).finally(() => done.delete(job));
     done.add(job);
   };
 

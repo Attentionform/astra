@@ -172,19 +172,8 @@ class Document:
         params: Dict[str, Any] = {"fidelity": fidelity, **options}
         if any(name in options for name in ("offset", "limit", "aroundNode", "window", "maxTokens")):
             return str(self._call("inspect_document", params)["toonText"])
-        # The tool gives a window at a time, and every window starts with the same heading lines.
-        params["limit"] = 200
-        page = self._call("inspect_document", params)
-        text = str(page["toonText"])
-        heading = text.splitlines(True)
-        while page.get("nextOffset") is not None:
-            page = self._call("inspect_document", {**params, "offset": page["nextOffset"]})
-            rows = str(page["toonText"]).splitlines(True)
-            skip = 0
-            while skip < min(len(rows), len(heading)) and rows[skip] == heading[skip]:
-                skip += 1
-            text += "".join(rows[skip:])
-        return text
+        # One request: asking window by window did the work for the whole document once per window.
+        return str(self._call("inspect_document", {**params, "everyRow": True})["toonText"])
 
     def read(self, fidelity: str = "compact", **options: Any) -> Dict[str, Any]:
         """The whole answer of ``inspect_document``: ``toonText`` and the window fields, and with ``include=["revisions", "comments"]`` the tracked

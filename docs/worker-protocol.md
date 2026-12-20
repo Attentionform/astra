@@ -30,6 +30,8 @@ A request:
 {"id":"7","method":"execute_batch","params":{"sessionId":"sess_...","operations":[...]},"timeoutMs":30000,"resultPath":"/work/out.json"}
 ```
 
+One field of `inspect_document` belongs to this protocol and is not part of the MCP tool: `"everyRow": true` answers with the whole document at once, however long it is. The Python `doc.inspect()` uses it.
+
 | Field | Meaning |
 |---|---|
 | `id` | String or number, chosen by the client. Required. It comes back in the response exactly as sent, with the same type. The number `8` and the string `"8"` are two different ids. Reusing the id of a request that has not finished is refused. `cancel` names a request by an id of the same type. |

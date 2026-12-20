@@ -149,6 +149,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Changed
 
+- **Python `doc.inspect()` reads a large document in one request.** It asked for 200 rows at a time, and each request did the work for the whole document again: 10,000 paragraphs took 13 s. The text is the same.
 - **The validator starts faster.** It is now precompiled: it answered in 175 ms instead of 403 ms for 1,000 paragraphs on the development machine. Each platform download grows by about 9 MB.
 - **History commits are faster for documents with many parts.** All parts are staged in one call instead of one each. A save over MCP of a document with 200 pictures spends about a second less.
 - **Edits and reads are faster on large documents.** The working copy of the XML tree that a batch, a save and a read make is built about ten times faster. On 10,000 paragraphs one replace took 84 ms instead of 215 ms in the library on the development machine.

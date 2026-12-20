@@ -140,7 +140,9 @@ export type InspectDocumentResult = {
 
 export async function handleInspectDocument(
   store: McpSessionStore,
-  input: unknown
+  input: unknown,
+  // The stdio worker only: one answer with every row. An MCP agent reads in windows of at most 200.
+  everyRow = false
 ): Promise<
   | InspectDocumentResult
   | McpErrorShape
@@ -153,7 +155,7 @@ export async function handleInspectDocument(
   const { sessionId, sectionId, maxTextLength, aroundNode } = parsed.data;
   const fidelity = parsed.data.fidelity ?? 'standard';
   const offset = parsed.data.offset ?? 0;
-  const limit = parsed.data.limit ?? 50;
+  const limit = everyRow ? Number.MAX_SAFE_INTEGER : (parsed.data.limit ?? 50);
   const window = parsed.data.window ?? 5;
   const maxTokens = parsed.data.maxTokens;
   const reviewOffset = parsed.data.reviewOffset ?? 0;
@@ -181,7 +183,7 @@ export async function handleInspectDocument(
   const limitExplicit = 'limit' in rawObj && rawLimit !== undefined && rawLimit !== 50;
   const windowExplicit = 'window' in rawObj && rawWindow !== undefined && rawWindow !== 5;
   const windowingRequested =
-    offsetExplicit || limitExplicit || 'aroundNode' in rawObj || windowExplicit || 'maxTokens' in rawObj;
+    everyRow || offsetExplicit || limitExplicit || 'aroundNode' in rawObj || windowExplicit || 'maxTokens' in rawObj;
   // aroundNode zooms to [node-w, node+w] and sets its own window — paging
   // keys would be silently discarded, so reject the combo fail-closed
   // (explicit non-default offset/limit only; default-valued keys zoom).
