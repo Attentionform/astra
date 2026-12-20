@@ -15,7 +15,7 @@ The worker reads **one JSON object per line** on standard input and writes **one
 The first line is always the `ready` message:
 
 ```json
-{"type":"ready","protocol":1,"server":"astra-worker","version":"0.5.4","pid":4242,
+{"type":"ready","protocol":1,"server":"astra-worker","version":"0.6.0","pid":4242,
  "tools":["open_document","inspect_document","..."],
  "limits":{"maxLineBytes":67108864,"defaultTimeoutMs":120000,"maxInlineBytes":4194304,"maxInFlight":16}}
 ```

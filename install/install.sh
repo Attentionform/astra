@@ -37,7 +37,7 @@ die() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --version) [ $# -ge 2 ] || die "--version needs a value. Remedy: --version 0.5.4"; VERSION="$2"; shift 2 ;;
+    --version) [ $# -ge 2 ] || die "--version needs a value. Remedy: --version 0.6.0"; VERSION="$2"; shift 2 ;;
     --version=*) VERSION="${1#--version=}"; shift ;;
     --dir) [ $# -ge 2 ] || die "--dir needs a value. Remedy: --dir \$HOME/bin"; DIR="$2"; shift 2 ;;
     --dir=*) DIR="${1#--dir=}"; shift ;;
@@ -99,7 +99,7 @@ fi
 if [ -n "$VERSION" ]; then
   case "$VERSION" in
     [0-9]*.[0-9]*.[0-9]*) ;;
-    *) die "'$VERSION' is not a version. Remedy: use a form like 0.5.4." ;;
+    *) die "'$VERSION' is not a version. Remedy: use a form like 0.6.0." ;;
   esac
   URL="$BASE/download/v$VERSION"
 else

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "attentionform-astra-validator"
-version = "0.5.4"
+version = "0.6.0"
 description = "The Word file (OOXML) validator program used by attentionform-astra."
 readme = "README.md"
 requires-python = ">=3.10"

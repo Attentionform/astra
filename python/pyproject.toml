@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "attentionform-astra"
-version = "0.5.4"
+version = "0.6.0"
 description = "ASTra for Python: read, edit, review and lay out Word (.docx) files, and give the same tools to an AI agent."
 readme = "README.md"
 requires-python = ">=3.10"

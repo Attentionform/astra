@@ -23,7 +23,7 @@ from .errors import (
 from .catalog import describe_style_guide, list_style_guides, list_templates, template_recipe
 from .worker import WorkerClient
 
-__version__ = "0.5.4"
+__version__ = "0.6.0"
 
 __all__ = [
     "AgentTools", "Astra", "AsyncAstra", "AsyncDocument", "AsyncTransaction", "Document", "Transaction", "WorkerClient",

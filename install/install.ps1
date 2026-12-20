@@ -4,7 +4,7 @@ Installs the standalone astra program (and its validator) on Windows.
 
 .DESCRIPTION
   irm https://github.com/Attentionform/astra/releases/latest/download/install.ps1 | iex
-  .\install.ps1 [-Version 0.5.4] [-Dir <folder>] [-NoPath] [-Uninstall]
+  .\install.ps1 [-Version 0.6.0] [-Dir <folder>] [-NoPath] [-Uninstall]
               [-Assistants <names|all|none>] [-AllowedDir <folder>] [-NoSkill] [-NoMcp] [-Yes] [-NoSetup]
 
 The program and ooxml-validator.exe go into one folder (default %LOCALAPPDATA%\Programs\astra), which is added to the user's PATH. The script
@@ -90,7 +90,7 @@ switch ($arch) {
 $target = "win32-$cpu"
 
 if ($Version) {
-  if ($Version -notmatch '^\d+\.\d+\.\d+$') { Stop-Install "'$Version' is not a version. Remedy: use a form like 0.5.4." }
+  if ($Version -notmatch '^\d+\.\d+\.\d+$') { Stop-Install "'$Version' is not a version. Remedy: use a form like 0.6.0." }
   $url = "$Base/download/v$Version"
 } else {
   $url = "$Base/latest/download"
