@@ -185,6 +185,15 @@ async function writeAndAdd(
   relPath: string,
   content: string | Buffer
 ): Promise<void> {
+  await git.add({ fs, dir: repoDir, filepath: await writeInRepo(repoDir, relPath, content) });
+}
+
+/** Writes one file into the history repo, behind the path guards, and returns its repo path. */
+async function writeInRepo(
+  repoDir: string,
+  relPath: string,
+  content: string | Buffer
+): Promise<string> {
   const safeRel = toRepoRelative(relPath);
   // Block path traversal out of the repo dir.
   if (isTraversalName(safeRel)) {
@@ -204,8 +213,11 @@ async function writeAndAdd(
   await secureDirChain0700(repoDir, dirName);
   assertWriteTargetNoSymlink(fullPath);
   await writeFileNoFollow(fullPath, content);
-  await git.add({ fs, dir: repoDir, filepath: safeRel });
+  return safeRel;
 }
+
+/** How many files one `git add` takes: every call rewrites the index, and every file of a call is open at once. */
+const ADD_AT_ONCE = 100;
 
 /**
  * Names that must fail loudly (path traversal) instead of being skipped: a ".." path segment, an
@@ -227,15 +239,19 @@ async function writeSnapshotParts(
 ): Promise<Set<string>> {
   const written = new Set<string>();
   if (!extraFiles) return written;
+  // Every name is judged before the first file is written.
   for (const [name, content] of Object.entries(extraFiles)) {
-    if (isTraversalName(name)) {
-      await writeAndAdd(repoDir, name, content as string | Buffer); // throws the Security Violation
-      continue;
-    }
+    if (isTraversalName(name)) await writeInRepo(repoDir, name, content as string | Buffer); // throws the Security Violation
+  }
+  for (const [name, content] of Object.entries(extraFiles)) {
     if (!isTrackedPackageFile(name)) continue;
     const repoPath = historyPathFor(name);
-    await writeAndAdd(repoDir, repoPath, content as string | Buffer);
+    await writeInRepo(repoDir, repoPath, content as string | Buffer);
     written.add(repoPath);
+  }
+  const paths = [...written];
+  for (let at = 0; at < paths.length; at += ADD_AT_ONCE) {
+    await git.add({ fs, dir: repoDir, filepath: paths.slice(at, at + ADD_AT_ONCE) });
   }
   return written;
 }
