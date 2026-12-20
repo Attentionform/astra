@@ -142,6 +142,34 @@ export function hasTextBox(el: Element): boolean {
   return el.getElementsByTagName('w:txbxContent').length > 0;
 }
 
+/**
+ * The paragraphs of the text boxes anchored under `root`, in order, boxes inside boxes and table cells included. A box written twice
+ * (`mc:Choice` and `mc:Fallback`) counts once; deleted and moved-away boxes do not count.
+ */
+export function textBoxParagraphs(root: Element): Element[] {
+  const out: Element[] = [];
+  const walk = (el: Element, inBox: boolean): void => {
+    for (let c = el.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType !== 1) continue;
+      const node = c as Element;
+      const tag = node.tagName;
+      if (tag === 'w:del' || tag === 'w:moveFrom' || tag === 'w:pPr') continue;
+      if (tag === 'mc:AlternateContent') {
+        const branches = Array.from(node.childNodes).filter((n): n is Element => n.nodeType === 1);
+        const choice = branches.find((n) => n.tagName === 'mc:Choice');
+        const before = out.length;
+        if (choice) walk(choice, inBox);
+        if (out.length === before) for (const other of branches) if (other !== choice) walk(other, inBox);
+        continue;
+      }
+      if (inBox && tag === 'w:p') out.push(node);
+      walk(node, inBox || tag === 'w:txbxContent');
+    }
+  };
+  walk(root, false);
+  return out;
+}
+
 /** Visible text of `el`, skipping text boxes, deletions and move-from ranges. */
 function visibleTextOutsideBoxes(root: Element): string {
   let out = '';

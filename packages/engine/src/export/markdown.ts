@@ -1,4 +1,5 @@
 import { blockText, exportBlockText, exportCharacter, hasFormulaAnchor } from '../ooxml/paragraph-text';
+import { hasTextBox, textBoxParagraphs } from '../ooxml/run-model';
 import { MarkdownLists } from './markdown-lists';
 import { DocumentAST, Node, NodeMetadata } from '../ast';
 import { DocxParser } from '../parser';
@@ -470,7 +471,8 @@ function mdParagraph(node: MarkdownNodeLike, ast?: DocumentAST): MdParagraph {
       .replace(/[ \t]+\n/g, '\n')
       .trim();
   }
-  if (!text) text = (metaTextOf(node) || '').trim();
+  // The model's text of a paragraph with a text box holds the box's words too, which follow on their own.
+  if (!text && !(nodeXml?.getElementsByTagName && hasTextBox(nodeXml))) text = (metaTextOf(node) || '').trim();
   return { text, footnoteIds: ctx.footnoteIds, commentIds: ctx.commentIds };
 }
 
@@ -1164,15 +1166,26 @@ export function convertAstToMarkdown(
 
     const listsAfter = (next: (typeof section.nodes)[number] | undefined): boolean =>
       !!next && ((next.type as string) === 'list' || (next.type === 'paragraph' && (isListItemParagraph(next) || lists.isTask(next.xml as Element))));
+    // The words of a text box follow the block that holds the box.
+    const boxesAfter = (holder: (typeof section.nodes)[number] | undefined): void => {
+      const xml = holder?.xml as Element | undefined;
+      if (!xml || typeof xml.getElementsByTagName !== 'function' || !hasTextBox(xml)) return;
+      for (const paragraph of textBoxParagraphs(xml)) {
+        const para = mdParagraph({ xml: paragraph } as MarkdownNodeLike, ast);
+        for (const id of para.footnoteIds) if (!footnoteOrder.includes(id)) footnoteOrder.push(id);
+        if (para.text) lines.push(`\n${para.text}\n`);
+      }
+    };
     for (let ni = 0; ni < section.nodes.length; ni++) {
       const node = section.nodes[ni];
       moveUnderItem();
+      boxesAfter(section.nodes[ni - 1]);
       const xml = node.xml as Element | undefined;
       const numberedItem = (node.type as string) === 'list' || (node.type === 'paragraph' && isListItemParagraph(node));
       const task = node.type === 'paragraph' && !numberedItem ? lists.task(xml) : null;
       if (numberedItem || task) {
         const para = mdParagraph(node, ast);
-        const written = para.text || (node.metadata?.text || '').trim();
+        const written = para.text || (xml?.getElementsByTagName && hasTextBox(xml) ? '' : (node.metadata?.text || '').trim());
         const line = task ?? lists.item(xml, isOrderedListItem(node, ast));
         lines.push(`${line.prefix}${line.dropMark ? written.slice(1).trimStart() : written}`);
         // A list run needs a blank line before the next non-list block:
@@ -1209,7 +1222,7 @@ export function convertAstToMarkdown(
         const pStyleEl = node.xml?.getElementsByTagName?.('w:pStyle')?.[0] ?? null;
         const pStyleVal = pStyleEl ? pStyleEl.getAttribute('w:val') || '' : '';
         const style = (node.metadata?.namedStyle || (metaRecordOf(node)['style'] as string | undefined) || pStyleVal).toLowerCase();
-        let text = para.text || (node.metadata?.text || '').trim();
+        let text = para.text || (xml?.getElementsByTagName && hasTextBox(xml) ? '' : (node.metadata?.text || '').trim());
 
         if (isDivider(node, text)) {
           // A divider paragraph may still carry text — never drop it.
@@ -1510,6 +1523,7 @@ export function convertAstToMarkdown(
         }
       }
     }
+    boxesAfter(section.nodes[section.nodes.length - 1]);
   }
 
   // OX-07: headers/footers deduped; footnote defs close the document.

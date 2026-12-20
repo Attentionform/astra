@@ -1,4 +1,5 @@
 import { blockText, characterInTree, drawingMarker, exportBlockText, exportCharacter, isInFallback, isRemoved, visibleText } from '../ooxml/paragraph-text';
+import { hasTextBox, textBoxParagraphs } from '../ooxml/run-model';
 import { isTitleStyle } from '../heading-style';
 import { DocumentAST } from '../ast';
 import type { DocxParser } from '../parser';
@@ -342,7 +343,7 @@ function renderParagraphChild(
       const id = (runCmts[k] as Element).getAttribute('w:id') || '?';
       if (!ctx.commentIds.includes(id)) ctx.commentIds.push(id);
     }
-    const runMaths = Array.from(el.getElementsByTagName('m:oMath')).filter((math) => !isInFallback(math as Element));
+    const runMaths = Array.from(el.getElementsByTagName('m:oMath')).filter((math) => !isInFallback(math as Element) && !isInTextBox(math as Element, el));
     for (let k = 0; k < runMaths.length; k++) {
       const latex = Array.from((runMaths[k] as Element).getElementsByTagName('m:t')).map(t => (t as Element).textContent || '').join('');
       extra += `<span class="equation">${latex ? `[Equation: ${escapeHtml(latex)}]` : '[Equation]'}</span>`;
@@ -509,7 +510,9 @@ function renderParagraphContent(node: ExportNodeLike, ast?: DocumentAST): Paragr
   if (node.xml && typeof (node.xml as unknown as Element).getElementsByTagName === 'function') {
     html = renderXmlChildren(node.xml as Element, ctx, ast);
   }
-  if (!html) {
+  // The model's text of a paragraph with a text box holds the box's words too, which follow on their own.
+  const xml = node.xml as unknown as Element | undefined;
+  if (!html && !(xml?.getElementsByTagName && hasTextBox(xml))) {
     html = escapeHtml(metaTextOf(node) || '');
   }
   if (ctx.commentIds.length > 0) {
@@ -607,6 +610,14 @@ function readChartDataForDrawing(chartEl: Element, ctx?: TableRenderContext): Pa
   }
 }
 
+/** True when `el` sits in a text box anchored under `root`, the paragraph or cell being rendered. */
+function isInTextBox(el: Element, root: Element): boolean {
+  for (let up = el.parentNode as Element | null; up && up !== root && up.nodeType === 1; up = up.parentNode as Element | null) {
+    if (up.tagName === 'w:txbxContent') return true;
+  }
+  return false;
+}
+
 function renderDrawingInCell(drawing: Element, ctx?: TableRenderContext): string | null {
   const chartEl = drawing.getElementsByTagName('c:chart')[0];
   if (chartEl) {
@@ -628,7 +639,7 @@ function renderDrawingInCell(drawing: Element, ctx?: TableRenderContext): string
 
 /** Pre-escaped HTML for a table cell, rendering pictures as `<img>` and charts as `<svg>` in document order. */
 function tableCellHtml(tc: Element, ctx?: TableRenderContext): string {
-  if (tc.getElementsByTagName('w:drawing').length === 0) {
+  if (tc.getElementsByTagName('w:drawing').length === 0 && !hasTextBox(tc)) {
     return escapeHtml(blockText(tc).replace(/[\t\n\f\v]+/g, ' ').trim());
   }
   const chunks: string[] = [];
@@ -653,7 +664,8 @@ function tableCellHtml(tc: Element, ctx?: TableRenderContext): string {
       }
       continue;
     }
-    textBuf += characterInTree(el);
+    // The words of a text box follow the table (see `boxesAfter`).
+    if (!isInFallback(el) && !isInTextBox(el, tc)) textBuf += characterInTree(el);
   }
   flushText();
   return chunks.join(' ');
@@ -1110,7 +1122,23 @@ export function convertAstToHtml(
       bodyContent += `<${tag} class="heading"${alignStyle}>${headingContent.html}</${tag}>\n`;
     }
 
-    for (const node of section.nodes) {
+    // The words of a text box follow the block that holds the box.
+    const boxesAfter = (holder: (typeof section.nodes)[number] | undefined): void => {
+      const xml = holder?.xml as Element | undefined;
+      if (!xml || typeof xml.getElementsByTagName !== 'function' || !hasTextBox(xml)) return;
+      let inner = '';
+      for (const paragraph of textBoxParagraphs(xml)) {
+        const rendered = renderParagraphContent({ xml: paragraph } as ExportNodeLike, ast);
+        noteFootnote(rendered.footnoteIds);
+        if (rendered.html) inner += `<p class="paragraph">${rendered.html}</p>\n`;
+      }
+      if (!inner) return;
+      flushList();
+      // Styled in place: a document without boxes exports byte for byte as before.
+      bodyContent += `<div class="text-box" style="border: 1px solid #CBD5E1; border-radius: 4px; padding: 4px 14px; margin: 16px 0;">\n${inner}</div>\n`;
+    };
+    for (const [at, node] of section.nodes.entries()) {
+      boxesAfter(section.nodes[at - 1]);
       if (node.type === 'paragraph' && !isListItemParagraph(node)) {
         flushList();
         const text = node.metadata?.text || '';
@@ -1224,6 +1252,7 @@ export function convertAstToHtml(
         }
       }
     }
+    boxesAfter(section.nodes[section.nodes.length - 1]);
     flushList();
   }
 
