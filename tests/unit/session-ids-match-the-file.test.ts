@@ -71,6 +71,15 @@ describe('the ids of an open document with repeated paragraph ids', () => {
     expect(new Set(written()).size).toBe(2);
   });
 
+  it('leave a strict save refused after an edit, as before it', async () => {
+    const s = await open();
+    const strictSave = () => s.call(handleSaveDocument, { sessionId: s.sessionId, strict: true });
+    const before = await strictSave().then((r) => r.ok, () => false);
+    await s.edit();
+    const after = await strictSave().then((r) => r.ok, () => false);
+    expect([before, after]).toEqual([false, false]);
+  });
+
   it.each([
     ['compose_document', handleComposeDocument, { markdown: 'More.' }],
     ['validate_document', handleValidateDocument, {}],
