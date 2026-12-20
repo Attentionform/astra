@@ -125,27 +125,33 @@ Compiles a Markdown file into a `.docx`.
 Adds Markdown to a `.docx` that exists, at a node id, `start` or `end`, before or after it. Same compose function as the MCP tool `compose_document`.
 
 ### 14. Agent Skill (`astra skill`)
-Installs the ASTra skill, a short guide that teaches a coding agent the read, edit, review, layout, check and undo workflow, for Claude Code, Codex, Gemini CLI, opencode or Antigravity. The skill is part of the program and carries its version.
+Installs the ASTra skill, a short guide that teaches a coding agent the read, edit, review, layout, check and undo workflow, for Claude Code, Codex, Gemini CLI, opencode, Antigravity, Cursor or VS Code. The skill is part of the program and carries its version.
 
-### 15. Style Guides (`astra guide`)
+### 15. Set Up AI Assistants (`astra setup`)
+Connects ASTra to the AI assistants on this computer: installs the skill and the MCP server in each one you pick, and limits them to the folder you name. See the CLI Guide.
+
+### 16. MCP Server (`astra mcp`)
+Serves the tools to an agent. `astra mcp add`, `remove` and `list` change the settings of an assistant.
+
+### 17. Style Guides (`astra guide`)
 `guide list` names the guides that come with ASTra, `guide show <name|path>` gives every key that a guide sets with what the key changes, and `guide init <file.md>` writes a guide to start from. A name or a path goes to `--style-guide`.
 
-### 16. Templates (`astra template`)
+### 18. Templates (`astra template`)
 `template list` names the built-in templates, what each is for and what there is to fill. `template preview <name> --out page.png` renders the first page, with `--style-guide` to see the look of a guide. `template recipe <name>` prints the operations that draw it, as `batch` takes them.
 
-### 17. Project Defaults (`astra config`)
+### 19. Project Defaults (`astra config`)
 An `astra.json` in a project folder sets the default style guide, template, author and page of the command line. `config show` prints what applies here. A flag always wins.
 
-### 18. Machine Check (`astra doctor`)
+### 20. Machine Check (`astra doctor`)
 Checks the validator, the programs that draw page images and PDF, the history folder and `astra.json`, and says how to get what is missing.
 
-### 19. Edit Session (`astra session`)
+### 21. Edit Session (`astra session`)
 Edits one document in many steps without starting a new process for each: `session open`, then `session batch`, `session call`, `session save` and `session close`. A background process holds the open documents, as an MCP session does. The file does not change until `save`. If the background process stops or crashes, the unsaved edits are lost and the next command says so.
 
-### 20. Document Statistics (`astra stats`)
+### 22. Document Statistics (`astra stats`)
 Word, paragraph, and page counts (deterministic estimate).
 
-### 21. Visual Page Rendering (`astra visual`)
+### 23. Visual Page Rendering (`astra visual`)
 Renders one saved-file page to PNG/JPEG via a headless renderer (same renderer as `inspect --visual`).
 
 - `--renderer auto|word|libreoffice` picks the DOCX-to-PDF program. `auto` is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; on Linux and macOS it is LibreOffice. `word` is Windows only and never falls back. Env `ASTRA_RENDERER`.
@@ -156,13 +162,13 @@ Renders one saved-file page to PNG/JPEG via a headless renderer (same renderer a
 
 `export --format pdf` takes `--renderer`, the network flag and `--show-markup` too.
 
-### 22. Document History (`astra history`)
+### 24. Document History (`astra history`)
 Lists recorded sidecar commits newest first; read-only; `--init` (alias `--track`) records the current file as the baseline when no sidecar exists yet.
 
-### 23. Revert to Recorded State (`astra revert`)
+### 25. Revert to Recorded State (`astra revert`)
 Restores the package state `--steps <n>` commits back (every package part, comment metadata and document properties included) and records the restore as a new commit (append-only). Commits recorded before 0.4.2 hold fewer parts, so restoring from one prints a warning; `preview-revert` previews the same change read-only.
 
-### 24. Redo Reverted State (`astra redo`)
+### 26. Redo Reverted State (`astra redo`)
 Re-applies the state replaced by the most recent revert (one redo per revert head).
 
 ---
