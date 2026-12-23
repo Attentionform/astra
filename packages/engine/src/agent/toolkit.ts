@@ -12,7 +12,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { AstraError, Document } from '../api/document';
 import { redactHostPaths } from '../sandbox/paths';
-import { extraRootsSetting, withExtraRoots } from '../sandbox/extra-roots';
+import { withOnlyRoots } from '../sandbox/extra-roots';
+import { isFileGuideRef } from '../style-guide/parser';
+import { isTemplateFileRef } from '../templates/custom-template';
+import { isMarkdownTemplateRef } from '../compose/markdown-template-file';
 import { createMcpSessionStore, type McpSessionStore } from '../tool-layer/lib/session-store';
 import { getToolDefinitions, publishedToolSchema } from '../tool-layer/lib/mcp/schema-dump';
 import { toolTable, describeValidationFailure, toolErrorBody, type Tool } from '../tool-layer/tool-table';
@@ -225,10 +228,8 @@ export class AgentToolkit {
     const sessionKey = typeof params['sessionId'] === 'string' ? params['sessionId'] : null;
     const run = async (): Promise<ToolOutcome> => {
       try {
-        const scoped = this.roots.length > 0;
-        const raw = await (scoped
-          ? withExtraRoots([...extraRootsSetting().split(path.delimiter).filter(Boolean), ...this.roots], path.delimiter, () => tool.handler(this.store, params))
-          : tool.handler(this.store, params));
+        // The host's folders and no other: with none named, no file of the host is within reach.
+        const raw = await withOnlyRoots(this.roots, path.delimiter, () => tool.handler(this.store, params));
         this.syncView(sessionKey);
         if (isRecord(raw) && raw['ok'] === false) return { ok: false, error: toolErrorBody(raw) };
         if (name === 'close_document' && sessionKey !== null) this.views.delete(sessionKey);
@@ -258,7 +259,13 @@ export class AgentToolkit {
 
   /** Puts the path parameters in `args` inside the roots. Returns the refusal when one is not usable or outside them. */
   private resolvePaths(args: Record<string, unknown>): ToolOutcome | null {
-    for (const key of PATH_KEYS) {
+    const keys: string[] = [...PATH_KEYS];
+    // `template` and `styleGuide` are a built-in name or a file; only a file is a path.
+    const template = args['template'];
+    if (typeof template === 'string' && (isTemplateFileRef(template) || isMarkdownTemplateRef(template))) keys.push('template');
+    const guide = args['styleGuide'];
+    if (typeof guide === 'string' && isFileGuideRef(guide.trim())) keys.push('styleGuide');
+    for (const key of keys) {
       const value = args[key];
       if (typeof value !== 'string' || value === '') continue;
       if (this.roots.length === 0) return fail('E_SANDBOX', 'This toolkit has no folders to read or write files in.', 'The host gives the agent documents with adopt(), and reads them back with document().');

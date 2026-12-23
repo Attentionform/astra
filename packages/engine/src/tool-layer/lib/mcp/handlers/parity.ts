@@ -18,6 +18,7 @@
 //   applyNormalizerForDisplay).
 // - ingest: handleComposeDocument (the compose tool itself), so an imported
 //   file composes byte-equal to the same Markdown passed inline.
+import { folderRemedy } from '../../../../sandbox/extra-roots';
 import { serverOfficeVersion } from '../validation-target';
 import { adoptForkNumbering } from '../../fork-numbering';
 import * as fs from 'fs';
@@ -504,7 +505,7 @@ export function readImportMarkdownFile(rawPath: unknown, roots: string[] = getMc
     throw toError(
       'E_SANDBOX',
       `import path is outside the allowed directories (${roots.join(', ')})`,
-      'Place the Markdown file inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.'
+      folderRemedy('Place the Markdown file inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.')
     );
   }
   const base = path.basename(canonical);

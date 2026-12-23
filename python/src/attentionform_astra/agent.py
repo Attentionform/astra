@@ -25,6 +25,22 @@ EDIT_ACTIONS = ("insert", "replace", "delete", "style")
 #: Parameters that name a file or folder. A relative value is taken from the first root that holds it (else the first root), and a value outside the
 #: roots is refused here: the private scratch folder of ``Astra`` is not the agent's.
 _PATH_KEYS = ("path", "outPath", "outputDir", "allowedDir")
+#: ``template`` and ``styleGuide`` are a built-in name or a file; only a file is a path (as the program itself tells them apart).
+_TEMPLATE_FILE = re.compile(r"\.(docx|dotx|docm|dotm|md|markdown)$|[\\/]", re.IGNORECASE)
+_GUIDE_FILE = re.compile(r"\.md$|[\\/]", re.IGNORECASE)
+
+
+def _path_keys(args: Dict[str, Any]) -> List[str]:
+    keys = list(_PATH_KEYS)
+    for key, is_file in (("template", _TEMPLATE_FILE), ("styleGuide", _GUIDE_FILE)):
+        value = args.get(key)
+        if isinstance(value, str) and is_file.search(value.strip()):
+            keys.append(key)
+    return keys
+
+
+def _outside() -> Dict[str, Any]:
+    return {"ok": False, "error": {"code": "E_SANDBOX", "message": "The path is outside the allowed folders.", "remedy": "Use a path relative to the allowed folders, such as report.docx."}}
 
 _STOP = r"[^\s\"'`()\[\]]"
 #: Absolute host paths, as the TypeScript ``redactHostPaths`` finds them (POSIX homes, temp and system folders, macOS, Windows drives and shares).
@@ -170,20 +186,28 @@ class AgentTools:
         if arguments is not None and not isinstance(arguments, dict):
             return {"ok": False, "error": {"code": "E_VALIDATION", "message": "The arguments must be an object.", "remedy": "Send the arguments as a JSON object."}}
         args = dict(arguments or {})
-        if name == "execute_batch" and self.profile != "full":
-            operations = args.get("operations")
-            refused = next((o for o in operations if not isinstance(o, dict) or o.get("action") not in EDIT_ACTIONS), None) if isinstance(operations, list) else None
+        # An action that this profile does not offer is neither run nor described.
+        if self.profile != "full" and name in ("execute_batch", "describe_operation"):
+            listed = args.get("operations")
+            asked = [args] if name == "describe_operation" else listed if isinstance(listed, list) else []
+            refused = next((o for o in asked if not isinstance(o, dict) or (o.get("action") not in EDIT_ACTIONS and (name == "execute_batch" or "action" in o))), None)
             if refused is not None:
                 shown = refused.get("action") if isinstance(refused, dict) else refused
                 return {"ok": False, "error": {"code": "E_VALIDATION", "message": f'The operation "{shown}" is not available in the {self.profile} profile.', "remedy": f"Use {', '.join(EDIT_ACTIONS)}, or create the tools with the full profile."}}
-        for key in _PATH_KEYS:
+        operations = args.get("operations")
+        for operation in operations if isinstance(operations, list) else []:
+            file = operation.get("filePath") if isinstance(operation, dict) else None
+            # A relative name is taken from the document's folder, which the program holds to the roots; an absolute one is checked here.
+            if isinstance(file, str) and os.path.isabs(file) and self._absolute(file) is None:
+                return self._publish(_outside())
+        for key in _path_keys(args):
             value = args.get(key)
             if isinstance(value, str) and value:
                 if "\0" in value or "\n" in value or "\r" in value:
                     return {"ok": False, "error": {"code": "E_SANDBOX", "message": "The path is not usable (a null byte or a line break).", "remedy": "Use a plain file path."}}
                 target = self._absolute(value)
                 if target is None:
-                    return self._publish({"ok": False, "error": {"code": "E_SANDBOX", "message": "The path is outside the allowed folders.", "remedy": "Use a path relative to the allowed folders, such as report.docx."}})
+                    return self._publish(_outside())
                 args[key] = target
         if name == "visual_inspect" and args.get("withVisual") is True:
             if not self._astra.roots:

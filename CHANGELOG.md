@@ -10,6 +10,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Breaking
 
+- **One error shape on the command line.** With `--json` a failure is `{ ok:false, code, error, remedy }`: `error` holds neither the code nor the remedy, and nothing is printed on stderr unless `--verbose` is given. An error names the path you typed; other paths of the machine stay hidden.
 - **Stable ids for tables and sections.** Table ids are `t_` plus the first cell's paragraph id (no longer `t_1` or `t_01`; use `table:1` to refer to a table by number). Section ids are `sec_` plus the break paragraph's id (`sec_root` stays for the first section). After a batch, changed blocks hold the saved file's state with a new `version`.
 - **No invented data or dropped extras.** `chart` inserts require `categories` and `series` (and no longer add placeholder figures or a default title). `table` inserts with `rows` and no `headers` no longer add `Column 1 | Column 2`, and mismatched row widths are refused. `addRow` refuses more cells than the row it copies.
 - **Explicit units and cleaner options.** Lengths require a unit (zero does not); strings without a unit (`"1440"`), fractional numbers (`720.5`), and page margins from `1` to `30` without a unit are refused. `rollbackOnError` is removed because failed batches always roll back. Choose `template` only when creating a document, not in `compose_document` or `import_document`.
@@ -39,6 +40,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Security
 
+- An agent toolkit (`createAgentToolkit`, Python `AgentTools`) reaches the folders named as `roots` and nothing else. Before this release a `template` or a `.md` style guide could be read from the temporary folder, and `ASTRA_EXTRA_DOC_ROOTS` widened the toolkit and the Python SDK. Python's small profiles no longer describe the operations they refuse.
 - Server mode (`astra serve --http`): `new_document` takes a built-in template name only, never a file of the server. Work that outlives its time limit stays counted and leaves no session behind. The session and size limits hold when requests arrive together. The network and folder settings of the environment are ignored. Error answers hide server paths.
 - The server refuses weak tokens, limits of zero, and a CORS origin that is not one exact origin.
 - Documents: at most 20,000 parts in a package; active content in SVG images is refused from batches too; XML parts named in capitals are checked; a PDF renderer that runs too long is stopped with its child processes.

@@ -1,0 +1,91 @@
+/**
+ * What an agent can reach through the toolkit is the folders its host named, and nothing else: not the default folders of the server (./documents and
+ * the temporary folder), not `ASTRA_EXTRA_DOC_ROOTS`, not a link that leads out. With `roots: []` it reaches no file at all.
+ */
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync, symlinkSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createAgentToolkit, type AgentToolkit, type AgentToolkitOptions } from '@attentionform/astra-engine/agent';
+import { Document } from '../../packages/engine/src/index';
+
+let mine: string;
+let other: string;
+const variable = process.env.ASTRA_EXTRA_DOC_ROOTS;
+
+beforeAll(async () => {
+  mine = mkdtempSync(join(tmpdir(), 'astra-mine-'));
+  other = mkdtempSync(join(tmpdir(), 'astra-other-'));
+  const secret = await Document.create({ markdown: 'Price floor of the other tenant: 80.' });
+  await secret.save(join(other, 'secret.docx'));
+  await secret.save(join(mine, 'mine.docx'));
+  await secret.close();
+  writeFileSync(join(other, 'guide.md'), '---\nname: theirs\n---\n');
+  writeFileSync(join(mine, 'template.md'), `---\ntemplate: blank\nstyle-guide: ${join(other, 'guide.md')}\n---\n# Title\n`);
+  writeFileSync(join(other, 'pic.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+  symlinkSync(join(other, 'secret.docx'), join(mine, 'link.docx'));
+});
+afterAll(() => {
+  rmSync(mine, { recursive: true, force: true });
+  rmSync(other, { recursive: true, force: true });
+});
+afterEach(() => {
+  if (variable === undefined) delete process.env.ASTRA_EXTRA_DOC_ROOTS;
+  else process.env.ASTRA_EXTRA_DOC_ROOTS = variable;
+});
+
+async function refused(kit: AgentToolkit, name: string, args: unknown): Promise<string> {
+  const reply = await kit.call(name, args);
+  expect(reply.ok, JSON.stringify(reply)).toBe(false);
+  const error = (reply as { error: { code: string; message: string; remedy?: string } }).error;
+  const said = `${error.message} ${error.remedy ?? ''}`;
+  expect(said).not.toContain(other);
+  expect(said).not.toContain('price floor');
+  return error.code;
+}
+
+const full = (options: AgentToolkitOptions) => createAgentToolkit({ profile: 'full', ...options });
+
+describe('a toolkit with no folders', () => {
+  for (const env of [false, true]) {
+    it(`reads no file of the host${env ? ', also when ASTRA_EXTRA_DOC_ROOTS names the folder' : ''}`, async () => {
+      if (env) process.env.ASTRA_EXTRA_DOC_ROOTS = other;
+      else delete process.env.ASTRA_EXTRA_DOC_ROOTS;
+      const kit = full({ roots: [] });
+      expect(await refused(kit, 'new_document', { template: join(other, 'secret.docx') })).toBe('E_SANDBOX');
+      expect(await refused(kit, 'new_document', { styleGuide: join(other, 'guide.md') })).toBe('E_SANDBOX');
+      const made = await kit.call('new_document', { template: 'report' });
+      expect(made.ok, JSON.stringify(made)).toBe(true);
+      const sessionId = (made as { result: { sessionId: string } }).result.sessionId;
+      await refused(kit, 'execute_batch', { sessionId, operations: [{ action: 'image', operation: 'insert', anchorNodeId: 'end', filePath: join(other, 'pic.png') }] });
+      // What needs no file still works.
+      expect((await kit.call('compose_document', { sessionId, markdown: '# Hello' })).ok).toBe(true);
+      expect((await kit.call('export_document', { sessionId, format: 'markdown' })).ok).toBe(true);
+    });
+  }
+});
+
+describe('a toolkit with folders', () => {
+  it('reads a template inside them, by a relative name', async () => {
+    const made = await full({ roots: [mine] }).call('new_document', { template: 'mine.docx' });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    expect(JSON.stringify(made)).not.toContain(mine);
+  });
+
+  it('refuses what lies outside them, also when ASTRA_EXTRA_DOC_ROOTS names that folder', async () => {
+    process.env.ASTRA_EXTRA_DOC_ROOTS = other;
+    const kit = full({ roots: [mine] });
+    expect(await refused(kit, 'open_document', { path: join(other, 'secret.docx') })).toBe('E_SANDBOX');
+    expect(await refused(kit, 'new_document', { template: join(other, 'secret.docx') })).toBe('E_SANDBOX');
+    expect(await refused(kit, 'new_document', { template: `../${other.split('/').pop()}/secret.docx` })).toBe('E_SANDBOX');
+    expect(await refused(kit, 'new_document', { styleGuide: join(other, 'guide.md') })).toBe('E_SANDBOX');
+    await refused(kit, 'new_document', { template: 'template.md' });
+  });
+
+  it('does not follow a link that leads out', async () => {
+    const kit = full({ roots: [mine] });
+    expect(await refused(kit, 'open_document', { path: 'link.docx' })).toBe('E_SANDBOX');
+    expect(await refused(kit, 'new_document', { template: 'link.docx' })).toBe('E_SANDBOX');
+    expect(readFileSync(join(other, 'secret.docx')).length).toBeGreaterThan(0);
+  });
+});

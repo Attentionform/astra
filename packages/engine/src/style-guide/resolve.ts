@@ -13,6 +13,7 @@
  * fail closed. Parse diagnostics ride along — a resolved guide still
  * builds documents when it parsed with warnings.
  */
+import { folderRemedy } from '../sandbox/extra-roots';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -224,7 +225,7 @@ function resolveFileGuide(ref: string, opts?: ResolveStyleGuideOptions): Resolve
       throw toError(
         'E_SANDBOX',
         `style guide '${trimmed}' resolves outside the allowed directory`,
-        `keep guide files inside the allowed directory (${canonicalAllowed}) and use a relative path. The command line takes another folder with --allowed-dir <dir>; an MCP client grants a folder as a root`,
+        folderRemedy(`keep guide files inside the allowed directory (${canonicalAllowed}) and use a relative path. The command line takes another folder with --allowed-dir <dir>; an MCP client grants a folder as a root`),
       );
     }
   }

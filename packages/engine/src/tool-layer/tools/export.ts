@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { folderRemedy } from '../../sandbox/extra-roots';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import { adoptForkNumbering } from '../lib/fork-numbering';
 import * as fs from 'fs';
@@ -112,7 +113,7 @@ export function validateExportTarget(rawPath: unknown, expectedFormat: 'html' | 
       new Error(`Export path is outside allowed directories (${allowedRoots.join(', ')})`),
       {
         code: 'E_SANDBOX',
-        remedy: 'Place output inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.',
+        remedy: folderRemedy('Place output inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.'),
       }
     );
   }
@@ -185,7 +186,7 @@ export function validateAssetTarget(rawPath: unknown): string {
       new Error(`[E_SANDBOX] Asset export path is outside allowed directories (${allowedRoots.join(', ')})`),
       {
         code: 'E_SANDBOX',
-        remedy: 'Place output inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.',
+        remedy: folderRemedy('Place output inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.'),
       }
     );
   }

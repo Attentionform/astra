@@ -78,7 +78,9 @@ class WorkerClient:
         argv = [*self._command, "--stdio-worker", "--show-paths", *self._limits]
         for root in self._roots:
             argv += ["--allowed-dir", root]
-        env = bundled_validator_env(argv[0], {**os.environ, **(self._env or {})})
+        # The folders are the ones the program passes as roots. The variable that widens a server does not widen the SDK (or what its agent tools reach).
+        inherited = {name: value for name, value in os.environ.items() if name != "ASTRA_EXTRA_DOC_ROOTS"}
+        env = bundled_validator_env(argv[0], {**inherited, **(self._env or {})})
         self._stderr_tail.clear()
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, bufsize=0)

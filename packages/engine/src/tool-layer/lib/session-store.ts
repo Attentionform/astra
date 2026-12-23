@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { onlyRootsScoped, folderRemedy } from '../../sandbox/extra-roots';
 import * as fsp from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -499,7 +500,7 @@ export function getMcpAllowedRoots(): string[] {
   // whole jail: the working folder and the system temp folder only apply when
   // nothing was named.
   const named = getExistingExtraRoots();
-  if (named.length > 0) return [...new Set(named)];
+  if (named.length > 0 || onlyRootsScoped()) return [...new Set(named)];
   const roots: string[] = [];
   try {
     roots.push(path.resolve(process.cwd(), 'documents'));
@@ -531,6 +532,7 @@ export function getMcpAllowedRoots(): string[] {
  */
 export function describeAllowedFolders(): string {
   const named = getExistingExtraRoots();
+  if (onlyRootsScoped()) return 'inside the folders you were given';
   if (named.length > 0) {
     // The folders are not named: an answer goes to a model, which must not learn where files live on the host.
     return `inside the folder${named.length > 1 ? 's' : ''} this server allows (--allowed-dir)`;
@@ -683,7 +685,7 @@ export function validateDocPath(rawPath: unknown, extensions: readonly string[] 
       new Error(`Document path is outside the allowed directories (${getMcpAllowedRoots().join(', ')})`),
       {
         code: 'E_SANDBOX',
-        remedy: 'Place the file inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.',
+        remedy: folderRemedy('Place the file inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.'),
       }
     );
   }
