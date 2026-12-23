@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
-import { createBlankDocxBuffer, sanitizeDocxBuffer, sanitizeDocumentXml, validateDocxBuffer } from '@attentionform/astra-engine';
+import { createBlankDocxBuffer, scrubDocxBuffer, sanitizeDocumentXml, validateDocxBuffer } from '@attentionform/astra-engine';
 import { resolveRevisions } from '../../packages/engine/src/ooxml/revisions';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -14,7 +14,7 @@ function docWith(body: string, extra?: (zip: AdmZip) => void): Buffer {
   return zip.toBuffer();
 }
 
-const sanitize = (buffer: Buffer) => sanitizeDocxBuffer(buffer, { acceptAllRevisions: true } as never);
+const sanitize = (buffer: Buffer) => scrubDocxBuffer(buffer, { acceptAllRevisions: true } as never);
 const out = (result: unknown): Buffer => {
   const r = result as { buffer?: Buffer; output?: Buffer };
   return Buffer.isBuffer(result) ? result : (r.buffer ?? r.output)!;

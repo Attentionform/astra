@@ -149,120 +149,7 @@ describe('per-command help exits 0', () => {
   });
 });
 
-describe('sanitize metadata preset default', () => {
-  it('bare sanitize strips revisions+comments (zero w:ins/w:del/comment) and validates', async () => {
-    const dir = tmpDir('dx-san-bare');
-    const dirty = path.join(dir, 'dirty.docx');
-    await writeDirtyDocx(dirty);
-    expect((await runCli(['validate', dirty])).status).toBe(0);
-    expect(docXml(dirty)).toMatch(/w:rsid/);
-    const out = path.join(dir, 'clean.docx');
-    const r = (await runCli(['sanitize', dirty, out]));
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain('SANITIZED');
-    expect(r.stdout).toMatch(/rsids=[1-9]\d*/);
-    expect(r.stdout).toContain('bodyRedactions=0');
-    expect(r.stderr).toMatch(/WARNING/);
-    expect(r.stderr).toMatch(/body PII survives/);
-    expect(r.stderr).toMatch(/--redact-pii/);
-    const xml = docXml(out);
-    expect(xml).not.toContain('w:ins');
-    expect(xml).not.toContain('<w:del');
-    expect(xml).not.toContain('commentReference');
-    expect(xml).not.toContain('EvilAuthor');
-    expect(xml).not.toMatch(/w:rsid/);
-    const zip = new AdmZip(fs.readFileSync(out));
-    expect(zip.getEntry('word/comments.xml')).toBeNull();
-    expect((await runCli(['validate', out])).status).toBe(0);
-  });
-  it('client-safe bundle shares metadata cleaning with bare on PII-free input', async () => {
-    const dir = tmpDir('dx-san-preset');
-    const dirty = path.join(dir, 'dirty.docx');
-    await writeDirtyDocx(dirty);
-    const bare = path.join(dir, 'bare.docx');
-    const preset = path.join(dir, 'preset.docx');
-    const b = (await runCli(['sanitize', dirty, bare]));
-    expect(b.status).toBe(0);
-    const r = (await runCli(['sanitize', dirty, preset, '--client-safe']));
-    expect(r.status).toBe(0);
-    const rsidsOf = (line: string): number => {
-      const m = /rsids=(\d+)/.exec(line);
-      expect(m, 'SANITIZED line carries rsids count').toBeTruthy();
-      return Number(m![1]);
-    };
-    expect(rsidsOf(b.stdout)).toBeGreaterThan(0);
-    expect(rsidsOf(r.stdout)).toBe(rsidsOf(b.stdout));
-    const countRevisions = async (f: string): Promise<number> => {
-      const m = await runCli(['sanitize', f, path.join(dir, 'probe.docx'), '--client-safe', '--force']);
-      return m.status;
-    };
-    expect(await countRevisions(bare)).toBe(0);
-    expect(await countRevisions(preset)).toBe(0);
-    for (const f of [bare, preset]) {
-      const xml = docXml(f);
-      expect(xml).not.toContain('w:ins');
-      expect(xml).not.toContain('commentReference');
-      expect(xml).not.toMatch(/w:rsid/);
-      expect((await runCli(['validate', f])).status).toBe(0);
-    }
-    expect(r.stdout).toContain('SANITIZED');
-  });
-  it('partial flags warn loudly naming survivors and keep them', async () => {
-    const dir = tmpDir('dx-san-partial');
-    const dirty = path.join(dir, 'dirty.docx');
-    await writeDirtyDocx(dirty);
-    const out = path.join(dir, 'partial.docx');
-    const r = (await runCli(['sanitize', dirty, out, '--zero-retention']));
-    expect(r.status).toBe(0);
-    expect(r.stderr).toMatch(/WARNING/);
-    expect(r.stderr).toMatch(/revision/i);
-    expect(r.stderr).toMatch(/comment/i);
-    expect(docXml(out)).toContain('w:ins');
-  });
-  it('--json partial carries warnings array, full-clean omits it', async () => {
-    const dir = tmpDir('dx-san-json-warn');
-    const dirty = path.join(dir, 'dirty.docx');
-    await writeDirtyDocx(dirty);
-    const partialOut = path.join(dir, 'partial.docx');
-    const p = (await runCli(['--json', 'sanitize', dirty, partialOut, '--zero-retention']));
-    expect(p.status).toBe(0);
-    const pp = JSON.parse(p.stdout);
-    expect(pp.ok).toBe(true);
-    expect(Array.isArray(pp.warnings)).toBe(true);
-    expect(pp.warnings.join(' ')).toMatch(/revision/i);
-    expect(pp.warnings.join(' ')).toMatch(/comment/i);
-    expect(docXml(partialOut)).toContain('w:ins');
-    const cleanOut = path.join(dir, 'clean.docx');
-    const c = (await runCli(['--json', 'sanitize', dirty, cleanOut, '--client-safe']));
-    expect(c.status).toBe(0);
-    const cp = JSON.parse(c.stdout);
-    expect(cp.ok).toBe(true);
-    expect(cp.warnings ?? []).toHaveLength(0);
-    expect(cp.warnings).toBeUndefined();
-    expect(docXml(cleanOut)).not.toContain('w:ins');
-  });
-  it('dangling --replacement-author exits 2 (never silent preset)', async () => {
-    const dir = tmpDir('dx-san-author-dangle');
-    const dirty = path.join(dir, 'dirty.docx');
-    await writeDirtyDocx(dirty);
-    const out1 = path.join(dir, 'out1.docx');
-    const r1 = (await runCli(['sanitize', dirty, out1, '--replacement-author']));
-    expect(r1.status).toBe(2);
-    expect(r1.stderr).toMatch(/replacement-author/i);
-    const out2 = path.join(dir, 'out2.docx');
-    const r2 = (await runCli(['sanitize', dirty, out2, '--replacement-author', '--client-safe']));
-    expect(r2.status).toBe(2);
-    expect(r2.stderr).toMatch(/replacement-author/i);
-  });
-  it('sanitize --help documents --json warnings', async () => {
-    tmpDir('dx-san-help-json');
-    const r = (await runCli(['sanitize', '--help']));
-    expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/warnings/);
-  });
-});
-
-describe('sanitize body text kept by default, redacted on demand', () => {
+describe('sanitize: what is removed, and what needs a choice', () => {
   const INVOICE_EMAIL = 'billing@example.com';
   async function writeInvoiceDocx(dest: string): Promise<void> {
     await writeDirtyDocx(dest);
@@ -272,115 +159,65 @@ describe('sanitize body text kept by default, redacted on demand', () => {
     zip.updateFile('word/document.xml', Buffer.from(d.replace('Blank Document', `Invoice INV-001 Contact ${INVOICE_EMAIL}`)));
     fs.writeFileSync(dest, zip.toBuffer());
   }
-  it('bare keeps body email but strips authors revisions comments', async () => {
-    const dir = tmpDir('dx-san-invoice-bare');
+
+  it('a document with tracked changes or comments is not touched without a choice', async () => {
+    const dir = tmpDir('dx-san-choice');
+    const dirty = path.join(dir, 'dirty.docx');
+    await writeDirtyDocx(dirty);
+    const out = path.join(dir, 'clean.docx');
+    const r = await runCli(['sanitize', dirty, out]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('[E_NEEDS_CHOICE]');
+    expect(r.stderr).toContain('--profile recipient');
+    expect(fs.existsSync(out)).toBe(false);
+  });
+
+  it('--profile recipient removes revisions, comments and authors, keeps the text, and validates', async () => {
+    const dir = tmpDir('dx-san-recipient');
     const invoice = path.join(dir, 'invoice.docx');
     await writeInvoiceDocx(invoice);
     const out = path.join(dir, 'out.docx');
-    const r = (await runCli(['sanitize', invoice, out]));
+    const r = await runCli(['sanitize', invoice, out, '--profile', 'recipient']);
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain('SANITIZED');
     expect(r.stdout).toContain('bodyRedactions=0');
-    expect(r.stderr).toMatch(/WARNING/);
-    expect(r.stderr).toMatch(/body PII survives/);
     const xml = docXml(out);
+    expect(xml).not.toMatch(/w:rsid/);
+    expect(xml).not.toMatch(/<w:(ins|del)[ >]|commentReference/);
     expect(xml).toContain(INVOICE_EMAIL);
-    expect(xml).not.toContain('EvilAuthor');
-    expect(xml).not.toContain('w:ins');
-    expect(xml).not.toContain('commentReference');
-    expect(xml).not.toMatch(/w:rsid/);
     expect((await runCli(['validate', out])).status).toBe(0);
   });
-  it('client-safe bundle redacts body email and discloses counts', async () => {
-    const dir = tmpDir('dx-san-invoice-safe');
+
+  it('--redact-pii redacts the text and says where', async () => {
+    const dir = tmpDir('dx-san-redact');
     const invoice = path.join(dir, 'invoice.docx');
     await writeInvoiceDocx(invoice);
     const out = path.join(dir, 'out.docx');
-    const r = (await runCli(['sanitize', invoice, out, '--client-safe']));
+    const r = await runCli(['--json', 'sanitize', invoice, out, '--profile', 'recipient', '--redact-pii']);
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain('SANITIZED');
-    expect(r.stdout).toMatch(/bodyRedactions=[1-9]\d*/);
-    expect(r.stdout).toContain('bodyLocations=');
-    expect(r.stderr).not.toMatch(/WARNING/);
-    const xml = docXml(out);
-    expect(xml).not.toContain(INVOICE_EMAIL);
-    expect(xml).not.toContain('EvilAuthor');
-    expect(xml).not.toMatch(/w:rsid/);
-    expect((await runCli(['validate', out])).status).toBe(0);
-  });
-  it('lone redact flag redacts body email with the metadata preset', async () => {
-    const dir = tmpDir('dx-san-invoice-redact');
-    const invoice = path.join(dir, 'invoice.docx');
-    await writeInvoiceDocx(invoice);
-    const out = path.join(dir, 'out.docx');
-    const r = (await runCli(['sanitize', invoice, out, '--redact-pii']));
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain('SANITIZED');
-    expect(r.stdout).toMatch(/bodyRedactions=[1-9]\d*/);
-    expect(r.stdout).toContain('bodyLocations=');
-    expect(r.stderr).not.toMatch(/WARNING/);
-    const xml = docXml(out);
-    expect(xml).not.toContain(INVOICE_EMAIL);
-    expect(xml).not.toContain('EvilAuthor');
-    expect(xml).not.toContain('w:ins');
-    expect(xml).not.toContain('<w:del');
-    expect(xml).not.toContain('commentReference');
-    expect(xml).not.toMatch(/w:rsid/);
-    expect((await runCli(['validate', out])).status).toBe(0);
-    const jsonOut = path.join(dir, 'out-json.docx');
-    const j = (await runCli(['--json', 'sanitize', invoice, jsonOut, '--redact-pii']));
-    expect(j.status).toBe(0);
-    const payload = JSON.parse(j.stdout);
-    expect(payload.ok).toBe(true);
-    expect(payload.warnings).toBeUndefined();
+    const payload = JSON.parse(r.stdout);
     expect(payload.report.bodyPII).toBeGreaterThan(0);
-    expect(docXml(jsonOut)).not.toContain(INVOICE_EMAIL);
+    expect(payload.bodyLocations.length).toBeGreaterThan(0);
+    expect(payload.report.bodyTextRedacted).toBe(true);
+    expect(docXml(out)).not.toContain(INVOICE_EMAIL);
   });
-  it('redact plus metadata-only keeps body text and names the remedy', async () => {
-    const dir = tmpDir('dx-san-invoice-redact-meta');
-    const invoice = path.join(dir, 'invoice.docx');
-    await writeInvoiceDocx(invoice);
-    const out = path.join(dir, 'out.docx');
-    const r = (await runCli(['sanitize', invoice, out, '--redact-pii', '--metadata-only']));
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain('SANITIZED');
-    expect(r.stdout).toContain('bodyRedactions=0');
-    expect(docXml(out)).toContain(INVOICE_EMAIL);
-    expect(r.stderr).toMatch(/WARNING/);
-    expect(r.stderr).toMatch(/body PII survives/);
-    expect(r.stderr).toMatch(/--metadata-only/);
-    const j = (await runCli(['--json', 'sanitize', invoice, path.join(dir, 'j.docx'), '--redact-pii', '--metadata-only']));
-    expect(j.status).toBe(0);
-    const payload = JSON.parse(j.stdout);
-    expect(payload.warnings.join(' ')).toMatch(/body PII survives/);
-    expect(payload.warnings.join(' ')).toMatch(/--metadata-only/);
+
+  it('a flag without its word, or without its value, is a usage error that writes nothing', async () => {
+    const dir = tmpDir('dx-san-usage');
+    const dirty = path.join(dir, 'dirty.docx');
+    await writeDirtyDocx(dirty);
+    for (const flags of [['--replacement-author'], ['--revisions'], ['--revisions', 'maybe'], ['--comments', '--profile', 'recipient']]) {
+      const out = path.join(dir, 'never.docx');
+      const r = await runCli(['sanitize', dirty, out, ...flags]);
+      expect(r.status, flags.join(' ')).toBe(2);
+      expect(fs.existsSync(out)).toBe(false);
+    }
   });
-  it('metadata-only alias matches bare and keeps body email', async () => {
-    const dir = tmpDir('dx-san-invoice-alias');
-    const invoice = path.join(dir, 'invoice.docx');
-    await writeInvoiceDocx(invoice);
-    const bareOut = path.join(dir, 'bare.docx');
-    const aliasOut = path.join(dir, 'alias.docx');
-    expect((await runCli(['sanitize', invoice, bareOut])).status).toBe(0);
-    const r = (await runCli(['sanitize', invoice, aliasOut, '--metadata-only']));
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain('SANITIZED');
-    expect(r.stdout).toContain('bodyRedactions=0');
-    expect(docXml(aliasOut)).toContain(INVOICE_EMAIL);
-    expect(docXml(bareOut)).toContain(INVOICE_EMAIL);
-    expect((await runCli(['validate', aliasOut])).status).toBe(0);
-  });
-  it('sanitize help documents bare kept body plus redact modes', async () => {
-    tmpDir('dx-san-help-modes');
-    const r = (await runCli(['sanitize', '--help']));
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain('--redact-pii');
-    expect(r.stdout).toContain('--client-safe');
-    expect(r.stdout).toContain('--metadata-only');
-    expect(r.stdout.toLowerCase()).toContain('body text kept');
-    expect(r.stdout).toMatch(/always warn/);
-    expect(r.stdout).toMatch(/fully redacted and clean/);
-    expect(r.stdout).toContain('plus the metadata preset');
+
+  it('--help names every choice', async () => {
+    const r = await runCli(['sanitize', '--help']);
+    for (const flag of ['--profile recipient', '--revisions accept|keep', '--comments remove|keep', '--macros strip|keep', '--redact-pii', 'E_NEEDS_CHOICE']) {
+      expect(r.stdout + r.stderr).toContain(flag);
+    }
   });
 });
 

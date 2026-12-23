@@ -44,7 +44,7 @@ import AdmZip from '../adm-zip-safe';
 import { computeDocStats, roundedPageTerms } from '../stats';
 import type { DocStats } from '../stats';
 import { repairDocxBuffer } from '../ooxml/repair';
-import type { SanitizeOptions, SanitizeReport } from '../sanitizer';
+import type { SanitizeChoices, SanitizeOutcome } from '../sanitizer';
 import { convertDocxToPdfDetailed } from '../export/pdf';
 import type { PdfConversionResult, PdfExportOptions } from '../export/pdf';
 import { atomicWriteFile } from '../document-manager';
@@ -677,13 +677,14 @@ export class Document extends Editor {
   }
 
   /**
-   * Removes what a document carries without showing: edit-session ids, author names, picture metadata, personal data, and (on request) tracked
-   * changes and comments. It changes this document, as the MCP tool `sanitize_document` does, and returns the report. `sanitize` gives a cleaned copy
-   * and leaves the document alone.
+   * Removes what a document carries without showing: edit-session ids, author names, metadata and picture data. Tracked changes, comments
+   * and macros are removed or kept as `choices` says (`profile: 'recipient'` accepts the changes and removes the rest); a document that
+   * holds some and no choice is refused with `E_NEEDS_CHOICE`, unchanged. The text a reader sees changes only with `redactPii`.
+   * It changes this document, as the tool `sanitize_document` does. `sanitizedCopy` gives a cleaned copy and leaves it alone.
    */
-  scrub(options?: SanitizeOptions): Promise<SanitizeReport> {
+  sanitize(choices?: SanitizeChoices): Promise<SanitizeOutcome> {
     return this.enqueue(async () => {
-      const { buffer, report } = sanitizeDocxBuffer(this._parser.rezip(), options);
+      const { buffer, report } = sanitizeDocxBuffer(this._parser.rezip(), choices);
       const parts = new Map<string, Buffer>();
       for (const entry of new AdmZip(buffer).getEntries()) if (!entry.isDirectory) parts.set(entry.entryName, Buffer.from(entry.getData()));
       this._parser.restorePackageSnapshot(parts);
@@ -769,9 +770,9 @@ export class Document extends Editor {
     return this.enqueue(async () => lintDocumentStyle(this._ast, guide ?? this.options.engine?.styleGuide));
   }
 
-  /** A copy of the document with the personal data and tracked history removed, as `sanitizeDocxBuffer` does. The document itself is not changed. */
-  sanitize(options?: SanitizeOptions): Promise<{ buffer: Buffer; report: SanitizeReport }> {
-    return this.enqueue(async () => sanitizeDocxBuffer(this._parser.rezip(), options));
+  /** A cleaned copy of the document, by the same rule as `sanitize`. The document itself is not changed. */
+  sanitizedCopy(choices?: SanitizeChoices): Promise<{ buffer: Buffer; report: SanitizeOutcome }> {
+    return this.enqueue(async () => sanitizeDocxBuffer(this._parser.rezip(), choices));
   }
 
   /** The schema errors that the original file had, taken once and only when an output needs the comparison. */

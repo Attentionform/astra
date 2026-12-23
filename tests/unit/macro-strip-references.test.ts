@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import {
   DocxParser,
-  sanitizeDocxBuffer,
+  scrubDocxBuffer,
   stripMacroPartsFromBuffer,
   validateDocxBuffer,
 } from '@attentionform/astra-engine';
@@ -197,7 +197,7 @@ describe('strip-macros leaves no reference to a removed part', () => {
     const out = parser.rezip();
     expect(text(out, 'word/document.xml')).not.toContain('w:control');
     expect(names(out).some((n) => n.startsWith('word/activeX/'))).toBe(false);
-    const { buffer } = sanitizeDocxBuffer(input, { stripMacros: true });
+    const { buffer } = scrubDocxBuffer(input, { stripMacros: true });
     expect(text(buffer, 'word/document.xml')).not.toContain('w:control');
   });
 });

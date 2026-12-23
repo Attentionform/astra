@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 import tempfile
-from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Sequence, Union
+from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Sequence, Union, Tuple
 
 from .errors import AstraError, BatchError, SessionError, ValidationError, error_from_body
 
@@ -289,11 +289,34 @@ class Document:
             self.path = saved
         return result
 
-    def sanitize(self, **options: Any) -> Dict[str, Any]:
-        """Removes what the document carries without showing (edit-session ids, author names, picture metadata, personal data; on request tracked changes and
-        comments). Changes this document and returns the report. Options: ``zeroRetention``, ``purgeRSIDs``, ``purgeAuthors``, ``purgeExif``, ``purgePII``,
-        ``acceptAllRevisions``, ``stripComments``, ``replacementAuthor``."""
-        return self._call("sanitize_document", dict(options))
+    def sanitize(
+        self,
+        *,
+        profile: Optional[str] = None,
+        revisions: Optional[str] = None,
+        comments: Optional[str] = None,
+        macros: Optional[str] = None,
+        redact_pii: Optional[bool] = None,
+        replacement_author: Optional[str] = None,
+        zero_retention: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """Removes what the document carries without showing: edit-session ids, author names, document properties and picture data. Changes this
+        document and returns the report. Tracked changes, comments and macros are removed or kept as you say (``revisions="accept"|"keep"``,
+        ``comments="remove"|"keep"``, ``macros="strip"|"keep"``, or ``profile="recipient"`` to accept and remove); a document that holds some and
+        no choice raises :class:`NeedsChoiceError` and nothing changes. The visible text changes only with ``redact_pii=True``."""
+        return self._call(
+            "sanitize_document",
+            _given(profile=profile, revisions=revisions, comments=comments, macros=macros, redactPii=redact_pii, replacementAuthor=replacement_author, zeroRetention=zero_retention),
+        )
+
+    def sanitized_copy(self, **options: Any) -> Tuple[bytes, Dict[str, Any]]:
+        """A cleaned copy as bytes, with its report, by the same rule and options as :meth:`sanitize`. This document is not changed."""
+        copy = self._astra.open_bytes(self.to_bytes())
+        try:
+            report = copy.sanitize(**options)
+            return copy.to_bytes(), report
+        finally:
+            copy.close()
 
     def normalize(self) -> Dict[str, Any]:
         """Repairs the structure of the document to the form that Word writes (the tool ``normalize_document``): returns the repairs made and what remains."""

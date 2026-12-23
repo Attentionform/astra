@@ -491,24 +491,21 @@ Token-cheap document census returning word, paragraph, table, image, and page co
 ---
 
 ### `sanitize_document`
-Scrub metadata, revision IDs, authors, and PII from a document session. Tracked changes and comments are kept, with the text of every tracked deletion, unless you pass `acceptAllRevisions` or `stripComments`. The CLI presets (bare `sanitize`, `--client-safe`, `--metadata-only`, `--redact-pii`) turn both on; this tool does not. The CLI flags `--keep-revisions` and `--keep-comments` give a CLI run the same keep behaviour as this tool's default.
+Remove what a document carries without showing. Author names, edit-session ids, document properties, dates and picture metadata always go. Tracked changes, comments and macros go or stay only as you say; without a choice the answer is `E_NEEDS_CHOICE` and nothing changes. The command line and both SDKs follow the same rule.
 
 **Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
-| `zeroRetention` | `boolean` | No | Purge all tracking metadata, revision IDs, authors, and EXIF. |
-| `purgeRSIDs` | `boolean` | No | Strip revision save IDs (`w:rsidR`, `w:rsidRPr`, etc.). |
-| `purgeAuthors` | `boolean` | No | Strip author identity metadata. |
-| `purgeExif` | `boolean` | No | Strip metadata and EXIF profiles from embedded images. |
-| `purgePII` | `boolean` | No | Redact potential PII patterns from text and comments. |
-| `acceptAllRevisions` | `boolean` | No | Accept all tracked changes before scrubbing. Refuses with `E_VALIDATION` (no file) when revision markup remains that cannot be resolved, or when a comment thread of a deleted paragraph is also anchored outside it (add `stripComments`). Comments of accepted deleted paragraphs are removed. |
-| `stripComments` | `boolean` | No | Remove all comments, comment references and every comment part (including comment IDs and timestamps). |
+| `profile` | `"recipient"` | No | Accept tracked changes, remove comments and macros. A choice given beside it wins. |
+| `revisions` | `"accept"` \| `"keep"` | When there are tracked changes | What to do with them. |
+| `comments` | `"remove"` \| `"keep"` | When there are comments | What to do with them. |
+| `macros` | `"strip"` \| `"keep"` | When there are macros | What to do with them. |
+| `redactPii` | `boolean` | No | Also redact detected personal data in the visible text. |
 | `replacementAuthor` | `string` | No | Author replacement string (≤ 256 chars). |
-| `allowMacros` | `boolean` | No | Preserve macro parts byte-for-byte during scrub. |
-| `stripMacros` | `boolean` | No | Strip macro parts during scrub. |
+| `zeroRetention` | `boolean` | No | Default true. `false` keeps the descriptive properties and dates. |
 
-**Returns:** `{ ok: true, sessionId, revision, dirty, removedRSIDs, purgedAuthors, strippedExifBytes, purgedPII, bodyPII, acceptedRevisions, strippedComments, strippedMacros, macroParts, filesTouched, droppedRogue }`
+**Returns:** `{ ok: true, sessionId, revision, dirty, kept, bodyTextRedacted, historyRetained, removedRSIDs, purgedAuthors, strippedExifBytes, purgedPII, bodyPII, acceptedRevisions, strippedComments, strippedMacros, macroParts, filesTouched, droppedRogue }`
 
 ---
 

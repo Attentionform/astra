@@ -68,17 +68,17 @@ describe('sanitize says what the PII check covers', () => {
     expect(r.stdout).toMatch(/^SANITIZED .*pii=\d+ bodyRedactions=\d+/);
     expect(r.stderr).toContain('sanitize NOTE: The PII check looks for email addresses;');
     expect(r.stderr).toContain('(for example CPF and CNPJ)');
-    expect(r.stderr).toMatch(/pii=\d+ counts every redaction; bodyRedactions=\d+ counts those in the body text and its links\./);
+    expect(r.stderr).toMatch(/pii=\d+ counts every redaction; bodyRedactions=\d+ counts those in the text and its links\./);
     // pii is the whole count, the body count is part of it.
     const [, pii, body] = /pii=(\d+) bodyRedactions=(\d+)/.exec(r.stdout)!.map(Number);
     expect(pii).toBeGreaterThanOrEqual(body);
     expect(r.stderr).toContain(piiCoverageSentence());
   });
 
-  it('a metadata-only run says that the body was not checked', () => {
+  it('a run without --redact-pii says that the text was not checked', () => {
     const r = run(['sanitize', input, path.join(dir, 'meta.docx')]);
     expect(r.status).toBe(0);
-    expect(r.stderr).toContain('counts document properties only; the body text was not checked.');
+    expect(r.stderr).toContain('counts document properties only: the visible text was not checked or changed.');
   });
 
   it('--json carries the coverage and keeps stderr quiet about it', () => {

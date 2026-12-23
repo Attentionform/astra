@@ -27,7 +27,7 @@ describe('revision resolution MCP workflow', () => {
     zip.updateFile('word/document.xml', Buffer.from(xml));
     const store = createMcpSessionStore();
     const handle = await store.openBuffer(zip.toBuffer(), 'move.docx');
-    const result = await handleSanitizeDocument(store, {sessionId: handle.sessionId, acceptAllRevisions: true});
+    const result = await handleSanitizeDocument(store, {sessionId: handle.sessionId, revisions: 'accept'});
     expect(result.ok).toBe(false);
     expect(JSON.stringify(result)).toMatch(/revision markup remains/);
     expect(JSON.stringify(result)).toContain('moveFrom');

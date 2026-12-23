@@ -304,9 +304,9 @@ describe('Document: edit methods and transactions (row 38)', () => {
     await expect((leaked as unknown as { addParagraph(t: string): Promise<unknown> }).addParagraph('late')).rejects.toMatchObject({ code: 'E_STATE' });
   });
 
-  it('sanitize returns a copy and leaves the document alone', async () => {
+  it('sanitizedCopy returns a copy and leaves the document alone', async () => {
     const doc = await Document.open(await (await Document.create({ markdown: 'Text\n' })).toBuffer());
-    const { buffer, report } = await doc.sanitize();
+    const { buffer, report } = await doc.sanitizedCopy();
     expect(buffer.length).toBeGreaterThan(0);
     expect(report).toBeTruthy();
     expect(doc.isDirty).toBe(false);

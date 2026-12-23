@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
-import { createBlankDocxBuffer, sanitizeDocxBuffer } from '@attentionform/astra-engine';
+import { createBlankDocxBuffer, scrubDocxBuffer } from '@attentionform/astra-engine';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
@@ -37,7 +37,7 @@ const allXml = (buf: Buffer): string => new AdmZip(buf).getEntries().filter((e) 
 describe('sanitize with every XML spelling of an attribute', () => {
   for (const [label, q] of Object.entries(styles)) {
     it(`${label}: authors and revision-save ids are removed, text is kept`, () => {
-      const r = sanitizeDocxBuffer(build(q), { purgeRSIDs: true, purgeAuthors: true, purgePII: false, acceptAllRevisions: false, stripComments: false });
+      const r = scrubDocxBuffer(build(q), { purgeRSIDs: true, purgeAuthors: true, purgePII: false, acceptAllRevisions: false, stripComments: false });
       expect(r.report.ok).toBe(true);
       const xml = allXml(r.buffer);
       for (const secret of ['Alice Secret', 'Bob Secret', 'Carol Secret', 'A1B2C3D4', 'A1B2C3D5', '00A1B2C3', '00D4E5F6']) {
@@ -54,7 +54,7 @@ describe('sanitize with every XML spelling of an attribute', () => {
       const doc = zip.readAsText('word/document.xml').replace('<w:body>',
         `<w:body><w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:docPr ${q('id', '1')} ${q('name', 'Picture 1')} ${q('descr', 'photo by jane.doe@example.com')}/></wp:inline></w:drawing></w:r></w:p>`);
       zip.updateFile('word/document.xml', Buffer.from(doc));
-      const r = sanitizeDocxBuffer(zip.toBuffer(), { purgePII: true, purgeAuthors: false, purgeRSIDs: false, acceptAllRevisions: false, stripComments: false });
+      const r = scrubDocxBuffer(zip.toBuffer(), { purgePII: true, purgeAuthors: false, purgeRSIDs: false, acceptAllRevisions: false, stripComments: false });
       expect(r.report.ok).toBe(true);
       expect(allXml(r.buffer)).not.toContain('jane.doe@example.com');
     });
@@ -67,7 +67,7 @@ describe('example markup inside an XML comment or CDATA section', () => {
     const doc = zip.readAsText('word/document.xml').replace('<w:body>',
       '<w:body><!-- example: <w:commentReference w:id="1"/> and <w:ins w:id="5"> --><w:p><w:r><w:t>kept</w:t></w:r></w:p><w:p><w:r><w:t><![CDATA[<w:commentRangeStart w:id="2"/>]]></w:t></w:r></w:p>');
     zip.updateFile('word/document.xml', Buffer.from(doc));
-    const r = sanitizeDocxBuffer(zip.toBuffer(), { stripComments: true, acceptAllRevisions: true, purgeAuthors: true, purgeRSIDs: true });
+    const r = scrubDocxBuffer(zip.toBuffer(), { stripComments: true, acceptAllRevisions: true, purgeAuthors: true, purgeRSIDs: true });
     expect(r.report.ok).toBe(true);
     expect(allXml(r.buffer)).toContain('kept');
   });
@@ -78,7 +78,7 @@ describe('example attributes inside an XML comment or CDATA section of a part th
     it(`${label}: text such as w:author="Alice" or w:rsidR="1234" is not treated as an attribute`, () => {
       const zip = new AdmZip(createBlankDocxBuffer('blank'));
       zip.addFile(part, Buffer.from('<root><!-- example: <w:p w:rsidR="1234" w:author="Alice"/> --><note><![CDATA[<w:ins w:author="Alice" w:rsidR="5678"/>]]></note></root>'));
-      const r = sanitizeDocxBuffer(zip.toBuffer(), { purgeRSIDs: true, purgeAuthors: true, purgePII: false, acceptAllRevisions: false, stripComments: false });
+      const r = scrubDocxBuffer(zip.toBuffer(), { purgeRSIDs: true, purgeAuthors: true, purgePII: false, acceptAllRevisions: false, stripComments: false });
       expect(r.report.ok).toBe(true);
     });
   }

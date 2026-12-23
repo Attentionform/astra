@@ -60,7 +60,7 @@ describe('the full profile does a whole job', () => {
     expect(existsSync(join(dir, 'plan.html')) && html.path).toBeTruthy();
     const dirty = await ok(kit, 'normalize_document', { sessionId });
     expect(dirty.remaining).toBe(0);
-    const clean = await ok(kit, 'sanitize_document', { sessionId, purgeRSIDs: true, purgeAuthors: true });
+    const clean = await ok(kit, 'sanitize_document', { sessionId, profile: 'recipient' });
     expect(clean.dirty).toBe(true);
     const saved = await ok(kit, 'save_document', { sessionId, outPath: 'plan.docx' });
     expect(saved.path).toBe('plan.docx');

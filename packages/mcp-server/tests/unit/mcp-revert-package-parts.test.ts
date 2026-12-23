@@ -297,7 +297,7 @@ describe('sanitize_document removes comment author names from people.xml', () =>
     await comment(store, sessionId, 'Jane Secret Reviewer', 'review me');
     await save(store, sessionId, 'with comment');
     expect(anywhere(file, 'Jane Secret Reviewer')).toEqual(expect.arrayContaining(['word/comments.xml', 'word/people.xml']));
-    const res = await handleSanitizeDocument(store, { sessionId });
+    const res = await handleSanitizeDocument(store, { sessionId, comments: 'keep' });
     expect(res.ok).toBe(true);
     await save(store, sessionId, 'sanitized');
     expect(anywhere(file, 'Jane Secret Reviewer')).toEqual([]);

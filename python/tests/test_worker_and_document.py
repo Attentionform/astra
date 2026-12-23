@@ -578,7 +578,7 @@ def test_a_program_with_no_folders_works_in_memory(command):
         assert "In memory" in again.inspect()
         again.replace_text("In memory", "Still in memory")
         assert again.stats()["words"] > 2
-        report = again.sanitize(purgeRSIDs=True)
+        report = again.sanitize(profile="recipient")
         assert report["ok"] is True
         assert b"Still in memory" in b"".join(_zip_parts(again.to_bytes()))
         with pytest.raises(AstraError) as caught:

@@ -95,7 +95,7 @@ The assistant should open the file, edit it and report that the save was checked
 - Give the assistant **absolute file paths**, or paths inside that folder. A path outside it fails with `E_SANDBOX`. A relative path is resolved from the server's working directory, not yours, and fails with `E_IO` (file not found).
 - Check `node --version`. It must be 22.19 or newer.
 - **Restart the assistant** after you change its configuration. Most of them read it only at start.
-- If the server banner reports an old version, a globally installed copy can shadow `npx`. Run `npm uninstall -g @attentionform/astra-mcp-server`, or pin a version: `@attentionform/astra-mcp-server@0.4.0`.
+- If the server banner reports an old version, a globally installed copy can shadow `npx`. Run `npm uninstall -g @attentionform/astra-mcp-server`, or name the version: `@attentionform/astra-mcp-server@0.6.0`.
 - Run it by hand to see its output: `npx -y @attentionform/astra-mcp-server --allowed-dir "$PWD"` prints a line starting `serving 22 tools` when it starts.
 
 ## See it work
@@ -211,7 +211,7 @@ Each of these is something ASTra does today.
 | **Build a report from notes** | Ask: *"Turn `notes.md` into a board report with a revenue table, charts and a risks callout."* |
 | **Change your mind** | Every save is a commit. Ask: *"Show me what the last save changed, then restore the version before it."* |
 | **Fill a template for every client** | One `batch --matrix` run. Each row of a CSV file fills the `{{column}}` placeholders, in the text and in the output file name. |
-| **Clean a document before it leaves the building** | `sanitize --client-safe --redact-pii` strips author names, comments, revision history and metadata, and redacts emails and phone numbers. Add `--keep-revisions --keep-comments` to keep the review history and still clear the authors. |
+| **Clean a document before it leaves the building** | `sanitize --profile recipient --redact-pii` strips author names, comments, revision history and metadata, and redacts emails and phone numbers. Use `--revisions keep` or `--comments keep` to send a redline. |
 | **Check documents in CI** | `validate` exits with code 1 when a file is not valid. |
 
 For scripts and CI:
@@ -221,7 +221,7 @@ For scripts and CI:
 npx -y @attentionform/astra batch template.docx ops.json --matrix clients.csv --out "{{client}}.docx"
 
 # remove personal data before sharing
-npx -y @attentionform/astra sanitize draft.docx clean.docx --client-safe --redact-pii
+npx -y @attentionform/astra sanitize draft.docx clean.docx --profile recipient --redact-pii
 
 # fail the build when a document is invalid
 npx -y @attentionform/astra validate report.docx

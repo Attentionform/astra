@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
-import { createBlankDocxBuffer, sanitizeDocxBuffer } from '@attentionform/astra-engine';
+import { createBlankDocxBuffer, scrubDocxBuffer } from '@attentionform/astra-engine';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const rename = (xml: string, to = 'x'): string =>
@@ -29,10 +29,10 @@ const parts = (buf: Buffer): string => new AdmZip(buf).getEntries().filter((e) =
 
 describe('sanitizer on a package with another WordprocessingML prefix', () => {
   const opts = { purgeRSIDs: true, purgeAuthors: true, purgePII: true, acceptAllRevisions: true, stripComments: true };
-  const canonical = sanitizeDocxBuffer(build(null), opts);
+  const canonical = scrubDocxBuffer(build(null), opts);
   for (const prefix of ['x', 'q9', 'wml']) {
     it(`prefix "${prefix}": same report as the usual form, nothing left behind`, () => {
-      const r = sanitizeDocxBuffer(build(prefix), opts);
+      const r = scrubDocxBuffer(build(prefix), opts);
       const strip = (rep: typeof r.report) => ({ ...rep, filesTouched: [...rep.filesTouched].sort() });
       expect(strip(r.report)).toEqual(strip(canonical.report));
       const all = parts(r.buffer);
@@ -46,7 +46,7 @@ describe('sanitizer on a package with another WordprocessingML prefix', () => {
   }
 
   it('the old behaviour was silent: this is the defect the ingress closes (rsid and author counts equal the usual form)', () => {
-    const r = sanitizeDocxBuffer(build('x'), opts);
+    const r = scrubDocxBuffer(build('x'), opts);
     expect(r.report.removedRSIDs).toBe(canonical.report.removedRSIDs);
     expect(r.report.removedRSIDs).toBeGreaterThanOrEqual(3);
   });
@@ -55,7 +55,7 @@ describe('sanitizer on a package with another WordprocessingML prefix', () => {
     const zip = new AdmZip(build('x'));
     const doc = zip.readAsText('word/document.xml').replace('<x:body>', `<x:body><e xmlns:w="urn:other"><x:p/></e>`);
     zip.updateFile('word/document.xml', Buffer.from(doc));
-    expect(() => sanitizeDocxBuffer(zip.toBuffer(), opts)).toThrow(/cannot be canonicalised safely/);
+    expect(() => scrubDocxBuffer(zip.toBuffer(), opts)).toThrow(/cannot be canonicalised safely/);
   });
 });
 
@@ -66,7 +66,7 @@ describe('glossary parts are scrubbed like the main document', () => {
       const zip = new AdmZip(build(null));
       const part = ROOT('document', '<w:body><w:p w:rsidR="00AB00CD"><w:ins w:id="1" w:author="Survivor" w:date="2024-01-01T00:00:00Z"><w:r><w:t>block</w:t></w:r></w:ins></w:p></w:body>');
       zip.addFile('word/glossary/document.xml', Buffer.from(prefix ? rename(part, prefix) : part));
-      const out = parts(sanitizeDocxBuffer(zip.toBuffer(), opts).buffer);
+      const out = parts(scrubDocxBuffer(zip.toBuffer(), opts).buffer);
       expect(out).not.toContain('Survivor');
       expect(out).not.toMatch(/rsidR="00AB00CD"/);
       expect(out).toContain('block');
@@ -78,12 +78,12 @@ describe('sanitizer post-conditions', () => {
   it('fails, naming option and part, when an author name survives in a part the scrub does not reach', () => {
     const zip = new AdmZip(build(null));
     zip.addFile('word/unlisted/odd.xml', Buffer.from(ROOT('x', '<w:p><w:ins w:id="1" w:author="Survivor" w:date="2024-01-01T00:00:00Z"/></w:p>')));
-    expect(() => sanitizeDocxBuffer(zip.toBuffer(), { purgeAuthors: true })).toThrow(/purgeAuthors.*word\/unlisted\/odd\.xml/);
+    expect(() => scrubDocxBuffer(zip.toBuffer(), { purgeAuthors: true })).toThrow(/purgeAuthors.*word\/unlisted\/odd\.xml/);
   });
 
   it('fails, naming the part and the element, when a tracked change stays in a part the scrub does not reach', () => {
     const zip = new AdmZip(build(null));
     zip.addFile('word/unlisted/odd.xml', Buffer.from(ROOT('x', '<w:p><w:ins w:id="41" w:author="A" w:date="2024-01-01T00:00:00Z"><w:r><w:t>t</w:t></w:r></w:ins></w:p>')));
-    expect(() => sanitizeDocxBuffer(zip.toBuffer(), { acceptAllRevisions: true, purgeAuthors: false, purgeRSIDs: false, purgePII: false })).toThrow(/acceptAllRevisions.*word\/unlisted\/odd\.xml.*<w:ins w:id="41">/);
+    expect(() => scrubDocxBuffer(zip.toBuffer(), { acceptAllRevisions: true, purgeAuthors: false, purgeRSIDs: false, purgePII: false })).toThrow(/acceptAllRevisions.*word\/unlisted\/odd\.xml.*<w:ins w:id="41">/);
   });
 });

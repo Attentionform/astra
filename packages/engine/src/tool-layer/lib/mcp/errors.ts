@@ -39,6 +39,9 @@ export interface McpErrorShape {
   /** Present when a batch failed: each failed operation's index, error and hint. Nothing was applied. */
   operationErrors?: Array<{ operationIndex: number; error: string; hint?: string }>;
   rollbackTriggered?: true;
+  /** Present on `E_NEEDS_CHOICE`: what the document holds, and the options to give. */
+  found?: unknown;
+  requiredOptions?: string[];
 }
 
 export function mcpError(code: McpErrorCode, message: string, remedy: string): McpErrorShape {
@@ -69,6 +72,11 @@ export function mcpErrorFrom(
       ? rewritePhantomMcpToolNames(redactRemedy(String((err as { remedy?: unknown }).remedy)))
       : rewritePhantomMcpToolNames(redactRemedy(fallbackRemedy));
   const shape: McpErrorShape = { ok: false, code: resolved, message, remedy };
+  const choice = (err as { details?: { found?: unknown; requiredOptions?: unknown } } | null)?.details;
+  if (resolved === 'E_NEEDS_CHOICE' && choice) {
+    shape.found = choice.found;
+    shape.requiredOptions = choice.requiredOptions as string[];
+  }
   const carried = err as { errorCount?: unknown; errors?: unknown; operationErrors?: unknown } | null;
   if (carried && Array.isArray(carried.operationErrors) && carried.operationErrors.length > 0) {
     shape.operationErrors = carried.operationErrors as McpErrorShape['operationErrors'];

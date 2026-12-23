@@ -13,7 +13,7 @@ import {
   mergeCorePropertiesXml,
   extractStylePalette,
   sanitizeDocumentXml,
-  sanitizeDocxBuffer,
+  scrubDocxBuffer,
   assertNoForbiddenMarkup,
   addComment,
   sanitizeXml,
@@ -153,12 +153,12 @@ describe('sanitizer ingress', () => {
     expect(() => sanitizeDocumentXml(legit)).not.toThrow();
   });
 
-  it('sanitizeDocxBuffer fails closed on an evil part smuggled into the zip', () => {
+  it('scrubDocxBuffer fails closed on an evil part smuggled into the zip', () => {
     const parser = new DocxParser(createBlankDocxBuffer('blank'));
     const buf = parser.rezip();
     const zip = new AdmZip(buf);
     zip.updateFile('word/document.xml', Buffer.from(evilDocXml('<!doctype evil>'), 'utf8'));
-    expect(() => sanitizeDocxBuffer(zip.toBuffer())).toThrowError(/E_VALIDATION/);
+    expect(() => scrubDocxBuffer(zip.toBuffer())).toThrowError(/E_VALIDATION/);
   });
 });
 
@@ -570,10 +570,10 @@ describe('rels/CT/footnotes ingress gates (evil-rels fixtures)', () => {
     const buf = parser.rezip();
     const zip = new AdmZip(buf);
     zip.updateFile('word/_rels/document.xml.rels', Buffer.from(evilRels('<!doctype r>'), 'utf8'));
-    expect(() => sanitizeDocxBuffer(zip.toBuffer())).toThrowError(/E_VALIDATION/);
+    expect(() => scrubDocxBuffer(zip.toBuffer())).toThrowError(/E_VALIDATION/);
     const zip2 = new AdmZip(buf);
     zip2.updateFile('[Content_Types].xml', Buffer.from(evilCt('<!ENTITY x "y">'), 'utf8'));
-    expect(() => sanitizeDocxBuffer(zip2.toBuffer())).toThrowError(/E_VALIDATION/);
+    expect(() => scrubDocxBuffer(zip2.toBuffer())).toThrowError(/E_VALIDATION/);
   });
 });
 

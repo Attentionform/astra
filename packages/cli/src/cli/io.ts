@@ -125,7 +125,7 @@ export function macroOutputRefusal(
   return (
     `${command}: the output keeps macro parts (${shown}) so it must be named .docm or .dotm; ` +
     `Word does not open a .docx that holds them. Remedy: name the output "${path.basename(output)}" with a .docm extension, ` +
-    `or add --strip-macros to remove the macro parts`
+    `or add ${command === 'sanitize' ? '--macros strip' : '--strip-macros'} to remove the macro parts`
   );
 }
 

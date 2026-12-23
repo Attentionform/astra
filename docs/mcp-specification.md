@@ -89,7 +89,7 @@ ASTra restricts the server to the folders you name, so an AI client cannot read 
 
 ### 2.1 Behavior Shared by the CLI and the MCP Server
 
-- **CLI `sanitize` vs MCP `sanitize_document`:** CLI `sanitize` is a one-shot raw scrub directly on archive package parts. In contrast, MCP `sanitize_document` followed by `save_document` executes through the full document save pipeline. The resulting file bytes can therefore differ between the CLI and MCP. The defaults also differ: the CLI presets (bare `sanitize`, `--client-safe`, `--metadata-only` and `--redact-pii`) accept all tracked changes and remove all comments, while `sanitize_document` keeps tracked changes and comments, with the text of every tracked deletion, unless `acceptAllRevisions` or `stripComments` is passed.
+- **One sanitize rule:** the command line, `sanitize_document` and both SDKs remove and keep the same things by the same choices.
 - **Invalid input is refused up front:** Both `sanitize_document` and PDF `export_document` refuse invalid or schema-corrupted input upfront with `E_VALIDATION`. Documents that fail schema validation are never scrubbed or exported.
 - **A save never adds a validation error:** Saving is refused with `E_VALIDATION`, and the original file on disk is left untouched, when the result has a schema (ISO/IEC 29500) validation error that the file did not already have. A file that already had validator errors can be opened and saved as long as the save adds none. Strict mode (`strict` / `--strict-validation` / `ASTRA_STRICT_VALIDATION=1` on the MCP server, `--strict` on the CLI) refuses every save while the result still has validator errors.
 - **Spacing and indent units:** `spacingBefore`, `spacingAfter`, `indentLeft`, `indentRight`, `indentFirstLine` and `indentHanging` are in twips (20 per point, so `240` is 12 pt). A string in points such as `"12pt"` is accepted and converted; any other unit is refused. `lineSpacing` is a separate unit, in 240ths of a line (`240` = single, `360` = 1.5).
@@ -782,12 +782,19 @@ Calculates document telemetry including word count, paragraph count, and an esti
 ---
 
 #### `sanitize_document`
-Removes personally identifiable metadata, editing session traces, RSID markers and authorship from the document in-memory. Tracked changes and comments are kept, with the text of every tracked deletion, unless you pass `acceptAllRevisions` (accept all tracked changes, which removes the deleted text) or `stripComments`. The CLI presets turn both on; this tool does not. With `acceptAllRevisions` it refuses, with `E_VALIDATION`, a document whose revision markup it cannot fully resolve (see **Review operations**). Accepting a deleted paragraph also deletes the comment threads anchored only inside it, and the comment parts go when no comment is left; a thread that is also anchored outside the deleted text makes it refuse (use `stripComments`).
+Removes what the document carries without showing: author names, edit-session ids, document properties, dates and picture metadata (always). Tracked changes, comments and macros are removed or kept only as the call says. A document that holds some and no choice answers `E_NEEDS_CHOICE` with `found` (`revisions`, `comments`, `macroParts`) and `requiredOptions`, and nothing changes; ask the user which they want. The visible text changes only with `redactPii`. With `revisions: "accept"` it refuses, with `E_VALIDATION`, a document whose revision markup it cannot fully resolve (see **Review operations**). Accepting a deleted paragraph also deletes the comment threads anchored only inside it.
 
 **Input Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
+| `profile` | `"recipient"` | No | For a copy to send outside: accept tracked changes, remove comments and macros. A choice given beside it wins. |
+| `revisions` | `"accept"` \| `"keep"` | When the document has tracked changes | What to do with them. |
+| `comments` | `"remove"` \| `"keep"` | When it has comments | What to do with them. |
+| `macros` | `"strip"` \| `"keep"` | When it has macros | What to do with them. |
+| `redactPii` | `boolean` | No | Replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with `[redacted]`. Names and addresses are not detected. |
+| `replacementAuthor` | `string` | No | Name written over tracked-change and comment authors (≤ 256 chars). |
+| `zeroRetention` | `boolean` | No | Default true. `false` keeps title, subject, keywords, description, category and dates. |
 
 **Success Response:**
 ```json
@@ -795,7 +802,9 @@ Removes personally identifiable metadata, editing session traces, RSID markers a
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "revision": 3,
-  "sanitized": true
+  "kept": { "revisions": 0, "comments": 0, "macroParts": [] },
+  "bodyTextRedacted": false,
+  "historyRetained": false
 }
 ```
 

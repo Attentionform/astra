@@ -39,8 +39,8 @@ afterEach(() => {
 });
 
 const MODES: Array<[string, string[]]> = [
-  ['metadata-only (default)', []],
-  ['body redaction', ['--client-safe']],
+  ['metadata only', ['--profile', 'recipient']],
+  ['body redaction', ['--profile', 'recipient', '--redact-pii']],
 ];
 
 describe('sanitize validates what it writes', () => {

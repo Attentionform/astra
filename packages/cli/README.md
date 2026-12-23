@@ -92,7 +92,7 @@ Structure, node IDs, and document stats; `--visual` adds spatial telemetry plus 
 ECMA-376 schema conformance and package integrity; never writes.
 
 ### 3. Sanitize Document (`astra sanitize`)
-Scrubs metadata, comments, revision history, and RSIDs; `--redact-pii` also redacts body PII. Add `--keep-revisions` or `--keep-comments` to keep tracked changes or comments while the metadata, authors and edit-session tags are still scrubbed. Kept deleted text and the dates of kept changes stay readable in the file; see the guide in `docs/cli-guide.md`.
+Removes author names, edit-session ids, document properties and picture metadata, and keeps the text. A document with tracked changes, comments or macros also needs `--profile recipient` (accept, remove, strip) or `--revisions accept|keep`, `--comments remove|keep`, `--macros strip|keep`. `--redact-pii` also redacts emails, phone numbers and card and social security numbers.
 
 ### 4. Atomic Batch Operations (`astra batch`)
 Applies an ops file with rollback; supports `--stream`, `--matrix`, and shortcut flags.
@@ -221,7 +221,7 @@ Scrub author names, editing history, and metadata:
 astra sanitize draft.docx public.docx
 
 # Client-Safe: scrubs metadata, redacts body PII, and accepts all tracked changes
-astra sanitize draft.docx client_final.docx --client-safe
+astra sanitize draft.docx client_final.docx --profile recipient
 ```
 
 ### 9. Multi-Page Visual Telemetry

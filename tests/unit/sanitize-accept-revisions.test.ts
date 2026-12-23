@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {
-  sanitizeDocxBuffer,
+  scrubDocxBuffer,
   sanitizeDocumentXml,
   sanitizePackageEntries,
   validateDocxBuffer,
@@ -154,7 +154,7 @@ describe('Phase D sanitization closure: accept-all-revisions + strip-comments', 
   });
 
   it('flags-off preserves tracked deletions, insertion markup, and comments', () => {
-    const { buffer, report } = sanitizeDocxBuffer(buildDirtyDocx(), {});
+    const { buffer, report } = scrubDocxBuffer(buildDirtyDocx(), {});
     expect(report.acceptedRevisions).toBe(0);
     expect(report.strippedComments).toBe(0);
     const doc = readPart(buffer, 'word/document.xml');
@@ -168,7 +168,7 @@ describe('Phase D sanitization closure: accept-all-revisions + strip-comments', 
   });
 
   it('acceptAllRevisions alone: w:del gone everywhere, w:ins unwrapped, comments untouched', () => {
-    const { buffer, report } = sanitizeDocxBuffer(buildDirtyDocx(), { acceptAllRevisions: true });
+    const { buffer, report } = scrubDocxBuffer(buildDirtyDocx(), { acceptAllRevisions: true });
     expect(report.acceptedRevisions).toBeGreaterThan(0);
     const doc = readPart(buffer, 'word/document.xml');
     expect(doc).not.toContain('<w:del');
@@ -193,7 +193,7 @@ describe('Phase D sanitization closure: accept-all-revisions + strip-comments', 
   });
 
   it('stripComments alone: parts gone, zero refs, validates ok:true, dels survive', async () => {
-    const { buffer, report } = sanitizeDocxBuffer(buildDirtyDocx(), { stripComments: true });
+    const { buffer, report } = scrubDocxBuffer(buildDirtyDocx(), { stripComments: true });
     expect(report.strippedComments).toBeGreaterThan(0);
     const names = partNames(buffer);
     expect(names).not.toContain('word/comments.xml');
@@ -224,7 +224,7 @@ describe('Phase D sanitization closure: accept-all-revisions + strip-comments', 
 
   it('all three flags compose: fully clean file, validates, zero-retention report', async () => {
     const dirty = buildDirtyDocx();
-    const { buffer, report } = sanitizeDocxBuffer(dirty, {
+    const { buffer, report } = scrubDocxBuffer(dirty, {
       zeroRetention: true,
       acceptAllRevisions: true,
       stripComments: true,
@@ -324,12 +324,12 @@ describe('Phase D sanitization closure: accept-all-revisions + strip-comments', 
     expect(() => validateSanitizeOptionsStrict({ stripComments: true, evil: 1 })).toThrow(/E_VALIDATION/);
   });
 
-  it('CLI wiring: --accept-all-revisions --strip-comments end-to-end', async () => {
+  it('CLI wiring: --revisions accept --comments remove end-to-end', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-phase-d-'));
     const input = path.join(dir, 'dirty.docx');
     const output = path.join(dir, 'clean.docx');
     fs.writeFileSync(input, buildDirtyDocx());
-    const code = await run(['sanitize', input, output, '--accept-all-revisions', '--strip-comments']);
+    const code = await run(['sanitize', input, output, '--revisions', 'accept', '--comments', 'remove']);
     expect(code).toBe(0);
     const out = fs.readFileSync(output);
     const names = partNames(out);
@@ -569,7 +569,7 @@ describe('Phase D sanitization closure: accept-all-revisions + strip-comments', 
       );
     zip.deleteFile('word/document.xml');
     zip.addFile('word/document.xml', Buffer.from(docWired, 'utf8'));
-    const { buffer } = sanitizeDocxBuffer(zip.toBuffer(), {
+    const { buffer } = scrubDocxBuffer(zip.toBuffer(), {
       acceptAllRevisions: true,
       stripComments: true,
     });

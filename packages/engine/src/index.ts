@@ -72,8 +72,9 @@ export type { DuplicateParaId } from './parser/para-ids';
 export type { DocumentSnapshot, DocxParserMacroOptions, DocxZipAdapter, StructuralSummary, TableMetadata } from './parser/types';
 export { restoreOriginal } from './restore-original';
 export type { RestoreOriginalOptions, RestoreOriginalResult } from './restore-original';
-export { sanitizeDocxBuffer } from './sanitizer';
-export type { MacroEntryStore, SanitizeOptions, SanitizeReport } from './sanitizer';
+// `sanitizeDocxBuffer` is the same rule that the command line, the tools and `Document.sanitize` follow.
+export { sanitizeDocxBuffer, findReviewContent, SanitizeChoiceError } from './sanitizer';
+export type { MacroEntryStore, SanitizeChoices, SanitizeOutcome, SanitizeReport, ReviewContent } from './sanitizer';
 export { computeDocStats } from './stats';
 export { PAPERS, PAPER_NAMES, MAX_PAGE_SIDE, MIN_PAGE_SIDE, MIN_TEXT_HEIGHT, MIN_TEXT_WIDTH, defaultMarginsFor, describePage, detectPaper, findPaper, parseLength, resolveMargins, resolvePageSize } from './page';
 export type { LengthInput, MarginsInput, PageDescription, PageLength, PageMargins, PageSizeInput, Paper } from './page';

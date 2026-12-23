@@ -12,7 +12,7 @@ import {
   sanitizeCorePropertiesXml,
   sanitizeCustomPropertiesXml,
   sanitizeDocumentXml,
-  sanitizeDocxBuffer,
+  scrubDocxBuffer,
   sanitizeEmbeddedWorkbookBytes,
   sanitizePackageEntries,
   stripJpegExif,
@@ -131,9 +131,9 @@ describe('Sprint-3 sanitizer: RSID/author/EXIF/PII purge + zero-retention', () =
     expect(rp.buf.toString('latin1')).not.toContain('Jane Doe');
   });
 
-  it('sanitizeDocxBuffer end-to-end purges all carriers and stays loadable', () => {
+  it('scrubDocxBuffer end-to-end purges all carriers and stays loadable', () => {
     const dirty = buildDirtyDocx();
-    const { buffer, report } = sanitizeDocxBuffer(dirty, { zeroRetention: true });
+    const { buffer, report } = scrubDocxBuffer(dirty, { zeroRetention: true });
     expect(report.ok).toBe(true);
     expect(report.zeroRetention).toBe(true);
     expect(report.removedRSIDs).toBeGreaterThanOrEqual(2);
@@ -517,7 +517,7 @@ describe('Sprint-3 sanitizer: RSID/author/EXIF/PII purge + zero-retention', () =
 
   it('dirty package moves purge counts AND lists every scanned part', () => {
     const dirty = buildDirtyDocx();
-    const { report } = sanitizeDocxBuffer(dirty, { zeroRetention: true });
+    const { report } = scrubDocxBuffer(dirty, { zeroRetention: true });
     expect(report.scannedCount).toBeGreaterThan(0);
     expect(report.scannedCount).toBe(report.scannedParts.length);
     expect(report.scannedParts).toContain('word/document.xml');

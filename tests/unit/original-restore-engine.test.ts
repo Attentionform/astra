@@ -5,7 +5,7 @@ import git from 'isomorphic-git';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { AdmZip, DocxParser, createBlankDocxBuffer, initAstraRepo, commitChange, getHistory, isTrackedPackageFile, restoreOriginal, sanitizeDocxBuffer, captureHistoryState, historyChangedSince } from '@attentionform/astra-engine';
+import { AdmZip, DocxParser, createBlankDocxBuffer, initAstraRepo, commitChange, getHistory, isTrackedPackageFile, restoreOriginal, scrubDocxBuffer, captureHistoryState, historyChangedSince } from '@attentionform/astra-engine';
 const fault = vi.hoisted(() => ({ commit: false, afterCommit: false, stageThenFail: false, failRollback: false, backupCreate: false, replaceCalls: 0 }));
 vi.mock('../../packages/engine/src/git', async (importOriginal) => {
  const actual = await importOriginal<typeof import('../../packages/engine/src/git')>();
@@ -68,7 +68,7 @@ describe('engine exact-original restore',()=>{
   const file=path.join(dir,'sanitize-restore.docx');const original=await fsp.readFile(path.join(__dirname,'../fixtures/word-revisions/delete-paragraph-comment-thread.docx'));
   const originalParser=new DocxParser(original);await originalParser.getAST();const originalExtras=Object.fromEntries([...originalParser.capturePackageSnapshot()].filter(([name])=>isTrackedPackageFile(name)));
   await initAstraRepo(file,originalParser.readDocumentXml(),originalExtras,original);
-  const sanitized=sanitizeDocxBuffer(original,{acceptAllRevisions:true}).buffer;const cleanZip=new AdmZip(sanitized);const cleanText=cleanZip.getEntries().map(entry=>entry.getData().toString('utf8')).join('\n');
+  const sanitized=scrubDocxBuffer(original,{acceptAllRevisions:true}).buffer;const cleanZip=new AdmZip(sanitized);const cleanText=cleanZip.getEntries().map(entry=>entry.getData().toString('utf8')).join('\n');
   expect(cleanZip.getEntries().some(entry=>/comments/i.test(entry.entryName))).toBe(false);
   const originalComments=new AdmZip(original).readAsText('word/comments.xml');const firstComment=originalComments.match(/<w:t[^>]*>([^<]+)<\/w:t>/)?.[1];
   expect(firstComment).toBeTruthy();expect(cleanText).not.toContain(firstComment!);

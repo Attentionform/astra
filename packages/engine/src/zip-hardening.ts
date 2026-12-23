@@ -26,7 +26,7 @@
  * (fail-closed, never fail-open).
  * Honored everywhere the engine checks ceilings: `readDocxFileBuffer`
  * pre-read gate (via `resolveMaxUncompressedBytes`), `new
- * DocxParser(buffer)` central-directory gate, and `sanitizeDocxBuffer` gate
+ * DocxParser(buffer)` central-directory gate, and `scrubDocxBuffer` gate
  * (all resolve from env at check time). The CLI `inspect`/`validate`/`batch`
  * commands expose the same knobs as `--max-ratio` /
  * `--max-uncompressed-bytes` flags plus ops-file `maxRatio` /

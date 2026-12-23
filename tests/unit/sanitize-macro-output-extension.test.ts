@@ -55,39 +55,39 @@ afterEach(() => {
 describe('sanitize --allow-macros and the output extension', () => {
   it('refuses a .docx output, names the fix, and writes nothing', async () => {
     const out = path.join(dir, 'out.docx');
-    expect(await run(['sanitize', input, out, '--allow-macros'])).toBe(2);
+    expect(await run(['sanitize', input, out, '--macros', 'keep'])).toBe(2);
     const text = seen.join('\n');
     expect(text).toContain('.docm');
-    expect(text).toContain('--strip-macros');
+    expect(text).toContain('--macros strip');
     expect(fs.existsSync(out)).toBe(false);
   });
 
   it('refuses a .docx output on the redaction path too', async () => {
     const out = path.join(dir, 'out.docx');
-    expect(await run(['sanitize', input, out, '--allow-macros', '--redact-pii'])).toBe(2);
+    expect(await run(['sanitize', input, out, '--macros', 'keep', '--redact-pii'])).toBe(2);
     expect(fs.existsSync(out)).toBe(false);
   });
 
   it('refuses an output with no extension', async () => {
     const out = path.join(dir, 'out');
-    expect(await run(['sanitize', input, out, '--allow-macros'])).toBe(2);
+    expect(await run(['sanitize', input, out, '--macros', 'keep'])).toBe(2);
     expect(fs.existsSync(out)).toBe(false);
   });
 
   it('accepts .docm', async () => {
     const out = path.join(dir, 'out.docm');
-    expect(await run(['sanitize', input, out, '--allow-macros'])).toBe(0);
+    expect(await run(['sanitize', input, out, '--macros', 'keep'])).toBe(0);
     expect(new AdmZip(out).getEntry('word/vbaProject.bin')).not.toBeNull();
   });
 
   it('accepts .dotm and a capital extension', async () => {
-    expect(await run(['sanitize', input, path.join(dir, 'a.dotm'), '--allow-macros'])).toBe(0);
-    expect(await run(['sanitize', input, path.join(dir, 'b.DOCM'), '--allow-macros'])).toBe(0);
+    expect(await run(['sanitize', input, path.join(dir, 'a.dotm'), '--macros', 'keep'])).toBe(0);
+    expect(await run(['sanitize', input, path.join(dir, 'b.DOCM'), '--macros', 'keep'])).toBe(0);
   });
 
   it('accepts a .docx output when --strip-macros removes the macro parts', async () => {
     const out = path.join(dir, 'out.docx');
-    expect(await run(['sanitize', input, out, '--strip-macros'])).toBe(0);
+    expect(await run(['sanitize', input, out, '--macros', 'strip'])).toBe(0);
     expect(new AdmZip(out).getEntry('word/vbaProject.bin')).toBeNull();
   });
 
@@ -95,7 +95,7 @@ describe('sanitize --allow-macros and the output extension', () => {
     const clean = path.join(dir, 'clean.docx');
     fs.writeFileSync(clean, DocxParser.createNewDocument('blank').rezip());
     const out = path.join(dir, 'out.docx');
-    expect(await run(['sanitize', clean, out, '--allow-macros'])).toBe(0);
+    expect(await run(['sanitize', clean, out, '--macros', 'keep'])).toBe(0);
   });
 
   it('accepts a .docx output when only a relationships file points at a macro part and no macro part is stored', async () => {
@@ -113,6 +113,6 @@ describe('sanitize --allow-macros and the output extension', () => {
     const dangling = path.join(dir, 'dangling.docx');
     fs.writeFileSync(dangling, zip.toBuffer());
     const out = path.join(dir, 'out.docx');
-    expect(await run(['sanitize', dangling, out, '--allow-macros'])).toBe(0);
+    expect(await run(['sanitize', dangling, out, '--macros', 'keep'])).toBe(0);
   });
 });

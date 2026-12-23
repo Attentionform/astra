@@ -62,7 +62,7 @@ Usage: astra [--json] [--verbose] [--office-version <version>] [--version] [--he
 Commands (exit 0 ok · 1 operational failure · 2 usage):
   inspect  <docx> [--fidelity outline|compact|standard|full | --outline] [--section <id>] [--max-text <n>] [--width <n>] [--wrap] [--offset <n> --limit <n> | --around <id> [--window <n>]] [--max-tokens <n>] [--include comments|revisions|placeholders[,...]] [--review-offset <n>] [--review-limit <n>] [--revision <id>] [--comment <id>] [--no-legend] [--visual] [--page <n>] [--format png|jpeg] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
   validate <docx> [--max-errors <n>] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--style-guide <name|path>]
-  sanitize <in.docx> <out.docx> [--client-safe] [--redact-pii] [--zero-retention] [--replacement-author <name>] [--accept-all-revisions] [--strip-comments] [--metadata-only] [--keep-revisions] [--keep-comments] [--force]
+  sanitize <in.docx> <out.docx> [--profile recipient] [--revisions accept|keep] [--comments remove|keep] [--macros strip|keep] [--redact-pii] [--zero-retention] [--replacement-author <name>] [--force]
   batch    <docx> [<ops.json|->] [--target-text <needle> --append <text>] [--append <text>] [--out <docx>] [--force] [--sequential|--no-sequential] [--no-validate] [--strict] [--no-history] [--schema [<action>]] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--dry-run] [--backup[=<path>]] [--matrix <vars.csv>] [--reproducible|--no-reproducible] [--author <name>] [--stream [--on-error abort|continue] [--max-errors <n>]] [--style-guide <name|path>]
   replace  <docx> "old text" "new text" [--all] [--track-changes] [--dry-run] [--out <docx>]
   append   <docx> "text" [--after "heading text"] [--track-changes] [--dry-run] [--out <docx>]
@@ -99,9 +99,7 @@ Ops file for batch: { "operations": [ ... ], "sequential": true } or a bare [ ..
 Batch shortcuts (no ops file, no ids): `--target-text <needle> --append <text>` replaces one text-matched node;
   lone `--append <text>` inserts a final paragraph. Both share the ops-file validation/rollback/exit codes.
 Single edit = 1-item batch. Failed batches roll back and never write.
-Sanitize is fail-closed: bare `sanitize in out` keeps body text (metadata/rsids/authors/comments/revisions still stripped);
-  add --redact-pii (or --client-safe bundle) for body PII redaction. Lone --redact-pii carries the metadata preset.
-Sanitize --json carries survivors as warnings:[...] (bare and --metadata-only always warn; absent only when fully redacted and clean).
+Sanitize removes metadata and keeps the text; a document with tracked changes, comments or macros also needs --profile recipient, or --revisions/--comments/--macros.
 Create/import refuse to overwrite without --force; batch/compose/normalize/export/visual --out targets do too (exit 2 naming the file).
 Inspect --visual adds spatial telemetry (<500 tok) + one headless page render (--page, PNG default, JPEG opt-in); missing renderer or Poppler degrades with E_DEPENDENCY hint.
 Rendering: --renderer auto|word|libreoffice picks the DOCX-to-PDF program (auto is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; word is Windows only and never falls back), --pdf-to-image auto|windows|poppler picks the page-image program (Windows: auto tries the built-in renderer, then Poppler); env ASTRA_RENDERER, ASTRA_PDF_TO_IMAGE. Network references in a document are not loaded unless --allow-network-references (env ASTRA_ALLOW_NETWORK_REFERENCES=1). Without --show-markup, Word draws the content only (tracked changes as if accepted, no comments) and LibreOffice draws tracked changes, deleted text included, but no comments; --show-markup (env ASTRA_SHOW_MARKUP=1) draws tracked changes and comments in both. That view scales pages, and the output shows author names, deleted text and comments.
@@ -145,7 +143,7 @@ Every command uses the same exit codes, so scripts and CI jobs can rely on them:
 
 - **A save never adds a validation error:** Saving is refused with `E_VALIDATION`, and the original file is left untouched, when the result has a schema (ISO/IEC 29500) validation error that the file did not already have. A file that already had validator errors can still be saved when the save adds none; the CLI prints a note with the count. `--strict` refuses every save while the result still has validator errors.
 - **Fail-closed operations:** Operations that mutate or export files (`batch`, `sanitize`, `export`) validate document integrity before writing to disk. Both `sanitize` and PDF `export` refuse invalid or schema-corrupted input upfront with exit code 1 (`E_VALIDATION`).
-- **CLI `sanitize` vs MCP `sanitize_document`:** CLI `sanitize` is a one-shot raw scrub operating directly on archive parts. In contrast, MCP `sanitize_document` followed by `save_document` runs through the full document save pipeline, so the resulting file bytes can differ. Both remove the same categories of information.
+- **One sanitize rule:** the command line, `sanitize_document` and both SDKs remove and keep the same things by the same choices.
 - **Paragraph borders:** `style` takes `borderTop`, `borderBottom`, `borderLeft`, `borderRight` and `borderBox` (all four sides; a single side given beside it wins). Each is `{ "style", "sz", "color", "space" }`, all optional: the line (`single`, `thick`, `double`, `dotted`, `dashed`, `dotDash`, `dotDotDash`, `triple`, `wave`, `dashSmallGap`, or `none` to remove it), its width in eighths of a point (default 12, which is 1.5 pt), its colour (default `CBD5E1`) and the distance to the text in points, 0 to 31 (default 1). A key you leave out takes its default, also when the paragraph already has that border. A rule under a title: `{ "action": "style", "target": "…", "borderBottom": { "sz": 24, "color": "1F4E79", "space": 8 } }`.
 - **Fill, capitals, letter spacing and tab stops:** `style` takes `fill` (the paragraph's background, a colour, or `"none"`), `caps` and `smallCaps` (`false` turns them off over the style too), `letterSpacing` (twips or `"1pt"`; negative is tighter) and `tabStops` (`[{ "position": "432pt", "align": "right", "leader": "dot" }]`, measured from the left margin; the list replaces the paragraph's own, `[]` removes it). A label: `{ "action": "style", "target": "…", "fill": "1F3A5F", "color": "FFFFFF", "caps": true, "letterSpacing": "1pt" }`.
 - **Spacing and indent units:** `spacingBefore`, `spacingAfter`, `indentLeft`, `indentRight`, `indentFirstLine` and `indentHanging` are in twips (20 per point, so `240` is 12 pt). A string in points such as `"12pt"` is accepted and converted; any other unit is refused. `lineSpacing` is a separate unit, in 240ths of a line (`240` = single, `360` = 1.5).
@@ -420,56 +418,43 @@ A table of a header or footer is named `header:table:1` or `footer:table:1` (`he
 
 ### 4.4 Privacy & Sanitization (`astra sanitize`)
 
-Scrubs sensitive metadata, edit history, comments, and PII from `.docx` documents prior to public distribution or legal submission.
+Writes a copy of a document without what it carries unseen, before you send it to someone.
 
 ```bash
-# Standard sanitization: strips author names, RSIDs, comments, and core metadata
-astra sanitize internal_draft.docx public_version.docx
+# For a recipient: accept tracked changes, remove comments and macros
+astra sanitize internal_draft.docx for_client.docx --profile recipient
 
-# Client-Safe: strips metadata AND redacts body PII (emails, phone numbers)
-astra sanitize internal_draft.docx client_ready.docx --client-safe
+# The same, and replace emails and phone numbers in the text with [redacted]
+astra sanitize internal_draft.docx for_client.docx --profile recipient --redact-pii
 
-# Metadata-only: scrubs file properties and keeps the body text. It is the same as bare `sanitize`,
-# so it also accepts tracked changes and removes comments (see the table below)
-astra sanitize internal_draft.docx legal_submittal.docx --metadata-only
-
-# Scrub the metadata but keep the review history (tracked changes and comments), authors emptied
-astra sanitize internal_draft.docx for_counsel.docx --keep-revisions --keep-comments
+# A redline for the other side: keep the tracked changes, remove the comments
+astra sanitize internal_draft.docx redline.docx --revisions keep --comments remove
 ```
 
-**Cross-surface note (CLI vs MCP):** CLI `sanitize` is a one-shot raw scrub operating directly on document archive parts. In contrast, MCP `sanitize_document` followed by `save_document` runs through the full document save pipeline, so the resulting file bytes can differ. Both remove the same categories of information; neither replaces a human review of the final file.
+**Always removed:** author names, edit-session ids, document properties (title, subject, keywords, description, category, company, manager), dates, and picture metadata. The visible text is not changed.
 
-**Input validation:** `sanitize` refuses invalid or schema-corrupted input upfront with exit code 1 (`E_VALIDATION`). It will never scrub or write out an invalid document.
+**Said by you:** a document that holds tracked changes, comments or macros is refused until you say what to do with each. Nothing is written, the exit code is 1, and the error (`E_NEEDS_CHOICE`) counts what was found. With `--json` it also has `found` and `requiredOptions`.
 
-**Sanitization Modes:**
-| Mode / Flag | Core Properties | RSID / Edit Session Tags | Comments | Tracked Changes | Body PII (Emails/Phones) |
-|---|:---:|:---:|:---:|:---:|:---:|
-| Bare `sanitize` | Scrubbed | Scrubbed | Scrubbed | Accepted | **Preserved** |
-| `--client-safe` | Scrubbed | Scrubbed | Scrubbed | Accepted | **Redacted** |
-| `--metadata-only` | Scrubbed | Scrubbed | Scrubbed | Accepted | **Preserved** |
-| `--keep-revisions` | Scrubbed | Scrubbed | Scrubbed | **Kept** | **Preserved** |
-| `--keep-comments` | Scrubbed | Scrubbed | **Kept** | Accepted | **Preserved** |
-| `--keep-revisions --keep-comments` | Scrubbed | Scrubbed | **Kept** | **Kept** | **Preserved** |
-
-`--metadata-only` is the same as bare `sanitize`: comments are scrubbed and tracked changes are accepted, so deleted text is removed and the body text that remains is kept. It does not preserve review history. If a tracked change cannot be accepted safely, the command fails with `E_VALIDATION` and writes no file. To keep tracked changes or comments, add `--keep-revisions` or `--keep-comments` (or both). They turn off one step of the preset and change nothing else, so the properties, the authors and the edit-session tags are still scrubbed. They combine with `--metadata-only`, `--client-safe` and `--redact-pii`; with `--client-safe` or `--redact-pii` the personal data inside deleted and inserted text and inside comments is redacted too. Bare, `--metadata-only`, `--client-safe` and `--redact-pii` accept tracked changes and remove comments unless a keep flag is given.
-
-**Links that carry personal data go.** When the body PII is redacted, a link to a mail address or a phone number (`mailto:`, `tel:`, `sms:`, `callto:`, `fax:`), or a web link with an email address in it, is removed with its target; the link text stays, redacted like the rest of the body. Web links without personal data are kept.
-
-**Kept review history is still readable.** A kept tracked deletion still holds the deleted text, so a file made with `--keep-revisions` shows what was removed. The dates of kept revisions and comments stay in the file; only the authors are emptied. The command prints a warning that says so whenever it keeps something. With `--keep-comments` alone, a comment that is anchored on text that accepting a tracked deletion removes is removed with that text, as it is in Word; comments on text that stays are kept.
-
-**CLI and MCP have opposite defaults.** The CLI presets accept tracked changes and remove comments unless you keep them. The MCP tool `sanitize_document` keeps both unless you pass `acceptAllRevisions` or `stripComments`.
-
-**Additional Options:**
-| Flag | Description |
+| Flag | What it does |
 |---|---|
-| `--zero-retention` | Cleans document properties and sets empty creator tags. When comments are kept, the account ids of the commenters in `word/people.xml` are redacted too. |
-| `--replacement-author <name>` | Replaces revision author tags with a generic moniker (e.g. `"Reviewer"`). When comments are kept, the account ids of the commenters in `word/people.xml` are redacted too. |
-| `--accept-all-revisions` | Force-accepts all tracked insertions and deletions. If revision markup remains that cannot be resolved safely, the command fails with `E_VALIDATION` (exit code 1), names the part and the kinds, and writes no output file. Bare `sanitize`, `--client-safe` and `--metadata-only` accept revisions as well and fail the same way. |
-| `--strip-comments` | Strips all comments and every comment part (comments, extended, IDs, extensible and people), with their relationships and content types. |
-| `--keep-revisions` | Keeps tracked changes instead of accepting them. With the bare command, `--client-safe`, `--metadata-only` or `--redact-pii` the rest of the preset still applies. With `--accept-all-revisions` it is a usage error (exit code 2) and no file is written. |
-| `--keep-comments` | Keeps comments instead of removing them. The author names are emptied and the commenters' account ids in `word/people.xml` are redacted. With `--strip-comments` it is a usage error (exit code 2) and no file is written. |
+| `--profile recipient` | `--revisions accept --comments remove --macros strip`. A flag given beside it wins. |
+| `--revisions accept\|keep` | Accept all tracked changes (deleted text goes), or leave them. A kept deletion is still readable in the file. |
+| `--comments remove\|keep` | Remove every comment, or keep them. Kept comments lose their authors and the commenters' account ids. |
+| `--macros strip\|keep` | Remove macros and active content, or keep them (the output must be named `.docm` or `.dotm`). |
+| `--redact-pii` | Replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with `[redacted]`, also in kept tracked text and comments. It does not look for names, postal addresses or other national ID numbers. |
+| `--zero-retention` | Leave authorship empty; the report never repeats a removed value. |
+| `--replacement-author <name>` | Write this name over tracked-change and comment authors. |
+| `--force` | Replace the output file when it exists. |
 
-The result line names `metadataOnly` only when `--metadata-only` was given. With `--json` the result carries `keptRevisions` and `keptComments` (true when the run left tracked changes or comments in the file, whether or not the file had any) and, only for a run that used the flag, `metadataOnly: true`. A run with `--metadata-only` that accepted tracked changes or removed comments also prints one note on stderr that names `--keep-revisions` and `--keep-comments`.
+**Links that carry personal data go.** With `--redact-pii`, a link to a mail address or a phone number (`mailto:`, `tel:`, `sms:`, `callto:`, `fax:`), or a web link with an email address in it, is removed with its target; the link text stays, redacted like the rest.
+
+Accepting can fail: when tracked-change markup cannot be resolved safely, the command exits 1 with `E_VALIDATION`, names the part, and writes nothing. A comment anchored on text that accepting removes goes with that text, as in Word.
+
+**The same rule everywhere.** `sanitize_document` (MCP), `Document.sanitize` (TypeScript) and `doc.sanitize` (Python) remove and keep the same things by the same choices.
+
+**Input validation:** `sanitize` refuses invalid input with exit code 1 (`E_VALIDATION`) and writes nothing.
+
+**History:** the `.astra` folder beside a file keeps earlier versions. Sanitizing does not remove them; do not ship that folder.
 
 ---
 

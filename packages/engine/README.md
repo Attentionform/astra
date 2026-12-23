@@ -45,7 +45,7 @@ Reading and checking go through the same rules as the MCP tools:
 - `doc.isDirty` is true for a created document until it is saved.
 - `Document.create({ template: './quarterly.md', variables: { quarter: 'Q4' } })` fills a Markdown template: front matter names the base, the guide and variables with defaults; the body uses them as `{{name}}`.
 - `Document.create({ template, markdown })` keeps the result of the Markdown conversion in `doc.composeResult`. Its `placeholdersRemaining` lists what the Markdown did not fill (cover fields such as `[Date]`), each with a `text` and a `target`: fill one with `doc.replaceText(text, value, { target })`. `doc.compose(markdown)` returns the same field.
-- Every tool of the MCP server has a method, so the SDK is as complete as the tools: `doc.history()`, `doc.previewRevert()`, `doc.revert()` and `doc.redo()` (the saved versions of the file; open it with `{ history: true }` so that each save is recorded), `doc.exportOriginal(outPath)` and `doc.restoreOriginal()` (the file as it was when ASTra first saw it), `doc.export({ format, outPath, ... })` (every option of `export_document`), `doc.visualInspect({ withVisual: true })` (the layout and page images), `doc.importFile(path)` (a Markdown file), `doc.compose(markdown)`, `doc.stats()`, `doc.sanitize()`, `doc.normalize()` and `Document.describeOperation(action)`. A method runs the handler of its tool, so it answers as the tool does, and a failure is an `AstraError` with the code and remedy of the tool. The paths are your program's own: they are not held to a folder.
+- Every tool of the MCP server has a method, so the SDK is as complete as the tools: `doc.history()`, `doc.previewRevert()`, `doc.revert()` and `doc.redo()` (the saved versions of the file; open it with `{ history: true }` so that each save is recorded), `doc.exportOriginal(outPath)` and `doc.restoreOriginal()` (the file as it was when ASTra first saw it), `doc.export({ format, outPath, ... })` (every option of `export_document`), `doc.visualInspect({ withVisual: true })` (the layout and page images), `doc.importFile(path)` (a Markdown file), `doc.compose(markdown)`, `doc.stats()`, `doc.sanitize()`, `doc.sanitizedCopy()`, `doc.normalize()` and `Document.describeOperation(action)`. A method runs the handler of its tool, so it answers as the tool does, and a failure is an `AstraError` with the code and remedy of the tool. The paths are your program's own: they are not held to a folder.
 
 `Document.open(file, { author: 'Review bot' })` (or `Document.create`) names the tracked changes and comments that an edit does not name itself; without it they say "ASTra".
 
@@ -398,17 +398,12 @@ Privacy and metadata scrubbing:
 ```typescript
 import { sanitizeDocxBuffer } from '@attentionform/astra-engine';
 
-const { buffer: cleanBuffer, report } = sanitizeDocxBuffer(buffer, {
-  zeroRetention: true,
-  purgePII: true,
-  acceptAllRevisions: true,
-  stripComments: true
-});
+const { buffer: cleanBuffer, report } = sanitizeDocxBuffer(buffer, { profile: 'recipient' });
 
-console.log(`Scrubbed ${report.removedRSIDs} RSIDs and ${report.strippedComments} comments.`);
+console.log(`Removed ${report.removedRSIDs} session ids and ${report.strippedComments} comments.`);
 ```
 
-With `acceptAllRevisions`, `sanitizeDocxBuffer` throws `E_VALIDATION` (naming the part and the revision kinds) and returns no buffer when revision markup remains that cannot be resolved safely, because a partly cleaned file could still contain deleted text and author names.
+Names, ids, document properties and picture data are always removed. Tracked changes, comments and macros are removed or kept as `revisions`, `comments` and `macros` say (`profile: 'recipient'` accepts and removes); a document that has some and no choice throws `SanitizeChoiceError` (`E_NEEDS_CHOICE`) with the counts. The visible text changes only with `redactPii: true`. When accepting cannot resolve all revision markup, it throws `E_VALIDATION` and returns no buffer, because a partly cleaned file could still contain deleted text and author names. `Document.sanitize` applies the same rule to an open document, and `Document.sanitizedCopy` gives a cleaned copy.
 
 ### Outline generator (`ToonGenerator`)
 ```typescript

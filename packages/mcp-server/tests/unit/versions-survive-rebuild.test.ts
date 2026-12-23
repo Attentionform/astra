@@ -22,7 +22,7 @@ describe('block versions after the document is rebuilt', () => {
     const doc = await Document.open(await (await Document.create({ markdown: 'First.\n\nSecond.\n' })).toBuffer());
     const [id, other] = blocks((doc as unknown as { _ast: Parameters<typeof blocks>[0] })._ast).map((b) => b.id) as [string, string];
     await doc.batch([{ action: 'replace', target: id, find: 'First.', text: 'First, edited.', expectedVersion: 1 }] as never);
-    for (const rebuild of [() => doc.compose('Appended.\n'), () => doc.scrub(), () => doc.normalize()]) {
+    for (const rebuild of [() => doc.compose('Appended.\n'), () => doc.sanitize(), () => doc.normalize()]) {
       await rebuild();
       // The number handed out before the edit must never pass again.
       await expect(doc.batch([{ action: 'replace', target: id, find: 'edited', text: 'lost', expectedVersion: 1 }] as never)).rejects.toThrow(/version/i);

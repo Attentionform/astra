@@ -165,12 +165,12 @@ export const PARITY_DESCRIPTIONS: Record<ParityToolName, string> = {
       'Example {"sessionId":"sess_abc"} -> {"ok":true,"words":42,"paragraphs":5}.'
   ),
   sanitize_document: withSharedDocs(
-    'Scrub the open document. By default it removes revision ids, authorship, embedded EXIF and hidden personal data, and keeps tracked changes (with the text of tracked deletions) and comments. ' +
-      'acceptAllRevisions:true accepts all tracked changes (deleted text is removed; E_VALIDATION when the markup cannot be resolved) and stripComments:true removes comments; the CLI presets turn both on, this tool does not. ' +
-      'Options: zeroRetention, purgeRSIDs, purgeAuthors, purgeExif, purgePII, acceptAllRevisions, stripComments, replacementAuthor, allowMacros, stripMacros (not both). Omitted options take the defaults; body text is kept. ' +
-      'The PII check looks for email addresses, phone numbers, US Social Security numbers and 13 to 19 digit runs (card numbers). It does not look for names, postal addresses, other national ID numbers or unlabelled digit runs; piiCoverage in the result lists both. ' +
-      'Returns {ok:true,sessionId,revision,dirty,removedRSIDs,purgedAuthors,strippedExifBytes,purgedPII,bodyPII,piiCoverage,acceptedRevisions,strippedComments,strippedMacros,filesTouched,...} and redoCleared when a redo chain is dropped. Save after. ' +
-      'Example {"sessionId":"sess_abc","stripMacros":true}.'
+    'Remove what the open document carries without showing: revision ids, author names, document properties and picture data (always). ' +
+      'Tracked changes, comments and macros: say revisions "accept" or "keep", comments "remove" or "keep", macros "strip" or "keep", or profile "recipient" (accept, remove, strip) for a copy to send outside. ' +
+      'When the document holds some and you did not say, the answer is E_NEEDS_CHOICE with found and requiredOptions and nothing changes: ask the user which they want. ' +
+      'The visible text changes only with redactPii:true, which replaces email addresses, phone numbers, US Social Security numbers and card numbers with [redacted]; it does not look for names or postal addresses. ' +
+      'Returns {ok:true,sessionId,revision,dirty,kept,bodyTextRedacted,historyRetained,purgedAuthors,acceptedRevisions,strippedComments,...}. Save after. ' +
+      'Example {"sessionId":"sess_abc","profile":"recipient"}.'
   ),
   normalize_document: withSharedDocs(
     'Repair the open document as CLI normalize does: verified tag renames, allowed default values and schema-order sorts, then known validator error kinds one rule at a time (a rule that adds an error or changes the visible text is dropped and listed in rolledBack). ' +

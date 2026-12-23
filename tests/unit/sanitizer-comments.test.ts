@@ -3,12 +3,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AdmZip from 'adm-zip';
 import { createBlankDocxBuffer, validateDocxBuffer } from '@attentionform/astra-engine';
-import { sanitizeDocxBuffer } from '../../packages/engine/src/sanitizer';
+import { scrubDocxBuffer } from '../../packages/engine/src/sanitizer';
 
 const FIX = (name: string) => readFileSync(join(__dirname, '..', 'fixtures', 'word-revisions', `${name}.docx`));
 const names = (buf: Buffer) => new AdmZip(buf).getEntries().map(e => e.entryName);
 const allText = (buf: Buffer) => new AdmZip(buf).getEntries().map(e => e.getData().toString('latin1')).join('\n');
-const run = (buf: Buffer, o: Record<string, unknown>) => sanitizeDocxBuffer(buf, o as never).buffer;
+const run = (buf: Buffer, o: Record<string, unknown>) => scrubDocxBuffer(buf, o as never).buffer;
 
 const S = 'w:author="Alice" w:date="2026-01-01T00:00:00Z"';
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"';

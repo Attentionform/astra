@@ -8,7 +8,7 @@ import {
   isRogueZipEntry,
   redactBodyPiiInWordText,
   sanitizeCorePropertiesXml,
-  sanitizeDocxBuffer,
+  scrubDocxBuffer,
   sanitizeDocumentXml,
   sanitizePackageEntries,
 } from '@attentionform/astra-engine';
@@ -110,8 +110,9 @@ describe('Input gates follow-ups: body-PII closures', () => {
     const out = clean.get('word/people.xml')!.toString('utf8');
     expect(out).not.toContain('jane.doe@example.com');
     expect(out).not.toContain('415-555-0199');
-    expect(report.bodyPII).toBe(2);
-    expect(report.propsPII).toBe(0);
+    // The people list is metadata, not text a reader sees: what is redacted in it counts with the properties.
+    expect(report.bodyPII).toBe(0);
+    expect(report.propsPII).toBe(2);
   });
 
   it('redacts PII planted in word/customXml/item1.xml element text', () => {
@@ -273,7 +274,7 @@ describe('Input gates follow-ups: body-PII closures', () => {
         `</cp:coreProperties>`,
       '[Content_Types].xml': TYPES_XML,
     });
-    const { buffer, report } = sanitizeDocxBuffer(buf, { zeroRetention: true });
+    const { buffer, report } = scrubDocxBuffer(buf, { zeroRetention: true });
     expect(report.ok).toBe(true);
     expect(report.bodyPII).toBe(2);
     expect(report.propsPII).toBe(1);

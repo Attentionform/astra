@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
-from typing import Any, Callable, Dict, List, Optional, Sequence, TypeVar
+from typing import Any, Callable, Dict, List, Optional, Sequence, TypeVar, Tuple
 
 from .astra import Astra
 from .document import Document, Operation, _deletes, _heading, _paragraph, _replace, _replace_text, _table
@@ -141,6 +141,9 @@ class AsyncDocument:
 
     async def sanitize(self, **options: Any) -> Dict[str, Any]:
         return await self._run(self._document.sanitize, **options)
+
+    async def sanitized_copy(self, **options: Any) -> Tuple[bytes, Dict[str, Any]]:
+        return await self._run(self._document.sanitized_copy, **options)
 
     async def normalize(self) -> Dict[str, Any]:
         return await self._run(self._document.normalize)

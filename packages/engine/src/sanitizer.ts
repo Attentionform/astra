@@ -125,6 +125,8 @@ export const SanitizeOptionsSchema = z
     purgeAuthors: z.boolean().optional(),
     purgeExif: z.boolean().optional(),
     purgePII: z.boolean().optional(),
+    /** Personal data in the text a reader sees. Follows `purgePII` when left out; the document properties and people list follow `purgePII` alone. */
+    purgeBodyPII: z.boolean().optional(),
     acceptAllRevisions: z.boolean().optional(),
     stripComments: z.boolean().optional(),
     replacementAuthor: z.string().max(256).optional(),
@@ -134,12 +136,12 @@ export const SanitizeOptionsSchema = z
   .strict();
 
 /**
- * What `sanitizeDocxBuffer` removes: `purgeAuthors`, `purgeRSIDs`, `purgeExif`, `purgePII`, `acceptAllRevisions`, `stripComments` and `stripMacros`. `zeroRetention` makes sure that the report never repeats a removed value and that no original bytes stay in memory after the purge. `allowMacros` keeps macros, and `replacementAuthor` is the name that authors become.
+ * What `scrubDocxBuffer` removes: `purgeAuthors`, `purgeRSIDs`, `purgeExif`, `purgePII`, `acceptAllRevisions`, `stripComments` and `stripMacros`. `zeroRetention` makes sure that the report never repeats a removed value and that no original bytes stay in memory after the purge. `allowMacros` keeps macros, and `replacementAuthor` is the name that authors become.
  */
 export type SanitizeOptions = z.infer<typeof SanitizeOptionsSchema>;
 
 /**
- * What `sanitizeDocxBuffer` did, as counts and part names, never as the removed values. Each field says what it counts.
+ * What `scrubDocxBuffer` did, as counts and part names, never as the removed values. Each field says what it counts.
  */
 export interface SanitizeReport {
   ok: true;
@@ -207,6 +209,7 @@ export function validateSanitizeOptionsStrict(op: unknown): {
       purgeAuthors: d.purgeAuthors ?? true,
       purgeExif: d.purgeExif ?? true,
       purgePII: d.purgePII ?? true,
+      purgeBodyPII: d.purgeBodyPII ?? d.purgePII ?? true,
       acceptAllRevisions: d.acceptAllRevisions ?? false,
       stripComments: d.stripComments ?? false,
       replacementAuthor: d.replacementAuthor ?? SANITIZER_DEFAULT_AUTHOR,
@@ -1400,6 +1403,7 @@ export function sanitizeDocumentXml(
   revisionByKind: Record<string, number>;
   strippedCommentRefs: number;
   bodyPII: number;
+  peoplePII: number;
   removedComments?: number[];
 } {
   assertNoForbiddenMarkup(xml, partName);
@@ -1467,7 +1471,15 @@ export function sanitizeDocumentXml(
     strippedCommentRefs = r.strippedCommentRefs;
   }
   let bodyPII = 0;
-  if (o.purgePII) {
+  // The list of commenters (names and account ids such as an email or a Windows SID) is metadata, not text: it goes with the other metadata.
+  let peoplePII = 0;
+  if (o.purgePII && partName === 'word/people.xml') {
+    const text = redactTextNodePii(out, true);
+    const attributes = redactAttributePii(text.xml, true);
+    out = attributes.xml;
+    peoplePII = text.count + attributes.count;
+  }
+  if (o.purgeBodyPII && partName !== 'word/people.xml') {
     if (isBodyPartName(partName) || isCommentFamilyPartName(partName)) {
       // w:t prose (split-run aware) first; markers are PII-inert so the
       // follow-up passes never double-count.
@@ -1513,7 +1525,7 @@ export function sanitizeDocumentXml(
       }
     }
   }
-  return { xml: out, removedRSIDs, purgedAuthors, acceptedRevisions, unresolvedRevisions, revisionByKind, strippedCommentRefs, bodyPII, ...(removedComments?.length ? { removedComments } : {}) };
+  return { xml: out, removedRSIDs, purgedAuthors, acceptedRevisions, unresolvedRevisions, revisionByKind, strippedCommentRefs, bodyPII, peoplePII, ...(removedComments?.length ? { removedComments } : {}) };
 }
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -1893,6 +1905,9 @@ export function sanitizeAppPropertiesXml(
     out = out.replace(cardRe, '[redacted]');
   }
   if (o.purgeAuthors) {
+    // The name of the program that made the file marks it as one whose title and creator ASTra may fill in at a later
+    // save. A file whose identity was removed must not be filled again.
+    out = out.replace(/<Application>\s*ASTra\s*<\/Application>/i, '');
     const replacement = escapeXmlAttr(o.replacementAuthor);
     for (const tag of ['Company', 'Manager']) {
       const r = replaceTagText(out, tag, replacement);
@@ -1918,6 +1933,7 @@ export function sanitizeCustomPropertiesXml(
   assertNoForbiddenMarkup(xml, 'docProps/custom.xml');
   const o = resolveOptions(opts);
   let out = xml;
+  if (o.purgeAuthors) out = out.replace(/<property\b[^>]*\bname="AstraTemplate"[^>]*>[\s\S]*?<\/property>/g, '');
   let purgedPII = 0;
   if (o.purgePII) {
     const emailRe = new RegExp(EMAIL_RE.source, 'g');
@@ -2333,6 +2349,7 @@ export function sanitizePackageEntries(
       for (const [kind, count] of Object.entries(r.revisionByKind)) revisionByKind[kind] = (revisionByKind[kind] ?? 0) + count;
       strippedComments += r.strippedCommentRefs;
       bodyPII += r.bodyPII;
+      propsPII += r.peoplePII;
       if (r.xml !== xml) touched.add(name);
       out.set(name, Buffer.from(r.xml, 'utf8'));
     } else if (name === '[Content_Types].xml' && droppedCommentParts.size > 0) {
@@ -2373,7 +2390,7 @@ export function sanitizePackageEntries(
       propsPII += r.purgedPII;
       if (r.xml !== xml) touched.add(name);
       out.set(name, Buffer.from(r.xml, 'utf8'));
-    } else if (isEmbeddingWorkbookPartName(name) && o.purgePII) {
+    } else if (isEmbeddingWorkbookPartName(name) && o.purgeBodyPII) {
       scanned.add(name);
       const r = sanitizeEmbeddedWorkbookBytes(Buffer.from(data), name);
       bodyPII += r.purgedPII;
@@ -2413,9 +2430,11 @@ export function sanitizePackageEntries(
     strippedComments += deleteRemovedComments(out, removedCommentIds, touched);
   }
 
-  if (o.purgePII) bodyPII += scrubPiiLinks(out, touched, scanned);
+  if (o.purgeBodyPII) bodyPII += scrubPiiLinks(out, touched, scanned);
 
   assertSanitizePostconditions(out, o, unresolvedRevisions);
+  // What a reader would call a comment: the definitions that are gone, not the parts, markers and list entries that went with them.
+  strippedComments = Math.max(0, countComments(files) - countComments(out));
 
   return {
     files: out,
@@ -2564,7 +2583,7 @@ function assertSanitizePostconditions(out: Map<string, Buffer>, o: Required<Pick
  * Removes personal and hidden data from a .docx file and returns the new bytes with a report. The options choose what to remove: author names, revision ids, image metadata,
  * personal data such as email addresses, comments and tracked changes. The report holds counts and part names only, never the values that were removed.
  */
-export function sanitizeDocxBuffer(
+export function scrubDocxBuffer(
   docx: Buffer,
   opts?: SanitizeOptions
 ): { buffer: Buffer; report: SanitizeReport } {
@@ -2641,4 +2660,117 @@ export function stripMacroPartsFromBuffer(docx: Buffer): {
   for (const [name, data] of files) next.addFile(name, data);
   clampZipEntryTimes(next);
   return { buffer: next.toBuffer(), removed, edited };
+}
+
+/** The comments of a package: the definitions in `word/comments.xml`. */
+function countComments(files: ReadonlyMap<string, Buffer>): number {
+  return files.get('word/comments.xml')?.toString('utf8').match(/<w:comment[\s/>]/g)?.length ?? 0;
+}
+
+/**
+ * What a person or program chooses when it sanitizes a document. Names, ids, metadata and picture data are always removed.
+ * The text a reader sees changes only with `redactPii`. Tracked changes, comments and macros are removed or kept only as said here.
+ */
+export const SanitizeChoicesSchema = z.strictObject({
+  /** `recipient`: a copy to send outside. Tracked changes are accepted, comments and macros removed. A choice given beside it wins. */
+  profile: z.enum(['recipient']).optional(),
+  revisions: z.enum(['accept', 'keep']).optional(),
+  comments: z.enum(['remove', 'keep']).optional(),
+  macros: z.enum(['strip', 'keep']).optional(),
+  /** Also replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with `[redacted]`. */
+  redactPii: z.boolean().optional(),
+  replacementAuthor: z.string().max(256).optional(),
+  /** Default true: title, subject, keywords, description, category and dates are removed and authorship is left empty. `false` keeps those properties. */
+  zeroRetention: z.boolean().optional(),
+});
+export type SanitizeChoices = z.infer<typeof SanitizeChoicesSchema>;
+
+/** The tracked changes, comments and macro parts a document holds: what a choice is needed for. */
+export interface ReviewContent {
+  revisions: number;
+  comments: number;
+  macroParts: string[];
+}
+
+/** What a run kept, and whether it changed visible text. */
+export interface SanitizeOutcome extends SanitizeReport {
+  kept: ReviewContent;
+  bodyTextRedacted: boolean;
+}
+
+/** `sanitize` was asked to choose for a document that has something to choose about. Nothing was changed. */
+export class SanitizeChoiceError extends Error {
+  readonly code = 'E_NEEDS_CHOICE';
+  readonly remedy: string;
+  readonly details: { found: ReviewContent; requiredOptions: string[] };
+
+  constructor(found: ReviewContent, requiredOptions: string[]) {
+    const has = [
+      found.revisions > 0 ? `${found.revisions} tracked change mark${found.revisions === 1 ? '' : 's'}` : '',
+      found.comments > 0 ? `${found.comments} comment${found.comments === 1 ? '' : 's'}` : '',
+      found.macroParts.length > 0 ? `${found.macroParts.length} macro or active-content part${found.macroParts.length === 1 ? '' : 's'} (${found.macroParts.join(', ')})` : '',
+    ].filter((part) => part !== '');
+    super(`The document holds ${has.join(', ')}. Say what to do with ${requiredOptions.join(' and ')}; nothing was changed.`);
+    this.name = 'SanitizeChoiceError';
+    const values: Record<string, string> = { revisions: 'revisions "accept" or "keep"', comments: 'comments "remove" or "keep"', macros: 'macros "strip" or "keep"' };
+    this.remedy = `Choose ${requiredOptions.map((o) => values[o] ?? o).join(', ')}, or profile "recipient" to accept tracked changes and remove comments and macros.`;
+    this.details = { found, requiredOptions };
+  }
+}
+
+const REVISION_MARK_RE = /<w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|[A-Za-z0-9]+Change)[\s/>]/g;
+
+function reviewContentOf(files: ReadonlyMap<string, Buffer>): ReviewContent {
+  let revisions = 0;
+  for (const [name, data] of files) {
+    if (!name.startsWith('word/') || !name.endsWith('.xml')) continue;
+    revisions += data.toString('utf8').match(REVISION_MARK_RE)?.length ?? 0;
+  }
+  const macroParts = findMacroPartNames(files.keys(), (name) => files.get(name)?.toString('utf8') ?? null).sort();
+  return { revisions, comments: countComments(files), macroParts };
+}
+
+/** What `sanitizeDocxBuffer` would have to be told about this document. */
+export function findReviewContent(docx: Buffer): ReviewContent {
+  const zip = new AdmZip(docx);
+  checkZipBombCeilings(zip, { sourceCompressedBytes: docx.length });
+  const files = new Map<string, Buffer>();
+  for (const entry of zip.getEntries()) if (!entry.isDirectory && !isDroppedEntry(entry.entryName)) files.set(entry.entryName, Buffer.from(entry.getData()));
+  return reviewContentOf(files);
+}
+
+/**
+ * `sanitize` as every way in offers it (command line, tools, TypeScript and Python): removes what a document carries without showing,
+ * and removes tracked changes, comments or macros only when told to. A document that holds some, with no choice made, is refused with
+ * `SanitizeChoiceError`, which lists all of them at once. A document with none needs no choice.
+ */
+export function sanitizeDocxBuffer(docx: Buffer, choices?: SanitizeChoices): { buffer: Buffer; report: SanitizeOutcome } {
+  const parsed = SanitizeChoicesSchema.safeParse(choices ?? {});
+  if (!parsed.success) {
+    const detail = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
+    throw new Error(`E_VALIDATION: invalid sanitize options. ${detail}. Remedy: the options are ${Object.keys(SanitizeChoicesSchema.shape).join(', ')}.`);
+  }
+  const c = parsed.data;
+  const recipient = c.profile === 'recipient';
+  const revisions = c.revisions ?? (recipient ? 'accept' : undefined);
+  const comments = c.comments ?? (recipient ? 'remove' : undefined);
+  const macros = c.macros ?? (recipient ? 'strip' : undefined);
+  const found = findReviewContent(docx);
+  const required = [
+    ...(found.revisions > 0 && revisions === undefined ? ['revisions'] : []),
+    ...(found.comments > 0 && comments === undefined ? ['comments'] : []),
+    ...(found.macroParts.length > 0 && macros === undefined ? ['macros'] : []),
+  ];
+  if (required.length > 0) throw new SanitizeChoiceError(found, required);
+  const { buffer, report } = scrubDocxBuffer(docx, {
+    purgePII: true,
+    purgeBodyPII: c.redactPii === true,
+    acceptAllRevisions: revisions === 'accept',
+    stripComments: comments === 'remove',
+    ...(macros === 'strip' ? { stripMacros: true } : macros === 'keep' ? { allowMacros: true } : {}),
+    ...(c.replacementAuthor !== undefined ? { replacementAuthor: c.replacementAuthor } : {}),
+    // Metadata is always removed (title, subject, keywords, dates, authorship). `zeroRetention: false` keeps the descriptive properties.
+    zeroRetention: c.zeroRetention ?? true,
+  });
+  return { buffer, report: { ...report, kept: findReviewContent(buffer), bodyTextRedacted: report.bodyPII > 0 } };
 }

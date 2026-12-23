@@ -1,7 +1,7 @@
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 923-1076).
 // Zero logic edits.
 import { z } from 'zod';
-import { OperationSchema, SanitizeOptionsSchema } from '../../../internal';
+import { OperationSchema, SanitizeChoicesSchema } from '../../../internal';
 
 // ── Strict input schemas (no loose records; batch reuses the strict union) ───
 export const OpenDocumentSchema = z
@@ -213,7 +213,7 @@ export const GetStatsSchema = z
 export const SanitizeDocumentSchema = z
   .object({
     sessionId: z.string().min(1).max(128),
-    ...SanitizeOptionsSchema.shape,
+    ...SanitizeChoicesSchema.shape,
   })
   .strict();
 

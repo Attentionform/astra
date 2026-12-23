@@ -9,13 +9,12 @@ import { useReproducibleOutput } from '../../../tests/helpers/reproducible';
 useReproducibleOutput();
 
 /**
- * `--keep-revisions` and `--keep-comments` turn off one step of the metadata preset (accept the tracked changes,
- * remove the comments) and nothing else. This file runs the real command on a Word-made file and on a generated one.
+ * `--revisions keep` and `--comments keep` leave that content in the file, and everything unseen is still removed from it.
+ * This file runs the real command on a Word-made file and on a generated one.
  */
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 // Word-made: a deleted paragraph that carries a comment thread; properties, authors and edit-session tags in it.
 const WORD_FIXTURE = path.join(ROOT, 'tests', 'fixtures', 'word-revisions', 'delete-paragraph-comment-thread.docx');
-const GUIDE = fs.readFileSync(path.join(ROOT, 'docs', 'cli-guide.md'), 'utf8');
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const ACCOUNT_ID = 'S-1-5-21-123456789-alice@corp.example';
@@ -110,9 +109,9 @@ const has = (r: Result, name: string): boolean => r.zip!.getEntry(name) !== null
 const revisions = (xml: string): number => (xml.match(/<w:(?:ins|del)[ >]/g) ?? []).length;
 const texts = (xml: string): string[] => Array.from(xml.matchAll(/<w:(?:t|delText)[^>]*>([^<]*)</g), m => m[1]);
 
-describe('--keep-revisions', () => {
+describe('--revisions keep', () => {
   it('keeps the tracked changes; removes comments; empties authors; removes edit-session tags and the title', async () => {
-    const r = await sanitize(WORD_FIXTURE, '--keep-revisions');
+    const r = await sanitize(WORD_FIXTURE, '--revisions', 'keep', '--comments', 'remove');
     expect(r.status).toBe(0);
     const xml = doc(r);
     expect(revisions(xml)).toBeGreaterThan(0);
@@ -129,23 +128,22 @@ describe('--keep-revisions', () => {
 
   it('the text of every tracked change is unchanged, so the deleted text is still readable (the warning says so)', async () => {
     const input = new AdmZip(WORD_FIXTURE).readAsText('word/document.xml');
-    const r = await sanitize(WORD_FIXTURE, '--keep-revisions');
+    const r = await sanitize(WORD_FIXTURE, '--revisions', 'keep', '--comments', 'remove');
     expect(texts(doc(r))).toEqual(texts(input));
-    expect(r.err).toMatch(/tracked revisions \(\d+\) kept because of --keep-revisions; deleted text is still readable in this file and the revision dates are kept/);
-    expect(r.err).toMatch(/re-run without --keep-revisions for a file without review history/);
+    expect(r.err).toMatch(/tracked changes kept \(\d+ marks\): deleted text is still readable in this file and the revision dates are kept/);
   });
 
   it('accepts nothing that the plain command accepts: the plain command leaves no tracked change', async () => {
-    const plain = await sanitize(WORD_FIXTURE);
+    const plain = await sanitize(WORD_FIXTURE, '--profile', 'recipient');
     expect(revisions(doc(plain))).toBe(0);
-    const kept = await sanitize(WORD_FIXTURE, '--keep-revisions');
+    const kept = await sanitize(WORD_FIXTURE, '--revisions', 'keep', '--comments', 'remove');
     expect(revisions(doc(kept))).toBe(revisions(new AdmZip(WORD_FIXTURE).readAsText('word/document.xml')));
   });
 });
 
-describe('--keep-comments', () => {
+describe('--comments keep', () => {
   it('keeps the comments; accepts the tracked changes; empties authors; redacts the account id in people.xml', async () => {
-    const r = await sanitize(genFile, '--keep-comments');
+    const r = await sanitize(genFile, '--comments', 'keep', '--revisions', 'accept');
     expect(r.status).toBe(0);
     expect(revisions(doc(r))).toBe(0);
     expect(doc(r)).not.toContain(DELETED_EMAIL);
@@ -155,21 +153,21 @@ describe('--keep-comments', () => {
     const people = r.zip!.readAsText('word/people.xml');
     expect(people).not.toContain(ACCOUNT_ID);
     expect(people).not.toContain('Alice');
-    expect(r.err).toMatch(/comments \(\d+\) kept because of --keep-comments; the comment dates are kept/);
+    expect(r.err).toMatch(/comments kept \(\d+\): the comment dates are kept/);
     expect((await validateDocxBuffer(fs.readFileSync(r.file))).errors ?? []).toEqual([]);
   });
 
   it('a comment on text that accepting removes goes with that text, as in Word', async () => {
-    const r = await sanitize(WORD_FIXTURE, '--keep-comments');
+    const r = await sanitize(WORD_FIXTURE, '--comments', 'keep', '--revisions', 'accept');
     expect(r.status).toBe(0);
     expect(doc(r)).not.toContain('commentReference');
     expect((await validateDocxBuffer(fs.readFileSync(r.file))).errors ?? []).toEqual([]);
   });
 });
 
-describe('both flags, and the combinations', () => {
-  it('--keep-revisions --keep-comments keeps both, authors empty, account id gone, file valid', async () => {
-    const r = await sanitize(genFile, '--keep-revisions', '--keep-comments');
+describe('both kept, and the combinations', () => {
+  it('keeping both, authors empty, account id gone, file valid', async () => {
+    const r = await sanitize(genFile, '--revisions', 'keep', '--comments', 'keep');
     expect(r.status).toBe(0);
     expect(revisions(doc(r))).toBe(2);
     expect(doc(r)).toContain('commentReference');
@@ -179,8 +177,8 @@ describe('both flags, and the combinations', () => {
     expect((await validateDocxBuffer(fs.readFileSync(r.file))).errors ?? []).toEqual([]);
   });
 
-  it('--metadata-only --keep-revisions --keep-comments touches the properties, authors and tags only: same text, same revisions, same comments', async () => {
-    const r = await sanitize(WORD_FIXTURE, '--metadata-only', '--keep-revisions', '--keep-comments');
+  it('keeping both touches the properties, authors and tags only: same text, same revisions, same comments', async () => {
+    const r = await sanitize(WORD_FIXTURE, '--revisions', 'keep', '--comments', 'keep');
     expect(r.status).toBe(0);
     const input = new AdmZip(WORD_FIXTURE);
     expect(texts(doc(r))).toEqual(texts(input.readAsText('word/document.xml')));
@@ -192,175 +190,31 @@ describe('both flags, and the combinations', () => {
     expect(r.zip!.readAsText('word/comments.xml')).not.toContain('Reviewer');
   });
 
-  it('--keep-revisions --client-safe: personal data inside the deleted text is redacted and the revision stays', async () => {
-    const r = await sanitize(genFile, '--keep-revisions', '--client-safe');
+  it('revisions kept, text redacted: personal data inside the deleted text is redacted and the revision stays', async () => {
+    const r = await sanitize(genFile, '--revisions', 'keep', '--comments', 'remove', '--redact-pii');
     expect(r.status).toBe(0);
     expect(doc(r)).not.toContain(DELETED_EMAIL);
     expect(revisions(doc(r))).toBe(2);
-    expect(r.err).toMatch(/kept because of --keep-revisions/);
-    expect(r.err).toMatch(/re-run without --keep-revisions/);
+    expect(r.err).toMatch(/tracked changes kept/);
     expect(has(r, 'word/comments.xml')).toBe(false);
   });
 
-  it('--keep-comments --client-safe: the email inside a kept comment is redacted', async () => {
-    const r = await sanitize(genFile, '--keep-comments', '--client-safe');
+  it('comments kept, text redacted: the email inside a kept comment is redacted', async () => {
+    const r = await sanitize(genFile, '--comments', 'keep', '--revisions', 'accept', '--redact-pii');
     expect(r.status).toBe(0);
     expect(r.zip!.readAsText('word/comments.xml')).not.toContain(COMMENT_EMAIL);
     expect(r.zip!.readAsText('word/people.xml')).not.toContain(ACCOUNT_ID);
     expect(revisions(doc(r))).toBe(0);
   });
 
-  it('--zero-retention keeps both and says "survive", as before', async () => {
-    const r = await sanitize(genFile, '--zero-retention');
-    expect(r.status).toBe(0);
-    expect(revisions(doc(r))).toBe(2);
-    expect(r.err).toMatch(/tracked revisions \(2\) survive/);
-    expect(r.err).not.toMatch(/because of --keep/);
-  });
-});
-
-describe('conflicts are a usage error that names both flags and writes nothing', () => {
-  for (const [flags, a, b] of [
-    [['--keep-revisions', '--accept-all-revisions'], '--keep-revisions', '--accept-all-revisions'],
-    [['--keep-comments', '--strip-comments'], '--keep-comments', '--strip-comments'],
-    [['--accept-all-revisions', '--keep-revisions'], '--keep-revisions', '--accept-all-revisions'],
-  ] as const) {
-    it(flags.join(' '), async () => {
-      const r = await sanitize(genFile, ...flags);
-      expect(r.status).toBe(2);
-      expect(r.err).toContain(a);
-      expect(r.err).toContain(b);
-      expect(r.err).toMatch(/contradict each other/);
-      expect(fs.existsSync(r.file)).toBe(false);
-    });
-  }
-});
-
-describe('the result line and --json say what happened', () => {
-  async function json(...flags: string[]): Promise<Record<string, unknown>> {
-    const file = path.join(dir, `out-${n++}.docx`);
-    stdout.length = 0;
-    const status = await run(['--json', 'sanitize', genFile, file, ...flags]);
-    expect(status).toBe(0);
-    return JSON.parse(stdout.join('\n'));
-  }
-
-  it('metadataOnly is named only when --metadata-only was given, on the line and in JSON', async () => {
-    for (const flags of [[], ['--zero-retention'], ['--replacement-author', 'X'], ['--strip-comments'], ['--keep-revisions'], ['--keep-comments']]) {
-      const r = await sanitize(genFile, ...flags);
-      expect(r.out, flags.join(' ')).not.toMatch(/metadataOnly/);
-      expect(await json(...flags), flags.join(' ')).not.toHaveProperty('metadataOnly');
-    }
-    const r = await sanitize(genFile, '--metadata-only');
-    expect(r.out).toMatch(/bodyLocations=none metadataOnly revisions=/);
-    expect((await json('--metadata-only')).metadataOnly).toBe(true);
-    // the run that redacts the body never carried the label
-    expect((await sanitize(genFile, '--client-safe')).out).not.toMatch(/metadataOnly/);
-  });
-
-  it('keptRevisions and keptComments say what the run left in the file', async () => {
-    const table: [string[], boolean, boolean][] = [
-      [[], false, false],
-      [['--metadata-only'], false, false],
-      [['--client-safe'], false, false],
-      [['--keep-revisions'], true, false],
-      [['--keep-comments'], false, true],
-      [['--keep-revisions', '--keep-comments'], true, true],
-      [['--zero-retention'], true, true],
-      [['--strip-comments'], true, false],
-      [['--accept-all-revisions'], false, true],
-    ];
-    for (const [flags, revs, comments] of table) {
-      const payload = await json(...flags);
-      expect([payload.keptRevisions, payload.keptComments], flags.join(' ')).toEqual([revs, comments]);
-    }
-  });
-
-  it('the warnings in JSON carry the kept-because sentences', async () => {
-    const payload = await json('--keep-revisions', '--keep-comments');
-    expect((payload.warnings as string[]).join(' ')).toMatch(/kept because of --keep-revisions/);
-    expect((payload.warnings as string[]).join(' ')).toMatch(/kept because of --keep-comments/);
-  });
 });
 
 describe('the warning counts comments, not their markers', () => {
   it('one comment is reported as one, and three comments as three', async () => {
-    expect((await sanitize(genFile, '--keep-comments')).err).toMatch(/comments \(1\) kept because of --keep-comments/);
-    expect((await sanitize(genFile, '--zero-retention')).err).toMatch(/comments \(1\) survive/);
-    const input = new AdmZip(WORD_FIXTURE);
-    const threeComments = (input.readAsText('word/comments.xml').match(/<w:comment[\s>]/g) ?? []).length;
+    expect((await sanitize(genFile, '--comments', 'keep', '--revisions', 'keep')).err).toContain('comments kept (1)');
+    const threeComments = (new AdmZip(WORD_FIXTURE).readAsText('word/comments.xml').match(/<w:comment[\s>]/g) ?? []).length;
     expect(threeComments).toBeGreaterThan(1);
-    expect((await sanitize(WORD_FIXTURE, '--zero-retention')).err).toContain(`comments (${threeComments}) survive`);
-  });
-});
-
-describe('the --metadata-only hint', () => {
-  it('is printed once when --metadata-only accepted tracked changes or removed comments', async () => {
-    const r = await sanitize(genFile, '--metadata-only');
-    const notes = r.err.split('\n').filter(l => l.includes('sanitize NOTE: --metadata-only accepted'));
-    expect(notes).toHaveLength(1);
-    expect(notes[0]).toMatch(/accepted 2 tracked changes and removed \d+ comments, as bare sanitize does\. To keep them, add --keep-revisions and\/or --keep-comments\./);
-  });
-
-  it('is not printed for bare sanitize, with a keep flag, under --json, or when there was nothing to remove', async () => {
-    expect((await sanitize(genFile)).err).not.toMatch(/--metadata-only accepted/);
-    expect((await sanitize(genFile, '--metadata-only', '--keep-revisions')).err).not.toMatch(/--metadata-only accepted/);
-    expect((await sanitize(genFile, '--metadata-only', '--keep-comments')).err).not.toMatch(/--metadata-only accepted/);
-    stderr.length = 0;
-    await run(['--json', 'sanitize', genFile, path.join(dir, `out-${n++}.docx`), '--metadata-only']);
-    expect(stderr.join('\n')).not.toMatch(/--metadata-only accepted/);
-    const plain = path.join(dir, 'plain.docx');
-    fs.writeFileSync(plain, createBlankDocxBuffer('blank'));
-    expect((await sanitize(plain, '--metadata-only')).err).not.toMatch(/--metadata-only accepted/);
-  });
-});
-
-describe('the warning does not name --metadata-only for a run that did not use it', () => {
-  it('bare sanitize and --zero-retention say how to redact the body without mentioning --metadata-only', async () => {
-    for (const flags of [[], ['--zero-retention']]) {
-      const r = await sanitize(genFile, ...flags);
-      expect(r.err, flags.join(' ')).toMatch(/body PII survives \(body text kept; re-run with --redact-pii or --client-safe to redact\)/);
-      expect(r.err, flags.join(' ')).not.toMatch(/--metadata-only/);
-    }
-  });
-});
-
-describe('help and documentation', () => {
-  it('sanitize --help lists both flags', async () => {
-    stdout.length = 0;
-    expect(await run(['sanitize', '--help'])).toBe(0);
-    const help = stdout.join('\n');
-    expect(help).toMatch(/--keep-revisions/);
-    expect(help).toMatch(/--keep-comments/);
-  });
-
-  /** Cells of the sanitization-mode table row whose first cell names `mode`. */
-  function modeRow(mode: string): string[] {
-    const line = GUIDE.split('\n').find(l => l.trimStart().startsWith('|') && l.split('|')[1]?.replace(/[`*\s]/g, '') === mode.replace(/[`*\s]/g, ''));
-    if (!line) throw new Error(`no row for ${mode} in docs/cli-guide.md`);
-    return line.split('|').slice(1, -1).map(c => c.replace(/[*\s]/g, '').toLowerCase());
-  }
-
-  it('the mode table rows match what the commands do (columns: mode, properties, tags, comments, tracked changes, body)', async () => {
-    const rows: [string, string[]][] = [
-      ['`--keep-revisions`', ['--keep-revisions']],
-      ['`--keep-comments`', ['--keep-comments']],
-      ['`--keep-revisions --keep-comments`', ['--keep-revisions', '--keep-comments']],
-    ];
-    for (const [label, flags] of rows) {
-      const cells = modeRow(label);
-      const r = await sanitize(genFile, ...flags);
-      expect(cells[3], label).toBe(has(r, 'word/comments.xml') ? 'kept' : 'scrubbed');
-      expect(cells[4], label).toBe(revisions(doc(r)) > 0 ? 'kept' : 'accepted');
-      expect(cells[5], label).toBe(doc(r).includes(DELETED_EMAIL) || texts(doc(r)).join(' ').includes('commented') ? 'preserved' : 'redacted');
-    }
-  });
-
-  it('the guide documents both flags, the conflicts, the dates, and the opposite MCP default', () => {
-    expect(GUIDE).toMatch(/\| `--keep-revisions` \|/);
-    expect(GUIDE).toMatch(/\| `--keep-comments` \|/);
-    expect(GUIDE).toMatch(/usage error \(exit code 2\)/);
-    expect(GUIDE).toMatch(/dates of kept revisions and comments stay/);
-    expect(GUIDE).toMatch(/CLI and MCP have opposite defaults/);
+    expect((await sanitize(WORD_FIXTURE, '--comments', 'keep', '--revisions', 'keep')).err).toContain(`comments kept (${threeComments})`);
+    expect((await sanitize(WORD_FIXTURE, '--profile', 'recipient')).out).toContain(`comments=${threeComments} `);
   });
 });

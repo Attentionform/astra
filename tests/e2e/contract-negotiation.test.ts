@@ -155,7 +155,7 @@ describe('a contract negotiation between two reviewers', () => {
   });
 
   it('the copy for the client carries no revisions, comments or reviewer names', async () => {
-    await ws.ok(['sanitize', 'agreed.docx', 'client.docx', '--client-safe']);
+    await ws.ok(['sanitize', 'agreed.docx', 'client.docx', '--profile', 'recipient', '--redact-pii']);
     const { default: AdmZip } = await import('adm-zip');
     const everything = new AdmZip(ws.read('client.docx'))
       .getEntries()

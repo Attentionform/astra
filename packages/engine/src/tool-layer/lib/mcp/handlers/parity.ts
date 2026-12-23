@@ -12,8 +12,8 @@
 // Engine reuse (no second implementations):
 // - stats counters: computeDocStats from @attentionform/astra-engine (the same definition
 //   CLI stats prints).
-// - scrub: validateSanitizeOptionsStrict + sanitizeDocxBuffer from
-//   @attentionform/astra-engine (the exact validator + buffer scrub CLI sanitize calls).
+// - scrub: sanitizeDocxBuffer from
+//   the engine (the same rule and buffer scrub that CLI sanitize and Document.sanitize use).
 // - repair: the core rezip hook (the same hook CLI normalize drives through
 //   applyNormalizerForDisplay).
 // - ingest: handleComposeDocument (the compose tool itself), so an imported
@@ -24,7 +24,7 @@ import { adoptForkNumbering } from '../../fork-numbering';
 import * as fs from 'fs';
 import * as path from 'path';
 import { DocxParser, type DocumentAST, computeDocStats, sanitizeDocxBuffer, type ValidationResult } from '../../../../internal';
-import { AdmZip, PII_COVERAGE, roundedPageTerms, piiCoverageSentence, refreshAstInPlace, cloneAST, revisionsRemedy, toError, validateSanitizeOptionsStrict, BASELINE_MAX_ERRORS, judgeAgainstBaseline, repairDocxBuffer, commitStateIfDiffersFromHead, type BaselineVerdict } from '../../../../internal';
+import { AdmZip, PII_COVERAGE, roundedPageTerms, piiCoverageSentence, refreshAstInPlace, cloneAST, revisionsRemedy, toError, BASELINE_MAX_ERRORS, judgeAgainstBaseline, repairDocxBuffer, commitStateIfDiffersFromHead, getHistory, type BaselineVerdict } from '../../../../internal';
 import { introducedError, resolveBaseline, strictValidationDefault, toAuditValidation, type AuditValidation } from '../baseline-gate';
 import {
   canonicalizeForMcp,
@@ -239,6 +239,10 @@ export interface SanitizeDocumentOk {
   strippedComments: number;
   strippedMacros: string[];
   macroParts: string[];
+  kept: { revisions: number; comments: number; macroParts: string[] };
+  bodyTextRedacted: boolean;
+  historyRetained: boolean;
+  historyWarning?: string;
   filesTouched: string[];
   droppedRogue: string[];
   revisionsPending: number;
@@ -248,9 +252,8 @@ export interface SanitizeDocumentOk {
 }
 
 /**
- * sanitize_document: scrub the open session through the engine scrub path
- * (validateSanitizeOptionsStrict + sanitizeDocxBuffer — the exact validator
- * and buffer scrub CLI sanitize calls). The sanitized bytes replace the live
+ * sanitize_document: scrub the open session through `sanitizeDocxBuffer`
+ * (the same rule CLI sanitize and Document.sanitize use). The sanitized bytes replace the live
  * package (snapshot restore on the same parser, AST refreshed in place), the
  * revision bumps, and the redo chain clears (a fresh edit invalidates redo).
  * Never throws.
@@ -264,19 +267,22 @@ export async function handleSanitizeDocument(
     const detail = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
     return invalidInput(`sanitize_document: invalid input. ${detail}`);
   }
-  const { sessionId, ...scrubInput } = parsed.data;
-  let options: ReturnType<typeof validateSanitizeOptionsStrict>['options'];
-  try {
-    options = validateSanitizeOptionsStrict(scrubInput).options;
-  } catch (err: unknown) {
-    return mcpErrorFrom(err, 'E_VALIDATION', 'Retry sanitize_document with a strict subset of the documented scrub options.');
-  }
+  const { sessionId, ...choices } = parsed.data;
   try {
     return await store.withSession(sessionId, async (handle) => {
       // Flush live edits through the core hook first (same bytes a save
       // would persist), then scrub the buffer through the engine path.
       const live = handle.parser.rezip();
-      const { buffer, report } = sanitizeDocxBuffer(live, options);
+      const { buffer, report } = sanitizeDocxBuffer(live, choices);
+      // The versions that history keeps were made before this run.
+      let historyRetained = false;
+      if (path.isAbsolute(handle.filePath)) {
+        try {
+          historyRetained = (await getHistory(handle.filePath)).length > 0;
+        } catch {
+          historyRetained = false;
+        }
+      }
       const restored = new Map<string, Buffer>();
       const snap = new AdmZip(buffer);
       for (const entry of snap.getEntries()) {
@@ -309,6 +315,10 @@ export async function handleSanitizeDocument(
         strippedComments: report.strippedComments,
         strippedMacros: [...report.strippedMacros],
         macroParts: [...report.macroParts],
+        kept: report.kept,
+        bodyTextRedacted: report.bodyTextRedacted,
+        historyRetained,
+        ...(historyRetained ? { historyWarning: 'The history of this file still holds earlier versions, with what was removed now. It is in the .astra folder beside the file.' } : {}),
         filesTouched: [...report.filesTouched],
         droppedRogue: [...report.droppedRogue],
         revisionsPending,

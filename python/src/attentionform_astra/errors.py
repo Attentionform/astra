@@ -42,6 +42,11 @@ class NotFoundError(AstraError):
     """A file or a node does not exist (``E_NOT_FOUND``)."""
 
 
+class NeedsChoiceError(AstraError):
+    """``sanitize`` must be told what to do with tracked changes, comments or macros. Nothing was changed. ``details`` holds ``found`` (the
+    counts) and ``requiredOptions``."""
+
+
 class SandboxError(AstraError):
     """A path is outside the allowed folders (``E_SANDBOX``)."""
 
@@ -69,6 +74,7 @@ _BY_CODE = {
     "E_SESSION": SessionError,
     "E_STATE": SessionError,
     "E_TIMEOUT": WorkerTimeout,
+    "E_NEEDS_CHOICE": NeedsChoiceError,
 }
 
 
