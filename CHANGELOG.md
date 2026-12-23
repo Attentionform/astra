@@ -34,6 +34,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- Python keyword options are snake_case (`track_changes`, `dry_run`, `case_sensitive`); a camelCase keyword is refused with the name to write. Raw operations and `doc.call` keep the protocol names.
 - History names only node ids that the document has; after a compose it listed working names such as `md_0001`.
 - With history off, a library `revert`, `previewRevert` or `redo` says that the document keeps no history and to open it with `history: true`; before, it said to save first. The original's reason is `no-history` when there is none (`predates-feature` is only for an old history).
 - History entries, the first one too, carry the author chosen for the session (`author`, `--author`, `ASTRA_AUTHOR`) unless a save names another. Before, they said `ASTra Agent`.

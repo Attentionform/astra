@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Sequence, Union, Tuple
 
@@ -19,12 +20,30 @@ def _given(**values: Any) -> Dict[str, Any]:
     return {key: value for key, value in values.items() if value is not None}
 
 
+#: The one option whose name in the protocol has an underscore too.
+_PROTOCOL_UNDERSCORE = frozenset({"tagged_pdf"})
+
+
+def _wire(options: Dict[str, Any]) -> Dict[str, Any]:
+    """Keyword options as the protocol names them: ``track_changes`` is ``trackChanges``. A protocol name given as a keyword is refused with the
+    Python one, so that there is one way to write each option. Raw operations and ``doc.call`` take the protocol's names."""
+    named: Dict[str, Any] = {}
+    for name, value in options.items():
+        if any(letter.isupper() for letter in name):
+            snake = re.sub(r"[A-Z]", lambda m: "_" + m.group(0).lower(), name)
+            raise ValidationError("E_VALIDATION", f'"{name}" is not a keyword option.', f"Python options are snake_case: write {snake}.")
+        first, *rest = name.split("_")
+        named[name if name in _PROTOCOL_UNDERSCORE else first + "".join(part[:1].upper() + part[1:] for part in rest)] = value
+    return named
+
+
 class Transaction:
     """Collects edits and applies them as one atomic batch when the ``with`` block ends without an error. After an error nothing is applied."""
 
     def __init__(self, document: "Document", **options: Any) -> None:
         self._document = document
         self._options = options
+        _wire(options)  # a wrong name is refused here, not at the end of the block
         self.operations: List[Operation] = []
         self.result: Optional[Dict[str, Any]] = None
 
@@ -33,19 +52,19 @@ class Transaction:
         return self
 
     def replace(self, target: str, text: str, **options: Any) -> "Transaction":
-        return self.add(_replace(target, text, options))
+        return self.add(_replace(target, text, _wire(options)))
 
     def replace_text(self, find: str, text: str, *, target: str = "document", **options: Any) -> "Transaction":
-        return self.add(_replace_text(find, text, target, options))
+        return self.add(_replace_text(find, text, target, _wire(options)))
 
     def add_paragraph(self, text: str, **options: Any) -> "Transaction":
-        return self.add(_paragraph(text, options))
+        return self.add(_paragraph(text, _wire(options)))
 
     def add_heading(self, text: str, *, level: int = 1, **options: Any) -> "Transaction":
-        return self.add(_heading(text, level, options))
+        return self.add(_heading(text, level, _wire(options)))
 
     def table(self, rows: Sequence[Sequence[Cell]], **options: Any) -> "Transaction":
-        return self.add(_table(rows, options))
+        return self.add(_table(rows, _wire(options)))
 
     def delete(self, *targets: str) -> "Transaction":
         return self.add(*_deletes(targets))
@@ -165,8 +184,9 @@ class Document:
 
     def inspect(self, fidelity: str = "compact", **options: Any) -> str:
         """The document as the text that agents read: one row for each node, with its id. The whole document, unless a window is asked for with
-        ``offset``, ``limit``, ``aroundNode``, ``window`` or ``maxTokens``. It returns the text only: use :meth:`list_revisions`,
+        ``offset``, ``limit``, ``around_node``, ``window`` or ``max_tokens``. It returns the text only: use :meth:`list_revisions`,
         :meth:`list_comments` or :meth:`read` for the tracked changes and comments."""
+        options = _wire(options)
         if "include" in options or "revisionId" in options or "commentId" in options:
             raise TypeError("inspect() returns text only. Use doc.list_revisions(), doc.list_comments() or doc.read(include=[...]) for tracked changes and comments.")
         params: Dict[str, Any] = {"fidelity": fidelity, **options}
@@ -178,7 +198,7 @@ class Document:
     def read(self, fidelity: str = "compact", **options: Any) -> Dict[str, Any]:
         """The whole answer of ``inspect_document``: ``toonText`` and the window fields, and with ``include=["revisions", "comments"]`` the tracked
         changes and the comment threads (``revisions``, ``comments``)."""
-        return self._call("inspect_document", {"fidelity": fidelity, **options})
+        return self._call("inspect_document", {"fidelity": fidelity, **_wire(options)})
 
     def list_revisions(self, *, offset: Optional[int] = None, limit: Optional[int] = None, id: Optional[int] = None) -> Any:
         """The tracked changes of the whole package, a page at a time, or one in full with ``id``."""
@@ -204,28 +224,28 @@ class Document:
 
     def search(self, query: str, **options: Any) -> Dict[str, Any]:
         """Finds text in the whole document. The reply holds ``total`` and ``matches`` (each with an ``id`` that an edit can target)."""
-        return self._call("search_content", {"query": query, **options})
+        return self._call("search_content", {"query": query, **_wire(options)})
 
     # -- editing ---------------------------------------------------------------------------------
 
     def batch(self, operations: Sequence[Operation], **options: Any) -> Dict[str, Any]:
         """Applies the operations as one atomic batch: when one fails, none is applied and :class:`BatchError` is raised."""
-        return self._call("execute_batch", {"operations": list(operations), **options}, batch=True)
+        return self._call("execute_batch", {"operations": list(operations), **_wire(options)}, batch=True)
 
     def replace(self, target: str, text: str, **options: Any) -> Dict[str, Any]:
-        return self.batch([_replace(target, text, options)])
+        return self.batch([_replace(target, text, _wire(options))])
 
     def replace_text(self, find: str, text: str, *, target: str = "document", **options: Any) -> Dict[str, Any]:
-        return self.batch([_replace_text(find, text, target, options)])
+        return self.batch([_replace_text(find, text, target, _wire(options))])
 
     def add_paragraph(self, text: str, **options: Any) -> Dict[str, Any]:
-        return self.batch([_paragraph(text, options)])
+        return self.batch([_paragraph(text, _wire(options))])
 
     def add_heading(self, text: str, *, level: int = 1, **options: Any) -> Dict[str, Any]:
-        return self.batch([_heading(text, level, options)])
+        return self.batch([_heading(text, level, _wire(options))])
 
     def table(self, rows: Sequence[Sequence[Cell]], **options: Any) -> Dict[str, Any]:
-        return self.batch([_table(rows, options)])
+        return self.batch([_table(rows, _wire(options))])
 
     def delete(self, *targets: str) -> Dict[str, Any]:
         return self.batch(_deletes(targets))
@@ -236,7 +256,7 @@ class Document:
         Without an anchor a new document from a built-in template has its placeholder body replaced, as ``Astra.create(markdown=...)`` does. An
         edited body is kept and the Markdown goes after it; ``body="replace"`` removes it. ``sampleBody`` in the result says which happened.
         """
-        params: Dict[str, Any] = {"markdown": markdown, **options}
+        params: Dict[str, Any] = {"markdown": markdown, **_wire(options)}
         if anchor is not None:
             params["anchor"] = anchor
         if position is not None:
@@ -274,7 +294,7 @@ class Document:
 
         A document made by ``Astra.create()`` without a path has no file yet, so ``save()`` needs a ``path``.
         """
-        params: Dict[str, Any] = dict(options)
+        params: Dict[str, Any] = _wire(options)
         if path is not None:
             params["outPath"] = self._astra._resolve(path)
         elif self._save_as is not None:
@@ -360,31 +380,31 @@ class Document:
 
     def to_pdf(self, path: str, **options: Any) -> Dict[str, Any]:
         """Renders the document to a PDF file (needs LibreOffice, or Word on Windows)."""
-        return self._call("export_document", {"format": "pdf", "outPath": self._astra._resolve(path), **options}, timeout=600.0)
+        return self._call("export_document", {"format": "pdf", "outPath": self._astra._resolve(path), **_wire(options)}, timeout=600.0)
 
     def to_pdf_bytes(self, **options: Any) -> bytes:
         """The document as the bytes of a PDF (needs LibreOffice, or Word on Windows). Goes through a private temporary file, as ``to_bytes`` does."""
         with tempfile.TemporaryDirectory(prefix="astra-pdf-", dir=self._astra._scratch()) as folder:
             target = os.path.join(folder, "document.pdf")
-            self._call("export_document", {"format": "pdf", "outPath": target, **options}, timeout=600.0)
+            self._call("export_document", {"format": "pdf", "outPath": target, **_wire(options)}, timeout=600.0)
             with open(target, "rb") as handle:
                 return handle.read()
 
     def to_markdown(self, **options: Any) -> str:
         """The document as Markdown text."""
-        result = self._call("export_document", {"format": "markdown", **options})
+        result = self._call("export_document", {"format": "markdown", **_wire(options)})
         return str(result.get("content", ""))
 
     def to_html(self, **options: Any) -> str:
-        result = self._call("export_document", {"format": "html", **options})
+        result = self._call("export_document", {"format": "html", **_wire(options)})
         return str(result.get("content", ""))
 
     def export(self, format: str, *, out_path: Optional[str] = None, **options: Any) -> Dict[str, Any]:
         """Exports the document with every option of the ``export_document`` tool: ``format`` is ``html``, ``markdown`` (or ``md``) or ``pdf``. Without
         ``out_path`` the result holds the text in ``content`` (Markdown and HTML); with it the file is written and the result names it, with the image
-        files of a Markdown export (``imageMode="file"``, ``assetPrefix``). Other options go as the tool names them (``view``, ``tagged_pdf``,
-        ``renderer``, ``showMarkup``, ...). ``to_markdown``, ``to_html`` and ``to_pdf`` are the short forms."""
-        params: Dict[str, Any] = {"format": format, **options}
+        files of a Markdown export (``image_mode="file"``, ``asset_prefix``). Other options are the tool's, written in snake_case (``view``, ``tagged_pdf``,
+        ``renderer``, ``show_markup``, ...). ``to_markdown``, ``to_html`` and ``to_pdf`` are the short forms."""
+        params: Dict[str, Any] = {"format": format, **_wire(options)}
         if out_path is not None:
             params["outPath"] = self._astra._resolve(out_path)
         return self._call("export_document", params, timeout=600.0 if format == "pdf" else None)

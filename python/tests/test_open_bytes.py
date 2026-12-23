@@ -20,7 +20,7 @@ def test_nothing_of_the_upload_stays_on_disk(command, upload):
     with Astra(roots=[], command=command) as astra:
         doc = astra.open_bytes(upload, author="Reviewer")
         assert _left(astra._scratch()) == []
-        doc.replace_text("100", "90", trackChanges=True)
+        doc.replace_text("100", "90", track_changes=True)
         assert "90" in doc.to_markdown(view="final")
         assert b"PK" == doc.to_bytes()[:2]
         history = doc.history()
@@ -44,7 +44,7 @@ def test_bytes_that_are_no_document_are_refused_and_removed(command):
 def test_author_and_validation_apply(command, upload):
     with Astra(roots=[], command=command) as astra:
         doc = astra.open_bytes(upload, author="Reviewer")
-        doc.replace_text("100", "90", trackChanges=True)
+        doc.replace_text("100", "90", track_changes=True)
         assert {r["author"] for r in doc.list_revisions()["revisions"]} == {"Reviewer"}
         doc.validate()  # raises ValidationError when the document is not valid
 
@@ -71,7 +71,7 @@ def test_a_sanitized_copy_never_closes_the_callers_document(command, upload):
 
     with Astra(roots=[], command=command, max_documents=1) as astra:
         doc = astra.open_bytes(upload)
-        doc.replace_text("100", "90", trackChanges=True)
+        doc.replace_text("100", "90", track_changes=True)
         with pytest.raises(NeedsChoiceError) as refused:
             doc.sanitized_copy()
         assert refused.value.details["requiredOptions"] == ["revisions"]
