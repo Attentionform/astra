@@ -70,8 +70,10 @@ export function canonicalXml(node: Node, skipBookmarkIds: ReadonlySet<string> = 
     if (el.tagName === 'w:gridCol' && a.name === 'w:w') continue;
     // Word recomputes the legacy hexadecimal w:val of w:tblLook from the flag attributes next to it.
     if (el.tagName === 'w:tblLook' && a.name === 'w:val') continue;
-    // The colour of a rule or border is the look of the guide that made the document, not content: a template made with a guide has the same body.
+    // The colour of a rule, a border or a shading is the look of the guide that made the document, not content: a template made with a guide
+    // has the same body. That there is a border or a shading still counts.
     if (a.name === 'w:color' && BORDER_SIDES.has(el.tagName)) continue;
+    if (a.name === 'w:fill' && el.tagName === 'w:shd') continue;
     // Word numbers the bookmarks again from 1, closing the gaps that a build leaves, so a bookmark is its place in the run of them, not its number.
     if (a.name === 'w:id' && (el.tagName === 'w:bookmarkStart' || el.tagName === 'w:bookmarkEnd')) {
       if (!bookmarkNumbers.has(a.value)) bookmarkNumbers.set(a.value, String(bookmarkNumbers.size + 1));

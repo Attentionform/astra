@@ -1,8 +1,7 @@
 import type { DocxParser } from '../parser';
 import { REGION_END, REGION_START, findRegion, findSlot, hashNodes } from './template-canonical';
 import { pageSetupFromSectPr } from '../parser/sections';
-import { pristineHashes, readMadeLook } from '../templates/pristine';
-import type { TemplateLook } from '../templates/themes';
+import { pristineHashes } from '../templates/pristine';
 import { LETTER, type PageSetup } from '../templates/lib';
 import { designVersionOf } from '../templates';
 import { unescapeMarkedText } from './text-spans';
@@ -46,8 +45,6 @@ export interface TemplateMarker {
   template: string;
   version: number;
   composed: boolean;
-  /** The look of the style guide this document was made with, when it made the body differ from the stock template. */
-  look?: TemplateLook;
 }
 
 export function readTemplateMarker(parser: DocxParser): TemplateMarker | null | 'invalid' {
@@ -55,11 +52,9 @@ export function readTemplateMarker(parser: DocxParser): TemplateMarker | null | 
   if (xml === null) return null;
   const m = MARKER_RE.exec(xml);
   if (!m) return null;
-  const parsed = /^([a-z0-9-]+)@(\d+)(?::look=([A-Za-z0-9_-]{1,4000}))?(:composed)?$/.exec(m[1].trim());
+  const parsed = /^([a-z0-9-]+)@(\d+)(:composed)?$/.exec(m[1].trim());
   if (!parsed) return 'invalid';
-  const look = parsed[3] === undefined ? undefined : readMadeLook(parsed[3]);
-  if (look === null) return 'invalid';
-  return { template: parsed[1], version: Number(parsed[2]), composed: parsed[4] !== undefined, ...(look ? { look } : {}) };
+  return { template: parsed[1], version: Number(parsed[2]), composed: parsed[3] !== undefined };
 }
 
 /** Rewrites the marker to the composed state, so a second compose appends. */
@@ -142,11 +137,9 @@ export function planTemplateSeed(parser: DocxParser, options?: { replaceEdited?:
     return { kind: 'append', template, reason: 'TEMPLATE_BOOKMARKS_MISSING', message: `The ${REGION_START} and ${REGION_END} bookmarks are missing, duplicated or out of order, so nothing is replaced and the new content is appended.` };
   }
   const page = pageAt(parser, region.nodes[0]);
-  const stock = pristineHashes(template, page);
-  // The same template drawn with the look of the guide it was made with: its hashes are the engine's own, never the document's.
-  const made = marker.look ? pristineHashes(template, page, marker.look) : null;
+  const pristine = pristineHashes(template, page);
   const now = hashNodes(region.nodes, otherPartsText(parser));
-  const untouched = stock?.region === now || made?.region === now;
+  const untouched = pristine?.region === now;
   if (!untouched && options?.replaceEdited !== true) {
     return { kind: 'append', template, reason: 'TEMPLATE_REGION_EDITED', message: `You edited the sample body of the ${template} template, so your Markdown was added after it. Pass --replace-body (body: "replace") to replace it.` };
   }
@@ -164,16 +157,14 @@ export function planTemplateSeed(parser: DocxParser, options?: { replaceEdited?:
     return { kind: 'append', template, reason: 'TEMPLATE_REGION_EDITED', message: `The placeholder body of the ${template} template is empty, so the new content is appended.` };
   }
   let slot: ReturnType<typeof findSlot> = null;
-  const titleHashes = [stock?.slots.title, made?.slots.title];
-  if (titleHashes.some((hash) => hash !== undefined)) {
+  if (pristine?.slots.title !== undefined) {
     const found = findSlot(body, 'title');
-    if (found && titleHashes.includes(hashNodes(found.nodes, otherPartsText(parser)))) slot = found;
+    if (found && hashNodes(found.nodes, otherPartsText(parser)) === pristine.slots.title) slot = found;
   }
   let subtitleSlot: ReturnType<typeof findSlot> = null;
-  const subtitleHashes = [stock?.slots.subtitle, made?.slots.subtitle];
-  if (subtitleHashes.some((hash) => hash !== undefined)) {
+  if (pristine?.slots.subtitle !== undefined) {
     const found = findSlot(body, 'subtitle');
-    if (found && subtitleHashes.includes(hashNodes(found.nodes, otherPartsText(parser)))) subtitleSlot = found;
+    if (found && hashNodes(found.nodes, otherPartsText(parser)) === pristine.slots.subtitle) subtitleSlot = found;
   }
   return { kind: 'replace', template, regionIds: ids, anchorId: ids[ids.length - 1], boundaries: [region.start, region.end], slot, subtitleSlot };
 }

@@ -8,7 +8,9 @@ import { TEMPLATE_NAMES } from '../../packages/engine/src/index';
 import AdmZip from 'adm-zip';
 import { DOMParser } from '@xmldom/xmldom';
 import { DocxParser, composeDocument, resolveStyleGuide } from '../../packages/engine/src/internal';
-import { pristineHashes, readMadeLook, stampMadeLook } from '../../packages/engine/src/templates/pristine';
+import { pristineHashes } from '../../packages/engine/src/templates/pristine';
+import { BUNDLED_GUIDE_SOURCES } from '../../packages/engine/src/style-guide/bundled-guides.generated';
+import { parseStyleGuide } from '../../packages/engine/src/style-guide/parser';
 import { LETTER } from '../../packages/engine/src/templates/lib';
 import { findRegion, hashNodes } from '../../packages/engine/src/compose/template-canonical';
 
@@ -70,29 +72,36 @@ describe('a template made with a guide that has a logo', () => {
   });
 });
 
-describe('a look that a document names', () => {
-  const encoded = (look: unknown) => Buffer.from(JSON.stringify(look), 'utf8').toString('base64url');
+describe('a guide of your own', () => {
+  // Every colour and font changed, so that whatever a guide can draw into a sample body is drawn.
+  const source = BUNDLED_GUIDE_SOURCES['corporate']!.replace(/#[0-9A-Fa-f]{6}/g, '#336699').replace(/(font[^\n:]*:\s*)[^\n]+/gi, '$1Courier New');
+  const own = parseStyleGuide(source).config;
+  const markdown = '# Heading here\n\nWords.\n';
 
-  it('holds only the keys that a guide can set', () => {
-    expect(readMadeLook(encoded({ colors: { accent: 'AABBCC' }, sizes: { h1: 30 }, bold: { h1: true } }))).not.toBeNull();
-    for (const look of [{ colors: { other: 'AABBCC' } }, { sizes: { other: 12 } }, { bold: { other: true } }, { bold: true }]) {
-      expect(readMadeLook(encoded(look)), JSON.stringify(look)).toBeNull();
+  it.each(TEMPLATE_NAMES.filter((name) => name !== 'blank'))('%s: the sample body is replaced, with or without naming the guide again', async (template) => {
+    for (const options of [{}, { styleGuide: own }]) {
+      const parser = new DocxParser(DocxParser.createNewDocument(template, { guide: own }).rezip());
+      expect((await composeDocument(parser, markdown, options)).sampleBody).toBe('replaced');
     }
   });
 
-  it('is not stamped when it could not be read back', () => {
-    const zip = new AdmZip();
-    const custom = '<property name="AstraTemplate"><vt:lpwstr>report@1</vt:lpwstr></property>';
-    zip.addFile('docProps/custom.xml', Buffer.from(custom, 'utf8'));
-    stampMadeLook(zip, { bodyFont: 'x'.repeat(200) });
-    expect(zip.readAsText('docProps/custom.xml')).toBe(custom);
+  it('keeps a sample body to which shading was added', async () => {
+    const zip = new AdmZip(DocxParser.createNewDocument('memo').rezip());
+    const xml = zip.readAsText('word/document.xml');
+    const start = xml.indexOf('w:name="astra_body_start"');
+    const shaded = xml.slice(0, start) + xml.slice(start).replace('<w:pPr>', '<w:pPr><w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>');
+    expect(shaded).not.toBe(xml);
+    zip.updateFile('word/document.xml', Buffer.from(shaded));
+    expect((await composeDocument(new DocxParser(zip.toBuffer()), markdown, {})).sampleBody).not.toBe('replaced');
   });
+});
 
-  it('does not fill memory: what was measured long ago is measured again', () => {
-    const first = pristineHashes('memo', LETTER, { bodySize: 21 });
-    expect(pristineHashes('memo', LETTER, { bodySize: 21 })).toBe(first);
-    for (let i = 0; i < 70; i++) pristineHashes('memo', LETTER, { bodySize: 100 + i });
-    const again = pristineHashes('memo', LETTER, { bodySize: 21 });
+describe('the measured templates', () => {
+  it('do not fill memory: what was measured long ago is measured again', () => {
+    const first = pristineHashes('memo', LETTER);
+    expect(pristineHashes('memo', LETTER)).toBe(first);
+    for (let i = 0; i < 70; i++) pristineHashes('memo', { ...LETTER, left: 1000 + i });
+    const again = pristineHashes('memo', LETTER);
     expect(again).toEqual(first);
     expect(again).not.toBe(first);
   }, 120_000);

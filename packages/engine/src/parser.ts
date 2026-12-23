@@ -31,7 +31,6 @@ import { CorePropertiesManipulator, parseCorePropertiesXml, registerExistingCore
 import { StylePalette, extractStylePalette } from './ooxml/styles';
 import { clampZipEntryTimes, checkZipBombCeilings, resolveDeterministicZipDate, clampCorePropertiesDates, resolveReproducibleMode } from './zip-hardening';
 import { restampCoreProperties, retypeMainPartAsDocument, TEMPLATE_CUSTOM_NOTE, withoutBuiltInTemplateMarker } from './templates/custom-template';
-import { stampMadeLook } from './templates/pristine';
 import { AUTHOR_ENV, deterministicRevisionIso, resolveDefaultAuthor } from './ooxml/track-changes-emitter';
 import { newDocumentParts, TEMPLATE_NAMES } from './ooxml/new-document-parts';
 import { assertNoXxe, assertNoXxeAdjacent } from './ooxml/xxe-guard';
@@ -4389,7 +4388,6 @@ export class DocxParser {
     })['docProps/core.xml'];
     zip.updateFile('docProps/core.xml', Buffer.from(core, 'utf8'));
     warnings.push(...applyGuideHeaderFooter(zip, guide, { title: '', date: at }));
-    stampMadeLook(zip, guide ? look : undefined);
     if (pinned) clampZipEntryTimes(zip, resolveDeterministicZipDate());
     const parser = new DocxParser(zip.toBuffer());
     // A new document is ASTra's own writing, so its first save normalises every part.
