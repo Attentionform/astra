@@ -59,6 +59,8 @@ export function diffChangedValues(
   let truncated = false;
   const seen = new Set<string>();
   const push = (id: string, b: string, a: string): void => {
+    // A paragraph with no text that came or went changed no value.
+    if (b === a) return;
     if (values.length >= CHANGED_VALUES_MAX) {
       truncated = true;
       return;
@@ -119,6 +121,8 @@ export function diffChangedValuesAcrossParse(
   let truncated = false;
   let positional = false;
   const push = (id: string, b: string, a: string): void => {
+    // A paragraph with no text that came or went changed no value.
+    if (b === a) return;
     if (values.length >= CHANGED_VALUES_MAX) {
       truncated = true;
       return;
