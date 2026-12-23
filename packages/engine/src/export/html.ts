@@ -1,6 +1,6 @@
 import { blockText, characterInTree, drawingMarker, exportBlockText, exportCharacter, isInFallback, isRemoved, visibleText } from '../ooxml/paragraph-text';
 import { hasTextBox, textBoxParagraphs } from '../ooxml/run-model';
-import { isTitleStyle } from '../heading-style';
+import { headingOfNode, isTitleStyle } from '../heading-style';
 import { DocumentAST } from '../ast';
 import type { DocxParser } from '../parser';
 import { DOMParser } from '../ooxml/dom-parser';
@@ -145,6 +145,10 @@ function isDivider(node: ExportNodeLike, text?: string): boolean {
   }
   if ((metaRecordOf(node))?.['isDivider']) {
     return true;
+  }
+  // A heading with words is never a divider: the line under it is how the heading looks.
+  if (trimmed && node.xml && headingOfNode({ xml: node.xml as Element })) {
+    return false;
   }
   if (node.xml && typeof (node.xml as unknown as Element).getElementsByTagName === 'function') {
     const pBdrs = (node.xml as Element).getElementsByTagName('w:pBdr');

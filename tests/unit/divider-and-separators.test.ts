@@ -174,3 +174,30 @@ describe('Multi-line paragraph inserts split newlines into break runs', () => {
     expect(html).toContain('alpha<br/>beta');
   });
 });
+
+describe('a heading with a line under it', () => {
+  const bordered = async (markdown: string) => {
+    const parser = DocxParser.createNewDocument('blank');
+    const ast = await parser.getAST();
+    const engine = new OperationEngine(ast, parser);
+    const made = await engine.executeBatch({ operations: [{ action: 'insert', type: 'paragraph', text: markdown, anchor: 'end', style: markdown }] as unknown as OperationInput[] });
+    expect(made.success).toBe(true);
+    const node = ast.sections.flatMap((s) => s.nodes).find((n) => n.metadata?.text === markdown)!;
+    const lined = await engine.executeBatch({ operations: [{ action: 'style', target: node.id, borderBottom: { sz: 12, color: '0284C7', space: 4 } }] as unknown as OperationInput[] });
+    expect(lined.success).toBe(true);
+    return { ast, parser };
+  };
+
+  it.each([
+    ['Heading2', '## Heading2', '<h2 class="heading">Heading2</h2>'],
+    ['Title', '# Title', '<h1 class="doc-title">Title</h1>'],
+  ])('%s is exported as a heading, never as text and a rule', async (style, markdownLine, htmlHeading) => {
+    const { ast, parser } = await bordered(style);
+    const markdown = convertAstToMarkdown(ast);
+    expect(markdown).toContain(markdownLine);
+    expect(markdown).not.toContain('---');
+    const html = convertAstToHtml(ast, 't', undefined, parser);
+    expect(html).toContain(htmlHeading);
+    expect(html).not.toContain('class="doc-divider"/>');
+  });
+});
