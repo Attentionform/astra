@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { namingReplacements, REPLACED_PAGE_SETUP_FIELDS } from './removed-fields';
 import { BORDER_LINES, BORDER_SPACE_MAX, BORDER_WIDTH_MAX, BORDER_WIDTH_MIN, colourDescription, colourForms, colourPattern, HIGHLIGHT_COLOURS, type ColourOptions } from './operations/colour';
 import { toError } from './errors';
 import { anchorAliasOf } from './anchor-alias';
@@ -644,13 +645,16 @@ const pageSetupFields = {
   fitMedia: z.boolean().optional(),
   bleed: z.literal(true).describe('The section reaches every edge of the paper, for a cover: all margins are 0 and the section keeps no room for a header or footer, in Word too. Not with margins.').optional(),
 };
-const pageSetupOp = z.object({
-  action: z.literal('pageSetup'),
-  ...tracking,
-  params: z.object({ ...pageSetupFields, ...tracking }).strict().optional(),
-  ...pageSetupFields,
-  expectedVersion,
-}).strict();
+const pageSetupOp = z.object(
+  {
+    action: z.literal('pageSetup'),
+    ...tracking,
+    params: z.object({ ...pageSetupFields, ...tracking }, { error: namingReplacements(REPLACED_PAGE_SETUP_FIELDS) }).strict().optional(),
+    ...pageSetupFields,
+    expectedVersion,
+  },
+  { error: namingReplacements(REPLACED_PAGE_SETUP_FIELDS) }
+).strict();
 
 const namedStyleOp = z.object({
   action: z.literal('namedStyle'),

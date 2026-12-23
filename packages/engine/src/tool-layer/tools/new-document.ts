@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { namingReplacements, REPLACED_NEW_DOCUMENT_FIELDS } from '../../removed-fields';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
@@ -50,7 +51,7 @@ export const NewDocumentSchema = z
       .describe(
         'Do not send: session ids are server-minted (sess_<uuid>); a client-supplied value is refused (E_VALIDATION).'
       ),
-  })
+  }, { error: namingReplacements(REPLACED_NEW_DOCUMENT_FIELDS) })
   .strict();
 
 export type NewDocumentInput = z.infer<typeof NewDocumentSchema>;
