@@ -668,6 +668,20 @@ It does not touch packages that a project depends on (npm, pip) or Docker images
 
 ---
 
+### Update and uninstall, for each way of installing
+
+| Installed with | Update | Uninstall |
+|---|---|---|
+| The install script, Linux and macOS | `astra update` | `curl -fsSL https://github.com/Attentionform/astra/releases/latest/download/install.sh \| sh -s -- --uninstall` |
+| The install script, Windows | `astra update` | `& ([scriptblock]::Create((irm https://github.com/Attentionform/astra/releases/latest/download/install.ps1))) -Uninstall` |
+| `npm install -g` | `astra update` | `astra setup --remove`, then `npm uninstall -g @attentionform/astra` |
+| `pip install attentionform-astra` | `pip install --upgrade attentionform-astra` | `pip uninstall attentionform-astra` |
+| The engine package in a project | `npm install @attentionform/astra-engine@latest` in that project | `npm uninstall @attentionform/astra-engine` |
+| The container image | build the image from the newer release archive and start a new container ([Server mode](server-mode.md)) | `docker rm` and `docker image rm` |
+| Homebrew or WinGet | with that tool | `astra setup --remove`, then with that tool |
+
+The install script takes out what `astra setup` put into your assistants before it removes the program. `npm` does not, so run `astra setup --remove` first; after `npm uninstall` there is no program left to do it. Your documents and their `.astra` history folders are never removed. Close your assistants before an update, or restart them after it: a server that is running keeps the old version until it starts again.
+
 ### 4.6.4 Edit session (`astra session`)
 
 Each `astra batch` starts a process, reads the file and writes it. For an edit in many steps, `astra session` keeps the document open in a background process, as an MCP session does, and the steps talk to it.
