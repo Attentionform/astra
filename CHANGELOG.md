@@ -34,6 +34,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A new `technical-spec` with a style guide had its sample body kept, as if edited; the first compose now replaces it.
 - Text after a table of contents is no longer listed under its title "Contents".
 - `trackedChange` accept and reject take a cell address, so the changes of one cell can be resolved.
 - Revert, redo, a restore of the original, and the states recorded before a repair carry the chosen author too.
