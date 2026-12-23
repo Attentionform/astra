@@ -11,4 +11,13 @@ describe('headings and the contents page', () => {
     expect(text.split('\n').find((line) => line.includes('Opening words'))).not.toContain('Contents');
     await doc.close();
   });
+
+  it('the outline keeps the headings above a contents title, as the other views do', async () => {
+    const doc = await Document.create({ markdown: '# Annual Report\n\n## Contents\n\n## Revenue\n\nText.\n' });
+    const id = (await doc.search('Contents')).matches[0].id;
+    await doc.batch([{ action: 'namedStyle', operation: 'apply', styleName: 'TOCHeading', target: id }]);
+    const outline = (await doc.read({ fidelity: 'outline' })).toonText;
+    expect(outline.split('\n').find((line) => line.includes('Revenue'))).toContain('Annual Report');
+    await doc.close();
+  });
 });

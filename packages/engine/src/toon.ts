@@ -1342,7 +1342,9 @@ export class ToonGenerator {
         const heading = headingOfNode(node);
         if (!heading) continue;
         const { style, level } = heading;
-        while (stack.length > 0 && stack[stack.length - 1].level >= level) stack.pop();
+        // A contents title is a row of the outline, but it ends no section and starts none.
+        const section = startsSection(style);
+        if (section) while (stack.length > 0 && stack[stack.length - 1].level >= level) stack.pop();
         const text = node.metadata.text.trim() || this.generatePlaceholderText(node);
         if (inScope.has(node.id)) {
           rows.push({
@@ -1356,7 +1358,7 @@ export class ToonGenerator {
             level,
           });
         }
-        if (startsSection(style)) stack.push({ level, text });
+        if (section) stack.push({ level, text });
       }
     }
     return rows;
