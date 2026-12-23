@@ -122,3 +122,22 @@ describe('the same shape inside a stream and inside the list of a batch', () => 
     }
   });
 });
+
+describe('a small mistake in a command', () => {
+  it('gets one error line and where to look, not the list of every command', async () => {
+    await expect(run(['inspect', doc, '--no-such-flag'])).resolves.toBe(2);
+    expect(stderr().split('\n')).toHaveLength(2);
+    expect(stderr()).toContain('astra inspect --help');
+    expect(stderr()).not.toContain('preview-revert');
+  });
+
+  it('under --json names the help of the command', async () => {
+    await expect(run(['--json', 'compose', doc])).resolves.toBe(2);
+    expect(JSON.parse(stdout()).remedy).toContain('astra compose --help');
+  });
+
+  it('typed with no command at all shows the list', async () => {
+    await expect(run([])).resolves.toBe(2);
+    expect(stderr()).toContain('preview-revert');
+  });
+});

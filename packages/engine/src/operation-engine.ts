@@ -304,7 +304,7 @@ export function revisionsRemedy(count: number, unresolved?: readonly UnresolvedR
     return (
       `Document has ${n} pending tracked change(s) — exports/PDFs will show redline markup. ` +
       `Remedy: run { action: 'trackedChange', operation: 'acceptAll' } to accept, ` +
-      `or sanitize --accept-all-revisions before shipping a redline-free file.`
+      `or sanitize the document with revisions "accept" before a copy goes out.`
     );
   }
   const shown = list.slice(0, 5).map(item =>

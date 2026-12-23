@@ -191,6 +191,7 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
     }
 
     const results: Array<Record<string, unknown>> = [];
+    const registered: string[] = [];
     const problems: string[] = [];
     const problem = (what: string, err: unknown) => {
       const why = err instanceof Error ? err.message : String(err);
@@ -216,12 +217,13 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
         try {
           const change = register(id, command, env);
           results.push({ assistant: id, what: 'mcp', ...change });
+          registered.push(id);
           print(out, `${ASSISTANTS[id].label}: server ${change.action} in ${change.file}${change.backup ? ` (before: ${change.backup})` : ''}`);
         } catch (err: unknown) {
           problem(`${ASSISTANTS[id].label} server`, err);
         }
       }
-      for (const id of ids) {
+      for (const id of registered) {
         const dirs = foldersOf.get(id)!;
         print(out, `${ASSISTANTS[id].label} may read and write: ${dirs.length > 0 ? dirs.join(', ') : 'as its entry says (no folder named)'}`);
       }

@@ -187,3 +187,14 @@ describe('a Claude entry that can be neither added nor put back', () => {
     expect(line).toContain('.astra-backup');
   });
 });
+
+describe('astra setup when one assistant cannot be set up', () => {
+  it('claims no folders for it', async () => {
+    fs.writeFileSync(path.join(home, '.cursor', 'mcp.json'), 'not json');
+    const said: string[] = [];
+    vi.mocked(console.log).mockImplementation((m?: unknown) => void said.push(String(m)));
+    expect(await cmdSetup(out, ['--yes', '--no-skill'], env, null)).toBe(1);
+    expect(said.join('\n')).not.toMatch(/Cursor may read/);
+    expect(said.join('\n')).toMatch(/Antigravity may read/);
+  });
+});

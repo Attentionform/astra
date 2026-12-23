@@ -198,18 +198,13 @@ function isGitRefLike(token: string): boolean {
 }
 
 /**
- * Remedy for a git-ref-style second positional: name the real contract.
- * History is depth-addressed here (`--steps <n>`), commit-oid targeting is
- * MCP-only (`revert_document` / `preview_revert`; redo only moves forward by
- * depth), and `history` browses the recorded commits.
+ * Remedy for a git-ref-style second positional: name the real contract. History is addressed by depth here (`--steps <n>`), and `history`
+ * lists the recorded commits.
  */
 function gitRefPositionalRemedy(cmd: string, token: string): string {
-  const oidTool = cmd === 'preview-revert' ? 'preview_revert' : cmd === 'revert' ? 'revert_document' : undefined;
   return (
     `${cmd}: "${token}" looks like a git revision, but the recorded history is addressed by depth, not by revision. ` +
-    `Remedy: use \`--steps <n>\` (n recorded commits ${cmd === 'redo' ? 'forward' : 'back'}; 1 = the ${cmd === 'redo' ? 'next' : 'previous'} recorded state) and browse commits with ` +
-    `\`${CLI_NAME} history <docx>\`` +
-    (oidTool ? `; targeting a specific commit oid is available only over MCP (${oidTool})` : '')
+    `Remedy: use \`--steps <n>\` (n recorded commits back; 1 = the previous recorded state) and list the commits with \`${CLI_NAME} history <docx>\``
   );
 }
 

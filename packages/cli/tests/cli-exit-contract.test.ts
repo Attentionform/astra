@@ -116,11 +116,12 @@ describe('--json usage envelope', () => {
     expect(JSON.parse(stdoutText()).code).toBe('E_USAGE');
     expect(stderrText()).toMatch(/usage error/i);
   });
-  it('human usage output is unchanged (one-liner plus dump)', async () => {
+  it('human usage output is the mistake and where to look', async () => {
     vi.mocked(console.error).mockClear();
     await expect(run(['batch'])).resolves.toBe(2);
     expect(stderrText()).toMatch(/usage error: batch requires/);
-    expect(stderrText()).toContain('Usage: astra');
+    expect(stderrText()).toContain('astra batch --help');
+    expect(stderrText()).not.toContain('Usage: astra');
   });
 });
 

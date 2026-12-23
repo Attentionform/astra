@@ -678,30 +678,26 @@ describe('usage and depth gating', () => {
     expect(fs.readFileSync(tracked).equals(before)).toBe(true);
   });
 
-  it('git-ref-style positionals name the depth contract (--steps, history, MCP-only oid targeting)', async () => {
+  it('git-ref-style positionals name the depth contract (--steps, history), and no tool of the MCP server', async () => {
     const { file } = writeBlank('astra-hist-gitref');
     for (const ref of ['HEAD', 'HEAD~1', 'HEAD@{1}', '@{1}', '~', 'a'.repeat(40)]) {
       const res = await runCli(['revert', file, ref]);
       expect(res.status).toBe(2);
       expect(res.stderr).toContain('--steps');
       expect(res.stderr).toContain('astra history');
-      expect(res.stderr).toContain('MCP');
+      expect(res.stderr).not.toContain('MCP');
       expect(res.stderr).not.toContain('takes exactly one');
     }
     // preview-revert shares the parser and gets the same remedy.
     const preview = await runCli(['preview-revert', file, 'HEAD~1']);
     expect(preview.status).toBe(2);
     expect(preview.stderr).toContain('--steps');
-    // Each command names the MCP tool that really takes a commit oid.
-    expect(preview.stderr).toContain('preview_revert');
-    expect(preview.stderr).not.toContain('revert_document');
-    const reverted = await runCli(['revert', file, 'HEAD@{1}']);
-    expect(reverted.stderr).toContain('revert_document');
-    // redo only moves forward by depth: no commit-oid claim.
+    expect(preview.stderr).not.toContain('preview_revert');
+    // redo takes a document and nothing else, so it says that.
     const redone = await runCli(['redo', file, 'HEAD~1']);
     expect(redone.status).toBe(2);
-    expect(redone.stderr).toContain('--steps');
-    expect(redone.stderr).not.toContain('MCP');
+    expect(redone.stderr).toContain('redo takes exactly one');
+    expect(redone.stderr).toContain('astra redo --help');
     // A non-git second positional keeps the generic positional error.
     const generic = await runCli(['revert', file, 'other.docx']);
     expect(generic.status).toBe(2);
@@ -713,7 +709,7 @@ describe('usage and depth gating', () => {
     expect(payload.code).toBe('E_USAGE');
     expect(payload.remedy).toContain('--steps');
     expect(payload.remedy).toContain('astra history');
-    expect(payload.remedy).toContain('MCP');
+    expect(payload.remedy).not.toContain('MCP');
     // Refusals create no sidecar and write nothing.
     expect(fs.existsSync(path.join(path.dirname(file), '.astra'))).toBe(false);
   });

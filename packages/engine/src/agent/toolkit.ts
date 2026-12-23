@@ -195,7 +195,8 @@ export class AgentToolkit {
   /** Runs one tool call. It does not throw: a failure is `{ ok: false, error }` with a code and a remedy that the model can act on. */
   async call(name: string, rawArgs?: unknown): Promise<ToolOutcome> {
     if (!this.offered.some((d) => d.name === name)) {
-      return fail('E_VALIDATION', `The tool "${name}" is not available in the ${this.profile} profile.`, `Use one of: ${this.offered.map((d) => d.name).join(', ')}.`);
+      const why = this.roots.length === 0 && PATH_TOOLS.includes(name) ? 'in a toolkit with no folders (roots=[]): it works on files' : `in the ${this.profile} profile`;
+      return fail('E_VALIDATION', `The tool "${name}" is not available ${why}.`, `Use one of: ${this.offered.map((d) => d.name).join(', ')}.`);
     }
     if (rawArgs !== undefined && rawArgs !== null && !isRecord(rawArgs)) return fail('E_VALIDATION', 'The arguments must be an object.', 'Send a JSON object.');
     const args: Record<string, unknown> = { ...((rawArgs as Record<string, unknown> | undefined | null) ?? {}) };

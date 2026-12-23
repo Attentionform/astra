@@ -229,7 +229,7 @@ describe('R-1 revisionsPending: batch surfaces pending tracked revisions', () =>
     expect(res.revisionsPending).toBeGreaterThanOrEqual(1);
     expect(res.revisionsRemedy).toContain('acceptAll');
     expect(res.revisionsRemedy).toContain('trackedChange');
-    expect(res.revisionsRemedy).toContain('--accept-all-revisions');
+    expect(res.revisionsRemedy).toContain('revisions "accept"');
     // No auto-accept: the revisions are still in the live DOM.
     const dom = parser.getDocumentDom();
     const live = dom.getElementsByTagName('w:ins').length + dom.getElementsByTagName('w:del').length;
@@ -302,7 +302,7 @@ describe('R-1 MCP envelopes carry revisionsPending', () => {
     expect(out.appliedCount).toBe(1);
     expect(out.revisionsPending).toBeGreaterThanOrEqual(1);
     expect(String(out.revisionsRemedy)).toContain('acceptAll');
-    expect(String(out.revisionsRemedy)).toContain('--accept-all-revisions');
+    expect(String(out.revisionsRemedy)).toContain('revisions "accept"');
   });
 
   it('execute_batch envelope reports 0 with no remedy on clean edits', async () => {
@@ -335,7 +335,7 @@ describe('R-1 MCP envelopes carry revisionsPending', () => {
       expect(saved.ok).toBe(true);
       expect(saved.revisionsPending).toBeGreaterThanOrEqual(1);
       expect(String(saved.revisionsRemedy)).toContain('acceptAll');
-      expect(String(saved.revisionsRemedy)).toContain('--accept-all-revisions');
+      expect(String(saved.revisionsRemedy)).toContain('revisions "accept"');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

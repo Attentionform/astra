@@ -79,9 +79,13 @@ export function usage(out: GlobalOpts, message?: string, brief = false): number 
   const humanMsg = cleaned;
   // Under --json stdout must stay pure machine JSON: stderr goes quiet
   // unless --verbose keeps the human dump as an escape hatch.
+  // A mistake in a command gets the mistake and where to look. The whole list is for a person who typed no command.
+  const command = cleaned?.match(/^([a-z][a-z-]*)(?=[ :])/)?.[1];
+  const where = `Run \`${CLI_NAME} ${command !== undefined && commandHelpText(command) !== undefined ? `${command} ` : ''}--help\` for the options.`;
   if (!out.json || out.verbose) {
     if (humanMsg) printStderr(`${CLI_NAME}: usage error: ${humanMsg}`);
-    if (!brief) printStderr(
+    if (humanMsg && !brief && !humanMsg.includes('--help')) printStderr(where);
+    if (!humanMsg) printStderr(
     [
       `Usage: ${CLI_NAME} [--json] [--verbose] [--office-version <version>] [--version] [--help] <command> [args]`,
       '  --office-version <version>  Office schema version every validation runs against: Office2007, Office2010, Office2013, Office2016, Office2019, Office2021 or Microsoft365 (default Office2019; also ASTRA_OFFICE_VERSION)',
@@ -139,7 +143,7 @@ export function usage(out: GlobalOpts, message?: string, brief = false): number 
         errorText = errorText.slice(0, remIdx).trim();
       }
     }
-    console.log(stringifyJsonPayload({ ok: false, error: errorText || 'usage error', code: USAGE_CODE, remedy: remedy ?? USAGE_REMEDY }));
+    console.log(stringifyJsonPayload({ ok: false, error: errorText || 'usage error', code: USAGE_CODE, remedy: remedy ?? (cleaned ? where : USAGE_REMEDY) }));
   }
   return EXIT_USAGE;
 }
