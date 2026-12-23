@@ -6,6 +6,8 @@
  *
  *   node scripts/build-standalone.mjs [--out <file>] [--target <bun target>]
  *
+ * Bun has to be the release that packaging/BUN-NOTICES.md names; ASTRA_ALLOW_OTHER_BUN=1 allows another for a build of your own.
+ *
  * Run `npm run build:packages` first: the program bundles the built packages. The default output is dist-standalone/astra-<platform>-<arch>[.exe],
  * the default target is this machine. A bun target such as `bun-linux-arm64` or `bun-windows-x64` builds for another system.
  */
@@ -47,6 +49,22 @@ function bundledNotices(inputs) {
   if (entries.size === 0) throw new Error('build-standalone: no bundled package was found, so the notices would be empty.');
   const sorted = [...entries.keys()].sort().map((k) => entries.get(k));
   return `The astra program includes these npm packages. Their licences and notices follow.\n\n${sorted.join('\n')}`;
+}
+
+// The licence notices of the program name one Bun release and its source, so the program is compiled by that one.
+const named = /`bun-v(\d+\.\d+\.\d+)`/.exec(readFileSync(path.join(root, 'packaging/BUN-NOTICES.md'), 'utf8'))?.[1];
+const found = spawnSync('bun', ['--version'], { encoding: 'utf8' });
+if (found.error) {
+  console.error(`build-standalone: cannot run bun (${found.error.message}). Install Bun ${named} (https://bun.sh) and retry.`);
+  process.exit(1);
+}
+if (found.stdout.trim() !== named) {
+  const said = `build-standalone: packaging/BUN-NOTICES.md names bun ${named}, and this is bun ${found.stdout.trim()}.`;
+  if (!process.env.ASTRA_ALLOW_OTHER_BUN) {
+    console.error(`${said} Remedy: install bun ${named}, or set ASTRA_ALLOW_OTHER_BUN=1 for a build that is not distributed.`);
+    process.exit(1);
+  }
+  console.warn(`${said} Do not distribute this build.`);
 }
 
 const target = option('--target');
