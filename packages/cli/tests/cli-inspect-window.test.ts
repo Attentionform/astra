@@ -106,6 +106,16 @@ describe('astra inspect: window, zoom, review records, legend', () => {
     expect(strip(withLegend.stdout)).toBe(without.stdout);
   });
 
+  it('says a lower tier leaves detail out, and says nothing of the kind for --fidelity full', () => {
+    expect(run(['inspect', reviewed, '--fidelity', 'compact']).stderr).toContain('fidelity: lossy tier: compact');
+    const full = run(['inspect', reviewed, '--fidelity', 'full', '--section', 'sec_root']);
+    expect(full.status).toBe(0);
+    expect(full.stderr).toBe('');
+    expect(full.stdout).not.toContain('lossy');
+    expect(full.stdout).toContain('Detail');
+    expect(json(['inspect', reviewed, '--fidelity', 'full', '--section', 'sec_root']).fidelity).toBe('full');
+  });
+
   it('refuses --wrap with a window', () => {
     expect(run(['inspect', big, '--limit', '5', '--wrap']).status).toBe(2);
   });

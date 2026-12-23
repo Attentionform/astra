@@ -226,12 +226,13 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
     // `> fidelity: lossy tier: <tier>` first line is a human banner, not a
     // row — strip it from stdout/JSON and re-emit on stderr (human mode
     // only). --json keeps the machine signal as the `fidelity` field below.
+    // Whoever asked for `full` got the most there is, so is told nothing.
     const bannerMatch = /^> fidelity:.*(?:\r?\n|$)/.exec(text);
     const fidelityBanner = bannerMatch ? bannerMatch[0].trimEnd() : `> fidelity: lossy tier: ${table.tier}`;
     const pureToon = bannerMatch ? text.slice(bannerMatch[0].length) : text;
     const canonicalBannerMatch = /^> fidelity:.*(?:\r?\n|$)/.exec(canonicalText);
     const pureCanonical = canonicalBannerMatch ? canonicalText.slice(canonicalBannerMatch[0].length) : canonicalText;
-    if (!out.json) printStderr(fidelityBanner);
+    if (!out.json && table.tier !== 'full') printStderr(fidelityBanner);
     print(out, pureToon.trimEnd());
     // The ids that --section accepts, so a caller never has to guess them (a long list is cut).
     const SECTION_IDS_SHOWN = 100;

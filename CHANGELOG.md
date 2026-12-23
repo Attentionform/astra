@@ -33,6 +33,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- `astra inspect --fidelity full` no longer warns that the view is lossy.
 - A heading with a line under it is exported as a heading to Markdown and HTML. Before, it became plain text followed by a rule.
 - **A PDF that cannot be made fails in time and says why.** LibreOffice has one time limit for all its attempts (30 seconds; 60 for page images) and is ended together with its helper processes, on Windows too. Before, a stalled export took three minutes and answered `E_IO` with two remedies. The code is `E_RENDER` in every way in (command line, HTTP status 502, TypeScript, Python `RenderError`); a page image that LibreOffice cannot draw was `E_VALIDATION`.
 - An error from the TypeScript or Python library names the library's methods (`doc.inspect()`, `roots=[...]`), not MCP tools or command-line flags.
