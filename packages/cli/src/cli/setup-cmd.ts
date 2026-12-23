@@ -65,6 +65,17 @@ function startsThisProgram(command: string[], env: Env): boolean {
   return selfCommand().every((part, i) => command[i] !== undefined && plain(command[i]) === plain(part));
 }
 
+/** The folders that an entry names with --allowed-dir. */
+function allowedDirs(command: string[] | null): string[] {
+  const dirs: string[] = [];
+  for (let i = 0; i < (command?.length ?? 0); i++) {
+    const part = command![i];
+    if (part === '--allowed-dir' && command![i + 1] !== undefined) dirs.push(command![++i]);
+    else if (part.startsWith('--allowed-dir=')) dirs.push(part.slice('--allowed-dir='.length));
+  }
+  return dirs;
+}
+
 function remove(out: GlobalOpts, env: Env): number {
   const removed: string[] = [];
   const failed: string[] = [];
@@ -151,12 +162,25 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
       return EXIT_OK;
     }
 
-    let dirs = given;
-    if (mcp && dirs.length === 0) {
-      const documents = path.join(env.home, 'Documents');
-      const dir = ask ? await askFolder(out, ask, env) : isFolder(documents) ? documents : null;
-      if (dir === null) return usage(out, 'setup: say which folder the assistants may read and write with --allowed-dir <dir>');
-      dirs = [dir];
+    // The folders of each assistant. Without --allowed-dir an assistant that is set up keeps the folders it has: a second run (an upgrade) never
+    // widens or narrows what it may read and write. Only an assistant with no entry gets a folder now.
+    const foldersOf = new Map<string, string[]>();
+    if (mcp) {
+      for (const id of ids) {
+        let had: string[] = [];
+        try {
+          had = given.length > 0 ? [] : allowedDirs(currentCommand(id, env));
+        } catch {
+          had = []; // registering will say what is wrong with this assistant
+        }
+        foldersOf.set(id, given.length > 0 ? given : had);
+      }
+      if ([...foldersOf.values()].some((dirs) => dirs.length === 0)) {
+        const documents = path.join(env.home, 'Documents');
+        const dir = ask ? await askFolder(out, ask, env) : isFolder(documents) ? documents : null;
+        if (dir === null) return usage(out, 'setup: say which folder the assistants may read and write with --allowed-dir <dir>');
+        for (const [id, dirs] of foldersOf) if (dirs.length === 0) foldersOf.set(id, [dir]);
+      }
     }
 
     const results: Array<Record<string, unknown>> = [];
@@ -176,8 +200,8 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
       }
     }
     if (mcp) {
-      const command = [...selfCommand(), 'mcp', ...dirs.flatMap((dir) => ['--allowed-dir', dir])];
       for (const id of ids) {
+        const command = [...selfCommand(), 'mcp', ...foldersOf.get(id)!.flatMap((dir) => ['--allowed-dir', dir])];
         try {
           const change = register(id, command, env);
           results.push({ assistant: id, what: 'mcp', ...change });
@@ -186,7 +210,7 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
           problem(`${ASSISTANTS[id].label} server`, err);
         }
       }
-      print(out, `The assistants may read and write: ${dirs.join(', ')}`);
+      for (const id of ids) print(out, `${ASSISTANTS[id].label} may read and write: ${foldersOf.get(id)!.join(', ')}`);
     }
     print(out, 'Restart the assistants to load ASTra.\n');
     if (!out.json) await cmdDoctor(out, []);

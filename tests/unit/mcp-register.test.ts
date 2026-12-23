@@ -143,7 +143,7 @@ describe.skipIf(process.platform === 'win32')('assistants that keep their own se
 
   it('reports a command that fails', () => {
     fake('codex', 1);
-    expect(() => register('codex', command, env)).toThrow(/codex mcp add/);
+    expect(() => register('codex', command, env)).toThrow(/codex mcp (get|add)/);
   });
 
   it('says so when the program is not there', () => {

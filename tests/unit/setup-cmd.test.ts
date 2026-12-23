@@ -107,3 +107,36 @@ describe('astra setup', () => {
     expect(skillTargets(['cursor', 'vscode'])).toEqual(['cursor', 'vscode']);
   });
 });
+
+describe('astra setup run again (an upgrade)', () => {
+  const folders = (id: string) => currentCommand(id, env)!.slice(currentCommand(id, env)!.indexOf('--allowed-dir'));
+
+  it('keeps the folders and the added fields of each entry', async () => {
+    fs.mkdirSync(path.join(home, 'project'));
+    expect(await cmdSetup(out, ['--assistants', 'cursor', '--allowed-dir', path.join(home, 'project')], env, null)).toBe(0);
+    const file = path.join(home, '.cursor', 'mcp.json');
+    const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+    settings.mcpServers.astra.env = { ASTRA_AUTHOR: 'Legal' };
+    fs.writeFileSync(file, JSON.stringify(settings));
+    expect(await cmdSetup(out, ['--yes'], env, null)).toBe(0);
+    expect(folders('cursor')).toEqual(['--allowed-dir', path.join(home, 'project')]);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers.astra.env).toEqual({ ASTRA_AUTHOR: 'Legal' });
+    // The one found now for the first time gets the default folder.
+    expect(folders('antigravity')).toEqual(['--allowed-dir', path.join(home, 'Documents')]);
+  });
+
+  it('asks no folder when every assistant has one', async () => {
+    expect(await cmdSetup(out, ['--yes'], env, null)).toBe(0);
+    const asked: string[] = [];
+    expect(await cmdSetup(out, [], env, async (question) => { asked.push(question); return ''; })).toBe(0);
+    expect(asked.filter((q) => /Folder/.test(q))).toEqual([]);
+  });
+
+  it('never writes over the first backup', async () => {
+    const file = path.join(home, '.cursor', 'mcp.json');
+    fs.writeFileSync(file, '{"mcpServers":{"other":{"command":"x"}}}');
+    for (const dir of ['Documents', '.cursor', '.gemini']) register('cursor', ['astra', 'mcp', '--allowed-dir', path.join(home, dir)], env);
+    expect(fs.readFileSync(`${file}.astra-backup`, 'utf8')).toBe('{"mcpServers":{"other":{"command":"x"}}}');
+    expect(fs.existsSync(`${file}.astra-backup-last`)).toBe(true);
+  });
+});

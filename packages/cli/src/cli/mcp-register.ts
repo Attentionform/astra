@@ -40,10 +40,13 @@ interface CliAssistant {
   label: string;
   program: string;
   file(env: Env): string;
-  add(command: string[]): string[][];
+  /** `vars` are the environment variables the entry had, to be given to the new one. */
+  add(command: string[], vars: Record<string, string>): string[][];
   remove: string[];
   /** The command of the `astra` entry, or null when there is none. */
   current(env: Env): string[] | null;
+  /** The environment variables of the `astra` entry. */
+  variables(env: Env): Record<string, string>;
 }
 
 export type Assistant = JsonAssistant | CliAssistant;
@@ -70,6 +73,30 @@ function opencodeFile(env: Env): string {
 const claudeFile = (env: Env) => path.join(env.vars.CLAUDE_CONFIG_DIR || env.home, '.claude.json');
 const codexFile = (env: Env) => path.join(env.vars.CODEX_HOME || path.join(env.home, '.codex'), 'config.toml');
 
+const envFlags = (flag: string, vars: Record<string, string>): string[] => Object.entries(vars).flatMap(([name, value]) => [flag, `${name}=${value}`]);
+
+const stringMap = (value: unknown): Record<string, string> =>
+  value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
+
+/** Codex's `astra` entry. Null when Codex says it has none; a Codex that fails or answers something else is an error, not an empty answer. */
+function codexEntry(env: Env): { command?: string; args?: string[]; env?: unknown } | null {
+  const found = findProgram('codex', env);
+  if (!found) return null;
+  const result = spawn.sync(found, ['mcp', 'get', SERVER_KEY, '--json'], { encoding: 'utf8', timeout: 30_000, env: env.vars });
+  if (result.error) throw result.error;
+  const said = `${String(result.stderr)}${String(result.stdout)}`.trim();
+  if (result.status !== 0) {
+    if (result.status !== null && /no mcp server named/i.test(said)) return null;
+    throw Object.assign(new Error(`\`codex mcp get\` failed: ${said.slice(0, 300) || (result.signal ? `ended by ${result.signal}` : `exit status ${result.status}`)}`), { remedy: 'run `codex mcp get astra` to see why, then retry' });
+  }
+  try {
+    const data = JSON.parse(String(result.stdout)) as { transport?: { command?: string; args?: string[]; env?: unknown }; command?: string; args?: string[]; env?: unknown };
+    return data.transport ?? data;
+  } catch {
+    throw Object.assign(new Error('`codex mcp get --json` did not answer with JSON'), { remedy: 'update Codex, or add the server with `codex mcp add`' });
+  }
+}
+
 export const ASSISTANTS: Record<string, Assistant> = {
   claude: {
     kind: 'cli',
@@ -77,35 +104,27 @@ export const ASSISTANTS: Record<string, Assistant> = {
     program: 'claude',
     file: claudeFile,
     // `claude mcp add` refuses a name that is there, so the old entry goes first.
-    add: (command) => [['mcp', 'remove', '--scope', 'user', SERVER_KEY], ['mcp', 'add', '--scope', 'user', SERVER_KEY, '--', ...command]],
+    add: (command, vars) => [['mcp', 'remove', '--scope', 'user', SERVER_KEY], ['mcp', 'add', '--scope', 'user', ...envFlags('-e', vars), SERVER_KEY, '--', ...command]],
     remove: ['mcp', 'remove', '--scope', 'user', SERVER_KEY],
     current: (env) => {
       const entry = (readJson(claudeFile(env))?.mcpServers as Record<string, { command?: string; args?: string[] }> | undefined)?.[SERVER_KEY];
       return entry?.command ? [entry.command, ...(entry.args ?? [])] : null;
     },
+    variables: (env) => stringMap((readJson(claudeFile(env))?.mcpServers as Record<string, { env?: unknown }> | undefined)?.[SERVER_KEY]?.env),
   },
   codex: {
     kind: 'cli',
     label: 'OpenAI Codex',
     program: 'codex',
     file: codexFile,
-    add: (command) => [['mcp', 'add', SERVER_KEY, '--', ...command]],
+    // `codex mcp add` replaces an entry of the same name.
+    add: (command, vars) => [['mcp', 'add', ...envFlags('--env', vars), SERVER_KEY, '--', ...command]],
     remove: ['mcp', 'remove', SERVER_KEY],
     current: (env) => {
-      const found = findProgram('codex', env);
-      if (!found) return null;
-      const result = spawn.sync(found, ['mcp', 'get', SERVER_KEY, '--json'], { encoding: 'utf8', timeout: 30_000, env: env.vars });
-      // A program that does not run says nothing about the entry. A status other than 0 is how it says there is none.
-      if (result.error) throw result.error;
-      if (result.status !== 0) return null;
-      try {
-        const data = JSON.parse(String(result.stdout)) as { transport?: { command?: string; args?: string[] }; command?: string; args?: string[] };
-        const entry = data.transport ?? data;
-        return entry.command ? [entry.command, ...(entry.args ?? [])] : null;
-      } catch {
-        return null;
-      }
+      const entry = codexEntry(env);
+      return entry?.command ? [entry.command, ...(entry.args ?? [])] : null;
     },
+    variables: (env) => stringMap(codexEntry(env)?.env),
   },
   gemini: {
     kind: 'json',
@@ -202,10 +221,14 @@ function readJson(file: string): Record<string, unknown> | null {
   return parseSettings(text, file);
 }
 
-/** Copies the file beside itself before it is changed. Null when there is no file yet. */
+/**
+ * Copies the file beside itself before it is changed. Null when there is no file yet. The first copy, the settings from before ASTra ever touched
+ * them, is never written again; later runs keep one more copy of the settings from just before. (Two copies, not one per run: the file can hold keys.)
+ */
 function backUp(file: string): string | null {
   if (!fs.existsSync(file)) return null;
-  const backup = `${file}.astra-backup`;
+  const first = `${file}.astra-backup`;
+  const backup = fs.existsSync(first) ? `${first}-last` : first;
   fs.copyFileSync(file, backup);
   return backup;
 }
@@ -277,13 +300,19 @@ export function register(id: string, command: string[], env: Env): Change {
   const action: Change['action'] = previous ? 'updated' : 'added';
   const backup = backUp(file);
   if (assistant.kind === 'cli') {
-    const steps = assistant.add(command);
+    const vars = previous ? assistant.variables(env) : {};
+    const steps = assistant.add(command, vars);
     for (const [index, args] of steps.entries()) {
       const { status, output } = runProgram(assistant, args, env);
       // Only the last step adds the entry: an earlier one removes an entry that may not be there.
       if (status !== 0 && index === steps.length - 1) {
         // The earlier step took the old entry out, so it goes back in.
-        const restored = previous !== null && runProgram(assistant, assistant.add(previous).at(-1)!, env).status === 0;
+        let restored = false;
+        try {
+          restored = previous !== null && runProgram(assistant, assistant.add(previous, vars).at(-1)!, env).status === 0;
+        } catch {
+          restored = false; // the first failure is the one to report
+        }
         throw Object.assign(new Error(`\`${assistant.program} ${args.slice(0, 2).join(' ')}\` failed: ${output.slice(0, 400)}`), {
           remedy: restored ? 'the entry from before is still there' : backup ? `the settings from before are in "${backup}"` : `add the server with \`${assistant.program} mcp add\``,
         });
@@ -294,7 +323,11 @@ export function register(id: string, command: string[], env: Env): Change {
     if (text.trim() === '') text = '{}\n';
     parseSettings(text, file);
     if (misplaced) text = changed(text, [...assistant.earlierAt!, SERVER_KEY], undefined);
-    replaceFile(file, changed(text, [...assistant.at, SERVER_KEY], assistant.entry(command)));
+    // Fields that a person added to the entry (env, a timeout, a disabled flag) stay.
+    let kept: unknown = readJson(file);
+    for (const part of [...assistant.at, SERVER_KEY]) kept = (kept as Record<string, unknown> | undefined)?.[part];
+    const own = Object.fromEntries(Object.entries((kept ?? {}) as Record<string, unknown>).filter(([key]) => key !== 'command' && key !== 'args'));
+    replaceFile(file, changed(text, [...assistant.at, SERVER_KEY], { ...own, ...assistant.entry(command) }));
   }
   return { file, action, ...(backup ? { backup } : {}), ...(previous ? { previous } : {}) };
 }
