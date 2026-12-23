@@ -49,6 +49,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Security
 
+- An agent can no longer read or write the history, the kept original or the file of a document that its host handed over from outside the agent's folders (`revert_document` could overwrite it).
+- `sanitize` also removes custom properties, the document title kept in the list of parts, the hyperlink base, content status, version and identifier, document variables, the attached template path, the author of an embedded workbook, and contact data in `customXml`.
+- Python `sanitized_copy()` no longer closes a document of the caller when the store is full, and a crash message no longer loses the program's last words.
 - A failed PDF export or page render no longer leaves copies of the document in the temporary folder. Set `ASTRA_KEEP_FAILED_TEMP=1` (or use `--verbose`) to keep them for a bug report.
 - HTTP server: a request with the right token is served even when the same address has sent wrong ones, so one caller behind a shared proxy cannot lock out the others.
 - Python `open_bytes()` keeps the document in memory: the staged file is deleted as soon as it is read, and there is no history of it. Before, each upload and its history stayed in the temporary folder until the `Astra` closed, and `history()` showed the path.
