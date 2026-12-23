@@ -32,8 +32,7 @@ import {
   describeAllowedFolders,
   getMcpAllowedRoots,
   type DocHandle,
-  type McpSessionStore,
-} from '../../session-store';
+  type McpSessionStore, sessionFileInReach } from '../../session-store';
 import { handleComposeDocument, COMPOSE_MARKDOWN_MAX } from '../../../tools/compose-document';
 import { readParserNormalizations } from '../normalize-read';
 import { readPendingNormalizations } from '../../../../internal';
@@ -276,7 +275,7 @@ export async function handleSanitizeDocument(
       const { buffer, report } = sanitizeDocxBuffer(live, choices);
       // The versions that history keeps were made before this run.
       let historyRetained = false;
-      if (path.isAbsolute(handle.filePath)) {
+      if (path.isAbsolute(handle.filePath) && sessionFileInReach(handle.filePath)) {
         try {
           historyRetained = (await getHistory(handle.filePath)).length > 0;
         } catch {
@@ -436,7 +435,7 @@ export async function handleNormalizeDocument(
       // With a history repository and a change made, record the state before it (when it differs from the head).
       // The next save_document records the result, so one revert_document returns to this state.
       const preStateCommit =
-        normalized.length > 0
+        normalized.length > 0 && sessionFileInReach(handle.filePath)
           ? await commitStateIfDiffersFromHead(handle.filePath, preXml, 'normalize_document: state before repairs', preExtras)
           : null;
       const revision = store.bumpRevision(handle);

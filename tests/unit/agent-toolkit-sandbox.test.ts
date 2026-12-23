@@ -3,7 +3,7 @@
  * the temporary folder), not `ASTRA_EXTRA_DOC_ROOTS`, not a link that leads out. With `roots: []` it reaches no file at all.
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, symlinkSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, symlinkSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAgentToolkit, type AgentToolkit, type AgentToolkitOptions } from '@attentionform/astra-engine/agent';
@@ -134,6 +134,64 @@ describe('the history of a document handed over from another folder', () => {
       // The document itself was handed over, so editing it stays possible.
       expect((await kit.call('execute_batch', { sessionId, operations: [{ action: 'insert', anchor: 'end', type: 'paragraph', text: 'By the agent.' }] })).ok).toBe(true);
       await host.close();
+    });
+  }
+});
+
+describe('every tool on a document handed over from another folder', () => {
+  /** Every file below a folder with its bytes, so that any write, new file or new history commit shows. */
+  const snapshot = (folder: string): Record<string, string> => {
+    const seen: Record<string, string> = {};
+    const walk = (at: string) => {
+      for (const entry of readdirSync(at, { withFileTypes: true })) {
+        const full = join(at, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.isFile()) seen[full.slice(folder.length + 1)] = readFileSync(full).toString('base64');
+      }
+    };
+    walk(folder);
+    return seen;
+  };
+
+  for (const folders of [0, 1]) {
+    it(`leaves that folder alone and says nothing about it (${folders} roots)`, async () => {
+      const elsewhere = mkdtempSync(join(tmpdir(), 'astra-agent-held-'));
+      const file = join(elsewhere, 'held.docx');
+      const made = await Document.create({ markdown: '# Title\n\nFirst.' });
+      await made.save(file);
+      await made.close();
+      const host = await Document.open(file, { history: true });
+      await host.addParagraph('Second.');
+      await host.save();
+      // Another program changed the file since: a save would have something to say about it.
+      writeFileSync(file, Buffer.concat([readFileSync(file), Buffer.from('x')]));
+      const before = snapshot(elsewhere);
+      const kit = full({ roots: folders ? [mine] : [] });
+      const sessionId = kit.adopt(host);
+      const calls: [string, Record<string, unknown>][] = [
+        ['normalize_document', {}],
+        ['sanitize_document', { profile: 'recipient' }],
+        ['save_document', {}],
+        ['save_document', { overwrite: true }],
+        ['export_document', { format: 'pdf' }],
+        ['export_document', { format: 'markdown' }],
+        ['export_audit_trail', {}],
+        ['visual_inspect', {}],
+        ['compose_document', { markdown: 'Third.' }],
+        ['inspect_document', {}],
+        ['get_stats', {}],
+        ['validate_document', {}],
+        ['close_document', {}],
+      ];
+      for (const [name, args] of calls) {
+        const reply = JSON.stringify(await kit.call(name, { sessionId, ...args }));
+        expect(reply, name).not.toContain(elsewhere);
+        expect(reply, name).not.toContain('held.docx');
+        expect(reply, name).not.toContain('historyRetained":true');
+        expect(snapshot(elsewhere), name).toEqual(before);
+      }
+      await host.close();
+      rmSync(elsewhere, { recursive: true, force: true });
     });
   }
 });

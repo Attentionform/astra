@@ -44,8 +44,17 @@ export interface McpErrorShape {
   requiredOptions?: string[];
 }
 
+/** A message that carries its own `Remedy:` in two parts: what to do has one place, the `remedy` field. */
+function withoutRemedy(message: string): { words: string; remedy?: string } {
+  const at = message.search(/\s*Remedy:/);
+  if (at < 0) return { words: message };
+  const remedy = message.slice(at).replace(/^\s*Remedy:\s*/, '').replace(/\.+$/, '').trim();
+  return { words: message.slice(0, at).trim(), ...(remedy ? { remedy } : {}) };
+}
+
 export function mcpError(code: McpErrorCode, message: string, remedy: string): McpErrorShape {
-  return { ok: false, code, message: rewritePhantomMcpToolNames(hostPathsShown ? message : redactHostPaths(message)), remedy: rewritePhantomMcpToolNames(redactRemedy(remedy)) };
+  const said = withoutRemedy(message);
+  return { ok: false, code, message: rewritePhantomMcpToolNames(hostPathsShown ? said.words : redactHostPaths(said.words)), remedy: rewritePhantomMcpToolNames(redactRemedy(said.remedy ?? remedy)) };
 }
 
 /**
@@ -66,11 +75,12 @@ export function mcpErrorFrom(
   const rawMessage = err instanceof Error ? err.message : String(err);
   // P2-2: client message must not leak server stack/paths — sanitize here;
   // the full value stays stderr-only (callers console.error before returning).
-  const message = rewritePhantomMcpToolNames(sanitizeMcpClientMessage(rawMessage));
+  const said = withoutRemedy(sanitizeMcpClientMessage(rawMessage));
+  const message = rewritePhantomMcpToolNames(said.words);
   const remedy =
     (err as { remedy?: unknown } | null)?.remedy && typeof (err as { remedy?: unknown }).remedy === 'string'
       ? rewritePhantomMcpToolNames(redactRemedy(String((err as { remedy?: unknown }).remedy)))
-      : rewritePhantomMcpToolNames(redactRemedy(fallbackRemedy));
+      : rewritePhantomMcpToolNames(redactRemedy(said.remedy ?? fallbackRemedy));
   const shape: McpErrorShape = { ok: false, code: resolved, message, remedy };
   const choice = (err as { details?: { found?: unknown; requiredOptions?: unknown } } | null)?.details;
   if (resolved === 'E_NEEDS_CHOICE' && choice) {

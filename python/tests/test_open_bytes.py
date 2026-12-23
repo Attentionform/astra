@@ -93,3 +93,16 @@ def test_errors_name_what_a_python_caller_can_do(command, tmp_path):
             for word in ("inspect_document", "search_content", "open_document", "execute_batch", "--allowed-dir", "ASTRA_EXTRA_DOC_ROOTS"):
                 assert word not in said, said
         assert "roots" in outside.value.remedy
+
+
+def test_library_words_reach_every_part_of_an_error(command, upload):
+    with Astra(roots=[], command=command) as astra:
+        doc = astra.open_bytes(upload)
+        with pytest.raises(AstraError) as failed:
+            doc.batch([{"action": "replace", "target": "no_such_id", "text": "x"}])
+        with pytest.raises(AstraError) as copy:
+            doc.sanitized_copy(profile="bogus")
+        for error in (failed.value, copy.value):
+            said = f"{error.message} {error.remedy} {error.details}"
+            for word in ("inspect_document", "search_content", "sanitize_copy", "tool schema"):
+                assert word not in said, said

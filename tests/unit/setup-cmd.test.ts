@@ -171,3 +171,19 @@ describe('astra setup on a machine where ASTra cannot work', () => {
     }
   });
 });
+
+describe('a Claude entry that can be neither added nor put back', () => {
+  it('is reported as gone, with the backup, not as unchanged', async () => {
+    const bin = path.join(home, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\ncase "$*" in *" add "*) exit 1;; esac\n', { mode: 0o755 });
+    env = { home, platform: 'linux', vars: { PATH: bin } };
+    fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { astra: { command: 'old-astra', args: ['mcp'] } } }));
+    const said: string[] = [];
+    vi.mocked(console.log).mockImplementation((m?: unknown) => void said.push(String(m)));
+    expect(await cmdSetup(out, ['--assistants', 'claude', '--no-skill'], env, null)).toBe(1);
+    const line = said.join('\n');
+    expect(line).not.toContain('not changed');
+    expect(line).toContain('.astra-backup');
+  });
+});

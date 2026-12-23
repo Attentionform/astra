@@ -328,9 +328,12 @@ class Document:
             with open(source, "wb") as handle:
                 handle.write(data)
             # Not through the session: opening a copy could push this document, or another of the program's, out of the store.
-            result = self._worker.call("sanitize_copy", {"path": source, "outPath": target, **choices}, timeout=self._astra.timeout)
+            try:
+                result = self._worker.call("sanitize_copy", {"path": source, "outPath": target, **choices}, timeout=self._astra.timeout)
+            except AstraError as err:
+                raise in_library_words(err) from None
             if isinstance(result, dict) and result.get("ok") is False:
-                raise error_from_body(result)
+                raise in_library_words(error_from_body(result))
             with open(target, "rb") as handle:
                 return handle.read(), result["report"]
 

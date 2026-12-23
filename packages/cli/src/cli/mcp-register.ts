@@ -315,7 +315,7 @@ export function register(id: string, command: string[], env: Env): Change {
           restored = false; // the first failure is the one to report
         }
         throw Object.assign(new Error(`\`${assistant.program} ${args.slice(0, 2).join(' ')}\` failed: ${output.slice(0, 400)}`), {
-          remedy: restored ? 'the entry from before is still there' : backup ? `the settings from before are in "${backup}"` : `add the server with \`${assistant.program} mcp add\``,
+          remedy: restored ? 'the entry from before is still there' : backup ? `the entry is gone now; the settings from before are in "${backup}"` : `add the server with \`${assistant.program} mcp add\``,
         });
       }
     }

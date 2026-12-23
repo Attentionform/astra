@@ -28,3 +28,18 @@ describe('a batch that fails', () => {
     await doc.close();
   });
 });
+
+describe('a call that does not match the schema', () => {
+  it('has its remedy in remedy and not in the message', async () => {
+    const kit = createAgentToolkit({ roots: [], profile: 'full' });
+    const made = await kit.call('new_document', {});
+    const sessionId = (made as { result: { sessionId: string } }).result.sessionId;
+    const { handleExecuteBatch } = await import('../../packages/engine/src/tool-layer/lib/mcp/handlers/search-batch');
+    const { createMcpSessionStore } = await import('../../packages/engine/src/tool-layer/lib/session-store');
+    const reply = (await handleExecuteBatch(createMcpSessionStore(), { sessionId, operations: [{ action: 'replace', id: 'x', text: 'y' }] })) as { ok: boolean; message: string; remedy: string };
+    expect(reply.ok).toBe(false);
+    expect(reply.message).not.toContain('Remedy:');
+    expect(reply.remedy).toContain('"id" is not a key');
+    await kit.closeAll();
+  });
+});

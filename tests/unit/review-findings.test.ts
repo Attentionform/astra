@@ -61,7 +61,8 @@ describe('metadata that must go', () => {
     const people =
       '<?xml version="1.0"?><w15:people xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml">' +
       '<w15:person w15:author="A"><w15:presenceInfo w15:providerId="Windows Live" w15:userId="live-user-12345"/></w15:person></w15:people>';
-    zip.getEntry('word/people.xml') ? zip.updateFile('word/people.xml', Buffer.from(people)) : zip.addFile('word/people.xml', Buffer.from(people));
+    if (zip.getEntry('word/people.xml')) zip.updateFile('word/people.xml', Buffer.from(people));
+    else zip.addFile('word/people.xml', Buffer.from(people));
     const out = new AdmZip(sanitizeDocxBuffer(zip.toBuffer(), { revisions: 'keep', comments: 'keep' }).buffer);
     expect(out.readAsText('word/people.xml')).not.toContain('live-user-12345');
   });
@@ -107,5 +108,69 @@ describe('hidden data in the other parts of a package', () => {
     }
     expect(left).toEqual([]);
     expect(out.readAsText('word/document.xml')).toContain('Plain text.');
+  });
+});
+
+describe('what sanitize must not break, and variants it must still catch', () => {
+  const CORE = 'http://schemas.openxmlformats.org/package/2006/metadata/core-properties';
+  async function base(): Promise<AdmZip> {
+    const doc = await Document.create({ markdown: 'Plain text.' });
+    const zip = new AdmZip(await doc.toBuffer());
+    await doc.close();
+    return zip;
+  }
+  const put = (zip: AdmZip, name: string, xml: string) => (zip.getEntry(name) ? zip.updateFile(name, Buffer.from(xml)) : zip.addFile(name, Buffer.from(xml)));
+  const GUID = '{A1234567-8901-4234-5678-901234567890}';
+
+  it('leaves identifiers alone: customXml item properties and ids in an embedded workbook', async () => {
+    const zip = await base();
+    const props = `<?xml version="1.0"?><ds:datastoreItem ds:itemID="${GUID}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"><ds:schemaRefs/></ds:datastoreItem>`;
+    put(zip, 'customXml/itemProps1.xml', props);
+    put(zip, 'customXml/item1.xml', `<?xml version="1.0"?><meta id="${GUID}"><ref>${GUID}</ref></meta>`);
+    const book = new AdmZip();
+    book.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet xmlns:xr="urn:x" xr:uid="${GUID}"><sheetData/></worksheet>`));
+    zip.addFile('word/embeddings/book.xlsx', book.toBuffer());
+    for (const choices of [{}, { redactPii: true }]) {
+      const out = new AdmZip(sanitizeDocxBuffer(zip.toBuffer(), choices).buffer);
+      expect(out.readAsText('customXml/itemProps1.xml')).toBe(props);
+      expect(out.readAsText('customXml/item1.xml')).toContain(`id="${GUID}"`);
+      expect(out.readAsText('customXml/item1.xml')).toContain(`<ref>${GUID}</ref>`);
+      expect(new AdmZip(out.readFile('word/embeddings/book.xlsx')!).readAsText('xl/worksheets/sheet1.xml')).toContain(GUID);
+    }
+  });
+
+  it('leaves data that a content control shows, unless the text is to be redacted', async () => {
+    const zip = await base();
+    put(zip, 'customXml/itemProps1.xml', `<?xml version="1.0"?><ds:datastoreItem ds:itemID="${GUID}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"/>`);
+    put(zip, 'customXml/item1.xml', '<?xml version="1.0"?><root><author>Jane Roe</author><mail>jane@acme.com</mail></root>');
+    put(zip, 'customXml/_rels/item1.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>');
+    const bound = `<w:sdt><w:sdtPr><w:dataBinding w:xpath="/root[1]/author[1]" w:storeItemID="${GUID}"/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Jane Roe</w:t></w:r></w:p></w:sdtContent></w:sdt>`;
+    put(zip, 'word/document.xml', zip.readAsText('word/document.xml').replace('<w:body>', `<w:body>${bound}`));
+    const kept = new AdmZip(sanitizeDocxBuffer(zip.toBuffer()).buffer);
+    expect(kept.readAsText('customXml/item1.xml')).toContain('<author>Jane Roe</author>');
+    const redacted = new AdmZip(sanitizeDocxBuffer(zip.toBuffer(), { redactPii: true }).buffer);
+    expect(redacted.readAsText('customXml/item1.xml')).not.toContain('jane@acme.com');
+  });
+
+  it('removes properties written with other prefixes, attributes, quotes or no content', async () => {
+    const zip = await base();
+    put(zip, 'docProps/core.xml', `<?xml version="1.0"?><x:coreProperties xmlns:x="${CORE}" xmlns:d="http://purl.org/dc/elements/1.1/"><d:creator>SECRET1</d:creator><d:title xml:lang="en">SECRET2</d:title><x:contentStatus>SECRET3</x:contentStatus></x:coreProperties>`);
+    put(zip, 'docProps/app.xml', '<?xml version="1.0"?><ep:Properties xmlns:ep="urn:ep"><ep:Template xml:space="preserve">SECRET4</ep:Template><HyperlinkBase xml:space="preserve">SECRET5</HyperlinkBase><ep:Company>SECRET6</ep:Company></ep:Properties>');
+    put(zip, 'docProps/custom.xml', `<?xml version="1.0"?><op:Properties xmlns:op="urn:op"><op:property fmtid="${GUID}" pid="2" name='SECRET7'/><op:property fmtid="${GUID}" pid="3" name="SECRET8"><v>x</v></op:property></op:Properties>`);
+    const book = new AdmZip();
+    book.addFile('docProps/custom.xml', Buffer.from('<Properties><property name="client"><v>SECRET9</v></property></Properties>'));
+    zip.addFile('word/embeddings/book.xlsx', book.toBuffer());
+    put(zip, 'word/settings.xml', zip.readAsText('word/settings.xml').replace('</w:settings>', '<w:attachedTemplate r:id="rId1" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"></w:attachedTemplate></w:settings>'));
+    put(zip, 'word/_rels/settings.xml.rels', "<?xml version=\"1.0\"?><Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate' Target='file:///C:/Users/SECRET10/a.dotx' TargetMode='External'></Relationship></Relationships>");
+    const out = new AdmZip(sanitizeDocxBuffer(zip.toBuffer()).buffer);
+    const all = out.getEntries().map((e) => (e.entryName.endsWith('.xlsx') ? new AdmZip(e.getData()).getEntries().map((i) => i.getData().toString()).join('') : e.getData().toString('utf8'))).join('');
+    expect(all.match(/SECRET\d+/g)).toBeNull();
+    expect(out.readAsText('word/settings.xml')).not.toContain('attachedTemplate');
+  });
+
+  it('counts no comment that sits in an XML comment', async () => {
+    const zip = await base();
+    zip.addFile('word/comments.xml', Buffer.from('<?xml version="1.0"?><w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><!-- <w:comment w:id="1"/> --></w:comments>'));
+    expect(findReviewContent(zip.toBuffer()).comments).toBe(0);
   });
 });

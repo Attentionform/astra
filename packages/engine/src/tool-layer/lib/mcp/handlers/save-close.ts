@@ -7,7 +7,7 @@ import * as path from 'path';
 import { assertFileUnchanged, isSameFile, getOriginalInfo, getEngineErrorCode, lintDocumentStyle, type StyleWarning } from '../../../../internal';
 import { BASELINE_MAX_ERRORS, cloneAST, applyDocumentIdentity, holdDocumentIdentity, judgeAgainstBaseline, assertWriteTargetNoSymlink, chartXmlGetterForAst, commitChange, assertHistoryReadyForWrite, commitStateIfDiffersFromHead, refreshAstInPlace, macroChoiceError, revisionsRemedy, writeFileNoFollow, type DocumentIdentityResult } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
-import { collectFileStateForGit, collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, validateSaveTarget } from '../../session-store';
+import { collectFileStateForGit, collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, validateSaveTarget, assertSessionFileInReach, sessionFileInReach } from '../../session-store';
 import { readParserNormalizations, mergeNormalized } from '../normalize-read';
 import {
   mcpError,
@@ -140,10 +140,12 @@ export async function executeSaveDocument(
     // keeps the session disposition; the gates below still refuse by default.
     // Refused here, before anything changes the open document (stripMacros purges parts), and again just before the write.
     const refuseOutsideChange = async (file: string): Promise<void> => {
-      if (parsed.data.overwrite === true || parsed.data.copy === true || !path.isAbsolute(handle.filePath) || !(await isSameFile(file, handle.filePath))) return;
+      if (parsed.data.overwrite === true || parsed.data.copy === true || !path.isAbsolute(handle.filePath) || !sessionFileInReach(handle.filePath) || !(await isSameFile(file, handle.filePath))) return;
       await assertFileUnchanged(file, handle.lastWrittenSha256, 'save_document',
         'Close and open the file again to work on the new content (unsaved edits here are lost), save to another file with outPath, or pass overwrite: true to replace it with this document.');
     };
+    // Without outPath the file of the document is written: not the agent's when the host handed it over from elsewhere.
+    if (parsed.data.outPath === undefined) assertSessionFileInReach(handle.filePath);
     await refuseOutsideChange(path.resolve(parsed.data.outPath ?? handle.filePath));
     if (saveMacroOpts) handle.parser.applyMacroChoice(saveMacroOpts, 'save');
     // M3: jail the save target BEFORE validation/write (covers both the

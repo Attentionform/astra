@@ -193,8 +193,12 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
     const results: Array<Record<string, unknown>> = [];
     const problems: string[] = [];
     const problem = (what: string, err: unknown) => {
-      problems.push(`${what}: ${err instanceof Error ? err.message : String(err)}`);
-      print(out, `${what}: not changed. ${err instanceof Error ? err.message : String(err)}`);
+      const why = err instanceof Error ? err.message : String(err);
+      const remedy = (err as { remedy?: string } | null)?.remedy;
+      const said = remedy ? `${why} (${remedy})` : why;
+      problems.push(`${what}: ${said}`);
+      // What state it was left in is in the remedy: a failed add can follow a removal.
+      print(out, `${what}: failed. ${said}`);
     };
     for (const id of skill ? skillTargets(ids) : []) {
       try {

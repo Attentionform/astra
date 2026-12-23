@@ -98,7 +98,19 @@ _LIBRARY_WORDS = [
     (re.compile(r"\bclose_document\b"), "doc.close()"),
     (re.compile(r"\bexecute_batch\b"), "doc.batch()"),
     (re.compile(r"\bcompose_document\b"), "doc.compose()"),
+    (re.compile(r"Check the parameters of (?:sanitize_copy|sanitize_document) against the tool schema\."), "Check the names and values of the options."),
 ]
+
+
+def _walk(value: Any) -> Any:
+    """The same words in every text of an error's details, such as the errors of each operation of a batch."""
+    if isinstance(value, str):
+        return _words(value)
+    if isinstance(value, list):
+        return [_walk(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _walk(item) for key, item in value.items()}
+    return value
 
 
 def _words(text: str) -> str:
@@ -109,7 +121,7 @@ def _words(text: str) -> str:
 
 def in_library_words(error: AstraError) -> AstraError:
     """The same error, saying what a Python caller can do. Not for an agent's calls: an agent has the tools that the message names."""
-    return type(error)(error.code, _words(error.message), _words(error.remedy) if error.remedy else error.remedy, details=error.details, maybe_applied=error.maybe_applied)
+    return type(error)(error.code, _words(error.message), _words(error.remedy) if error.remedy else error.remedy, details=_walk(error.details), maybe_applied=error.maybe_applied)
 
 
 def error_from_body(body: Dict[str, Any], *, batch: bool = False) -> AstraError:
