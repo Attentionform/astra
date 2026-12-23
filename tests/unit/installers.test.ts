@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, copyFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -49,7 +49,9 @@ function makeRelease(root: string, target: string, versions: string[], latest: s
     if (r.status !== 0) throw new Error(`package failed: ${r.stdout}${r.stderr}`);
   }
   mkdirSync(path.join(root, 'latest'), { recursive: true });
-  symlinkSync(path.join('..', 'download', `v${latest}`), path.join(root, 'latest', 'download'));
+  // A copy for the Windows builds: under WSL, Windows PowerShell cannot follow a Linux link on a Windows drive.
+  if (target.startsWith('win32')) cpSync(path.join(root, 'download', `v${latest}`), path.join(root, 'latest', 'download'), { recursive: true });
+  else symlinkSync(path.join('..', 'download', `v${latest}`), path.join(root, 'latest', 'download'));
   return root;
 }
 
@@ -194,6 +196,17 @@ describe.runIf(unix)('install.sh', () => {
     expect(readFileSync(path.join(bin, 'LICENSE'), 'utf8')).toBe('of another tool');
   });
 
+  it('refuses a value with a line break, and a version that only looks like one', () => {
+    const bin = path.join(dir, 'n', 'bin');
+    for (const args of [['--allowed-dir', 'a\n--yes'], ['--allowed-dir=a\n--yes'], ['--assistants', 'claude\n--no-mcp']]) {
+      const r = sh([...args, '--dir', bin]);
+      expect(r.status, args.join(' ')).toBe(1);
+      expect(r.stderr).toContain('takes one line');
+    }
+    for (const bad of ['1a.2.3', '1.2.3-x', '1.2.3\n4']) expect(sh(['--version', bad, '--dir', bin]).status, bad).toBe(1);
+    expect(existsSync(bin)).toBe(false);
+  });
+
   it('uninstalls, and an uninstall with nothing installed is not an error', () => {
     const bin = path.join(dir, 'e', 'bin');
     expect(sh(['--dir', bin]).status).toBe(0);
@@ -278,4 +291,22 @@ describe.runIf(powershell !== null)('install.ps1', () => {
     expect(ps(['-Uninstall', '-Dir', `'${win(bin)}'`, '-NoPath']).status).toBe(0);
     expect(existsSync(path.join(bin, 'astra.exe'))).toBe(false);
   }, 600_000);
+
+  const run = (command: string) => spawnSync(powershell as string, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], { encoding: 'utf8', timeout: 100_000, stdio: ['ignore', 'pipe', 'pipe'] });
+
+  it('piped into iex, a failure keeps the window open and says why', () => {
+    const r = run(`$env:ASTRA_DOWNLOAD_BASE='${baseOf(release)}'; $env:ASTRA_VERSION='9.9.9'; $env:ASTRA_INSTALL_DIR='${win(path.join(dir, 'iex'))}'; Get-Content -Raw '${win(INSTALL_PS1)}' | Invoke-Expression; 'still here'`);
+    expect(r.stdout).toContain('still here');
+    expect(r.stderr).toContain('cannot download');
+  }, 300_000);
+
+  it('uninstalls while the program is running', () => {
+    const bin = path.join(dir, 'running');
+    mkdirSync(bin, { recursive: true });
+    const program = win(path.join(bin, 'astra.exe'));
+    const r = run(`Copy-Item "$env:SystemRoot\\System32\\PING.EXE" '${program}'; $p = Start-Process -FilePath '${program}' -ArgumentList '-n','30','127.0.0.1' -PassThru -WindowStyle Hidden; try { Start-Sleep -Milliseconds 500; & '${win(INSTALL_PS1)}' -Uninstall -NoPath -Dir '${win(bin)}'; $code = $LASTEXITCODE } finally { Stop-Process -Id $p.Id -Force }; exit $code`);
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    expect(r.stdout).toContain('still running');
+    expect(existsSync(path.join(bin, 'astra.exe'))).toBe(false);
+  }, 300_000);
 });
