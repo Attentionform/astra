@@ -12,6 +12,9 @@ import {
 } from '@attentionform/astra-engine/tmp';
 import { useReproducibleOutput } from '../helpers/reproducible';
 
+// These tests are about the copies that are kept, which now happens only when asked for.
+process.env.ASTRA_KEEP_FAILED_TEMP = '1';
+
 useReproducibleOutput();
 
 const prevBase = process.env[ASTRA_TMPDIR_ENV];

@@ -235,8 +235,21 @@ export function logForensics(p: string, reason: string): void {
   }
 }
 
-/** Keep `p` for failure forensics and log its identity hash. */
+/**
+ * A failed export or render leaves a copy of the document behind. It is deleted, unless the person asked to keep it for a bug report
+ * (`ASTRA_KEEP_FAILED_TEMP=1`, or debug output as `--verbose` turns on).
+ */
 export function keepForForensics(p: string, reason: string): void {
+  if (process.env.ASTRA_KEEP_FAILED_TEMP !== '1' && !process.env.ASTRA_DEBUG) {
+    try {
+      if (isInsideBase(p, resolveAstraTmpBase())) {
+        fs.rmSync(p, { recursive: true, force: true });
+        return;
+      }
+    } catch {
+      /* it could not be removed: say where it is, below */
+    }
+  }
   logForensics(p, reason);
   try {
     pruneForensicArtifacts(undefined, p);

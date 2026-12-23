@@ -45,6 +45,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Security
 
+- A failed PDF export or page render no longer leaves copies of the document in the temporary folder. Set `ASTRA_KEEP_FAILED_TEMP=1` (or use `--verbose`) to keep them for a bug report.
+- HTTP server: a request with the right token is served even when the same address has sent wrong ones, so one caller behind a shared proxy cannot lock out the others.
 - Python `open_bytes()` keeps the document in memory: the staged file is deleted as soon as it is read, and there is no history of it. Before, each upload and its history stayed in the temporary folder until the `Astra` closed, and `history()` showed the path.
 - An agent toolkit (`createAgentToolkit`, Python `AgentTools`) reaches the folders named as `roots` and nothing else. Before this release a `template` or a `.md` style guide could be read from the temporary folder, and `ASTRA_EXTRA_DOC_ROOTS` widened the toolkit and the Python SDK. Python's small profiles no longer describe the operations they refuse.
 - Server mode (`astra serve --http`): `new_document` takes a built-in template name only, never a file of the server. Work that outlives its time limit stays counted and leaves no session behind. The session and size limits hold when requests arrive together. The network and folder settings of the environment are ignored. Error answers hide server paths.

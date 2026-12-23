@@ -12,6 +12,9 @@ import {
   pruneForensicArtifacts,
 } from '@attentionform/astra-engine/tmp';
 
+// These tests are about the copies that are kept, which now happens only when asked for.
+process.env.ASTRA_KEEP_FAILED_TEMP = '1';
+
 const prevBase = process.env[ASTRA_TMPDIR_ENV];
 
 afterEach(() => {

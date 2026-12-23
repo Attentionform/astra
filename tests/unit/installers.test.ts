@@ -300,7 +300,8 @@ describe.runIf(powershell !== null)('install.ps1', () => {
     expect(r.stderr).toContain('cannot download');
   }, 300_000);
 
-  it('uninstalls while the program is running', () => {
+  // A running program that cannot be deleted is a Windows matter; PowerShell on Linux or macOS has neither it nor the program used here.
+  it.runIf(powershell === 'powershell.exe')('uninstalls while the program is running', () => {
     const bin = path.join(dir, 'running');
     mkdirSync(bin, { recursive: true });
     const program = win(path.join(bin, 'astra.exe'));

@@ -2,9 +2,9 @@
 // One object for a Word document: open or create it, edit it with methods or batches, read and search it, and write it out checked against the Office schema.
 // Every edit still goes through `OperationEngine`; this class adds the bookkeeping that a caller would otherwise write by hand.
 
+import { secureMkdtemp } from '../tmp';
 import * as fsp from 'node:fs/promises';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { DocxParser, readDocxFileBuffer } from '../parser';
@@ -904,7 +904,7 @@ export class Document extends Editor {
   toPdf(options?: PdfExportOptions): Promise<{ pdf: Buffer; conversion: PdfConversionResult }> {
     return this.enqueue(async () => {
       const { bytes } = await this.checkedBytes();
-      const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'astra-pdf-'));
+      const dir = secureMkdtemp('astra-pdf-');
       try {
         const out = path.join(dir, 'document.pdf');
         const conversion = await convertDocxToPdfDetailed(bytes, out, options);

@@ -75,7 +75,8 @@ describe('authentication', () => {
     expect(wait).toBeGreaterThan(0);
     expect(wait).toBeLessThanOrEqual(60);
     expect(((await blocked.json()) as { remedy: string }).remedy).toBe(`Wait ${wait} seconds.`);
-    // Even the right token waits out the block from the same address: the throttle is for the address.
+    // The right token is still served from that address: callers behind one proxy share it.
+    expect((await fetch(url, { headers: { Authorization: `Bearer ${TOKEN}` } })).status).toBe(200);
     await strict.close();
   });
 });

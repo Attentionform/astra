@@ -12,6 +12,9 @@ import { buildDocx, complexField, documentXml, readPart } from '../helpers/docx-
 import { fakePsHooks, withFakePsEnv } from '../helpers/fake-ps';
 import { makeFakePdftoppm, makeFakeSoffice } from '../helpers/fake-bins';
 
+// These tests are about the copies that are kept, which now happens only when asked for.
+process.env.ASTRA_KEEP_FAILED_TEMP = '1';
+
 const POSIX = process.platform !== 'win32';
 /** Does this package still name the evil location, in its relationships or its body? (Parts are deflated: read them.) */
 const leaks = (b: Buffer) => ['word/_rels/document.xml.rels', 'word/document.xml'].some((p) => readPart(b, p).includes('evil.example'));

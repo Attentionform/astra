@@ -517,13 +517,15 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
 
     const header = req.headers['authorization'];
     const given = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : '';
-    const address = req.socket.remoteAddress ?? 'unknown';
-    const failed = failures.get(address);
-    if (failed && Date.now() - failed.since < AUTH_WINDOW_MS && failed.count >= 10) {
-      const wait = Math.max(1, Math.ceil((failed.since + AUTH_WINDOW_MS - Date.now()) / 1000));
-      throw new HttpError(429, 'E_QUOTA', 'Too many requests with a wrong token.', `Wait ${wait} seconds.`, undefined, { 'Retry-After': String(wait) });
-    }
+    // The right token is always served: callers behind one proxy share an address, and one of them must not lock out the others. The limit on an
+    // address only quiets a caller that keeps sending wrong ones; the defence against guessing is the strength the token must have.
     if (!given || !sameToken(given, options.token)) {
+      const address = req.socket.remoteAddress ?? 'unknown';
+      const failed = failures.get(address);
+      if (failed && Date.now() - failed.since < AUTH_WINDOW_MS && failed.count >= 10) {
+        const wait = Math.max(1, Math.ceil((failed.since + AUTH_WINDOW_MS - Date.now()) / 1000));
+        throw new HttpError(429, 'E_QUOTA', 'Too many requests with a wrong token.', `Wait ${wait} seconds.`, undefined, { 'Retry-After': String(wait) });
+      }
       recordAuthFailure(address, failed);
       res.setHeader('WWW-Authenticate', 'Bearer');
       throw new HttpError(401, 'E_AUTH', 'A valid bearer token is required.', 'Send the header "Authorization: Bearer <token>".');
