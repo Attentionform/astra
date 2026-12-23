@@ -33,6 +33,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- `--style-guide default` gives what no guide gives, as its description says. Before, it turned every alert slate.
 - An `--allowed-dir` that is not a folder exits 2 with `E_USAGE` in every command that takes it. Before, `create`, `import` and `compose` exited 1 and named "line 1", and `astra mcp` started anyway and served the default folders instead.
 - `astra inspect --fidelity full` no longer warns that the view is lossy.
 - A heading with a line under it is exported as a heading to Markdown and HTML. Before, it became plain text followed by a rule.

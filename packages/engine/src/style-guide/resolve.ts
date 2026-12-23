@@ -263,7 +263,10 @@ export function resolveStyleGuide(
   }
   // The guide that a document gets when none is given can also be asked for by name.
   if (isBuiltInGuideName(trimmed)) {
-    return { config: createDefaultStyleGuide(), warnings: [], defaultsUsed: [], filePath: BUILT_IN_GUIDE_PATH };
+    const config = createDefaultStyleGuide();
+    // Asked for by name it must give what giving no guide gives: alerts and callouts keep their own colours, so it names no single theme.
+    delete config.callouts?.defaultTheme;
+    return { config, warnings: [], defaultsUsed: [], filePath: BUILT_IN_GUIDE_PATH };
   }
   return resolveBundledGuide(trimmed);
 }
