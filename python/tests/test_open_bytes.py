@@ -106,3 +106,12 @@ def test_library_words_reach_every_part_of_an_error(command, upload):
             said = f"{error.message} {error.remedy} {error.details}"
             for word in ("inspect_document", "search_content", "sanitize_copy", "tool schema"):
                 assert word not in said, said
+
+
+def test_an_error_keeps_the_text_it_quotes(command):
+    needle = "Remedy: the buyer may use save_document"
+    with Astra(roots=[], command=command) as astra:
+        doc = astra.create(markdown="Text.")
+        with pytest.raises(AstraError) as failed:
+            doc.batch([{"action": "replace", "target": "document", "find": needle, "text": "x"}])
+        assert needle in failed.value.message and "the buyer" not in (failed.value.remedy or "")

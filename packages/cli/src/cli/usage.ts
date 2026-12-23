@@ -1,4 +1,5 @@
 import { CLI_NAME, EXIT_OK, EXIT_USAGE, type GlobalOpts, formatCliOutput, printStderr, stringifyJsonPayload } from './output';
+import { remedyAt } from '@attentionform/astra-engine';
 import { cleanCliMessage, rewriteMcpRemedies } from './errors';
 import { operationActions, operationHelp } from '@attentionform/astra-engine/internal';
 
@@ -131,7 +132,7 @@ export function usage(out: GlobalOpts, message?: string, brief = false): number 
     let errorText = cleaned ?? 'usage error';
     let remedy: string | undefined;
     {
-      const remIdx = errorText.indexOf('Remedy:');
+      const remIdx = remedyAt(errorText);
       if (remIdx >= 0) {
         const extracted = errorText.slice(remIdx + 'Remedy:'.length).trim().replace(/[.]+$/, '');
         if (extracted !== '') remedy = extracted;

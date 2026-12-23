@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { splitAtRemedy } from '../../errors';
 import { onlyRootsScoped } from '../../sandbox/extra-roots';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as path from 'path';
@@ -219,10 +220,10 @@ export function composeErrorFrom(
   const resolved: EngineErrorCode = getEngineErrorCode(err) ?? 'E_VALIDATION';
   const rawMessage = err instanceof Error ? err.message : String(err);
   // A remedy written into the message, as the formula converter and the compiler do, says more than any other.
-  const written = /\s*Remedy: (.+)$/s.exec(rawMessage);
+  const written = splitAtRemedy(rawMessage);
   const own = (err as { remedy?: unknown } | null)?.remedy;
-  const remedy = written?.[1] ?? (typeof own === 'string' && own !== '' ? own : fallbackRemedy);
-  return composeError(resolved, sanitizeMcpClientMessage(written ? rawMessage.slice(0, written.index) : rawMessage), remedy);
+  const remedy = written.remedy ?? (typeof own === 'string' && own !== '' ? own : fallbackRemedy);
+  return composeError(resolved, sanitizeMcpClientMessage(written.words), remedy);
 }
 
 /** Live node ids in document order (single AST walk; same shape the batch path diffs). */

@@ -2,7 +2,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { assertBatchHistoryWritable, extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, type ToleratedVerdict } from './baseline-gate';
-import { type DocumentAST, DocxParser, OperationEngine, getEngineRemedy, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine';
+import { type DocumentAST, DocxParser, OperationEngine, getEngineRemedy, type DryRunPreview, type StyleGuideConfig, remedyAt } from '@attentionform/astra-engine';
 import { BASELINE_MAX_ERRORS, operationActions, operationJsonSchema, BatchOperationsSchema, operationExamples, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide, collectAstIdTexts, createdIdsAsSaved } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, formatNormalizedInline, mergeNormalized, previewNormalizedForDisplay, print, printJson, printStderr, readEngineNormalized, readParserNormalizations, stringifyJsonPayload } from './output';
 import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode, splitRemedy } from './errors';
@@ -1528,7 +1528,7 @@ function engineRemedyValue(source: unknown): string | undefined {
   // `Remedy:` label); tolerate a labelled value from older engine builds.
   if (typeof source !== 'string') return undefined;
   const flat = source.replace(/\s+/g, ' ');
-  const idx = flat.indexOf('Remedy:');
+  const idx = remedyAt(flat);
   const tail = idx >= 0 ? flat.slice(idx + 'Remedy:'.length) : flat;
   const clean = rewriteMcpRemedies(cleanCliMessage(tail)).replace(/^Remedy:\s*/i, '').replace(/[.]+$/, '').trim();
   return clean === '' ? undefined : clean;
@@ -1540,7 +1540,7 @@ function engineRemedyOneLine(source: unknown): string | undefined {
   // undefined for the generic re-inspect fallback. Single-line, stack-cut,
   // CLI path-hygienic (absolute paths neutralize to <path>, as everywhere).
   const flat = String(source ?? '').replace(/\s+/g, ' ');
-  const idx = flat.indexOf('Remedy:');
+  const idx = remedyAt(flat);
   if (idx < 0) return undefined;
   return engineRemedyValue(flat.slice(idx));
 }

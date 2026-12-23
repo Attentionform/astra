@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { ENGINE_ERROR_CODES, getEngineErrorCode, getEngineRemedy, isEngineErrorCode, type EngineErrorCode } from '@attentionform/astra-engine';
+import { ENGINE_ERROR_CODES, getEngineErrorCode, getEngineRemedy, isEngineErrorCode, type EngineErrorCode, remedyAt } from '@attentionform/astra-engine';
 import { CLI_NAME, EXIT_FAIL, type GlobalOpts, printStderr, stringifyJsonPayload, stripAnsi } from './output';
 
 // ── Error hygiene (CLI DX): default human stderr is exactly one line ────────
@@ -158,7 +158,7 @@ export function toCliError(
       // overwriting it with the generic inspect hint. The `.remedy` prop is
       // the fallback source: tmp/sandbox throws (e.g. $ASTRA_TMPDIR symlink
       // refusals) carry it ONLY on the prop, with no `Remedy:` in the message.
-      const remIdx = msg.indexOf('Remedy:');
+      const remIdx = remedyAt(msg);
       const msgRemedy =
         remIdx >= 0 ? normalizeRemedyText(msg.slice(remIdx + 'Remedy:'.length)) : undefined;
       const engineRemedy =
@@ -205,7 +205,7 @@ export function emitFailure(out: GlobalOpts, failure: { code: string; message: s
 export function splitRemedy(message: string): { error: string; remedy?: string } {
   // The code has its own field, so it is not repeated in the words.
   const words = message.replace(/\[?\bE_[A-Z_]+\b\]?:\s*|\[E_[A-Z_]+\]\s*/g, '');
-  const at = words.indexOf('Remedy:');
+  const at = remedyAt(words);
   if (at < 0) return { error: words.trim() };
   // What the engine adds after its remedy about the rollback is not part of what to do.
   const remedy = normalizeRemedyText(words.slice(at + 'Remedy:'.length).split(/\s+Rollback triggered\b/)[0]);
@@ -301,7 +301,7 @@ export function failWithCode(
   // and one Remedy (explicit caller remedy wins, else the engine's — message
   // text first, then the `.remedy` prop for tmp/sandbox throws that carry it
   // prop-only).
-  const remIdx = cleaned.indexOf('Remedy:');
+  const remIdx = remedyAt(cleaned);
   const msgRemedy =
     remIdx >= 0 ? normalizeRemedyText(cleaned.slice(remIdx + 'Remedy:'.length)) : undefined;
   const propRemedy = verboseDetail instanceof Error ? readErrRemedyProp(verboseDetail) : undefined;
@@ -490,7 +490,7 @@ export function normalizeRemedyText(raw: unknown): string | undefined {
 
 /** Pull an engine `Remedy: ...` out of a raw error message, if present. */
 export function extractEngineRemedy(rawMsg: string): string | undefined {
-  const idx = rawMsg.indexOf('Remedy:');
+  const idx = remedyAt(rawMsg);
   if (idx < 0) return undefined;
   return normalizeRemedyText(rawMsg.slice(idx + 'Remedy:'.length));
 }

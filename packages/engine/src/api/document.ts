@@ -51,7 +51,7 @@ import { atomicWriteFile } from '../document-manager';
 import { refreshAstInPlace } from '../ast-refresh';
 import { cloneAST } from '../ast';
 import { assertGitHistoryReady, commitChange, commitStateIfDiffersFromHead, getHistory, getRepoDir, initAstraRepo, isTrackedPackageFile } from '../git';
-import { getEngineErrorCode, getEngineRemedy, isEngineErrorCode } from '../errors';
+import { getEngineErrorCode, getEngineRemedy, isEngineErrorCode, outsideQuotations, splitAtRemedy } from '../errors';
 import type { EngineErrorCode } from '../errors';
 import type { DocumentAST } from '../ast';
 
@@ -74,7 +74,7 @@ const LIBRARY_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bexecute_batch\b/g, 'doc.batch()'],
   [/\bcompose_document\b/g, 'doc.compose()'],
 ];
-const inLibraryWords = (text: string): string => LIBRARY_WORDS.reduce((said, [from, to]) => said.replace(from, to), text);
+const inLibraryWords = (text: string): string => outsideQuotations(text, (words) => LIBRARY_WORDS.reduce((said, [from, to]) => said.replace(from, to), words));
 
 export class AstraError extends Error {
   public readonly code: EngineErrorCode;
@@ -98,10 +98,11 @@ export class BatchError extends AstraError {
     const line = raw.split('\n')[0].slice(0, 2000);
     // The operation's own remedy first, then one written into its error text ("... Remedy: ..."), then the hint. The engine's generic remedy
     // names command-line steps, so an SDK caller gets one in its own terms instead.
-    const embedded = /Remedy:\s*(.+)$/.exec(line)?.[1]?.trim();
+    const said = splitAtRemedy(line);
+    const embedded = said.remedy;
     const remedy = first?.remedy ?? first?.libraryRemedy ?? embedded ?? first?.hint ?? 'Read current node ids with doc.search() or doc.inspect(), fix the operation and retry.';
     // The remedy is in `remedy` and only there.
-    super(getEngineErrorCode(raw) ?? 'E_VALIDATION', `Batch failed at operation ${first ? first.operationIndex : 0}: ${line.split(/\s*Remedy:/)[0].trim()}`, remedy);
+    super(getEngineErrorCode(raw) ?? 'E_VALIDATION', `Batch failed at operation ${first ? first.operationIndex : 0}: ${said.words.trim()}`, remedy);
     this.name = 'BatchError';
     this.result = result;
   }

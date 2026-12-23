@@ -73,6 +73,7 @@ export type { DocumentSnapshot, DocxParserMacroOptions, DocxZipAdapter, Structur
 export { restoreOriginal } from './restore-original';
 export type { RestoreOriginalOptions, RestoreOriginalResult } from './restore-original';
 // `sanitizeDocxBuffer` is the same rule that the command line, the tools and `Document.sanitize` follow.
+export { remedyAt, splitAtRemedy } from './errors';
 export { sanitizeDocxBuffer, findReviewContent, SanitizeChoiceError } from './sanitizer';
 export type { MacroEntryStore, SanitizeChoices, SanitizeOutcome, SanitizeReport, ReviewContent } from './sanitizer';
 export { computeDocStats } from './stats';

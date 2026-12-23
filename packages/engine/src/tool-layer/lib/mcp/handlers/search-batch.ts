@@ -1,5 +1,6 @@
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 1476-1776).
 // Zero logic edits.
+import { remedyAt, splitAtRemedy } from '../../../../errors';
 import { onlyRootsScoped } from '../../../../sandbox/extra-roots';
 import * as path from 'path';
 import { type BaseOperation, type OperationInput, getEngineErrorCode } from '../../../../internal';
@@ -345,7 +346,7 @@ export async function handleExecuteBatch(
         // Extracted from the sanitized message so path hygiene matches it.
         // First line only: later lines are rollback/context notes, not remedy.
         const firstLine = message.split('\n')[0];
-        const remedyIdx = firstLine.indexOf('Remedy:');
+        const remedyIdx = remedyAt(firstLine);
         const engineRemedy =
           remedyIdx >= 0
             ? firstLine.slice(remedyIdx + 'Remedy:'.length).replace(/\s+/g, ' ').trim().replace(/[.]+$/, '')
@@ -354,8 +355,8 @@ export async function handleExecuteBatch(
         // the error text instead of collapsing everything to E_VALIDATION.
         const engineCode = getEngineErrorCode(rawMessage) ?? 'E_VALIDATION';
         // What to do is in `remedy` and only there: the words of a failure do not repeat it.
-        const words = (text: string): string => text.split(/\s*Remedy:/)[0].trim();
-        const itemRemedy = (text: string): string => /Remedy:\s*(.*?)(?:\s+Rollback triggered\b.*)?$/.exec(text)?.[1]?.trim().replace(/[.]+$/, '') ?? '';
+        const words = (text: string): string => splitAtRemedy(text).words.trim();
+        const itemRemedy = (text: string): string => splitAtRemedy(text).remedy?.split(/\s+Rollback triggered\b/)[0].replace(/[.]+$/, '') ?? '';
         throw Object.assign(new Error(`execute_batch failed: ${words(message)}`), {
           code: engineCode,
           // Every failed operation, so a client can say which one failed and why; the batch was rolled back.

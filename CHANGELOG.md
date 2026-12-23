@@ -33,6 +33,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- An error keeps the text it quotes, also when that text holds `Remedy:` or the name of a tool.
 - The help of `batch` and `describe_operation` names a header table `header:table:1`; `help create` lists the same Markdown as `help import`; `replace` gives one count that says it holds footnotes, headers and the like.
 - `sanitize` no longer changes identifiers (GUIDs) or data a content control shows, and also catches properties written with other prefixes or forms, custom properties of embedded workbooks and an attached template written as a pair of tags.
 - Tools that work on the file of a document (`normalize_document`, `sanitize_document`, `save_document`) keep to an agent's folders for a document handed over from elsewhere.

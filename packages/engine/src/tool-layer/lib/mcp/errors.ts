@@ -2,6 +2,7 @@
 // Zero logic edits (only `export` added to two previously-private shared helpers
 // so handlers can import them; behavior identical). Single source of truth is
 // the shared @attentionform/astra-engine table — no local code lists.
+import { splitAtRemedy } from '../../../errors';
 import { getEngineErrorCode, type EngineErrorCode } from '../../../internal';
 import { redactHostPaths } from '../../../internal';
 import { isInsideMcpAllowedRoots } from '../session-store';
@@ -44,16 +45,8 @@ export interface McpErrorShape {
   requiredOptions?: string[];
 }
 
-/** A message that carries its own `Remedy:` in two parts: what to do has one place, the `remedy` field. */
-function withoutRemedy(message: string): { words: string; remedy?: string } {
-  const at = message.search(/\s*Remedy:/);
-  if (at < 0) return { words: message };
-  const remedy = message.slice(at).replace(/^\s*Remedy:\s*/, '').replace(/\.+$/, '').trim();
-  return { words: message.slice(0, at).trim(), ...(remedy ? { remedy } : {}) };
-}
-
 export function mcpError(code: McpErrorCode, message: string, remedy: string): McpErrorShape {
-  const said = withoutRemedy(message);
+  const said = splitAtRemedy(message);
   return { ok: false, code, message: rewritePhantomMcpToolNames(hostPathsShown ? said.words : redactHostPaths(said.words)), remedy: rewritePhantomMcpToolNames(redactRemedy(said.remedy ?? remedy)) };
 }
 
@@ -75,7 +68,7 @@ export function mcpErrorFrom(
   const rawMessage = err instanceof Error ? err.message : String(err);
   // P2-2: client message must not leak server stack/paths — sanitize here;
   // the full value stays stderr-only (callers console.error before returning).
-  const said = withoutRemedy(sanitizeMcpClientMessage(rawMessage));
+  const said = splitAtRemedy(sanitizeMcpClientMessage(rawMessage));
   const message = rewritePhantomMcpToolNames(said.words);
   const remedy =
     (err as { remedy?: unknown } | null)?.remedy && typeof (err as { remedy?: unknown }).remedy === 'string'

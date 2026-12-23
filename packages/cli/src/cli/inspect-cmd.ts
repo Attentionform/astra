@@ -1,4 +1,4 @@
-import { DocxParser, ToonGenerator } from '@attentionform/astra-engine';
+import { DocxParser, ToonGenerator, splitAtRemedy } from '@attentionform/astra-engine';
 import { VISUAL_PROMPT_LAW, listHeaderFooterParagraphs, packageNotes, placeholderReport, readDocument } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type Fidelity, type GlobalOpts, print, printJson, printStderr, resolveInspectWidth } from './output';
 import { cleanCliMessage, failHuman, rewriteMcpRemedies } from './errors';
@@ -336,7 +336,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
           // honest here because no image contradicts it).
           const telemetry = printCliVisualTelemetry(out, ast, summary, visualPage);
           const propRemedy = (err as { remedy?: unknown }).remedy;
-          const msgRemedy = /Remedy:\s*(.*)$/.exec(clean)?.[1];
+          const msgRemedy = splitAtRemedy(clean).remedy;
           const remedy =
             typeof propRemedy === 'string' && propRemedy.trim() !== ''
               ? cleanCliMessage(rewriteMcpRemedies(propRemedy))

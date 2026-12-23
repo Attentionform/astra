@@ -113,10 +113,21 @@ def _walk(value: Any) -> Any:
     return value
 
 
+#: A quotation inside a message is the caller's own text, such as the words that were searched for: it is never rewritten.
+_QUOTATION = re.compile(r"""(?:^|(?<=[\s(:\[]))(["'])(?:(?!\1(?=[\s.,;:!?)\]]|$))[\s\S])*\1(?=[\s.,;:!?)\]]|$)""")
+
+
 def _words(text: str) -> str:
-    for pattern, instead in _LIBRARY_WORDS:
-        text = pattern.sub(instead, text)
-    return text
+    def change(part: str) -> str:
+        for pattern, instead in _LIBRARY_WORDS:
+            part = pattern.sub(instead, part)
+        return part
+
+    out, last = [], 0
+    for quoted in _QUOTATION.finditer(text):
+        out.append(change(text[last : quoted.start()]) + quoted.group(0))
+        last = quoted.end()
+    return "".join(out) + change(text[last:])
 
 
 def in_library_words(error: AstraError) -> AstraError:
