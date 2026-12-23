@@ -59,6 +59,9 @@ export function headingOfNode(node: Pick<Node, 'xml'>): { style: string; level: 
   return style !== undefined && level !== null ? { style, level } : null;
 }
 
+/** True when what follows a heading of this style belongs to it. The title of a table of contents names the contents alone, as in Word's navigation pane. */
+export const startsSection = (style: string): boolean => style.toLowerCase().replace(/\s+/g, '') !== 'tocheading';
+
 /** Headings in the whole document, by the rule of the `outline` tier. */
 export function countHeadings(ast: Pick<DocumentAST, 'sections'>): number {
   let n = 0;

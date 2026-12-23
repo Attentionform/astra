@@ -5,7 +5,7 @@ import { XMLSerializer } from '@xmldom/xmldom';
 import { toError } from './errors';
 import { DocumentAST, Section, Node, HeadingNode } from './ast';
 import { hasListNumbering, isOrderedListItem } from './export/markdown';
-import { headingOfNode, ownParagraphStyleId } from './heading-style';
+import { headingOfNode, ownParagraphStyleId, startsSection } from './heading-style';
 import { readTableGrid, rowCells, tableRows } from './ooxml/table-grid';
 import { equationRows, isEquationTable } from './operations/equation-table';
 import { ommlToLatex } from './ooxml/omml';
@@ -1356,7 +1356,7 @@ export class ToonGenerator {
             level,
           });
         }
-        stack.push({ level, text });
+        if (startsSection(style)) stack.push({ level, text });
       }
     }
     return rows;
@@ -1378,7 +1378,7 @@ export class ToonGenerator {
         const text = heading ? node.metadata.text.trim() : '';
         // A heading row shows the headings above it, as the outline tier does; its own text is in the Text and Header columns.
         let parents = stack.map((h) => h.text);
-        if (heading && text) {
+        if (heading && text && startsSection(heading.style)) {
           while (stack.length > 0 && stack[stack.length - 1].level >= heading.level) stack.pop();
           parents = stack.map((h) => h.text);
           stack.push({ level: heading.level, text });
@@ -1387,7 +1387,7 @@ export class ToonGenerator {
           out.set(node.id, { path: [...stack.map((h) => h.text), named].join(' > '), header: named });
           continue;
         }
-        const above = heading && text ? parents : stack.map((h) => h.text);
+        const above = heading && text && startsSection(heading.style) ? parents : stack.map((h) => h.text);
         out.set(node.id, { path: above.length === 0 ? 'Root' : above.join(' > '), header: above.length === 0 ? '' : above[above.length - 1] });
       }
     }

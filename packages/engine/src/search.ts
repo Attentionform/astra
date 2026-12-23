@@ -11,7 +11,7 @@ import { DOMParser } from './ooxml/dom-parser';
 import { isInFallback, textWithRevisions, visibleText } from './ooxml/paragraph-text';
 import { inlineFormulas, isDeletedMath } from './ooxml/math-text';
 import { tableCellParagraphs } from './operations/base';
-import { headingOfNode } from './heading-style';
+import { headingOfNode, startsSection } from './heading-style';
 
 /** A regular-expression query is refused when it is longer than this. */
 export const SEARCH_REGEX_MAX_PATTERN = 200;
@@ -310,7 +310,7 @@ export function collectUnits(parser: DocxParser, ast: DocumentAST, options: Requ
       const el = node.xml as Element | undefined;
       let isHeading = false;
       const heading = headingOfNode(node);
-      if (heading) {
+      if (heading && startsSection(heading.style)) {
         const text = node.metadata.text.trim();
         if (text) {
           while (stack.length > 0 && stack[stack.length - 1].level >= heading.level) stack.pop();
