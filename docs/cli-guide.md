@@ -660,7 +660,7 @@ astra update --version 0.6.0  # a named version, also an older one
 astra update --notice off     # no notice about new versions
 ```
 
-It updates every ASTra program in use: those on `PATH` and those that the settings of your assistants start. The installed program is updated by the install script of the new release, fetched over HTTPS from the releases; that script checks the program archive against `SHA256SUMS`. `ASTRA_DOWNLOAD_BASE` names another release address, which the command prints first and accepts over HTTPS or `file://`. A global npm package is updated by the npm that installed it, with its registry and proxy settings. Then the skill is refreshed; each assistant keeps its folders. Restart the assistants afterwards.
+It updates every ASTra program in use: those on `PATH` and those that the settings of your assistants start. The installed program is updated by the install script of the new release, fetched over HTTPS from the releases; that script checks the program archive against `SHA256SUMS`. `ASTRA_DOWNLOAD_BASE` names another release address, which the command prints first and from which it fetches an installer only over HTTPS, from a `file://` folder, or over plain HTTP from this computer itself. A global npm package is updated by the npm that installed it, with its registry and proxy settings. Then the skill is refreshed; each assistant keeps its folders. Restart the assistants afterwards.
 
 It does not touch packages that a project depends on (npm, pip) or Docker images: update those in their project. For an entry that runs a pinned version through `npx`, and for Homebrew or WinGet, it says what to run.
 
