@@ -37,7 +37,7 @@ import { convertAstToMarkdown } from '../export/markdown';
 import type { ToonRequest } from '../toon';
 import { searchDocument } from '../search';
 import type { SearchOptions, SearchResult } from '../search';
-import { lintDocumentStyle } from '../style-guide/lint';
+import { lintDocumentStyle, chartXmlGetterForAst } from '../style-guide/lint';
 import type { StyleWarning } from '../style-guide/lint';
 import { sanitizeDocxBuffer } from '../sanitizer';
 import AdmZip from '../adm-zip-safe';
@@ -166,6 +166,8 @@ export interface SaveResult {
   toleratedErrors: number;
   /** The id of the history entry, when history is on. */
   commitId?: string;
+  /** With a style guide given at open: what in the saved document does not follow it. Advice; the file is saved. */
+  styleWarnings?: StyleWarning[];
 }
 
 /** What `Document.read` takes: the options of `inspect_document` (window, zoom, revisions and comments). */
@@ -791,7 +793,21 @@ export class Document extends Editor {
 
   /** The style problems of the document against a style guide (the guide given at open, or `guide`). */
   lintStyle(guide?: Parameters<typeof lintDocumentStyle>[1]): Promise<StyleWarning[]> {
-    return this.enqueue(async () => lintDocumentStyle(this._ast, guide ?? this.options.engine?.styleGuide));
+    return this.enqueue(async () => this.styleFindings(guide ?? this.options.engine?.styleGuide));
+  }
+
+  private styleFindings(guide: Parameters<typeof lintDocumentStyle>[1]): StyleWarning[] {
+    return lintDocumentStyle(
+      this._ast,
+      guide,
+      chartXmlGetterForAst(this._ast, (part) => {
+        try {
+          return this._parser.getZipAdapter().readTextOrNull(part);
+        } catch {
+          return undefined;
+        }
+      }),
+    );
   }
 
   /** A cleaned copy of the document, by the same rule as `sanitize`. The document itself is not changed. */
@@ -878,7 +894,9 @@ export class Document extends Editor {
       }
       this.filePath = dest;
       this.savedRevision = this.revision;
-      return { path: dest, bytes: bytes.length, toleratedErrors: tolerated, ...(commitId ? { commitId } : {}) };
+      // Advice only, as the save tool gives it: with a style guide, what does not follow it.
+      const styleWarnings = this.options.engine?.styleGuide !== undefined ? this.styleFindings(this.options.engine.styleGuide) : undefined;
+      return { path: dest, bytes: bytes.length, toleratedErrors: tolerated, ...(commitId ? { commitId } : {}), ...(styleWarnings?.length ? { styleWarnings } : {}) };
     });
   }
 

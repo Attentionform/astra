@@ -226,7 +226,7 @@ describe('create --style-guide', () => {
     const payloads = stdoutJson();
     const ok = payloads.find((p) => p['ok'] === true) as Record<string, unknown> | undefined;
     expect(ok).toBeDefined();
-    const notes = ok?.['styleWarnings'] as string[] | undefined;
+    const notes = (ok?.['styleWarnings'] as Array<{ message: string }> | undefined)?.map((w) => w.message);
     expect(Array.isArray(notes)).toBe(true);
     expect(notes?.some((n) => /malformed hex|unknown callout theme/.test(n))).toBe(true);
   });
@@ -463,7 +463,7 @@ describe('import --style-guide', () => {
     const ok = payloads.find((p) => p['ok'] === true) as Record<string, unknown> | undefined;
     expect(ok).toBeDefined();
     expect((ok?.['styleGuide'] as Record<string, unknown> | undefined)?.['name']).toBe('Probe Badhex');
-    const notes = ok?.['styleWarnings'] as string[] | undefined;
+    const notes = (ok?.['styleWarnings'] as Array<{ message: string }> | undefined)?.map((w) => w.message);
     expect(Array.isArray(notes)).toBe(true);
     expect(notes?.some((n) => /malformed hex|unknown callout theme/.test(n))).toBe(true);
   });
@@ -481,7 +481,7 @@ describe('batch --style-guide machine channel', () => {
     const payloads = stdoutJson();
     const ok = payloads.find((p) => p['ok'] === true) as Record<string, unknown> | undefined;
     expect(ok).toBeDefined();
-    const notes = ok?.['styleWarnings'] as string[] | undefined;
+    const notes = (ok?.['styleWarnings'] as Array<{ message: string }> | undefined)?.map((w) => w.message);
     expect(Array.isArray(notes)).toBe(true);
     expect(notes?.some((n) => /malformed hex|unknown callout theme/.test(n))).toBe(true);
   });

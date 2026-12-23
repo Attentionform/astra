@@ -1,4 +1,5 @@
 import * as fsp from 'fs/promises';
+import { styleReport } from './style-report';
 import * as path from 'path';
 import { composeDocument, DocxParser, TEMPLATE_NAMES, type StyleGuideConfig } from '@attentionform/astra-engine/internal';
 import { describePage, isMarkdownTemplateRef, isTemplateFileRef, loadMarkdownTemplate, summarizeStyleGuide, type LoadedMarkdownTemplate } from '@attentionform/astra-engine/internal';
@@ -228,6 +229,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
     const placeholdersRemaining = mdSource !== undefined ? await placeholdersOfWritten(written, allowMacros ? { allowMacros: true } : undefined) : [];
     notePlaceholders(placeholdersRemaining);
     const fromMdSuffix = mdSource !== undefined ? `, fromMd=${path.basename(fromMdRaw as string)}, applied=${appliedCount}` : '';
+    const styleFindings = await styleReport(out, written, styleGuide, styleWarnings, allowMacros ? { allowMacros: true } : {});
     print(out, `CREATED ${dest} (template=${template}${pageSummary ? `, page=${pageSummary.split(';')[0]}` : ''}${fromMdSuffix})`);
     printJson(out, {
       ok: true,
@@ -239,7 +241,7 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
       ...(mdSource !== undefined ? { fromMd: fromMdRaw, appliedCount, valid: true } : {}),
       ...(allowedDirRaw !== undefined ? { allowedDir: allowedDirRaw } : {}),
       ...(styleGuide === 'legacy' ? { styleGuide: 'legacy' } : styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(styleGuide) } : {}),
-      ...(styleWarnings.length > 0 ? { styleWarnings } : {}),
+      ...(styleFindings.length > 0 ? { styleWarnings: styleFindings } : {}),
       ...(styleDefaultsUsed.length > 0 ? { styleDefaultsUsed } : {}),
       ...(composeWarnings.length > 0 ? { composeWarnings } : {}),
       ...(placeholdersRemaining.length > 0 ? { placeholdersRemaining } : {}),

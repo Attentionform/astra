@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { styleReport } from './style-report';
 import { composeDocument, DocxParser, type StyleGuideConfig } from '@attentionform/astra-engine/internal';
 import { BASELINE_MAX_ERRORS, commitStateIfDiffersFromHead, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
@@ -215,6 +216,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     composed.sampleBody === 'replaced' ? ', replaced the sample body' : composed.sampleBody === 'appended' ? ', appended after the sample body' : anchor !== undefined ? `, ${position ?? 'after'} ${anchor}` : ', at the end';
   print(out, `COMPOSED ${mdPath === '-' ? 'stdin' : mdPath} -> ${target} (applied=${composed.appliedCount}, new nodes=${createdNodeIds.length}${place})`);
   if (createdNodeIds.length > 0) print(out, `new node ids: ${createdNodeIds.slice(0, 40).join(', ')}${createdNodeIds.length > 40 ? `, ... (${createdNodeIds.length - 40} more)` : ''}`);
+  const styleFindings = await styleReport(out, buffer, styleGuide, styleWarnings, macroOpts);
   printJson(out, {
     ok: true,
     command: 'compose',
@@ -228,7 +230,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     ...(composed.warnings.length > 0 ? { composeWarnings: composed.warnings } : {}),
     ...(placeholdersRemaining.length > 0 ? { placeholdersRemaining } : {}),
     ...(styleGuide === 'legacy' ? { styleGuide: 'legacy' } : styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(styleGuide) } : {}),
-    ...(styleWarnings.length > 0 ? { styleWarnings } : {}),
+    ...(styleFindings.length > 0 ? { styleWarnings: styleFindings } : {}),
     ...(styleDefaultsUsed.length > 0 ? { styleDefaultsUsed } : {}),
     ...(history ? { history } : {}),
     ...toleratedFields(tolerated),

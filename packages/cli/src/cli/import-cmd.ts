@@ -1,4 +1,5 @@
 import * as fsp from 'fs/promises';
+import { styleReport } from './style-report';
 import * as path from 'path';
 import { composeDocument, DocxParser, type StyleGuideConfig } from '@attentionform/astra-engine/internal';
 import { describePage, isTemplateFileRef, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
@@ -204,6 +205,7 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
     await writeDocx(dest, written);
     const placeholdersRemaining = await placeholdersOfWritten(written, allowMacros ? { allowMacros: true } : undefined);
     notePlaceholders(placeholdersRemaining);
+    const styleFindings = await styleReport(out, written, styleGuide, styleWarnings, allowMacros ? { allowMacros: true } : {});
     print(out, `IMPORTED ${src} -> ${dest} (template=${template}, applied=${composed.appliedCount})`);
     printJson(out, {
       ok: true,
@@ -217,7 +219,7 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
       valid: true,
       ...(allowedDirRaw !== undefined ? { allowedDir: allowedDirRaw } : {}),
       ...(styleGuide === 'legacy' ? { styleGuide: 'legacy' } : styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(styleGuide) } : {}),
-      ...(styleWarnings.length > 0 ? { styleWarnings } : {}),
+      ...(styleFindings.length > 0 ? { styleWarnings: styleFindings } : {}),
       ...(styleDefaultsUsed.length > 0 ? { styleDefaultsUsed } : {}),
       ...(composeWarnings.length > 0 ? { composeWarnings } : {}),
       ...(placeholdersRemaining.length > 0 ? { placeholdersRemaining } : {}),

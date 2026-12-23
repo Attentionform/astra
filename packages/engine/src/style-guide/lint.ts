@@ -85,6 +85,15 @@ function firstExplicitCellTextColor(tc: Element): string | null {
   return null;
 }
 
+/** Whether a cell shows text of its own. An empty cell, or one that holds only a picture, has no text colour to read. */
+function hasVisibleText(tc: Element): boolean {
+  return directChildren(tc, 'w:p').some((p) => {
+    const texts = p.getElementsByTagName('w:t');
+    for (let i = 0; i < texts.length; i++) if ((texts[i].textContent ?? '').trim() !== '') return true;
+    return false;
+  });
+}
+
 function lintTableContrast(node: Node, guide: StyleGuideConfig): StyleWarning | null {
   try {
     const xml = node.xml as Element | undefined;
@@ -98,7 +107,7 @@ function lintTableContrast(node: Node, guide: StyleGuideConfig): StyleWarning | 
       .toUpperCase();
     for (const tc of rowCells(rows[0])) {
       const fill = cellFillOf(tc);
-      if (!fill) continue;
+      if (!fill || !hasVisibleText(tc)) continue;
       const text = firstExplicitCellTextColor(tc) ?? '000000';
       if (contrastRatio(text, fill) < TABLE_CONTRAST_MIN_RATIO) {
         return {

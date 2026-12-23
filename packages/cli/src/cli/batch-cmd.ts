@@ -1,4 +1,5 @@
 import * as fsp from 'fs/promises';
+import { styleReport, type StyleLine } from './style-report';
 import * as path from 'path';
 import { assertBatchHistoryWritable, extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, type ToleratedVerdict } from './baseline-gate';
@@ -1377,6 +1378,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     if (typeof cleanup.cleanupSkipped === 'string') printStderr(`${CLI_NAME}: NOTE: package cleanup skipped: ${cleanup.cleanupSkipped}`);
     for (const s of staleRefs) print(out, `possibly-stale ${s.nodeId}: "${truncLine(s.preview, 120)}"`);
     if (tolerated) printStderr(`${CLI_NAME}: NOTE: ${toleratedNote(tolerated)}`);
+    const styleFindings = await styleReport(out, finalBytes, ctx.styleGuide, ctx.styleGuideWarnings, ctx.macroOpts);
     printJson(out, {
       ok: true,
       file,
@@ -1399,7 +1401,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       ...(typeof cleanup.cleanupSkipped === 'string' ? { cleanupSkipped: cleanup.cleanupSkipped } : {}),
       ...(Array.isArray(cleanup.existingDefects) && cleanup.existingDefects.length > 0 ? { existingDefects: cleanup.existingDefects } : {}),
       ...(ctx.styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(ctx.styleGuide) } : {}),
-      ...(ctx.styleGuideWarnings !== undefined && ctx.styleGuideWarnings.length > 0 ? { styleWarnings: ctx.styleGuideWarnings } : {}),
+      ...(styleFindings.length > 0 ? { styleWarnings: styleFindings } : {}),
       ...(ctx.rowLabel !== undefined ? { row: ctx.rowLabel } : {}),
       ...(ctx.backupState.path !== undefined ? { backup: ctx.backupState.path } : {}),
       ...(ctx.reproducible ? { reproducible: true } : {}),
@@ -1926,7 +1928,7 @@ export async function runStreamSession(
     }
   };
 
-  const emitSummary = (exitCode: number, reason?: string): void => {
+  const emitSummary = (exitCode: number, reason?: string, styleWarnings: StyleLine[] = []): void => {
     emit({
       ok: exitCode === EXIT_OK,
       control: 'eof',
@@ -1935,9 +1937,7 @@ export async function runStreamSession(
       revision,
       exitCode,
       ...(reason !== undefined ? { reason } : {}),
-      ...(opts.styleGuideWarnings !== undefined && opts.styleGuideWarnings.length > 0
-        ? { styleWarnings: opts.styleGuideWarnings }
-        : {}),
+      ...(styleWarnings.length > 0 ? { styleWarnings } : {}),
     });
   };
 
@@ -2025,7 +2025,7 @@ export async function runStreamSession(
     // Abort / breaker / failed checkpoint: resident state is discarded by
     // simply not flushing (no panic-flush). Disk stays at the last
     // checkpoint, byte-identical to open when there was none.
-    emitSummary(EXIT_FAIL, earlyStop);
+    emitSummary(EXIT_FAIL, earlyStop, await styleReport({ ...out, json: true }, docx, undefined, opts.styleGuideWarnings));
     return EXIT_FAIL;
   }
   const saved = await flushToDisk();
@@ -2045,6 +2045,8 @@ export async function runStreamSession(
     return EXIT_FAIL;
   }
   const exitCode = batchesFailed === 0 ? EXIT_OK : EXIT_FAIL;
-  emitSummary(exitCode);
+  // The findings ride the summary line: nothing else is written to the stream of acks.
+  const written = opts.styleGuide !== undefined ? await fsp.readFile(target).catch(() => docx) : docx;
+  emitSummary(exitCode, undefined, await styleReport({ ...out, json: true }, written, opts.styleGuide, opts.styleGuideWarnings, macroOpts));
   return exitCode;
 }
