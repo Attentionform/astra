@@ -25,6 +25,7 @@ import { hasHelpFlag, printCommandHelp, usage, usageVerbatim } from './usage';
 import { readStdinText } from './io';
 import { projectDefaults } from './config-cmd';
 import { selfCommand } from './self-command';
+import { allowedDirError } from './named-files';
 
 const IDLE_MS_DEFAULT = 30 * 60 * 1000;
 const START_WAIT_MS = 15_000;
@@ -352,6 +353,8 @@ export async function cmdSession(out: GlobalOpts, args: string[]): Promise<numbe
     if (a === '--allowed-dir' || a.startsWith('--allowed-dir=')) {
       const v = value('--allowed-dir');
       if (!v) return usage(out, 'session --allowed-dir requires a folder');
+      const badFolder = allowedDirError('session', [v]);
+      if (badFolder !== undefined) return usage(out, badFolder);
       flags.allowDir.push(path.resolve(v));
     } else if (a === '--author' || a.startsWith('--author=')) {
       const v = value('--author');

@@ -12,7 +12,7 @@ import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { writeDocx } from './io';
 import { CREATE_TEMPLATES, type CreateTemplate } from './create-cmd';
 import { parserFromTemplateFile, templateRefusal } from './template-source';
-import { markdownFolders, resolveNamedGuide } from './named-files';
+import { allowedDirError, markdownFolders, resolveNamedGuide } from './named-files';
 
 export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number> {
   if (hasHelpFlag(args)) return printCommandHelp(out, 'import');
@@ -83,6 +83,8 @@ export async function cmdImport(out: GlobalOpts, args: string[]): Promise<number
   if (allowedDirRaw !== undefined && allowedDirRaw.length === 0) {
     return usage(out, 'import --allowed-dir requires a value (directory holding image/chart files)');
   }
+  const badFolder = allowedDirError('import', [allowedDirRaw]);
+  if (badFolder !== undefined) return usage(out, badFolder);
   if (styleGuideRaw !== undefined && styleGuideRaw.length === 0) {
     return usage(out, 'import --style-guide requires a value (bundled guide name or path to a style-guide.md file)');
   }

@@ -33,6 +33,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- An `--allowed-dir` that is not a folder exits 2 with `E_USAGE` in every command that takes it. Before, `create`, `import` and `compose` exited 1 and named "line 1", and `astra mcp` started anyway and served the default folders instead.
 - `astra inspect --fidelity full` no longer warns that the view is lossy.
 - A heading with a line under it is exported as a heading to Markdown and HTML. Before, it became plain text followed by a rule.
 - **A PDF that cannot be made fails in time and says why.** LibreOffice has one time limit for all its attempts (30 seconds; 60 for page images) and is ended together with its helper processes, on Windows too. Before, a stalled export took three minutes and answered `E_IO` with two remedies. The code is `E_RENDER` in every way in (command line, HTTP status 502, TypeScript, Python `RenderError`); a page image that LibreOffice cannot draw was `E_VALIDATION`.

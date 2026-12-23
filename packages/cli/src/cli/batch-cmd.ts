@@ -8,7 +8,7 @@ import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, formatNormalizedInline, 
 import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode, splitRemedy } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { type ZipCeilingOverrides, clearDocumentBody, macroFlagsUsageError, macroOptsFromFlags, macroOutputRefusal, macroStripNameRefusal, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, readStdinText, withReproducibleEnv, withAuthorEnv, withZipCeilingEnv, writeDocx } from './io';
-import { resolveNamedGuide } from './named-files';
+import { allowedDirError, resolveNamedGuide } from './named-files';
 import { projectDefaults } from './config-cmd';
 
 /** Where to see an example of every action; added to the hints for an operation that the schema gate refused. */
@@ -618,41 +618,17 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
   if (reproducible === true && noReproducible === true) return usage(out, 'batch --reproducible and --no-reproducible cannot be combined (deterministic is the default; use --no-reproducible to restore wall-clock)');
   const effectiveReproducible: boolean | undefined = noReproducible ? false : reproducible;
   const macroOpts = macroOptsFromFlags({ allowMacros, stripMacros });
+  const badFolder = allowedDirError('batch', [allowedDirRaw]);
+  if (badFolder !== undefined) return usage(out, badFolder);
   // Jail for image `filePath` inserts: explicit --allowed-dir wins, else the
-  // input document's own directory (never bare process.cwd()). Fail closed
-  // when the jail is unresolvable; batches without `filePath` ops pass it
-  // through inertly.
-  let batchAllowedDir: string | undefined;
-  {
-    const candidate = allowedDirRaw ?? path.dirname(path.resolve(file as string));
-    let candidateStat;
-    try {
-      candidateStat = await fsp.stat(candidate);
-    } catch (err: unknown) {
-      return failWithCode(
-        out,
-        `E_VALIDATION: batch --allowed-dir "${candidate}" does not exist or cannot be read.`,
-        'E_VALIDATION',
-        undefined,
-        'pass an existing directory holding the image files (or omit --allowed-dir to use the input document folder)',
-        err
-      );
-    }
-    if (!candidateStat.isDirectory()) {
-      return failWithCode(
-        out,
-        `E_VALIDATION: batch --allowed-dir "${candidate}" is not a directory.`,
-        'E_VALIDATION',
-        undefined,
-        'pass an existing directory holding the image files (or omit --allowed-dir to use the input document folder)',
-        `batch --allowed-dir not a directory: ${candidate}`
-      );
-    }
-    try {
-      batchAllowedDir = await fsp.realpath(candidate);
-    } catch {
-      batchAllowedDir = candidate;
-    }
+  // input document's own directory (never bare process.cwd()). A document whose
+  // folder is missing is reported when it is read; batches without `filePath`
+  // ops pass the folder through inertly.
+  let batchAllowedDir: string | undefined = allowedDirRaw ?? path.dirname(path.resolve(file as string));
+  try {
+    batchAllowedDir = await fsp.realpath(batchAllowedDir);
+  } catch {
+    /* the lexical form stays */
   }
   // A broken astra.json is reported by the handler of run.ts, before anything is read or written.
   const project = projectDefaults();

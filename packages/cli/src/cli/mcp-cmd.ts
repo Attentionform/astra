@@ -5,6 +5,7 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { selfCommand } from './self-command';
+import { allowedDirError } from './named-files';
 import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Change, type Env } from './mcp-register';
 
 export const MCP_SUBCOMMANDS = ['add', 'remove', 'list'];
@@ -27,8 +28,7 @@ function folders(given: string[], env: Env): string[] | string {
     return [documents];
   }
   const resolved = given.map((dir) => path.resolve(dir));
-  const missing = resolved.find((dir) => !fs.existsSync(dir) || !fs.statSync(dir).isDirectory());
-  return missing === undefined ? resolved : `mcp add: --allowed-dir "${missing}" is not a folder`;
+  return allowedDirError('mcp add', resolved) ?? resolved;
 }
 
 export async function cmdMcp(out: GlobalOpts, args: string[], env: Env = currentEnv()): Promise<number> {

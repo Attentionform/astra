@@ -11,7 +11,7 @@ import { extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistory
 import { type BackupState, ensureBackupCopy, resolveBackupPath } from './batch-cmd';
 import * as fsp from 'fs/promises';
 import * as fs from 'fs';
-import { markdownFolders, resolveNamedGuide } from './named-files';
+import { allowedDirError, markdownFolders, resolveNamedGuide } from './named-files';
 import { projectDefaults } from './config-cmd';
 
 const VALUE_FLAGS = ['--anchor', '--position', '--out', '--allowed-dir', '--style-guide'] as const;
@@ -73,6 +73,8 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   if (positional.length !== 2) return usage(out, 'compose takes exactly two arguments: <docx> and <file.md|->');
   const [file, mdPath] = positional;
   if (allowMacros && stripMacros) return usage(out, macroFlagsUsageError());
+  const badFolder = allowedDirError('compose', [values['--allowed-dir']]);
+  if (badFolder !== undefined) return usage(out, badFolder);
   const anchor = values['--anchor'];
   const position = values['--position'];
   if (position !== undefined && position !== 'before' && position !== 'after') {

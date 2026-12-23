@@ -9,6 +9,7 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { selfCommand } from './self-command';
+import { allowedDirError } from './named-files';
 import { doctorChecks, printChecks } from './doctor-cmd';
 import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Env } from './mcp-register';
 import { installInto, removeSkill, skillRoot, skillTargets } from './skill-cmd';
@@ -131,8 +132,8 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
   if (mcp && selfCommand().some((part) => part.split(path.sep).includes('_npx'))) {
     return failWithCode(out, 'this program runs from a temporary npx folder', 'E_DEPENDENCY', {}, `install it first (npm install -g @attentionform/astra), or add --no-mcp to install only the skill`);
   }
-  const missing = given.find((dir) => !isFolder(dir));
-  if (missing !== undefined) return usage(out, `setup: --allowed-dir "${missing}" is not a folder`);
+  const badFolder = allowedDirError('setup', given);
+  if (badFolder !== undefined) return usage(out, badFolder);
 
   let reader: readline.Interface | undefined;
   if (ask === undefined) {

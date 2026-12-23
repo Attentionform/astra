@@ -10,7 +10,7 @@ import { projectDefaults, takePageDefaults } from './config-cmd';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { writeDocx } from './io';
 import { parserFromTemplateFile, templateRefusal } from './template-source';
-import { markdownFolders, resolveNamedGuide } from './named-files';
+import { allowedDirError, markdownFolders, resolveNamedGuide } from './named-files';
 
 export const CREATE_TEMPLATES = TEMPLATE_NAMES;
 export type CreateTemplate = (typeof CREATE_TEMPLATES)[number];
@@ -89,6 +89,8 @@ export async function cmdCreate(out: GlobalOpts, args: string[]): Promise<number
   if (allowedDirRaw !== undefined && allowedDirRaw.length === 0) {
     return usage(out, 'create --allowed-dir requires a value (directory holding image/chart files)');
   }
+  const badFolder = allowedDirError('create', [allowedDirRaw]);
+  if (badFolder !== undefined) return usage(out, badFolder);
   if (styleGuideRaw !== undefined && styleGuideRaw.length === 0) {
     return usage(out, 'create --style-guide requires a value (bundled guide name or path to a style-guide.md file)');
   }

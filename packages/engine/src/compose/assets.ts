@@ -4,6 +4,7 @@ import path from 'path';
 import { SUPPORTED_CHART_2D_AND_3D_TYPES } from '../chart-types';
 import { parseChartSize } from '../operations/chart-size';
 import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
+import { toError } from '../errors';
 import { assertNoXxe, containsSvgActiveContent, containsXxeAdjacent } from '../ooxml/xxe-guard';
 import {
   ALLOWED_IMAGE_EXTS,
@@ -21,17 +22,16 @@ export function resolveAllowedDir(allowedDir: string | undefined, line: number):
   }
   const trimmed = (allowedDir as string).trim();
   if (trimmed.includes('\0') || /%00/i.test(trimmed) || trimmed.includes('\n') || trimmed.includes('\r')) {
-    fail(1, 'allowed directory path is not usable', 'pass a plain local directory path without null bytes or line breaks');
+    throw toError('E_VALIDATION', 'allowed directory path is not usable', 'pass a plain local directory path without null bytes or line breaks');
   }
   let resolved = path.resolve(trimmed);
+  let stat: fs.Stats;
   try {
-    const stat = fs.statSync(resolved);
-    if (!stat.isDirectory()) {
-      fail(1, 'allowed directory is not a directory', 'pass an existing local directory that holds referenced files');
-    }
+    stat = fs.statSync(resolved);
   } catch {
-    fail(1, 'allowed directory does not exist', 'pass an existing local directory that holds referenced files');
+    throw toError('E_VALIDATION', 'allowed directory does not exist', 'pass an existing local directory that holds referenced files');
   }
+  if (!stat.isDirectory()) throw toError('E_VALIDATION', 'allowed directory is not a directory', 'pass an existing local directory that holds referenced files');
   try {
     resolved = fs.realpathSync(resolved);
   } catch { /* keep lexical form */ }

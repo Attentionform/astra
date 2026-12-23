@@ -7,7 +7,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { printStderr } from './output';
-import { CLI_NAME, EXIT_FAIL } from './output';
+import { CLI_NAME, EXIT_FAIL, EXIT_USAGE } from './output';
+import { allowedDirError } from './named-files';
 
 /** True when the arguments ask for the MCP server or the worker, which take over standard input and output. */
 export function isServeRequest(argv: readonly string[]): boolean {
@@ -24,7 +25,17 @@ export async function runServe(argv: readonly string[]): Promise<number> {
     printStderr(`${CLI_NAME}: the server module is not installed (${err instanceof Error ? err.message.split('\n')[0] : String(err)}). Remedy: install @attentionform/astra-mcp-server next to this program, or use the standalone build.`);
     return EXIT_FAIL;
   }
-  if (argv[0] === 'mcp') return server.main(['node', 'astra-mcp-server', ...argv.slice(1)]);
+  if (argv[0] === 'mcp') {
+    // A server that started anyway would serve other folders than the ones that were meant.
+    const flags = argv.slice(1);
+    const given = flags.flatMap((a, i) => (a === '--allowed-dir' && flags[i + 1] && !flags[i + 1].startsWith('-') ? [flags[i + 1]] : a.startsWith('--allowed-dir=') && a.length > '--allowed-dir='.length ? [a.slice('--allowed-dir='.length)] : []));
+    const badFolder = flags.includes('--help') || flags.includes('-h') ? undefined : allowedDirError('mcp', given);
+    if (badFolder !== undefined) {
+      printStderr(`${CLI_NAME}: usage error: ${badFolder}. Remedy: name a folder that exists.`);
+      return EXIT_USAGE;
+    }
+    return server.main(['node', 'astra-mcp-server', ...flags]);
+  }
   if (argv[0] === 'serve') return runHttpServe(server, argv.slice(1));
 
   const args = argv.filter((a) => a !== '--stdio-worker');
