@@ -46,7 +46,7 @@ describe('block versions after the document is rebuilt', () => {
     const other = blocks(ast())[1]!.id;
     expect((await LEAN6_HANDLERS.execute_batch(store, { sessionId, operations: [{ action: 'replace', target: id, find: 'First.', text: 'First, edited.' }] })).ok).toBe(true);
     expect((await LEAN6_HANDLERS.save_document(store, { sessionId, message: 'edit' })).ok).toBe(true);
-    const reverted = await GIT_HISTORY_HANDLERS.revert_document(store, { sessionId, commitOid: history.history.at(-1)!.oid, message: 'back' });
+    const reverted = await GIT_HISTORY_HANDLERS.revert_document(store, { sessionId, commitId: history.history.at(-1)!.commitId, message: 'back' });
     expect(reverted, JSON.stringify(reverted)).toMatchObject({ ok: true });
     expect(blocks(ast())[0]!.metadata.text).toBe('First.');
     expect(versionOf(ast(), id)).toBe(3);

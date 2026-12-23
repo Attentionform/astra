@@ -35,8 +35,8 @@ class ValidationError(AstraError):
 
 
 class BatchError(ValidationError):
-    """A batch failed and nothing was applied. ``details`` holds ``operationErrors`` (each with its ``operationIndex``, ``error`` and ``hint``) and
-    ``rollbackTriggered``."""
+    """A batch failed and nothing was applied. ``details`` holds ``operation_errors`` (each with its ``operation_index``, ``error`` and ``hint``) and
+    ``rollback_triggered``."""
 
 
 class NotFoundError(AstraError):
@@ -45,7 +45,7 @@ class NotFoundError(AstraError):
 
 class NeedsChoiceError(AstraError):
     """``sanitize`` must be told what to do with tracked changes, comments or macros. Nothing was changed. ``details`` holds ``found`` (the
-    counts) and ``requiredOptions``."""
+    counts) and ``required_options``."""
 
 
 class SandboxError(AstraError):
@@ -130,6 +130,24 @@ def _words(text: str) -> str:
     return "".join(out) + change(text[last:])
 
 
+_CAMEL = re.compile(r"^[a-z]+(?:[A-Z]+[a-z0-9]*)+$")
+#: Under these keys lies a map whose keys are data (ids, kinds, names), not field names.
+_DATA_MAPS = frozenset({"renamedIds", "byKind", "revisionByKind", "counts", "nodePages", "variables", "properties"})
+
+
+def snake_keys(value: Any) -> Any:
+    """A result with snake_case keys, as Python's are: ``commitId`` is ``commit_id``. ``doc.call`` and the agent tools return the protocol's names."""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            name = re.sub(r"[A-Z]+", lambda m: "_" + m.group(0).lower(), key) if _CAMEL.match(key) else key
+            out[name] = item if key in _DATA_MAPS else snake_keys(item)
+        return out
+    if isinstance(value, list):
+        return [snake_keys(item) for item in value]
+    return value
+
+
 def in_library_words(error: AstraError) -> AstraError:
     """The same error, saying what a Python caller can do. Not for an agent's calls: an agent has the tools that the message names."""
     return type(error)(error.code, _words(error.message), _words(error.remedy) if error.remedy else error.remedy, details=_walk(error.details), maybe_applied=error.maybe_applied)
@@ -145,6 +163,6 @@ def error_from_body(body: Dict[str, Any], *, batch: bool = False) -> AstraError:
         code,
         str(body.get("message") or "The request failed."),
         body.get("remedy"),
-        details=body.get("details"),
+        details=snake_keys(body.get("details")),
         maybe_applied=body.get("maybeApplied"),
     )

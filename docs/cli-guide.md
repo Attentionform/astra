@@ -943,7 +943,7 @@ astra preview-revert report.docx --steps 1
 
 ```text
 revert dry-run: 1 commit back
-target oid: 3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b
+target commit: 3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b
 ```
 
 **Options:**

@@ -67,10 +67,9 @@ function onStopSignal(signal: NodeJS.Signals): void {
 }
 
 function watch(child: ChildProcess): () => void {
-  if (running.size === 0) {
-    for (const signal of STOP_SIGNALS) process.on(signal, onStopSignal);
-    process.on('exit', endRunning);
-  }
+  // A signal removes its listener; a host that lives on needs it back for the next run.
+  for (const signal of STOP_SIGNALS) if (!process.listeners(signal).includes(onStopSignal)) process.on(signal, onStopSignal);
+  if (running.size === 0) process.on('exit', endRunning);
   running.add(child);
   return () => {
     running.delete(child);

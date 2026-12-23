@@ -45,7 +45,7 @@ In Python the transaction is **deferred**: `tx` collects the edits and `doc` doe
 
 The operations that `doc.batch()` takes are the 28 actions of `docs/mcp-specification.md` (`execute_batch`), and `astra batch --schema <action>` prints the fields of one. `dry_run=True` checks a batch without applying it: `doc.batch(ops, dry_run=True)`.
 
-Keyword options are snake_case (`track_changes`, `match_case`, `case_sensitive`). The dictionaries of raw operations and `doc.call(tool, ...)` keep the names of the protocol (`trackChanges`).
+Keyword options and result keys are snake_case (`track_changes`, `case_sensitive`; `session_id`, `commit_id`, `total_commits`), in error `details` too. The dictionaries of raw operations, `doc.call(tool, ...)` and the agent tools keep the names of the protocol (`trackChanges`, `commitId`). `doc.search()` returns `matches`, each with an `id` to edit.
 
 ## When the process ends
 

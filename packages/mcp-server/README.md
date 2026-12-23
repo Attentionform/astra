@@ -243,7 +243,7 @@ Validates all modified XML parts against ECMA-376 schema and commits changes to 
 | `copy` | `boolean` | No | Write a copy to `outPath` (Word's Save a Copy): the session keeps its own file, unsaved changes and history; nothing is committed. Needs an `outPath` other than the document's own file. |
 | `overwrite` | `boolean` | No | Write even when the file changed on disk after it was opened or last saved. Without it that save fails with `E_CONFLICT` and writes nothing. |
 
-**Returns:** `{ ok: true, sessionId, path, revision, commitOid, validation }`. When the file already had validator errors and the edit added none, `validation` is `{ ok: false, tolerated: true, preExistingErrors, introducedErrors: 0, messages }`; otherwise `{ ok: true }`.
+**Returns:** `{ ok: true, sessionId, path, revision, commitId, validation }`. When the file already had validator errors and the edit added none, `validation` is `{ ok: false, tolerated: true, preExistingErrors, introducedErrors: 0, messages }`; otherwise `{ ok: true }`.
 
 ---
 
@@ -410,7 +410,7 @@ Retrieves past committed versions of the document.
 | `limit` | `number` | No | Max commit entries to retrieve (default: `20`, max: `100`). |
 | `offset` | `number` | No | Pagination offset for commit log. |
 
-**Returns:** `{ ok: true, history: [{ oid, message, author, timestamp }] }`
+**Returns:** `{ ok: true, history: [{ commitId, message, author, timestamp }] }`
 
 ---
 
@@ -422,7 +422,7 @@ Simulates a rollback without applying changes.
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `steps` | `number` | No | Number of commits to roll back. |
-| `commitOid` | `string` | No | Specific commit hash target to preview reversion. |
+| `commitId` | `string` | No | Specific commit hash target to preview reversion. |
 
 **Returns:** `{ ok: true, targetOid, affectedFiles, dirty }`
 
@@ -436,7 +436,7 @@ Rolls back the document state to a previous commit, creating an append-only rest
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `steps` | `number` | No | Number of commits to roll back. |
-| `commitOid` | `string` | No | Specific commit hash target to restore. |
+| `commitId` | `string` | No | Specific commit hash target to restore. |
 | `discardUnsaved` | `boolean` | No | Drop uncommitted changes (default: `false`). |
 | `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
 | `message` | `string` | No | Revert commit message (≤ 500 chars). |
@@ -459,7 +459,7 @@ Re-applies the version undone by the last revert.
 | `reason` | `string` | No | Audit reason string for redo log (≤ 500 chars). |
 | `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
 
-**Returns:** `{ ok: true, sessionId, revision, commitOid }`
+**Returns:** `{ ok: true, sessionId, revision, commitId }`
 
 ---
 

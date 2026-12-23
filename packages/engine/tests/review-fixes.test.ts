@@ -273,10 +273,10 @@ describe('a caption given to a picture operation that writes none', () => {
 describe('search and formulas', () => {
   it('shows a formula in the words of its paragraph, and finds words that stand around it', async () => {
     const doc = await Document.create({ markdown: 'Water from $a_1$ to $b_2$ boils.', compose: { dollarMath: true } });
-    const [hit] = (await doc.search('boils')).hits;
+    const [hit] = (await doc.search('boils')).matches;
     expect(hit.preview).toBe('Water from \\(a_1\\) to \\(b_2\\) boils.');
     expect(hit.preview.slice(hit.match.start, hit.match.end)).toBe('boils');
-    const [around] = (await doc.search('Water from')).hits;
+    const [around] = (await doc.search('Water from')).matches;
     expect(around.preview.slice(around.match.start, around.match.end)).toBe('Water from');
   });
 });

@@ -113,8 +113,8 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
       expect(history.length).toBe(1);
       expect(history[0].message).toBe('Initial state\n');
       expect(history[0].author).toBe('ASTra');
-      expect(history[0].oid).toMatch(/^[0-9a-f]{40}$/);
-      stage0CommitOid = history[0].oid;
+      expect(history[0].commitId).toMatch(/^[0-9a-f]{40}$/);
+      stage0CommitOid = history[0].commitId;
     }, 30_000);
 
     it('Stage 1: Apply batch mutations (replace text, style heading, insert paragraph), save & commit', async () => {
@@ -175,7 +175,7 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
       expect(stage1CommitOid).toMatch(/^[0-9a-f]{40}$/);
       const history = await getHistory(docPath);
       expect(history.length).toBe(2);
-      expect(history[0].oid).toBe(stage1CommitOid);
+      expect(history[0].commitId).toBe(stage1CommitOid);
       expect(history[0].author).toBe('QA Automation Lead');
       expect(history[0].message).toBe('Stage 1: Batch headline edits, styling, and innovation paragraph\n');
 
@@ -270,7 +270,7 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
 
       const history = await getHistory(docPath);
       expect(history.length).toBe(3);
-      expect(history[0].oid).toBe(stage2CommitOid);
+      expect(history[0].commitId).toBe(stage2CommitOid);
 
       const valRes = await validateDocxBuffer(updatedBuf);
       expect(valRes.ok).toBe(true);
@@ -320,7 +320,7 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
 
       const history = await getHistory(docPath);
       expect(history.length).toBe(4);
-      expect(history[0].oid).toBe(stage3CommitOid);
+      expect(history[0].commitId).toBe(stage3CommitOid);
 
       const valRes = await validateDocxBuffer(updatedBuf);
       expect(valRes.ok).toBe(true);
@@ -339,7 +339,7 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
       // Verify git history was rewound to length 3
       const history = await getHistory(docPath);
       expect(history.length).toBe(3);
-      expect(history[0].oid).toBe(stage2CommitOid);
+      expect(history[0].commitId).toBe(stage2CommitOid);
 
       // Rebuild package zip from undo result
       const liveBuf = await fsp.readFile(docPath);
@@ -428,7 +428,7 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
 
       await initAstraRepo(docPath, stage0Xml, collectExtras(parser));
       const h0 = await getHistory(docPath);
-      stage0CommitOid = h0[0].oid;
+      stage0CommitOid = h0[0].commitId;
 
       // Stage 1: Batch edits
       let ast = await parser.getAST();
@@ -525,7 +525,7 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
       await initAstraRepo(docPath, initialXml, extras0);
 
       const h0 = await getHistory(docPath);
-      const stage0Oid = h0[0].oid;
+      const stage0Oid = h0[0].commitId;
 
       // Make a text mutation
       const ast = await parser.getAST();
@@ -636,7 +636,7 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
       expect(history[2].author).toBe('ASTra');
 
       for (const c of history) {
-        expect(c.oid).toMatch(/^[0-9a-f]{40}$/);
+        expect(c.commitId).toMatch(/^[0-9a-f]{40}$/);
         expect(c.timestamp).toBeInstanceOf(Date);
       }
     });
@@ -675,7 +675,7 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
 
     it('verifies concurrent checkouts leave working tree and HEAD completely untouched', async () => {
       const history = await getHistory(docPath);
-      const oids = history.map((c) => c.oid);
+      const oids = history.map((c) => c.commitId);
 
       const [c0, c1, c2] = await Promise.all([
         checkoutCommit(docPath, oids[0]),
@@ -688,7 +688,7 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
       expect(c2.xml).toBe('<w:p>Rev 1</w:p>');
 
       const afterHistory = await getHistory(docPath);
-      expect(afterHistory.map((c) => c.oid)).toEqual(oids);
+      expect(afterHistory.map((c) => c.commitId)).toEqual(oids);
     });
   });
 
@@ -719,10 +719,10 @@ describe('Engine Real-World Git Versioning & Revert Verification', () => {
         // Get history
         const history = await getHistory(docPath);
         expect(history.length).toBe(2);
-        expect(history[0].oid).toBe(s1Oid);
+        expect(history[0].commitId).toBe(s1Oid);
 
         // Checkout intermediate commit
-        const co0 = await checkoutCommit(docPath, history[1].oid);
+        const co0 = await checkoutCommit(docPath, history[1].commitId);
         expect(co0.xml).toBe('<w:p>No System Git v1</w:p>');
         expect(co0.extra.get('word/styles.xml')?.toString('utf8')).toContain('Normal');
 

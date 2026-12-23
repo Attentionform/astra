@@ -99,8 +99,8 @@ function packageDiff(
 }
 
 /** Package files that changed between the working file and a recorded commit. */
-async function divergedFiles(file: string, parser: DocxParser, commitOid: string): Promise<string[]> {
-  const recorded = await checkoutCommit(file, commitOid);
+async function divergedFiles(file: string, parser: DocxParser, commitId: string): Promise<string[]> {
+  const recorded = await checkoutCommit(file, commitId);
   const snapshot = parser.capturePackageSnapshot();
   const liveXml = snapshot.get('word/document.xml')?.toString('utf8') ?? '';
   return packageDiff(liveXml, trackedExtras(snapshot, trackedPredicateFor(recorded)), recorded.xml, recorded.extra);
@@ -266,7 +266,7 @@ interface RestoreOptions {
  * file, then record the restored state as a new head commit (append-only:
  * refs never move). A commit failure restores the pre-command bytes.
  */
-async function restoreAndCommit(opts: RestoreOptions): Promise<{ commitOid: string; commitMessage: string }> {
+async function restoreAndCommit(opts: RestoreOptions): Promise<{ commitId: string; commitMessage: string }> {
   const { cmd, file, parser, prevBytes, target, targetOid, commitMessage, officeVersion } = opts;
   // Refuse before the file is touched when an initialization lock is held, not after a failed commit.
   await assertHistoryReadyForWrite(file);
@@ -315,8 +315,8 @@ async function restoreAndCommit(opts: RestoreOptions): Promise<{ commitOid: stri
         remedy: `create it explicitly with \`${CLI_NAME} history <docx> --init\`, then retry`,
       });
     }
-    const commitOid = await commitChange(file, restoredXml, commitMessage, extras);
-    return { commitOid, commitMessage };
+    const commitId = await commitChange(file, restoredXml, commitMessage, extras);
+    return { commitId, commitMessage };
   } catch (err: unknown) {
     let rollbackOk = true;
     try {
@@ -365,7 +365,7 @@ async function initHistorySidecar(out: GlobalOpts, file: string, macroOpts: Macr
   const commits = await readCommits('history', file);
   const warning = sidecarWarning(commits);
   if (warning) printStderr(`${CLI_NAME}: warning: ${warning}`);
-  const head = commits[0]?.oid ?? null;
+  const head = commits[0]?.commitId ?? null;
   const original = await getOriginalInfo(path.resolve(file));
   printStderr(`${CLI_NAME}: original ${original.available ? `captured, sha256 ${original.sha256}` : `unavailable (${original.reason})`}`);
   print(
@@ -379,7 +379,7 @@ async function initHistorySidecar(out: GlobalOpts, file: string, macroOpts: Macr
     file,
     initialized: true,
     original,
-    commitOid: head,
+    commitId: head,
     totalCommits: commits.length,
     currentCommit: head,
     trackedFiles: Object.keys(extras).length,
@@ -409,8 +409,8 @@ async function restoreOriginalFile(out: GlobalOpts, file: string, allowMacros: b
     });
   }
   if (result.warning) printStderr(`${CLI_NAME}: warning: ${result.warning}`);
-  print(out, `RESTORE ORIGINAL OK ${file}: exact original bytes restored; commit ${shortOid(result.commitOid)}${result.durabilityUnconfirmed ? '; directory durability unconfirmed' : ''}`);
-  printJson(out, { ok: true, command: 'history', file, restoredOriginal: true, sha256: result.sha256, commitOid: result.commitOid, ...(result.durabilityUnconfirmed ? { durabilityUnconfirmed: true } : {}) });
+  print(out, `RESTORE ORIGINAL OK ${file}: exact original bytes restored; commit ${shortOid(result.commitId)}${result.durabilityUnconfirmed ? '; directory durability unconfirmed' : ''}`);
+  printJson(out, { ok: true, command: 'history', file, restoredOriginal: true, sha256: result.sha256, commitId: result.commitId, ...(result.durabilityUnconfirmed ? { durabilityUnconfirmed: true } : {}) });
   return EXIT_OK;
 }
 
@@ -418,7 +418,7 @@ async function restoreOriginalFile(out: GlobalOpts, file: string, allowMacros: b
 async function recordCurrentState(out: GlobalOpts, file: string, macroOpts: MacroOpts): Promise<number> {
   const parser = new DocxParser(await readDocx(file), macroOpts);
   const commits = await readCommits('history', file);
-  const head = await checkoutCommit(file, commits[0].oid);
+  const head = await checkoutCommit(file, commits[0].commitId);
   const snapshot = parser.capturePackageSnapshot();
   const oid = await commitStateIfDiffersFromHead(
     path.resolve(file),
@@ -429,7 +429,7 @@ async function recordCurrentState(out: GlobalOpts, file: string, macroOpts: Macr
     true
   );
   print(out, oid ? `HISTORY RECORD ${file}: recorded ${shortOid(oid)}` : `HISTORY RECORD ${file}: nothing to record, the history already holds this file`);
-  printJson(out, { ok: true, command: 'history', file, recorded: oid !== null, commitOid: oid ?? commits[0].oid });
+  printJson(out, { ok: true, command: 'history', file, recorded: oid !== null, commitId: oid ?? commits[0].commitId });
   return EXIT_OK;
 }
 
@@ -523,7 +523,7 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
     print(out, `ORIGINAL ${original.available ? `available, sha256 ${original.sha256}` : `unavailable (${original.reason})`}`);
     const warning = sidecarWarning(commits);
     if (warning) printStderr(`${CLI_NAME}: warning: ${warning}`);
-    const head = commits[0]?.oid ?? null;
+    const head = commits[0]?.commitId ?? null;
     if (init) {
       print(
         out,
@@ -535,7 +535,7 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
     const window = shown.length < commits.length ? `, showing ${shown.length} from ${offset}${offset + shown.length < commits.length ? ` (next --offset ${offset + shown.length})` : ''}` : '';
     print(out, `HISTORY ${file}: ${commits.length} ${plural(commits.length, 'commit', 'commits')}, head ${shortOid(head)}${window}`);
     for (const c of shown) {
-      print(out, `  ${shortOid(c.oid)} ${c.timestamp.toISOString()} ${c.author}: ${commitSubject(c.message)}`);
+      print(out, `  ${shortOid(c.commitId)} ${c.timestamp.toISOString()} ${c.author}: ${commitSubject(c.message)}`);
     }
     printJson(out, {
       ok: true,
@@ -547,7 +547,7 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
       currentCommit: head,
       ...(shown.length < commits.length && offset + shown.length < commits.length ? { nextOffset: offset + shown.length } : {}),
       history: shown.map((c) => ({
-        oid: c.oid,
+        commitId: c.commitId,
         message: commitSubject(c.message),
         author: c.author,
         timestamp: c.timestamp.toISOString(),
@@ -575,14 +575,14 @@ export async function cmdPreviewRevert(out: GlobalOpts, args: string[]): Promise
     const parser = new DocxParser(buf, macroOpts);
     const commits = await readCommits('preview-revert', file);
     if (steps >= commits.length) throw stepsDepthError('preview-revert', steps, commits.length);
-    const targetOid = commits[steps].oid;
+    const targetOid = commits[steps].commitId;
     const target = await checkoutCommit(file, targetOid);
     const snapshot = parser.capturePackageSnapshot();
     const liveXml = snapshot.get('word/document.xml')?.toString('utf8') ?? '';
     const affectedFiles = packageDiff(liveXml, trackedExtras(snapshot, trackedPredicateFor(target)), target.xml, target.extra);
-    const changed = await divergedFiles(file, parser, commits[0].oid);
+    const changed = await divergedFiles(file, parser, commits[0].commitId);
     const warning = sidecarWarning(commits);
-    const head = commits[0].oid;
+    const head = commits[0].commitId;
     const subject = commitSubject(commits[steps].message);
     print(
       out,
@@ -610,7 +610,7 @@ export async function cmdPreviewRevert(out: GlobalOpts, args: string[]): Promise
       targetAuthor: commits[steps].author,
       steps,
       affectedFiles,
-      currentHeadOid: head,
+      currentCommitId: head,
       totalCommits: commits.length,
       diverged: changed.length > 0,
       divergedFiles: changed,
@@ -640,17 +640,17 @@ export async function cmdRevert(out: GlobalOpts, args: string[]): Promise<number
     const parser = new DocxParser(buf, macroOpts);
     const commits = await readCommits('revert', file);
     if (steps >= commits.length) throw stepsDepthError('revert', steps, commits.length);
-    const headOid = commits[0].oid;
+    const headOid = commits[0].commitId;
     const changed = await divergedFiles(file, parser, headOid);
     if (changed.length > 0) throw conflictError('revert', file, headOid, changed);
-    const targetOid = commits[steps].oid;
+    const targetOid = commits[steps].commitId;
     const target = await checkoutCommit(file, targetOid);
     const subject = commitSubject(commits[steps].message);
     const commitMessage = capCommitMessage(`Revert to ${shortOid(targetOid)}: "${subject}"`);
     const result = await restoreAndCommit({ cmd: 'revert', file, parser, prevBytes: buf, target, targetOid, commitMessage, officeVersion: out.officeVersion });
     print(
       out,
-      `REVERT OK ${file}: restored ${shortOid(targetOid)} "${subject}" (steps=${steps}); new commit ${shortOid(result.commitOid)}`,
+      `REVERT OK ${file}: restored ${shortOid(targetOid)} "${subject}" (steps=${steps}); new commit ${shortOid(result.commitId)}`,
     );
     if (!target.complete) printStderr(`${CLI_NAME}: warning: ${INCOMPLETE_SNAPSHOT_WARNING}`);
     printJson(out, {
@@ -659,7 +659,7 @@ export async function cmdRevert(out: GlobalOpts, args: string[]): Promise<number
       file,
       steps,
       revertedToCommit: targetOid,
-      commitOid: result.commitOid,
+      commitId: result.commitId,
       commitMessage: result.commitMessage,
       snapshotComplete: target.complete,
       ...(target.complete ? {} : { restoreWarning: INCOMPLETE_SNAPSHOT_WARNING }),
@@ -699,17 +699,17 @@ export async function cmdRedo(out: GlobalOpts, args: string[]): Promise<number> 
     if (!head || commits.length < 2 || !REVERT_SUBJECT_RE.test(commitSubject(head.message))) {
       throw nothingToRedoError();
     }
-    const headOid = head.oid;
+    const headOid = head.commitId;
     const changed = await divergedFiles(file, parser, headOid);
     if (changed.length > 0) throw conflictError('redo', file, headOid, changed);
-    const targetOid = commits[1].oid;
+    const targetOid = commits[1].commitId;
     const target = await checkoutCommit(file, targetOid);
     const subject = commitSubject(commits[1].message);
     const commitMessage = capCommitMessage(`Redo: restore ${shortOid(targetOid)} "${subject}"`);
     const result = await restoreAndCommit({ cmd: 'redo', file, parser, prevBytes: buf, target, targetOid, commitMessage, officeVersion: out.officeVersion });
     print(
       out,
-      `REDO OK ${file}: re-applied the state replaced by revert ${shortOid(headOid)}; new commit ${shortOid(result.commitOid)}`,
+      `REDO OK ${file}: re-applied the state replaced by revert ${shortOid(headOid)}; new commit ${shortOid(result.commitId)}`,
     );
     if (!target.complete) printStderr(`${CLI_NAME}: warning: ${INCOMPLETE_SNAPSHOT_WARNING}`);
     printJson(out, {
@@ -717,7 +717,7 @@ export async function cmdRedo(out: GlobalOpts, args: string[]): Promise<number> 
       command: 'redo',
       file,
       restoredCommit: targetOid,
-      commitOid: result.commitOid,
+      commitId: result.commitId,
       commitMessage: result.commitMessage,
       snapshotComplete: target.complete,
       ...(target.complete ? {} : { restoreWarning: INCOMPLETE_SNAPSHOT_WARNING }),

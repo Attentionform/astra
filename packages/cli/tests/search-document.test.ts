@@ -38,7 +38,7 @@ describe('astra search over the whole document', () => {
     const first = run(['--json', 'search', doc, 'token', '--limit', '25']);
     const a = JSON.parse(first.stdout);
     expect(a).toMatchObject({ total: 60, count: 25, nextOffset: 25 });
-    expect(a.hits[0].headingPath).toEqual(['Terms']);
+    expect(a.matches[0].headingPath).toEqual(['Terms']);
     const last = JSON.parse(run(['--json', 'search', doc, 'token', '--limit', '25', '--offset', '50']).stdout);
     expect(last).toMatchObject({ total: 60, count: 10, offset: 50 });
     expect(last.nextOffset).toBeUndefined();

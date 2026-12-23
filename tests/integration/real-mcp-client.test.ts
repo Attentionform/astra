@@ -257,9 +257,9 @@ async function runRealClientTests(): Promise<void> {
     assert(hist.totalCommits === 1, `Expected 1 totalCommit, got ${hist.totalCommits}`);
     assert(hist.history.length === 1, 'History array length is 1');
     assert(hist.history[0].message === 'Initial state', `Baseline message: ${hist.history[0].message}`);
-    assert(/^[0-9a-f]{40}$/.test(hist.history[0].oid), `Baseline oid is 40-hex: ${hist.history[0].oid}`);
+    assert(/^[0-9a-f]{40}$/.test(hist.history[0].commitId), `Baseline oid is 40-hex: ${hist.history[0].commitId}`);
 
-    baselineOid = hist.history[0].oid;
+    baselineOid = hist.history[0].commitId;
     return { sessionId, baselineOid, repoDir: expectedRepoDir };
   });
 
@@ -332,8 +332,8 @@ async function runRealClientTests(): Promise<void> {
     });
     assert(saved.ok === true, `save_document failed: ${saved.message}`);
     assert(saved.commitMessage === 'Add executive summary and key highlights', `Commit msg: ${saved.commitMessage}`);
-    assert(/^[0-9a-f]{40}$/.test(saved.commitOid), `Commit OID is 40-hex: ${saved.commitOid}`);
-    batch1Oid = saved.commitOid;
+    assert(/^[0-9a-f]{40}$/.test(saved.commitId), `Commit OID is 40-hex: ${saved.commitId}`);
+    batch1Oid = saved.commitId;
 
     // Inspect shows dirty cleared
     const inspSaved = await callTool('inspect_document', { sessionId });
@@ -382,7 +382,7 @@ async function runRealClientTests(): Promise<void> {
     });
     assert(saved.ok === true, `save_document failed: ${saved.message}`);
     assert(saved.commitMessage === 'Insert community solar comparison table', `Commit msg: ${saved.commitMessage}`);
-    batch2Oid = saved.commitOid;
+    batch2Oid = saved.commitId;
 
     batch2DiskBytes = fs.readFileSync(T3_SANDBOX);
     const valResult = await validateDocxBuffer(batch2DiskBytes);
@@ -430,7 +430,7 @@ async function runRealClientTests(): Promise<void> {
     });
     assert(saved.ok === true, `save_document failed: ${saved.message}`);
     assert(saved.commitMessage === 'Update section heading to Strategic Program Objectives', `Commit msg: ${saved.commitMessage}`);
-    batch3Oid = saved.commitOid;
+    batch3Oid = saved.commitId;
 
     batch3DiskBytes = fs.readFileSync(T3_SANDBOX);
     const valResult = await validateDocxBuffer(batch3DiskBytes);
@@ -457,10 +457,10 @@ async function runRealClientTests(): Promise<void> {
     assert(p1.totalCommits === 4, `Expected totalCommits 4, got ${p1.totalCommits}`);
     assert(p1.history.length === 2, `Expected 2 commits on page 1, got ${p1.history.length}`);
     assert(p1.currentCommit === batch3Oid, `Current commit is Batch 3 OID (${batch3Oid})`);
-    assert(p1.history[0].oid === batch3Oid, 'Page 1 commit 0 is Batch 3');
+    assert(p1.history[0].commitId === batch3Oid, 'Page 1 commit 0 is Batch 3');
     assert(p1.history[0].message === 'Update section heading to Strategic Program Objectives', 'Commit 0 message correct');
     assert(p1.history[0].author === 'Program Director', 'Commit 0 author correct');
-    assert(p1.history[1].oid === batch2Oid, 'Page 1 commit 1 is Batch 2');
+    assert(p1.history[1].commitId === batch2Oid, 'Page 1 commit 1 is Batch 2');
     assert(p1.history[1].message === 'Insert community solar comparison table', 'Commit 1 message correct');
     assert(p1.history[1].author === 'Lead Financial Analyst', 'Commit 1 author correct');
 
@@ -469,10 +469,10 @@ async function runRealClientTests(): Promise<void> {
     assert(p2.ok === true, 'Page 2 history succeeded');
     assert(p2.totalCommits === 4, `Expected totalCommits 4, got ${p2.totalCommits}`);
     assert(p2.history.length === 2, `Expected 2 commits on page 2, got ${p2.history.length}`);
-    assert(p2.history[0].oid === batch1Oid, 'Page 2 commit 0 is Batch 1');
+    assert(p2.history[0].commitId === batch1Oid, 'Page 2 commit 0 is Batch 1');
     assert(p2.history[0].message === 'Add executive summary and key highlights', 'Commit 2 message correct');
     assert(p2.history[0].author === 'Chief Architect', 'Commit 2 author correct');
-    assert(p2.history[1].oid === baselineOid, 'Page 2 commit 1 is Baseline');
+    assert(p2.history[1].commitId === baselineOid, 'Page 2 commit 1 is Baseline');
     assert(p2.history[1].message === 'Initial state', 'Commit 3 message correct');
 
     return { totalCommits: p1.totalCommits, page1Count: p1.history.length, page2Count: p2.history.length };
@@ -523,7 +523,7 @@ async function runRealClientTests(): Promise<void> {
     const redo = await callTool('redo_document', { sessionId });
     assert(redo.ok === true, `redo_document failed: ${redo.message}`);
     assert(redo.dirty === false, 'Dirty is false after redo');
-    assert(/^[0-9a-f]{40}$/.test(redo.commitOid), 'Redo commit OID is valid');
+    assert(/^[0-9a-f]{40}$/.test(redo.commitId), 'Redo commit OID is valid');
 
     // Commit count increases to 6 (+1 append-only)
     const hist = await callTool('get_document_history', { sessionId });
@@ -551,14 +551,14 @@ async function runRealClientTests(): Promise<void> {
     const val = await validateDocxBuffer(redoneDiskBytes);
     assert(val.ok === true, 'Redone file passes validateDocxBuffer');
 
-    return { totalCommits: hist.totalCommits, commitOid: redo.commitOid };
+    return { totalCommits: hist.totalCommits, commitId: redo.commitId };
   });
 
   // ── 11. Arbitrary OID Revert: Revert to Baseline ────────────────────────────
   await step('11. Arbitrary OID Revert: revert_document to baselineOid returns to pristine state', async () => {
     const rev = await callTool('revert_document', {
       sessionId,
-      commitOid: baselineOid,
+      commitId: baselineOid,
       message: 'Restore pristine baseline',
     });
     assert(rev.ok === true, `revert_document to baseline failed: ${rev.message}`);

@@ -1,6 +1,6 @@
 {
   "name": "preview_revert",
-  "description": "Show what revert_document would restore, without changing anything. Target one commit with steps:N (N saved commits back from the head; 1 is the previous one) or commitOid (40 hex characters), not both. Returns {ok:true,targetOid,targetMessage,stepsBack,affectedFiles,changedValues:[{nodeId,before,after}],dirty,dirtyHandling,totalCommits} (changedValues are bounded and say when they pair by position, not identity). Preview first when unsaved edits would be discarded. Example {\"sessionId\":\"sess_abc\",\"steps\":1}.",
+  "description": "Show what revert_document would restore, without changing anything. Target one commit with steps:N (N saved commits back from the head; 1 is the previous one) or commitId (40 hex characters), not both. Returns {ok:true,targetOid,targetMessage,stepsBack,affectedFiles,changedValues:[{nodeId,before,after}],dirty,dirtyHandling,totalCommits} (changedValues are bounded and say when they pair by position, not identity). Preview first when unsaved edits would be discarded. Example {\"sessionId\":\"sess_abc\",\"steps\":1}.",
   "parameters": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
@@ -15,7 +15,7 @@
         "minimum": 1,
         "maximum": 9007199254740991
       },
-      "commitOid": {
+      "commitId": {
         "type": "string",
         "minLength": 1,
         "maxLength": 128

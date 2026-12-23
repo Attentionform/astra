@@ -6,7 +6,7 @@ import re
 import tempfile
 from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Sequence, Union, Tuple
 
-from .errors import AstraError, BatchError, SessionError, ValidationError, error_from_body, in_library_words
+from .errors import AstraError, BatchError, SessionError, ValidationError, error_from_body, in_library_words, snake_keys
 
 if TYPE_CHECKING:  # pragma: no cover
     from .astra import Astra
@@ -138,13 +138,13 @@ class Document:
         self._generation = generation
         self.closed = False
         #: The result of the Markdown conversion that :meth:`Astra.create` ran when it was given ``markdown``: its warnings, and the
-        #: placeholders that the Markdown left (``placeholdersRemaining``, such as the cover fields of a template) to fill with ``replace``.
+        #: placeholders that the Markdown left (``placeholders_remaining``, such as the cover fields of a template) to fill with ``replace``.
         #: ``None`` without ``markdown``.
         self.compose_result: Optional[Dict[str, Any]] = None
 
     # -- tool calls ------------------------------------------------------------------------------
 
-    def _call(self, tool: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = None, batch: bool = False) -> Any:
+    def _call(self, tool: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = None, batch: bool = False, wire: bool = False) -> Any:
         if self.closed:
             raise SessionError("E_STATE", "The document is closed.", "Open it again with Astra.open().")
         if self._worker.closed:
@@ -166,7 +166,7 @@ class Document:
             raise
         if isinstance(result, dict) and result.get("ok") is False:
             raise in_library_words(error_from_body(result, batch=batch))
-        return result
+        return result if wire else snake_keys(result)
 
     def _lost(self) -> SessionError:
         return SessionError(
@@ -177,8 +177,8 @@ class Document:
         )
 
     def call(self, tool: str, **params: Any) -> Dict[str, Any]:
-        """Calls any tool of the worker for this document (``export_document``, ``get_document_history``, ...); ``sessionId`` is added."""
-        return self._call(tool, params)
+        """Calls any tool of the worker for this document (``export_document``, ``get_document_history``, ...); ``sessionId`` is added. The result keeps the protocol's names (``commitId``)."""
+        return self._call(tool, params, wire=True)
 
     # -- reading ---------------------------------------------------------------------------------
 
@@ -191,9 +191,9 @@ class Document:
             raise TypeError("inspect() returns text only. Use doc.list_revisions(), doc.list_comments() or doc.read(include=[...]) for tracked changes and comments.")
         params: Dict[str, Any] = {"fidelity": fidelity, **options}
         if any(name in options for name in ("offset", "limit", "aroundNode", "window", "maxTokens")):
-            return str(self._call("inspect_document", params)["toonText"])
+            return str(self._call("inspect_document", params)["toon_text"])
         # One request: asking window by window did the work for the whole document once per window.
-        return str(self._call("inspect_document", {**params, "everyRow": True})["toonText"])
+        return str(self._call("inspect_document", {**params, "everyRow": True})["toon_text"])
 
     def read(self, fidelity: str = "compact", **options: Any) -> Dict[str, Any]:
         """The whole answer of ``inspect_document``: ``toonText`` and the window fields, and with ``include=["revisions", "comments"]`` the tracked
@@ -254,7 +254,7 @@ class Document:
         """Adds Markdown to the document: at the end, or at an anchor (a node id, ``start`` or ``end``) with ``position`` before or after.
 
         Without an anchor a new document from a built-in template has its placeholder body replaced, as ``Astra.create(markdown=...)`` does. An
-        edited body is kept and the Markdown goes after it; ``body="replace"`` removes it. ``sampleBody`` in the result says which happened.
+        edited body is kept and the Markdown goes after it; ``body="replace"`` removes it. ``sample_body`` in the result says which happened.
         """
         params: Dict[str, Any] = {"markdown": markdown, **_wire(options)}
         if anchor is not None:
@@ -271,13 +271,13 @@ class Document:
 
     def validate(self) -> Dict[str, Any]:
         """Checks the document against the Office schema. Returns the result when it is valid; raises :class:`ValidationError` when it is not, with the
-        whole result (``validation`` with its errors, ``normalizeHint``) in ``details``."""
+        whole result (``validation`` with its errors, ``normalize_hint``) in ``details``."""
         result = self._call("validate_document")
         validation = result.get("validation") if isinstance(result, dict) else None
         if isinstance(validation, dict) and validation.get("valid") is False:
             errors = validation.get("errors") or []
             first = errors[0] if errors and isinstance(errors[0], dict) else {}
-            count = validation.get("errorCount", len(errors))
+            count = validation.get("error_count", len(errors))
             detail = f": {first.get('description')}" if first.get("description") else ""
             raise ValidationError(
                 "E_VALIDATION",
@@ -355,7 +355,7 @@ class Document:
             if isinstance(result, dict) and result.get("ok") is False:
                 raise in_library_words(error_from_body(result))
             with open(target, "rb") as handle:
-                return handle.read(), result["report"]
+                return handle.read(), snake_keys(result["report"])
 
     def normalize(self) -> Dict[str, Any]:
         """Repairs the structure of the document to the form that Word writes (the tool ``normalize_document``): returns the repairs made and what remains."""
@@ -412,28 +412,28 @@ class Document:
     # -- history, the original, layout, files ---------------------------------------------------------
 
     def history(self, *, limit: Optional[int] = None, offset: Optional[int] = None) -> Dict[str, Any]:
-        """The saved versions of the file, newest first: each with its id (``oid``), message, author, time, and the nodes it touched. The history is kept
+        """The saved versions of the file, newest first: each with its id (``commit_id``), message, author, time, and the nodes it touched. The history is kept
         next to the file, so the document needs a path and a first save."""
         return self._call("get_document_history", _given(limit=limit, offset=offset))
 
-    def preview_revert(self, *, steps: Optional[int] = None, commit_oid: Optional[str] = None) -> Dict[str, Any]:
-        """What :meth:`revert` would change, with nothing changed: ``steps`` back from now, or to the version ``commit_oid``."""
-        return self._call("preview_revert", _given(steps=steps, commitOid=commit_oid))
+    def preview_revert(self, *, steps: Optional[int] = None, commit_id: Optional[str] = None) -> Dict[str, Any]:
+        """What :meth:`revert` would change, with nothing changed: ``steps`` back from now, or to the version ``commit_id``."""
+        return self._call("preview_revert", _given(steps=steps, commitId=commit_id))
 
     def revert(
         self,
         *,
         steps: Optional[int] = None,
-        commit_oid: Optional[str] = None,
+        commit_id: Optional[str] = None,
         discard_unsaved: Optional[bool] = None,
         overwrite: Optional[bool] = None,
         message: Optional[str] = None,
         author: Optional[str] = None,
         reason: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Returns the document to an earlier saved version (``steps`` back, or ``commit_oid``) and records the return as a new version, so :meth:`redo`
+        """Returns the document to an earlier saved version (``steps`` back, or ``commit_id``) and records the return as a new version, so :meth:`redo`
         can undo it. A document with unsaved edits is refused unless ``discard_unsaved`` is true, and a file changed on disk unless ``overwrite`` is true."""
-        return self._call("revert_document", _given(steps=steps, commitOid=commit_oid, discardUnsaved=discard_unsaved, overwrite=overwrite, message=message, author=author, reason=reason))
+        return self._call("revert_document", _given(steps=steps, commitId=commit_id, discardUnsaved=discard_unsaved, overwrite=overwrite, message=message, author=author, reason=reason))
 
     def redo(self, *, overwrite: Optional[bool] = None, message: Optional[str] = None, author: Optional[str] = None, reason: Optional[str] = None) -> Dict[str, Any]:
         """Undoes the last :meth:`revert`: the document returns to the state it had before it."""

@@ -46,7 +46,7 @@ describe('save_document copy: true', () => {
     expect(copy.ok, JSON.stringify(copy)).toBe(true);
     if (!copy.ok) return;
     expect(copy.copy).toBe(true);
-    expect(copy.commitOid).toBeUndefined();
+    expect(copy.commitId).toBeUndefined();
     expect((await fs.promises.readFile(copyPath)).subarray(0, 2).toString()).toBe('PK');
     // The session's own file is untouched, and its history and path are as they were.
     expect((await fs.promises.readFile(s.file)).equals(original)).toBe(true);

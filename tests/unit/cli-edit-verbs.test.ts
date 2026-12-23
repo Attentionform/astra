@@ -37,7 +37,7 @@ const load = async (file: string) => {
 };
 const texts = async (file: string): Promise<string[]> => {
   const { parser, ast } = await load(file);
-  return (await searchDocument(parser, ast, '.', { regex: true, limit: 500 })).hits.map((h) => h.preview);
+  return (await searchDocument(parser, ast, '.', { regex: true, limit: 500 })).matches.map((h) => h.preview);
 };
 const all = () => [...out, ...err].join('\n');
 

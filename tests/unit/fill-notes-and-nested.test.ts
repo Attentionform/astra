@@ -25,7 +25,7 @@ async function marked(): Promise<Document> {
   const doc = await Document.create();
   await doc.batch(setup as never);
   for (const words of ['[Inner name]', '[Source name]', '[Appendix]']) {
-    const hit = (await doc.search(words)).hits[0] as { paragraphId?: string };
+    const hit = (await doc.search(words)).matches[0] as { paragraphId?: string };
     await doc.batch([{ action: 'style', target: hit.paragraphId!, match: words, placeholder: true }] as never);
   }
   return doc;

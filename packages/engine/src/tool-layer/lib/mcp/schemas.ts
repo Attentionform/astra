@@ -158,7 +158,7 @@ export const RevertDocumentSchema = z
   .object({
     sessionId: z.string().min(1).max(128),
     steps: z.number().int().min(1).optional(),
-    commitOid: z.string().min(1).max(128).optional(),
+    commitId: z.string().min(1).max(128).optional(),
     discardUnsaved: z.boolean().optional(),
     overwrite: z.boolean().optional(),
     message: z.string().max(500).optional(),
@@ -181,7 +181,7 @@ export const PreviewRevertSchema = z
   .object({
     sessionId: z.string().min(1).max(128),
     steps: z.number().int().min(1).optional(),
-    commitOid: z.string().min(1).max(128).optional(),
+    commitId: z.string().min(1).max(128).optional(),
   })
   .strict();
 

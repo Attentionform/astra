@@ -9,7 +9,7 @@ import threading
 from typing import Any, Dict, List, Optional, Sequence
 
 from .document import Document
-from .errors import AstraError, error_from_body, SandboxError, SessionError, ValidationError
+from .errors import AstraError, error_from_body, SandboxError, SessionError, ValidationError, snake_keys
 from .worker import DEFAULT_TIMEOUT, WorkerClient
 
 
@@ -148,7 +148,7 @@ document closes the oldest one that has no unsaved edits (its session id then gi
 
         ``template`` may also be a Markdown template (``.md``): its front matter names what it is built on and the defaults of its variables, its body
         uses them as ``{{name}}``, and ``variables`` gives their values. A variable without a value is left as a placeholder; ``compose_result`` lists
-        what is left in ``placeholdersRemaining``. Such a template brings its own Markdown, so ``markdown`` is not given with it.
+        what is left in ``placeholders_remaining``. Such a template brings its own Markdown, so ``markdown`` is not given with it.
 
         ``page`` is ``{"size": "A4", "orientation": "landscape", "margins": "20mm"}``. ``style_guide`` is a bundled guide name
         (``corporate``, ``legal``, ``technical`` or ``default``) or the path of a guide ``.md`` file: the document takes the fonts, widow
@@ -180,7 +180,8 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         result = worker.call("new_document", params, timeout=self.timeout)
         document = Document(self, worker, str(result["sessionId"]), target, worker.generation)
         if outline:
-            document.compose_result = {key: result[key] for key in ("placeholdersRemaining", "warnings") if key in result}
+            made = snake_keys(result)
+            document.compose_result = {key: made[key] for key in ("placeholders_remaining", "warnings") if key in made}
         if markdown:
             try:
                 document.compose_result = document.compose(markdown)

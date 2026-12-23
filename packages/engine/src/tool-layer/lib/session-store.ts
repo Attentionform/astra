@@ -981,7 +981,7 @@ async function initGitForHandleBestEffort(handle: DocHandle, originalBytes?: Buf
       // serialized again). A baseline whose parts could not be collected is never verified.
       const recorded = ensured.baseline!;
       const history = await getHistory(handle.filePath);
-      const head = history[0] ? await checkoutCommit(handle.filePath, history[0].oid) : undefined;
+      const head = history[0] ? await checkoutCommit(handle.filePath, history[0].commitId) : undefined;
       const names = Object.keys(recorded.extras).sort();
       const headNames = head ? [...head.extra.keys()].sort() : [];
       const initialStateMatches = !!head?.complete && recorded.xml === head.xml && JSON.stringify(names) === JSON.stringify(headNames) && names.every(name => recorded.extras[name].equals(head.extra.get(name)!));

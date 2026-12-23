@@ -106,9 +106,9 @@ describe('checkout-by-oid read-only restore via isomorphic-git', () => {
 
     const before = await getHistory(docPath);
     expect(before.length).toBe(3);
-    const headBefore = before[0].oid;
+    const headBefore = before[0].commitId;
     // git.log is newest-first: [v3, v2, v1]
-    const middleOid = before[1].oid;
+    const middleOid = before[1].commitId;
 
     const result = await checkoutCommit(docPath, middleOid);
     expect(result.xml).toBe(v2);
@@ -116,8 +116,8 @@ describe('checkout-by-oid read-only restore via isomorphic-git', () => {
 
     const after = await getHistory(docPath);
     expect(after.length).toBe(3);
-    expect(after[0].oid).toBe(headBefore);
-    expect(after.map(c => c.oid)).toEqual(before.map(c => c.oid));
+    expect(after[0].commitId).toBe(headBefore);
+    expect(after.map(c => c.commitId)).toEqual(before.map(c => c.commitId));
 
     // Working tree still holds the head version (read-only: no checkout).
     const liveXml = await fsp.readFile(path.join(repoDir, 'document.xml'), 'utf8');
@@ -145,7 +145,7 @@ describe('checkout-by-oid read-only restore via isomorphic-git', () => {
 
     const history = await getHistory(docPath);
     expect(history.length).toBe(2);
-    const headOid = history[0].oid;
+    const headOid = history[0].commitId;
 
     const result = await checkoutCommit(docPath, headOid);
     expect(result.xml).toBe(v2);
@@ -190,8 +190,8 @@ describe('git hardening extras', () => {
 
     const history = await getHistory(docPath);
     expect(history.length).toBe(2);
-    const headOid = history[0].oid;
-    const baseOid = history[1].oid;
+    const headOid = history[0].commitId;
+    const baseOid = history[1].commitId;
 
     const head = await checkoutCommit(docPath, headOid);
     expect(head.xml).toBe(v2);
@@ -221,7 +221,7 @@ describe('git hardening extras', () => {
 
     const history = await getHistory(docPath);
     expect(history.length).toBe(2);
-    await expect(checkoutCommit(docPath, history[0].oid)).rejects.toThrow(
+    await expect(checkoutCommit(docPath, history[0].commitId)).rejects.toThrow(
       /document\.xml missing/
     );
   });
@@ -256,7 +256,7 @@ describe('git hardening extras', () => {
 
     const before = await getHistory(docPath);
     expect(before.length).toBe(3);
-    const oidsNewestFirst = before.map(c => c.oid);
+    const oidsNewestFirst = before.map(c => c.commitId);
 
     const [rNewest, rMiddle, rOldest] = await Promise.all(
       oidsNewestFirst.map(oid => checkoutCommit(docPath, oid))
@@ -269,6 +269,6 @@ describe('git hardening extras', () => {
     expect(liveXml).toBe(v3);
 
     const after = await getHistory(docPath);
-    expect(after.map(c => c.oid)).toEqual(oidsNewestFirst);
+    expect(after.map(c => c.commitId)).toEqual(oidsNewestFirst);
   });
 });

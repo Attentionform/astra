@@ -53,8 +53,8 @@ describe('save_document renumbers repeated paragraph ids', () => {
 
     const entries = await getHistory(file);
     expect(entries.length).toBeGreaterThanOrEqual(2);
-    const head = await checkoutCommit(file, entries[0].oid);
-    const before = await checkoutCommit(file, entries[1].oid);
+    const head = await checkoutCommit(file, entries[0].commitId);
+    const before = await checkoutCommit(file, entries[1].commitId);
     expect(countId(head.xml, '5C5C5C5C')).toBe(1);
     expect(countId(before.xml, '5C5C5C5C')).toBe(2);
   });

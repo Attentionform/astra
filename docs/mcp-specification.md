@@ -220,7 +220,7 @@ Runs pre-write ECMA-376 schema validation and commits all modified XML parts to 
 | `allowMacros` | `boolean` | No | Explicit macro policy to keep macros on save. |
 | `stripMacros` | `boolean` | No | Explicit macro policy to strip macros on save. |
 | `strict` | `boolean` | No | Refuse a save with any validator errors, including errors already present when opened. Defaults to the server setting. |
-| `copy` | `boolean` | No | Write a copy to `outPath`, as Word's Save a Copy. The session keeps its own file, its unsaved changes and its history, and nothing is committed; the result has `copy: true` and no `commitOid`. Needs an `outPath` other than the document's own file. |
+| `copy` | `boolean` | No | Write a copy to `outPath`, as Word's Save a Copy. The session keeps its own file, its unsaved changes and its history, and nothing is committed; the result has `copy: true` and no `commitId`. Needs an `outPath` other than the document's own file. |
 | `overwrite` | `boolean` | No | Write even when the document's own file changed on disk after it was opened or last saved. |
 
 The default save policy permits an already-invalid file when no additional normalized error signatures are detected; the `validation` result reports tolerated errors. Strict mode can be enabled per call, by `--strict-validation`, or by `ASTRA_STRICT_VALIDATION=1`. The comparison counts errors by normalized signature, so fixing one error and introducing another with the same signature within one save can be missed; strict mode refuses both.
@@ -232,7 +232,7 @@ The default save policy permits an already-invalid file when no additional norma
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "path": "/path/to/documents/quarterly_review.docx",
   "revision": 3,
-  "commitOid": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
+  "commitId": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
 }
 ```
 
@@ -407,7 +407,7 @@ Executes an atomic array of typed operations (1–500 ops) with schema validatio
 
 **Tracking an edit.** Every operation that changes content or formatting (all but `bookmark`, `comment`, `trackedChange` and `metadata`) takes `trackChanges`, `author` and `date`, at the top level or in `params`. `trackChanges: true` records the edit as a tracked change and `trackChanges: false` writes it untracked, whatever the document's own setting (`w:trackRevisions`) is; without it the document's setting decides. `author` and `date` stamp the revision; without them the session author (`open_document` `author`, then `ASTRA_AUTHOR`, then `ASTra`) and the current time are used. On `coverPage`, `author` and `date` are text of the cover page, so its revisions take the session author.
 
-**Review operations.** `trackedChange` supports `acceptAll`, `rejectAll`, and selective `accept` or `reject` using exactly one of `ids`, `author`, or `target`. Changes are listed and resolved as Word lists them (see *Changes as Word lists them* below): any id of a change selects the whole change, as clicking in it and pressing Accept or Reject does in Word. `target` selects only the revisions inside that node, as selecting text first does in Word, so one cell of an inserted row or one paragraph of a longer insertion can be accepted or rejected alone; the mark that ends a cell of an inserted or deleted row stays with the row. A selection is resolved all or nothing, whether it is by ID, author or node: when one chosen revision cannot be resolved safely, nothing is written and the error names each blocker with its revision ID, kind, node and part, so the others can be resolved by ID. An ID that two changes share is ambiguous unless they are the two sides of a move; select by author or node instead. Tracked edits return `revisionIds` so the complete edit can be selected later. An edit that Word has no revision mark for (comment, bookmark, style definition, document properties, picture resize, wrap and alt text, chart data), or that ASTra does not record yet, is applied and listed in `notTracked: [{ operationIndex, action, reason }]`. `trackedChange` deletion can target a text span and takes a 1-based `occurrence` when it repeats. Comment operations support `insert`, `reply`, `resolve`, `unresolve`, and `delete`; deleting a comment also deletes its replies and refuses inconsistent anchors. A thread is identified by its last paragraph, as in Word, so comments with several paragraphs and comments written by Word 2007 (which has no extended comment parts) work with every comment operation. When the last comment is deleted, the comment parts are removed from the package, as Word does.
+**Review operations.** `trackedChange` supports `acceptAll`, `rejectAll`, and selective `accept` or `reject` using exactly one of `ids`, `author`, or `target` (a node id or a table cell address). Changes are listed and resolved as Word lists them (see *Changes as Word lists them* below): any id of a change selects the whole change, as clicking in it and pressing Accept or Reject does in Word. `target` selects only the revisions inside that node, as selecting text first does in Word, so one cell of an inserted row or one paragraph of a longer insertion can be accepted or rejected alone; the mark that ends a cell of an inserted or deleted row stays with the row. A selection is resolved all or nothing, whether it is by ID, author or node: when one chosen revision cannot be resolved safely, nothing is written and the error names each blocker with its revision ID, kind, node and part, so the others can be resolved by ID. An ID that two changes share is ambiguous unless they are the two sides of a move; select by author or node instead. Tracked edits return `revisionIds` so the complete edit can be selected later. An edit that Word has no revision mark for (comment, bookmark, style definition, document properties, picture resize, wrap and alt text, chart data), or that ASTra does not record yet, is applied and listed in `notTracked: [{ operationIndex, action, reason }]`. `trackedChange` deletion can target a text span and takes a 1-based `occurrence` when it repeats. Comment operations support `insert`, `reply`, `resolve`, `unresolve`, and `delete`; deleting a comment also deletes its replies and refuses inconsistent anchors. A thread is identified by its last paragraph, as in Word, so comments with several paragraphs and comments written by Word 2007 (which has no extended comment parts) work with every comment operation. When the last comment is deleted, the comment parts are removed from the package, as Word does.
 
 **Resolving whole paragraphs.** `acceptAll`, `rejectAll` and the selective forms resolve block-level revisions as Word does: a whole-paragraph deletion or insertion removes or keeps the paragraph, a whole-paragraph move (the paragraph mark carries `w:moveFrom` or `w:moveTo`) is resolved at both ends together, and a table of contents inserted as a tracked block (a block `w:sdt` between `customXmlInsRangeStart` and `customXmlInsRangeEnd`) is kept or removed as one unit. When a paragraph that is removed holds a bookmark that lies wholly inside it, the bookmark goes with it and is listed in `revisionResolution.removedBookmarks`; a link that still points at it is reported in `staleLinks`, as Word leaves a stale table-of-contents entry. A comment thread whose anchors all lie inside removed text is deleted with it (`removedComments`). When a comment is also anchored outside the removed text, the paragraph stays unresolved and is listed in `unresolved`. When a bookmark of a moved paragraph ends in the neighbouring paragraph, it is moved there, as Word does. A tracked `move` is written as Word writes its own: the moved-away text stays in `w:t` inside `w:moveFrom` (Word refuses a file with `w:delText` there), each range ends after its last paragraph so that it takes in the paragraph marks, and paragraphs that follow each other in the file, in the order given, move as one block with one pair of ranges, as a cut and paste of several paragraphs does in Word.
 
@@ -679,14 +679,14 @@ Retrieves commit history for the current document.
   "totalCommits": 3,
   "history": [
     {
-      "oid": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b",
+      "commitId": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b",
       "message": "Update Q3 metrics and add ARR table",
       "author": "ASTra Agent",
       "timestamp": "2026-10-13T12:00:00.000Z",
       "timestampMs": 1760356800000,
       "opCount": 2,
       "affectedNodeIds": ["3F2A9C1B"],
-      "resultingHeadOid": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
+      "resultingCommitId": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
     }
   ]
 }
@@ -695,7 +695,7 @@ Retrieves commit history for the current document.
 History metadata is consistent across entries: `timestampMs` is always ms-precision epoch millis
 (commit-time clock for tracked commits, git seconds for older ones); `opCount` is always present
 (`0` for pre-tracking commits and heals-only saves; it folds operations, not normalizer rewrites);
-`affectedNodeIds` is always present (`[]` when untracked); `resultingHeadOid` always equals `oid`
+`affectedNodeIds` is always present (`[]` when untracked); `resultingCommitId` always equals `commitId`
 (append-only; refs never move).
 
 ---
@@ -708,7 +708,7 @@ Performs a read-only dry-run check of reverting to a previous commit without mod
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `steps` | `number` | No | Saved commits to walk back from the head: `1` = the previous saved commit (must be `< totalCommits`; default: `1`). |
-| `commitOid` | `string` | No | Target commit SHA (mutually exclusive with `steps`). |
+| `commitId` | `string` | No | Target commit SHA (mutually exclusive with `steps`). |
 
 **Success Response:**
 ```json
@@ -741,19 +741,19 @@ Bare reverts fail closed with `E_CONFLICT` when the session holds unsaved edits:
 count as dirty (the flag tracks pending revisions, not a content diff); save first or pass
 `discardUnsaved: true`. The conflict carries `dirtyReason` with the pending revision count. A bare
 default revert (no author/reason/message) quotes the target commit message in the new subject
-(`Revert to <oid>: "<target message>"`).
+(`Revert to <commit id>: "<target message>"`).
 
 **Input Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `steps` | `number` | No | Saved commits to walk back from the head: `1` = the previous saved commit (must be `< totalCommits`; default: `1`). |
-| `commitOid` | `string` | No | Target commit SHA (mutually exclusive with `steps`). |
+| `commitId` | `string` | No | Target commit SHA (mutually exclusive with `steps`). |
 | `discardUnsaved` | `boolean` | No | Drop uncommitted in-memory changes (default: `false`). |
 | `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
 | `message` | `string` | No | Custom commit message for the restore commit (≤ 500 characters). Not used when `author` or `reason` is given. |
 | `author` | `string` | No | Author of the restore commit (≤ 100 characters). |
-| `reason` | `string` | No | Why you revert (≤ 500 characters). With `author` or `reason` the commit subject is `Revert [<n> steps] to <oid> by <author>: <reason>`. |
+| `reason` | `string` | No | Why you revert (≤ 500 characters). With `author` or `reason` the commit subject is `Revert [<n> steps] to <commit id> by <author>: <reason>`. |
 
 **Success Response:**
 ```json
@@ -805,7 +805,7 @@ batch envelope), so the cleared stack never surfaces as a surprise.
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "revision": 5,
-  "commitOid": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
+  "commitId": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
 }
 ```
 

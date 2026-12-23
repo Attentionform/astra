@@ -65,6 +65,11 @@ export async function runServe(argv: readonly string[]): Promise<number> {
       return 2;
     }
   }
+  const badRoot = allowedDirError('--stdio-worker', roots);
+  if (badRoot !== undefined) {
+    printStderr(`${CLI_NAME}: ${badRoot}. Remedy: name a folder that exists.`);
+    return EXIT_USAGE;
+  }
   if (roots.length > 0) {
     const current = (process.env.ASTRA_EXTRA_DOC_ROOTS || '').split(path.delimiter).filter(Boolean);
     process.env.ASTRA_EXTRA_DOC_ROOTS = [...new Set([...current, ...roots])].join(path.delimiter);

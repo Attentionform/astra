@@ -4,7 +4,7 @@ import { remedyAt, splitAtRemedy } from '../../../../errors';
 import { onlyRootsScoped } from '../../../../sandbox/extra-roots';
 import * as path from 'path';
 import { type BaseOperation, type OperationInput, getEngineErrorCode } from '../../../../internal';
-import { searchDocument, searchMatches, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '../../../../search';
+import { searchDocument, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '../../../../search';
 import { assertEngineQuotas, BatchOperationsSchema, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, operationIssueRemedy, revisionsRemedy, validateOperationsStrict } from '../../../../internal';
 import { canonicalizeForMcp, soleNamedRoot, getMcpAllowedRoots, type McpSessionStore } from '../../session-store';
 import { assertPathAllowed, resolveMcpStyleGuide } from '../../../tools/compose-document';
@@ -88,7 +88,7 @@ export async function handleSearchContent(
         offset,
         limit,
       });
-      const matches: SearchMatch[] = searchMatches(result.hits);
+      const matches: SearchMatch[] = result.matches;
       const out = {
         ok: true as const,
         sessionId: handle.sessionId,

@@ -320,10 +320,10 @@ describe('search', () => {
     expect(r.status).toBe(0);
     const payload = JSON.parse(r.stdout);
     expect(payload.count).toBeGreaterThan(0);
-    expect(payload.hits[0].id).toMatch(/[0-9A-F]+/);
-    expect(String(payload.hits[0].preview).toLowerCase()).toContain('accountability');
-    const { start, end } = payload.hits[0].match;
-    expect(String(payload.hits[0].preview).slice(start, end).toLowerCase()).toBe('accountability');
+    expect(payload.matches[0].id).toMatch(/[0-9A-F]+/);
+    expect(String(payload.matches[0].preview).toLowerCase()).toContain('accountability');
+    const { start, end } = payload.matches[0].match;
+    expect(String(payload.matches[0].preview).slice(start, end).toLowerCase()).toBe('accountability');
   });
   it('zero matches still exits 0', async () => {
     const dir = tmpDir('dx-search-empty');

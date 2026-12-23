@@ -24,7 +24,7 @@ def test_nothing_of_the_upload_stays_on_disk(command, upload):
         assert "90" in doc.to_markdown(view="final")
         assert b"PK" == doc.to_bytes()[:2]
         history = doc.history()
-        assert history["totalCommits"] == 0 and history["original"]["available"] is False, history
+        assert history["total_commits"] == 0 and history["original"]["available"] is False, history
         assert astra._scratch() not in str(history)
         assert astra._scratch() not in str(doc.inspect())
         with pytest.raises(AstraError):
@@ -74,7 +74,7 @@ def test_a_sanitized_copy_never_closes_the_callers_document(command, upload):
         doc.replace_text("100", "90", track_changes=True)
         with pytest.raises(NeedsChoiceError) as refused:
             doc.sanitized_copy()
-        assert refused.value.details["requiredOptions"] == ["revisions"]
+        assert refused.value.details["required_options"] == ["revisions"]
         data, report = doc.sanitized_copy(profile="recipient")
         assert data[:2] == b"PK" and report["kept"]["revisions"] == 0
         assert doc.list_revisions()["revisions"], "the document itself is unchanged and still open"

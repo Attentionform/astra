@@ -26,7 +26,7 @@ async function resolve(doc: Document, value: unknown): Promise<unknown> {
     const keys = Object.keys(value);
     if (keys.length === 1 && keys[0] === 'search') {
       const found = await doc.search((value as { search: string }).search);
-      return found.hits[0].nodeId;
+      return found.matches[0].id;
     }
     const out: Record<string, unknown> = {};
     for (const k of keys) out[k] = await resolve(doc, (value as Record<string, unknown>)[k]);
@@ -54,7 +54,7 @@ describe('the cases that Python runs too', () => {
             await doc.table(step.rows as string[][], step.headers ? { headers: step.headers as string[] } : {});
             break;
           case 'delete_search':
-            await doc.delete((await doc.search(step.query as string)).hits[0].nodeId as string);
+            await doc.delete((await doc.search(step.query as string)).matches[0].id as string);
             break;
           case 'batch': {
             const result = (await doc.batch((await resolve(doc, step.operations)) as never)) as unknown as Record<string, unknown>;

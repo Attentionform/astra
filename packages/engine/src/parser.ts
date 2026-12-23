@@ -4201,14 +4201,14 @@ export class DocxParser {
     const parts = this.reviewParts();
     const selected = new Map<Document, Set<Element>>();
     if (selector) {
-      const keys = [selector.ids !== undefined, selector.author !== undefined, selector.nodeId !== undefined].filter(Boolean).length;
+      const keys = [selector.ids !== undefined, selector.author !== undefined, selector.nodeId !== undefined || selector.element !== undefined].filter(Boolean).length;
       if (keys !== 1 || (selector.ids && !selector.ids.length)) throw new Error('E_VALIDATION: Select revisions by exactly one of ids, author or target.');
       if (selector.ids) for (const id of selector.ids) {
         const match = readRevision(parts, id);
         if (!match.group.length) throw new Error(`E_VALIDATION: Revision id ${id} was not found.`);
         if (match.ambiguous) throw new Error(`E_VALIDATION: Revision id ${id} is ambiguous in ${match.group.map(x => x.part).join(', ')}; select by author or node.`);
       }
-      const target = selector.nodeId ? this.nodeMap.get(selector.nodeId) : undefined;
+      const target = selector.element ?? (selector.nodeId ? this.nodeMap.get(selector.nodeId) : undefined);
       if (selector.nodeId && !target) throw new Error(`E_VALIDATION: Node ${selector.nodeId} was not found.`);
       for (const {document} of parts) {
         const picked = new Set<Element>();
@@ -4231,7 +4231,7 @@ export class DocxParser {
           expandRowSelection(document, picked);
           expandContainedSelection(document, picked);
         }
-        if (selector.nodeId) keepRowCellMarks(picked);
+        if (selector.nodeId || selector.element) keepRowCellMarks(picked);
         selected.set(document, picked);
       }
       // Decision 8: chosen revisions (by id, by author or by node) are resolved all or nothing. A dry run on a copy of every part

@@ -42,7 +42,8 @@ export interface SearchOptions {
   timeoutMs?: number;
 }
 
-export interface SearchHit {
+/** A hit before it is given its target `id`. */
+interface SearchHit {
   /** The body node that holds the match, or that a note, comment or chart belongs to. Usable as an edit target. */
   nodeId?: string;
   /** For a header or footer paragraph: its stable id, the same on every read and after a save and reload. */
@@ -65,7 +66,7 @@ export interface SearchHit {
   kind: string;
 }
 
-/** A hit as the tools report it (MCP `search_content`, `AgentToolkit`). */
+/** A hit as every way in reports it: the library, the command line, the agent tools and MCP. */
 export interface SearchMatch {
   /** The node to use as a target (or `comment:<id>` for a comment); absent for a header, footer or note that no body node holds. */
   id?: string;
@@ -83,8 +84,8 @@ export interface SearchMatch {
   revision?: 'deleted' | 'inserted' | 'changed';
 }
 
-/** The hits in the shape that every tool reports: `id` is the target to pass to an edit, `comment:<id>` for a comment. One function, so that the tools cannot drift apart. */
-export function searchMatches(hits: readonly SearchHit[]): SearchMatch[] {
+/** `id` is the target to pass to an edit, `comment:<id>` for a comment. */
+function searchMatches(hits: readonly SearchHit[]): SearchMatch[] {
   return hits.map((h) => {
     const id = h.commentId !== undefined ? `comment:${h.commentId}` : h.nodeId;
     return {
@@ -103,9 +104,9 @@ export function searchMatches(hits: readonly SearchHit[]): SearchMatch[] {
 }
 
 export interface SearchResult {
-  /** All hits, not only the ones in this page. */
+  /** All matches, not only the ones in this page. */
   total: number;
-  hits: SearchHit[];
+  matches: SearchMatch[];
   /** The offset to ask for next, when there are more hits. */
   nextOffset?: number;
 }
@@ -123,7 +124,7 @@ export interface SearchUnit {
   sectionPath?: string[];
   text: string;
   kind: string;
-  revision?: SearchHit['revision'];
+  revision?: SearchMatch['revision'];
   /** The paragraph that the unit was read from, for a paragraph, cell, header, footer or note unit. */
   source?: Element;
 }
@@ -569,5 +570,5 @@ export async function searchDocument(parser: DocxParser, ast: DocumentAST, query
     };
   });
   const next = offset + page.length;
-  return { total: found.length, hits, ...(next < found.length ? { nextOffset: next } : {}) };
+  return { total: found.length, matches: searchMatches(hits), ...(next < found.length ? { nextOffset: next } : {}) };
 }

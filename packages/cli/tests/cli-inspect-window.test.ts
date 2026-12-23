@@ -31,7 +31,7 @@ describe('astra inspect: window, zoom, review records, legend', () => {
     const md2 = path.join(dir, 'reviewed.md');
     fs.writeFileSync(md2, 'Acme pays the fee.\n\nSecond clause.\n');
     expect(run(['create', reviewed, '--from-md', md2]).status).toBe(0);
-    const id = (json(['search', reviewed, 'Acme']).hits as Array<{ nodeId?: string; id?: string }>)[0];
+    const id = (json(['search', reviewed, 'Acme']).matches as Array<{ nodeId?: string; id?: string }>)[0];
     const target = id.nodeId ?? id.id;
     const ops = path.join(dir, 'ops.json');
     fs.writeFileSync(
@@ -57,7 +57,7 @@ describe('astra inspect: window, zoom, review records, legend', () => {
   });
 
   it('zooms with --around, in CLI words when the id is wrong', () => {
-    const hit = (json(['search', big, 'number 77']).hits as Array<{ nodeId?: string; id?: string }>)[0];
+    const hit = (json(['search', big, 'number 77']).matches as Array<{ nodeId?: string; id?: string }>)[0];
     const id = hit.nodeId ?? hit.id;
     const zoom = run(['inspect', big, '--around', String(id), '--window', '1', '--no-legend']);
     expect(zoom.status).toBe(0);

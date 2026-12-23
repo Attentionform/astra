@@ -8,7 +8,7 @@ async function withNote(): Promise<{ doc: Document; body: string; note: string }
   const doc = await Document.create();
   await doc.compose('Body text here.[^1]\n\n[^1]: Note words.');
   const body = (await doc.inspect()).split('\n').find((l) => l.includes('Body text'))!.split('|')[0].trim().replaceAll('"', '');
-  const note = (await doc.search('Note words')).hits[0].paragraphId!;
+  const note = (await doc.search('Note words')).matches[0].paragraphId!;
   return { doc, body, note };
 }
 

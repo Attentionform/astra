@@ -9,6 +9,7 @@
  *    in its message, so neither cause is lost.
  */
 
+import { remedyAt } from '../errors';
 import { sanitiseDetail } from './ps-runner';
 import { CircuitBreaker, type FailureClass } from './renderer-preference';
 
@@ -69,8 +70,8 @@ export async function runPlan<T, E extends string>(
       .map((f) => `${f.engine} failed first: ${shortReason(f.err)}`)
       .join('; ');
     // Before the remedy, when the message holds one: what follows `Remedy:` is read as what to do.
-    const at = last.err.message.indexOf(' Remedy:');
-    const cut = at < 0 ? last.err.message.length : at;
+    const at = remedyAt(last.err.message);
+    const cut = at < 0 ? last.err.message.length : last.err.message.slice(0, at).trimEnd().length;
     last.err.message = `${last.err.message.slice(0, cut)} (${earlier})${last.err.message.slice(cut)}`;
     (last.err as { earlierFailures?: string[] }).earlierFailures = failures.slice(0, -1).map((f) => `${f.engine}: ${shortReason(f.err)}`);
   }

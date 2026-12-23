@@ -78,7 +78,7 @@ describe('a failed batch changes nothing, in either order', () => {
 describe('the surfaces keep nothing of a failed batch', () => {
   it('Document.batch throws and the document is as before', async () => {
     const doc = await Document.create({ markdown: 'Alpha paragraph.\n\nGamma paragraph.\n' });
-    const hit = async (q: string): Promise<string> => String((await doc.search(q)).hits[0]!.nodeId);
+    const hit = async (q: string): Promise<string> => String((await doc.search(q)).matches[0]!.id);
     const alpha = await hit('Alpha');
     const gamma = await hit('Gamma');
     await expect(

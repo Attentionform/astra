@@ -34,7 +34,13 @@ export interface RevisionResolution {
   staleLinks?: { bookmark: string; count: number }[];
 }
 
-export interface RevisionSelector { ids?: number[]; author?: string; nodeId?: string }
+export interface RevisionSelector {
+  ids?: number[];
+  author?: string;
+  nodeId?: string;
+  /** A part of a node, such as one cell of a table: the revisions inside this element. */
+  element?: Element;
+}
 
 /** A paragraph that a change spans, so that a caller can resolve the change one paragraph at a time with `target`. */
 export interface RevisionPiece { nodeId?: string; text: string }

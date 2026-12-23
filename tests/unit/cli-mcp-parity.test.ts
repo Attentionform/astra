@@ -138,12 +138,12 @@ const TABLE: Record<string, Record<string, Equivalent>> = {
   preview_revert: {
     sessionId: SESSION,
     steps: { cli: 'preview-revert --steps' },
-    commitOid: { mcpOnly: 'The CLI reverts by `--steps`; a commit id is for the MCP history list.' },
+    commitId: { mcpOnly: 'The CLI reverts by `--steps`; a commit id is for the MCP history list.' },
   },
   revert_document: {
     sessionId: SESSION,
     steps: { cli: 'revert --steps' },
-    commitOid: { mcpOnly: 'The CLI reverts by `--steps`; a commit id is for the MCP history list.' },
+    commitId: { mcpOnly: 'The CLI reverts by `--steps`; a commit id is for the MCP history list.' },
     discardUnsaved: SESSION_STATE('`discardUnsaved` drops unsaved edits of the session.'),
     overwrite: SESSION_STATE('`overwrite` replaces a file that changed while the session held it open.'),
     message: { mcpOnly: 'The CLI writes its own history message.' },

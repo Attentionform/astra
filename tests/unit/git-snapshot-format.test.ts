@@ -115,7 +115,7 @@ describe('history commits carry the snapshot marker and store parts safely', () 
     await fsp.rm(path.dirname(docPath), { recursive: true, force: true });
   });
 
-  const head = async (): Promise<string> => (await getHistory(docPath))[0].oid;
+  const head = async (): Promise<string> => (await getHistory(docPath))[0].commitId;
   const treeAt = async (oid: string): Promise<string[]> => git.listFiles({ fs, dir: repoDir, ref: oid });
 
   it('writes the marker in the first commit and in every later commit', async () => {

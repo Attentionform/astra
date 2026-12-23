@@ -41,7 +41,7 @@ def resolve(doc, value):
 
 
 def subset(actual, expected):
-    return all(actual.get(k) == v for k, v in expected.items())
+    return all(actual.get(k) == v for k, v in _snake(expected).items())
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])

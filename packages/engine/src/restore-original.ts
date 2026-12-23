@@ -24,7 +24,7 @@ export interface RestoreOriginalOptions {
 export interface RestoreOriginalResult {
   path: string;
   sha256: string;
-  commitOid: string;
+  commitId: string;
   durabilityUnconfirmed?: boolean;
   warning?: string;
 }
@@ -40,7 +40,7 @@ export interface HistoryStateBefore {
 export async function captureHistoryState(docPath: string): Promise<HistoryStateBefore> {
   const target = path.resolve(docPath);
   const [head, index] = await Promise.all([
-    getHistory(target).then(entries => entries[0]?.oid, () => undefined),
+    getHistory(target).then(entries => entries[0]?.commitId, () => undefined),
     git.statusMatrix({ fs, dir: getRepoDir(target) }).then(matrix => JSON.stringify(matrix), () => undefined),
   ]);
   return { head, index };
@@ -93,7 +93,7 @@ export async function restoreOriginal(docPath: string, options: RestoreOriginalO
     throw Object.assign(new Error('Original restore refused: the working file changed since the expected state.'), { code: 'E_CONFLICT' });
   }
   const entries = await getHistory(target);
-  const head = entries[0]?.oid;
+  const head = entries[0]?.commitId;
   if (!head) throw Object.assign(new Error('Original restore refused: history has no recorded state.'), { code: 'E_CONFLICT' });
   const recorded = await checkoutCommit(target, head);
   if (!recorded.complete) throw Object.assign(new Error('Original restore refused: history head is not a complete snapshot.'), { code: 'E_CONFLICT' });
@@ -121,9 +121,9 @@ export async function restoreOriginal(docPath: string, options: RestoreOriginalO
     const result = await replaceFileAtomic(target, original);
     replaced = true;
     attemptedCommit = true;
-    const commitOid = await commitChange(target, originalParser.readDocumentXml(), `Restore original file (sha256 ${originalSha256(original)})`, extras);
+    const commitId = await commitChange(target, originalParser.readDocumentXml(), `Restore original file (sha256 ${originalSha256(original)})`, extras);
     const cleanupFailed = await fsp.unlink(backup).then(() => false, () => true);
-    return { path: target, sha256: originalSha256(original), commitOid, ...(result.durabilityUnconfirmed ? { durabilityUnconfirmed: true } : {}), ...(cleanupFailed ? { warning: `Restore succeeded; recovery backup remains at ${backup}.` } : {}) };
+    return { path: target, sha256: originalSha256(original), commitId, ...(result.durabilityUnconfirmed ? { durabilityUnconfirmed: true } : {}), ...(cleanupFailed ? { warning: `Restore succeeded; recovery backup remains at ${backup}.` } : {}) };
   } catch (err) {
     const { recovered } = await rollbackReplacedFile(target, before, { replaced, error: err });
     const historyChanged = attemptedCommit && await historyChangedSince(target, historyBefore);

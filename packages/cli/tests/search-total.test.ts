@@ -49,7 +49,7 @@ describe('search total', () => {
   it('--json carries total and truncated next to count', () => {
     const cut = JSON.parse(run(['--json', 'search', doc, 'needle', '--limit', '2']).stdout);
     expect(cut).toMatchObject({ ok: true, count: 2, total: 7, nextOffset: 2 });
-    expect(cut.hits).toHaveLength(2);
+    expect(cut.matches).toHaveLength(2);
     const whole = JSON.parse(run(['--json', 'search', doc, 'needle']).stdout);
     expect(whole).toMatchObject({ count: 7, total: 7 });
     expect(whole.nextOffset).toBeUndefined();

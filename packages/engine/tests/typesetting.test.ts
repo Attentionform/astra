@@ -66,15 +66,15 @@ describe('a note mark of your own', () => {
     const notes = await xmlOf(doc, 'word/footnotes.xml');
     expect(notes).toMatch(/<w:t>†<\/w:t><\/w:r>/);
     expect(notes.match(/<w:footnoteRef\/>/g)).toHaveLength(1);
-    expect((await doc.search('Vaswani and Noam')).hits).toHaveLength(1);
-    expect((await doc.search('Shazeer*')).hits).toHaveLength(0);
+    expect((await doc.search('Vaswani and Noam')).matches).toHaveLength(1);
+    expect((await doc.search('Shazeer*')).matches).toHaveLength(0);
     expect(await doc.toMarkdown()).toContain('Ashish Vaswani[^1] and Noam Shazeer[^2][^3]');
     expect(await doc.toMarkdown()).toContain('[^1]: Equal contribution.');
   });
 
   it('stays through an edit of its paragraph and of its note', async () => {
     const doc = await authored();
-    const note = (await doc.search('Work done')).hits[0].paragraphId!;
+    const note = (await doc.search('Work done')).matches[0].paragraphId!;
     await doc.batch([
       { action: 'replace', target: 'p', find: 'and Noam', text: '& Noam' } as never,
       { action: 'replace', target: note, find: 'Google', text: 'Brain' } as never,

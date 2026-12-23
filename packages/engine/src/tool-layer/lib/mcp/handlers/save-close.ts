@@ -67,7 +67,7 @@ export async function executeSaveDocument(
   path: string;
   revision: number;
   /** Absent for a copy (copy: true): a copy records no history. */
-  commitOid?: string;
+  commitId?: string;
   commitMessage?: string;
   /** True when this wrote a copy and left the session's file, state and history as they were. */
   copy?: true;
@@ -274,7 +274,7 @@ export async function executeSaveDocument(
       if (dupPreState && !copy) {
         try {
           await ensureGitRepo(target, dupPreState.xml, dupPreState.extras, undefined, chosenAuthor(handle.ast.settings.defaultAuthor));
-          await commitStateIfDiffersFromHead(target, dupPreState.xml, 'save_document: the file before a save that renumbered its repeated paragraph ids', dupPreState.extras);
+          await commitStateIfDiffersFromHead(target, dupPreState.xml, 'save_document: the file before a save that renumbered its repeated paragraph ids', dupPreState.extras, chosenAuthor(handle.ast.settings.defaultAuthor));
         } catch {
           /* history is best effort here; the save below records its own commit */
         }
@@ -381,10 +381,10 @@ export async function executeSaveDocument(
       const commitMessage = verdict.kind === 'tolerated' ? withToleratedNote(baseMessage, verdict.preExisting) : baseMessage;
       const session = chosenAuthor(handle.ast.settings.defaultAuthor);
       const authorName = sanitizeCommitAuthor(parsed.data.author ?? session);
-      let commitOid: string;
+      let commitId: string;
       try {
         await ensureGitRepo(target, savedXml, extras, prevBytes ?? undefined, session);
-        commitOid = await commitChange(target, savedXml, commitMessage, extras, undefined, authorName);
+        commitId = await commitChange(target, savedXml, commitMessage, extras, undefined, authorName);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
         // The write already landed but history did not: restore the prior disk
@@ -445,7 +445,7 @@ export async function executeSaveDocument(
         store.markSaved(handle);
         // The saved state is the new baseline: later saves are compared with what was just written.
         adoptBaseline(handle, validation);
-        store.recordCommitMeta(commitOid, {
+        store.recordCommitMeta(commitId, {
           author: authorName,
           timestampMs: Date.now(),
           opCount: Math.max(auditOps, opsSinceSave),
@@ -490,7 +490,7 @@ export async function executeSaveDocument(
         path: target,
         ...(handle.originalWarning ? { originalWarning: handle.originalWarning } : {}),
         revision: handle.revision,
-        commitOid,
+        commitId,
         commitMessage,
         revisionsPending: saveRevisionsPending,
         validation: validationField(validation, verdict),
@@ -542,7 +542,7 @@ export async function handleSaveDocument(
   sessionId: string;
   path: string;
   revision: number;
-  commitOid?: string;
+  commitId?: string;
   commitMessage?: string;
   copy?: true;
   /** Result of the validator gate: clean, or tolerated with the number of errors the file already had. */

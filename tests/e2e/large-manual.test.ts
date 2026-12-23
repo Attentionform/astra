@@ -67,7 +67,7 @@ describe('maintaining a long manual', () => {
   it('renames the team in every chapter in one batch', async () => {
     for (let c = 1; c <= CHAPTERS; c++) {
       const { json } = await ws.ok(['search', 'manual.docx', `Escalate procedure ${c} to`]);
-      ids.push(json.hits[0].id);
+      ids.push(json.matches[0].id);
     }
     expect(new Set(ids).size).toBe(CHAPTERS);
     const started = Date.now();

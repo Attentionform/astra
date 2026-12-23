@@ -386,6 +386,8 @@ export function assertNoCellAddress(action: string, fields: Record<string, unkno
   if (CELL_ADDRESS_ACTIONS.has(action)) return;
   // A picture goes into a cell, and the picture of a cell is replaced by its address.
   if (action === 'image' && (fields['operation'] === 'insert' || fields['operation'] === 'replace')) return;
+  // The changes of one cell are accepted or rejected by its address.
+  if (action === 'trackedChange' && (fields['operation'] === 'accept' || fields['operation'] === 'reject')) return;
   // A reference goes into a cell's paragraph.
   if (action === 'field' && fields['operation'] === 'insertRef') return;
   const params = typeof fields['params'] === 'object' && fields['params'] !== null ? (fields['params'] as Record<string, unknown>) : {};

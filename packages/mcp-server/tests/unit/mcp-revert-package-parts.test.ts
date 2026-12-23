@@ -51,7 +51,7 @@ async function firstNodeId(store: Store, sessionId: string): Promise<string> {
 async function save(store: Store, sessionId: string, message: string): Promise<string> {
   const res = await LEAN6_HANDLERS.save_document(store, { sessionId, message });
   if (!res.ok) throw new Error(`save failed: ${JSON.stringify(res)}`);
-  return (res as unknown as { commitOid: string }).commitOid;
+  return (res as unknown as { commitId: string }).commitId;
 }
 
 async function batch(store: Store, sessionId: string, operations: unknown[]): Promise<void> {
@@ -85,8 +85,8 @@ function expectSamePackage(actual: Map<string, Buffer>, expected: Map<string, Bu
   for (const [name, buf] of expected) expect(actual.get(name)?.equals(buf), `part ${name} differs`).toBe(true);
 }
 
-async function revertTo(store: Store, sessionId: string, commitOid: string) {
-  const res = await GIT_HISTORY_HANDLERS.revert_document(store, { sessionId, commitOid });
+async function revertTo(store: Store, sessionId: string, commitId: string) {
+  const res = await GIT_HISTORY_HANDLERS.revert_document(store, { sessionId, commitId });
   if (!res.ok) throw new Error(`revert failed: ${JSON.stringify(res)}`);
   return res as typeof res & { snapshotComplete: boolean; restoreWarning?: string };
 }
@@ -196,7 +196,7 @@ describe('revert restores every package part (0.4.2)', () => {
     await comment(store, sessionId, 'Jane Secret Reviewer', 'review me');
     await save(store, sessionId, 'with comment');
 
-    const preview = (await GIT_HISTORY_HANDLERS.preview_revert(store, { sessionId, commitOid: c0 })) as {
+    const preview = (await GIT_HISTORY_HANDLERS.preview_revert(store, { sessionId, commitId: c0 })) as {
       ok: boolean;
       affectedFiles: string[];
       snapshotComplete: boolean;
@@ -254,7 +254,7 @@ describe('revert against a history store written before complete snapshots', () 
     );
     expect(unrecorded.length).toBeGreaterThan(0);
 
-    const preview = (await GIT_HISTORY_HANDLERS.preview_revert(store, { sessionId, commitOid: legacyOid })) as {
+    const preview = (await GIT_HISTORY_HANDLERS.preview_revert(store, { sessionId, commitId: legacyOid })) as {
       ok: boolean;
       snapshotComplete: boolean;
       restoreWarning?: string;

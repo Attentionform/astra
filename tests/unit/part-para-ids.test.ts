@@ -29,12 +29,12 @@ describe('header and footer paragraphs have stable ids', () => {
   it('puts the id on the search hit of a header or footer paragraph', async () => {
     const parser = new DocxParser(makeDocx(parts));
     const ast = await parser.getAST();
-    const header = (await searchDocument(parser, ast, 'Header two')).hits[0];
+    const header = (await searchDocument(parser, ast, 'Header two')).matches[0];
     expect(header.kind).toBe('header');
     expect(header.paragraphId).toBe(ids(parser)['word/header1.xml'][1]);
-    const footer = (await searchDocument(parser, ast, 'Footer one')).hits[0];
+    const footer = (await searchDocument(parser, ast, 'Footer one')).matches[0];
     expect(footer.paragraphId).toBe(ids(parser)['word/footer1.xml'][0]);
-    expect((await searchDocument(parser, ast, 'Body one')).hits[0].paragraphId).toBeUndefined();
+    expect((await searchDocument(parser, ast, 'Body one')).matches[0].paragraphId).toBeUndefined();
   });
 
   it('keeps an id the paragraph carries and nothing else uses', async () => {

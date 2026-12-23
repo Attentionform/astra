@@ -59,7 +59,7 @@ describe('exact original capture and export', () => {
     expect(info).toMatchObject({ available: true, sha256: originalSha256(data), bytes: data.length });
     for (let i = 0; i < 5; i++) await commitChange(doc, `<a>${i}</a>`, 'edit', {});
     expect(await readOriginal(doc)).toEqual(data);
-    const target = await checkoutCommit(doc, (await getHistory(doc))[0].oid);
+    const target = await checkoutCommit(doc, (await getHistory(doc))[0].commitId);
     expect([...target.extra.keys()].some((p) => p.includes('astra-original'))).toBe(false);
     const out = path.join(dir, 'out.docx');
     await exportOriginal(doc, out);
@@ -150,7 +150,7 @@ describe('exact original capture and export', () => {
     expect(attempts.filter((attempt) => attempt.status === 'rejected')).toHaveLength(1);
     const history = await getHistory(doc);
     expect(history).toHaveLength(1);
-    const head = await checkoutCommit(doc, history[0].oid);
+    const head = await checkoutCommit(doc, history[0].commitId);
     expect(head.xml).toBe(xml[winner]);
     expect(await readOriginal(doc)).toEqual(inputs[winner]);
     const originalInfo = await getOriginalInfo(doc);
@@ -197,7 +197,7 @@ describe('exact original capture and export', () => {
         expect(records.filter((record) => !record.ok).every((record) => record.code === 'E_CONFLICT')).toBe(true);
         const winner = Number(records.find((record) => record.ok)!.id);
         expect(await readOriginal(target)).toEqual(inputs[winner]);
-        const head = await checkoutCommit(target, (await getHistory(target))[0].oid);
+        const head = await checkoutCommit(target, (await getHistory(target))[0].commitId);
         expect(head.xml).toBe(`<a><writer>${winner}</writer></a>`);
         expect(await fsp.stat(path.join(getRepoDir(target), '.astra-init.lock')).then(() => true, () => false)).toBe(false);
       } finally {
@@ -257,7 +257,7 @@ describe('exact original capture and export', () => {
     await initAstraRepo(doc, '<a><recovered/></a>', {}, data);
     const history = await getHistory(doc);
     expect(history).toHaveLength(1);
-    const recovered = await checkoutCommit(doc, history[0].oid);
+    const recovered = await checkoutCommit(doc, history[0].commitId);
     expect(recovered.xml).toBe('<a><recovered/></a>');
     expect(recovered.extra.has('word/styles.xml')).toBe(false);
   });
@@ -266,7 +266,7 @@ describe('exact original capture and export', () => {
     await initAstraRepo(doc, '<a/>', { 'word/styles.xml': style }, data);
     const repoDir = getRepoDir(doc);
     const [head] = await getHistory(doc);
-    const commitObject = path.join(repoDir, '.git', 'objects', head.oid.slice(0, 2), head.oid.slice(2));
+    const commitObject = path.join(repoDir, '.git', 'objects', head.commitId.slice(0, 2), head.commitId.slice(2));
     await fsp.unlink(commitObject);
 
     await expect(initAstraRepo(doc, '<b/>', {}, data)).rejects.toThrow();

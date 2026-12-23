@@ -165,7 +165,7 @@ export interface SaveResult {
   /** The schema errors that the file already had when it was opened and that were left alone. 0 for a clean file. */
   toleratedErrors: number;
   /** The id of the history entry, when history is on. */
-  historyId?: string;
+  commitId?: string;
 }
 
 /** What `Document.read` takes: the options of `inspect_document` (window, zoom, revisions and comments). */
@@ -866,19 +866,19 @@ export class Document extends Editor {
           throw asAstraError(err, 'E_IO');
         }
       }
-      let historyId: string | undefined;
+      let commitId: string | undefined;
       try {
         await fsp.mkdir(path.dirname(dest), { recursive: true });
         await atomicWriteFile(dest, bytes);
         // A tool of the session (`restoreOriginal`) refuses a file that it did not write itself: tell it what this save wrote.
         this.state.lastWrittenSha256 = createHash('sha256').update(bytes).digest('hex');
-        if (this.options.history) historyId = await this.record(dest);
+        if (this.options.history) commitId = await this.record(dest);
       } catch (err) {
         throw asAstraError(err, 'E_IO');
       }
       this.filePath = dest;
       this.savedRevision = this.revision;
-      return { path: dest, bytes: bytes.length, toleratedErrors: tolerated, ...(historyId ? { historyId } : {}) };
+      return { path: dest, bytes: bytes.length, toleratedErrors: tolerated, ...(commitId ? { commitId } : {}) };
     });
   }
 
@@ -891,7 +891,7 @@ export class Document extends Editor {
   /** Records the saved state in the history of `dest`: the first save also records the state the document was opened in. */
   private async record(dest: string): Promise<string> {
     await this.prepareHistory(dest);
-    const oid = await commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras(), undefined, chosenAuthor(this._ast.settings.defaultAuthor));
+    const oid = await commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras(), undefined, this.historyAuthor());
     this.historyDest = dest;
     return oid;
   }
@@ -910,9 +910,9 @@ export class Document extends Editor {
         // record the state the document was opened in when it differs, so a change made outside ASTra is a step of
         // its own.
         await assertGitHistoryReady(repoDir);
-        await commitStateIfDiffersFromHead(dest, this.historyOpen.xml, 'Opened with the SDK', this.historyOpen.extras, chosenAuthor(this._ast.settings.defaultAuthor));
+        await commitStateIfDiffersFromHead(dest, this.historyOpen.xml, 'Opened with the SDK', this.historyOpen.extras, this.historyAuthor());
       } else {
-        await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.historyOpenWithoutSource ? undefined : (this.sourceBytes ?? undefined), chosenAuthor(this._ast.settings.defaultAuthor));
+        await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.historyOpenWithoutSource ? undefined : (this.sourceBytes ?? undefined), this.historyAuthor());
       }
       this.historyOpen = null;
       this.historyOpenWithoutSource = false;
@@ -962,6 +962,11 @@ export class Document extends Editor {
   }
 
   /** Runs a tool of the MCP server on this document and returns its result: the same code that `astra mcp`, the agent toolkit and the Python SDK run. */
+  /** The author of the versions this object records: the `author` option, else the one the session was given. */
+  private historyAuthor(): string | undefined {
+    return this.options.author || chosenAuthor(this._ast.settings.defaultAuthor);
+  }
+
   private tool(name: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
     return this.enqueue(async () => {
       this.refuseWithoutHistory(name);
@@ -977,23 +982,23 @@ export class Document extends Editor {
   }
 
   /**
-   * The saved versions of the file, newest first: each with its id (`oid`), message, author, time, and the nodes it touched. The history of a file is kept
+   * The saved versions of the file, newest first: each with its id (`commitId`), message, author, time, and the nodes it touched. The history of a file is kept
    * next to it (`.astra/`), so the document needs a path and a first save; open it with `history: true` to have every save of this class recorded.
    */
   history(options: { limit?: number; offset?: number } = {}): Promise<Record<string, unknown>> {
     return this.tool('get_document_history', options);
   }
 
-  /** What `revert` would change, with nothing changed: `steps` back from now, or to the version `commitOid`. */
-  previewRevert(options: { steps?: number; commitOid?: string } = {}): Promise<Record<string, unknown>> {
+  /** What `revert` would change, with nothing changed: `steps` back from now, or to the version `commitId`. */
+  previewRevert(options: { steps?: number; commitId?: string } = {}): Promise<Record<string, unknown>> {
     return this.tool('preview_revert', options);
   }
 
   /**
-   * Returns the document to an earlier saved version (`steps` back, or the version `commitOid`) and records the return as a new version, so the
+   * Returns the document to an earlier saved version (`steps` back, or the version `commitId`) and records the return as a new version, so the
    * revert can be undone with `redo`. A document with unsaved edits is refused unless `discardUnsaved` is true.
    */
-  revert(options: { steps?: number; commitOid?: string; discardUnsaved?: boolean; overwrite?: boolean; message?: string; author?: string; reason?: string } = {}): Promise<Record<string, unknown>> {
+  revert(options: { steps?: number; commitId?: string; discardUnsaved?: boolean; overwrite?: boolean; message?: string; author?: string; reason?: string } = {}): Promise<Record<string, unknown>> {
     return this.tool('revert_document', options);
   }
 

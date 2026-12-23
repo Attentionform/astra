@@ -95,8 +95,8 @@ async function saveOk(
 ): Promise<string> {
   const saved = await LEAN6_HANDLERS.save_document(store, { sessionId, message });
   expect(saved.ok).toBe(true);
-  if (!saved.ok || saved.commitOid === undefined) throw new Error('save failed in test setup');
-  return saved.commitOid;
+  if (!saved.ok || saved.commitId === undefined) throw new Error('save failed in test setup');
+  return saved.commitId;
 }
 
 function markers(store: ReturnType<typeof createMcpSessionStore>, sessionId: string) {
@@ -156,7 +156,7 @@ describe('mcp audit bridge', () => {
     expect(typeof baseline.timestampMs).toBe('number');
     expect(baseline.opCount).toBe(0);
     expect(baseline.affectedNodeIds).toEqual([]);
-    expect(baseline.resultingHeadOid).toBe(baseline.oid);
+    expect(baseline.resultingCommitId).toBe(baseline.commitId);
   });
 
   it('revert with author+reason uses the T-5 subject; history exposes audit depth', async () => {
@@ -180,7 +180,7 @@ describe('mcp audit bridge', () => {
     if (!reverted.ok) return;
     const short = reverted.revertedToCommit.slice(0, 7);
     expect(reverted.commitMessage).toBe(`Revert [1 steps] to ${short} by Audit Author: needs rollback`);
-    expect(reverted.commitOid).toMatch(/^[0-9a-f]{40}$/);
+    expect(reverted.commitId).toMatch(/^[0-9a-f]{40}$/);
 
     const hist = await GIT_HISTORY_HANDLERS.get_document_history(store, { sessionId });
     expect(hist.ok).toBe(true);
@@ -188,8 +188,8 @@ describe('mcp audit bridge', () => {
     const head = hist.history[0];
     expect(head.message).toBe(reverted.commitMessage);
     expect(head.author).toBe('Audit Author');
-    expect(head.oid).toBe(reverted.commitOid);
-    expect(head.resultingHeadOid).toBe(head.oid);
+    expect(head.commitId).toBe(reverted.commitId);
+    expect(head.resultingCommitId).toBe(head.commitId);
     // Ms-precision timestamp recorded at commit time.
     expect(head.timestamp).toBeInstanceOf(Date);
     expect(head.timestampMs).toBeGreaterThanOrEqual(before);
@@ -215,11 +215,11 @@ describe('mcp audit bridge', () => {
     const before = await GIT_HISTORY_HANDLERS.get_document_history(store, { sessionId });
     expect(before.ok).toBe(true);
     if (!before.ok) return;
-    const eraOneOid = before.history[2].oid;
+    const eraOneOid = before.history[2].commitId;
 
     const reverted = await GIT_HISTORY_HANDLERS.revert_document(store, {
       sessionId,
-      commitOid: eraOneOid,
+      commitId: eraOneOid,
       author: 'Oid Author',
       reason: 'jump back',
     });
@@ -469,15 +469,15 @@ describe('mcp audit bridge', () => {
     expect(trail.truncated).toBe(false);
     expect(trail.trail).toHaveLength(hist.totalCommits);
     // Message/author parity with history reads.
-    expect(trail.trail.map((r) => r.oid)).toEqual(hist.history.map((h) => h.oid));
+    expect(trail.trail.map((r) => r.commitId)).toEqual(hist.history.map((h) => h.commitId));
     expect(trail.trail[0].author).toBe('Trail Author');
     // Every package hash reproduces independently via read-only checkout.
     for (const row of trail.trail) {
-      const target = await checkoutCommit(file, row.oid);
+      const target = await checkoutCommit(file, row.commitId);
       const expected = crypto.createHash('sha256').update(Buffer.from(target.xml, 'utf8')).digest('hex');
       expect(row.packageHash).toBe(expected);
       expect(row.packageHash).toMatch(/^[0-9a-f]{64}$/);
-      expect(row.resultingHeadOid).toBe(row.oid);
+      expect(row.resultingCommitId).toBe(row.commitId);
       expect(typeof row.timestampMs).toBe('number');
     }
     // Retention note stays on the handler-only audit export; the registered
@@ -509,12 +509,12 @@ describe('mcp audit bridge', () => {
     const preview = await GIT_HISTORY_HANDLERS.preview_revert(store, { sessionId, steps: 1 });
     expect(preview.ok).toBe(true);
     if (!preview.ok) return;
-    expect(preview.targetOid).toBe(hist.history[1].oid);
+    expect(preview.targetOid).toBe(hist.history[1].commitId);
     expect(preview.targetMessage).toBe(hist.history[1].message);
     expect(preview.stepsBack).toBe(1);
     expect(preview.affectedFiles).toContain('word/document.xml');
     expect(preview.dirty).toBe(false);
-    expect(preview.currentHeadOid).toBe(hist.currentCommit);
+    expect(preview.currentCommitId).toBe(hist.currentCommit);
     expect(preview.totalCommits).toBe(hist.totalCommits);
 
     // Non-mutation proof: revisions, redo depth, disk bytes, and head all identical.
@@ -558,16 +558,16 @@ describe('mcp audit bridge', () => {
     const both = await GIT_HISTORY_HANDLERS.preview_revert(store, {
       sessionId,
       steps: 1,
-      commitOid: 'e'.repeat(40),
+      commitId: 'e'.repeat(40),
     });
     expect(both.ok).toBe(false);
     if (!both.ok) expect(both.code).toBe('E_VALIDATION');
 
-    const malformed = await GIT_HISTORY_HANDLERS.preview_revert(store, { sessionId, commitOid: 'not-an-oid' });
+    const malformed = await GIT_HISTORY_HANDLERS.preview_revert(store, { sessionId, commitId: 'not-an-oid' });
     expect(malformed.ok).toBe(false);
     if (!malformed.ok) expect(malformed.code).toBe('E_VALIDATION');
 
-    const unknown = await GIT_HISTORY_HANDLERS.preview_revert(store, { sessionId, commitOid: 'f'.repeat(40) });
+    const unknown = await GIT_HISTORY_HANDLERS.preview_revert(store, { sessionId, commitId: 'f'.repeat(40) });
     expect(unknown.ok).toBe(false);
     if (!unknown.ok) expect(unknown.code).toBe('E_NOT_FOUND');
 

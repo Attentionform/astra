@@ -30,7 +30,7 @@ describe('astra compose', () => {
     const md = path.join(dir, 'base.md');
     fs.writeFileSync(md, '# Report\n\nIntro paragraph.\n\n## Findings\n\nFirst finding.\n\n## Close\n\nEnd.\n');
     expect(run(['create', base, '--from-md', md]).status).toBe(0);
-    findings = (json(['search', base, 'First finding']).hits as Array<{ nodeId?: string; id?: string }>).map((h) => h.nodeId ?? h.id)[0] as string;
+    findings = (json(['search', base, 'First finding']).matches as Array<{ nodeId?: string; id?: string }>).map((h) => h.nodeId ?? h.id)[0] as string;
     fs.writeFileSync(add(), '### Added detail\n\nA new paragraph between sections.\n');
   });
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));

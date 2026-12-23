@@ -531,8 +531,8 @@ def test_a_failed_batch_carries_the_operation_errors(astra):
     with pytest.raises(BatchError) as caught:
         doc.batch([{"action": "insert", "type": "paragraph", "anchor": "end", "text": "x"}, {"action": "replace", "target": "no-such-node", "text": "y"}])
     details = caught.value.details
-    assert details and details["rollbackTriggered"] is True
-    assert details["operationErrors"][0]["operationIndex"] == 1 and "no-such-node" in details["operationErrors"][0]["error"]
+    assert details and details["rollback_triggered"] is True
+    assert details["operation_errors"][0]["operation_index"] == 1 and "no-such-node" in details["operation_errors"][0]["error"]
     doc.close()
 
 
@@ -569,7 +569,7 @@ def test_a_dry_run_batch_reports_and_changes_nothing(astra):
     doc = astra.create(markdown="Alpha\n")
     target = doc.search("Alpha")["matches"][0]["id"]
     result = doc.batch([{"action": "replace", "target": target, "text": "Beta"}], dry_run=True)
-    assert result["dryRun"] is True and result["preview"]
+    assert result["dry_run"] is True and result["preview"]
     assert doc.search("Beta")["total"] == 0 and doc.search("Alpha")["total"] == 1
     doc.close()
 
@@ -678,7 +678,7 @@ def test_history_revert_redo_the_original_and_import_work_on_a_document(astra):
     target = doc.search("First version")["matches"][0]["id"]
     doc.replace(target, "Second version.")
     doc.save()
-    assert doc.history()["totalCommits"] >= 2
+    assert doc.history()["total_commits"] >= 2
     assert doc.preview_revert(steps=1)
     doc.revert(steps=1)
     assert "First version" in doc.to_markdown()
@@ -780,14 +780,14 @@ def test_a_failed_batch_changes_nothing_in_either_order(astra):
 
 def test_create_with_markdown_lists_the_placeholders_left(astra):
     doc = astra.create(template="report", markdown="# Q3 Review\n\nRevenue grew.\n")
-    remaining = doc.compose_result["placeholdersRemaining"]
+    remaining = doc.compose_result["placeholders_remaining"]
     texts = [p["text"] for p in remaining]
     assert "[Client or audience]" in texts and "[Report title]" not in texts
     date = next(p for p in remaining if p["text"] == "[Date]")
     doc.batch([{"action": "replace", "target": date["target"], "find": "[Date]", "text": "11 December 2026"}])
     again = doc.compose("More text.\n")
-    assert "[Date]" not in [p["text"] for p in again.get("placeholdersRemaining", [])]
-    assert astra.create(markdown="Plain.\n").compose_result.get("placeholdersRemaining") is None
+    assert "[Date]" not in [p["text"] for p in again.get("placeholders_remaining", [])]
+    assert astra.create(markdown="Plain.\n").compose_result.get("placeholders_remaining") is None
     assert astra.create().compose_result is None
     doc.close()
 
@@ -875,7 +875,7 @@ def test_create_from_a_markdown_template_fills_its_variables(astra):
     with zipfile.ZipFile(io.BytesIO(doc.to_bytes())) as package:
         body = package.read("word/document.xml").decode("utf-8")
     assert "[Client or audience]" in body and "in Q4." in body
-    assert any(p["text"] == "[Client or audience]" for p in doc.compose_result["placeholdersRemaining"])
+    assert any(p["text"] == "[Client or audience]" for p in doc.compose_result["placeholders_remaining"])
     with pytest.raises(ValueError):
         astra.create(template=str(source), markdown="x")
 

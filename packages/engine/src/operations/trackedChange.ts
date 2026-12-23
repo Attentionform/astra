@@ -1,5 +1,5 @@
 import { buildRunModel, applyChunks } from '../ooxml/run-model';
-import { findNode, validateVersion } from './base';
+import { findNode, parseCellAddress, validateVersion } from './base';
 import { createWordElement, stampRevision } from '../ooxml/ns';
 import type { RevisionResolution } from '../ooxml/revisions';
 import { DocumentAST } from '../ast';
@@ -24,6 +24,17 @@ export interface TrackedChangeOperation extends BaseOperation {
   date?: string;
 }
 
+/** The cell that an address such as `t_3F2A9C1B:r2c3` names (one paragraph of it with `:p2`); undefined for any other target. */
+function cellElement(ast: DocumentAST, target: string): Element | undefined {
+  const address = parseCellAddress(target);
+  if (!address) return undefined;
+  // Refuses an address that the table does not have, saying which rows and columns it has.
+  const node = findNode(ast, address.para === undefined ? `${target}:p1` : target);
+  if (!node) return undefined;
+  const paragraph = node.xml as Element;
+  return address.para === undefined ? (paragraph.parentNode as Element) : paragraph;
+}
+
 export function executeTrackedChange(op: TrackedChangeOperation, ast: DocumentAST, parser: DocxParser): RevisionResolution | { revisionIds: number[] } | void {
   const { author, date } = resolveRevisionStamp(op.author, op.date, ast.settings.defaultAuthor);
 
@@ -38,7 +49,8 @@ export function executeTrackedChange(op: TrackedChangeOperation, ast: DocumentAS
     }
     return parser.resolvePackageRevisions('reject');
   } else if (op.operation === 'accept' || op.operation === 'reject') {
-    return parser.resolvePackageRevisions(op.operation, {ids:op.ids, author:op.author, nodeId:op.target});
+    const element = op.target !== undefined ? cellElement(ast, op.target) : undefined;
+    return parser.resolvePackageRevisions(op.operation, element ? { ids: op.ids, author: op.author, element } : { ids: op.ids, author: op.author, nodeId: op.target });
   } else if (op.operation === 'insert') {
     if (!op.target) {
       throw new Error('Tracked change "insert" requires a "target" node ID.');

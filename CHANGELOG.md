@@ -34,6 +34,12 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- `trackedChange` accept and reject take a cell address, so the changes of one cell can be resolved.
+- Revert, redo, a restore of the original, and the states recorded before a repair carry the chosen author too.
+- Tool names inside quotation marks, such as searched text, are no longer rewritten in errors.
+- A document opened from bytes is told to save to a path when history is asked of it.
+- The stdio worker refuses an `--allowed-dir` that does not exist.
+- One set of result names everywhere. A search returns `matches[].id` (the library and `astra search --json` returned `hits`); a saved version is `commitId` (before: `oid`, `commitOid` or `historyId`), also over MCP and HTTP; Python results use `snake_case` keys (`commit_id`), while `doc.call()` and agent tools keep the protocol names.
 - Python keyword options are snake_case (`track_changes`, `dry_run`, `case_sensitive`); a camelCase keyword is refused with the name to write. Raw operations and `doc.call` keep the protocol names.
 - History names only node ids that the document has; after a compose it listed working names such as `md_0001`.
 - With history off, a library `revert`, `previewRevert` or `redo` says that the document keeps no history and to open it with `history: true`; before, it said to save first. The original's reason is `no-history` when there is none (`predates-feature` is only for an old history).

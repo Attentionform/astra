@@ -72,8 +72,8 @@ export async function handleOpenDocument(
     try {
       const hist = await getHistory(handle.filePath);
       const head = hist[0];
-      if (head && !store.getCommitMeta(head.oid)) {
-        store.recordCommitMeta(head.oid, {
+      if (head && !store.getCommitMeta(head.commitId)) {
+        store.recordCommitMeta(head.commitId, {
           author: typeof head.author === 'string' ? head.author : String(head.author ?? ''),
           timestampMs: Date.now(),
           opCount: 0,

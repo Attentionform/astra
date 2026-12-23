@@ -59,22 +59,22 @@ export async function cmdSearch(out: GlobalOpts, args: string[]): Promise<number
     const parser = new DocxParser(buf, macroOptsFromFlags({ allowMacros, stripMacros }));
     const ast = await parser.getAST();
     const result = await searchDocument(parser, ast, query, { regex, caseSensitive, includeDeleted, section: values['--section'], scope, offset, limit });
-    const hits = result.hits.map((h) => ({ ...h, id: h.commentId !== undefined ? `comment:${h.commentId}` : h.nodeId }));
-    for (const h of hits) {
+    const { matches } = result;
+    for (const h of matches) {
       const where = h.id ?? (h.paragraphId ? `${h.part}#${h.paragraphId}` : h.part);
       // A note and a table inside a table are edited by the id of the paragraph, which the node id does not say.
       const tags = [h.cell ? `cell: ${h.cell}` : '', h.id !== undefined && h.paragraphId ? `paragraph: ${h.paragraphId}` : '', h.revision ?? '', h.headingPath.length > 0 ? `in: ${h.headingPath.join(' > ')}` : '', h.id === undefined || h.part !== 'word/document.xml' ? h.kind : ''].filter(Boolean);
       print(out, `${where} ${h.preview.replace(/\s+/g, ' ')}${tags.map((t) => ` [${t}]`).join('')}`);
     }
     // `--limit` cuts the list, not the count: say how many there are, so a cut list is not read as the whole.
-    const shown = offset + hits.length;
+    const shown = offset + matches.length;
     if (result.total > shown || offset > 0) {
       const next = result.nextOffset !== undefined ? `; --offset ${result.nextOffset} shows the next ones` : '';
-      print(out, `${hits.length} of ${result.total} matches (from ${offset + 1})${next}`);
+      print(out, `${matches.length} of ${result.total} matches (from ${offset + 1})${next}`);
     } else {
-      print(out, hits.length === 1 ? '1 match' : `${hits.length} matches`);
+      print(out, matches.length === 1 ? '1 match' : `${matches.length} matches`);
     }
-    printJson(out, { ok: true, file, query, count: hits.length, total: result.total, offset, ...(result.nextOffset !== undefined ? { nextOffset: result.nextOffset } : {}), hits });
+    printJson(out, { ok: true, file, query, count: matches.length, total: result.total, offset, ...(result.nextOffset !== undefined ? { nextOffset: result.nextOffset } : {}), matches });
     return EXIT_OK;
   } catch (err: unknown) {
     return failHuman(out, err, { file, fallbackCode: 'E_VALIDATION' });

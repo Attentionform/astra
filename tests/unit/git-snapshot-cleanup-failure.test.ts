@@ -48,14 +48,14 @@ describe('completeness marker when cleanup of stale parts fails', () => {
     await initAstraRepo(docPath, '<a/>', { 'word/people.xml': Buffer.from('stale'), 'word/styles.xml': Buffer.from('s') });
     hooks.failRemoveFor = 'word/people.xml';
     await commitChange(docPath, '<b/>', 'people.xml dropped from the package', { 'word/styles.xml': Buffer.from('s') });
-    const oid = (await getHistory(docPath))[0].oid;
+    const oid = (await getHistory(docPath))[0].commitId;
     const tree = await git.listFiles({ fs, dir: repoDir, ref: oid });
     expect(tree).not.toContain(SNAPSHOT_FORMAT_MARKER);
     expect((await checkoutCommit(docPath, oid)).complete).toBe(false);
 
     hooks.failRemoveFor = null;
     await commitChange(docPath, '<c/>', 'cleanup works again', { 'word/styles.xml': Buffer.from('s') });
-    const next = await checkoutCommit(docPath, (await getHistory(docPath))[0].oid);
+    const next = await checkoutCommit(docPath, (await getHistory(docPath))[0].commitId);
     expect(next.complete).toBe(true);
     expect([...next.extra.keys()]).toEqual(['word/styles.xml']);
   });

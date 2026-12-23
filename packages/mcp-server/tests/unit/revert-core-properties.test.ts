@@ -39,7 +39,7 @@ describe('revert after the core properties part appears', () => {
 
     const base = await GIT_HISTORY_HANDLERS.get_document_history(store, { sessionId });
     if (!base.ok) throw new Error('history failed in test setup');
-    const baselineOid = base.history[0].oid;
+    const baselineOid = base.history[0].commitId;
 
     // Writing a title creates docProps/core.xml with its content type and package relationship.
     const meta = await LEAN6_HANDLERS.execute_batch(store, {
@@ -51,7 +51,7 @@ describe('revert after the core properties part appears', () => {
     expect(saved.ok).toBe(true);
     expect(new AdmZip(fs.readFileSync(file)).getEntry('docProps/core.xml')).not.toBeNull();
 
-    const reverted = await GIT_HISTORY_HANDLERS.revert_document(store, { sessionId, commitOid: baselineOid, message: 'back to baseline' });
+    const reverted = await GIT_HISTORY_HANDLERS.revert_document(store, { sessionId, commitId: baselineOid, message: 'back to baseline' });
     expect(reverted.ok).toBe(true);
 
     const bytes = fs.readFileSync(file);

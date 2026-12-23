@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { remedyAt } from '@attentionform/astra-engine/internal';
+import { remedyAt, outsideQuotations } from '@attentionform/astra-engine/internal';
 import { ENGINE_ERROR_CODES, getEngineErrorCode, getEngineRemedy, isEngineErrorCode, type EngineErrorCode } from '@attentionform/astra-engine';
 import { CLI_NAME, EXIT_FAIL, type GlobalOpts, printStderr, stringifyJsonPayload, stripAnsi } from './output';
 
@@ -61,14 +61,15 @@ export function cleanCliMessage(raw: string): string {
 
 /** Rewrite engine/MCP-surface remedy names to CLI-correct ones. */
 export function rewriteMcpRemedies(message: string): string {
-  return message
+  // A tool name inside quotation marks is the caller's own text.
+  return outsideQuotations(message, (words) => words
     .replace(/get_document_toon\(\)/g, 'astra inspect')
     .replace(/\bget_document_toon\b/g, 'astra inspect')
     .replace(/\binspect_document\b/g, 'astra inspect')
     .replace(/\bsearch_content\b/g, 'astra search')
     .replace(/then retry save_document\./g, 'then retry astra batch.')
     .replace(/toon\(\{[^}]*\}\)/g, 'astra inspect')
-    .replace(/\btoon\(\{\}\)/g, 'astra inspect');
+    .replace(/\btoon\(\{\}\)/g, 'astra inspect'));
 }
 
 /**

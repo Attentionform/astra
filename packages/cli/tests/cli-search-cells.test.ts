@@ -43,9 +43,9 @@ describe('cli search cells', () => {
     const res = runCli(['--json', 'search', docx, 'North']);
     expect(res.status).toBe(0);
     const payload = JSON.parse(res.stdout.trim().split('\n').filter((l) => l.startsWith('{')).pop() as string) as {
-      hits?: Array<{ id: string; kind: string; cell?: string }>;
+      matches?: Array<{ id: string; kind: string; cell?: string }>;
     };
-    const hit = (payload.hits ?? []).find((h) => h.kind === 'cell');
+    const hit = (payload.matches ?? []).find((h) => h.kind === 'cell');
     expect(hit?.cell).toBe(`${hit?.id}:r2c1`);
   });
 

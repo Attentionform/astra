@@ -18,6 +18,7 @@
 //   applyNormalizerForDisplay).
 // - ingest: handleComposeDocument (the compose tool itself), so an imported
 //   file composes byte-equal to the same Markdown passed inline.
+import { chosenAuthor } from '../../../../git';
 import { folderRemedy } from '../../../../sandbox/extra-roots';
 import { serverOfficeVersion } from '../validation-target';
 import { adoptForkNumbering } from '../../fork-numbering';
@@ -436,7 +437,7 @@ export async function handleNormalizeDocument(
       // The next save_document records the result, so one revert_document returns to this state.
       const preStateCommit =
         normalized.length > 0 && sessionFileInReach(handle.filePath)
-          ? await commitStateIfDiffersFromHead(handle.filePath, preXml, 'normalize_document: state before repairs', preExtras)
+          ? await commitStateIfDiffersFromHead(handle.filePath, preXml, 'normalize_document: state before repairs', preExtras, chosenAuthor(handle.ast.settings.defaultAuthor))
           : null;
       const revision = store.bumpRevision(handle);
       store.refreshByteSize(handle);

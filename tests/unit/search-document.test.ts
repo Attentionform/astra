@@ -34,19 +34,19 @@ describe('searchDocument reads every part of the document with one text', () => 
   it('finds a word in the body, table cells, headers, footers, footnotes and endnotes', async () => {
     const { parser, ast } = await open(parts);
     const result = await searchDocument(parser, ast, 'Acme');
-    const where = result.hits.map((h) => h.part).sort();
+    const where = result.matches.map((h) => h.part).sort();
     expect(where).toEqual(['word/document.xml', 'word/endnotes.xml', 'word/footer1.xml', 'word/footnotes.xml', 'word/header1.xml']);
     expect(result.total).toBe(5);
-    const tableHit = result.hits.find((h) => h.part === 'word/document.xml')!;
+    const tableHit = result.matches.find((h) => h.part === 'word/document.xml')!;
     expect(tableHit.cell).toMatch(/^t_[0-9A-F]{8}:r2c2$/);
-    expect(tableHit.nodeId).toMatch(/^t_/);
+    expect(tableHit.id).toMatch(/^t_/);
   });
 
   it('plain and regular-expression search give the same hits for the same words', async () => {
     const { parser, ast } = await open(parts);
     const plain = await searchDocument(parser, ast, 'Acme');
     const regex = await searchDocument(parser, ast, 'Acme', { regex: true });
-    const key = (r: typeof plain) => r.hits.map((h) => `${h.part}|${h.cell ?? ''}|${h.preview}`);
+    const key = (r: typeof plain) => r.matches.map((h) => `${h.part}|${h.cell ?? ''}|${h.preview}`);
     expect(key(regex)).toEqual(key(plain));
   });
 
@@ -57,7 +57,7 @@ describe('searchDocument reads every part of the document with one text', () => 
     });
     expect((await searchDocument(parser, ast, 'Acme')).total).toBe(0);
     const all = await searchDocument(parser, ast, 'Acme', { scope: 'all' });
-    expect(all.hits.map((h) => h.part)).toEqual(['word/comments.xml']);
+    expect(all.matches.map((h) => h.part)).toEqual(['word/comments.xml']);
   });
 });
 
@@ -65,7 +65,7 @@ describe('preview, paging and context', () => {
   it('the preview is centred on the match, and the match offsets point into the preview', async () => {
     const long = `${'lorem ipsum '.repeat(40)}NEEDLE${' dolor sit'.repeat(40)}`;
     const { parser, ast } = await open({ body: p(long) });
-    const [hit] = (await searchDocument(parser, ast, 'needle')).hits;
+    const [hit] = (await searchDocument(parser, ast, 'needle')).matches;
     expect(hit.preview).toContain('NEEDLE');
     expect(hit.preview.length).toBeLessThanOrEqual(240);
     expect(hit.preview.slice(hit.match.start, hit.match.end)).toBe('NEEDLE');
@@ -79,7 +79,7 @@ describe('preview, paging and context', () => {
     for (let offset = 0; offset < 130; offset += 50) {
       const page = await searchDocument(parser, ast, 'token', { offset, limit: 50 });
       total = page.total;
-      seen.push(...page.hits.map((h) => h.nodeId!));
+      seen.push(...page.matches.map((h) => h.id!));
     }
     expect(total).toBe(130);
     expect(seen).toHaveLength(130);
@@ -91,9 +91,9 @@ describe('preview, paging and context', () => {
       body: p('Terms', 'Heading1') + p('Payment', 'Heading2') + p('pay within 30 days') + p('Delivery', 'Heading2') + p('pay on delivery'),
     });
     const all = await searchDocument(parser, ast, 'pay ');
-    expect(all.hits.map((h) => h.headingPath)).toEqual([['Terms', 'Payment'], ['Terms', 'Delivery']]);
+    expect(all.matches.map((h) => h.headingPath)).toEqual([['Terms', 'Payment'], ['Terms', 'Delivery']]);
     const one = await searchDocument(parser, ast, 'pay ', { section: 'Delivery' });
-    expect(one.hits.map((h) => h.preview)).toEqual(['pay on delivery']);
+    expect(one.matches.map((h) => h.preview)).toEqual(['pay on delivery']);
   });
 });
 
@@ -123,9 +123,9 @@ describe('text shapes', () => {
 describe('deleted text', () => {
   it('is left out by default and returned, marked, with includeDeleted', async () => {
     const { parser, ast } = await open({ body: p('keep clause') + deleted('removed clause') });
-    expect((await searchDocument(parser, ast, 'clause')).hits.map((h) => h.preview)).toEqual(['keep clause']);
+    expect((await searchDocument(parser, ast, 'clause')).matches.map((h) => h.preview)).toEqual(['keep clause']);
     const withDeleted = await searchDocument(parser, ast, 'clause', { includeDeleted: true });
-    expect(withDeleted.hits.map((h) => [h.preview, h.revision])).toEqual([['keep clause', undefined], ['removed clause', 'deleted']]);
+    expect(withDeleted.matches.map((h) => [h.preview, h.revision])).toEqual([['keep clause', undefined], ['removed clause', 'deleted']]);
   });
 });
 
@@ -149,7 +149,7 @@ describe('a table inside a table cell', () => {
     for (const q of ['outer', 'deep one', 'deep two']) {
       const r = await searchDocument(parser, ast, q);
       expect(r.total, q).toBe(1);
-      expect(r.hits[0].cell, q).toMatch(/^t_[0-9A-F]{8}:r1c1/);
+      expect(r.matches[0].cell, q).toMatch(/^t_[0-9A-F]{8}:r1c1/);
     }
   });
 });

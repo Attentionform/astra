@@ -20,7 +20,7 @@ beforeAll(async () => {
   const doc = await Document.create({ author: 'Jane Lawyer' });
   await doc.addParagraph(TEXT);
   await doc.replaceText('100', '90', { trackChanges: true });
-  const target = (await doc.search('Contact')).hits[0].nodeId!;
+  const target = (await doc.search('Contact')).matches[0].id!;
   await doc.batch([{ action: 'comment', operation: 'insert', target, text: 'SECRET floor price is 80' }]);
   original = await doc.toBuffer();
   await doc.close();

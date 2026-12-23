@@ -32,7 +32,7 @@ describe('history reads never follow a redirected .git entry', () => {
 
   it('checkoutCommit refuses the redirect and returns none of the other repository', async () => {
     const [head] = await getHistory(victim);
-    await expect(checkoutCommit(attacker, head.oid)).rejects.toMatchObject({ code: 'E_IO' });
+    await expect(checkoutCommit(attacker, head.commitId)).rejects.toMatchObject({ code: 'E_IO' });
   });
 
   it('the commit count is 0 for a redirected sidecar', async () => {
@@ -43,7 +43,7 @@ describe('history reads never follow a redirected .git entry', () => {
   it('a normal sidecar still reads and checks out', async () => {
     const history = await getHistory(victim);
     expect(history).toHaveLength(1);
-    const out = await checkoutCommit(victim, history[0].oid);
+    const out = await checkoutCommit(victim, history[0].commitId);
     expect(out.xml).toContain('private contents');
   });
 

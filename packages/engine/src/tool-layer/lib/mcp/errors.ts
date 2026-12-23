@@ -2,7 +2,7 @@
 // Zero logic edits (only `export` added to two previously-private shared helpers
 // so handlers can import them; behavior identical). Single source of truth is
 // the shared @attentionform/astra-engine table — no local code lists.
-import { splitAtRemedy } from '../../../errors';
+import { splitAtRemedy, outsideQuotations } from '../../../errors';
 import { getEngineErrorCode, type EngineErrorCode } from '../../../internal';
 import { redactHostPaths } from '../../../internal';
 import { isInsideMcpAllowedRoots } from '../session-store';
@@ -145,11 +145,11 @@ const PHANTOM_TOOL_CALL = new RegExp(`${PHANTOM_TOOL_BASE}\\(\\)`, 'g');
 const PHANTOM_TOOL_BARE = new RegExp(`\\b${PHANTOM_TOOL_BASE}\\b`, 'g');
 
 export function rewritePhantomMcpToolNames(text: string): string {
-  return String(text ?? '')
+  return outsideQuotations(String(text ?? ''), (words) => words
     .replace(PHANTOM_TOOL_CALL, 'inspect_document')
     .replace(PHANTOM_TOOL_BARE, 'inspect_document')
     .replace(/\btoon\(\{/g, 'inspect_document({')
-    .replace(/\btoon\(\)/g, 'inspect_document');
+    .replace(/\btoon\(\)/g, 'inspect_document'));
 }
 
 /**
@@ -171,7 +171,10 @@ export function sanitizeCommitMessage(raw: unknown, fallback: string): string {
 export function sanitizeCommitAuthor(raw: unknown): string {
   const text = typeof raw === 'string' ? raw : String(raw ?? '');
   const singleLine = text.replace(/[\r\n]+/g, ' ').trim();
-  if (!singleLine) return COMMIT_AUTHOR_DEFAULT;
+  if (!singleLine) {
+    const chosen = (process.env['ASTRA_AUTHOR'] ?? '').replace(/[\r\n]+/g, ' ').trim();
+    return chosen ? chosen.slice(0, COMMIT_AUTHOR_MAX) : COMMIT_AUTHOR_DEFAULT;
+  }
   return singleLine.length > COMMIT_AUTHOR_MAX ? singleLine.slice(0, COMMIT_AUTHOR_MAX) : singleLine;
 }
 

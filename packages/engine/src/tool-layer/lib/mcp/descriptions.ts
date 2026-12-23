@@ -105,26 +105,26 @@ export const GIT_HISTORY_DESCRIPTIONS: Record<GitHistoryToolName, string> = {
 
   get_document_history: withSharedDocs(
     'List the saved history of a session, newest first (read-only). Paginate with limit (1-100, default 20) and offset. ' +
-      'Returns {ok:true,sessionId,currentCommit,totalCommits,history:[{oid,message,author,timestampMs,opCount,affectedNodeIds}]}. ' +
-      'Use an oid with preview_revert or revert_document to go back to that saved state. ' +
+      'Returns {ok:true,sessionId,currentCommit,totalCommits,history:[{commitId,message,author,timestampMs,opCount,affectedNodeIds}]}. ' +
+      'Use a commitId with preview_revert or revert_document to go back to that saved state. ' +
       'Example {"sessionId":"sess_abc","limit":10}.'
   ),
   preview_revert: withSharedDocs(
     'Show what revert_document would restore, without changing anything. ' +
-      'Target one commit with steps:N (N saved commits back from the head; 1 is the previous one) or commitOid (40 hex characters), not both. ' +
+      'Target one commit with steps:N (N saved commits back from the head; 1 is the previous one) or commitId (40 hex characters), not both. ' +
       'Returns {ok:true,targetOid,targetMessage,stepsBack,affectedFiles,changedValues:[{nodeId,before,after}],dirty,dirtyHandling,totalCommits} ' +
       '(changedValues are bounded and say when they pair by position, not identity). Preview first when unsaved edits would be discarded. ' +
       'Example {"sessionId":"sess_abc","steps":1}.'
   ),
   revert_document: withSharedDocs(
     'Restore an earlier SAVED state as a new head commit (history only grows). ' +
-      'Target one commit with steps:N (N saved commits back; 1 is the previous one) or commitOid, not both. ' +
+      'Target one commit with steps:N (N saved commits back; 1 is the previous one) or commitId, not both. ' +
       'Unsaved edits refuse with E_CONFLICT unless discardUnsaved:true; what was discarded is returned as {wasDirty,discardedNodeCount,discardedNodeIds}. ' +
       'A file changed on disk since it was opened or saved also refuses, unless overwrite:true. ' +
       'author and reason (or message) go into the commit subject. The state before is kept for redo_document. ' +
       'Node ids die on a revert: inspect or search again before editing. ' +
       'To undo one edit in the middle: preview_revert, revert to the older state, find the new ids, apply the later edits again with execute_batch, save_document. ' +
-      'Returns {ok:true,revertedToCommit,revision,dirty:false,discardedUnsaved,commitOid,commitMessage}. Example {"sessionId":"sess_abc","steps":1}.'
+      'Returns {ok:true,revertedToCommit,revision,dirty:false,discardedUnsaved,commitId,commitMessage}. Example {"sessionId":"sess_abc","steps":1}.'
   ),
   redo_document: withSharedDocs(
     'Re-apply the state that the last revert_document undid, as a new head commit. ' +
@@ -141,7 +141,7 @@ export const EXPORT_AUDIT_TRAIL_DESCRIPTION: string = withSharedDocs(
   'Export the full audit trail for a session: every saved commit (newest first) with author, ms-precision ' +
     'timestamps, op counts, affected node ids, and a sha256 packageHash over the committed document.xml per ' +
     'revision (each hash recomputed via read-only checkout, so verifiers can reproduce it). ' +
-    'Returns {ok:true,sessionId,documentPath,totalCommits,currentCommit,trail:[{oid,message,author,timestampMs,opCount,affectedNodeIds,resultingHeadOid,packageHash}],retentionNote}. ' +
+    'Returns {ok:true,sessionId,documentPath,totalCommits,currentCommit,trail:[{commitId,message,author,timestampMs,opCount,affectedNodeIds,resultingCommitId,packageHash}],retentionNote}. ' +
     AUDIT_RETENTION_NOTE
 );
 

@@ -64,7 +64,7 @@ describe('the full profile does a whole job', () => {
     expect(clean.dirty).toBe(true);
     const saved = await ok(kit, 'save_document', { sessionId, outPath: 'plan.docx' });
     expect(saved.path).toBe('plan.docx');
-    expect(saved.commitOid).toBeTruthy();
+    expect(saved.commitId).toBeTruthy();
     // Another document takes the Markdown of a file.
     writeFileSync(join(dir, 'notes.md'), '## From a file\n\nImported text.\n');
     const second = await ok(kit, 'new_document', { outPath: 'second.docx' });

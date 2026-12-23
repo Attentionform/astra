@@ -24,7 +24,7 @@ describe('paragraphs of a cell inside a content control', () => {
     const { parser, ast } = await withCell(control('Ada Park'));
     const found = await searchDocument(parser, ast, 'Ada Park');
     expect(found.total).toBe(1);
-    const cell = found.hits[0]!.cell!;
+    const cell = found.matches[0]!.cell!;
     expect(cell).toMatch(/^t_[0-9A-F]{8}:r1c1$/);
     const engine = new OperationEngine(ast, parser);
     const edit = await engine.executeBatch({ operations: [{ action: 'replace', target: cell, find: 'Ada', text: 'Grace' }] });
@@ -36,7 +36,7 @@ describe('paragraphs of a cell inside a content control', () => {
 
   it('updateCell writes into the paragraph inside the control, and adds no second paragraph', async () => {
     const { parser, ast } = await withCell(control('Ada Park'));
-    const cell = (await searchDocument(parser, ast, 'Ada Park')).hits[0]!.cell!;
+    const cell = (await searchDocument(parser, ast, 'Ada Park')).matches[0]!.cell!;
     const engine = new OperationEngine(ast, parser);
     const edit = await engine.executeBatch({ operations: [{ action: 'table', operation: 'updateCell', target: cell.split(':')[0], rowIndex: 1, colIndex: 1, text: 'Grace Hopper' }] as never });
     expect(edit.success, JSON.stringify(edit.errors)).toBe(true);
@@ -53,7 +53,7 @@ describe('paragraphs of a cell inside a content control', () => {
   ])('%s reaches the paragraph inside the control and adds none', async (_name, params, expected) => {
     // keepTogether keeps each row but the last with the next, so the table has a second row.
     const { parser, ast } = await withCell(control('Ada Park'), '<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>Next</w:t></w:r></w:p></w:tc></w:tr>');
-    const table = (await searchDocument(parser, ast, 'Ada Park')).hits[0]!.cell!.split(':')[0];
+    const table = (await searchDocument(parser, ast, 'Ada Park')).matches[0]!.cell!.split(':')[0];
     const engine = new OperationEngine(ast, parser);
     const edit = await engine.executeBatch({ operations: [{ action: 'table', target: table, ...params }] as never });
     expect(edit.success, JSON.stringify(edit.errors)).toBe(true);
@@ -68,7 +68,7 @@ describe('paragraphs of a cell inside a content control', () => {
       + '<w:smartTag w:uri="urn:x" w:element="place"><w:r><w:t xml:space="preserve"> Oslo</w:t></w:r></w:smartTag>'
       + '<w:fldSimple w:instr=" PAGE "><w:r><w:t xml:space="preserve"> 1</w:t></w:r></w:fldSimple></w:p>';
     const { parser, ast } = await withCell(inline);
-    const table = (await searchDocument(parser, ast, 'Oslo')).hits[0]!.cell!.split(':')[0];
+    const table = (await searchDocument(parser, ast, 'Oslo')).matches[0]!.cell!.split(':')[0];
     const edit = await new OperationEngine(ast, parser).executeBatch({ operations: [{ action: 'table', target: table, operation: 'setCellTextColor', rowIndex: 1, colIndex: 1, color: 'FF0000' }] as never });
     expect(edit.success, JSON.stringify(edit.errors)).toBe(true);
     const cell = parser.readDocumentXml().match(/<w:tc>[^]*?<\/w:tc>/)![0];
@@ -83,7 +83,7 @@ describe('paragraphs of a cell inside a content control', () => {
     ['bound to custom XML', '<w:dataBinding w:xpath="/root/name" w:storeItemID="{11111111-2222-3333-4444-555555555555}"/>'],
   ])('a control %s is not edited, and the refusal says why', async (_label, property) => {
     const { parser, ast } = await withCell(`<w:sdt><w:sdtPr>${property}</w:sdtPr><w:sdtContent><w:p><w:r><w:t>Ada Park</w:t></w:r></w:p></w:sdtContent></w:sdt>`);
-    const cell = (await searchDocument(parser, ast, 'Ada Park')).hits[0]!.cell!;
+    const cell = (await searchDocument(parser, ast, 'Ada Park')).matches[0]!.cell!;
     const engine = new OperationEngine(ast, parser);
     const edit = await engine.executeBatch({ operations: [{ action: 'replace', target: cell, find: 'Ada', text: 'Grace' }] });
     expect(edit.success).toBe(false);
@@ -98,7 +98,7 @@ describe('paragraphs of a cell inside a content control', () => {
     const { parser, ast } = await withCell(
       `<w:p><w:r><w:t>First</w:t></w:r></w:p>${control('Second')}<w:customXml w:element="note"><w:p><w:r><w:t>Third</w:t></w:r></w:p></w:customXml>`,
     );
-    const cellOf = async (q: string) => (await searchDocument(parser, ast, q)).hits[0]?.cell;
+    const cellOf = async (q: string) => (await searchDocument(parser, ast, q)).matches[0]?.cell;
     expect(await cellOf('First')).toMatch(/:r1c1:p1$/);
     expect(await cellOf('Second')).toMatch(/:r1c1:p2$/);
     expect(await cellOf('Third')).toMatch(/:r1c1:p3$/);
