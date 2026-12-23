@@ -9,7 +9,7 @@ import threading
 from typing import Any, Dict, List, Optional, Sequence
 
 from .document import Document
-from .errors import AstraError, error_from_body
+from .errors import AstraError, error_from_body, SandboxError, SessionError, ValidationError
 from .worker import DEFAULT_TIMEOUT, WorkerClient
 
 
@@ -79,7 +79,7 @@ document closes the oldest one that has no unsaved edits (its session id then gi
     def _next_worker(self) -> WorkerClient:
         with self._lock:
             if self._closed:
-                raise AstraError("E_STATE", "Astra is closed.", "Create a new Astra.")
+                raise SessionError("E_STATE", "Astra is closed.", "Create a new Astra.")
             return self._workers[next(self._turn) % len(self._workers)]
 
     def _scratch(self) -> str:
@@ -87,7 +87,7 @@ document closes the oldest one that has no unsaved edits (its session id then gi
 
     def _resolve(self, path: str) -> str:
         if not self.roots:
-            raise AstraError("E_SANDBOX", "This Astra has no folders (roots=[]), so a document cannot be read from or written to a path.", "Use open_bytes(data) and doc.to_bytes(), or give Astra(roots=[...]).")
+            raise SandboxError("E_SANDBOX", "This Astra has no folders (roots=[]), so a document cannot be read from or written to a path.", "Use open_bytes(data) and doc.to_bytes(), or give Astra(roots=[...]).")
         return os.path.abspath(os.fspath(path))
 
     def open(self, path: "str | os.PathLike[str]", *, author: Optional[str] = None, allow_macros: bool = False, strip_macros: bool = False) -> Document:
@@ -108,7 +108,7 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         needs a path (when there are roots) and ``to_bytes()`` gives it back. Needs no ``roots``."""
         raw = bytes(data)
         if not raw:
-            raise AstraError("E_VALIDATION", "The bytes are empty.", "Pass the bytes of a .docx file.")
+            raise ValidationError("E_VALIDATION", "The bytes are empty.", "Pass the bytes of a .docx file.")
         # The bytes pass through a private file in the scratch folder, deleted as soon as the program has read it: the document then lives in
         # memory only, with no history, and no other folder is touched.
         staged = os.path.join(self._scratch_dir, f"open-{next(self._files)}.docx")

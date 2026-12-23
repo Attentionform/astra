@@ -47,3 +47,20 @@ def test_author_and_validation_apply(command, upload):
         doc.replace_text("100", "90", trackChanges=True)
         assert {r["author"] for r in doc.list_revisions()["revisions"]} == {"Reviewer"}
         doc.validate()  # raises ValidationError when the document is not valid
+
+
+def test_errors_have_their_class_and_one_place_for_the_remedy(command):
+    from attentionform_astra import BatchError, SandboxError, ValidationError
+
+    with Astra(roots=[], command=command) as astra:
+        doc = astra.create()
+        with pytest.raises(SandboxError):
+            doc.save("out.docx")
+        with pytest.raises(SandboxError):
+            astra.open("in.docx")
+        with pytest.raises(ValidationError):
+            astra.open_bytes(b"")
+        with pytest.raises(BatchError) as failure:
+            doc.table([["only-one"]], headers=["A", "B"])
+        assert "equal lengths" in failure.value.remedy
+        assert "Remedy:" not in failure.value.message

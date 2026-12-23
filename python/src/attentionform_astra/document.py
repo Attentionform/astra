@@ -280,7 +280,7 @@ class Document:
         elif self._save_as is not None:
             params["outPath"] = self._save_as
         elif self.path is None:
-            raise AstraError("E_STATE", "The document has no file path to save to.", "Pass a path: doc.save('out.docx').")
+            raise SessionError("E_STATE", "The document has no file path to save to.", "Pass a path: doc.save('out.docx').")
         result = self._call("save_document", params)
         if "outPath" in params:
             self._save_as = params["outPath"]

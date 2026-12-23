@@ -338,7 +338,7 @@ export async function handleExecuteBatch(
         const message = sanitizeMcpClientMessage(rawMessage);
         const hint = first && first.hint ? String(first.hint) : '';
         // Without a self-correction hint, the remedy that the operation's own error carries comes before any advice made up here.
-        const own = sanitizeMcpClientMessage(String(first?.remedy ?? '')).replace(/[.]+$/, '');
+        const own = first?.remedy ? sanitizeMcpClientMessage(String(first.remedy)).replace(/[.]+$/, '') : '';
         // Prefer the engine's own remedy when the failure text carries one
         // (e.g. jail names on sandbox refusals fall back here when no
         // self-correction hint applies); the generic text stays last.
@@ -353,15 +353,17 @@ export async function handleExecuteBatch(
         // Preserve the engine failure code (E_SANDBOX/E_IO/E_LIMIT/...) from
         // the error text instead of collapsing everything to E_VALIDATION.
         const engineCode = getEngineErrorCode(rawMessage) ?? 'E_VALIDATION';
-        throw Object.assign(new Error(`execute_batch failed: ${message}`), {
+        // What to do is in `remedy` and only there: the words of a failure do not repeat it.
+        const words = (text: string): string => text.split(/\s*Remedy:/)[0].trim();
+        const itemRemedy = (text: string): string => /Remedy:\s*(.*?)(?:\s+Rollback triggered\b.*)?$/.exec(text)?.[1]?.trim().replace(/[.]+$/, '') ?? '';
+        throw Object.assign(new Error(`execute_batch failed: ${words(message)}`), {
           code: engineCode,
           // Every failed operation, so a client can say which one failed and why; the batch was rolled back.
-          operationErrors: res.errors.map((e) => ({
-            operationIndex: e.operationIndex,
-            error: sanitizeMcpClientMessage(String(e.error)).split('\n')[0],
-            ...(e.remedy ? { remedy: sanitizeMcpClientMessage(String(e.remedy)) } : {}),
-            ...(e.hint ? { hint: String(e.hint) } : {}),
-          })),
+          operationErrors: res.errors.map((e) => {
+            const full = sanitizeMcpClientMessage(String(e.error)).split('\n')[0];
+            const remedy = e.remedy ? sanitizeMcpClientMessage(String(e.remedy)) : itemRemedy(full);
+            return { operationIndex: e.operationIndex, error: words(full), ...(remedy ? { remedy } : {}), ...(e.hint ? { hint: String(e.hint) } : {}) };
+          }),
           remedy: hint !== '' ? hint : own !== '' ? own : engineRemedy !== '' ? engineRemedy : 'Re-read ids via inspect_document and retry the batch sequentially.',
         });
       }

@@ -221,13 +221,13 @@ class AgentTools:
                 with self._lock:
                     held = self._sessions.get(session)
                 if held is None:
-                    raise AstraError("E_SESSION", f"Unknown session '{session}'.", "Call open_document or new_document first.")
+                    raise SessionError("E_SESSION", f"Unknown session '{session}'.", "Call open_document or new_document first.")
                 worker, generation, _file = held
                 if not worker.alive or worker.generation != generation:
                     with self._lock:
                         self._sessions.pop(session, None)
                         self._documents.pop(session, None)
-                    raise AstraError("E_SESSION", f"The astra process that held session '{session}' ended, and its unsaved edits are gone.", "Call open_document again and repeat the edits that were not saved.")
+                    raise SessionError("E_SESSION", f"The astra process that held session '{session}' ended, and its unsaved edits are gone.", "Call open_document again and repeat the edits that were not saved.")
             else:
                 worker = self._astra._next_worker()
             # The model's call reaches the roots and nothing else: not the scratch folder, not the folder of a document the program handed over.

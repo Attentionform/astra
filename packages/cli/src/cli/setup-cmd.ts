@@ -172,7 +172,9 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
         try {
           entry = given.length > 0 ? null : currentCommand(id, env);
         } catch {
-          entry = null; // registering will say what is wrong with this assistant
+          // What it has cannot be read, so it is given no folder here: registering says what is wrong with it.
+          foldersOf.set(id, []);
+          continue;
         }
         // An entry with no folder is left with none: the person who wrote it chose that.
         if (given.length > 0) foldersOf.set(id, given);

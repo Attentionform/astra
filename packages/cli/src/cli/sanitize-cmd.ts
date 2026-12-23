@@ -235,7 +235,9 @@ export async function cmdSanitize(out: GlobalOpts, args: string[]): Promise<numb
     await assertValidDocx(buffer, 'Sanitized document', { officeVersion: out.officeVersion });
     await writeDocx(output, buffer);
     const redacted = choices['redactPii'] === true;
-    const bodyLocations = redacted ? collectBodyPiiLocations(buf) : [];
+    // Where the redactions were made: read from the input, so without the parts that this run removed (comments, their list).
+    const kept = new Set(new AdmZip(buffer).getEntries().map((entry) => entry.entryName));
+    const bodyLocations = redacted && report.bodyPII > 0 ? collectBodyPiiLocations(buf).filter((at) => kept.has(at.split('#')[0])) : [];
     const shown = bodyLocations.length > 0 ? bodyLocations.slice(0, 20).join(',') + (bodyLocations.length > 20 ? `,+${bodyLocations.length - 20} more` : '') : 'none';
     print(out, sanitizedLine(input, output, report, shown));
     const warnings = keptNotes(report);

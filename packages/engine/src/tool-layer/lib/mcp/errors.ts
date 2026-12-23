@@ -37,7 +37,7 @@ export interface McpErrorShape {
   errorCount?: number;
   errors?: Array<{ description: string; xPath?: string }>;
   /** Present when a batch failed: each failed operation's index, error and hint. Nothing was applied. */
-  operationErrors?: Array<{ operationIndex: number; error: string; hint?: string }>;
+  operationErrors?: Array<{ operationIndex: number; error: string; remedy?: string; hint?: string }>;
   rollbackTriggered?: true;
   /** Present on `E_NEEDS_CHOICE`: what the document holds, and the options to give. */
   found?: unknown;

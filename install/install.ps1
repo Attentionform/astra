@@ -115,7 +115,7 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
   try { Invoke-WebRequest -UseBasicParsing -Uri "$url/SHA256SUMS" -OutFile (Join-Path $tmp 'SHA256SUMS') }
   catch { Stop-Install "cannot download $url/SHA256SUMS. Remedy: check the network and the version." }
-  $line = Get-Content -LiteralPath (Join-Path $tmp 'SHA256SUMS') | Where-Object { $_ -match "^[0-9a-fA-F]{64}  astra-\d[^ ]*-$target\.zip$" } | Select-Object -First 1
+  $line = Get-Content -LiteralPath (Join-Path $tmp 'SHA256SUMS') | Where-Object { $_ -match "^[0-9a-fA-F]{64}  astra-\d[^ /\\]*-$target\.zip$" } | Select-Object -First 1
   if (-not $line) { Stop-Install "this release has no build for $target." }
   $want = $line.Substring(0, 64).ToLowerInvariant()
   $archive = $line.Substring(66)

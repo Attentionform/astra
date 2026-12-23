@@ -119,7 +119,7 @@ ARCHIVE="${LINE#*  }"
 
 fetch "$URL/$ARCHIVE" "$TMP/$ARCHIVE" || die "cannot download $URL/$ARCHIVE."
 GOT="$(sha256 "$TMP/$ARCHIVE")"
-[ "$GOT" = "$WANT" ] || die "checksum mismatch for $ARCHIVE (expected $WANT, got $GOT). Nothing was installed."
+[ "$GOT" = "$(printf '%s' "$WANT" | tr 'A-F' 'a-f')" ] || die "checksum mismatch for $ARCHIVE (expected $WANT, got $GOT). Nothing was installed."
 
 tar -xzf "$TMP/$ARCHIVE" -C "$TMP" || die "cannot unpack $ARCHIVE. Nothing was installed."
 SRC="$TMP/${ARCHIVE%.tar.gz}"

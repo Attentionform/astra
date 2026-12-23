@@ -11,7 +11,7 @@ import threading
 from typing import Any, Dict, List, Optional, Sequence
 
 from ._binary import bundled_validator_env, find_command
-from .errors import AstraError, WorkerCrashed, WorkerStartError, WorkerTimeout, error_from_body
+from .errors import AstraError, WorkerCrashed, WorkerStartError, WorkerTimeout, error_from_body, SessionError
 
 PROTOCOL = 1
 DEFAULT_TIMEOUT = 120.0
@@ -187,7 +187,7 @@ class WorkerClient:
         future: concurrent.futures.Future = concurrent.futures.Future()
         with self._lock:
             if self._closed:
-                raise AstraError("E_STATE", "The client is closed.", "Create a new Astra.")
+                raise SessionError("E_STATE", "The client is closed.", "Create a new Astra.")
             # A process can be gone before the reader has seen it go; a request must not be written to it.
             if self._proc is None or self._proc.poll() is not None:
                 if self._generation > 0 and not self._restart:

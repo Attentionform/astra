@@ -1474,10 +1474,21 @@ export function sanitizeDocumentXml(
   // The list of commenters (names and account ids such as an email or a Windows SID) is metadata, not text: it goes with the other metadata.
   let peoplePII = 0;
   if (o.purgePII && partName === 'word/people.xml') {
+    // The account behind a person (an email, a SID, a Windows Live id, ...) identifies them whatever it looks like. A person with no
+    // provider keeps the name there, which the author pass has already replaced.
+    out = out.replace(PRESENCE_INFO_TAG_RE, (tag: string) =>
+      PRESENCE_PROVIDER_NONE_RE.test(tag)
+        ? tag
+        : tag.replace(PRESENCE_USERID_RE, (whole: string, open: string) => {
+            if (/\[redacted\]/.test(whole)) return whole;
+            peoplePII += 1;
+            return `${open}"[redacted]"`;
+          })
+    );
     const text = redactTextNodePii(out, true);
     const attributes = redactAttributePii(text.xml, true);
     out = attributes.xml;
-    peoplePII = text.count + attributes.count;
+    peoplePII += text.count + attributes.count;
   }
   if (o.purgeBodyPII && partName !== 'word/people.xml') {
     if (isBodyPartName(partName) || isCommentFamilyPartName(partName)) {
@@ -1910,11 +1921,13 @@ export function sanitizeAppPropertiesXml(
     out = out.replace(/<Application>\s*ASTra\s*<\/Application>/i, '');
     const replacement = escapeXmlAttr(o.replacementAuthor);
     for (const tag of ['Company', 'Manager']) {
-      const r = replaceTagText(out, tag, replacement);
+      const r = replaceTagText(out, tag, o.zeroRetention ? '' : replacement);
       out = r.xml;
       purgedAuthors += r.count;
     }
   }
+  // The template a file was made from and the minutes spent editing it say who worked on it and how.
+  if (o.zeroRetention) out = out.replace(/<(Template|TotalTime)>[^<]*<\/\1>/g, '');
   return { xml: out, purgedAuthors, purgedPII };
 }
 
@@ -2723,13 +2736,20 @@ export class SanitizeChoiceError extends Error {
 const REVISION_MARK_RE = /<w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|[A-Za-z0-9]+Change)[\s/>]/g;
 
 function reviewContentOf(files: ReadonlyMap<string, Buffer>): ReviewContent {
-  let revisions = 0;
-  for (const [name, data] of files) {
-    if (!name.startsWith('word/') || !name.endsWith('.xml')) continue;
-    revisions += data.toString('utf8').match(REVISION_MARK_RE)?.length ?? 0;
+  let parts: ReadonlyMap<string, Buffer>;
+  try {
+    parts = canonicaliseBufferMap(new Map(files), (name) => isDroppedEntry(name)).files;
+  } catch (err) {
+    if (err instanceof PrefixRefusal) throw new Error(err.message);
+    throw err;
   }
-  const macroParts = findMacroPartNames(files.keys(), (name) => files.get(name)?.toString('utf8') ?? null).sort();
-  return { revisions, comments: countComments(files), macroParts };
+  let revisions = 0;
+  for (const [name, data] of parts) {
+    if (!name.startsWith('word/') || !name.endsWith('.xml')) continue;
+    revisions += data.toString('utf8').replace(/<!--[\s\S]*?-->/g, '').match(REVISION_MARK_RE)?.length ?? 0;
+  }
+  const macroParts = findMacroPartNames(parts.keys(), (name) => parts.get(name)?.toString('utf8') ?? null).sort();
+  return { revisions, comments: countComments(parts), macroParts };
 }
 
 /** What `sanitizeDocxBuffer` would have to be told about this document. */

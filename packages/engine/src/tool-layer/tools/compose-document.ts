@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { onlyRootsScoped } from '../../sandbox/extra-roots';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as path from 'path';
 import { z } from 'zod';
@@ -67,7 +68,10 @@ export function resolveMcpStyleGuide(ref: string, jail?: McpGuideJail): Resolved
   if (jail?.allowedDir !== undefined) {
     anchor = jail.allowedDir;
   } else if (jail?.sessionFilePath !== undefined && path.isAbsolute(jail.sessionFilePath)) {
-    anchor = canonicalizeForMcp(path.resolve(path.dirname(jail.sessionFilePath)));
+    // An agent's document may have been handed over by its host from another folder: a guide beside it is not the agent's to read.
+    anchor = onlyRootsScoped() && !hasGuideScheme(trimmed) && isFileGuideRef(trimmed)
+      ? assertPathAllowed(path.dirname(jail.sessionFilePath), getMcpAllowedRoots())
+      : canonicalizeForMcp(path.resolve(path.dirname(jail.sessionFilePath)));
   }
   if (anchor === undefined && !hasGuideScheme(trimmed) && isFileGuideRef(trimmed)) {
     throw guideSandboxError(

@@ -33,6 +33,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A failed batch carries its remedy in `remedy` (before, Python and agent tools said "Batch failed") and no longer repeats it in the message. Python raises `SandboxError`, `ValidationError` and `SessionError` where it raised the plain `AstraError`.
+- Fixes found in review: an agent's call reads no style guide beside a document from another folder; `sanitize` asks for a choice also when a file uses another prefix for the Word namespace, removes commenter account ids of every provider, and the template name and editing time; `opencode` entries keep added fields when moved; a failing Codex is reported as itself.
 - `astra history <file> --record` adds a change made by another program to the history, and a refused revert or redo names it.
 - `astra setup` fails when its own check says ASTra cannot work, in both output modes, and asks to restart the assistants only after it succeeded.
 - Running `astra setup` again, which the install scripts do on every upgrade, keeps the folders each assistant had and the fields you added to its entry. Before, it could widen an assistant to your whole Documents folder. Folders change only with `--allowed-dir`.

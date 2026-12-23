@@ -83,7 +83,8 @@ export class BatchError extends AstraError {
     // names command-line steps, so an SDK caller gets one in its own terms instead.
     const embedded = /Remedy:\s*(.+)$/.exec(line)?.[1]?.trim();
     const remedy = first?.remedy ?? first?.libraryRemedy ?? embedded ?? first?.hint ?? 'Read current node ids with doc.search() or doc.inspect(), fix the operation and retry.';
-    super(getEngineErrorCode(raw) ?? 'E_VALIDATION', `Batch failed at operation ${first ? first.operationIndex : 0}: ${line}`, remedy);
+    // The remedy is in `remedy` and only there.
+    super(getEngineErrorCode(raw) ?? 'E_VALIDATION', `Batch failed at operation ${first ? first.operationIndex : 0}: ${line.split(/\s*Remedy:/)[0].trim()}`, remedy);
     this.name = 'BatchError';
     this.result = result;
   }
