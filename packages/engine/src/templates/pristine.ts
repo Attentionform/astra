@@ -1,3 +1,4 @@
+import type { Theme } from './design';
 import AdmZip from '../adm-zip-safe';
 import { DOMParser } from '../ooxml/dom-parser';
 import { findRegion, findSlot, hashNodes } from '../compose/template-canonical';
@@ -35,6 +36,8 @@ export function stampMadeLook(zip: AdmZip, look: TemplateLook | undefined): void
   // The logo goes to the cover and the header, not into the sample body, and it is too large for a property.
   const drawn = Object.fromEntries(Object.entries(look).filter(([key]) => key !== 'logo' && key !== 'logoInHeader'));
   const value = Buffer.from(JSON.stringify(drawn), 'utf8').toString('base64url');
+  // A marker that would be refused when it is read back is worse than none.
+  if (value.length > MADE_LOOK_LENGTH || readMadeLook(value) === null) return;
   const stamped = custom.replace(/(\bname="AstraTemplate"[^>]*>\s*<vt:lpwstr>[a-z0-9-]+@\d+)(<\/vt:lpwstr>)/, (_all, before: string, after: string) => `${before}:look=${value}${after}`);
   zip.updateFile('docProps/custom.xml', Buffer.from(stamped, 'utf8'));
 }
@@ -43,7 +46,12 @@ const SIZE = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v
 /** A font name or another short word that may go into an XML attribute. */
 const WORD = (v: unknown): boolean => typeof v === 'string' && /^[^<>&"\p{Cc}]{1,64}$/u.test(v);
 const COLOR = (v: unknown): boolean => typeof v === 'string' && /^[0-9A-Fa-f]{6}$/.test(v);
-const RECORD = (v: unknown, each: (value: unknown) => boolean): boolean => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(each);
+const RECORD = (v: unknown, keys: ReadonlySet<string>, each: (value: unknown) => boolean): boolean =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([key, value]) => keys.has(key) && each(value));
+
+const COLOR_KEYS = new Set(['ink', 'muted', 'accent', 'accentSoft', 'rule', 'wash', 'placeholder', 'title', 'heading2', 'callout', 'calloutSoft', 'namedTitle', 'heading1', 'heading3', 'link'] satisfies (keyof Theme['colors'])[]);
+const HEADING_KEYS = new Set(['title', 'h1', 'h2', 'h3']);
+const MADE_LOOK_LENGTH = 4000;
 
 const LOOK_KEYS: Record<Exclude<keyof TemplateLook, 'logo' | 'logoInHeader'>, (v: unknown) => boolean> = {
   bodyFont: WORD,
@@ -53,9 +61,9 @@ const LOOK_KEYS: Record<Exclude<keyof TemplateLook, 'logo' | 'logoInHeader'>, (v
   widowControl: (v) => typeof v === 'boolean',
   bodySize: SIZE,
   line: SIZE,
-  colors: (v) => RECORD(v, COLOR),
-  sizes: (v) => RECORD(v, SIZE),
-  bold: (v) => typeof v === 'boolean' || RECORD(v, (b) => typeof b === 'boolean'),
+  colors: (v) => RECORD(v, COLOR_KEYS, COLOR),
+  sizes: (v) => RECORD(v, HEADING_KEYS, SIZE),
+  bold: (v) => RECORD(v, HEADING_KEYS, (b) => typeof b === 'boolean'),
 };
 
 /** The look a document names, when it is a look: the keys a guide can set, with values of their kind. Null for anything else. */
@@ -70,6 +78,8 @@ export function readMadeLook(encoded: string): TemplateLook | null {
   }
 }
 
+/** A server meets looks of documents from anywhere, so only the last ones are kept. */
+const CACHE_LIMIT = 64;
 const cache = new Map<string, PristineHashes | null>();
 
 /**
@@ -88,5 +98,6 @@ export function pristineHashes(template: string, page: PageSetup, look?: Templat
     result = null; // a look that no template can be drawn with
   }
   cache.set(key, result);
+  if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
   return result;
 }

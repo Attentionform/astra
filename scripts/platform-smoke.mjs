@@ -269,6 +269,8 @@ if (isWin) {
     XDG_CONFIG_HOME: path.join(home, '.config'),
     CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
     CODEX_HOME: path.join(home, '.codex'),
+    COPILOT_HOME: path.join(home, '.copilot'),
+    ASTRA_INSTALL_DIR: path.join(home, 'installed'),
     npm_config_cache: cache,
   });
   const settings = path.join(home, '.cursor', 'mcp.json');
@@ -278,20 +280,29 @@ if (isWin) {
   if (!entry() || !fs.existsSync(entry().command) || !fs.existsSync(entry().args[0])) fail(`setup wrote no usable entry: ${JSON.stringify(entry())}`);
   log(`setup wrote an entry that names Node and the script: ${path.basename(entry().command)} ${path.basename(entry().args[0])}`);
 
-  /** Starts the server exactly as the assistant would, and waits for its first answer. It stays running. */
+  /** Starts the server exactly as the assistant would, and has it make a checked document, so that its validator runs too. It stays running. */
   const start = () =>
     new Promise((resolve, reject) => {
       const { command, args } = entry();
       const child = spawn(command, args, { env: own, stdio: ['pipe', 'pipe', 'pipe'] });
       let said = '';
-      const timer = setTimeout(() => reject(new Error(`the server of the entry did not answer: ${said}`)), 90_000);
+      let replies = '';
+      const gave = (why) => reject(new Error(`the server of the entry ${why}: ${said}${replies}`));
+      const timer = setTimeout(() => gave('did not answer'), 90_000);
+      const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
       child.stderr.on('data', (d) => (said += d));
-      child.stdout.on('data', () => {
+      child.stdout.on('data', (d) => {
+        replies += d;
+        if (!/"id":2\b.*\n/.test(replies)) return;
         clearTimeout(timer);
-        resolve(child);
+        if (/"isError":true/.test(replies)) gave('could not make a document');
+        else resolve(child);
       });
       child.on('error', reject);
-      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } } })}\n`);
+      child.on('exit', (status) => gave(`ended with status ${status}`));
+      send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } } });
+      send({ method: 'notifications/initialized' });
+      send({ id: 2, method: 'tools/call', params: { name: 'new_document', arguments: { outPath: path.join(folder, `running-${Date.now()}.docx`), template: 'blank' } } });
     });
   const running = await start();
 

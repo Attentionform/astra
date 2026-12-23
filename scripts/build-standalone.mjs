@@ -58,9 +58,13 @@ if (found.error) {
   console.error(`build-standalone: cannot run bun (${found.error.message}). Install Bun ${named} (https://bun.sh) and retry.`);
   process.exit(1);
 }
+if (!named || found.status !== 0) {
+  console.error(named ? `build-standalone: \`bun --version\` failed: ${found.stderr.trim() || `exit status ${found.status}`}` : 'build-standalone: packaging/BUN-NOTICES.md names no bun release (`bun-vX.Y.Z`).');
+  process.exit(1);
+}
 if (found.stdout.trim() !== named) {
   const said = `build-standalone: packaging/BUN-NOTICES.md names bun ${named}, and this is bun ${found.stdout.trim()}.`;
-  if (!process.env.ASTRA_ALLOW_OTHER_BUN) {
+  if (process.env.ASTRA_ALLOW_OTHER_BUN !== '1') {
     console.error(`${said} Remedy: install bun ${named}, or set ASTRA_ALLOW_OTHER_BUN=1 for a build that is not distributed.`);
     process.exit(1);
   }

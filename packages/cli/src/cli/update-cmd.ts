@@ -20,6 +20,7 @@ import {
   readState,
   refreshState,
   releaseBase,
+  refusedAddress,
   releaseFile,
   RELEASES,
   stateFile,
@@ -168,8 +169,9 @@ export async function cmdUpdate(out: GlobalOpts, args: string[], env: Env = curr
   const done = (extra: Record<string, unknown>) => printJson(out, { ok: true, command: 'update', version: CLI_VERSION, copies: report, ...extra });
 
   if (rows.every((r) => r.target === null)) return failWithCode(out, 'the newest version could not be read, so nothing was changed', 'E_IO', { copies: report }, 'check the network, or name a version with --version');
-  if (/^http:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])/i.test(base) && todo.some((r) => r.copy.kind === 'standalone') && !check) {
-    return failWithCode(out, `nothing was changed: an installer is not fetched over plain http (${base})`, 'E_SECURITY', { copies: report }, 'use an https address in ASTRA_DOWNLOAD_BASE, or unset it');
+  const refused = refusedAddress(base);
+  if (refused !== null && !check && todo.some((r) => r.copy.kind === 'standalone')) {
+    return failWithCode(out, `nothing was changed: ${refused}`, 'E_SECURITY', { copies: report }, 'use an https address in ASTRA_DOWNLOAD_BASE, or unset it');
   }
   if (check || todo.length === 0) {
     if (todo.length === 0) print(out, 'Nothing to update here.');

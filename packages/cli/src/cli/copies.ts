@@ -47,11 +47,25 @@ function nodeFor(script: string, env: Env): string {
   return findProgram('node', env) ?? process.execPath;
 }
 
+/** The script that a Windows .cmd shim runs: the one it names (npm, pnpm and Yarn write it relative to the shim), else npm's place. */
+function shimmedScript(shim: string, name: string): string | null {
+  const entry = name === 'astra' ? 'cli.js' : 'index.js';
+  let text = '';
+  try {
+    text = fs.readFileSync(shim, 'utf8');
+  } catch {
+    /* not readable: npm's place */
+  }
+  const named = new RegExp(`%~?dp0%?\\\\?([^"%\r\n]*@attentionform[\\\\/]${name}[\\\\/]dist[\\\\/]${entry.replace('.', '\\.')})`).exec(text)?.[1];
+  const places = [...(named ? [named.split(/[\\/]/)] : []), ['node_modules', '@attentionform', name, 'dist', entry]];
+  return places.map((parts) => path.join(path.dirname(shim), ...parts)).find((script) => fs.existsSync(script)) ?? null;
+}
+
 /** The command that a file found on PATH starts, or null when it is not ASTra. */
 function commandOfFile(file: string, name: string, env: Env): string[] | null {
   if (file.toLowerCase().endsWith('.cmd')) {
-    const script = path.join(path.dirname(file), 'node_modules', '@attentionform', name, 'dist', name === 'astra' ? 'cli.js' : 'index.js');
-    return fs.existsSync(script) ? [nodeFor(script, env), script] : null;
+    const script = shimmedScript(file, name);
+    return script === null ? null : [nodeFor(script, env), script];
   }
   const real = realPath(file);
   if (SCRIPT.test(real)) return [nodeFor(real, env), real];
@@ -97,7 +111,7 @@ export function versionOf(command: readonly string[]): string | null {
 }
 
 /** What an entry starts, as a copy without its users; null when it is not ASTra or is gone. */
-function copyOfEntry(command: string[], env: Env): Omit<Copy, 'usedBy' | 'self'> | null {
+function copyOfEntry(command: string[], env: Env): Found | null {
   const [program, ...rest] = command;
   const name = path.basename(program).replace(/\.(exe|cmd)$/i, '').toLowerCase();
   const astraPackage = rest.map((part) => /^(@attentionform\/astra(?:-mcp-server)?)(?:@(.+))?$/.exec(part)).find(Boolean);
@@ -114,24 +128,29 @@ function copyOfEntry(command: string[], env: Env): Omit<Copy, 'usedBy' | 'self'>
   // An entry whose program is gone starts nothing: doctor reports it.
   if (found === null || !fs.existsSync(found)) return null;
   const script = scriptOf(command);
+  if (script !== undefined && !fs.existsSync(script)) return null;
   if (script !== undefined) return looksLikeAstra([found, script]) || looksLikeAstra(command) ? describe([found, script], env) : null;
   // A program, a link or a .cmd shim: the same rule as for one found on PATH, so that another program called astra is left alone.
   const given = commandOfFile(found, name.startsWith('astra-mcp') ? 'astra-mcp-server' : 'astra', env);
   return given === null || !looksLikeAstra(command) ? null : describe(given, env);
 }
 
-function describe(command: string[], env: Env): Omit<Copy, 'usedBy' | 'self'> {
+/** A copy before its version is asked for, which starts the program: once for each copy, not for each name that leads to it. */
+type Found = Omit<Copy, 'usedBy' | 'self' | 'version'> & { version?: string | null };
+
+function describe(command: string[], env: Env): Found {
   const install = installOf(command, env.platform);
-  return { ...install, command, version: versionOf(command) };
+  return { ...install, command };
 }
 
-/** The file of the copy that an entry starts, as `findCopies` names it; null when the entry starts no ASTra that is there. */
-export function copyFileOf(command: string[], env: Env): string | null {
-  return copyOfEntry(command, env)?.file ?? null;
+/** Which copy an entry starts, to be compared with `copyKey`; null when the entry starts no ASTra that is there. */
+export function entryKey(command: string[], env: Env): string | null {
+  const found = copyOfEntry(command, env);
+  return found === null ? null : copyKey(found, env);
 }
 
 /** What tells two copies apart. A program is the file on disk, whatever name or link leads to it; a package is its folder. */
-function keyOf(found: Omit<Copy, 'usedBy' | 'self'>, env: Env): string {
+export function copyKey(found: Found, env: Env): string {
   if (found.command.length === 1 || found.kind === 'standalone') {
     try {
       const { dev, ino } = fs.statSync(found.file, { bigint: true });
@@ -145,9 +164,9 @@ function keyOf(found: Omit<Copy, 'usedBy' | 'self'>, env: Env): string {
 
 export function findCopies(env: Env, self: string[] = selfCommand(), selfVersion: string = CLI_VERSION): Copy[] {
   const copies = new Map<string, Copy>();
-  const add = (found: Omit<Copy, 'usedBy' | 'self'>, user?: string) => {
-    const key = keyOf(found, env);
-    const copy = copies.get(key) ?? { ...found, usedBy: [], self: false };
+  const add = (found: Found, user?: string) => {
+    const key = copyKey(found, env);
+    const copy = copies.get(key) ?? { ...found, version: found.version === undefined ? versionOf(found.command) : found.version, usedBy: [], self: false };
     copies.set(key, copy);
     if (user !== undefined && !copy.usedBy.includes(user)) copy.usedBy.push(user);
     return copy;

@@ -13,18 +13,31 @@ describe('the Bun that compiles the standalone program', () => {
     expect(/bun-version: '([^']+)'/.exec(read('.github/workflows/standalone.yml'))![1]).toBe(named);
   });
 
-  it.skipIf(process.platform === 'win32')('refuses another one, before anything is built', () => {
+  const build = (bun: string, allow: string) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-bun-'));
     try {
-      fs.writeFileSync(path.join(dir, 'bun'), '#!/bin/sh\necho 0.0.1\n', { mode: 0o755 });
-      const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, ASTRA_ALLOW_OTHER_BUN: '' };
+      fs.writeFileSync(path.join(dir, 'bun'), `#!/bin/sh\n${bun}\n`, { mode: 0o755 });
+      const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, ASTRA_ALLOW_OTHER_BUN: allow };
       const r = spawnSync(process.execPath, ['scripts/build-standalone.mjs', '--out', path.join(dir, 'astra')], { env, encoding: 'utf8' });
-      expect(r.status).toBe(1);
-      expect(r.stderr).toContain(`bun ${named}`);
-      expect(r.stderr).toContain('0.0.1');
-      expect(fs.existsSync(path.join(dir, 'astra.notices.txt'))).toBe(false);
+      return { ...r, built: fs.existsSync(path.join(dir, 'astra.notices.txt')) };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  };
+
+  it.skipIf(process.platform === 'win32')('refuses another one, before anything is built', () => {
+    for (const allow of ['', '0', 'false']) {
+      const r = build('echo 0.0.1', allow);
+      expect(r.status, allow).toBe(1);
+      expect(r.stderr).toContain(`bun ${named}`);
+      expect(r.stderr).toContain('0.0.1');
+      expect(r.built).toBe(false);
+    }
+  }, 120_000);
+
+  it.skipIf(process.platform === 'win32')('says so when bun does not answer', () => {
+    const r = build('echo broken >&2; exit 7', '');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('broken');
   }, 120_000);
 });

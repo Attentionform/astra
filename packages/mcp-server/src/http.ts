@@ -371,7 +371,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
       throw new HttpError(400, 'E_VALIDATION', 'styleGuide must be the name of a built-in guide over HTTP.', 'Use a name such as "legal".');
     }
     // Before the file names are read: a folder for page images is not taken at all, whatever it says.
-    if (name === 'visual_inspect' && info) {
+    if (name === 'visual_inspect') {
       if (params['outputDir'] !== undefined) {
         throw new HttpError(400, 'E_VALIDATION', 'outputDir is not taken over HTTP: the page images are written to the session.', 'Leave outputDir out; download each image named in the result with GET /v1/documents/<sessionId>/files/<name>.');
       }

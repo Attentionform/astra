@@ -9,7 +9,7 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { selfCommand } from './self-command';
-import { copyFileOf, copyLine, findCopies, removeCopy, updatable } from './copies';
+import { copyKey, copyLine, entryKey, findCopies, removeCopy, updatable } from './copies';
 import { readState, scriptOf, stateFile, writeState } from '@attentionform/astra-mcp-server/update-check';
 import { looksLikeAstra, missingProgram, registrationCommand, startsThisProgram } from './entries';
 import { allowedDirError } from './named-files';
@@ -126,7 +126,7 @@ async function offerOneCopy(out: GlobalOpts, env: Env, ask: Ask | null, self: st
       // The entries move first, so that no assistant is left with a program that is gone.
       for (const id of IDS()) {
         const command = currentCommand(id, env);
-        if (command === null || copyFileOf(command, env) !== copy.file) continue;
+        if (command === null || entryKey(command, env) !== copyKey(copy, env)) continue;
         // Everything the entry asked of the server stays: folders and flags.
         const asked = command.slice(scriptOf(command) === undefined ? 1 : 2);
         register(id, [...registrationCommand(env), 'mcp', ...(asked[0] === 'mcp' ? asked.slice(1) : asked)], env);

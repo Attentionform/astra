@@ -8,6 +8,8 @@ import { TEMPLATE_NAMES } from '../../packages/engine/src/index';
 import AdmZip from 'adm-zip';
 import { DOMParser } from '@xmldom/xmldom';
 import { DocxParser, composeDocument, resolveStyleGuide } from '../../packages/engine/src/internal';
+import { pristineHashes, readMadeLook, stampMadeLook } from '../../packages/engine/src/templates/pristine';
+import { LETTER } from '../../packages/engine/src/templates/lib';
 import { findRegion, hashNodes } from '../../packages/engine/src/compose/template-canonical';
 
 const dir = mkdtempSync(join(tmpdir(), 'astra-guide-'));
@@ -66,4 +68,32 @@ describe('a template made with a guide that has a logo', () => {
     const out = await composeDocument(new DocxParser(DocxParser.createNewDocument(template, { guide }).rezip()), '# Heading here\n\nWords.\n', {});
     expect(out.sampleBody).toBe('replaced');
   });
+});
+
+describe('a look that a document names', () => {
+  const encoded = (look: unknown) => Buffer.from(JSON.stringify(look), 'utf8').toString('base64url');
+
+  it('holds only the keys that a guide can set', () => {
+    expect(readMadeLook(encoded({ colors: { accent: 'AABBCC' }, sizes: { h1: 30 }, bold: { h1: true } }))).not.toBeNull();
+    for (const look of [{ colors: { other: 'AABBCC' } }, { sizes: { other: 12 } }, { bold: { other: true } }, { bold: true }]) {
+      expect(readMadeLook(encoded(look)), JSON.stringify(look)).toBeNull();
+    }
+  });
+
+  it('is not stamped when it could not be read back', () => {
+    const zip = new AdmZip();
+    const custom = '<property name="AstraTemplate"><vt:lpwstr>report@1</vt:lpwstr></property>';
+    zip.addFile('docProps/custom.xml', Buffer.from(custom, 'utf8'));
+    stampMadeLook(zip, { bodyFont: 'x'.repeat(200) });
+    expect(zip.readAsText('docProps/custom.xml')).toBe(custom);
+  });
+
+  it('does not fill memory: what was measured long ago is measured again', () => {
+    const first = pristineHashes('memo', LETTER, { bodySize: 21 });
+    expect(pristineHashes('memo', LETTER, { bodySize: 21 })).toBe(first);
+    for (let i = 0; i < 70; i++) pristineHashes('memo', LETTER, { bodySize: 100 + i });
+    const again = pristineHashes('memo', LETTER, { bodySize: 21 });
+    expect(again).toEqual(first);
+    expect(again).not.toBe(first);
+  }, 120_000);
 });

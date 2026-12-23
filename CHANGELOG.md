@@ -104,7 +104,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 #### Added
 
-- `astra update` updates every ASTra program in use (installed program and global npm installs), each the way it was installed, and refreshes the skill. A terminal is told once a day, and an assistant in the first reply of a session, when a newer version exists; `astra update --notice off` or `ASTRA_UPDATE_CHECK=off` turns that off. `astra setup` offers to remove other copies, and `astra doctor` lists them.
+- `astra update` updates every ASTra program in use (installed program and global npm installs), each the way it was installed, and refreshes the skill. A terminal is told once a day, and an assistant once in a session, with a reply, when a newer version exists; `astra update --notice off` or `ASTRA_UPDATE_CHECK=off` turns that off. `astra setup` offers to remove other copies, and `astra doctor` lists them.
 - **The install scripts set up your AI assistants.** After installing the program, `install.sh` and `install.ps1` run
   `astra setup`: it asks which of the assistants on the computer to connect and which folder they may read and write,
   installs the skill (now also for Cursor and VS Code) and the MCP server, and says what `astra doctor` finds. Flags

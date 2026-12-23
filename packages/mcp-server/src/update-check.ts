@@ -51,15 +51,18 @@ export function installOf(command: readonly string[], platform: NodeJS.Platform 
   const file = script ?? realPath(command[0]);
   const parts = file.split(/[\\/]/);
   const at = parts.lastIndexOf('node_modules');
-  const inPackage = at >= 0 && parts[at + 1] === '@attentionform';
+  // Only our two programs: the name goes into an npm command, and on Windows through the command interpreter.
+  const inPackage = at >= 0 && parts[at + 1] === '@attentionform' && (parts[at + 2] === 'astra' || parts[at + 2] === 'astra-mcp-server');
   const pkg = inPackage ? (`@attentionform/${parts[at + 2]}` as Install['pkg']) : undefined;
   const lower = parts.map((part) => part.toLowerCase());
   // Runs that are thrown away: npx, `pnpm dlx`, `yarn dlx` and bunx.
-  if (parts.includes('_npx') || lower.includes('dlx') || lower.some((part) => part.startsWith('bunx-') || part.startsWith('xfs-'))) return { kind: 'npx', pkg, file };
+  const thrownAway = lower.some((part, i) => /^(dlx-\d+|bunx-\d+.*|xfs-[0-9a-f]{8})$/.test(part) || (part === 'dlx' && /^pnpm(-cache)?$/.test(lower[i - 1] ?? '')));
+  if (parts.includes('_npx') || thrownAway) return { kind: 'npx', pkg, file };
   if (script !== undefined) {
     if (!inPackage) return { kind: 'source', file };
-    if (lower.includes('global') && lower.some((part) => part === 'pnpm' || part === '.pnpm')) return { kind: 'pnpm', pkg, file };
-    if (lower.includes('global') && lower.some((part) => part === 'yarn' || part === '.yarn')) return { kind: 'yarn', pkg, file };
+    // `pnpm/global/…` and `global/5/.pnpm/…` are pnpm's; `yarn/global` and `Yarn/Data/global` are Yarn's.
+    if (lower.some((part, i) => part === 'global' && (lower[i - 1] === 'pnpm' || lower[i + 2] === '.pnpm'))) return { kind: 'pnpm', pkg, file };
+    if (lower.some((part, i) => part === 'global' && (lower[i - 1] === 'yarn' || lower[i - 2] === 'yarn'))) return { kind: 'yarn', pkg, file };
     const above = parts.slice(0, at).join(path.sep);
     // A global npm install is `<prefix>/lib/node_modules` with a link in `<prefix>/bin` on Linux and macOS, and `<prefix>\node_modules`
     // beside the .cmd shims on Windows. Without the link or the shim it is a folder of a project that only looks like one.
@@ -85,14 +88,38 @@ export function compareVersions(a: string, b: string): number {
 
 export const RELEASES = 'https://github.com/Attentionform/astra/releases';
 
-export const releaseBase = (vars: NodeJS.ProcessEnv): string => vars.ASTRA_DOWNLOAD_BASE || RELEASES;
+export const releaseBase = (vars: NodeJS.ProcessEnv): string => vars.ASTRA_DOWNLOAD_BASE?.trim() || RELEASES;
+
+/**
+ * The address of a release file, when nothing on the way can change what it holds: HTTPS, this computer itself, or a folder of this
+ * computer. What is read from there is run as the installer.
+ */
+function releaseAddress(text: string): URL {
+  const url = new URL(text.trim());
+  const here = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  if (url.protocol === 'https:' || (url.protocol === 'http:' && here) || (url.protocol === 'file:' && url.hostname === '')) return url;
+  throw new Error(`a release is read only over https, from a folder of this computer or from this computer itself, not from ${text.trim()}`);
+}
 
 /** The text of a release file, from the web or, for a `file://` base, from disk. */
 export async function releaseFile(url: string, timeoutMs: number): Promise<string> {
-  if (url.startsWith('file://')) return fs.readFileSync(fileURLToPath(url), 'utf8');
-  const answer = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' });
+  const address = releaseAddress(url);
+  if (address.protocol === 'file:') return fs.readFileSync(fileURLToPath(address), 'utf8');
+  const answer = await fetch(address, { signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' });
   if (!answer.ok) throw new Error(`${url} answered ${answer.status}`);
+  // Where the redirects ended counts too.
+  if (answer.url) releaseAddress(answer.url);
   return answer.text();
+}
+
+/** Why the release address cannot be used, or null. */
+export function refusedAddress(base: string): string | null {
+  try {
+    releaseAddress(base);
+    return null;
+  } catch (err: unknown) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
 /** How to run npm with the Node of a program: npm's own script beside it, else `npm` from PATH. */
@@ -168,8 +195,12 @@ export function writeState(change: UpdateState, file: string = stateFile()): voi
     fs.mkdirSync(path.dirname(file), { recursive: true });
     // Written beside it and renamed, so that another program never reads half a file.
     const next = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(next, `${JSON.stringify({ ...before, ...change, channels }, null, 2)}\n`);
-    fs.renameSync(next, file);
+    try {
+      fs.writeFileSync(next, `${JSON.stringify({ ...before, ...change, channels }, null, 2)}\n`);
+      fs.renameSync(next, file);
+    } finally {
+      fs.rmSync(next, { force: true });
+    }
   } catch {
     /* no memory */
   }

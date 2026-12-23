@@ -8,7 +8,7 @@ import { cmdUpdate, terminalNotice } from '../../packages/cli/src/cli/update-cmd
 import { cmdSetup } from '../../packages/cli/src/cli/setup-cmd';
 import { findCopies } from '../../packages/cli/src/cli/copies';
 import { currentCommand, register, type Env } from '../../packages/cli/src/cli/mcp-register';
-import { assistantNotice, installOf, newerVersion, npmCommand, readState, refreshState, serverUpdateCheck, stateFile, writeState } from '../../packages/mcp-server/src/update-check';
+import { assistantNotice, installOf, newerVersion, npmCommand, readState, refreshState, releaseBase, releaseFile, serverUpdateCheck, stateFile, writeState } from '../../packages/mcp-server/src/update-check';
 
 vi.mock('../../packages/cli/src/cli/doctor-cmd', () => ({ doctorChecks: async () => [], printChecks: () => undefined }));
 
@@ -316,5 +316,91 @@ describe.skipIf(process.platform === 'win32')('the entries of assistants as copi
     expect(await cmdSetup(out, ['--assistants', 'cursor', '--allowed-dir', home], env, async (q) => (q.startsWith('Remove') ? 'y' : ''), [program])).toBe(0);
     expect(currentCommand('gemini', env)!.slice(-4)).toEqual(['mcp', '--strict-validation', '--allowed-dir', home]);
     expect(currentCommand('gemini', env)).not.toContain(cli);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('findings of the second review', () => {
+  const at = (...parts: string[]) => write(path.join(home, ...parts, 'node_modules', '@attentionform', 'astra', 'dist', 'cli.js'), '');
+
+  it('takes only our two package names for a package, so that no other text reaches the npm command', () => {
+    const file = write(path.join(home, 'x', 'node_modules', '@attentionform', 'astra&calc', 'dist', 'cli.js'), '');
+    expect(installOf(['node', file], 'linux')).toMatchObject({ kind: 'source' });
+    expect(installOf(['node', file], 'linux').pkg).toBeUndefined();
+  });
+
+  it('does not take a folder that is only named like a cache or a global folder for one', () => {
+    expect(installOf(['node', at('dlx', 'app')], 'linux').kind).toBe('npm-project');
+    expect(installOf(['node', at('xfs-tools')], 'linux').kind).toBe('npm-project');
+    expect(installOf(['node', at('global', 'app', 'node_modules', '.pnpm', 'x')], 'linux').kind).toBe('npm-project');
+    expect(installOf(['node', at('tmp', 'xfs-0a1b2c3d', 'dlx-991')], 'linux').kind).toBe('npx');
+    // pnpm on Windows keeps its `dlx` runs under `pnpm-cache`.
+    expect(installOf(['node', at('AppData', 'Local', 'pnpm-cache', 'dlx', 'abc')], 'linux').kind).toBe('npx');
+  });
+
+  it('is no copy when the script of an entry is gone', () => {
+    register('cursor', [process.execPath, path.join(home, 'gone', 'node_modules', '@attentionform', 'astra', 'dist', 'cli.js'), 'mcp'], env);
+    env.vars.PATH = '';
+    expect(findCopies(env, [standalone(path.join(home, 'bin'), '0.6.0')], '0.6.0')).toHaveLength(1);
+  });
+
+  it('reads the script that a .cmd shim of pnpm runs', () => {
+    const dir = path.join(home, 'pnpm');
+    const cli = write(path.join(dir, 'global', '5', '.pnpm', 'x', 'node_modules', '@attentionform', 'astra', 'dist', 'cli.js'), '');
+    write(path.join(cli, '..', '..', 'package.json'), '{"version":"0.6.0"}');
+    const shim = write(path.join(dir, 'astra.cmd'), '@ECHO off\r\n"%~dp0\\global\\5\\.pnpm\\x\\node_modules\\@attentionform\\astra\\dist\\cli.js" %*\r\n');
+    const windows = { ...env, platform: 'win32' as const, vars: { ...env.vars, PATH: '' } };
+    register('cursor', [shim, 'mcp'], windows);
+    expect(findCopies(windows, [standalone(path.join(home, 'bin'), '0.6.0')], '0.6.0').find((c) => c.usedBy.includes('Cursor'))).toMatchObject({ kind: 'pnpm', file: cli });
+  });
+
+  it('moves an entry that reaches a removed copy under another name', async () => {
+    const program = standalone(path.join(home, 'bin'), '0.6.0');
+    standalone(path.join(home, 'old'), '0.5.0');
+    fs.mkdirSync(path.join(home, 'alias'));
+    for (const name of ['astra', 'ooxml-validator']) fs.linkSync(path.join(home, 'old', name), path.join(home, 'alias', name));
+    env.vars.PATH = `${path.join(home, 'old')}:/usr/bin:/bin`;
+    register('gemini', [path.join(home, 'alias', 'astra'), 'mcp', '--allowed-dir', home], env);
+    expect(await cmdSetup(out, ['--assistants', 'cursor', '--allowed-dir', home], env, async (q) => (q.startsWith('Remove') ? 'y' : ''), [program])).toBe(0);
+    expect(currentCommand('gemini', env)!.join(' ')).not.toContain(path.join(home, 'alias'));
+  });
+
+  it('asks a program for its version once, however many names lead to it', () => {
+    const file = write(path.join(home, 'old', 'astra'), '#!/bin/sh\necho asked >> "$HOME/asked"\necho "astra 0.5.0"\n');
+    write(path.join(home, 'old', 'ooxml-validator'), '#!/bin/sh\n');
+    fs.mkdirSync(path.join(home, 'alias'));
+    for (const name of ['astra', 'ooxml-validator']) fs.linkSync(path.join(home, 'old', name), path.join(home, 'alias', name));
+    env.vars.PATH = `${path.dirname(file)}:${path.join(home, 'alias')}`;
+    const saved = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      findCopies(env, [standalone(path.join(home, 'bin'), '0.6.0')], '0.6.0');
+    } finally {
+      process.env.HOME = saved;
+    }
+    expect(fs.readFileSync(path.join(home, 'asked'), 'utf8').trim().split('\n')).toEqual(['asked']);
+  });
+
+  it('leaves no temporary file when the state cannot be written', () => {
+    const file = path.join(home, 'state', 'update.json');
+    fs.mkdirSync(file, { recursive: true });
+    writeState({ notices: false }, file);
+    expect(fs.readdirSync(path.dirname(file))).toEqual(['update.json']);
+  });
+
+  it('takes the release address without the spaces around it, also for the installer', () => {
+    expect(releaseBase({ ASTRA_DOWNLOAD_BASE: ' https://mirror.example/releases ' })).toBe('https://mirror.example/releases');
+    expect(releaseBase({ ASTRA_DOWNLOAD_BASE: '  ' })).toBe('https://github.com/Attentionform/astra/releases');
+  });
+
+  it('reads a release only from an address that nothing on the way can change', async () => {
+    for (const bad of [' http://evil.example/x', 'HTTP://evil.example/x', 'http://localhost:80@evil.example/x', 'file://server/share/x', 'ftp://evil.example/x']) {
+      await expect(releaseFile(bad, 1000), bad).rejects.toThrow(/https/);
+    }
+    vi.stubGlobal('fetch', async () => ({ ok: true, url: 'http://evil.example/x', text: async () => 'x' }));
+    try {
+      await expect(releaseFile('https://good.example/x', 1000)).rejects.toThrow(/https/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

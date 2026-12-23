@@ -146,6 +146,7 @@ describe('a client cannot reach the server', () => {
     expect(folder.status).toBe(400);
     expect(folder.json.message).toContain('outputDir is not taken over HTTP');
     expect(JSON.stringify(folder.json)).not.toContain('export.pdf');
+    expect((await tool('visual_inspect', { outputDir: '/tmp/pages' })).json.message).toContain('outputDir is not taken over HTTP');
     expect((await tool('compose_document', { sessionId, markdown: 'x', styleGuide: '/etc/passwd' })).status).toBe(400);
     expect((await call('GET', `/v1/documents/${sessionId}/files/..%2f..%2fetc%2fpasswd`)).status).toBe(400);
     // fetch tidies `..` out of a URL, so the raw request is sent with the path as an attacker would write it.
