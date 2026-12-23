@@ -143,6 +143,20 @@ export function usage(out: GlobalOpts, message?: string, brief = false): number 
   return EXIT_USAGE;
 }
 
+/** What Markdown `create --from-md` and `import` take: one list, so that the two helps cannot disagree. */
+const MARKDOWN_INPUT: readonly string[] = [
+  'Supported input: # to ###### headings, blank-line paragraphs, bullet and ordered lists (nested too), task lists, the tags <br> <sub> <sup> <u>,',
+  '  header-row tables, --- dividers, fenced code, [^label] footnotes, `> [!NOTE]`-style alert callouts (inline formatting kept), `> quote` blocks (Quote style, up to 3 levels), inline spans (**bold**,',
+  '  *italic*, `code`, [text](url)) applied as runs with real hyperlink targets, and standalone',
+  '  block images/charts (![alt](path)) resolved from --allowed-dir. Out-of-scope input',
+  '  (other raw HTML, custom styles, nested tables) fails closed with E_VALIDATION plus a line number and writes nothing.',
+  '  Front matter: `name: value` lines between two --- lines at the top fill placeholders (title, subtitle, client, author, date, or any name',
+  '  that `fill` lists); a name with no placeholder is reported.',
+  '  Subtitle: a line that is only italic (*text*), directly under the opening # title, gets the Subtitle style',
+  '  (the style is already italic, so the emphasis is dropped). For italic body text there, put another',
+  '  paragraph first or add plain text to the line.',
+];
+
 // ── Per-command help (every subcommand answers --help/-h with exit 0) ───────
 export function commandHelpText(cmd: string): string | undefined {
   const helps: Record<string, string> = {
@@ -404,16 +418,7 @@ export function commandHelpText(cmd: string): string | undefined {
       'Output is validation-gated before writing (fail-closed).',
       'Refuses to overwrite an existing destination without --force (exit 2 naming the file); --force clobbers.',
       '  --from-md <file.md>  compose a Markdown file into the fresh document before writing (same compose path as compose_document: strict schema gate, quotas, structural checks, per-chunk atomic rollback, inline-span run splitting).',
-      '                        Supported input: #/##/### headings, blank-line paragraphs, flat bullet/ordered lists,',
-      '                        header-row tables, --- dividers, fenced code, [^label] footnotes, inline spans (**bold**,',
-      '                        *italic*, `code`, [text](url)) applied as runs with real hyperlink targets, `> [!NOTE]`-style',
-      '                        alert callouts (NOTE|TIP|IMPORTANT|WARNING|CAUTION compile to callout containers that keep inline formatting), `> quote` blocks (Quote style, nested up to 3 levels), and standalone',
-      '                        block images/charts (![alt](path)) resolved from --allowed-dir. Out-of-scope input',
-      '                        (raw HTML, custom styles, deeper headings, nested lists/tables,',
-      '                        task items) fails closed with E_VALIDATION plus a line number and writes nothing.',
-      '                        Subtitle: a line that is only italic (*text*), directly under the opening # title, gets the',
-      '                        Subtitle style (the style is already italic, so the emphasis is dropped). For italic body',
-      '                        text there, put another paragraph first or add plain text to the line.',
+      ...MARKDOWN_INPUT.map((line) => `                        ${line.trimStart()}`),
       '                        Block image/chart refs are read from the folder of the Markdown file and from --allowed-dir',
       '                        (outside both they are refused). A leading # heading fills the template title when it has one; the other headings then',
       '                        move up one level (## gives Heading 1), so the body keeps a Heading 1.',
@@ -442,16 +447,7 @@ export function commandHelpText(cmd: string): string | undefined {
       '                        defaultTheme, plus chart palette, callout, and code-block defaults where content omits styling.',
       '                        The new document takes the guide\'s palette, Font Family, Heading Font, Code Font, Widow Control and Margin',
       '                        (a --margins you give wins).',
-      'Supported input: # to ###### headings, blank-line paragraphs, bullet and ordered lists (nested too), task lists, the tags <br> <sub> <sup> <u>,',
-      '  header-row tables, --- dividers, fenced code, [^label] footnotes, `> [!NOTE]`-style alert callouts (inline formatting kept), `> quote` blocks (Quote style, up to 3 levels), inline spans (**bold**,',
-      '  *italic*, `code`, [text](url)) applied as runs with real hyperlink targets, and standalone',
-      '  block images/charts (![alt](path)) resolved from --allowed-dir. Out-of-scope input',
-      '  (other raw HTML, custom styles, nested tables) fails closed with E_VALIDATION plus a line number and writes nothing.',
-      '  Front matter: `name: value` lines between two --- lines at the top fill placeholders (title, subtitle, client, author, date, or any name',
-      '  that `fill` lists); a name with no placeholder is reported.',
-      '  Subtitle: a line that is only italic (*text*), directly under the opening # title, gets the Subtitle style',
-      '  (the style is already italic, so the emphasis is dropped). For italic body text there, put another',
-      '  paragraph first or add plain text to the line.',
+      ...MARKDOWN_INPUT,
       'Exit 0 ok · 1 read/validation/compose failure · 2 bad template/args.',
     ].join('\n'),
     compose: [

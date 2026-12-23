@@ -293,7 +293,13 @@ export function replaceEverywhere(op: BaseOperation, ast: DocumentAST, parser: D
   }
   const warnings = [...(outcome?.warnings ?? [])];
   const kinds = [...new Set(changed)];
-  if (kinds.length > 0) warnings.push(`The change is also in the ${kinds.length === 1 ? kinds[0] : `${kinds.slice(0, -1).join(', ')} and ${kinds.at(-1)}`}.`);
+  if (kinds.length > 0) {
+    const places = kinds.length === 1 ? kinds[0] : `${kinds.slice(0, -1).join(', ')} and ${kinds.at(-1)}`;
+    // Where a count of replacements is given, it already holds these: a second sentence reads like more of them.
+    const counted = warnings.findIndex((w) => /^Replaced \d+ occurrences /.test(w));
+    if (counted >= 0) warnings[counted] = `${warnings[counted].replace(/\.$/, '')}, counting the ${places}.`;
+    else warnings.push(`The change is also in the ${places}.`);
+  }
   return { warnings, ...(outcome?.revisionIds?.length ? { revisionIds: outcome.revisionIds } : {}) };
 }
 
