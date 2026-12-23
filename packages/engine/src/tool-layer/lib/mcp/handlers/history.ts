@@ -6,7 +6,7 @@ import * as fsp from 'fs/promises';
 import { assertFileUnchanged, getEngineErrorCode, type OriginalInfo } from '../../../../internal';
 import { assertWriteTargetNoSymlink, checkoutCommit, commitChange, assertHistoryReadyForWrite, getHistory, getSidecarHistoryWarning, INCOMPLETE_SNAPSHOT_WARNING, trackedPredicateFor, writeFileNoFollow } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
-import { collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, resolveSessionOriginal } from '../../session-store';
+import { collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, resolveSessionOriginal, assertSessionFileInReach } from '../../session-store';
 import {
   mcpError,
   mcpErrorFrom,
@@ -88,6 +88,7 @@ export async function handleGetDocumentHistory(
   const offset = parsed.data.offset ?? 0;
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
+      assertSessionFileInReach(handle.filePath);
       // Serialized with save/revert/redo commits on this session: the path is
       // snapshotted inside the per-handle mutex so readers never observe a
       // half-moved file target. Read-only: revision markers, dirty state and
@@ -238,6 +239,7 @@ export async function handleRevertDocument(
   const reasonText = reasonProvided ? sanitizeCommitMessage(parsed.data.reason, '') : '';
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
+      assertSessionFileInReach(handle.filePath);
       if (handle.revision !== handle.savedRevision && discardUnsaved === false) {
         const pending = handle.revision - handle.savedRevision;
         throw Object.assign(
@@ -544,6 +546,7 @@ export async function handleRedoDocument(
   }
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
+      assertSessionFileInReach(handle.filePath);
       const peeked = handle.redoStack[handle.redoStack.length - 1];
       if (!peeked) {
         throw Object.assign(new Error('redo_document: nothing to redo (already at the latest state)'), {
@@ -799,6 +802,7 @@ export async function handlePreviewRevert(
   const steps = parsed.data.steps ?? 1;
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
+      assertSessionFileInReach(handle.filePath);
       if (!sidecarRepoExists(handle.filePath)) {
         throw Object.assign(new Error('preview_revert: no saved history for this session yet'), {
           code: 'E_NOT_FOUND',

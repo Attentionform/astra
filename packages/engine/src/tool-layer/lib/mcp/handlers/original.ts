@@ -4,7 +4,7 @@ import { createHash } from 'crypto';
 import { DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, exportOriginal } from '../../../../internal';
 import { readOriginal, replaceFileAtomic, createVerifiedBackup, newRestoreBackupPath, getHistory, checkoutCommit, commitChange, isTrackedPackageFile, assertHistoryReadyForWrite, captureHistoryState, historyChangedSince, rollbackReplacedFile } from '../../../../internal';
 import type { DocHandle, McpSessionStore } from '../../session-store';
-import { collectTrackedExtrasForGit, resolveSessionOriginal, validateSaveTarget } from '../../session-store';
+import { collectTrackedExtrasForGit, resolveSessionOriginal, validateSaveTarget, assertSessionFileInReach } from '../../session-store';
 import { ExportOriginalDocumentSchema, RestoreOriginalDocumentSchema } from '../schemas';
 import { invalidInput, mcpErrorFrom } from '../errors';
 import { validateForBaseline, adoptBaseline } from '../baseline-gate';
@@ -30,6 +30,7 @@ export async function handleExportOriginalDocument(store: McpSessionStore, input
   if (!parsed.success) return invalidInput(`export_original_document: ${parsed.error.message}`);
   try {
     return await store.withSession(parsed.data.sessionId, async handle => {
+      assertSessionFileInReach(handle.filePath);
       if (!path.isAbsolute(handle.filePath)) refuse('E_VALIDATION', 'This memory session has no retained original.');
       await requireAvailableOriginal(handle);
       const outPath = validateSaveTarget(parsed.data.outPath);
@@ -67,6 +68,7 @@ export async function handleRestoreOriginalDocument(store: McpSessionStore, inpu
   if (!parsed.success) return invalidInput(`restore_original_document: ${parsed.error.message}`);
   try {
     return await store.withSession(parsed.data.sessionId, async handle => {
+      assertSessionFileInReach(handle.filePath);
       if (!path.isAbsolute(handle.filePath)) refuse('E_VALIDATION', 'This memory session has no retained original.');
       await requireAvailableOriginal(handle);
       if (handle.revision !== handle.savedRevision && !parsed.data.discard) refuse('E_CONFLICT', 'The session has unsaved edits. Save first, or explicitly pass discard:true.');

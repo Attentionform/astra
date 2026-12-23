@@ -109,3 +109,31 @@ describe('a document that the host handed over from another folder', () => {
     expect(JSON.stringify(reply)).not.toContain(mine);
   });
 });
+
+describe('the history of a document handed over from another folder', () => {
+  for (const folders of [0, 1]) {
+    it(`is out of the agent's reach, and the file stays as it is (${folders} roots)`, async () => {
+      const file = join(other, `kept-${folders}.docx`);
+      const held = await Document.create({ markdown: 'First.' });
+      await held.save(file);
+      await held.close();
+      const host = await Document.open(file, { history: true });
+      await host.addParagraph('Second.');
+      await host.save();
+      await host.addParagraph('Third.');
+      await host.save();
+      const before = readFileSync(file);
+      const kit = full({ roots: folders ? [mine] : [] });
+      const sessionId = kit.adopt(host);
+      for (const [name, args] of [['get_document_history', {}], ['preview_revert', { steps: 1 }], ['revert_document', { steps: 1 }], ['redo_document', {}], ['export_original_document', { outPath: 'x.docx' }], ['restore_original_document', {}]] as const) {
+        const reply = await kit.call(name, { sessionId, ...args });
+        expect(reply.ok, `${name}: ${JSON.stringify(reply)}`).toBe(false);
+        expect(JSON.stringify(reply), name).not.toContain(other);
+      }
+      expect(readFileSync(file).equals(before)).toBe(true);
+      // The document itself was handed over, so editing it stays possible.
+      expect((await kit.call('execute_batch', { sessionId, operations: [{ action: 'insert', anchor: 'end', type: 'paragraph', text: 'By the agent.' }] })).ok).toBe(true);
+      await host.close();
+    });
+  }
+});

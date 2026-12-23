@@ -526,6 +526,18 @@ export function getMcpAllowedRoots(): string[] {
 }
 
 /**
+ * A document that a host handed to its agent may live outside the agent's folders. The agent may work on the document, but not on its file:
+ * not read or write its history, its kept original, or the file itself.
+ */
+export function assertSessionFileInReach(filePath: string): void {
+  if (!onlyRootsScoped() || !path.isAbsolute(filePath) || isInsideMcpAllowedRoots(filePath)) return;
+  throw Object.assign(new Error('The file of this document is outside the folders you were given.'), {
+    code: 'E_SANDBOX' as const,
+    remedy: 'Edit the document and leave its file to the program that handed it over.',
+  });
+}
+
+/**
  * Plain-words description of where files may go right now, for error remedies. When the user
  * named folders (--allowed-dir, ASTRA_EXTRA_DOC_ROOTS) those folders are the whole boundary, so
  * the text names them; otherwise it names the defaults and how to widen them.

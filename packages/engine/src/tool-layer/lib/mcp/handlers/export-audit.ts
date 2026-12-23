@@ -1,5 +1,6 @@
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 3031-3156).
 // Zero logic edits.
+import { assertSessionFileInReach } from '../../session-store';
 import { checkoutCommit, getHistory } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
 import {
@@ -63,6 +64,7 @@ export async function handleExportAuditTrail(
   const offset = parsed.data.offset ?? 0;
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
+      assertSessionFileInReach(handle.filePath);
       const filePath = handle.filePath;
       const sessionId = handle.sessionId;
       if (!sidecarRepoExists(filePath)) {
