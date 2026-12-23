@@ -67,6 +67,19 @@ describe('astra setup and entries that changed', () => {
   });
 });
 
+describe.skipIf(process.platform === 'win32')('a Codex that is installed and was never used', () => {
+  beforeEach(() => {
+    fs.mkdirSync(path.join(home, 'bin'));
+    fs.writeFileSync(path.join(home, 'bin', 'codex'), '#!/bin/sh\necho "cannot start" >&2\nexit 1\n', { mode: 0o755 });
+    env.vars.PATH = path.join(home, 'bin');
+  });
+
+  it('has no entry: it is not run, and neither remove nor doctor fails on it', async () => {
+    expect(await cmdSetup(out, ['--remove'], env, null)).toBe(0);
+    expect(assistantChecks(env)).toEqual([]);
+  });
+});
+
 describe('doctor on assistants', () => {
   it('reports an entry that points at a missing program', () => {
     register('cursor', gone(home), env);

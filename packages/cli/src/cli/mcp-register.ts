@@ -80,6 +80,8 @@ const stringMap = (value: unknown): Record<string, string> =>
 
 /** Codex's `astra` entry. Null when Codex says it has none; a Codex that fails or answers something else is an error, not an empty answer. */
 function codexEntry(env: Env): { command?: string; args?: string[]; env?: unknown } | null {
+  // Without its settings file Codex holds no entry, and a Codex that was never used may not even start.
+  if (!fs.existsSync(codexFile(env))) return null;
   const found = findProgram('codex', env);
   if (!found) return null;
   const result = spawn.sync(found, ['mcp', 'get', SERVER_KEY, '--json'], { encoding: 'utf8', timeout: 30_000, env: env.vars });
