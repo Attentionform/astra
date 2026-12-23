@@ -431,7 +431,9 @@ astra sanitize internal_draft.docx for_client.docx --profile recipient --redact-
 astra sanitize internal_draft.docx redline.docx --revisions keep --comments remove
 ```
 
-**Always removed:** author names, edit-session ids, document properties (title, subject, keywords, description, category, company, manager), dates, and picture metadata. The visible text is not changed.
+**Always removed:** author names, edit-session ids, document properties (title, subject, keywords, description, category, status, company, manager, template name, editing time and all custom properties), dates, picture metadata, document variables, the path of an attached template, and the properties of embedded workbooks. In data stored beside the document (`customXml`), email addresses, phone numbers and author fields are removed. The visible text is not changed.
+
+**Removed only with `--redact-pii`:** personal data in the text, in the cells of embedded workbooks, and in the addresses of links and fields (a `mailto:` link keeps its address without this flag). Names inside ordinary text are never detected, so read a document before you send it.
 
 **Said by you:** a document that holds tracked changes, comments or macros is refused until you say what to do with each. Nothing is written, the exit code is 1, and the error (`E_NEEDS_CHOICE`) counts what was found. With `--json` it also has `found` and `requiredOptions`.
 

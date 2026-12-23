@@ -1490,6 +1490,18 @@ export function sanitizeDocumentXml(
     out = attributes.xml;
     peoplePII += text.count + attributes.count;
   }
+  // Data stored beside the document (content-control values, server metadata) is never on the page: it is cleaned with the metadata.
+  if (o.purgePII && partName.startsWith('customXml/')) {
+    const text = redactTextNodePii(out, true);
+    const attributes = redactAttributePii(text.xml, true);
+    out = attributes.xml;
+    peoplePII += text.count + attributes.count;
+    if (o.zeroRetention) out = out.replace(/(<([\w.-]*:)?(?:owner|author|editor|createdBy|modifiedBy)\b[^>]*>)[^<]*(?=<\/)/gi, '$1');
+  }
+  // Variables a macro or add-in stored, and the path of the attached template (which names the user's folder), are never on the page.
+  if (o.purgeAuthors && partName === 'word/settings.xml') {
+    out = out.replace(/<w:docVars>[\s\S]*?<\/w:docVars>|<w:docVars\s*\/>|<w:attachedTemplate\b[^>]*\/>/g, '');
+  }
   if (o.purgeBodyPII && partName !== 'word/people.xml') {
     if (isBodyPartName(partName) || isCommentFamilyPartName(partName)) {
       // w:t prose (split-run aware) first; markers are PII-inert so the
@@ -1876,7 +1888,7 @@ export function sanitizeCorePropertiesXml(
     // An empty dcterms:created / dcterms:modified is not a valid W3CDTF date and
     // Word refuses to open the file ("The file appears to be corrupted"). Both
     // elements are optional in core properties, so remove them instead.
-    for (const tag of ['dcterms:created', 'dcterms:modified']) {
+    for (const tag of ['dcterms:created', 'dcterms:modified', 'cp:lastPrinted', 'cp:contentStatus', 'dc:identifier', 'cp:version']) {
       const re = new RegExp(`<${tag}\\b[^>]*?(?:/>|>[\\s\\S]*?</${tag}\\s*>)`, 'g');
       const found = out.match(re);
       if (found) {
@@ -1927,7 +1939,11 @@ export function sanitizeAppPropertiesXml(
     }
   }
   // The template a file was made from and the minutes spent editing it say who worked on it and how.
-  if (o.zeroRetention) out = out.replace(/<(Template|TotalTime)>[^<]*<\/\1>/g, '');
+  if (o.zeroRetention) {
+    out = out.replace(/<(Template|TotalTime|HyperlinkBase)>[^<]*<\/\1>/g, '');
+    // The titles of the parts repeat the title that core.xml no longer has; the two lists belong together.
+    out = out.replace(/<(HeadingPairs|TitlesOfParts)>[\s\S]*?<\/\1>/g, '');
+  }
   return { xml: out, purgedAuthors, purgedPII };
 }
 
@@ -1947,6 +1963,8 @@ export function sanitizeCustomPropertiesXml(
   const o = resolveOptions(opts);
   let out = xml;
   if (o.purgeAuthors) out = out.replace(/<property\b[^>]*\bname="AstraTemplate"[^>]*>[\s\S]*?<\/property>/g, '');
+  // Custom properties are whatever somebody typed (a client, a matter, a person): document properties all go.
+  if (o.zeroRetention) out = out.replace(/<property\b[\s\S]*?<\/property>/g, '');
   let purgedPII = 0;
   if (o.purgePII) {
     const emailRe = new RegExp(EMAIL_RE.source, 'g');
@@ -2103,8 +2121,10 @@ export function stripImageExif(buf: Buffer, fileName: string): { buf: Buffer; st
  */
 export function sanitizeEmbeddedWorkbookBytes(
   buf: Buffer,
-  outerName: string
+  outerName: string,
+  options?: SanitizeOptions
 ): { buf: Buffer; purgedPII: number } {
+  const o = resolveOptions(options);
   const none = { buf, purgedPII: 0 };
   if (!buf || buf.length < 4) return none;
   let inner: AdmZip;
@@ -2138,12 +2158,20 @@ export function sanitizeEmbeddedWorkbookBytes(
     }
     const xml = data.toString('utf8');
     assertNoForbiddenMarkup(xml, `${outerName}!${innerName}`);
-    const textRes = redactTextNodePii(xml, true);
-    const attrRes = redactAttributePii(textRes.xml, true);
-    purgedPII += textRes.count + attrRes.count;
-    if (attrRes.xml !== xml) {
+    let next = xml;
+    // The workbook's own properties name who made it: metadata, as the document's are.
+    if (o.purgeAuthors && innerName === 'docProps/core.xml') next = sanitizeCorePropertiesXml(next, o).xml;
+    else if (o.purgeAuthors && innerName === 'docProps/app.xml') next = sanitizeAppPropertiesXml(next, o).xml;
+    // The cells are what the chart shows: changed only when the visible text is to be redacted.
+    if (o.purgeBodyPII) {
+      const textRes = redactTextNodePii(next, true);
+      const attrRes = redactAttributePii(textRes.xml, true);
+      purgedPII += textRes.count + attrRes.count;
+      next = attrRes.xml;
+    }
+    if (next !== xml) {
       changed = true;
-      inner.updateFile(innerName, Buffer.from(attrRes.xml, 'utf8'));
+      inner.updateFile(innerName, Buffer.from(next, 'utf8'));
     }
   }
   if (!changed) return { buf, purgedPII };
@@ -2152,7 +2180,7 @@ export function sanitizeEmbeddedWorkbookBytes(
 }
 
 const XML_PART_RE =
-  /^(word\/document\.xml|word\/styles\.xml|word\/stylesWithEffects\.xml|word\/numbering\.xml|word\/comments\.xml|word\/commentsExtended\.xml|word\/footnotes\.xml|word\/endnotes\.xml|word\/settings\.xml|word\/header.*\.xml|word\/footer.*\.xml|word\/people\.xml|word\/glossary\/.*\.xml|word\/customXml\/.*\.xml|word\/charts\/.*\.xml|word\/embeddings\/.*\.xml)$/i;
+  /^(word\/document\.xml|word\/styles\.xml|word\/stylesWithEffects\.xml|word\/numbering\.xml|word\/comments\.xml|word\/commentsExtended\.xml|word\/footnotes\.xml|word\/endnotes\.xml|word\/settings\.xml|word\/header.*\.xml|word\/footer.*\.xml|word\/people\.xml|word\/glossary\/.*\.xml|word\/customXml\/.*\.xml|word\/charts\/.*\.xml|word\/embeddings\/.*\.xml|customXml\/.*\.xml)$/i;
 
 /** A read/write view of a package map, so the comment helpers that work on a parser's zip can work on it. */
 function bufferZipAdapter(files: Map<string, Buffer>, touched?: Set<string>): DocxZipAdapter {
@@ -2403,9 +2431,14 @@ export function sanitizePackageEntries(
       propsPII += r.purgedPII;
       if (r.xml !== xml) touched.add(name);
       out.set(name, Buffer.from(r.xml, 'utf8'));
-    } else if (isEmbeddingWorkbookPartName(name) && o.purgeBodyPII) {
+    } else if (name === 'word/_rels/settings.xml.rels' && o.purgeAuthors) {
+      const xml = data.toString('utf8');
+      const next = xml.replace(/<Relationship\b[^>]*\/attachedTemplate"[^>]*\/>/g, '');
+      if (next !== xml) touched.add(name);
+      out.set(name, Buffer.from(next, 'utf8'));
+    } else if (isEmbeddingWorkbookPartName(name) && (o.purgeBodyPII || o.purgeAuthors)) {
       scanned.add(name);
-      const r = sanitizeEmbeddedWorkbookBytes(Buffer.from(data), name);
+      const r = sanitizeEmbeddedWorkbookBytes(Buffer.from(data), name, o);
       bodyPII += r.purgedPII;
       if (!r.buf.equals(Buffer.from(data))) touched.add(name);
       out.set(name, r.buf);

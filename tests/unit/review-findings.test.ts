@@ -76,3 +76,36 @@ describe('metadata that must go', () => {
     expect(scrubDocxBuffer(fixture()).report.ok).toBe(true);
   });
 });
+
+describe('hidden data in the other parts of a package', () => {
+  const SECRET = 'jane.roe';
+  async function leaky(): Promise<Buffer> {
+    const doc = await Document.create({ markdown: 'Plain text.' });
+    const zip = new AdmZip(await doc.toBuffer());
+    await doc.close();
+    const put = (name: string, xml: string) => (zip.getEntry(name) ? zip.updateFile(name, Buffer.from(xml)) : zip.addFile(name, Buffer.from(xml)));
+    const edit = (name: string, from: RegExp, to: string) => put(name, zip.readAsText(name).replace(from, to));
+    put('docProps/custom.xml', `<?xml version="1.0"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Client"><vt:lpwstr>${SECRET}</vt:lpwstr></property></Properties>`);
+    edit('docProps/app.xml', /<\/Properties>/, `<HyperlinkBase>C:/Users/${SECRET}/</HyperlinkBase><TitlesOfParts><vt:vector xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes" size="1" baseType="lpstr"><vt:lpstr>${SECRET} merger</vt:lpstr></vt:vector></TitlesOfParts></Properties>`);
+    edit('docProps/core.xml', /<\/cp:coreProperties>/, `<cp:contentStatus>${SECRET}</cp:contentStatus><cp:version>${SECRET}</cp:version></cp:coreProperties>`);
+    put('customXml/item1.xml', `<?xml version="1.0"?><meta><owner>${SECRET}@acme.com</owner></meta>`);
+    edit('word/settings.xml', /<\/w:settings>/, `<w:docVars><w:docVar w:name="who" w:val="${SECRET}"/></w:docVars></w:settings>`);
+    const book = new AdmZip();
+    book.addFile('docProps/core.xml', Buffer.from(`<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>${SECRET}</dc:creator></cp:coreProperties>`));
+    put('word/embeddings/book.xlsx', '');
+    zip.updateFile('word/embeddings/book.xlsx', book.toBuffer());
+    return zip.toBuffer();
+  }
+
+  it('is removed for a recipient', async () => {
+    const out = new AdmZip(sanitizeDocxBuffer(await leaky(), { profile: 'recipient' }).buffer);
+    const left: string[] = [];
+    for (const entry of out.getEntries()) {
+      if (entry.entryName.endsWith('.xlsx')) {
+        for (const inner of new AdmZip(entry.getData()).getEntries()) if (inner.getData().toString().includes(SECRET)) left.push(`${entry.entryName}!${inner.entryName}`);
+      } else if (entry.getData().toString('utf8').includes(SECRET)) left.push(entry.entryName);
+    }
+    expect(left).toEqual([]);
+    expect(out.readAsText('word/document.xml')).toContain('Plain text.');
+  });
+});
