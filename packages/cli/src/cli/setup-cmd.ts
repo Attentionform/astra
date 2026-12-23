@@ -9,6 +9,7 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { selfCommand } from './self-command';
+import { looksLikeAstra, missingProgram, registrationCommand, startsThisProgram } from './entries';
 import { allowedDirError } from './named-files';
 import { doctorChecks, printChecks } from './doctor-cmd';
 import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Env } from './mcp-register';
@@ -60,12 +61,6 @@ async function askFolder(out: GlobalOpts, ask: Ask, env: Env): Promise<string | 
   return null;
 }
 
-/** Whether an entry starts this install of ASTra: the same program, and under Node the same script. */
-function startsThisProgram(command: string[], env: Env): boolean {
-  const plain = (part: string) => (env.platform === 'win32' ? path.resolve(part).toLowerCase() : path.resolve(part));
-  return selfCommand().every((part, i) => command[i] !== undefined && plain(command[i]) === plain(part));
-}
-
 /** The folders that an entry names with --allowed-dir. */
 function allowedDirs(command: string[] | null): string[] {
   const dirs: string[] = [];
@@ -80,11 +75,16 @@ function allowedDirs(command: string[] | null): string[] {
 function remove(out: GlobalOpts, env: Env): number {
   const removed: string[] = [];
   const failed: string[] = [];
+  const left: string[] = [];
   for (const id of IDS()) {
     try {
       const command = currentCommand(id, env);
-      // An entry that starts another copy of ASTra (an npm install, say) belongs to that copy, and so does the skill there.
-      if (command !== null && !startsThisProgram(command, env)) continue;
+      // An entry that starts another copy of ASTra (an npm install, say) belongs to that copy, and so does the skill there. One whose
+      // program is gone belongs to nobody any more, such as this install under an earlier Node.js.
+      if (command !== null && !startsThisProgram(command, env) && !(looksLikeAstra(command) && missingProgram(command) !== null)) {
+        left.push(`the astra server in ${ASSISTANTS[id].label}: it starts ${command.join(' ')}`);
+        continue;
+      }
       if (command !== null && unregister(id, env).action === 'removed') removed.push(`the astra server in ${ASSISTANTS[id].label}`);
     } catch (err: unknown) {
       failed.push(`${ASSISTANTS[id].label}: ${err instanceof Error ? err.message : String(err)}`);
@@ -97,9 +97,11 @@ function remove(out: GlobalOpts, env: Env): number {
     }
   }
   for (const line of removed) print(out, `removed ${line}`);
-  if (removed.length === 0 && failed.length === 0) print(out, 'Nothing to remove.');
-  if (failed.length > 0) return failWithCode(out, `not everything was removed. ${failed.join('; ')}`, 'E_IO', { removed }, 'remove the rest by hand');
-  printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, removed });
+  for (const line of left) print(out, `left ${line}`);
+  if (left.length > 0) print(out, `What was left belongs to another ASTra. Run \`${CLI_NAME} setup --remove\` with that one, or take the entry out of the assistant's settings.`);
+  if (removed.length === 0 && left.length === 0 && failed.length === 0) print(out, 'Nothing to remove.');
+  if (failed.length > 0) return failWithCode(out, `not everything was removed. ${failed.join('; ')}`, 'E_IO', { removed, left }, 'remove the rest by hand');
+  printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, removed, left });
   return EXIT_OK;
 }
 
@@ -213,7 +215,7 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
     }
     if (mcp) {
       for (const id of ids) {
-        const command = [...selfCommand(), 'mcp', ...foldersOf.get(id)!.flatMap((dir) => ['--allowed-dir', dir])];
+        const command = [...registrationCommand(env), 'mcp', ...foldersOf.get(id)!.flatMap((dir) => ['--allowed-dir', dir])];
         try {
           const change = register(id, command, env);
           results.push({ assistant: id, what: 'mcp', ...change });
@@ -229,7 +231,7 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
       }
     }
     // ASTra that cannot check a document cannot save one, so that is a setup that failed, whatever was written into the assistants.
-    const checks = await doctorChecks();
+    const checks = await doctorChecks(env);
     const broken = checks.filter((check) => check.state === 'broken');
     printChecks(out, checks);
     const wrong = [...problems, ...broken.map((check) => `${check.name}: ${check.detail}`)];

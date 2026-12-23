@@ -80,7 +80,10 @@ describe('astra setup', () => {
 
   it('leaves the entry and the skill of another install of ASTra that runs with the same Node', async () => {
     await cmdSetup(out, ['--assistants', 'cursor', '--yes'], env, null);
-    register('cursor', [process.execPath, '/elsewhere/astra/cli.js', 'mcp'], env);
+    const other = path.join(home, 'elsewhere', 'astra', 'cli.js');
+    fs.mkdirSync(path.dirname(other), { recursive: true });
+    fs.writeFileSync(other, '');
+    register('cursor', [process.execPath, other, 'mcp'], env);
     expect(await cmdSetup(out, ['--remove'], env, null)).toBe(0);
     expect(currentCommand('cursor', env)).not.toBeNull();
     expect(has('.cursor', 'skills', 'astra', 'SKILL.md')).toBe(true);

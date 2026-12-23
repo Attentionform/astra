@@ -34,6 +34,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- `astra setup --remove` takes out its own entries whose program is gone (after a Node.js upgrade), and names the entries it leaves. `astra doctor` reports an entry that points at a missing program and a skill from another version. Setup writes the `node` on PATH when it is the one running, which survives upgrades of installs such as Homebrew's.
+- The npm command line now depends on the MCP server package, which depends on the engine, each at the exact version of the release; before, the command line held its own copy of both and downloaded an engine it never loaded.
 - A new `technical-spec` with a style guide had its sample body kept, as if edited; the first compose now replaces it.
 - Text after a table of contents is no longer listed under its title "Contents".
 - `trackedChange` accept and reject take a cell address, so the changes of one cell can be resolved.

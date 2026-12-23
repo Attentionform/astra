@@ -1,7 +1,9 @@
 /** `astra doctor`: says what works on this machine and, for each missing piece, how to get it. */
+import { assistantChecks } from './entries';
+import { currentEnv, type Env } from './mcp-register';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DocxParser, getVisualBackendStatus, type VisualBackendStatus } from '@attentionform/astra-engine';
+import { DocxParser, getVisualBackendStatus, type VisualBackendStatus } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } from './output';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { findConfigFile, readConfig } from './project-config';
@@ -90,8 +92,8 @@ function configCheck(): DoctorCheck {
 }
 
 /** What works on this machine. */
-export async function doctorChecks(): Promise<DoctorCheck[]> {
-  return [await validatorCheck(), previewCheck(getVisualBackendStatus()), historyCheck(), configCheck()];
+export async function doctorChecks(env: Env = currentEnv()): Promise<DoctorCheck[]> {
+  return [await validatorCheck(), previewCheck(getVisualBackendStatus()), historyCheck(), configCheck(), ...assistantChecks(env)];
 }
 
 /** The checks as a person reads them (nothing under --json). */
