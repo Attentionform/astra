@@ -79,3 +79,17 @@ def test_a_sanitized_copy_never_closes_the_callers_document(command, upload):
         assert data[:2] == b"PK" and report["kept"]["revisions"] == 0
         assert doc.list_revisions()["revisions"], "the document itself is unchanged and still open"
         assert _left(astra._scratch()) == []
+
+
+def test_errors_name_what_a_python_caller_can_do(command, tmp_path):
+    with Astra(roots=[str(tmp_path)], command=command) as astra:
+        doc = astra.create(markdown="Text.")
+        with pytest.raises(AstraError) as failure:
+            doc.batch([{"action": "comment", "operation": "reply", "commentId": 99, "text": "x"}])
+        with pytest.raises(AstraError) as outside:
+            astra.open(str(tmp_path.parent / "elsewhere.docx"))
+        for error in (failure.value, outside.value):
+            said = f"{error.message} {error.remedy}"
+            for word in ("inspect_document", "search_content", "open_document", "execute_batch", "--allowed-dir", "ASTRA_EXTRA_DOC_ROOTS"):
+                assert word not in said, said
+        assert "roots" in outside.value.remedy

@@ -11,7 +11,7 @@ import threading
 from typing import Any, Dict, List, Optional, Sequence
 
 from ._binary import bundled_validator_env, find_command
-from .errors import AstraError, WorkerCrashed, WorkerStartError, WorkerTimeout, error_from_body, SessionError
+from .errors import AstraError, WorkerCrashed, WorkerStartError, WorkerTimeout, error_from_body, SessionError, in_library_words
 
 PROTOCOL = 1
 DEFAULT_TIMEOUT = 120.0
@@ -223,6 +223,11 @@ class WorkerClient:
         future = self.submit(method, params, timeout=timeout, only_roots=only_roots)
         try:
             return future.result(None if timeout is None else timeout + self.margin)
+        except AstraError as err:
+            # `only_roots` marks an agent's call, which keeps the tool names; the program's own calls speak of its methods.
+            if only_roots is None:
+                raise in_library_words(err) from None
+            raise
         except concurrent.futures.TimeoutError:
             self.cancel(future)
             with self._lock:

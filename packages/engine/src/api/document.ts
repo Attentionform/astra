@@ -59,15 +59,32 @@ import type { DocumentAST } from '../ast';
  * The error that `Document` throws. Handle a failure by its `code` (one of `ENGINE_ERROR_CODES`); `remedy` says what to do about it.
  * A failed batch is a `BatchError`, a file that fails the Office schema is an `OoxmlValidationError`, and a document that is closed or has no file path is an `AstraError` with code `E_STATE`.
  */
+/** The engine is shared with the MCP server and the command line, and its advice names their tools and flags: a library caller has methods. */
+const LIBRARY_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/; MCP execute_batch allowedDir; CLI batch --allowed-dir/g, ''],
+  [/\s*\(CLI --allowed-dir\)/g, ''],
+  [/--allowed-dir\b/g, 'allowedDir'],
+  [/`astra search [^`]*`|\bastra search <docx> <text>|\bastra search\b/g, 'doc.search()'],
+  [/`astra inspect`|\bastra inspect\b|\bget_document_toon(\(\))?|\binspect_document\b/g, 'doc.inspect()'],
+  [/\bsearch_content\b/g, 'doc.search()'],
+  [/\bopen_document\b/g, 'Document.open()'],
+  [/\bnew_document\b/g, 'Document.create()'],
+  [/\bsave_document\b/g, 'doc.save()'],
+  [/\bclose_document\b/g, 'doc.close()'],
+  [/\bexecute_batch\b/g, 'doc.batch()'],
+  [/\bcompose_document\b/g, 'doc.compose()'],
+];
+const inLibraryWords = (text: string): string => LIBRARY_WORDS.reduce((said, [from, to]) => said.replace(from, to), text);
+
 export class AstraError extends Error {
   public readonly code: EngineErrorCode;
   public readonly remedy: string;
 
   constructor(code: EngineErrorCode, message: string, remedy?: string, options?: { cause?: unknown }) {
-    super(message, options);
+    super(inLibraryWords(message), options);
     this.name = 'AstraError';
     this.code = code;
-    this.remedy = remedy ?? getEngineRemedy(code);
+    this.remedy = inLibraryWords(remedy ?? getEngineRemedy(code));
   }
 }
 

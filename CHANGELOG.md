@@ -33,6 +33,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- An error from the TypeScript or Python library names the library's methods (`doc.inspect()`, `roots=[...]`), not MCP tools or command-line flags.
 - A failed batch carries its remedy in `remedy` (before, Python and agent tools said "Batch failed") and no longer repeats it in the message. Python raises `SandboxError`, `ValidationError` and `SessionError` where it raised the plain `AstraError`.
 - Fixes found in review: an agent's call reads no style guide beside a document from another folder; `sanitize` asks for a choice also when a file uses another prefix for the Word namespace, removes commenter account ids of every provider, and the template name and editing time; `opencode` entries keep added fields when moved; a failing Codex is reported as itself.
 - `astra history <file> --record` adds a change made by another program to the history, and a refused revert or redo names it.

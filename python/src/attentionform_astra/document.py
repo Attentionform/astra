@@ -5,7 +5,7 @@ import os
 import tempfile
 from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Sequence, Union, Tuple
 
-from .errors import AstraError, BatchError, SessionError, ValidationError, error_from_body
+from .errors import AstraError, BatchError, SessionError, ValidationError, error_from_body, in_library_words
 
 if TYPE_CHECKING:  # pragma: no cover
     from .astra import Astra
@@ -146,7 +146,7 @@ class Document:
                 raise BatchError(err.code, err.message, err.remedy, details=err.details) from None
             raise
         if isinstance(result, dict) and result.get("ok") is False:
-            raise error_from_body(result, batch=batch)
+            raise in_library_words(error_from_body(result, batch=batch))
         return result
 
     def _lost(self) -> SessionError:

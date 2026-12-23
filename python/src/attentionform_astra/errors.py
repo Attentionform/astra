@@ -1,6 +1,7 @@
 """Exceptions. Every error that the engine reports keeps its code, its message and its remedy."""
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, Optional
 
 
@@ -76,6 +77,34 @@ _BY_CODE = {
     "E_TIMEOUT": WorkerTimeout,
     "E_NEEDS_CHOICE": NeedsChoiceError,
 }
+
+
+#: The program behind the SDK also serves the command line and MCP, and its advice names their flags and tools: a Python caller has methods.
+_LIBRARY_WORDS = [
+    (re.compile(r"name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS"), "add its folder to Astra(roots=[...])"),
+    (re.compile(r"start the server with --allowed-dir <folder> to allow another folder"), "add the folder to Astra(roots=[...])"),
+    (re.compile(r"; MCP execute_batch allowedDir; CLI batch --allowed-dir|\s*\(CLI --allowed-dir\)"), ""),
+    (re.compile(r"--allowed-dir(?: <\w+>)?(?: or ASTRA_EXTRA_DOC_ROOTS)?|ASTRA_EXTRA_DOC_ROOTS"), "Astra(roots=[...])"),
+    (re.compile(r"`astra search [^`]*`|\bastra search(?: <docx> <text>)?|\bsearch_content\b"), "doc.search()"),
+    (re.compile(r"`astra inspect`|\bastra inspect\b|\bget_document_toon(?:\(\))?|\binspect_document\b"), "doc.inspect()"),
+    (re.compile(r"\bopen_document\b"), "astra.open()"),
+    (re.compile(r"\bnew_document\b"), "astra.create()"),
+    (re.compile(r"\bsave_document\b"), "doc.save()"),
+    (re.compile(r"\bclose_document\b"), "doc.close()"),
+    (re.compile(r"\bexecute_batch\b"), "doc.batch()"),
+    (re.compile(r"\bcompose_document\b"), "doc.compose()"),
+]
+
+
+def _words(text: str) -> str:
+    for pattern, instead in _LIBRARY_WORDS:
+        text = pattern.sub(instead, text)
+    return text
+
+
+def in_library_words(error: AstraError) -> AstraError:
+    """The same error, saying what a Python caller can do. Not for an agent's calls: an agent has the tools that the message names."""
+    return type(error)(error.code, _words(error.message), _words(error.remedy) if error.remedy else error.remedy, details=error.details, maybe_applied=error.maybe_applied)
 
 
 def error_from_body(body: Dict[str, Any], *, batch: bool = False) -> AstraError:
