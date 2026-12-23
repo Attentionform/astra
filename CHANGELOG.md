@@ -34,6 +34,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A path with spaces is hidden whole in errors: no part of a folder or user name stays behind.
+- `astra replace` reports the count of what it replaced as a note, not as a warning.
 - `astra serve --http` refuses `visual_inspect`'s `outputDir` with its own message, also when it is a path.
 - A Codex that is installed and was never set up no longer makes `astra setup --remove` or `astra doctor` report a failure.
 - The report cover no longer warns about its own header contrast: a cell with no text has none to read. Style findings are now said by every way of writing: `Document.save` (`styleWarnings`), and `create`, `import`, `compose` and `batch` with `--style-guide` (`STYLE` lines, and `styleWarnings` as `{ nodeId, rule, message }` in `--json`, the guide's own notes included as `guide-parse`).

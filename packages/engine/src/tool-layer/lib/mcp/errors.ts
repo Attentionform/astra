@@ -5,7 +5,7 @@
 import { splitAtRemedy, outsideQuotations } from '../../../errors';
 import { getEngineErrorCode, type EngineErrorCode } from '../../../internal';
 import { redactHostPaths } from '../../../internal';
-import { isInsideMcpAllowedRoots } from '../session-store';
+import { isInsideMcpAllowedRoots, getMcpAllowedRoots } from '../session-store';
 
 /**
  * Host paths in errors are redacted, because the client is usually a model. A worker whose client is the program on
@@ -19,7 +19,7 @@ export function showHostPathsInErrors(shown: boolean): void {
 
 /** A remedy names a path only inside the allowed folders: the client works there, and a recovery backup or a lock
  * to remove is found there. Every other host path is redacted. */
-const redactRemedy = (text: string): string => (hostPathsShown ? text : redactHostPaths(text, isInsideMcpAllowedRoots));
+const redactRemedy = (text: string): string => (hostPathsShown ? text : redactHostPaths(text, isInsideMcpAllowedRoots, getMcpAllowedRoots()));
 
 // ── Error contract ───────────────────────────────────────────────────────────
 // Q0b: full central engine set (previously the 7-code subset below;
@@ -47,7 +47,7 @@ export interface McpErrorShape {
 
 export function mcpError(code: McpErrorCode, message: string, remedy: string): McpErrorShape {
   const said = splitAtRemedy(message);
-  return { ok: false, code, message: rewritePhantomMcpToolNames(hostPathsShown ? said.words : redactHostPaths(said.words)), remedy: rewritePhantomMcpToolNames(redactRemedy(said.remedy ?? remedy)) };
+  return { ok: false, code, message: rewritePhantomMcpToolNames(hostPathsShown ? said.words : redactHostPaths(said.words, undefined, getMcpAllowedRoots())), remedy: rewritePhantomMcpToolNames(redactRemedy(said.remedy ?? remedy)) };
 }
 
 /**
@@ -122,7 +122,7 @@ export function sanitizeMcpClientMessage(raw: unknown): string {
   // Windows drive-letter (C:\…) + UNC (\\host\share) shapes. Bare project-
   // relative paths are left intact (only absolute shapes redact).
   // NOTE: longest-prefix bases first so /private/tmp/… matches as one unit.
-  if (!hostPathsShown) text = redactHostPaths(text);
+  if (!hostPathsShown) text = redactHostPaths(text, undefined, getMcpAllowedRoots());
   // Collapse leftover ` (…:line:col)` remnants after redaction.
   text = text.replace(/\s*\([^\n()]*:\d+:\d+\)/g, '');
   if (text.length > 2000) text = text.slice(0, 2000);

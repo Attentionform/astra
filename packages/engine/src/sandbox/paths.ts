@@ -1,3 +1,4 @@
+import os from 'node:os';
 /**
  * Q0a central sandbox path jail (single source of truth).
  *
@@ -288,19 +289,32 @@ export function writeFileNoFollowSync(
  * every absolute path is replaced with `[redacted-path]`. POSIX homes, temp and system folders, macOS
  * `/private` and `/Users`, Windows drive letters and UNC shares are covered; a relative path is kept. `keep`
  * may spare a path the caller already knows (one inside the folders it works in).
+ *
+ * A folder name may hold spaces. `known` names folders that are hidden whole whatever they are called (the home
+ * and temporary folders always are); elsewhere a space belongs to the path when a separator follows within a few
+ * words, so that no part of a name such as `John Smith` stays behind.
  */
-export function redactHostPaths(raw: string, keep?: (path: string) => boolean): string {
+export function redactHostPaths(raw: string, keep?: (path: string) => boolean, known: readonly string[] = []): string {
   let text = String(raw ?? '');
-  const redact = (found: string): string => (keep?.(found) ? found : '[redacted-path]');
+  const kept: string[] = [];
+  // A kept path is set aside, so that no later pattern cuts into it.
+  const redact = (found: string): string => (keep?.(found) ? `\uE000${kept.push(found) - 1}\uE000` : '[redacted-path]');
+  const end = '"\'`()\\[\\]\\uE000';
+  const name = `[^\\s\\\\/,:;${end}]+`;
+  // One more character of a path: any but a space or a delimiter, or a space inside a folder name.
+  const step = `(?:[^\\s${end}]|(?<!\\.[A-Za-z0-9]{2,5}) (?=${name}(?: ${name}){0,2}[\\\\/][^\\s${end}]))`;
+  const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const folders = [...new Set([...known, os.homedir(), os.tmpdir()])].filter((folder) => folder.length > 3).sort((a, b) => b.length - a.length);
+  for (const folder of folders) {
+    // Not in the middle of a relative path.
+    text = text.replace(new RegExp(`(?<![\\w.-])${escape(folder)}(?![\\w-])(?:[\\\\/]${step}*)?`, 'g'), redact);
+  }
+  const under = (prefix: string): RegExp => new RegExp(`${prefix}${step}*`, 'g');
   // Longest bases first, so /private/tmp/… is one unit.
-  text = text.replace(/\/private\/[^\s"'`()[ \]]*/g, redact);
-  text = text.replace(/\/home\/[^\s"'`()[ \]]*/g, redact);
-  text = text.replace(/\/tmp\/[^\s"'`()[ \]]*/g, redact);
-  text = text.replace(/\/var\/[^\s"'`()[ \]]*/g, redact);
-  text = text.replace(/\/Users\/[^\s"'`()[ \]]*/g, redact);
+  for (const base of ['private', 'home', 'tmp', 'var', 'Users']) text = text.replace(under(`\\/${base}\\/`), redact);
   // A system folder counts only as a whole name (/data, /data/x), never as the start of a word (/database).
-  text = text.replace(/\/(?:root|etc|opt|usr|srv|mnt|media|data|workspace|app)(?=[/\s"'`()[\]]|$)(?:\/[^\s"'`()[ \]]*)?/g, redact);
-  text = text.replace(/[A-Za-z]:\\[^\s"'`()[ \]]*/g, redact);
-  text = text.replace(/\\\\[^\s"'`()[ \]]+/g, redact);
-  return text;
+  text = text.replace(new RegExp(`\\/(?:root|etc|opt|usr|srv|mnt|media|data|workspace|app)(?=[/\\s${end}]|$)(?:\\/${step}*)?`, 'g'), redact);
+  text = text.replace(under('[A-Za-z]:\\\\'), redact);
+  text = text.replace(under('\\\\\\\\'), redact);
+  return text.replace(/\uE000(\d+)\uE000/g, (_all, index: string) => kept[Number(index)]!);
 }

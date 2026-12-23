@@ -1370,7 +1370,8 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     const resolution = revisionResolutionOf(res);
     if (resolution) print(out, `revisions: resolved=${resolution.resolved} unresolved=${resolution.stuck}`);
     for (const w of batchWarnings) {
-      printStderr(`${CLI_NAME}: WARNING: ${w}`);
+      // The count that `replace` reports says what was done; it is not a warning.
+      printStderr(`${CLI_NAME}: ${/^Replaced \d+ occurrences? of /.test(w) ? 'NOTE' : 'WARNING'}: ${w}`);
     }
     if (resolution && resolution.stuck > 0) printStderr(`${CLI_NAME}: WARNING: ${resolution.summary}`);
     const notTracked = (res as { notTracked?: { operationIndex: number; action: string; reason: string }[] }).notTracked ?? [];
