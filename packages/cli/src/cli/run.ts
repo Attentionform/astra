@@ -20,7 +20,7 @@ import { cmdDoctor } from './doctor-cmd';
 import { cmdSession, runSessionDaemon, sessionDaemonRequested } from './session-cmd';
 import { cmdStats } from './stats-cmd';
 import { cmdVisual } from './visual-cmd';
-import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine';
+import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine/internal';
 import { officeVersionChoices, operationActions, resolveOfficeVersion, setDuplicateParaIdPolicy } from '@attentionform/astra-engine/internal';
 import { isServeRequest, runServe } from './serve-cmd';
 import { cmdMcp } from './mcp-cmd';

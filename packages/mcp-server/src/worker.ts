@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Readable, Writable } from 'stream';
 import { z } from 'zod';
-import { latexToOmml } from '@attentionform/astra-engine';
+import { latexToOmml } from '@attentionform/astra-engine/internal';
 import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots, withOnlyRoots, sanitizeDocxBuffer, SanitizeChoicesSchema, type SanitizeChoices } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { handleInspectDocument, handleOpenBytes } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/handlers/open-inspect';

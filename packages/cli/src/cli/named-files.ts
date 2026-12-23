@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { resolveStyleGuide } from '@attentionform/astra-engine';
+import { resolveStyleGuide } from '@attentionform/astra-engine/internal';
 import { isFileGuideRef } from '@attentionform/astra-engine/internal';
 
 /**

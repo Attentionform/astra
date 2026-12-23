@@ -6,7 +6,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { TEMPLATE_NAMES } from '@attentionform/astra-engine';
+import { TEMPLATE_NAMES } from '@attentionform/astra-engine/internal';
 import { closestNames, isFileGuideRef, isMarkdownTemplateRef, isTemplateFileRef } from '@attentionform/astra-engine/internal';
 
 export const CONFIG_NAME = 'astra.json';

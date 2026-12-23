@@ -1,7 +1,7 @@
 import * as path from 'path';
-import { DocxParser, getEngineErrorCode, getOriginalInfo, exportOriginal, restoreOriginal, validateDocxBuffer } from '@attentionform/astra-engine';
+import { DocxParser, getEngineErrorCode, getOriginalInfo, exportOriginal, restoreOriginal, validateDocxBuffer } from '@attentionform/astra-engine/internal';
 import { checkoutCommit, commitChange, commitStateIfDiffersFromHead, assertHistoryReadyForWrite, getHistory, getHistoryCommitCount, getRepoDir, initAstraRepo, BASELINE_MAX_ERRORS, buildBaseline, INCOMPLETE_SNAPSHOT_WARNING, trackedPredicateFor, judgeAgainstBaseline } from '@attentionform/astra-engine/internal';
-import type { OfficeVersion } from '@attentionform/astra-engine';
+import type { OfficeVersion } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { failHuman, readErrRemedyProp } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';

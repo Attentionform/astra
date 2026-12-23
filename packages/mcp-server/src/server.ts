@@ -31,7 +31,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 // ── Engine wiring: local lib imports ─────────
-import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine';
+import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine/internal';
 import { officeVersionChoices, setDuplicateParaIdPolicy } from '@attentionform/astra-engine/internal';
 import { configureOfficeVersion, serverOfficeVersion } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/validation-target';
 import { setOpenValidationTimeoutMs, setStrictValidationDefault, strictValidationDefault } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/baseline-gate';

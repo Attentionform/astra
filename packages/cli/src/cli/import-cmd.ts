@@ -1,6 +1,6 @@
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { composeDocument, DocxParser, type StyleGuideConfig } from '@attentionform/astra-engine';
+import { composeDocument, DocxParser, type StyleGuideConfig } from '@attentionform/astra-engine/internal';
 import { describePage, isTemplateFileRef, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';

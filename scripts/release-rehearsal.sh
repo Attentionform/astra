@@ -41,4 +41,14 @@ npx --no-install ooxml-validator "$root/packages/ooxml-validator/tests/fixtures/
 npx --no-install astra create "$work/rehearsal.docx" --template memo
 npx --no-install ooxml-validator "$work/rehearsal.docx"
 node -e "require.resolve('@attentionform/astra-mcp-server/package.json'); console.log('mcp server package resolves')"
+# The command line loads the server and the engine from their own packages: its MCP server has to answer, and history has to work.
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"rehearsal","version":"1"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"open_document","arguments":{"path":"rehearsal.docx"}}}' \
+  | (cp "$work/rehearsal.docx" . && { cat; sleep 8; } | npx --no-install astra mcp --allowed-dir "$PWD") > "$work/mcp.out"
+grep -q 'sessionId' "$work/mcp.out"
+echo "rehearsal: the installed command line serves MCP"
+npx --no-install astra history "$work/rehearsal.docx" --init
+npx --no-install astra history "$work/rehearsal.docx"
 echo "rehearsal: ok"

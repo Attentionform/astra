@@ -1,4 +1,4 @@
-import { DocxParser, lintDocumentStyle, type StyleGuideConfig } from '@attentionform/astra-engine';
+import { DocxParser, lintDocumentStyle, type StyleGuideConfig } from '@attentionform/astra-engine/internal';
 import { chartXmlGetterForAst, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { cleanCliMessage, failHuman, failWithCode, inferBatchCode } from './errors';

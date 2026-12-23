@@ -1,6 +1,6 @@
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { assertValidDocx, sanitizeDocxBuffer, SanitizeChoiceError, type SanitizeChoices, type SanitizeOutcome } from '@attentionform/astra-engine';
+import { assertValidDocx, sanitizeDocxBuffer, SanitizeChoiceError, type SanitizeChoices, type SanitizeOutcome } from '@attentionform/astra-engine/internal';
 import { AdmZip, getHistory, PII_COVERAGE, piiCoverageSentence, redactAttributePii, redactBodyPiiInWordText, redactTextNodePii } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { failHuman, failWithCode } from './errors';

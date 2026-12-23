@@ -1,4 +1,4 @@
-import { DocxParser } from '@attentionform/astra-engine';
+import { DocxParser } from '@attentionform/astra-engine/internal';
 import { searchDocument, SEARCH_MAX_LIMIT } from '@attentionform/astra-engine/search';
 import { EXIT_OK, type GlobalOpts, print, printJson } from './output';
 import { failHuman } from './errors';

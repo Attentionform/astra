@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'fs';
 import { headingOfNode, listPicturePlaces, listPlaceholders, picturesCalled, placeholderName, placeholdersCalled, planFill, replacePlaces, type PicturePlace, type PictureSource } from '@attentionform/astra-engine/internal';
-import type { DocumentAST, DocxParser, PlaceholderHit } from '@attentionform/astra-engine';
+import type { DocumentAST, DocxParser, PlaceholderHit } from '@attentionform/astra-engine/internal';
 import { cmdBatch, type OpsFile } from './batch-cmd';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { failWithCode } from './errors';

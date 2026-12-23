@@ -36,24 +36,19 @@
   ],
   "type": "commonjs",
   "scripts": {
-    "build": "node ../../scripts/check-adm-zip-imports.mjs && tsc --noEmit -p tsconfig.json && esbuild src/cli.ts --bundle --packages=external --platform=node --target=node22 --format=cjs --outfile=dist/cli.js --log-level=warning && tsc -p tsconfig.dts.json && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
+    "build": "node ../../scripts/check-adm-zip-imports.mjs && tsc --noEmit -p tsconfig.json && esbuild src/cli.ts --bundle --packages=external --external:@attentionform/* --platform=node --target=node22 --format=cjs --outfile=dist/cli.js --log-level=warning && tsc -p tsconfig.dts.json && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "start": "node dist/cli.js",
     "adm-zip-gate": "node ../../scripts/check-adm-zip-imports.mjs"
   },
   "dependencies": {
-    "@attentionform/astra-engine": "^0.6.0",
-    "@attentionform/ooxml-validator": "^0.6.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@attentionform/astra-engine": "0.6.0",
+    "@attentionform/astra-mcp-server": "0.6.0",
+    "@attentionform/ooxml-validator": "0.6.0",
     "@xmldom/xmldom": "0.8.15",
-    "adm-zip": "0.6.1",
     "cross-spawn": "7.0.6",
-    "isomorphic-git": "^1.25.0",
-    "jsonc-parser": "3.3.1",
-    "marked": "18.0.5",
-    "p-limit": "^3.1.0",
-    "zod": "4.6.7"
+    "jsonc-parser": "3.3.1"
   },
   "devDependencies": {
     "@types/cross-spawn": "6.0.6",

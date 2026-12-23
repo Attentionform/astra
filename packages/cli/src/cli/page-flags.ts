@@ -1,4 +1,4 @@
-import type { NewPageOptions } from '@attentionform/astra-engine';
+import type { NewPageOptions } from '@attentionform/astra-engine/internal';
 
 /** The page flags of `create` and `import`: --page-size, --landscape, --portrait, --margins. */
 export interface PageFlags {
