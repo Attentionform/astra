@@ -11,10 +11,10 @@ import * as path from 'path';
 import type { Readable, Writable } from 'stream';
 import { z } from 'zod';
 import { latexToOmml } from '@attentionform/astra-engine';
-import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots, withOnlyRoots } from '@attentionform/astra-engine/internal';
+import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots, withOnlyRoots, sanitizeDocxBuffer, SanitizeChoicesSchema, type SanitizeChoices } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { handleInspectDocument, handleOpenBytes } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/handlers/open-inspect';
-import { showHostPathsInErrors } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
+import { showHostPathsInErrors, mcpErrorFrom } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
 import { toolTable, describeValidationFailure, toolErrorBody, type Tool, type ToolErrorBody } from '@attentionform/astra-engine/internal/tool-layer/tool-table';
 import packageJson from '../package.json';
 
@@ -92,6 +92,24 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       return handleOpenBytes(s, { bytes: await fs.promises.readFile(staged), ...(author !== undefined ? { author } : {}), ...(stripMacros !== undefined ? { stripMacros } : {}) });
     },
   };
+  // A cleaned copy of a staged file, written beside it: no session is opened, so no document of the client is pushed out by it.
+  const sanitizeCopy: Tool = {
+    schema: z.strictObject({ path: z.string().min(1), outPath: z.string().min(1), ...SanitizeChoicesSchema.shape }),
+    handler: async (_s, input) => {
+      const { path: file, outPath, ...choices } = input as { path: string; outPath: string } & SanitizeChoices;
+      const staged = allowedResultPath(file);
+      const target = allowedResultPath(outPath);
+      if (!staged || !target) return { ok: false, code: 'E_SANDBOX', message: 'The staged file is not inside an allowed folder.', remedy: 'Write it inside a folder named with --allowed-dir.' };
+      try {
+        const { buffer, report } = sanitizeDocxBuffer(await fs.promises.readFile(staged), choices);
+        await fs.promises.writeFile(target, buffer, { mode: 0o600 });
+        return { ok: true, report };
+      } catch (err) {
+        return mcpErrorFrom(err, 'E_VALIDATION', 'Pass the bytes of a .docx file.');
+      }
+    },
+  };
+  const privateMethods: Record<string, Tool> = { open_bytes: openBytes, sanitize_copy: sanitizeCopy };
   const maxLineBytes = options.maxLineBytes ?? WORKER_DEFAULT_LIMITS.maxLineBytes;
   const defaultTimeoutMs = options.defaultTimeoutMs ?? WORKER_DEFAULT_LIMITS.defaultTimeoutMs;
   const maxInlineBytes = options.maxInlineBytes ?? WORKER_DEFAULT_LIMITS.maxInlineBytes;
@@ -163,7 +181,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
   };
 
   const execute = (id: string | number, method: string, params: Record<string, unknown>, timeoutMs: number, resultPath: unknown, everyRow: boolean, onlyRoots?: readonly string[]): Promise<void> => {
-    const listed = method === 'open_bytes' ? openBytes : tools[method];
+    const listed = privateMethods[method] ?? tools[method];
     const tool = everyRow ? { ...listed!, handler: (s: McpSessionStore, input: unknown) => handleInspectDocument(s, input, true) } : listed;
     const sessionKey = typeof params['sessionId'] === 'string' ? params['sessionId'] : null;
     return new Promise<void>((finish) => {
@@ -300,7 +318,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       }
       default:
     }
-    const tool = method === 'open_bytes' ? openBytes : tools[method];
+    const tool = privateMethods[method] ?? tools[method];
     if (!tool) {
       fail(id, { code: 'E_METHOD', message: `Unknown method '${method}'.`, remedy: `Use one of: hello, ping, tools, cancel, shutdown, ${Object.keys(tools).join(', ')}.` });
       return;

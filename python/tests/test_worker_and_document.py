@@ -265,8 +265,15 @@ def test_a_process_that_never_says_ready_is_killed_when_the_start_time_is_up(tmp
     assert "boom: no licence" in caught.value.message
 
 
-def test_a_crash_message_carries_the_last_error_output(tmp_path):
+@pytest.mark.parametrize("slow_reader", [False, True])
+def test_a_crash_message_carries_the_last_error_output(tmp_path, monkeypatch, slow_reader):
     import sys
+    import time
+
+    if slow_reader:
+        # On a busy machine the thread that reads stderr can still be behind when the process has ended.
+        drain = WorkerClient._drain_stderr
+        monkeypatch.setattr(WorkerClient, "_drain_stderr", lambda self, stream: (time.sleep(0.5), drain(self, stream))[1])
 
     script = tmp_path / "dies.py"
     script.write_text(

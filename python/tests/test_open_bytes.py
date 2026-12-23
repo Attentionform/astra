@@ -64,3 +64,18 @@ def test_errors_have_their_class_and_one_place_for_the_remedy(command):
             doc.table([["only-one"]], headers=["A", "B"])
         assert "equal lengths" in failure.value.remedy
         assert "Remedy:" not in failure.value.message
+
+
+def test_a_sanitized_copy_never_closes_the_callers_document(command, upload):
+    from attentionform_astra import NeedsChoiceError
+
+    with Astra(roots=[], command=command, max_documents=1) as astra:
+        doc = astra.open_bytes(upload)
+        doc.replace_text("100", "90", trackChanges=True)
+        with pytest.raises(NeedsChoiceError) as refused:
+            doc.sanitized_copy()
+        assert refused.value.details["requiredOptions"] == ["revisions"]
+        data, report = doc.sanitized_copy(profile="recipient")
+        assert data[:2] == b"PK" and report["kept"]["revisions"] == 0
+        assert doc.list_revisions()["revisions"], "the document itself is unchanged and still open"
+        assert _left(astra._scratch()) == []

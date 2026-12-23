@@ -87,7 +87,8 @@ class WorkerClient:
         except OSError as err:
             raise WorkerStartError("E_IO", f"Cannot start {argv[0]}: {err}", "Check that the astra program exists and can run.") from err
         assert proc.stdout is not None and proc.stderr is not None
-        threading.Thread(target=self._drain_stderr, args=(proc.stderr,), name="astra-worker-stderr", daemon=True).start()
+        errors = threading.Thread(target=self._drain_stderr, args=(proc.stderr,), name="astra-worker-stderr", daemon=True)
+        errors.start()
         # A process that never says ready must not hold this client for ever: kill it when the start time is up, which ends the read below.
         watchdog = threading.Timer(self._start_timeout, proc.kill)
         watchdog.daemon = True
@@ -112,7 +113,7 @@ class WorkerClient:
         self.version = ready.get("version")
         self._proc = proc
         self._generation += 1
-        thread = threading.Thread(target=self._read_loop, args=(proc, self._generation), name="astra-worker-reader", daemon=True)
+        thread = threading.Thread(target=self._read_loop, args=(proc, self._generation, errors), name="astra-worker-reader", daemon=True)
         thread.start()
 
     def _drain_stderr(self, stream: Any) -> None:
@@ -127,7 +128,7 @@ class WorkerClient:
         tail = [line for line in self._stderr_tail if line]
         return f" It printed: {' | '.join(tail[-5:])[:600]}" if tail else ""
 
-    def _read_loop(self, proc: subprocess.Popen, generation: int) -> None:
+    def _read_loop(self, proc: subprocess.Popen, generation: int, errors: threading.Thread) -> None:
         assert proc.stdout is not None
         try:
             for raw in iter(proc.stdout.readline, b""):
@@ -139,6 +140,8 @@ class WorkerClient:
                     self._deliver(message)
         finally:
             code = proc.wait()
+            # What the process last wrote says why it ended: let the thread that reads it finish before the message is built.
+            errors.join(timeout=2.0)
             with self._lock:
                 if self._proc is proc:
                     self._proc = None

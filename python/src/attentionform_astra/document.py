@@ -309,14 +309,30 @@ class Document:
             _given(profile=profile, revisions=revisions, comments=comments, macros=macros, redactPii=redact_pii, replacementAuthor=replacement_author, zeroRetention=zero_retention),
         )
 
-    def sanitized_copy(self, **options: Any) -> Tuple[bytes, Dict[str, Any]]:
+    def sanitized_copy(
+        self,
+        *,
+        profile: Optional[str] = None,
+        revisions: Optional[str] = None,
+        comments: Optional[str] = None,
+        macros: Optional[str] = None,
+        redact_pii: Optional[bool] = None,
+        replacement_author: Optional[str] = None,
+        zero_retention: Optional[bool] = None,
+    ) -> Tuple[bytes, Dict[str, Any]]:
         """A cleaned copy as bytes, with its report, by the same rule and options as :meth:`sanitize`. This document is not changed."""
-        copy = self._astra.open_bytes(self.to_bytes())
-        try:
-            report = copy.sanitize(**options)
-            return copy.to_bytes(), report
-        finally:
-            copy.close()
+        choices = _given(profile=profile, revisions=revisions, comments=comments, macros=macros, redactPii=redact_pii, replacementAuthor=replacement_author, zeroRetention=zero_retention)
+        data = self.to_bytes()
+        with tempfile.TemporaryDirectory(prefix="astra-copy-", dir=self._astra._scratch()) as folder:
+            source, target = os.path.join(folder, "in.docx"), os.path.join(folder, "out.docx")
+            with open(source, "wb") as handle:
+                handle.write(data)
+            # Not through the session: opening a copy could push this document, or another of the program's, out of the store.
+            result = self._worker.call("sanitize_copy", {"path": source, "outPath": target, **choices}, timeout=self._astra.timeout)
+            if isinstance(result, dict) and result.get("ok") is False:
+                raise error_from_body(result)
+            with open(target, "rb") as handle:
+                return handle.read(), result["report"]
 
     def normalize(self) -> Dict[str, Any]:
         """Repairs the structure of the document to the form that Word writes (the tool ``normalize_document``): returns the repairs made and what remains."""
