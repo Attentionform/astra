@@ -109,10 +109,9 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         raw = bytes(data)
         if not raw:
             raise AstraError("E_VALIDATION", "The bytes are empty.", "Pass the bytes of a .docx file.")
-        # The bytes pass through a private file in the scratch folder, which is deleted when this Astra closes; no other folder is touched.
+        # The bytes pass through a private file in the scratch folder, deleted as soon as the program has read it: the document then lives in
+        # memory only, with no history, and no other folder is touched.
         staged = os.path.join(self._scratch_dir, f"open-{next(self._files)}.docx")
-        with open(staged, "wb") as handle:
-            handle.write(raw)
         worker = self._next_worker()
         params: Dict[str, Any] = {"path": staged}
         if author or self.author:
@@ -120,15 +119,15 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         if strip_macros:
             params["stripMacros"] = True
         try:
-            result = worker.call("open_document", params, timeout=self.timeout)
-        except AstraError:
+            with open(staged, "wb") as handle:
+                handle.write(raw)
+            result = worker.call("open_bytes", params, timeout=self.timeout)
+        finally:
             try:
                 os.unlink(staged)
             except OSError:
                 pass
-            raise
-        document = Document(self, worker, str(result["sessionId"]), None, worker.generation)
-        return document
+        return Document(self, worker, str(result["sessionId"]), None, worker.generation)
 
     def create(
         self,

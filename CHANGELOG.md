@@ -40,6 +40,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Security
 
+- Python `open_bytes()` keeps the document in memory: the staged file is deleted as soon as it is read, and there is no history of it. Before, each upload and its history stayed in the temporary folder until the `Astra` closed, and `history()` showed the path.
 - An agent toolkit (`createAgentToolkit`, Python `AgentTools`) reaches the folders named as `roots` and nothing else. Before this release a `template` or a `.md` style guide could be read from the temporary folder, and `ASTRA_EXTRA_DOC_ROOTS` widened the toolkit and the Python SDK. Python's small profiles no longer describe the operations they refuse.
 - Server mode (`astra serve --http`): `new_document` takes a built-in template name only, never a file of the server. Work that outlives its time limit stays counted and leaves no session behind. The session and size limits hold when requests arrive together. The network and folder settings of the environment are ignored. Error answers hide server paths.
 - The server refuses weak tokens, limits of zero, and a CORS origin that is not one exact origin.

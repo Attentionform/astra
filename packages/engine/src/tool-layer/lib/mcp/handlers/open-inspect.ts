@@ -98,6 +98,25 @@ export async function handleOpenDocument(
   }
 }
 
+/**
+ * Opens the bytes of a `.docx` into a session that has no file: no history, no kept original, no path. For the worker's `open_bytes` (the Python
+ * SDK), which deletes the file the bytes came through right after. Not a tool: an agent names files, not bytes.
+ */
+export async function handleOpenBytes(
+  store: McpSessionStore,
+  input: { bytes: Buffer; author?: string; stripMacros?: boolean }
+): Promise<{ ok: true; sessionId: string; revision: number; validation: OpenValidationField } | McpErrorShape> {
+  try {
+    const handle = await store.openBuffer(input.bytes, 'memory.docx', undefined, input.stripMacros === true ? { stripMacros: true } : undefined);
+    if (input.author !== undefined) handle.ast.settings.defaultAuthor = input.author;
+    // The same check as at the open of a file, so a later save can tell errors the document had from new ones.
+    const validation = await validateAtOpen(handle, openValidationTimeoutMs());
+    return { ok: true, sessionId: handle.sessionId, revision: handle.revision, validation };
+  } catch (err: unknown) {
+    return mcpErrorFrom(err, 'E_VALIDATION', 'Pass the bytes of a .docx file.');
+  }
+}
+
 /** The result of `inspect_document`. */
 export type InspectDocumentResult = {
       ok: true;

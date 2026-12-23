@@ -1,0 +1,49 @@
+"""Bytes opened with ``open_bytes`` stay in memory: no file of them is left on disk, no history is kept, and no path of the scratch folder shows."""
+import os
+
+import pytest
+
+from attentionform_astra import Astra, AstraError
+
+
+def _left(folder):
+    return sorted(os.path.relpath(os.path.join(base, name), folder) for base, _dirs, names in os.walk(folder) for name in names)
+
+
+@pytest.fixture()
+def upload(tmp_path, command):
+    with Astra(roots=[str(tmp_path)], command=command) as astra:
+        return astra.create(markdown="Contract price is 100.").to_bytes()
+
+
+def test_nothing_of_the_upload_stays_on_disk(command, upload):
+    with Astra(roots=[], command=command) as astra:
+        doc = astra.open_bytes(upload, author="Reviewer")
+        assert _left(astra._scratch()) == []
+        doc.replace_text("100", "90", trackChanges=True)
+        assert "90" in doc.to_markdown(view="final")
+        assert b"PK" == doc.to_bytes()[:2]
+        history = doc.history()
+        assert history["totalCommits"] == 0 and history["original"]["available"] is False, history
+        assert astra._scratch() not in str(history)
+        assert astra._scratch() not in str(doc.inspect())
+        with pytest.raises(AstraError):
+            doc.save()
+        doc.close()
+        assert _left(astra._scratch()) == []
+
+
+def test_bytes_that_are_no_document_are_refused_and_removed(command):
+    with Astra(roots=[], command=command) as astra:
+        with pytest.raises(AstraError) as failure:
+            astra.open_bytes(b"not a zip")
+        assert astra._scratch() not in f"{failure.value.message} {failure.value.remedy}"
+        assert _left(astra._scratch()) == []
+
+
+def test_author_and_validation_apply(command, upload):
+    with Astra(roots=[], command=command) as astra:
+        doc = astra.open_bytes(upload, author="Reviewer")
+        doc.replace_text("100", "90", trackChanges=True)
+        assert {r["author"] for r in doc.list_revisions()["revisions"]} == {"Reviewer"}
+        doc.validate()  # raises ValidationError when the document is not valid

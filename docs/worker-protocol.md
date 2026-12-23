@@ -59,6 +59,7 @@ Responses may arrive in a different order from the requests. Requests that name 
 | `ping` | none | `{"pong":true}` |
 | `tools` | none | `{"tools":[...]}` |
 | `cancel` | `{"id":"<id of the request>"}` | `{"cancelled":true}` when the request was still running or waiting, else `false` |
+| `open_bytes` | `{"path":"<staged .docx inside an allowed folder>","author":"...","stripMacros":false}` | `{"ok":true,"sessionId":"...","revision":1,"validation":{...}}`: the file is read once into a session with no path and no history, and the client may delete it. Not a tool |
 | `shutdown` | none | `{"closing":true}`; requests already accepted finish, then the worker closes the documents and exits |
 
 ## Errors
