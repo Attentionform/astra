@@ -155,7 +155,7 @@ The package has five supported entry points and one internal entry point.
 
 | Import | What it holds | Promise |
 |--------|---------------|---------|
-| `@attentionform/astra-engine` | 67 functions, classes and constants, and 187 types: create and open documents, edit with operations, compose Markdown, export and render, validate, sanitize, history and original recovery, style guides, read a document, errors | Documented, semantic versioning |
+| `@attentionform/astra-engine` | 69 functions, classes and constants, and 189 types: create and open documents, edit with operations, compose Markdown, export and render, validate, sanitize, history and original recovery, style guides, read a document, errors | Documented, semantic versioning |
 | `@attentionform/astra-engine/agent` | `createAgentToolkit`: tools for an AI agent that edits Word files, with no transport. Three profiles (`read`, `edit`, `full`), JSON Schema for each tool, one `call(name, args)` that never throws, and a folder sandbox for paths (3 functions and classes, 4 types) | Documented, semantic versioning |
 | `@attentionform/astra-engine/history` | The recorded history of a document: start it, record a state, list states, read a state back (14 functions and constants, 3 types) | Documented, semantic versioning |
 | `@attentionform/astra-engine/ooxml` | `normalizePackage` and `previewNormalizations`: fix the structure of a package that another producer wrote | Documented, semantic versioning |

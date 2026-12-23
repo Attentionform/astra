@@ -32,7 +32,7 @@ export async function handleOpenDocument(
         : parsed.data.stripMacros === true
           ? { stripMacros: true as const }
           : undefined;
-    const handle = await store.openDocument(parsed.data.path, parsed.data.sessionId, macroOpts);
+    const handle = await store.openDocument(parsed.data.path, parsed.data.sessionId, macroOpts, true, parsed.data.author);
     if (parsed.data.author !== undefined) handle.ast.settings.defaultAuthor = parsed.data.author;
     // R-6: re-run the sidecar tombstone check on the open path. The store's
     // ensureGitRepo short-circuits when .git/ exists, so a post-restart open

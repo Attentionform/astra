@@ -50,7 +50,7 @@ import type { PdfConversionResult, PdfExportOptions } from '../export/pdf';
 import { atomicWriteFile } from '../document-manager';
 import { refreshAstInPlace } from '../ast-refresh';
 import { cloneAST } from '../ast';
-import { assertGitHistoryReady, commitChange, commitStateIfDiffersFromHead, getHistory, getRepoDir, initAstraRepo, isTrackedPackageFile } from '../git';
+import { assertGitHistoryReady, commitChange, commitStateIfDiffersFromHead, getHistory, getRepoDir, initAstraRepo, isTrackedPackageFile, chosenAuthor } from '../git';
 import { getEngineErrorCode, getEngineRemedy, isEngineErrorCode, outsideQuotations, splitAtRemedy } from '../errors';
 import type { EngineErrorCode } from '../errors';
 import type { DocumentAST } from '../ast';
@@ -888,7 +888,7 @@ export class Document extends Editor {
   /** Records the saved state in the history of `dest`: the first save also records the state the document was opened in. */
   private async record(dest: string): Promise<string> {
     await this.prepareHistory(dest);
-    const oid = await commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras());
+    const oid = await commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras(), undefined, chosenAuthor(this._ast.settings.defaultAuthor));
     this.historyDest = dest;
     return oid;
   }
@@ -907,9 +907,9 @@ export class Document extends Editor {
         // record the state the document was opened in when it differs, so a change made outside ASTra is a step of
         // its own.
         await assertGitHistoryReady(repoDir);
-        await commitStateIfDiffersFromHead(dest, this.historyOpen.xml, 'Opened with the SDK', this.historyOpen.extras);
+        await commitStateIfDiffersFromHead(dest, this.historyOpen.xml, 'Opened with the SDK', this.historyOpen.extras, chosenAuthor(this._ast.settings.defaultAuthor));
       } else {
-        await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.historyOpenWithoutSource ? undefined : (this.sourceBytes ?? undefined));
+        await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.historyOpenWithoutSource ? undefined : (this.sourceBytes ?? undefined), chosenAuthor(this._ast.settings.defaultAuthor));
       }
       this.historyOpen = null;
       this.historyOpenWithoutSource = false;

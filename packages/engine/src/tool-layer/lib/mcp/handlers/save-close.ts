@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 1926-2196 + 2203-2273).
 // Zero logic edits (pathDirname + restore helpers live in ../diff and are imported).
+import { chosenAuthor } from '../../../../git';
 import { serverOfficeVersion } from '../validation-target';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
@@ -272,7 +273,7 @@ export async function executeSaveDocument(
       if (parsed.data.overwrite === true && ownFile && !copy) await keepReplacedVersion(target, 'save_document');
       if (dupPreState && !copy) {
         try {
-          await ensureGitRepo(target, dupPreState.xml, dupPreState.extras);
+          await ensureGitRepo(target, dupPreState.xml, dupPreState.extras, undefined, chosenAuthor(handle.ast.settings.defaultAuthor));
           await commitStateIfDiffersFromHead(target, dupPreState.xml, 'save_document: the file before a save that renumbered its repeated paragraph ids', dupPreState.extras);
         } catch {
           /* history is best effort here; the save below records its own commit */
@@ -378,10 +379,11 @@ export async function executeSaveDocument(
           : `save_document: rev ${handle.revision} (${opsSinceSave} ops since last save)`;
       const baseMessage = sanitizeCommitMessage(parsed.data.message, fallbackMessage);
       const commitMessage = verdict.kind === 'tolerated' ? withToleratedNote(baseMessage, verdict.preExisting) : baseMessage;
-      const authorName = sanitizeCommitAuthor(parsed.data.author);
+      const session = chosenAuthor(handle.ast.settings.defaultAuthor);
+      const authorName = sanitizeCommitAuthor(parsed.data.author ?? session);
       let commitOid: string;
       try {
-        await ensureGitRepo(target, savedXml, extras, prevBytes ?? undefined);
+        await ensureGitRepo(target, savedXml, extras, prevBytes ?? undefined, session);
         commitOid = await commitChange(target, savedXml, commitMessage, extras, undefined, authorName);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);

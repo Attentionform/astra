@@ -34,6 +34,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- History entries, the first one too, carry the author chosen for the session (`author`, `--author`, `ASTRA_AUTHOR`) unless a save names another. Before, they said `ASTra Agent`.
 - A removed empty paragraph, such as the one of a new blank document that compose replaced, is no longer reported as a changed value.
 - A removed page field (`pageSize`, `marginTop` and the like) is refused with the name that replaces it, also over MCP.
 - Three tool descriptions now match the tools (cell-address actions, where a PDF goes without `outPath`, no margins in the layout view), and `headerFooter` says that `alignment` does not go with a tab.

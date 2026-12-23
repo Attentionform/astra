@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomUUID, createHash } from 'crypto';
 import { type DocumentAST, type DocxParserMacroOptions, DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, type OriginalInfo, type StyleGuideConfig } from '../../internal';
-import { commitStateIfDiffersFromHead, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
+import { commitStateIfDiffersFromHead, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, chosenAuthor, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
 
 /**
  * Sprint-2 Muse session store (MCP Lean-6 backing).
@@ -793,9 +793,10 @@ export async function ensureGitRepo(
   docPath: string,
   xml: string,
   extras: Record<string, Buffer>,
-  originalBytes?: Buffer
+  originalBytes?: Buffer,
+  author?: string
 ): Promise<boolean> {
-  return (await ensureGitRepoWith(docPath, () => ({ xml, extras }), originalBytes)).existed;
+  return (await ensureGitRepoWith(docPath, () => ({ xml, extras }), originalBytes, { author })).existed;
 }
 
 /** What a first history commit records for a document: its serialization and its tracked package parts. */
@@ -813,7 +814,7 @@ async function ensureGitRepoWith(
   docPath: string,
   baseline: () => GitBaseline,
   originalBytes?: Buffer,
-  options?: { alreadyReady?: boolean }
+  options?: { alreadyReady?: boolean; author?: string }
 ): Promise<{ existed: boolean; baseline?: GitBaseline }> {
   const repoDir = getRepoDir(docPath);
   let hasGit = false;
@@ -830,7 +831,7 @@ async function ensureGitRepoWith(
   }
   try {
     const initial = baseline();
-    await initAstraRepo(docPath, initial.xml, initial.extras, originalBytes);
+    await initAstraRepo(docPath, initial.xml, initial.extras, originalBytes, options?.author);
     return { existed: false, baseline: initial };
   } catch (error) {
     // Another process may have completed the first commit after our initial
@@ -955,7 +956,7 @@ async function initGitForHandleBestEffort(handle: DocHandle, originalBytes?: Buf
       }
     }
     const availabilityAtOpen = await getOriginalInfo(handle.filePath);
-    const ensured = await ensureGitRepoWith(handle.filePath, () => collectBaselineForGit(handle.parser), originalBytes, { alreadyReady: completeBeforeRead });
+    const ensured = await ensureGitRepoWith(handle.filePath, () => collectBaselineForGit(handle.parser), originalBytes, { alreadyReady: completeBeforeRead, author: chosenAuthor(handle.ast.settings.defaultAuthor) });
     if (ensured.existed) {
       // A pre-existing complete history owns its original; pin the verified original's hash. When the status
       // read at open said "nothing yet", or the history was not yet complete when it was read, a competing
@@ -1364,7 +1365,9 @@ export class McpSessionStore {
     filePath: string,
     sessionId?: string,
     macroOpts?: DocxParserMacroOptions,
-    captureInput = true
+    captureInput = true,
+    /** The author of the session, set before the history of the file is started. */
+    author?: string
   ): Promise<DocHandle> {
     const cleanPath = validateDocPath(filePath);
     const expiredEvicted = this.evictExpired();
@@ -1416,6 +1419,7 @@ export class McpSessionStore {
       lastWrittenSha256: createHash('sha256').update(buf).digest('hex'),
       macroPolicy: macroOpts,
     };
+    if (author !== undefined) handle.ast.settings.defaultAuthor = author;
     this.sessions.set(id, handle);
     // Git backing: initial baseline commit for history/revert/redo tools.
     await initGitForHandleBestEffort(handle, captureInput ? buf : undefined);

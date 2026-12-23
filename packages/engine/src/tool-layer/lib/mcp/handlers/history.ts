@@ -1,4 +1,5 @@
 import { handleExportOriginalDocument, handleRestoreOriginalDocument } from './original';
+import { chosenAuthor } from '../../../../git';
 import { createHash } from 'crypto';
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 2275-2290 + 2300-3029).
 // Zero logic edits (sidecar/COMMIT_OID_RE/refresh/restore helpers live in ../diff and ../errors).
@@ -418,8 +419,8 @@ export async function handleRevertDocument(
           ).slice(0, COMMIT_MESSAGE_MAX);
         }
         commitPhase = true;
-        await ensureGitRepo(handle.filePath, restoredXml, extras);
-        const commitOid = await commitChange(handle.filePath, restoredXml, commitMessage, extras, undefined, authorName);
+        await ensureGitRepo(handle.filePath, restoredXml, extras, undefined, chosenAuthor(handle.ast.settings.defaultAuthor));
+        const commitOid = await commitChange(handle.filePath, restoredXml, commitMessage, extras, undefined, parsed.data.author !== undefined ? authorName : sanitizeCommitAuthor(chosenAuthor(handle.ast.settings.defaultAuthor)));
         // Affected-node footprint: pre vs post restore diff (honest footprint).
         const liveAfter = collectAstIdTexts(handle.ast);
         store.recordCommitMeta(commitOid, {
@@ -623,8 +624,8 @@ export async function handleRedoDocument(
           customMessage ? `Redo: ${customMessage}` : `redo_document: rev ${revision}`
         ).slice(0, COMMIT_MESSAGE_MAX);
         commitPhase = true;
-        await ensureGitRepo(handle.filePath, restoredXml, extras);
-        const commitOid = await commitChange(handle.filePath, restoredXml, commitMessage, extras, undefined, authorName);
+        await ensureGitRepo(handle.filePath, restoredXml, extras, undefined, chosenAuthor(handle.ast.settings.defaultAuthor));
+        const commitOid = await commitChange(handle.filePath, restoredXml, commitMessage, extras, undefined, parsed.data.author !== undefined ? authorName : sanitizeCommitAuthor(chosenAuthor(handle.ast.settings.defaultAuthor)));
         const redoAfter = collectAstIdTexts(handle.ast);
         // Advisory value diff (pre-redo live -> restored text): best-effort,
         // bounded, never fails the redo. Both sides share one session lineage,

@@ -358,7 +358,7 @@ export async function handleNewDocument(
   }
 
   try {
-    const handle = target !== undefined ? await store.openDocument(target, parsed.data.sessionId, undefined, false) : await store.openBuffer(buf, 'new-document.docx', parsed.data.sessionId);
+    const handle = target !== undefined ? await store.openDocument(target, parsed.data.sessionId, undefined, false, parsed.data.author) : await store.openBuffer(buf, 'new-document.docx', parsed.data.sessionId);
     if (parsed.data.author !== undefined) handle.ast.settings.defaultAuthor = parsed.data.author;
     let bytes = buf.length;
     try {

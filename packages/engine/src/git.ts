@@ -429,10 +429,14 @@ async function migrateExistingTree0700(repoDir: string): Promise<void> {
  */
 export const DEFAULT_COMMIT_AUTHOR = 'ASTra Agent';
 
-function resolveCommitAuthor(author?: string): string {
-  const name = typeof author === 'string' ? author.replace(/[\r\n]+/g, ' ').trim() : '';
-  return name ? name.slice(0, 100) : DEFAULT_COMMIT_AUTHOR;
+function resolveCommitAuthor(author?: string, fallback: string = DEFAULT_COMMIT_AUTHOR): string {
+  const clean = (value: unknown): string => (typeof value === 'string' ? value.replace(/[\r\n]+/g, ' ').trim().slice(0, 100) : '');
+  // The one given for this version, else ASTRA_AUTHOR (which --author sets), else the default.
+  return clean(author) || clean(process.env['ASTRA_AUTHOR']) || fallback;
 }
+
+/** The author of a session when somebody chose one: "ASTra" is what a session has when nobody did. */
+export const chosenAuthor = (session: string | undefined): string | undefined => (session !== undefined && session.trim() !== '' && session !== 'ASTra' ? session : undefined);
 
 /**
  * History quotas (per document sidecar). High defaults so normal documents
@@ -1111,7 +1115,8 @@ export async function initAstraRepo(
   docPath: string,
   initialXml: string,
   extraFiles?: Record<string, string | Buffer>,
-  originalBytes?: Buffer
+  originalBytes?: Buffer,
+  author?: string
 ): Promise<string> {
   const repoDir = await ensureAstraGitRepo(docPath);
   await withGitInitializationLock(repoDir, async () => {
@@ -1162,7 +1167,7 @@ export async function initAstraRepo(
     await git.commit({
       fs,
       dir: repoDir,
-      author: { name: 'ASTra', email: 'astra@attentionform.com' },
+      author: { name: resolveCommitAuthor(author, 'ASTra'), email: 'astra@attentionform.com' },
       message: 'Initial state'
     });
   });
