@@ -25,6 +25,7 @@ import { officeVersionChoices, operationActions, resolveOfficeVersion, setDuplic
 import { isServeRequest, runServe } from './serve-cmd';
 import { cmdMcp } from './mcp-cmd';
 import { cmdSetup } from './setup-cmd';
+import { cmdUpdate, terminalNotice } from './update-cmd';
 import { forgetReadFiles } from './io';
 import { cmdHistory, cmdPreviewRevert, cmdRedo, cmdRevert } from './history-cmd';
 
@@ -77,6 +78,7 @@ export async function run(argv: string[]): Promise<number> {
   // A save repairs paragraphs that share a w14:paraId and logs each one; --strict keeps the refusal.
   setDuplicateParaIdPolicy(cmdArgs.includes('--strict') ? 'refuse' : 'renumber');
   try {
+    terminalNotice(out, cmd);
     switch (cmd) {
       case 'inspect':
         return await cmdInspect(out, cmdArgs);
@@ -116,6 +118,8 @@ export async function run(argv: string[]): Promise<number> {
         return await cmdTemplate(out, cmdArgs);
       case 'config':
         return await cmdConfig(out, cmdArgs);
+      case 'update':
+        return await cmdUpdate(out, cmdArgs);
       case 'doctor':
         return await cmdDoctor(out, cmdArgs);
       case 'session':
@@ -145,7 +149,7 @@ export async function run(argv: string[]): Promise<number> {
         // `help <action>`, and `help batch <action>` for the names that are commands as well (replace, fill).
         if (cmdArgs[0] === 'batch' && cmdArgs.length > 1) return printOperationHelp(out, cmdArgs[1]);
         if (operationActions().includes(cmdArgs[0]) && commandHelpText(cmdArgs[0]) === undefined) return printOperationHelp(out, cmdArgs[0]);
-        if (['inspect', 'validate', 'sanitize', 'batch', 'replace', 'append', 'fill', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'mcp', 'setup', 'guide', 'template', 'config', 'doctor', 'session', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
+        if (['inspect', 'validate', 'sanitize', 'batch', 'replace', 'append', 'fill', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'mcp', 'setup', 'update', 'guide', 'template', 'config', 'doctor', 'session', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
           return printCommandHelp(out, cmdArgs[0]);
         }
         return usage(out, `unknown help topic "${cmdArgs[0]}"`);

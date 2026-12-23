@@ -26,7 +26,7 @@ ASTra is designed to process documents it does not control, such as files receiv
 ### Core Assumptions & Behavior
 - **Untrusted Input**: Documents provided to ASTra may contain malicious XML payloads, path traversal archives, or deceptive markup designed to exploit parsers or leak server environment data.
 - **Fail-Closed Execution**: If an operation breaks a safety rule or tries to reach a file outside the allowed folders, ASTra stops with a structured error code (`E_SANDBOX`, `E_SECURITY` or `E_VALIDATION`) and writes nothing to disk.
-- **No Remote Leakage**: The engine, CLI and MCP server run entirely on your machine. They send no document contents and no telemetry anywhere.
+- **No Remote Leakage**: The engine, CLI and MCP server run entirely on your machine. They send no document contents and no telemetry anywhere. The only request they make is the check for a newer version (section 6).
 
 ---
 
@@ -118,7 +118,8 @@ Sanitize removes or keeps tracked changes and comments only as told (`--profile 
 
 ## 6. Network & Credentials
 
-- **No Network Access**: The engine, CLI and MCP server contain no network client. They never open a connection to send document text, and they need no API keys.
+- **No Document Leaves the Machine**: ASTra never sends document text, names or paths, and it needs no API keys. The engine and the SDKs open no connection at all.
+- **Version Check**: The command line and the MCP server started by an assistant ask, at most once a day, for the newest version number: from GitHub for the installed program, from your npm registry for an npm install. The request carries nothing about you or a document. `astra update --notice off` or `ASTRA_UPDATE_CHECK=off` turns it off, and it never runs under `CI`, in the HTTP server or in the worker. `astra update` connects only when you run it.
 - **No Telemetry**: ASTra contains no analytics, phone-home mechanisms, or telemetry beacons.
 - **Your AI Client Is Separate**: When an AI assistant (an MCP client) calls the MCP server, what that assistant sends to its own model provider is governed by that assistant, not by ASTra. Restrict what it can reach with `--allowed-dir`.
 

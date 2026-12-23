@@ -9,6 +9,8 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { selfCommand } from './self-command';
+import { copyLine, findCopies, removeCopy, updatable } from './copies';
+import { readState, realPath, scriptOf, stateFile, writeState } from '@attentionform/astra-mcp-server/update-check';
 import { looksLikeAstra, missingProgram, registrationCommand, startsThisProgram } from './entries';
 import { allowedDirError } from './named-files';
 import { doctorChecks, printChecks } from './doctor-cmd';
@@ -105,7 +107,38 @@ function remove(out: GlobalOpts, env: Env): number {
   return EXIT_OK;
 }
 
-export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = currentEnv(), ask?: Ask | null): Promise<number> {
+/** With more than one install: says which is which, and offers to leave only this one. Nothing is removed without a yes. */
+async function offerOneCopy(out: GlobalOpts, env: Env, ask: Ask | null, self: string[]): Promise<void> {
+  const copies = findCopies(env, self).filter(updatable);
+  const others = copies.filter((copy) => !copy.self);
+  const file = stateFile(env.vars, env.home, env.platform);
+  if (others.length === 0 || others.length === copies.length || readState(file).keepCopies) return;
+  print(out, 'There is more than one copy of ASTra on this computer:');
+  for (const copy of copies) print(out, `  ${copyLine(copy)}`);
+  const answer = ask ? (await ask('Remove the others, so that only this one is left? [y/N] ')).trim().toLowerCase() : null;
+  if (answer === null || !answer.startsWith('y')) {
+    if (answer !== null) writeState({ keepCopies: true }, file);
+    print(out, `Keeping more than one is fine: \`${CLI_NAME} update\` updates them all.`);
+    return;
+  }
+  for (const copy of others) {
+    try {
+      // The entries move first, so that no assistant is left with a program that is gone.
+      for (const id of IDS()) {
+        const command = currentCommand(id, env);
+        if (command === null || (scriptOf(command) ?? realPath(command[0])) !== copy.file) continue;
+        register(id, [...registrationCommand(env), 'mcp', ...allowedDirs(command).flatMap((dir) => ['--allowed-dir', dir])], env);
+        print(out, `${ASSISTANTS[id].label}: server now starts this copy`);
+      }
+      removeCopy(copy, env);
+      print(out, `removed ${copy.file}`);
+    } catch (err: unknown) {
+      print(out, `${copy.file} was not removed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+}
+
+export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = currentEnv(), ask?: Ask | null, self: string[] = selfCommand()): Promise<number> {
   if (hasHelpFlag(args)) return printCommandHelp(out, 'setup');
   let chosenText: string | undefined;
   const given: string[] = [];
@@ -230,6 +263,7 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
         print(out, `${ASSISTANTS[id].label} may read and write: ${dirs.length > 0 ? dirs.join(', ') : 'as its entry says (no folder named)'}`);
       }
     }
+    await offerOneCopy(out, env, ask, self);
     // ASTra that cannot check a document cannot save one, so that is a setup that failed, whatever was written into the assistants.
     const checks = await doctorChecks(env);
     const broken = checks.filter((check) => check.state === 'broken');

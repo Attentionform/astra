@@ -25,6 +25,7 @@
  *     the mutation landed).
  */
 
+import { serverUpdateCheck } from './update-check';
 import * as path from 'path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -105,19 +106,28 @@ export { createMcpSessionStore, type McpSessionStore };
 export type { Lean6ToolName, GitHistoryToolName, ParityToolName };
 
 type TextResult = {
-  content: [{ type: 'text'; text: string }];
+  content: { type: 'text'; text: string }[];
   isError?: boolean;
 };
+
+/** A line for the assistant that goes with the next reply, once: a newer version exists. */
+let pendingNotice: string | undefined;
+
+export function setUpdateNotice(line: string | undefined): void {
+  pendingNotice = line;
+}
 
 function toTextResult(result: unknown): TextResult {
   const failed =
     typeof result === 'object' &&
     result !== null &&
     (result as { ok?: unknown }).ok === false;
-  return {
-    content: [{ type: 'text', text: JSON.stringify(result) }],
-    ...(failed ? { isError: true as const } : {}),
-  };
+  const content: TextResult['content'] = [{ type: 'text', text: JSON.stringify(result) }];
+  if (pendingNotice !== undefined) {
+    content.push({ type: 'text', text: pendingNotice });
+    pendingNotice = undefined;
+  }
+  return { content, ...(failed ? { isError: true as const } : {}) };
 }
 
 /**
@@ -484,5 +494,11 @@ export async function main(argv: string[] = process.argv): Promise<number> {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error(`[${SERVER_NAME} v${SERVER_VERSION}] serving ${getServedToolNames().length} tools on stdio; validating against ${serverOfficeVersion()}; allowed roots: ${getMcpAllowedRoots().join(', ')}`);
+  void serverUpdateCheck(SERVER_VERSION, (line) => {
+    setUpdateNotice(line);
+    console.error(`[${SERVER_NAME}] ${line}`);
+  }).catch(() => {
+    /* a check never stops the server */
+  });
   return 0;
 }

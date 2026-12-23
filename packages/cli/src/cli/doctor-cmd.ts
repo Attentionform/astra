@@ -1,5 +1,6 @@
 /** `astra doctor`: says what works on this machine and, for each missing piece, how to get it. */
 import { assistantChecks } from './entries';
+import { copyChecks } from './copies';
 import { currentEnv, type Env } from './mcp-register';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -93,7 +94,7 @@ function configCheck(): DoctorCheck {
 
 /** What works on this machine. */
 export async function doctorChecks(env: Env = currentEnv()): Promise<DoctorCheck[]> {
-  return [await validatorCheck(), previewCheck(getVisualBackendStatus()), historyCheck(), configCheck(), ...assistantChecks(env)];
+  return [await validatorCheck(), previewCheck(getVisualBackendStatus()), historyCheck(), configCheck(), ...assistantChecks(env), ...copyChecks(env)];
 }
 
 /** The checks as a person reads them (nothing under --json). */

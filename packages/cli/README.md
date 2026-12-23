@@ -69,6 +69,7 @@ astra sanitize proposal.docx proposal_clean.docx
 | `template` | Lists the built-in templates and renders the first page of one | `astra template preview report --out report.png` |
 | `config` | Shows the defaults that `astra.json` gives here | `astra config show` |
 | `doctor` | Says what works on this machine and how to get what is missing | `astra doctor` |
+| `update` | Updates every ASTra program in use, after listing them and asking | `astra update` |
 | `session` | Edits one document in many steps without a new process each time | `astra session open report.docx` |
 | `export` | Headless export to PDF, HTML, or Markdown | `astra export doc.docx --format pdf` |
 | `sanitize` | Scrubs metadata, comments, revision history, and PII | `astra sanitize doc.docx clean.docx` |
@@ -170,6 +171,9 @@ Restores the package state `--steps <n>` commits back (every package part, comme
 
 ### 26. Redo Reverted State (`astra redo`)
 Re-applies the state replaced by the most recent revert (one redo per revert head).
+
+### 27. Update (`astra update`)
+Lists every ASTra program that the terminal or an assistant starts, asks, and updates each the way it was installed: the installed program by the installer of the release, a global npm package by its npm. The skill is refreshed and each assistant keeps its folders. `--check` changes nothing, `--yes` does not ask, `--this-only` updates only the copy that runs, and `--notice off` (or `ASTRA_UPDATE_CHECK=off`) stops the daily line about new versions.
 
 ---
 

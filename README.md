@@ -406,7 +406,7 @@ ASTra sits between your tool and the file. It reads the document as a compact ou
 - **Version 0.x.** 0.1.0 is the first public release; [CHANGELOG.md](CHANGELOG.md) lists what changes in each release.
 - **Validation.** ASTra checks saved files with the Open XML SDK validator. The default policy can tolerate existing errors; strict validation refuses saves with reported errors. Schema validation does not guarantee Word rendering or semantic correctness.
 - **Optional tools.** PDF export needs [LibreOffice](https://www.libreoffice.org/) on your `PATH`, and page images need LibreOffice and [Poppler](https://poppler.freedesktop.org/) (see [Quickstart](#quickstart)). Everything else works without them, including the text wireframe of each page.
-- **Privacy.** The engine, CLI and MCP server run on your machine and send nothing anywhere. See [Security and Sanitization](docs/security.md).
+- **Privacy.** The engine, CLI and MCP server run on your machine and send no document and no telemetry anywhere. The one request is a daily check for a newer version, which you can turn off. See [Security and Sanitization](docs/security.md).
 
 ## Documentation
 

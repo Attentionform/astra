@@ -7,17 +7,13 @@ import path from 'node:path';
 import { ASSISTANTS, currentCommand, findProgram, type Env } from './mcp-register';
 import { SKILL_AGENTS, SKILL_NAME, skillRoot } from './skill-cmd';
 import { selfCommand } from './self-command';
+import { realPath } from '@attentionform/astra-mcp-server/update-check';
 import { CLI_NAME, CLI_VERSION } from './output';
 import type { DoctorCheck } from './doctor-cmd';
 
-/** The path with links followed, as far as it exists. */
+/** The path with links followed, for comparing: Windows does not tell capitals apart. */
 function real(file: string, env: Env): string {
-  let resolved = path.resolve(file);
-  try {
-    resolved = fs.realpathSync(resolved);
-  } catch {
-    /* not there: compared as written */
-  }
+  const resolved = realPath(file);
   return env.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
@@ -63,6 +59,9 @@ function skillVersion(id: string, env: Env): string | null {
     return null;
   }
 }
+
+/** The assistants that have the skill of ASTra. */
+export const installedSkills = (env: Env): string[] => Object.keys(ASSISTANTS).filter((id) => skillVersion(id, env) !== null);
 
 /** One check for each assistant that has an ASTra entry or skill: a missing program or a skill of another version is reported. */
 export function assistantChecks(env: Env): DoctorCheck[] {

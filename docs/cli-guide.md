@@ -645,7 +645,26 @@ astra setup --assistants claude,cursor --allowed-dir ~/contracts   # asks nothin
 astra setup --remove                                               # takes out what it put in
 ```
 
-`--no-skill` and `--no-mcp` leave one half out. Where two assistants read the same skill folder, the skill is copied once. `--remove` takes out the skill folders that ASTra made and only those `astra` entries that start this same program.
+`--no-skill` and `--no-mcp` leave one half out. Where two assistants read the same skill folder, the skill is copied once. `--remove` takes out the skill folders that ASTra made, the `astra` entries that start this same program, and ASTra entries whose program is gone (after a Node.js upgrade, say). It names the entries it leaves.
+
+If there is more than one copy of ASTra on the computer (the installed program and a global npm package, say), setup lists them and asks whether to remove the others. Nothing is removed without a yes. If you keep them, it does not ask again.
+
+### Update (`astra update`)
+
+```bash
+astra update                  # lists the copies, asks, updates
+astra update --check          # lists the copies and the newest version; changes nothing
+astra update --yes            # no question (required without a terminal)
+astra update --this-only      # only the copy that runs this command
+astra update --version 0.6.0  # a named version, also an older one
+astra update --notice off     # no notice about new versions
+```
+
+It updates every ASTra program in use: those on `PATH` and those that the settings of your assistants start. The installed program is updated by the install script of the new release, which checks the download against `SHA256SUMS`. A global npm package is updated by the npm that installed it, with its registry and proxy settings. Then the skill is refreshed; each assistant keeps its folders. Restart the assistants afterwards.
+
+It does not touch packages that a project depends on (npm, pip) or Docker images: update those in their project. For an entry that runs a pinned version through `npx`, and for Homebrew or WinGet, it says what to run.
+
+**Notice about new versions.** At most once a day, ASTra asks GitHub (installed program) or your npm registry (npm) for the newest version number. The request carries nothing about you or your documents. At a terminal you see one line a day. The MCP server adds one line to the first reply of a session, so that the assistant can tell you. There is no check with `--json`, in scripts without a terminal, under `CI`, in the HTTP server, in the worker or in the SDKs. `astra update --notice off` or `ASTRA_UPDATE_CHECK=off` turns it off.
 
 ---
 
@@ -1021,7 +1040,7 @@ done
 astra doctor
 ```
 
-Reading and editing need nothing but ASTra. Page images and PDF need LibreOffice with Poppler, or Microsoft Word on Windows. `doctor` checks the validator, those programs, the history folder and `astra.json`, and prints the command that installs what is missing. It exits 1 only when something that ASTra needs is broken.
+Reading and editing need nothing but ASTra. Page images and PDF need LibreOffice with Poppler, or Microsoft Word on Windows. `doctor` checks the validator, those programs, the history folder and `astra.json`, and prints the command that installs what is missing. It also reports assistant entries whose program is gone, a skill from another version, and more than one copy of ASTra. It exits 1 only when something that ASTra needs is broken.
 
 ## Project defaults (`astra.json`)
 
