@@ -97,19 +97,30 @@ export const releaseBase = (vars: NodeJS.ProcessEnv): string => vars.ASTRA_DOWNL
 function releaseAddress(text: string): URL {
   const url = new URL(text.trim());
   const here = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-  if (url.protocol === 'https:' || (url.protocol === 'http:' && here) || (url.protocol === 'file:' && url.hostname === '')) return url;
+  // A path that starts with two slashes names another computer (`file:////server/share`).
+  const local = url.protocol === 'file:' && url.hostname === '' && !url.pathname.startsWith('//') && !/%5c/i.test(url.pathname);
+  if (url.protocol === 'https:' || (url.protocol === 'http:' && here) || local) return url;
   throw new Error(`a release is read only over https, from a folder of this computer or from this computer itself, not from ${text.trim()}`);
 }
 
 /** The text of a release file, from the web or, for a `file://` base, from disk. */
 export async function releaseFile(url: string, timeoutMs: number): Promise<string> {
-  const address = releaseAddress(url);
+  let address = releaseAddress(url);
   if (address.protocol === 'file:') return fs.readFileSync(fileURLToPath(address), 'utf8');
-  const answer = await fetch(address, { signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' });
-  if (!answer.ok) throw new Error(`${url} answered ${answer.status}`);
-  // Where the redirects ended counts too.
-  if (answer.url) releaseAddress(answer.url);
-  return answer.text();
+  const signal = AbortSignal.timeout(timeoutMs);
+  // Redirects are followed here, so that each address is judged before anything is asked of it.
+  for (let hop = 0; hop <= 10; hop++) {
+    const answer = await fetch(address, { signal, redirect: 'manual' });
+    const next = answer.status >= 300 && answer.status < 400 ? answer.headers.get('location') : null;
+    if (next === null) {
+      if (!answer.ok) throw new Error(`${url} answered ${answer.status}`);
+      return answer.text();
+    }
+    const to = releaseAddress(new URL(next, address).href);
+    if (to.protocol === 'file:') throw new Error(`${url} redirects to a file`);
+    address = to;
+  }
+  throw new Error(`${url} has too many redirects`);
 }
 
 /** Why the release address cannot be used, or null. */

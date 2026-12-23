@@ -393,14 +393,35 @@ describe.skipIf(process.platform === 'win32')('findings of the second review', (
   });
 
   it('reads a release only from an address that nothing on the way can change', async () => {
-    for (const bad of [' http://evil.example/x', 'HTTP://evil.example/x', 'http://localhost:80@evil.example/x', 'file://server/share/x', 'ftp://evil.example/x']) {
+    for (const bad of [' http://evil.example/x', 'HTTP://evil.example/x', 'http://localhost:80@evil.example/x', 'file://server/share/x', 'file:////server/share/x', 'ftp://evil.example/x']) {
       await expect(releaseFile(bad, 1000), bad).rejects.toThrow(/https/);
     }
-    vi.stubGlobal('fetch', async () => ({ ok: true, url: 'http://evil.example/x', text: async () => 'x' }));
+  });
+
+  it('judges every step of a redirect before it is taken', async () => {
+    const asked: string[] = [];
+    const answer = (status: number, location?: string) => ({ status, ok: status < 300, headers: new Headers(location ? { location } : {}), text: async () => 'the file' });
+    const hops: Record<string, ReturnType<typeof answer>> = {
+      'https://good.example/a': answer(302, '/b'),
+      'https://good.example/b': answer(200),
+      'https://good.example/bad': answer(302, 'http://evil.example/x'),
+      'https://good.example/round': answer(302, '/round'),
+    };
+    vi.stubGlobal('fetch', async (url: URL) => (asked.push(String(url)), hops[String(url)] ?? answer(200)));
     try {
-      await expect(releaseFile('https://good.example/x', 1000)).rejects.toThrow(/https/);
+      expect(await releaseFile('https://good.example/a', 1000)).toBe('the file');
+      await expect(releaseFile('https://good.example/bad', 1000)).rejects.toThrow(/https/);
+      expect(asked).not.toContain('http://evil.example/x');
+      await expect(releaseFile('https://good.example/round', 1000)).rejects.toThrow(/redirect/);
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('says that the release address is the reason, when no version can be read from it', async () => {
+    env.vars.ASTRA_DOWNLOAD_BASE = 'http://evil.example';
+    env.vars.PATH = '';
+    expect(await cmdUpdate(out, ['--yes'], env, null, [standalone(path.join(home, 'bin'), '0.6.0')])).not.toBe(0);
+    expect(text()).toContain('nothing was changed: a release is read only over https');
   });
 });
