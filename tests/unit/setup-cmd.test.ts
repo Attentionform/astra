@@ -132,6 +132,16 @@ describe('astra setup run again (an upgrade)', () => {
     expect(asked.filter((q) => /Folder/.test(q))).toEqual([]);
   });
 
+  it('adds no folder to an entry a person made without one', async () => {
+    const file = path.join(home, '.cursor', 'mcp.json');
+    expect(await cmdSetup(out, ['--assistants', 'cursor', '--allowed-dir', path.join(home, 'Documents')], env, null)).toBe(0);
+    const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+    settings.mcpServers.astra.args = settings.mcpServers.astra.args.slice(0, settings.mcpServers.astra.args.indexOf('--allowed-dir'));
+    fs.writeFileSync(file, JSON.stringify(settings));
+    expect(await cmdSetup(out, ['--assistants', 'cursor'], env, null)).toBe(0);
+    expect(currentCommand('cursor', env)).not.toContain('--allowed-dir');
+  });
+
   it('never writes over the first backup', async () => {
     const file = path.join(home, '.cursor', 'mcp.json');
     fs.writeFileSync(file, '{"mcpServers":{"other":{"command":"x"}}}');

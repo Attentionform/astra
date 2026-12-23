@@ -45,7 +45,7 @@ Every request but `/healthz` carries `Authorization: Bearer <token>`. Bodies and
 | `GET /v1/documents/<sessionId>/files/<name>` | Downloads a file that a tool wrote (an export, a render). |
 | `DELETE /v1/documents/<sessionId>` | Closes the session and deletes its files. |
 
-An error has the form `{"ok":false,"code":"E_…","message":"…","remedy":"…"}`. The status follows the code: 400 `E_VALIDATION`, 401 `E_AUTH`, 403 `E_SANDBOX`, 404 `E_NOT_FOUND` and `E_SESSION`, 409 `E_STATE` and `E_CONFLICT`, 413 `E_LIMIT`, 429 `E_QUOTA`, 503 `E_BUSY`, 504 `E_TIMEOUT`. After a 504 the work may still complete, so read the document before you repeat an edit.
+An error has the form `{"ok":false,"code":"E_…","message":"…","remedy":"…"}`. The status follows the code: 400 `E_VALIDATION`, 401 `E_AUTH`, 403 `E_SANDBOX`, 404 `E_NOT_FOUND` and `E_SESSION`, 409 `E_STATE`, `E_CONFLICT` and `E_NEEDS_CHOICE`, 413 `E_LIMIT`, 429 `E_QUOTA`, 503 `E_BUSY`, 504 `E_TIMEOUT`. After a 504 the work may still complete, so read the document before you repeat an edit.
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" --data-binary @in.docx http://127.0.0.1:8787/v1/documents

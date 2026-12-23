@@ -135,3 +135,25 @@ describe('astra sanitize', () => {
     expect(said().err).toContain('--profile recipient --redact-pii');
   });
 });
+
+describe('earlier versions in history', () => {
+  it('Document.sanitize and astra sanitize say that history still holds them', async () => {
+    const file = join(dir, 'held.docx');
+    writeFileSync(file, original);
+    const doc = await Document.open(file, { history: true });
+    await doc.addParagraph('Another line.');
+    await doc.save();
+    await expect(doc.sanitize({ profile: 'recipient' })).resolves.toMatchObject({ historyRetained: true });
+    await doc.close();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(run(['sanitize', file, join(dir, 'held-out.docx'), '--profile', 'recipient'])).resolves.toBe(0);
+    expect(vi.mocked(console.error).mock.calls.map(String).join('\n')).toContain('.astra');
+  });
+
+  it('says nothing about history where there is none', async () => {
+    const doc = await fresh();
+    await expect(doc.sanitize({ profile: 'recipient' })).resolves.toMatchObject({ historyRetained: false });
+    await doc.close();
+  });
+});

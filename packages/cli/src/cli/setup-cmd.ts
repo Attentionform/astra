@@ -166,20 +166,24 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
     // widens or narrows what it may read and write. Only an assistant with no entry gets a folder now.
     const foldersOf = new Map<string, string[]>();
     if (mcp) {
+      const needsFolder: string[] = [];
       for (const id of ids) {
-        let had: string[] = [];
+        let entry: string[] | null = null;
         try {
-          had = given.length > 0 ? [] : allowedDirs(currentCommand(id, env));
+          entry = given.length > 0 ? null : currentCommand(id, env);
         } catch {
-          had = []; // registering will say what is wrong with this assistant
+          entry = null; // registering will say what is wrong with this assistant
         }
-        foldersOf.set(id, given.length > 0 ? given : had);
+        // An entry with no folder is left with none: the person who wrote it chose that.
+        if (given.length > 0) foldersOf.set(id, given);
+        else if (entry !== null) foldersOf.set(id, allowedDirs(entry));
+        else needsFolder.push(id);
       }
-      if ([...foldersOf.values()].some((dirs) => dirs.length === 0)) {
+      if (needsFolder.length > 0) {
         const documents = path.join(env.home, 'Documents');
         const dir = ask ? await askFolder(out, ask, env) : isFolder(documents) ? documents : null;
         if (dir === null) return usage(out, 'setup: say which folder the assistants may read and write with --allowed-dir <dir>');
-        for (const [id, dirs] of foldersOf) if (dirs.length === 0) foldersOf.set(id, [dir]);
+        for (const id of needsFolder) foldersOf.set(id, [dir]);
       }
     }
 
@@ -210,7 +214,10 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
           problem(`${ASSISTANTS[id].label} server`, err);
         }
       }
-      for (const id of ids) print(out, `${ASSISTANTS[id].label} may read and write: ${foldersOf.get(id)!.join(', ')}`);
+      for (const id of ids) {
+        const dirs = foldersOf.get(id)!;
+        print(out, `${ASSISTANTS[id].label} may read and write: ${dirs.length > 0 ? dirs.join(', ') : 'as its entry says (no folder named)'}`);
+      }
     }
     print(out, 'Restart the assistants to load ASTra.\n');
     if (!out.json) await cmdDoctor(out, []);

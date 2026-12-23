@@ -2696,6 +2696,8 @@ export interface ReviewContent {
 export interface SanitizeOutcome extends SanitizeReport {
   kept: ReviewContent;
   bodyTextRedacted: boolean;
+  /** Set where the file is known: the history beside it (`.astra`) still holds earlier versions, with what was removed now. */
+  historyRetained?: boolean;
 }
 
 /** `sanitize` was asked to choose for a document that has something to choose about. Nothing was changed. */

@@ -1,7 +1,7 @@
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { assertValidDocx, sanitizeDocxBuffer, SanitizeChoiceError, type SanitizeChoices, type SanitizeOutcome } from '@attentionform/astra-engine';
-import { AdmZip, PII_COVERAGE, piiCoverageSentence, redactAttributePii, redactBodyPiiInWordText, redactTextNodePii } from '@attentionform/astra-engine/internal';
+import { AdmZip, getHistory, PII_COVERAGE, piiCoverageSentence, redactAttributePii, redactBodyPiiInWordText, redactTextNodePii } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { failHuman, failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
@@ -239,6 +239,10 @@ export async function cmdSanitize(out: GlobalOpts, args: string[]): Promise<numb
     const shown = bodyLocations.length > 0 ? bodyLocations.slice(0, 20).join(',') + (bodyLocations.length > 20 ? `,+${bodyLocations.length - 20} more` : '') : 'none';
     print(out, sanitizedLine(input, output, report, shown));
     const warnings = keptNotes(report);
+    // Sanitize cleans the output only: the history beside the input keeps every earlier version.
+    if (await getHistory(input).then((entries) => entries.length > 0, () => false)) {
+      warnings.push(`the history of "${path.basename(input)}" (in the .astra folder beside it) still holds earlier versions with what was removed; do not send that folder`);
+    }
     if (!out.json) {
       printStderr(piiNote(report, redacted));
       if (warnings.length > 0) printStderr(`${CLI_NAME}: sanitize WARNING: ${warnings.join(' + ')}.`);

@@ -50,7 +50,7 @@ import type { PdfConversionResult, PdfExportOptions } from '../export/pdf';
 import { atomicWriteFile } from '../document-manager';
 import { refreshAstInPlace } from '../ast-refresh';
 import { cloneAST } from '../ast';
-import { assertGitHistoryReady, commitChange, commitStateIfDiffersFromHead, getRepoDir, initAstraRepo, isTrackedPackageFile } from '../git';
+import { assertGitHistoryReady, commitChange, commitStateIfDiffersFromHead, getHistory, getRepoDir, initAstraRepo, isTrackedPackageFile } from '../git';
 import { getEngineErrorCode, getEngineRemedy, isEngineErrorCode } from '../errors';
 import type { EngineErrorCode } from '../errors';
 import type { DocumentAST } from '../ast';
@@ -690,7 +690,9 @@ export class Document extends Editor {
       this._parser.restorePackageSnapshot(parts);
       await refreshAstInPlace(this._ast, this._parser);
       this.revision += 1;
-      return report;
+      // The versions that history keeps were made before this run.
+      const historyRetained = this.filePath !== null && (await getHistory(this.filePath).then((entries) => entries.length > 0, () => false));
+      return { ...report, historyRetained };
     });
   }
 

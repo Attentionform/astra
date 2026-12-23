@@ -943,6 +943,7 @@ All ASTra errors return a standardized JSON envelope with actionable guidance:
 | `E_SESSION` | Session ID is invalid or has expired. | Call `open_document` to start a fresh editing session. |
 | `E_CONFLICT` | Overwrite conflict on file creation, dirty revert, or a file changed on disk since it was opened or saved. | Pass `force: true`, `discardUnsaved: true` or `overwrite: true`. Net-zero edits still count as dirty (pending revisions, not a content diff); the conflict carries `dirtyReason` with the pending count. |
 | `E_DEPENDENCY` | External system tool missing (e.g. LibreOffice). | Install `libreoffice` and ensure it is available in system `PATH`. |
+| `E_NEEDS_CHOICE` | `sanitize_document` on a document with tracked changes, comments or macros, without saying what to do with them. Nothing changed. | Ask the user, then pass `profile: "recipient"` or `revisions`, `comments`, `macros`. |
 | `E_QUOTA` | Operation batch exceeds maximum allowed steps. | Split operations into batches under 500 items. |
 | `E_IO` | File system read or write failure, or history folder whose `.git` entry is a redirect file. | Check file permissions, disk space, or history repository configuration. |
 | `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it; without it an edited sample body is kept and the content goes after it. The result has `sampleBody`: `"replaced"` or `"appended"`. |

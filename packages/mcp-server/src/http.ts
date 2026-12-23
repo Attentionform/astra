@@ -87,6 +87,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   E_SESSION: 404,
   E_STATE: 409,
   E_CONFLICT: 409,
+  E_NEEDS_CHOICE: 409,
   E_LIMIT: 413,
   E_QUOTA: 429,
   E_BUSY: 503,
