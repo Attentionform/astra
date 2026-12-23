@@ -37,6 +37,15 @@ describe('astra setup and entries that changed', () => {
     expect(currentCommand('cursor', env)).toBeNull();
   });
 
+  it('knows a dead entry that names the link npm puts in bin, and one whose Node is still there', async () => {
+    const link = path.join(home, 'old-node', 'bin', 'astra');
+    register('cursor', [path.join(home, 'old-node', 'bin', 'node'), link, 'mcp'], env);
+    expect(await cmdSetup(out, ['--remove'], env, null)).toBe(0);
+    expect(currentCommand('cursor', env)).toBeNull();
+    register('cursor', [process.execPath, link, 'mcp'], env);
+    expect(assistantChecks(env)[0].detail).toContain(`${link}, which is not there`);
+  });
+
   it('says which entry it left, instead of that there is nothing to remove', async () => {
     const other = path.join(home, 'other', 'node_modules', '@attentionform', 'astra', 'dist', 'cli.js');
     fs.mkdirSync(path.dirname(other), { recursive: true });

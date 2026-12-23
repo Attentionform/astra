@@ -7,7 +7,7 @@ import path from 'node:path';
 import { ASSISTANTS, currentCommand, findProgram, type Env } from './mcp-register';
 import { SKILL_AGENTS, SKILL_NAME, skillRoot } from './skill-cmd';
 import { selfCommand } from './self-command';
-import { realPath } from '@attentionform/astra-mcp-server/update-check';
+import { realPath, scriptOf } from '@attentionform/astra-mcp-server/update-check';
 import { CLI_NAME, CLI_VERSION } from './output';
 import type { DoctorCheck } from './doctor-cmd';
 
@@ -22,10 +22,16 @@ export function startsThisProgram(command: string[], env: Env): boolean {
   return selfCommand().every((part, i) => command[i] !== undefined && real(command[i], env) === real(part, env));
 }
 
-/** Whether an entry starts some ASTra, by the name of its program or of the script Node runs. */
+const nameOf = (file: string): string => path.basename(file).replace(/\.exe$|\.cmd$/i, '');
+const isAstraName = (name: string): boolean => name === 'astra' || name === 'astra-mcp-server';
+
+/**
+ * Whether an entry starts some ASTra, by the name of its program or of the script Node runs: the package's own file, or the link of the same
+ * name that npm puts in `bin`.
+ */
 export function looksLikeAstra(command: string[]): boolean {
-  const program = path.basename(command[0] ?? '').replace(/\.exe$|\.cmd$/i, '');
-  if (program === 'astra' || program === 'astra-mcp-server') return true;
+  if (isAstraName(nameOf(command[0] ?? ''))) return true;
+  if (/^node(js)?$/i.test(nameOf(command[0] ?? '')) && isAstraName(nameOf(command[1] ?? ''))) return true;
   return command.some((part) => /@attentionform[\\/]astra(-mcp-server)?([\\/@]|$)/.test(part));
 }
 
@@ -33,7 +39,7 @@ export function looksLikeAstra(command: string[]): boolean {
 export function missingProgram(command: string[]): string | null {
   const [program, script] = command;
   if (path.isAbsolute(program) && !fs.existsSync(program)) return program;
-  if (script !== undefined && /\.[cm]?js$/.test(script) && path.isAbsolute(script) && !fs.existsSync(script)) return script;
+  if (/^node(js)?$/i.test(nameOf(program)) && script !== undefined && path.isAbsolute(script) && !fs.existsSync(script)) return script;
   return null;
 }
 
@@ -42,8 +48,10 @@ export function missingProgram(command: string[]): string | null {
  * such as Homebrew's stays after an upgrade, the versioned path behind it does not.
  */
 export function registrationCommand(env: Env): string[] {
-  const own = selfCommand();
-  if (own.length < 2) return own;
+  const [program, script, ...rest] = selfCommand();
+  if (script === undefined) return [program];
+  // The package's own file, not the link in `bin` that was typed.
+  const own = [program, scriptOf([program, script]) ?? script, ...rest];
   const onPath = findProgram('node', env);
   return onPath !== null && real(onPath, env) === real(own[0], env) ? [onPath, ...own.slice(1)] : own;
 }

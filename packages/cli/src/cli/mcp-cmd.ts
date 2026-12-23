@@ -5,6 +5,7 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { selfCommand } from './self-command';
+import { registrationCommand } from './entries';
 import { allowedDirError } from './named-files';
 import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Change, type Env } from './mcp-register';
 
@@ -80,7 +81,7 @@ export async function cmdMcp(out: GlobalOpts, args: string[], env: Env = current
     if (self.some((part) => part.split(path.sep).includes('_npx'))) {
       return usage(out, 'mcp add: this program runs from a temporary npx folder that can be deleted. Install it first: npm install -g @attentionform/astra');
     }
-    command = [...self, 'mcp', ...dirs.flatMap((dir) => ['--allowed-dir', dir])];
+    command = [...registrationCommand(env), 'mcp', ...dirs.flatMap((dir) => ['--allowed-dir', dir])];
   }
 
   const results: Result[] = ids.map((id) => {
