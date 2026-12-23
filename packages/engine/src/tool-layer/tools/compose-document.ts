@@ -545,7 +545,9 @@ export async function handleComposeDocument(
       const afterOrder = liveNodeIdsInOrder(handle.ast);
       const createdNodeIds = afterOrder.filter((id) => !beforeIds.has(id));
       const results = attributeCreatedIds(opActions, aggregate.createdByOperation, createdNodeIds);
-      store.accumulatePendingAudit(handle, appliedCount, [...opTargets, ...createdNodeIds]);
+      // A compose addresses its own new blocks by working names (md_0001): history names only nodes that the document had or has.
+      const realTargets = opTargets.filter((id) => beforeIds.has(id) || afterOrder.includes(id));
+      store.accumulatePendingAudit(handle, appliedCount, [...realTargets, ...createdNodeIds]);
       const pendingRemedy = revisionsRemedyText ?? revisionsRemedy(revisionsPending);
 
       // Validation proof: read-only OOXML verdict over the composed package

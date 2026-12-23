@@ -108,6 +108,9 @@ export class BatchError extends AstraError {
   }
 }
 
+/** The tools whose work is a recorded version. */
+const NEEDS_VERSIONS: ReadonlySet<string> = new Set(['preview_revert', 'revert_document', 'redo_document', 'export_audit_trail']);
+
 /** How to open a document. */
 export interface DocumentOpenOptions {
   /** Keep the macros of a macro-enabled package. Without this or `stripMacros`, a package with macros is refused. */
@@ -960,7 +963,17 @@ export class Document extends Editor {
 
   /** Runs a tool of the MCP server on this document and returns its result: the same code that `astra mcp`, the agent toolkit and the Python SDK run. */
   private tool(name: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-    return this.enqueue(async () => (await import('../tool-layer/document-tools.js')).runDocumentTool(this, name, params));
+    return this.enqueue(async () => {
+      this.refuseWithoutHistory(name);
+      return (await import('../tool-layer/document-tools.js')).runDocumentTool(this, name, params);
+    });
+  }
+
+  /** Going back needs versions to go back to. Without `history: true` this class records none, so "save first" would never help. */
+  private refuseWithoutHistory(name: string): void {
+    if (this.options.history === true || !NEEDS_VERSIONS.has(name)) return;
+    if (this.filePath !== null && fs.existsSync(path.join(getRepoDir(this.filePath), '.git'))) return;
+    throw new AstraError('E_NOT_FOUND', 'This document keeps no history.', 'Open or create it with history: true. From then on each save is a version you can go back to.');
   }
 
   /**

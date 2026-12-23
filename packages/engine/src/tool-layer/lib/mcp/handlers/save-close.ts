@@ -433,7 +433,7 @@ export async function executeSaveDocument(
           handle.originalPin = handle.originalInfo.available ? { kind: 'retained', sha256: handle.originalInfo.sha256 } : undefined;
         }
         if (prevFilePath !== target) handle.originalWarning = undefined;
-        if (!handle.originalInfo.available && !['predates-feature', 'not-applicable'].includes(handle.originalInfo.reason)) {
+        if (!handle.originalInfo.available && !['no-history', 'predates-feature', 'not-applicable'].includes(handle.originalInfo.reason)) {
           handle.originalWarning = `Exact-original recovery is unavailable: ${handle.originalInfo.reason}. Keep a separate copy of the input file.`;
         }
         handle.byteSize = buf.length;

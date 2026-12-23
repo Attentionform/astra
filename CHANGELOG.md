@@ -34,6 +34,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- History names only node ids that the document has; after a compose it listed working names such as `md_0001`.
+- With history off, a library `revert`, `previewRevert` or `redo` says that the document keeps no history and to open it with `history: true`; before, it said to save first. The original's reason is `no-history` when there is none (`predates-feature` is only for an old history).
 - History entries, the first one too, carry the author chosen for the session (`author`, `--author`, `ASTRA_AUTHOR`) unless a save names another. Before, they said `ASTra Agent`.
 - A removed empty paragraph, such as the one of a new blank document that compose replaced, is no longer reported as a changed value.
 - A removed page field (`pageSize`, `marginTop` and the like) is refused with the name that replaces it, also over MCP.

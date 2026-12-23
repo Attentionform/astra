@@ -993,7 +993,7 @@ async function initGitForHandleBestEffort(handle: DocHandle, originalBytes?: Buf
       }
       if (handle.originalInfo.available) handle.originalPin = { kind: 'retained', sha256: handle.originalInfo.sha256 };
     }
-    if (!handle.originalInfo.available && !['predates-feature', 'not-applicable'].includes(handle.originalInfo.reason)) {
+    if (!handle.originalInfo.available && !['no-history', 'predates-feature', 'not-applicable'].includes(handle.originalInfo.reason)) {
       handle.originalWarning = handle.originalInfo.reason === 'initializing'
         ? INITIALIZING_WARNING
         : `Exact-original recovery is unavailable: ${handle.originalInfo.reason}. Keep a separate copy of the input file.`;

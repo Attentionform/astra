@@ -282,7 +282,7 @@ describe('exact original capture and export', () => {
     expect(await fsp.readFile(path.join(getRepoDir(doc), 'word/styles.xml'))).toEqual(style);
   });
   it('reports absence, incomplete publication and corrupt bytes without returning a substitute', async () => {
-    expect(await getOriginalInfo(doc)).toEqual({ available: false, reason: 'predates-feature' });
+    expect(await getOriginalInfo(doc)).toEqual({ available: false, reason: 'no-history' });
     await initAstraRepo(doc, '<a/>', {}, data);
     const od = path.join(getRepoDir(doc), '.git/astra-original');
     const snapshot = path.join(od, 'original.snapshot');
