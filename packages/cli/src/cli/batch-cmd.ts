@@ -1976,12 +1976,13 @@ export async function runStreamSession(
     batchesFailed += 1;
     consecutiveFailures += 1;
     const reason = breakerTripped() ? 'max_errors_exceeded' : undefined;
+    const said = splitRemedy(failure.message);
     emit({
       ok: false,
       index,
       code: failure.code,
-      error: failure.message,
-      ...(failure.remedy !== undefined ? { remedy: failure.remedy } : {}),
+      error: said.error,
+      ...(failure.remedy ?? said.remedy ? { remedy: failure.remedy ?? said.remedy } : {}),
       rollbackTriggered: failure.rollbackTriggered,
       ...(reason !== undefined ? { reason, consecutiveFailures } : {}),
     });
@@ -2029,7 +2030,7 @@ export async function runStreamSession(
       }
       const saved = await flushToDisk();
       if (!saved.ok) {
-        emit({ ok: false, control: 'save', index, code: saved.code, error: saved.message, remedy: saved.remedy });
+        emit({ ok: false, control: 'save', index, code: saved.code, error: splitRemedy(saved.message).error, remedy: saved.remedy });
         stderrLine(saved.code, saved.message, saved.remedy);
         earlyStop = 'save_failed';
         break;
@@ -2063,7 +2064,7 @@ export async function runStreamSession(
       ok: false,
       control: 'eof',
       code: saved.code,
-      error: saved.message,
+      error: splitRemedy(saved.message).error,
       remedy: saved.remedy,
       batchesApplied,
       batchesFailed,

@@ -89,3 +89,23 @@ describe('a toolkit with folders', () => {
     expect(readFileSync(join(other, 'secret.docx')).length).toBeGreaterThan(0);
   });
 });
+
+describe('a document that the host handed over from another folder', () => {
+  for (const folders of [0, 1]) {
+    it(`does not open that folder to the agent (${folders} roots)`, async () => {
+      const kit = full({ roots: folders ? [mine] : [] });
+      const held = await Document.open(join(other, 'secret.docx'));
+      const sessionId = kit.adopt(held);
+      for (const filePath of ['pic.png', join(other, 'pic.png'), `../${other.split('/').pop()}/pic.png`]) {
+        expect(await refused(kit, 'execute_batch', { sessionId, operations: [{ action: 'image', operation: 'insert', anchor: 'end', filePath }] })).toBe('E_SANDBOX');
+      }
+      await held.close();
+    });
+  }
+
+  it('a style guide warning names no root folder', async () => {
+    writeFileSync(join(mine, 'logo.md'), '---\nname: l\nlogo: ../nowhere/logo.png\n---\n');
+    const reply = await full({ roots: [mine] }).call('new_document', { styleGuide: 'logo.md' });
+    expect(JSON.stringify(reply)).not.toContain(mine);
+  });
+});

@@ -11,7 +11,7 @@ import * as path from 'path';
 import type { Readable, Writable } from 'stream';
 import { z } from 'zod';
 import { latexToOmml } from '@attentionform/astra-engine';
-import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots } from '@attentionform/astra-engine/internal';
+import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots, withOnlyRoots } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { handleInspectDocument, handleOpenBytes } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/handlers/open-inspect';
 import { showHostPathsInErrors } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
@@ -162,7 +162,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     return { type: 'response', id, ok: true, resultPath: target, bytes };
   };
 
-  const execute = (id: string | number, method: string, params: Record<string, unknown>, timeoutMs: number, resultPath: unknown, everyRow: boolean): Promise<void> => {
+  const execute = (id: string | number, method: string, params: Record<string, unknown>, timeoutMs: number, resultPath: unknown, everyRow: boolean, onlyRoots?: readonly string[]): Promise<void> => {
     const listed = method === 'open_bytes' ? openBytes : tools[method];
     const tool = everyRow ? { ...listed!, handler: (s: McpSessionStore, input: unknown) => handleInspectDocument(s, input, true) } : listed;
     const sessionKey = typeof params['sessionId'] === 'string' ? params['sessionId'] : null;
@@ -189,9 +189,17 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
         try {
           const asked = sessionKey ?? undefined;
           const scoped = options.extraRoots ? [...options.extraRoots, ...((asked !== undefined && options.sessionRoots?.get(asked)) || [])] : null;
-          const raw = await (scoped
-            ? withExtraRoots([...extraRootsSetting().split(path.delimiter).filter(Boolean), ...scoped], path.delimiter, () => tool.handler(store, params))
-            : tool.handler(store, params));
+          const run = () =>
+            scoped
+              ? withExtraRoots([...extraRootsSetting().split(path.delimiter).filter(Boolean), ...scoped], path.delimiter, () => tool.handler(store, params))
+              : tool.handler(store, params);
+          // `onlyRoots` narrows one request: an agent's call reaches these folders and no other. It never widens what the worker was started with.
+          let raw: unknown;
+          if (onlyRoots) {
+            const served = scoped ? withExtraRoots(scoped, path.delimiter, getMcpAllowedRoots) : getMcpAllowedRoots();
+            const narrowed = onlyRoots.filter((dir) => served.some((root) => isPathInsideDir(canonicalizeForAsset(path.resolve(dir)), canonicalizeForAsset(path.resolve(root)))));
+            raw = await withOnlyRoots(narrowed, path.delimiter, () => tool.handler(store, params));
+          } else raw = await run();
           if (options.extraRoots && options.sessionRoots && isRecord(raw)) {
             if (typeof raw['sessionId'] === 'string' && (method === 'open_document' || method === 'new_document' || method === 'open_bytes')) options.sessionRoots.set(raw['sessionId'], options.extraRoots);
             if (method === 'close_document' && asked !== undefined) options.sessionRoots.delete(asked);
@@ -313,7 +321,12 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     }
     const requested = message['timeoutMs'];
     const timeoutMs = typeof requested === 'number' && requested > 0 ? Math.min(requested, 24 * 3600 * 1000) : defaultTimeoutMs;
-    const job = execute(id, method, parsed.data as Record<string, unknown>, timeoutMs, message['resultPath'], everyRow).finally(() => done.delete(job));
+    const only = message['onlyRoots'];
+    if (only !== undefined && !(Array.isArray(only) && only.every((dir) => typeof dir === 'string'))) {
+      fail(id, { code: 'E_PROTOCOL', message: "'onlyRoots' must be a list of folders." });
+      return;
+    }
+    const job = execute(id, method, parsed.data as Record<string, unknown>, timeoutMs, message['resultPath'], everyRow, only as string[] | undefined).finally(() => done.delete(job));
     done.add(job);
   };
 

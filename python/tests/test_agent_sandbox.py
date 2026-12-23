@@ -56,3 +56,19 @@ def test_a_small_profile_does_not_describe_an_operation_it_refuses(tmp_path, com
         assert reply["ok"] is False and reply["error"]["code"] == "E_VALIDATION", reply
         if profile == "edit":
             assert tools.call("describe_operation", {"action": "replace"})["ok"]
+
+
+@pytest.mark.parametrize("folders", [0, 1])
+def test_an_adopted_document_does_not_open_its_folder(tmp_path, command, other, folders):
+    (other / "pic.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+    with Astra(roots=[str(other)], command=command) as host, Astra(roots=[str(tmp_path)] if folders else [], command=command) as astra:
+        tools = astra.agent_tools("full")
+        with Astra(roots=[str(other), str(tmp_path)], command=command) as wide:
+            document = wide.open(str(other / "secret.docx"))
+            agent = wide.agent_tools("full")
+            agent._astra = astra  # the agent's boundary is the narrow one, the document came from a wider program
+            session = agent.adopt(document)
+            for file in ("pic.png", str(other / "pic.png"), "../" + other.name + "/pic.png"):
+                reply = agent.call("execute_batch", {"sessionId": session, "operations": [{"action": "image", "operation": "insert", "anchor": "end", "filePath": file}]})
+                assert reply["ok"] is False and reply["error"]["code"] == "E_SANDBOX", (file, reply)
+                assert "--allowed-dir" not in str(reply) and "ASTRA_EXTRA" not in str(reply), reply

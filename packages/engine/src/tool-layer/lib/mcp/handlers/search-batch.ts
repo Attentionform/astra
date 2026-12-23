@@ -1,5 +1,6 @@
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 1476-1776).
 // Zero logic edits.
+import { onlyRootsScoped } from '../../../../sandbox/extra-roots';
 import * as path from 'path';
 import { type BaseOperation, type OperationInput, getEngineErrorCode } from '../../../../internal';
 import { searchDocument, searchMatches, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '../../../../search';
@@ -227,7 +228,10 @@ export async function handleExecuteBatch(
         if (explicit !== undefined) {
           batchAllowedDir = assertPathAllowed(explicit, getMcpAllowedRoots());
         } else if (path.isAbsolute(handle.filePath)) {
-          batchAllowedDir = canonicalizeForMcp(path.resolve(path.dirname(handle.filePath)));
+          // An agent's document may have been handed over by its host from another folder: that folder is not the agent's.
+          batchAllowedDir = onlyRootsScoped()
+            ? assertPathAllowed(path.dirname(handle.filePath), getMcpAllowedRoots())
+            : canonicalizeForMcp(path.resolve(path.dirname(handle.filePath)));
         } else if (soleNamedRoot() !== undefined) {
           batchAllowedDir = assertPathAllowed(soleNamedRoot()!, getMcpAllowedRoots());
         } else {

@@ -180,7 +180,9 @@ class WorkerClient:
 
     # -- requests --------------------------------------------------------------------------------
 
-    def submit(self, method: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = DEFAULT_TIMEOUT) -> "concurrent.futures.Future[Any]":
+    def submit(
+        self, method: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = DEFAULT_TIMEOUT, only_roots: Optional[Sequence[str]] = None
+    ) -> "concurrent.futures.Future[Any]":
         """Sends a request and returns a future for its result. The worker also gets the time limit, and answers ``E_TIMEOUT`` itself."""
         future: concurrent.futures.Future = concurrent.futures.Future()
         with self._lock:
@@ -198,6 +200,8 @@ class WorkerClient:
         line: Dict[str, Any] = {"id": request_id, "method": method, "params": params or {}}
         if timeout is not None:
             line["timeoutMs"] = int(timeout * 1000)
+        if only_roots is not None:
+            line["onlyRoots"] = list(only_roots)
         data = (json.dumps(line, separators=(",", ":")) + "\n").encode("utf-8")
         try:
             assert proc is not None and proc.stdin is not None
@@ -211,9 +215,9 @@ class WorkerClient:
         future._astra_id = request_id  # type: ignore[attr-defined]
         return future
 
-    def call(self, method: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = DEFAULT_TIMEOUT) -> Any:
+    def call(self, method: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = DEFAULT_TIMEOUT, only_roots: Optional[Sequence[str]] = None) -> Any:
         """Sends a request and waits for its result, or raises the error. The wait has a small margin over ``timeout`` so the worker's own answer arrives first."""
-        future = self.submit(method, params, timeout=timeout)
+        future = self.submit(method, params, timeout=timeout, only_roots=only_roots)
         try:
             return future.result(None if timeout is None else timeout + self.margin)
         except concurrent.futures.TimeoutError:

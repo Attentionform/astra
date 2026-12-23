@@ -216,7 +216,7 @@ export * from './style-guide/summary';
 
 // Q0a central sandbox jail + Q0b central error table (single source of truth)
 export * from './sandbox/paths';
-export { withExtraRoots, extraRootsSetting } from './sandbox/extra-roots';
+export { withExtraRoots, extraRootsSetting, withOnlyRoots } from './sandbox/extra-roots';
 export * from './errors';
 
 export * from './restore-original';

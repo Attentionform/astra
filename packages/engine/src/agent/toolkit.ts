@@ -285,6 +285,8 @@ export class AgentToolkit {
       for (const root of roots) {
         if (shown === root) shown = '.';
         shown = shown.split(root + path.sep).join('');
+        // Also where a warning names the folder itself, in brackets or at the end of a sentence.
+        shown = shown.replace(new RegExp(`${root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`, 'g'), '.');
       }
       return outcome.ok ? shown : redactHostPaths(shown);
     };

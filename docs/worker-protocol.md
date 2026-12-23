@@ -39,6 +39,7 @@ One field of `inspect_document` belongs to this protocol and is not part of the 
 | `params` | An object: the parameters of the tool, as for the MCP tool of that name. Omitted means `{}`. |
 | `timeoutMs` | Optional time limit for this request, from the moment the worker has read it, including any wait for its turn. Default `defaultTimeoutMs`. |
 | `resultPath` | Optional absolute path inside an allowed folder. Symbolic links are resolved first: a link inside an allowed folder that leads out of it is refused with `E_SANDBOX`. The result is written there and the response names the file. |
+| `onlyRoots` | Optional list of folders. The request then reaches these folders and no other (only those inside what the worker allows; an empty list: no file at all). The Python SDK sends it for an agent's calls. |
 
 A response always has `"type":"response"` and the request's `id` (`null` when the line could not be read), and one of two forms:
 

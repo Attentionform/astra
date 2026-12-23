@@ -230,7 +230,8 @@ class AgentTools:
                     raise AstraError("E_SESSION", f"The astra process that held session '{session}' ended, and its unsaved edits are gone.", "Call open_document again and repeat the edits that were not saved.")
             else:
                 worker = self._astra._next_worker()
-            result = worker.call(name, args, timeout=self._astra.timeout)
+            # The model's call reaches the roots and nothing else: not the scratch folder, not the folder of a document the program handed over.
+            result = worker.call(name, args, timeout=self._astra.timeout, only_roots=self._astra.roots)
         except AstraError as err:
             return self._publish({"ok": False, "error": {"code": err.code, "message": err.message, **({"remedy": err.remedy} if err.remedy else {}), **({"details": err.details} if err.details is not None else {}), **({"maybeApplied": err.maybe_applied} if err.maybe_applied is not None else {})}})
         if name in ("open_document", "new_document") and isinstance(result, dict) and "sessionId" in result:

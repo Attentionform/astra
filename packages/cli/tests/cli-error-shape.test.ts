@@ -89,3 +89,36 @@ describe('the paths of an error', () => {
     rememberTypedPaths([]);
   });
 });
+
+describe('the same shape inside a stream and inside the list of a batch', () => {
+  const clean = (text: string) => {
+    expect(text).not.toContain('Remedy:');
+    expect(text).not.toMatch(/\[?E_[A-Z_]+\]?:/);
+  };
+
+  it('each failed line of --stream', async () => {
+    const { runStreamSession } = await import('../src/cli');
+    expect(typeof runStreamSession).toBe('function');
+    const bad = write('stream.jsonl', '{"action":"replace","target":"FFFFFFFF","text":"x"}\n');
+    const input = fs.createReadStream(bad);
+    const spy = vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as never);
+    await run(['--json', 'batch', doc, '-', '--stream', '--out', path.join(dir, 'o.docx')]);
+    spy.mockRestore();
+    const lines = stdout().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    const failed = lines.find((l) => l.ok === false && typeof l.error === 'string');
+    expect(failed).toBeDefined();
+    clean(failed.error);
+    expect(failed.remedy.length).toBeGreaterThan(0);
+    expect(stderr()).toBe('');
+  });
+
+  it('each entry of errors[]', async () => {
+    const ops = write('img.json', JSON.stringify([{ action: 'image', operation: 'insert', filePath: 'none.png' }]));
+    await expect(run(['--json', 'batch', doc, ops])).resolves.toBe(1);
+    const reply = JSON.parse(stdout());
+    for (const item of reply.errors) {
+      clean(item.error);
+      expect(item.remedy ?? '').not.toContain('Rollback');
+    }
+  });
+});

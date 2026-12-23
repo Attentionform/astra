@@ -203,10 +203,13 @@ export function emitFailure(out: GlobalOpts, failure: { code: string; message: s
 
 /** A message that carries its own `Remedy:` in two parts: what failed, and what to do. */
 export function splitRemedy(message: string): { error: string; remedy?: string } {
-  const at = message.indexOf('Remedy:');
-  if (at < 0) return { error: message };
-  const remedy = normalizeRemedyText(message.slice(at + 'Remedy:'.length));
-  return { error: message.slice(0, at).trim(), ...(remedy ? { remedy: remedy.replace(/[.]+$/, '') } : {}) };
+  // The code has its own field, so it is not repeated in the words.
+  const words = message.replace(/\[?\bE_[A-Z_]+\b\]?:\s*|\[E_[A-Z_]+\]\s*/g, '');
+  const at = words.indexOf('Remedy:');
+  if (at < 0) return { error: words.trim() };
+  // What the engine adds after its remedy about the rollback is not part of what to do.
+  const remedy = normalizeRemedyText(words.slice(at + 'Remedy:'.length).split(/\s+Rollback triggered\b/)[0]);
+  return { error: words.slice(0, at).trim(), ...(remedy ? { remedy: remedy.replace(/[.]+$/, '') } : {}) };
 }
 
 /** The remedy of a code, for a failure that brought none. */
