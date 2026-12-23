@@ -1,7 +1,7 @@
 import { DocxParser, lintDocumentStyle, type StyleGuideConfig } from '@attentionform/astra-engine';
 import { chartXmlGetterForAst, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
-import { failHuman, failWithCode, inferBatchCode } from './errors';
+import { cleanCliMessage, failHuman, failWithCode, inferBatchCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { macroFlagsUsageError, macroOptsFromFlags, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, withZipCeilingEnv, type ZipCeilingOverrides } from './io';
 import { resolveNamedGuide } from './named-files';
@@ -214,8 +214,9 @@ export async function cmdValidate(out: GlobalOpts, args: string[]): Promise<numb
     printJson(out, {
       ok: false,
       file,
-      error: `[E_VALIDATION] "${file}" failed OOXML validation`,
       code: 'E_VALIDATION',
+      error: cleanCliMessage(`"${file}" failed OOXML validation`),
+      remedy: hint ? `${hint} Repair by hand what remains, for example in Word` : 'repair the document in Word and retry',
       errorCount: errors.length,
       ...target,
       ...(truncated ? { truncated: true, maxErrors } : {}),

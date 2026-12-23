@@ -187,7 +187,7 @@ describe('single-shape read failures', () => {
       expect(line).not.toContain('re-inspect');
     }
   });
-  it('absolute missing paths redact to <path> on every command, never the real path', async () => {
+  it('a missing path that the user typed is named on every command', async () => {
     const ghost = tmpPath('astra-exit-abs-ghost');
     const ops = writeOps({ operations: [] });
     for (const args of [['validate', ghost], ['batch', ghost, ops], ['export', ghost], ['normalize', ghost]] as string[][]) {
@@ -196,8 +196,7 @@ describe('single-shape read failures', () => {
       expect(code).toBe(1);
       const line = stderrText().trim();
       expect(line).toContain('[E_IO]');
-      expect(line).toContain('cannot read "<path>": no such file or directory');
-      expect(line).not.toContain(ghost);
+      expect(line).toContain(`cannot read "${ghost}": no such file or directory`);
       expect(line).toContain('Remedy: check the path exists and is readable, then retry');
       expect(line.trim().split('\n')).toHaveLength(1);
     }

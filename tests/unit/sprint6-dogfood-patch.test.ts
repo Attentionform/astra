@@ -371,7 +371,7 @@ describe('sprint6-dogfood CLI: batch errors carry E_VALIDATION/E_QUOTA in human 
     return null;
   }
 
-  it('invalid op --json carries E_VALIDATION in json.code + human stderr', async () => {
+  it('invalid op --json carries E_VALIDATION in json.code, with nothing on stderr', async () => {
     const file = writeTmpDocx();
     const ops = writeOps({ operations: [{ action: 'definitely_not_a_real_op' }] });
     const code = await run(['--json', 'batch', file, ops]);
@@ -379,11 +379,11 @@ describe('sprint6-dogfood CLI: batch errors carry E_VALIDATION/E_QUOTA in human 
     const payload = lastJson();
     expect(payload).not.toBeNull();
     expect(payload?.code).toBe('E_VALIDATION');
-    expect(String(payload?.error ?? '')).toMatch(/E_VALIDATION/);
-    expect(errs.join('\n')).toMatch(/E_VALIDATION/);
+    expect(String(payload?.error ?? '').length).toBeGreaterThan(0);
+    expect(errs.join('\n')).toBe('');
   });
 
-  it('cap overflow (501 ops) --json carries E_QUOTA in json.code + human stderr', async () => {
+  it('cap overflow (501 ops) --json carries E_QUOTA in json.code, with nothing on stderr', async () => {
     const file = writeTmpDocx();
     const many = Array.from({ length: 501 }, (_, i) => ({ action: 'replace', target: 'p_001', text: `x${i}` }));
     const ops = writeOps({ operations: many, sequential: true });
@@ -392,7 +392,7 @@ describe('sprint6-dogfood CLI: batch errors carry E_VALIDATION/E_QUOTA in human 
     const payload = lastJson();
     expect(payload).not.toBeNull();
     expect(payload?.code).toBe('E_QUOTA');
-    expect(String(payload?.error ?? '')).toMatch(/E_QUOTA/);
-    expect(errs.join('\n')).toMatch(/E_QUOTA/);
+    expect(String(payload?.error ?? '').length).toBeGreaterThan(0);
+    expect(errs.join('\n')).toBe('');
   });
 });

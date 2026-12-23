@@ -5,7 +5,7 @@ import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, typ
 import { type DocumentAST, DocxParser, OperationEngine, getEngineRemedy, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine';
 import { BASELINE_MAX_ERRORS, operationActions, operationJsonSchema, BatchOperationsSchema, operationExamples, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide, collectAstIdTexts, createdIdsAsSaved } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, formatNormalizedInline, mergeNormalized, previewNormalizedForDisplay, print, printJson, printStderr, readEngineNormalized, readParserNormalizations, stringifyJsonPayload } from './output';
-import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode } from './errors';
+import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode, splitRemedy } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { type ZipCeilingOverrides, clearDocumentBody, macroFlagsUsageError, macroOptsFromFlags, macroOutputRefusal, macroStripNameRefusal, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, readStdinText, withReproducibleEnv, withAuthorEnv, withZipCeilingEnv, writeDocx } from './io';
 import { resolveNamedGuide } from './named-files';
@@ -1233,7 +1233,8 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       // gets the same cleaned one-liners as the human output (never frames).
       const cleanErrors = res.errors.slice(0, 3).map((e) => ({
         operationIndex: (e as { operationIndex?: unknown }).operationIndex,
-        error: rewriteMcpRemedies(cleanCliMessage(String((e as { error?: unknown }).error ?? 'unknown'))),
+        // The same two fields as the reply itself: what failed, and what to do.
+        ...splitRemedy(rewriteMcpRemedies(cleanCliMessage(String((e as { error?: unknown }).error ?? 'unknown')))),
         hint:
           'hint' in (e as Record<string, unknown>) && typeof (e as { hint?: unknown }).hint === 'string'
             ? rewriteMcpRemedies(cleanCliMessage(String((e as { hint?: unknown }).hint)))
@@ -1743,6 +1744,8 @@ export async function runStreamSession(
   const breakerTripped = (): boolean => breakerArmed && consecutiveFailures >= maxErrors;
 
   const stderrLine = (code: string, text: string, remedy?: string): void => {
+    // Each line's reply is on stdout; under --json that is the whole answer.
+    if (out.json && !out.verbose) return;
     const cleanText = text.replace(/[.]+$/, '').trim() || text;
     printStderr(
       remedy !== undefined && remedy !== ''

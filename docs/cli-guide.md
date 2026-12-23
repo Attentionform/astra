@@ -114,7 +114,7 @@ The following flags apply to every subcommand:
 
 | Flag | Description |
 |---|---|
-| `--json` | Outputs machine-readable JSON on `stdout`. Human text and banners are suppressed. Diagnostics are routed to `stderr`. |
+| `--json` | Outputs machine-readable JSON on `stdout`. Human text and banners are suppressed. A failure is `{"ok":false,"code":"E_...","error":"...","remedy":"..."}`, with nothing on `stderr` unless `--verbose` is also given. |
 | `--verbose` | Emits detailed timing, parse phases, and debug information on `stderr`. |
 | `--version` | Displays current ASTra CLI version and exits with `0`. |
 | `--help`, `-h` | Displays detailed usage and flag explanations for any subcommand. |

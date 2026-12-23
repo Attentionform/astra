@@ -343,8 +343,8 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
                 ? msgRemedy
                 : 'install LibreOffice (soffice in PATH) and retry';
           const bare = clean.replace(/^\[?E_[A-Z_]+\]?:?\s*/, '').replace(/\s*Remedy:.*$/, '');
-          printStderr(`${CLI_NAME}: error: [${String(code)}] ${bare}. Remedy: ${remedy.replace(/\.$/, '')}; telemetry above still applies`);
-          visual = { telemetry, promptLaw: VISUAL_PROMPT_LAW, images: [], skipped: String(code) };
+          if (!out.json || out.verbose) printStderr(`${CLI_NAME}: error: [${String(code)}] ${bare}. Remedy: ${remedy.replace(/\.$/, '')}; telemetry above still applies`);
+          visual = { telemetry, promptLaw: VISUAL_PROMPT_LAW, images: [], skipped: String(code), error: bare, remedy };
         } else {
           return failHuman(out, err, { file, fallbackCode: 'E_VALIDATION' });
         }

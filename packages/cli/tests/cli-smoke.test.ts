@@ -619,14 +619,10 @@ describe('cli TMPDIR symlink remedy (human + json)', () => {
       const payload = JSON.parse(stdoutText());
       expect(payload.ok).toBe(false);
       expect(payload.code).toBe('E_SANDBOX');
-      expect(String(payload.error)).toContain('E_SANDBOX');
       expect(String(payload.error)).toContain('$ASTRA_TMPDIR');
       expect(String(payload.error)).toMatch(/symlink/i);
-      expect(String(payload.error)).toContain('Remedy:');
-      const err = stderrText();
-      expect(err).toContain('E_SANDBOX');
-      expect(err).toContain('$ASTRA_TMPDIR');
-      expect(err).toContain('Remedy:');
+      expect(String(payload.remedy).length).toBeGreaterThan(0);
+      expect(stderrText()).toBe('');
     } finally {
       restoreTmpBase(prev, scratch);
     }

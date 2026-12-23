@@ -1,5 +1,5 @@
 import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } from './output';
-import { failHuman } from './errors';
+import { failHuman, rememberTypedPaths } from './errors';
 import { commandHelpText, printCommandHelp, printOperationHelp, printUsage, usage } from './usage';
 import { cmdBatch } from './batch-cmd';
 import { cmdAppend, cmdFill, cmdReplace } from './edit-verbs';
@@ -35,6 +35,7 @@ import { cmdHistory, cmdPreviewRevert, cmdRedo, cmdRevert } from './history-cmd'
  */
 export async function run(argv: string[]): Promise<number> {
   forgetReadFiles();
+  rememberTypedPaths(argv);
   // The MCP server and the worker take over standard input and output, so they are handled before the global flags.
   if (isServeRequest(argv)) return runServe(argv);
   // The background process of `astra session` (started by `session open`, never typed by hand).
