@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
 import { inEveryLayer } from '../helpers/layers';
+import { withAdvice } from '../helpers/advice';
 
 const waiting = { action: 'field', operation: 'insertTOC', anchor: 'end', title: 'Contents', placeholderText: 'Right-click and choose Update Field.' };
 const xmlOf = async (operations: unknown[]): Promise<string> => {
@@ -37,7 +38,7 @@ describe('insertTOC with placeholderText', () => {
   });
 
   it('without it, a document with no heading is still refused, and the remedy names it', async () => {
-    await expect(xmlOf([{ ...waiting, placeholderText: undefined }])).rejects.toThrow(/heading.*placeholderText/);
+    await expect(withAdvice(xmlOf([{ ...waiting, placeholderText: undefined }]))).rejects.toThrow(/heading.*placeholderText/);
   });
 
   it('is the same through every layer', async () => {

@@ -186,12 +186,11 @@ export async function handleExecuteBatch(
       'single edit = 1-item batch with canonical shapes';
     return invalidInput(`execute_batch: invalid operation batch. ${detail}. Remedy: ${remedy}.`);
   }
-  // Second gate: shared batch schema (caps + optional maxSteps) — same source the
+  // Second gate: shared batch schema (caps) — same source the
   // engine enforces, surfaced here with remedy before any mutation.
   const batchCheck = BatchOperationsSchema.safeParse({
     operations: parsed.data.operations,
     sequential: parsed.data.sequential,
-    maxSteps: parsed.data.maxSteps,
   });
   if (!batchCheck.success) {
     const detail = batchCheck.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
@@ -205,7 +204,7 @@ export async function handleExecuteBatch(
   }
   // Quota gate (E_QUOTA with remedy, fail-closed before mutation).
   try {
-    assertEngineQuotas(parsed.data.operations as unknown as BaseOperation[], parsed.data.maxSteps);
+    assertEngineQuotas(parsed.data.operations as unknown as BaseOperation[]);
   } catch (err: unknown) {
     return mcpErrorFrom(err, 'E_QUOTA', 'Split into smaller sequential batches and retry.');
   }
@@ -319,8 +318,7 @@ export async function handleExecuteBatch(
         res = await handle.engine.executeBatch({
           operations: parsed.data.operations as unknown as OperationInput[],
           sequential,
-          maxSteps: parsed.data.maxSteps,
-          ...(parsed.data.dryRun === true ? { dryRun: true } : {}),
+                ...(parsed.data.dryRun === true ? { dryRun: true } : {}),
           ...(batchAllowedDir !== undefined ? { allowedDir: batchAllowedDir } : {}),
         });
       } finally {

@@ -399,7 +399,6 @@ Executes an atomic array of typed operations (1–500 ops) with schema validatio
 | `dryRun` | `boolean` | No | Check the batch and report what it would change (`preview`), without changing the document, its revision or its history (default: `false`). |
 | `styleGuide` | `string` | No | Bundled guide name or guide `.md` path, used for this batch only. Omitted: the guide of the session. |
 | `allowedDir` | `string` | No | Folder that image `filePath` values are read from. Omitted: the folder of the open document. |
-| `maxSteps` | `integer` | No | A step budget of 1 or more. It does not limit the number of operations in the batch. |
 
 **Supported Operations (28 total):**
 `insert`, `replace`, `delete`, `style`, `clearFormat`, `move`, `table`, `section`, `pageSetup`, `namedStyle`, `field`, `equation`, `list`, `headerFooter`, `chart`, `image`, `callout`, `footnote`, `endnote`, `watermark`, `pageBorder`, `coverPage`, `hyperlink`, `bookmark`, `comment`, `trackedChange`, `metadata`, `fill`.

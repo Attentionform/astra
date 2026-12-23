@@ -50,7 +50,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'It also returns `metadata` {title,creator,subject,...} and `headersAndFooters`, whose paragraph ids replace, style, insert and delete take. ' +
       'Node ids are used as they are shown: paragraphs 8-hex (3F2A9C1B), tables t_ and the paragraph id of their first cell (t_3F2A9C1B; renamedIds in a batch result lists those that a removed first row or column renamed), sections sec_root (the first), then sec_ and the paragraph id of the break that starts them (sec_3F2A9C1B); with more than one section, a `> sections:` line at the top gives each sectionIndex and id. A paragraph id that ends in _dup shares an id with another: saving is refused until the repeat is deleted and its text inserted again. ' +
       'A table prints one row per table, its cells as rNcM (r1c1 value | r1c2 value; merged spans marked (spanN)); all row and column numbers are 1-based (r3c2 and {rowIndex:3,colIndex:2} are the same cell). A chart prints as [Chart column] Title | cats: Q1,Q2 | series: values. ' +
-      'A cell is addressed "<tableId>:r<row>c<col>" (add ":p<n>" for one paragraph of a cell) by replace, style, namedStyle, clearFormat, hyperlink, bookmark and comment; other table actions take the table id. A merged cover marked hidden-cover is not editable: address the cell that starts the merge. ' +
+      'A cell is addressed "<tableId>:r<row>c<col>" (add ":p<n>" for one paragraph of a cell) by replace, style, namedStyle, clearFormat, hyperlink, bookmark, comment, insert, footnote and endnote; other table actions take the table id. A merged cover marked hidden-cover is not editable: address the cell that starts the merge. ' +
       'Flags: [TBL] table [IMG] image [EQ] equation [CITE] citation [CMT] comment [TRK] tracked [LNK] link [BKMK] bookmark [+ADDED]/[~MODIFIED] diff; standard adds [B] [I] [C:hex] [SZ:half-points] [J:just] [N:num] [HDR]/[ZEBRA] [CH:type]. ' +
       'Tabs and breaks print as \\t, \\n, \\f: keep them in the text of an operation, or the edit removes them. ' +
       'Example {"sessionId":"sess_abc","fidelity":"compact"}.'
@@ -69,7 +69,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'Returns {ok:true,appliedCount,revision,skippedIds,createdNodeIds,results:[{index,action,createdNodeIds}],revisionsPending}; createdNodeIds are the new node ids in document order, usable as anchors in the next batch without inspecting again. ' +
       'On failure {ok:false,code,message,remedy} with operationErrors (the index of the failing operation). ' +
       'Tracked edits return revisionIds; what Word cannot track (comment, bookmark, style, properties) returns notTracked. ' +
-      'An edit clears the redo stack (redoCleared:true with redoClearedWarning). maxSteps limits the steps. ' +
+      'An edit clears the redo stack (redoCleared:true with redoClearedWarning). ' +
       'styleGuide (bundled name or .md path) skins this batch only; compose_document with styleGuide changes the session guide, which cannot be removed. ' +
       'Example {"sessionId":"s1","operations":[{"action":"replace","target":"p_001","text":"Hi"}]} -> {"ok":true,"appliedCount":1,"revision":2}.',
     { workflow: true, ecma: true }

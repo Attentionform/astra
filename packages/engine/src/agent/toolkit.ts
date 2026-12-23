@@ -71,7 +71,7 @@ const NO_PATH_DESCRIPTIONS: Record<string, string> = {
 };
 const NO_PATH_DESCRIPTIONS_MORE: Record<string, string> = {
   visual_inspect:
-    'See the layout of the document: a 2D telemetry (ASCII wireframe, page breakdown, margins, defects). It shows the live state, including unsaved edits. Returns {ok:true,sessionId,revision,dirty,telemetry}. Page images are files, so they are not offered here.',
+    'See the layout of the document: a 2D telemetry (ASCII wireframe, page breakdown, defects). It shows the live state, including unsaved edits. Returns {ok:true,sessionId,revision,dirty,telemetry}. Page images are files, so they are not offered here.',
 };
 /** Fields that name a folder or write a file, for the tools that otherwise stay: dropped from what the model sees when there are no folders. */
 const NO_PATH_FIELDS_BY_TOOL: Record<string, readonly string[]> = {

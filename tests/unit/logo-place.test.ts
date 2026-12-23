@@ -6,6 +6,7 @@ import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
 import { run } from '../../packages/cli/src/cli';
 import { inEveryLayer } from '../helpers/layers';
+import { withAdvice } from '../helpers/advice';
 
 /** A green square, so that a replaced picture differs from the sample in bytes and in shape. */
 const SQUARE = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGMQyXGGIwYIBUeyzhEQDgA4kQZx4mWoYQAAAABJRU5ErkJggg==';
@@ -87,7 +88,7 @@ describe('a logo place', () => {
     const doc = await withLogos();
     await doc.batch([{ action: 'insert', type: 'paragraph', anchor: 'end', text: 'Client', placeholder: { name: 'client' } }]);
     const before = await xmlOf(doc);
-    await expect(doc.batch([{ action: 'fill', values: { logo: 'Acme' } }])).rejects.toThrow(/picture place.*filePath/s);
+    await expect(withAdvice(doc.batch([{ action: 'fill', values: { logo: 'Acme' } }]))).rejects.toThrow(/picture place.*filePath/s);
     await expect(doc.batch([{ action: 'fill', values: { client: { fileData: SQUARE } } }])).rejects.toThrow(/takes a text/);
     expect(await xmlOf(doc)).toBe(before);
   });

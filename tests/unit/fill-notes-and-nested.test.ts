@@ -7,6 +7,7 @@ import { run } from '../../packages/cli/src/cli';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
 import { inEveryLayer } from '../helpers/layers';
+import { withAdvice } from '../helpers/advice';
 
 type Listed = { count: number; places: Array<{ name: string; target?: string; kind: string }> };
 const setup: object[] = [
@@ -58,7 +59,7 @@ describe('placeholders that had no address', () => {
   it('refuses what a note paragraph cannot take', async () => {
     const doc = await marked();
     const target = (await listed(doc)).places.find((p) => p.kind === 'footnote')!.target!;
-    await expect(doc.batch([{ action: 'delete', target }] as never)).rejects.toThrow(/footnote.*replace/s);
+    await expect(withAdvice(doc.batch([{ action: 'delete', target }] as never))).rejects.toThrow(/footnote.*replace/s);
   });
 
   it('is the same through every layer', async () => {

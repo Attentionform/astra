@@ -740,7 +740,7 @@ const headerFooterOp = z.object({
   text: z.string().max(50_000).optional(),
   xmlContent: z.string().max(500_000).optional(),
   sectionIndex: sectionNumber.describe('The section, counted from 1. Without it: every section except a cover that bleeds to the paper edge; a first-page header or footer is that of section 1.').optional(),
-  alignment: z.enum(['left', 'center', 'right']).optional(),
+  alignment: z.enum(['left', 'center', 'right']).describe('Places a text without tabs. Not with a tab in text: the tabs already place their parts.').optional(),
   numberFormat: z.string().max(32).optional(),
   placeholder: placeholderKey,
   match: z.string().min(1).max(1_000).describe('With placeholder: the words of the text that are the placeholder (all of them when left out).').optional(),
@@ -1196,7 +1196,6 @@ export const BatchOperationsSchema = z.object({
     });
   }),
   sequential: z.boolean().optional(),
-  maxSteps: z.number().int().min(1).optional(),
   /**
    * R-8: optional per-batch zip-bomb ceiling overrides (same knobs as env
    * `ASTRA_MAX_RATIO` / `ASTRA_MAX_UNCOMPRESSED_BYTES` and CLI
@@ -1428,7 +1427,6 @@ export interface BatchParseIssue {
 export interface ParsedBatch {
   operations: OperationInput[];
   sequential?: boolean;
-  maxSteps?: number;
   /** Limits on how far a package may expand when it is read: the largest ratio, and the largest size in bytes. They mean the same as the command-line flags. */
   maxRatio?: number;
   maxUncompressedBytes?: number;
@@ -1442,7 +1440,7 @@ const ParseBatchEnvelope = BatchOperationsSchema.extend({ allowedDir: z.string()
  * Parses a batch that arrives as data (JSON from a file, a request or a model) into a typed batch,
  * or lists what is wrong with it. Nothing is applied and nothing throws for bad input.
  *
- * Accepts `{ operations: [...], sequential?, maxSteps?, maxRatio?, maxUncompressedBytes?, allowedDir? }`
+ * Accepts `{ operations: [...], sequential?, maxRatio?, maxUncompressedBytes?, allowedDir? }`
  * or a bare array of operations. It checks the envelope, every operation against its schema, and the rules that
  * span fields (body inserts need an anchor and position, an image insert needs one source, a combo chart needs
  * plot fields, unknown keys inside `params`). Each issue carries the operation index.

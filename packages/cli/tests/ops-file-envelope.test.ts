@@ -10,7 +10,7 @@ const op = { action: 'replace', target: 'p1', text: 'x' };
 describe('ops file envelope', () => {
   it('accepts a bare array and the keys the command reads', () => {
     expect(parseOpsFile(JSON.stringify([op])).operations).toHaveLength(1);
-    const file = parseOpsFile(JSON.stringify({ operations: [op], sequential: false, maxSteps: 5, maxRatio: 100, maxUncompressedBytes: 1000 }));
+    const file = parseOpsFile(JSON.stringify({ operations: [op], sequential: false, maxRatio: 100, maxUncompressedBytes: 1000 }));
     expect(file.sequential).toBe(false);
   });
 

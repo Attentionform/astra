@@ -10,6 +10,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Breaking
 
+- `maxSteps` is gone from batches, ops files and `execute_batch`: it limited nothing.
 - **One meaning of sanitize, in every way in.** Names, ids, document properties and picture data always go; tracked changes, comments and macros go or stay only as you say (`profile: "recipient"`, or `revisions`, `comments`, `macros`). A document that has some and no choice is refused with the new code `E_NEEDS_CHOICE` and left unchanged. The visible text changes only with `redactPii` (before, the tool and the libraries redacted it by default). The command line takes `--profile`, `--revisions`, `--comments`, `--macros` and `--redact-pii` in place of `--client-safe`, `--accept-all-revisions`, `--strip-comments`, `--keep-revisions`, `--keep-comments` and `--metadata-only`. TypeScript `Document.sanitize` now changes the document (`scrub` is gone); `sanitizedCopy` gives a copy. Python options are `redact_pii`, `replacement_author`, `zero_retention`.
 - **One error shape on the command line.** With `--json` a failure is `{ ok:false, code, error, remedy }`: `error` holds neither the code nor the remedy, and nothing is printed on stderr unless `--verbose` is given. An error names the path you typed; other paths of the machine stay hidden.
 - **Stable ids for tables and sections.** Table ids are `t_` plus the first cell's paragraph id (no longer `t_1` or `t_01`; use `table:1` to refer to a table by number). Section ids are `sec_` plus the break paragraph's id (`sec_root` stays for the first section). After a batch, changed blocks hold the saved file's state with a new `version`.
@@ -33,6 +34,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- Three tool descriptions now match the tools (cell-address actions, where a PDF goes without `outPath`, no margins in the layout view), and `headerFooter` says that `alignment` does not go with a tab.
 - The note about pending tracked changes and the refusal of a git revision no longer name a removed option or an MCP tool.
 - A small mistake in a command prints the mistake and `Run `astra <command> --help``, not the list of every command. `setup` names folders only for the assistants it set up, and a toolkit with no folders says why it has no file tools.
 - An error keeps the text it quotes, also when that text holds `Remedy:` or the name of a tool.

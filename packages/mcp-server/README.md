@@ -219,7 +219,6 @@ Executes an atomic array of typed operations with schema validation and rollback
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `operations` | `array` | Yes | Array of 1 to 500 typed operation objects. |
 | `sequential` | `boolean` | No | Apply in the order given (default: `true`). With `false` the operations run in a fixed order by kind, and every failure is reported. Either way, a batch with a failure changes nothing. |
-| `maxSteps` | `number` | No | Maximum execution steps before aborting. |
 | `dryRun` | `boolean` | No | Check the batch and return `{dryRun:true,preview}` (the nodes it would change) without changing the document or its revision. |
 | `allowedDir` | `string` | No | Jail directory for image `filePath` reads. |
 | `styleGuide` | `string` | No | Per-batch style guide override (name or `.md` path). |

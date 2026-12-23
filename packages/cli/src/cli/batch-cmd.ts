@@ -30,13 +30,12 @@ export function batchSchemaPayload(): Record<string, unknown> {
 export interface OpsFile {
   operations: unknown[];
   sequential?: boolean;
-  maxSteps?: number;
   maxRatio?: number;
   maxUncompressedBytes?: number;
 }
 
 /** The keys an ops file may have besides a bare array. */
-const OPS_FILE_KEYS = ['operations', 'sequential', 'maxSteps', 'maxRatio', 'maxUncompressedBytes'] as const;
+const OPS_FILE_KEYS = ['operations', 'sequential', 'maxRatio', 'maxUncompressedBytes'] as const;
 
 export function parseOpsFile(raw: string): OpsFile {
   let parsed: unknown;
@@ -1012,7 +1011,6 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     : BatchOperationsSchema.safeParse({
         operations: engineOps,
         ...(opsFile.sequential !== undefined ? { sequential: opsFile.sequential } : {}),
-        ...(opsFile.maxSteps !== undefined ? { maxSteps: opsFile.maxSteps } : {}),
         ...(opsFile.maxRatio !== undefined ? { maxRatio: opsFile.maxRatio } : {}),
         ...(opsFile.maxUncompressedBytes !== undefined ? { maxUncompressedBytes: opsFile.maxUncompressedBytes } : {}),
         ...(sequential !== undefined ? { sequential } : {}),
@@ -1022,7 +1020,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       .slice(0, 3)
       .map((iss) => `${iss.path.join('.') || '(root)'}: ${iss.message}`)
       .join('; ');
-    // F5-CLI: cap violations (too_big on operations/maxSteps) are E_QUOTA,
+    // F5-CLI: cap violations (too_big on operations) are E_QUOTA,
     // shape violations are E_VALIDATION — both in human + --json.
     // Array-level overflow only (path length 1): a field-length violation
     // (e.g. operations.0.match too long) is E_VALIDATION, never quota.
@@ -1030,12 +1028,12 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       (iss) =>
         iss.code === 'too_big' &&
         iss.path.length === 1 &&
-        (String(iss.path[0] ?? '') === 'operations' || String(iss.path[0] ?? '') === 'maxSteps')
+        String(iss.path[0] ?? '') === 'operations'
     );
     const code: 'E_VALIDATION' | 'E_QUOTA' = isQuota ? 'E_QUOTA' : 'E_VALIDATION';
     const remedy =
       code === 'E_QUOTA'
-        ? 'split into batches of <= 500 operations (sequential:true) with an optional positive-integer maxSteps (omit for unbounded) and retry'
+        ? 'split into batches of <= 500 operations (sequential:true) and retry'
         : chartTypeSchemaRemedy(detail) ??
           chartHoleSizeSchemaRemedy(detail) ??
           operationIssueRemedy(engineOps, checked.error.issues, { pointer: BATCH_SCHEMA_POINTER }) ??
@@ -1184,7 +1182,6 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
         // Strict schema already gated the payload; engine re-validates deep values.
         operations: batchInput.operations as unknown as Parameters<OperationEngine['executeBatch']>[0]['operations'],
         sequential: batchInput.sequential,
-        maxSteps: batchInput.maxSteps,
         dryRun: ctx.dryRun,
         ...(ctx.allowedDir !== undefined ? { allowedDir: ctx.allowedDir } : {}),
       })
@@ -1828,13 +1825,12 @@ export async function runStreamSession(
     }
     const clearOnly = engineOps.length === 0 && clearCount > 0;
     let batchData:
-      | { operations: unknown[]; sequential?: boolean; maxSteps?: number; maxRatio?: number; maxUncompressedBytes?: number }
+      | { operations: unknown[]; sequential?: boolean; maxRatio?: number; maxUncompressedBytes?: number }
       | null = null;
     if (!clearOnly) {
       const checked = BatchOperationsSchema.safeParse({
         operations: engineOps,
         ...(opsFile.sequential !== undefined ? { sequential: opsFile.sequential } : {}),
-        ...(opsFile.maxSteps !== undefined ? { maxSteps: opsFile.maxSteps } : {}),
         ...(opsFile.maxRatio !== undefined ? { maxRatio: opsFile.maxRatio } : {}),
         ...(opsFile.maxUncompressedBytes !== undefined ? { maxUncompressedBytes: opsFile.maxUncompressedBytes } : {}),
         ...(opts.sequential !== undefined ? { sequential: opts.sequential } : {}),
@@ -1848,7 +1844,7 @@ export async function runStreamSession(
           (iss) =>
             iss.code === 'too_big' &&
             iss.path.length === 1 &&
-            (String(iss.path[0] ?? '') === 'operations' || String(iss.path[0] ?? '') === 'maxSteps')
+            String(iss.path[0] ?? '') === 'operations'
         );
         const code: 'E_VALIDATION' | 'E_QUOTA' = isQuota ? 'E_QUOTA' : 'E_VALIDATION';
         return {
@@ -1856,7 +1852,7 @@ export async function runStreamSession(
           message: `invalid operations: ${detail}.`,
           remedy:
             code === 'E_QUOTA'
-              ? 'split into batches of <= 500 operations (sequential:true) with an optional positive-integer maxSteps (omit for unbounded) and retry'
+              ? 'split into batches of <= 500 operations (sequential:true) and retry'
               : chartTypeSchemaRemedy(detail) ??
                 chartHoleSizeSchemaRemedy(detail) ??
                 operationIssueRemedy(engineOps, checked.error.issues, { pointer: BATCH_SCHEMA_POINTER }) ??
@@ -1895,14 +1891,12 @@ export async function runStreamSession(
       const input = batchData as {
         operations: unknown[];
         sequential?: boolean;
-        maxSteps?: number;
       };
       const res = await withZipCeilingEnv(mergedCeilings, () =>
         withGatedEngineOutput(out, () =>
           engine.executeBatch({
             operations: input.operations as unknown as Parameters<OperationEngine['executeBatch']>[0]['operations'],
             sequential: input.sequential,
-            maxSteps: input.maxSteps,
             ...(opts.allowedDir !== undefined ? { allowedDir: opts.allowedDir } : {}),
           })
         )

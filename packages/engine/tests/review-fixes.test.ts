@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document } from '../src/index';
+import { withAdvice } from '../../../tests/helpers/advice';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -179,7 +180,7 @@ describe('field.setLabel on a footnote', () => {
 
   it('asks which one when there are two and no offset', async () => {
     const [doc, id] = await two();
-    await expect(doc.batch([{ action: 'field', operation: 'setLabel', anchor: id, kind: 'fn', label: 'b' }])).rejects.toThrow(/offset/);
+    await expect(withAdvice(doc.batch([{ action: 'field', operation: 'setLabel', anchor: id, kind: 'fn', label: 'b' }]))).rejects.toThrow(/offset/);
   });
 });
 
@@ -245,7 +246,7 @@ describe('replacing a formula that stands in a sentence', () => {
     await expect(doc.batch([{ action: 'equation', operation: 'replace', target, latex: 'c' }])).rejects.toThrow(/2 formulas/);
     await doc.batch([{ action: 'equation', operation: 'replace', target, find: 'b_2', latex: 'c_3' }]);
     expect(await doc.toMarkdown()).toContain('Water from \\(a_1\\) to \\(c_3\\) here.');
-    await expect(doc.batch([{ action: 'equation', operation: 'replace', target, find: 'zz', latex: 'c' }])).rejects.toThrow(/a_1/);
+    await expect(withAdvice(doc.batch([{ action: 'equation', operation: 'replace', target, find: 'zz', latex: 'c' }]))).rejects.toThrow(/a_1/);
   });
 });
 
@@ -265,7 +266,7 @@ describe('column widths of a table that exists, as shares', () => {
 describe('a caption given to a picture operation that writes none', () => {
   it('is refused with the operation that writes it, not dropped', async () => {
     const [doc, target] = await withPicture();
-    await expect(doc.batch([{ action: 'image', operation: 'resize', target, width: '1in', captionText: 'Figure 1: Lost' }])).rejects.toThrow(/setCaption/);
+    await expect(withAdvice(doc.batch([{ action: 'image', operation: 'resize', target, width: '1in', captionText: 'Figure 1: Lost' }]))).rejects.toThrow(/setCaption/);
   });
 });
 
@@ -408,8 +409,8 @@ describe('a start number', () => {
 
   it('is for a numbered caption: without label it is refused', async () => {
     const doc = await withTables();
-    await expect(doc.batch([{ action: 'table', operation: 'setCaption', target: 'table:1', captionText: 'Table: First', startAt: 3 }])).rejects.toThrow(/label/);
-    await expect(doc.batch([{ action: 'insert', type: 'table', anchor: 'end', position: 'after', rows: [['x']], captionText: 'Table: Third', startAt: 3 }])).rejects.toThrow(/label/);
+    await expect(withAdvice(doc.batch([{ action: 'table', operation: 'setCaption', target: 'table:1', captionText: 'Table: First', startAt: 3 }]))).rejects.toThrow(/label/);
+    await expect(withAdvice(doc.batch([{ action: 'insert', type: 'table', anchor: 'end', position: 'after', rows: [['x']], captionText: 'Table: Third', startAt: 3 }]))).rejects.toThrow(/label/);
   });
 
   it('goes with a picture that is inserted with its caption', async () => {
@@ -497,9 +498,9 @@ describe('the colour and size of list markers', () => {
   it('refuses what it would not do', async () => {
     const doc = await made();
     const one = (await ids(doc, /one/))[0];
-    await expect(doc.batch([{ action: 'list', operation: 'setMarker', target: one }])).rejects.toThrow(/markerColor/);
+    await expect(withAdvice(doc.batch([{ action: 'list', operation: 'setMarker', target: one }]))).rejects.toThrow(/markerColor/);
     await expect(doc.batch([{ action: 'list', operation: 'setMarker', target: (await ids(doc, /Plain/))[0], markerColor: 'FF0000' }])).rejects.toThrow(/not in a list/);
-    await expect(doc.batch([{ action: 'list', operation: 'remove', target: one, markerColor: 'FF0000' }])).rejects.toThrow(/setMarker/);
+    await expect(withAdvice(doc.batch([{ action: 'list', operation: 'remove', target: one, markerColor: 'FF0000' }]))).rejects.toThrow(/setMarker/);
     await expect(doc.batch([{ action: 'list', operation: 'setMarker', target: one, markerColor: 'FF0000', listType: 'numbered' }])).rejects.toThrow(/listType/);
   });
 });

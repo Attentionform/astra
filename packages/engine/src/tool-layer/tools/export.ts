@@ -31,7 +31,7 @@ export type ExportDocumentArgs = z.infer<typeof ExportDocumentSchema>;
 
 export const EXPORT_DOCUMENT_DESCRIPTION =
   'Export the open document to HTML, Markdown or PDF. It exports the live state, including unsaved edits, not the last saved file. ' +
-  'Returns {ok:true,format,path|content,bytes,dirty,revision,imageMode,assetPrefix,assets,assetCount}: content when outPath is left out, else the file at outPath (inside an allowed folder). ' +
+  'Returns {ok:true,format,path|content,bytes,dirty,revision,imageMode,assetPrefix,assets,assetCount}: content when outPath is left out, else the file at outPath (inside an allowed folder); a PDF without outPath is written beside the document, so a document with no file needs outPath. ' +
   'Markdown images go to files in a unique generation of a sibling <doc_basename>_assets/ folder when outPath is given, and are embedded as base64 data URIs in an in-memory export (imageMode file|embed). ' +
   'PDF renders with Word on Windows when installed, else with headless LibreOffice (and with LibreOffice again if Word fails); renderer:"word" or "libreoffice" names one and never falls back. The result says which ran and gives toc:{status,reason?,entries?} (verified|unverified|not-checked|none) for table of contents page numbers. ' +
   'Read allowNetworkReferences and showMarkup before sharing a PDF. Failures return {ok:false,code,message,remedy}.';

@@ -45,7 +45,7 @@ export function remedyAt(message: string): number {
 export function splitAtRemedy(message: string): { words: string; remedy?: string } {
   const at = remedyAt(message);
   if (at < 0) return { words: message };
-  const remedy = message.slice(at + 'Remedy:'.length).replace(/\.+\s*$/, '').trim();
+  const remedy = message.slice(at + 'Remedy:'.length).trim();
   return { words: message.slice(0, at).trim(), ...(remedy ? { remedy } : {}) };
 }
 

@@ -3,6 +3,7 @@ import AdmZip from 'adm-zip';
 import { describe, expect, it } from 'vitest';
 import { Document } from '../src/index';
 import { runDocumentTool } from '../src/tool-layer/document-tools';
+import { withAdvice } from '../../../tests/helpers/advice';
 
 type Doc = Awaited<ReturnType<typeof Document.create>>;
 const nodes = (doc: Doc) => doc.ast.sections.flatMap((section) => section.nodes);
@@ -168,7 +169,7 @@ describe('what a user is told', () => {
   it.each(['rowIndex', 'row'])('addRow with %s says which parameter places the row', async (key) => {
     const doc = await start();
     const op = { action: 'table', operation: 'addRow', target: tables(doc)[0], [key]: 1 };
-    await expect(doc.batch([op] as never)).rejects.toThrow(/afterIndex: the row to add it after/);
+    await expect(withAdvice(doc.batch([op] as never))).rejects.toThrow(/afterIndex: the row to add it after/);
   });
 
   it('a chart in a cell is named in the Markdown export', async () => {
