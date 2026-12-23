@@ -9,6 +9,7 @@ import * as readline from 'node:readline/promises';
 import { spawn as spawnNode } from 'node:child_process';
 import spawn from 'cross-spawn';
 import {
+  channelOf,
   compareVersions,
   DAY,
   installOf,
@@ -20,6 +21,7 @@ import {
   refreshState,
   releaseBase,
   releaseFile,
+  RELEASES,
   stateFile,
   writeState,
 } from '@attentionform/astra-mcp-server/update-check';
@@ -42,10 +44,17 @@ function howTo(copy: Copy, target: string): string {
     case 'docker':
       return `pull the image of version ${target} and start the container again`;
     case 'npx':
-      if (copy.command.some((part) => part.startsWith('@attentionform/') && part.endsWith('@latest'))) return 'npx takes the newest version when the assistant starts again';
+      if (!copy.command.some((part) => part.startsWith('@attentionform/') && !part.endsWith('@latest'))) return 'it takes the newest version when the assistant starts again';
       return `in the settings entry, change ${copy.command.find((part) => part.startsWith('@attentionform/'))} to ${copy.pkg}@${target}`;
     case 'npm-project':
       return `run \`npm install ${copy.pkg}@${target}\` in that project`;
+    case 'pnpm':
+      return `run \`pnpm add -g ${copy.pkg}@${target}\``;
+    case 'yarn':
+      return `run \`yarn global add ${copy.pkg}@${target}\``;
+    case 'standalone':
+    case 'npm-global':
+      return 'its version cannot be read: install it again';
     default:
       return 'update the source checkout';
   }
@@ -132,7 +141,7 @@ export async function cmdUpdate(out: GlobalOpts, args: string[], env: Env = curr
     if (!latest.has(channel)) {
       const kind = copy.kind === 'docker' || copy.kind === 'source' ? 'standalone' : copy.kind;
       // Asked through the npm of the copy itself, so that its registry and proxy settings apply.
-      const node = copy.kind === 'npm-global' || copy.kind === 'npm-project' ? copy.command[0] : (findProgram('node', env) ?? process.execPath);
+      const node = copy.pkg !== undefined && copy.kind !== 'npx' ? copy.command[0] : (findProgram('node', env) ?? process.execPath);
       latest.set(channel, latestVersion({ kind, pkg: copy.pkg, file: copy.file }, env.vars, node));
     }
     return latest.get(channel)!;
@@ -151,11 +160,17 @@ export async function cmdUpdate(out: GlobalOpts, args: string[], env: Env = curr
     const note = problem !== undefined ? `the newest version could not be read: ${problem}` : stale.some((r) => r.copy === copy) ? (updatable(copy) ? `will change to ${target}` : `to get ${target}: ${howTo(copy, target!)}`) : copy.version === null ? howTo(copy, target!) : 'up to date';
     print(out, `${copyLine(copy)}\n      ${note}`);
   }
+  // A release address of one's own is said before anything is fetched from it and run.
+  const base = releaseBase(env.vars);
+  if (base !== RELEASES) print(out, `Releases are read from ${base} (ASTRA_DOWNLOAD_BASE).`);
   print(out, 'Packages that a project depends on (npm, pip) and Docker images are updated in their project; this command does not touch them.');
   const report = rows.map(({ copy, target, problem }) => ({ kind: copy.kind, path: copy.file, version: copy.version, target, usedBy: copy.usedBy, self: copy.self, ...(problem ? { problem } : {}) }));
   const done = (extra: Record<string, unknown>) => printJson(out, { ok: true, command: 'update', version: CLI_VERSION, copies: report, ...extra });
 
   if (rows.every((r) => r.target === null)) return failWithCode(out, 'the newest version could not be read, so nothing was changed', 'E_IO', { copies: report }, 'check the network, or name a version with --version');
+  if (/^http:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])/i.test(base) && todo.some((r) => r.copy.kind === 'standalone') && !check) {
+    return failWithCode(out, `nothing was changed: an installer is not fetched over plain http (${base})`, 'E_SECURITY', { copies: report }, 'use an https address in ASTRA_DOWNLOAD_BASE, or unset it');
+  }
   if (check || todo.length === 0) {
     if (todo.length === 0) print(out, 'Nothing to update here.');
     done({ updated: [] });
@@ -217,7 +232,7 @@ export async function cmdUpdate(out: GlobalOpts, args: string[], env: Env = curr
 
 /** After a command in a terminal: one line a day when a newer version is known, and a check in the background for the next time. */
 export function terminalNotice(out: GlobalOpts, command: string, env: Env = currentEnv(), self: string[] = selfCommand(), terminal = Boolean(process.stdout.isTTY && process.stderr.isTTY)): void {
-  if (out.json || !terminal || ['update', 'mcp', 'setup', 'skill', 'session'].includes(command)) return;
+  if (out.json || !terminal || ['update', 'mcp', 'setup', 'skill', 'session', 'help', '--help', '-h', 'version', '--version', '-v'].includes(command)) return;
   try {
     const install = installOf(self, env.platform);
     const file = stateFile(env.vars, env.home, env.platform);
@@ -225,13 +240,15 @@ export function terminalNotice(out: GlobalOpts, command: string, env: Env = curr
     if (install.kind === 'npx' || !noticesAllowed(install, env.vars, state)) return;
     const now = Date.now();
     const latest = newerVersion(install, CLI_VERSION, state);
-    if (latest !== null && now - (state.shownAt ?? 0) >= DAY) {
+    const channel = channelOf(install);
+    const seen = state.channels?.[channel];
+    if (latest !== null && now - (seen?.shownAt ?? 0) >= DAY) {
       process.stderr.write(`${CLI_NAME}: version ${latest} is available (this is ${CLI_VERSION}). Run \`${CLI_NAME} update\`. To stop this notice: ${CLI_NAME} update --notice off\n`);
-      writeState({ shownAt: now }, file);
+      writeState({ channels: { [channel]: { shownAt: now } } }, file);
     }
-    if (now - (state.checkedAt ?? 0) >= DAY) {
-      writeState({ checkedAt: now }, file);
-      spawnNode(self[0], [...self.slice(1), 'update', '--refresh-check'], { detached: true, stdio: 'ignore', env: env.vars }).unref();
+    if (now - (seen?.checkedAt ?? 0) >= DAY) {
+      writeState({ channels: { [channel]: { checkedAt: now } } }, file);
+      spawnNode(self[0], [...self.slice(1), 'update', '--refresh-check'], { detached: true, stdio: 'ignore', windowsHide: true, env: env.vars }).unref();
     }
   } catch {
     /* a notice never fails a command */

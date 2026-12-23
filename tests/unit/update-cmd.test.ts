@@ -8,7 +8,7 @@ import { cmdUpdate, terminalNotice } from '../../packages/cli/src/cli/update-cmd
 import { cmdSetup } from '../../packages/cli/src/cli/setup-cmd';
 import { findCopies } from '../../packages/cli/src/cli/copies';
 import { currentCommand, register, type Env } from '../../packages/cli/src/cli/mcp-register';
-import { assistantNotice, installOf, readState, serverUpdateCheck, stateFile } from '../../packages/mcp-server/src/update-check';
+import { assistantNotice, installOf, newerVersion, npmCommand, readState, refreshState, serverUpdateCheck, stateFile, writeState } from '../../packages/mcp-server/src/update-check';
 
 vi.mock('../../packages/cli/src/cli/doctor-cmd', () => ({ doctorChecks: async () => [], printChecks: () => undefined }));
 
@@ -37,6 +37,7 @@ function npmGlobal(prefix: string, version: string): string {
   write(path.join(pkg, 'package.json'), JSON.stringify({ name: '@attentionform/astra', version }));
   const script = write(path.join(pkg, 'dist', 'cli.js'), '');
   write(path.join(prefix, 'bin', 'node'), '#!/bin/sh\nexec "$REAL_NODE" "$@"\n');
+  if (!fs.existsSync(path.join(prefix, 'bin', 'astra'))) fs.symlinkSync(script, path.join(prefix, 'bin', 'astra'));
   write(
     path.join(prefix, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
     `const fs=require('fs'),a=process.argv.slice(2);if(a[0]==='view')console.log('9.9.9');else fs.writeFileSync(${JSON.stringify(path.join(pkg, 'package.json'))},JSON.stringify({version:a.at(-1).split('@').at(-1)}));`,
@@ -85,7 +86,8 @@ describe.skipIf(process.platform === 'win32')('astra update', () => {
     env.vars.PATH = `${path.join(home, 'other')}:${env.vars.PATH}`;
     const copies = findCopies(env, [program], '0.6.0');
     expect(copies.map((c) => c.kind).sort()).toEqual(['npm-global', 'standalone']);
-    expect(copies.find((c) => c.kind === 'standalone')!.usedBy).toContain('terminal');
+    // The other program is what the terminal runs, so no copy of ASTra is.
+    expect(copies.flatMap((c) => c.usedBy)).not.toContain('terminal');
     expect(copies.find((c) => c.kind === 'npm-global')!.usedBy).toEqual(['Cursor']);
   });
 
@@ -112,7 +114,6 @@ describe.skipIf(process.platform === 'win32')('astra update', () => {
 
   it('updates the copy that runs now when it was started through the link npm puts on PATH', async () => {
     const link = path.join(home, 'npm', 'bin', 'astra');
-    fs.symlinkSync(script, link);
     // As under Debian, where Node is also called nodejs.
     const nodejs = write(path.join(home, 'npm', 'bin', 'nodejs'), '#!/bin/sh\nexec "$REAL_NODE" "$@"\n');
     expect(await cmdUpdate(out, ['--yes'], env, null, [nodejs, link])).toBe(0);
@@ -154,7 +155,6 @@ describe.skipIf(process.platform === 'win32')('astra setup with a second copy', 
   beforeEach(() => {
     program = standalone(path.join(home, 'bin'), '0.6.0');
     script = npmGlobal(path.join(home, 'npm'), '0.6.0');
-    fs.symlinkSync(script, path.join(home, 'npm', 'bin', 'astra'));
     env.vars.PATH = `${path.join(home, 'npm', 'bin')}:${env.vars.PATH}`;
     register('cursor', [path.join(home, 'npm', 'bin', 'node'), script, 'mcp', '--allowed-dir', home], env);
   });
@@ -187,20 +187,20 @@ describe.skipIf(process.platform === 'win32')('the notice about a new version', 
   it('shows once a day at a terminal, from the last check, and not after --notice off', async () => {
     const program = standalone(path.join(home, 'bin'), '0.0.1');
     const file = stateFile(env.vars, env.home, env.platform);
-    write(file, JSON.stringify({ channel: 'release', latest: '9.9.9', checkedAt: Date.now() }));
+    write(file, JSON.stringify({ channels: { release: { latest: '9.9.9', checkedAt: Date.now() } } }));
     terminalNotice(out, 'inspect', env, [program], true);
     terminalNotice(out, 'inspect', env, [program], true);
     expect(said.filter((line) => line.includes('version 9.9.9 is available'))).toHaveLength(1);
     said.length = 0;
     await cmdUpdate(out, ['--notice', 'off'], env, null, [program]);
-    write(file, JSON.stringify({ ...readState(file), shownAt: 0 }));
+    writeState({ channels: { release: { latest: '9.9.9', checkedAt: Date.now() } } }, file);
     terminalNotice(out, 'inspect', env, [program], true);
     expect(text()).not.toContain('is available');
   });
 
   it('is not shown in a script, under CI or with --json', () => {
     const program = standalone(path.join(home, 'bin'), '0.0.1');
-    write(stateFile(env.vars, env.home, env.platform), JSON.stringify({ channel: 'release', latest: '9.9.9', checkedAt: Date.now() }));
+    write(stateFile(env.vars, env.home, env.platform), JSON.stringify({ channels: { release: { latest: '9.9.9', checkedAt: Date.now() } } }));
     terminalNotice(out, 'inspect', env, [program], false);
     terminalNotice({ json: true } as never, 'inspect', env, [program], true);
     terminalNotice(out, 'inspect', { ...env, vars: { ...env.vars, CI: '1' } }, [program], true);
@@ -221,5 +221,90 @@ describe.skipIf(process.platform === 'win32')('the notice about a new version', 
     const file = path.join(home, 'x', 'node_modules', '@attentionform', 'astra', 'dist', 'cli.js');
     expect(installOf(['node', file], 'linux').kind).toBe('npm-project');
     expect(assistantNotice({ kind: 'npx', file }, '0.6.0', '9.9.9')).toContain('npx');
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('which install a program is', () => {
+  const script = (...parts: string[]) => write(path.join(home, ...parts, 'node_modules', '@attentionform', 'astra', 'dist', 'cli.js'), '');
+  const kindOf = (file: string) => installOf(['node', file], 'linux').kind;
+
+  it('is not a global npm install without the link npm puts in bin', () => {
+    expect(kindOf(script('repo', 'lib'))).toBe('npm-project');
+  });
+
+  it('knows the global folders of pnpm and yarn, and the throwaway runs', () => {
+    expect(kindOf(script('.local', 'share', 'pnpm', 'global', '5', '.pnpm', 'x'))).toBe('pnpm');
+    expect(kindOf(script('.config', 'yarn', 'global'))).toBe('yarn');
+    expect(kindOf(script('cache', 'pnpm', 'dlx', 'abc'))).toBe('npx');
+    expect(kindOf(script('tmp', 'bunx-1000-astra'))).toBe('npx');
+  });
+
+  it('keeps the package of an npx run', () => {
+    const file = write(path.join(home, '_npx', 'a', 'node_modules', '@attentionform', 'astra-mcp-server', 'dist', 'index.js'), '');
+    expect(installOf(['node', file], 'linux')).toMatchObject({ kind: 'npx', pkg: '@attentionform/astra-mcp-server' });
+  });
+
+  it('finds npm where Homebrew keeps it, beside the link to Node and not beside Node itself', () => {
+    const real = write(path.join(home, 'brew', 'Cellar', 'node', '22', 'bin', 'node'), '#!/bin/sh\n');
+    const cli = write(path.join(home, 'brew', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), '');
+    fs.mkdirSync(path.join(home, 'brew', 'bin'), { recursive: true });
+    fs.symlinkSync(real, path.join(home, 'brew', 'bin', 'node'));
+    expect(npmCommand(path.join(home, 'brew', 'bin', 'node'))).toEqual([path.join(home, 'brew', 'bin', 'node'), cli]);
+  });
+
+  it('does not give one channel the version that another one saw', async () => {
+    const file = stateFile(env.vars, env.home, env.platform);
+    writeState({ channels: { release: { latest: '9.9.9' } } }, file);
+    env.vars.ASTRA_DOWNLOAD_BASE = `file://${path.join(home, 'nowhere')}`;
+    await refreshState({ kind: 'npm-global', pkg: '@attentionform/astra-mcp-server', file: 'x' }, env.vars, file, '/nowhere/node');
+    expect(newerVersion({ kind: 'npm-global', pkg: '@attentionform/astra-mcp-server', file: 'x' }, '99.0.0', readState(file))).toBeNull();
+    expect(readState(file).channels?.release.latest).toBe('9.9.9');
+  });
+
+  it('gives the server the line from the last check before it asks again', async () => {
+    const cli = npmGlobal(path.join(home, 'npm'), '0.6.0');
+    const vars = { ...env.vars, HOME: home };
+    writeState({ channels: { '@attentionform/astra': { latest: '8.0.0', checkedAt: 0 } } }, stateFile(vars, home, 'linux'));
+    const lines: string[] = [];
+    await serverUpdateCheck('0.6.0', (line) => lines.push(line), vars, [path.join(home, 'npm', 'bin', 'node'), cli]);
+    expect(lines.map((l) => /ASTra (\S+) is/.exec(l)![1])).toEqual(['8.0.0', '9.9.9']);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('the entries of assistants as copies', () => {
+  it('is no copy when the Node that would run it is gone', () => {
+    const cli = npmGlobal(path.join(home, 'npm'), '0.6.0');
+    register('cursor', [path.join(home, 'gone', 'node'), cli, 'mcp'], env);
+    env.vars.PATH = '';
+    expect(findCopies(env, [standalone(path.join(home, 'bin'), '0.6.0')], '0.6.0')).toHaveLength(1);
+  });
+
+  it('reads a Windows entry that runs the .cmd shim as the npm package behind it', () => {
+    const dir = path.join(home, 'win');
+    const cli = write(path.join(dir, 'node_modules', '@attentionform', 'astra', 'dist', 'cli.js'), '');
+    write(path.join(dir, 'node_modules', '@attentionform', 'astra', 'package.json'), '{"version":"0.6.0"}');
+    const shim = write(path.join(dir, 'astra.cmd'), '');
+    const windows = { ...env, platform: 'win32' as const, vars: { ...env.vars, PATH: '' } };
+    register('cursor', [shim, 'mcp'], windows);
+    const copy = findCopies(windows, [standalone(path.join(home, 'bin'), '0.6.0')], '0.6.0').find((c) => c.usedBy.includes('Cursor'))!;
+    expect(copy).toMatchObject({ kind: 'npm-global', file: cli });
+  });
+
+  it('does not call a shadowed copy the one of the terminal', () => {
+    write(path.join(home, 'other', 'astra'), '#!/bin/sh\n');
+    const program = standalone(path.join(home, 'bin'), '0.6.0');
+    env.vars.PATH = `${path.join(home, 'other')}:${path.join(home, 'bin')}`;
+    expect(findCopies(env, [program], '0.6.0')[0].usedBy).not.toContain('terminal');
+  });
+
+  it('keeps the other flags of an entry that setup moves', async () => {
+    const program = standalone(path.join(home, 'bin'), '0.6.0');
+    const cli = npmGlobal(path.join(home, 'npm'), '0.6.0');
+    fs.writeFileSync(path.join(home, 'npm', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), '');
+    env.vars.PATH = `${path.join(home, 'npm', 'bin')}:/usr/bin:/bin`;
+    register('gemini', [path.join(home, 'npm', 'bin', 'node'), cli, 'mcp', '--strict-validation', '--allowed-dir', home], env);
+    expect(await cmdSetup(out, ['--assistants', 'cursor', '--allowed-dir', home], env, async (q) => (q.startsWith('Remove') ? 'y' : ''), [program])).toBe(0);
+    expect(currentCommand('gemini', env)!.slice(-4)).toEqual(['mcp', '--strict-validation', '--allowed-dir', home]);
+    expect(currentCommand('gemini', env)).not.toContain(cli);
   });
 });

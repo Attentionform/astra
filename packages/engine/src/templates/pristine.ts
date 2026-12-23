@@ -33,7 +33,7 @@ export function stampMadeLook(zip: AdmZip, look: TemplateLook | undefined): void
   if (!look || !zip.getEntry('docProps/custom.xml')) return;
   const custom = zip.readAsText('docProps/custom.xml');
   // The logo goes to the cover and the header, not into the sample body, and it is too large for a property.
-  const { logo: _logo, logoInHeader: _inHeader, ...drawn } = look;
+  const drawn = Object.fromEntries(Object.entries(look).filter(([key]) => key !== 'logo' && key !== 'logoInHeader'));
   const value = Buffer.from(JSON.stringify(drawn), 'utf8').toString('base64url');
   const stamped = custom.replace(/(\bname="AstraTemplate"[^>]*>\s*<vt:lpwstr>[a-z0-9-]+@\d+)(<\/vt:lpwstr>)/, (_all, before: string, after: string) => `${before}:look=${value}${after}`);
   zip.updateFile('docProps/custom.xml', Buffer.from(stamped, 'utf8'));
@@ -41,7 +41,7 @@ export function stampMadeLook(zip: AdmZip, look: TemplateLook | undefined): void
 
 const SIZE = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 2000;
 /** A font name or another short word that may go into an XML attribute. */
-const WORD = (v: unknown): boolean => typeof v === 'string' && /^[^<>&"\u0000-\u001f]{1,64}$/.test(v);
+const WORD = (v: unknown): boolean => typeof v === 'string' && /^[^<>&"\p{Cc}]{1,64}$/u.test(v);
 const COLOR = (v: unknown): boolean => typeof v === 'string' && /^[0-9A-Fa-f]{6}$/.test(v);
 const RECORD = (v: unknown, each: (value: unknown) => boolean): boolean => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(each);
 

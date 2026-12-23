@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export type InstallKind = 'standalone' | 'homebrew' | 'winget' | 'npm-global' | 'npm-project' | 'npx' | 'source';
+export type InstallKind = 'standalone' | 'homebrew' | 'winget' | 'npm-global' | 'npm-project' | 'pnpm' | 'yarn' | 'npx' | 'source';
 
 export interface Install {
   kind: InstallKind;
@@ -49,20 +49,24 @@ export function installOf(command: readonly string[], platform: NodeJS.Platform 
   const script = scriptOf(command);
   const file = script ?? realPath(command[0]);
   const parts = file.split(/[\\/]/);
-  if (parts.includes('_npx')) return { kind: 'npx', file };
   const at = parts.lastIndexOf('node_modules');
+  const inPackage = at >= 0 && parts[at + 1] === '@attentionform';
+  const pkg = inPackage ? (`@attentionform/${parts[at + 2]}` as Install['pkg']) : undefined;
+  const lower = parts.map((part) => part.toLowerCase());
+  // Runs that are thrown away: npx, `pnpm dlx`, `yarn dlx` and bunx.
+  if (parts.includes('_npx') || lower.includes('dlx') || lower.some((part) => part.startsWith('bunx-') || part.startsWith('xfs-'))) return { kind: 'npx', pkg, file };
   if (script !== undefined) {
-    if (at < 0 || parts[at + 1] !== '@attentionform') return { kind: 'source', file };
-    const pkg = `@attentionform/${parts[at + 2]}` as Install['pkg'];
+    if (!inPackage) return { kind: 'source', file };
+    if (lower.includes('global') && lower.some((part) => part === 'pnpm' || part === '.pnpm')) return { kind: 'pnpm', pkg, file };
+    if (lower.includes('global') && lower.some((part) => part === 'yarn' || part === '.yarn')) return { kind: 'yarn', pkg, file };
     const above = parts.slice(0, at).join(path.sep);
-    // A global install is `<prefix>/lib/node_modules` on Linux and macOS, and `<prefix>\node_modules` beside the .cmd shims on Windows.
+    // A global npm install is `<prefix>/lib/node_modules` with a link in `<prefix>/bin` on Linux and macOS, and `<prefix>\node_modules`
+    // beside the .cmd shims on Windows. Without the link or the shim it is a folder of a project that only looks like one.
     if (platform === 'win32') {
-      const shim = `${parts[at + 2]}.cmd`;
-      return fs.existsSync(path.join(above, shim)) ? { kind: 'npm-global', pkg, file, prefix: above } : { kind: 'npm-project', pkg, file };
+      return fs.existsSync(path.join(above, `${parts[at + 2]}.cmd`)) ? { kind: 'npm-global', pkg, file, prefix: above } : { kind: 'npm-project', pkg, file };
     }
-    return path.basename(above) === 'lib' && !fs.existsSync(path.join(above, 'package.json'))
-      ? { kind: 'npm-global', pkg, file, prefix: path.dirname(above) }
-      : { kind: 'npm-project', pkg, file };
+    const prefix = path.dirname(above);
+    return path.basename(above) === 'lib' && fs.existsSync(path.join(prefix, 'bin', parts[at + 2]!)) ? { kind: 'npm-global', pkg, file, prefix } : { kind: 'npm-project', pkg, file };
   }
   if (parts.includes('Cellar') || parts.includes('homebrew')) return { kind: 'homebrew', file };
   if (parts.includes('WinGet')) return { kind: 'winget', file };
@@ -92,9 +96,13 @@ export async function releaseFile(url: string, timeoutMs: number): Promise<strin
 
 /** How to run npm with the Node of a program: npm's own script beside it, else `npm` from PATH. */
 export function npmCommand(node: string): string[] {
-  const dir = path.dirname(realPath(node));
-  for (const cli of [path.join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js'), path.join(dir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')]) {
-    if (fs.existsSync(cli)) return [node, cli];
+  // Beside the path as given first: Homebrew keeps npm beside its link to Node, not beside the Node it links to.
+  const dirs = path.isAbsolute(node) ? [...new Set([path.dirname(node), path.dirname(realPath(node))])] : [];
+  for (const dir of dirs) {
+    for (const rel of [['node_modules'], ['..', 'lib', 'node_modules'], ['..', 'libexec', 'lib', 'node_modules']]) {
+      const cli = path.join(dir, ...rel, 'npm', 'bin', 'npm-cli.js');
+      if (fs.existsSync(cli)) return [node, cli];
+    }
   }
   return ['npm'];
 }
@@ -102,8 +110,10 @@ export function npmCommand(node: string): string[] {
 /** The newest version that the channel of an install offers: its npm registry, or the releases on GitHub. */
 export async function latestVersion(install: Install, vars: NodeJS.ProcessEnv = process.env, node: string = process.execPath, timeoutMs = 8_000): Promise<string> {
   let found: string | undefined;
-  if (install.kind === 'npm-global' || install.kind === 'npm-project' || install.kind === 'npx') {
-    const [program, ...first] = npmCommand(node);
+  if (install.pkg !== undefined || ['npm-global', 'npm-project', 'pnpm', 'yarn', 'npx'].includes(install.kind)) {
+    let [program, ...first] = npmCommand(node);
+    // On Windows `npm` is a .cmd file, which only the command interpreter runs. The arguments are fixed words and a package name of ours.
+    if (program === 'npm' && process.platform === 'win32') [program, first] = ['cmd.exe', ['/d', '/s', '/c', 'npm']];
     // npm itself, so that a private registry or a proxy of the company applies.
     found = await new Promise<string>((resolve, reject) => {
       execFile(program, [...first, 'view', install.pkg ?? '@attentionform/astra', 'version'], { env: { ...vars, npm_config_update_notifier: 'false' }, timeout: timeoutMs }, (err, stdout) =>
@@ -112,11 +122,18 @@ export async function latestVersion(install: Install, vars: NodeJS.ProcessEnv = 
     });
   } else {
     const sums = await releaseFile(`${releaseBase(vars)}/latest/download/SHA256SUMS`, timeoutMs);
-    found = /\sastra-(\d+\.\d+\.\d+)-/.exec(sums)?.[1];
+    found = /\sastra-(\d+\.\d+\.\d+)-(?:linux|darwin|win32)-/.exec(sums)?.[1];
   }
   // The text goes into messages that a person and an assistant read, so only a version number passes.
   if (found === undefined || !VERSION.test(found)) throw new Error('the answer names no version');
   return found;
+}
+
+/** What was last seen for one channel: an npm package, or `release`. */
+export interface ChannelState {
+  checkedAt?: number;
+  latest?: string;
+  shownAt?: number;
 }
 
 export interface UpdateState {
@@ -124,11 +141,7 @@ export interface UpdateState {
   notices?: boolean;
   /** The person keeps more than one copy on purpose. */
   keepCopies?: boolean;
-  checkedAt?: number;
-  latest?: string;
-  /** The install that `latest` is for: the npm package name, or `release`. */
-  channel?: string;
-  shownAt?: number;
+  channels?: Record<string, ChannelState>;
 }
 
 export function stateFile(vars: NodeJS.ProcessEnv = process.env, home: string = os.homedir(), platform: NodeJS.Platform = process.platform): string {
@@ -145,11 +158,17 @@ export function readState(file: string = stateFile()): UpdateState {
   }
 }
 
-/** Keeps what was seen. A folder that cannot be written means no memory, never a failure of the command. */
+/** Keeps what was seen, per channel. A folder that cannot be written means no memory, never a failure of the command. */
 export function writeState(change: UpdateState, file: string = stateFile()): void {
   try {
+    const before = readState(file);
+    const channels = { ...before.channels };
+    for (const [name, seen] of Object.entries(change.channels ?? {})) channels[name] = { ...channels[name], ...seen };
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, `${JSON.stringify({ ...readState(file), ...change }, null, 2)}\n`);
+    // Written beside it and renamed, so that another program never reads half a file.
+    const next = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(next, `${JSON.stringify({ ...before, ...change, channels }, null, 2)}\n`);
+    fs.renameSync(next, file);
   } catch {
     /* no memory */
   }
@@ -169,9 +188,11 @@ export const DAY = 24 * 60 * 60 * 1000;
 
 /** Asks the channel and keeps the answer. A failed check counts as a check, so that no network means one try a day. */
 export async function refreshState(install: Install, vars: NodeJS.ProcessEnv = process.env, file: string = stateFile(vars), node: string = process.execPath): Promise<void> {
-  writeState({ checkedAt: Date.now(), channel: channelOf(install) }, file);
+  const channel = channelOf(install);
+  writeState({ channels: { [channel]: { checkedAt: Date.now() } } }, file);
   try {
-    writeState({ latest: await latestVersion(install, vars, node) }, file);
+    const latest = await latestVersion(install, vars, node);
+    writeState({ channels: { [channel]: { latest } } }, file);
   } catch {
     /* asked again tomorrow */
   }
@@ -179,16 +200,18 @@ export async function refreshState(install: Install, vars: NodeJS.ProcessEnv = p
 
 /** The newer version that the last check saw for this install, or null. */
 export function newerVersion(install: Install, current: string, state: UpdateState): string | null {
-  if (state.channel !== channelOf(install) || state.latest === undefined || !VERSION.test(state.latest)) return null;
-  return compareVersions(state.latest, current) > 0 ? state.latest : null;
+  const latest = state.channels?.[channelOf(install)]?.latest;
+  if (latest === undefined || !VERSION.test(latest)) return null;
+  return compareVersions(latest, current) > 0 ? latest : null;
 }
 
 /** The line that the MCP server adds to a reply, for the assistant to pass on. */
 export function assistantNotice(install: Install, current: string, latest: string): string {
   const head = `ASTra ${latest} is available; this server is ${current}. Tell the user, and change nothing before they agree.`;
   if (install.kind === 'npx') return `${head} This server runs through npx: they change the version in the settings entry of this assistant.`;
+  if (install.kind !== 'npm-global' && install.kind !== 'standalone') return `${head} They update it with the tool that installed it.`;
   const update =
-    install.pkg === '@attentionform/astra-mcp-server' ? `npm install -g ${install.pkg}@${latest}` : 'astra update --yes';
+    install.pkg === '@attentionform/astra-mcp-server' ? `npm install -g --prefix "${install.prefix}" ${install.pkg}@${latest}` : 'astra update --yes';
   return `${head} If they agree, run \`${update}\` (or give them the command), then they restart the assistant.`;
 }
 
@@ -198,9 +221,17 @@ export function assistantNotice(install: Install, current: string, latest: strin
  */
 export async function serverUpdateCheck(current: string, notice: (line: string) => void, vars: NodeJS.ProcessEnv = process.env, command: readonly string[] = ownCommand()): Promise<void> {
   const install = installOf(command);
-  const file = stateFile(vars);
+  const file = stateFile(vars, vars.HOME || vars.USERPROFILE || os.homedir());
   if (!noticesAllowed(install, vars, readState(file))) return;
-  if (Date.now() - (readState(file).checkedAt ?? 0) >= DAY) await refreshState(install, vars, file, command[0]);
-  const latest = newerVersion(install, current, readState(file));
-  if (latest !== null) notice(assistantNotice(install, current, latest));
+  let said: string | null = null;
+  const say = () => {
+    const latest = newerVersion(install, current, readState(file));
+    if (latest !== null && latest !== said) notice(assistantNotice(install, current, (said = latest)));
+  };
+  // What the last check saw goes with the first reply; asking again takes longer than a first call.
+  say();
+  if (Date.now() - (readState(file).channels?.[channelOf(install)]?.checkedAt ?? 0) >= DAY) {
+    await refreshState(install, vars, file, command[0]);
+    say();
+  }
 }

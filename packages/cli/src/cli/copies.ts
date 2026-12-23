@@ -58,10 +58,21 @@ function commandOfFile(file: string, name: string, env: Env): string[] | null {
   return isStandalone(real, env) ? [real] : null;
 }
 
+const isFile = (file: string): boolean => {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
 function onPath(name: string, env: Env): string[] {
   const endings = env.platform === 'win32' ? ['.exe', '.cmd'] : [''];
-  const dirs = (env.vars.PATH ?? env.vars.Path ?? '').split(env.platform === 'win32' ? ';' : ':').filter(Boolean);
-  return dirs.flatMap((dir) => endings.map((ending) => path.join(dir, name + ending))).filter((file) => fs.existsSync(file));
+  const dirs = (env.vars.PATH ?? env.vars.Path ?? '')
+    .split(env.platform === 'win32' ? ';' : ':')
+    .map((dir) => (env.platform === 'win32' ? dir.replace(/^"|"$/g, '') : dir))
+    .filter(Boolean);
+  return dirs.flatMap((dir) => endings.map((ending) => path.join(dir, name + ending))).filter(isFile);
 }
 
 /** Where the install script puts the program when no folder is given. */
@@ -99,16 +110,24 @@ function copyOfEntry(command: string[], env: Env): Omit<Copy, 'usedBy' | 'self'>
     const image = rest.find((part) => /attentionform\/astra/i.test(part));
     return image === undefined ? null : { kind: 'docker', file: image, command, version: null };
   }
+  const found = path.isAbsolute(program) ? program : findProgram(program, env);
+  // An entry whose program is gone starts nothing: doctor reports it.
+  if (found === null || !fs.existsSync(found)) return null;
   const script = scriptOf(command);
-  const real = script !== undefined ? [program, script] : [path.isAbsolute(program) ? realPath(program) : (findProgram(program, env) ?? program)];
-  if (!fs.existsSync(real.at(-1)!)) return null;
-  if (!looksLikeAstra(real) && !looksLikeAstra(command)) return null;
-  return describe(real, env);
+  if (script !== undefined) return looksLikeAstra([found, script]) || looksLikeAstra(command) ? describe([found, script], env) : null;
+  // A program, a link or a .cmd shim: the same rule as for one found on PATH, so that another program called astra is left alone.
+  const given = commandOfFile(found, name.startsWith('astra-mcp') ? 'astra-mcp-server' : 'astra', env);
+  return given === null || !looksLikeAstra(command) ? null : describe(given, env);
 }
 
 function describe(command: string[], env: Env): Omit<Copy, 'usedBy' | 'self'> {
   const install = installOf(command, env.platform);
   return { ...install, command, version: versionOf(command) };
+}
+
+/** The file of the copy that an entry starts, as `findCopies` names it; null when the entry starts no ASTra that is there. */
+export function copyFileOf(command: string[], env: Env): string | null {
+  return copyOfEntry(command, env)?.file ?? null;
 }
 
 export function findCopies(env: Env, self: string[] = selfCommand(), selfVersion: string = CLI_VERSION): Copy[] {
@@ -123,12 +142,10 @@ export function findCopies(env: Env, self: string[] = selfCommand(), selfVersion
   const own = installOf(self, env.platform);
   add({ ...own, command: self, version: selfVersion }).self = true;
   for (const name of ['astra', 'astra-mcp-server']) {
-    let first = true;
-    for (const file of onPath(name, env)) {
+    // The terminal runs the first file of that name, whether or not it is ours.
+    for (const [index, file] of onPath(name, env).entries()) {
       const command = commandOfFile(file, name, env);
-      if (command === null) continue;
-      add(describe(command, env), first ? 'terminal' : undefined);
-      first = false;
+      if (command !== null) add(describe(command, env), index === 0 ? 'terminal' : undefined);
     }
   }
   const installed = path.join(scriptFolder(env), exe('astra', env));
@@ -150,6 +167,8 @@ const KIND: Record<Copy['kind'], string> = {
   standalone: 'installed program',
   'npm-global': 'global npm package',
   'npm-project': 'package of a project',
+  pnpm: 'global pnpm package',
+  yarn: 'global Yarn package',
   npx: 'run through npx',
   homebrew: 'Homebrew',
   winget: 'WinGet',
@@ -173,7 +192,14 @@ export function removeCopy(copy: Copy, env: Env): void {
   }
   if (copy.kind !== 'standalone') throw new Error(`${copy.file} is removed with the tool that installed it`);
   const dir = path.dirname(copy.file);
-  for (const file of [copy.file, path.join(dir, exe('ooxml-validator', env))]) fs.rmSync(file, { force: true });
+  for (const file of [copy.file, path.join(dir, exe('ooxml-validator', env))]) {
+    try {
+      fs.rmSync(file, { force: true });
+    } catch {
+      // A program that runs cannot be deleted on Windows, but it can be renamed, as the install script does.
+      fs.renameSync(file, `${file}.${process.pid}.old`);
+    }
+  }
   fs.rmSync(path.join(dir, 'astra-licenses'), { recursive: true, force: true });
 }
 

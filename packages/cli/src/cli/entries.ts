@@ -22,7 +22,7 @@ export function startsThisProgram(command: string[], env: Env): boolean {
   return selfCommand().every((part, i) => command[i] !== undefined && real(command[i], env) === real(part, env));
 }
 
-const nameOf = (file: string): string => path.basename(file).replace(/\.exe$|\.cmd$/i, '');
+const nameOf = (file: string): string => path.basename(file).toLowerCase().replace(/\.(exe|cmd)$/, '');
 const isAstraName = (name: string): boolean => name === 'astra' || name === 'astra-mcp-server';
 
 /**
