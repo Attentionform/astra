@@ -130,10 +130,23 @@ export function copyFileOf(command: string[], env: Env): string | null {
   return copyOfEntry(command, env)?.file ?? null;
 }
 
+/** What tells two copies apart. A program is the file on disk, whatever name or link leads to it; a package is its folder. */
+function keyOf(found: Omit<Copy, 'usedBy' | 'self'>, env: Env): string {
+  if (found.command.length === 1 || found.kind === 'standalone') {
+    try {
+      const { dev, ino } = fs.statSync(found.file, { bigint: true });
+      if (ino !== 0n) return `${dev}:${ino}`;
+    } catch {
+      /* not there: by its name */
+    }
+  }
+  return env.platform === 'win32' ? found.file.toLowerCase() : found.file;
+}
+
 export function findCopies(env: Env, self: string[] = selfCommand(), selfVersion: string = CLI_VERSION): Copy[] {
   const copies = new Map<string, Copy>();
   const add = (found: Omit<Copy, 'usedBy' | 'self'>, user?: string) => {
-    const key = env.platform === 'win32' ? found.file.toLowerCase() : found.file;
+    const key = keyOf(found, env);
     const copy = copies.get(key) ?? { ...found, usedBy: [], self: false };
     copies.set(key, copy);
     if (user !== undefined && !copy.usedBy.includes(user)) copy.usedBy.push(user);

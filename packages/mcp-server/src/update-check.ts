@@ -24,7 +24,8 @@ export interface Install {
 /** The path with links followed, as far as it exists. */
 export function realPath(file: string): string {
   try {
-    return fs.realpathSync(file);
+    // The operating system's own answer: on Windows it also gives the long name of a folder written the short way (RUNNER~1).
+    return fs.realpathSync.native(file);
   } catch {
     return path.resolve(file);
   }

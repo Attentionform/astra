@@ -297,6 +297,16 @@ describe.skipIf(process.platform === 'win32')('the entries of assistants as copi
     expect(findCopies(env, [program], '0.6.0')[0].usedBy).not.toContain('terminal');
   });
 
+  it('counts one program once, under whatever names it is reached', () => {
+    const program = standalone(path.join(home, 'bin'), '0.6.0');
+    fs.mkdirSync(path.join(home, 'alias'));
+    for (const name of ['astra', 'ooxml-validator']) fs.linkSync(path.join(home, 'bin', name), path.join(home, 'alias', name));
+    env.vars.PATH = path.join(home, 'alias');
+    const copies = findCopies(env, [program], '0.6.0');
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatchObject({ self: true, usedBy: ['terminal'] });
+  });
+
   it('keeps the other flags of an entry that setup moves', async () => {
     const program = standalone(path.join(home, 'bin'), '0.6.0');
     const cli = npmGlobal(path.join(home, 'npm'), '0.6.0');

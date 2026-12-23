@@ -136,6 +136,7 @@ try {
     delete env.Path;
     r = run(['update', '--check']);
     check(r.status === 0 && r.stdout.includes(`will change to ${version}`), `update --check names the older copy (${(r.stdout || r.stderr).trim().split('\n').join(' | ')})`);
+    check((r.stdout.match(/installed program:/g) ?? []).length === 2, 'each program is listed once');
     check(spawnSync(path.join(older, exe('astra')), ['--version'], { encoding: 'utf8' }).stdout.trim() === 'astra 0.0.1', 'update --check changes nothing');
     r = run(['update', '--yes']);
     check(r.status === 0, `update --yes succeeds (${(r.stderr || r.stdout).trim().split('\n').slice(-4).join(' | ')})`);
