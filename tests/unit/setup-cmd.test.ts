@@ -7,7 +7,11 @@ import { cmdSetup, type Ask } from '../../packages/cli/src/cli/setup-cmd';
 import { currentCommand, register, type Env } from '../../packages/cli/src/cli/mcp-register';
 import { skillTargets } from '../../packages/cli/src/cli/skill-cmd';
 
-vi.mock('../../packages/cli/src/cli/doctor-cmd', () => ({ cmdDoctor: async () => 0 }));
+const doctor = vi.hoisted(() => ({ broken: false }));
+vi.mock('../../packages/cli/src/cli/doctor-cmd', () => ({
+  doctorChecks: async () => [{ name: 'Word file validator', state: doctor.broken ? 'broken' : 'ok', detail: 'stub', remedy: 'install astra again' }],
+  printChecks: () => undefined,
+}));
 
 let home: string;
 let env: Env;
@@ -148,5 +152,22 @@ describe('astra setup run again (an upgrade)', () => {
     for (const dir of ['Documents', '.cursor', '.gemini']) register('cursor', ['astra', 'mcp', '--allowed-dir', path.join(home, dir)], env);
     expect(fs.readFileSync(`${file}.astra-backup`, 'utf8')).toBe('{"mcpServers":{"other":{"command":"x"}}}');
     expect(fs.existsSync(`${file}.astra-backup-last`)).toBe(true);
+  });
+});
+
+describe('astra setup on a machine where ASTra cannot work', () => {
+  it('fails, says what is broken, and does not say to restart', async () => {
+    doctor.broken = true;
+    const said: string[] = [];
+    vi.mocked(console.log).mockImplementation((m?: unknown) => void said.push(String(m)));
+    try {
+      expect(await cmdSetup(out, ['--yes'], env, null)).toBe(1);
+      expect(said.join('\n')).not.toContain('Restart the assistants');
+      said.length = 0;
+      expect(await cmdSetup({ json: true, verbose: false } as never, ['--yes'], env, null)).toBe(1);
+      expect(JSON.parse(said.join('\n'))).toMatchObject({ ok: false, code: 'E_DEPENDENCY', remedy: 'install astra again' });
+    } finally {
+      doctor.broken = false;
+    }
   });
 });

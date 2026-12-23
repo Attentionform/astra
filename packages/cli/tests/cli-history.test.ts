@@ -327,8 +327,7 @@ describe('diverged working file fails closed', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('[E_CONFLICT]');
     // Remedy names both recording paths: MCP save and the standard-git sidecar.
-    expect(r.stderr).toContain('save_document');
-    expect(r.stderr).toContain('standard git repo');
+    expect(r.stderr).toContain('history <docx> --record');
     expect(fs.readFileSync(file).equals(before)).toBe(true);
     const commitsAfter = await getHistory(file);
     expect(commitsAfter.length).toBe(commitsBefore.length);

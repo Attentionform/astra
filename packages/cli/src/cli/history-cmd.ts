@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { DocxParser, getEngineErrorCode, getOriginalInfo, exportOriginal, restoreOriginal, validateDocxBuffer } from '@attentionform/astra-engine';
-import { checkoutCommit, commitChange, assertHistoryReadyForWrite, getHistory, getHistoryCommitCount, getRepoDir, initAstraRepo, BASELINE_MAX_ERRORS, buildBaseline, INCOMPLETE_SNAPSHOT_WARNING, trackedPredicateFor, judgeAgainstBaseline } from '@attentionform/astra-engine/internal';
+import { checkoutCommit, commitChange, commitStateIfDiffersFromHead, assertHistoryReadyForWrite, getHistory, getHistoryCommitCount, getRepoDir, initAstraRepo, BASELINE_MAX_ERRORS, buildBaseline, INCOMPLETE_SNAPSHOT_WARNING, trackedPredicateFor, judgeAgainstBaseline } from '@attentionform/astra-engine/internal';
 import type { OfficeVersion } from '@attentionform/astra-engine';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { failHuman, readErrRemedyProp } from './errors';
@@ -149,9 +149,7 @@ function conflictError(cmd: string, file: string, headOid: string, changed: stri
     ),
     {
       code: 'E_CONFLICT' as const,
-      remedy:
-        'record the current state first via the MCP save_document tool, or manually commit it into ' +
-        'the .astra/ sidecar (a standard git repo); then retry, or copy the unrecorded changes aside first',
+      remedy: `record the current file first with \`${CLI_NAME} history <docx> --record\`, then retry (or copy it aside first)`,
     },
   );
 }
@@ -421,6 +419,25 @@ async function restoreOriginalFile(out: GlobalOpts, file: string, allowMacros: b
   return EXIT_OK;
 }
 
+/** `history --record`: adds the file as it is now to its history, so that a change made by another program is kept and can be gone back from. */
+async function recordCurrentState(out: GlobalOpts, file: string, macroOpts: MacroOpts): Promise<number> {
+  const parser = new DocxParser(await readDocx(file), macroOpts);
+  const commits = await readCommits('history', file);
+  const head = await checkoutCommit(file, commits[0].oid);
+  const snapshot = parser.capturePackageSnapshot();
+  const oid = await commitStateIfDiffersFromHead(
+    path.resolve(file),
+    snapshot.get('word/document.xml')?.toString('utf8') ?? '',
+    'Recorded the file as it was found',
+    extrasRecord(trackedExtras(snapshot, trackedPredicateFor(head))),
+    undefined,
+    true
+  );
+  print(out, oid ? `HISTORY RECORD ${file}: recorded ${shortOid(oid)}` : `HISTORY RECORD ${file}: nothing to record, the history already holds this file`);
+  printJson(out, { ok: true, command: 'history', file, recorded: oid !== null, commitOid: oid ?? commits[0].oid });
+  return EXIT_OK;
+}
+
 export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<number> {
   if (hasHelpFlag(args)) return printCommandHelp(out, 'history');
   let file: string | undefined;
@@ -429,6 +446,7 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
   let stripMacros = false;
   let exportPath: string | undefined;
   let wantRestoreOriginal = false;
+  let record = false;
   let force = false;
   let where = false;
   let limitRaw: string | undefined;
@@ -449,6 +467,7 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
       exportPath = next;
     }
     else if (a === '--restore-original') wantRestoreOriginal = true;
+    else if (a === '--record') record = true;
     else if (a === '--force') force = true;
     else if (a === '--where') where = true;
     else if (a === '--allow-macros') allowMacros = true;
@@ -461,8 +480,8 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
   const offset = offsetRaw === undefined ? 0 : Number(offsetRaw);
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100)) return usage(out, 'history --limit must be an integer from 1 to 100');
   if (!Number.isInteger(offset) || offset < 0) return usage(out, 'history --offset must be an integer >= 0');
-  const actions = [init, !!exportPath, wantRestoreOriginal].filter(Boolean).length;
-  if (actions > 1) return usage(out, 'history: choose only one of --init, --export-original or --restore-original');
+  const actions = [init, record, !!exportPath, wantRestoreOriginal].filter(Boolean).length;
+  if (actions > 1) return usage(out, 'history: choose only one of --init, --record, --export-original or --restore-original');
   if (force && !exportPath && !wantRestoreOriginal) return usage(out, 'history: --force requires --export-original or --restore-original');
   if ((exportPath || wantRestoreOriginal) && stripMacros) return usage(out, 'history: original recovery never strips or changes bytes, so --strip-macros does not apply');
   if (exportPath && allowMacros) return usage(out, 'history: --export-original copies bytes without opening them, so --allow-macros does not apply');
@@ -503,6 +522,7 @@ export async function cmdHistory(out: GlobalOpts, args: string[]): Promise<numbe
       return EXIT_OK;
     }
     if (wantRestoreOriginal) return await restoreOriginalFile(out, file, allowMacros);
+    if (record) return await recordCurrentState(out, file, macroOpts);
     const original = await getOriginalInfo(path.resolve(file));
     const commits = await readCommits('history', file);
     print(out, `ORIGINAL ${original.available ? `available, sha256 ${original.sha256}` : `unavailable (${original.reason})`}`);

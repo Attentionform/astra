@@ -81,7 +81,7 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]
   stats    <docx>
   visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
-  history  <docx> [--init|--track|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]
+  history  <docx> [--init|--track|--record|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]
   preview-revert <docx> [--steps <n>]
   revert   <docx> [--steps <n>]
   redo     <docx>
@@ -858,6 +858,9 @@ astra history report.docx
 
 # Initialize history tracking baseline on an untracked document
 astra history report.docx --init
+
+# Another program changed the file: add it to the history before you revert or redo
+astra history report.docx --record
 
 # List a window of the commits (the reply gives nextOffset when more follow)
 astra history report.docx --limit 10 --offset 10

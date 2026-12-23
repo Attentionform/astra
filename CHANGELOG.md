@@ -33,6 +33,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- `astra history <file> --record` adds a change made by another program to the history, and a refused revert or redo names it.
+- `astra setup` fails when its own check says ASTra cannot work, in both output modes, and asks to restart the assistants only after it succeeded.
 - Running `astra setup` again, which the install scripts do on every upgrade, keeps the folders each assistant had and the fields you added to its entry. Before, it could widen an assistant to your whole Documents folder. Folders change only with `--allowed-dir`.
 - The first copy of an assistant's settings file (`.astra-backup`) is never written over. A Codex that fails or answers something unreadable is an error, not "not added".
 - `install.ps1` piped into `iex` no longer closes the PowerShell window on an error, and uninstall works while an assistant still runs the program. `install.sh` refuses values with a line break.

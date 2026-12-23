@@ -9,7 +9,7 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { selfCommand } from './self-command';
-import { cmdDoctor } from './doctor-cmd';
+import { doctorChecks, printChecks } from './doctor-cmd';
 import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Env } from './mcp-register';
 import { installInto, removeSkill, skillRoot, skillTargets } from './skill-cmd';
 
@@ -219,10 +219,16 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
         print(out, `${ASSISTANTS[id].label} may read and write: ${dirs.length > 0 ? dirs.join(', ') : 'as its entry says (no folder named)'}`);
       }
     }
-    print(out, 'Restart the assistants to load ASTra.\n');
-    if (!out.json) await cmdDoctor(out, []);
-    if (problems.length > 0) return failWithCode(out, `setup was not complete. ${problems.join('; ')}`, 'E_IO', { results }, 'fix what is named and run setup again');
-    printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, assistants: ids, results });
+    // ASTra that cannot check a document cannot save one, so that is a setup that failed, whatever was written into the assistants.
+    const checks = await doctorChecks();
+    const broken = checks.filter((check) => check.state === 'broken');
+    printChecks(out, checks);
+    const wrong = [...problems, ...broken.map((check) => `${check.name}: ${check.detail}`)];
+    if (wrong.length > 0) {
+      return failWithCode(out, `setup was not complete. ${wrong.join('; ')}`, problems.length > 0 ? 'E_IO' : 'E_DEPENDENCY', { results, checks }, broken.find((check) => check.remedy)?.remedy ?? 'fix what is named and run setup again');
+    }
+    print(out, 'Restart the assistants to load ASTra.');
+    printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, assistants: ids, results, checks });
     return EXIT_OK;
   } finally {
     reader?.close();
