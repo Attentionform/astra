@@ -104,7 +104,8 @@ export const ASSISTANTS: Record<string, Assistant> = {
     program: 'claude',
     file: claudeFile,
     // `claude mcp add` refuses a name that is there, so the old entry goes first.
-    add: (command, vars) => [['mcp', 'remove', '--scope', 'user', SERVER_KEY], ['mcp', 'add', '--scope', 'user', ...envFlags('-e', vars), SERVER_KEY, '--', ...command]],
+    // The name comes before -e: Claude's -e takes every word up to the next option.
+    add: (command, vars) => [['mcp', 'remove', '--scope', 'user', SERVER_KEY], ['mcp', 'add', '--scope', 'user', SERVER_KEY, ...envFlags('-e', vars), '--', ...command]],
     remove: ['mcp', 'remove', '--scope', 'user', SERVER_KEY],
     current: (env) => {
       const entry = (readJson(claudeFile(env))?.mcpServers as Record<string, { command?: string; args?: string[] }> | undefined)?.[SERVER_KEY];
@@ -324,8 +325,13 @@ export function register(id: string, command: string[], env: Env): Change {
     parseSettings(text, file);
     if (misplaced) text = changed(text, [...assistant.earlierAt!, SERVER_KEY], undefined);
     // Fields that a person added to the entry (env, a timeout, a disabled flag) stay.
-    let kept: unknown = readJson(file);
-    for (const part of [...assistant.at, SERVER_KEY]) kept = (kept as Record<string, unknown> | undefined)?.[part];
+    const entryOf = (at: readonly string[]): unknown => {
+      let node: unknown = readJson(file);
+      for (const part of [...at, SERVER_KEY]) node = (node as Record<string, unknown> | undefined)?.[part];
+      return node;
+    };
+    // Also from the place an earlier release wrote to, which the entry is moved out of.
+    const kept = entryOf(assistant.at) ?? (assistant.earlierAt ? entryOf(assistant.earlierAt) : undefined);
     const own = Object.fromEntries(Object.entries((kept ?? {}) as Record<string, unknown>).filter(([key]) => key !== 'command' && key !== 'args'));
     replaceFile(file, changed(text, [...assistant.at, SERVER_KEY], { ...own, ...assistant.entry(command) }));
   }

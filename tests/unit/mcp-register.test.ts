@@ -127,6 +127,19 @@ describe.skipIf(process.platform === 'win32')('assistants that keep their own se
     expect(calls()).toEqual(['mcp|remove|--scope|user|astra|', `mcp|add|--scope|user|astra|--|${command.join('|')}|`]);
   });
 
+  it('claude is given variables after the name: its -e takes every word up to the next option', () => {
+    const log = path.join(home, 'claude.log');
+    // Reads the words as Claude Code does: after -e, each word up to the next option or -- is a variable and must hold "=".
+    write(
+      path.join(home, 'bin', 'claude'),
+      `#!/bin/sh\nprintf '%s|' "$@" >> "${log}"\necho >> "${log}"\nenv=0\nfor word in "$@"; do\n  case "$word" in\n    -e) env=1; continue;;\n    -*) env=0; [ "$word" = "--" ] && break; continue;;\n  esac\n  if [ $env = 1 ]; then case "$word" in *=*) ;; *) echo "Invalid environment variable format: $word" >&2; exit 1;; esac; fi\ndone\n`,
+      0o755
+    );
+    write(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { astra: { command: 'old-astra', args: ['mcp'], env: { ASTRA_DEBUG: '1', B: '2' } } } }));
+    expect(register('claude', command, env)).toMatchObject({ action: 'updated' });
+    expect(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1)).toBe(`mcp|add|--scope|user|astra|-e|ASTRA_DEBUG=1|-e|B=2|--|${command.join('|')}|`);
+  });
+
   it('claude gets the old entry back when adding the new one fails', () => {
     const log = path.join(home, 'claude.log');
     // Fails to add the new command, and takes the old one.
