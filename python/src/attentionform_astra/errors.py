@@ -52,6 +52,10 @@ class SandboxError(AstraError):
     """A path is outside the allowed folders (``E_SANDBOX``)."""
 
 
+class RenderError(AstraError):
+    """LibreOffice or Word failed, or did not finish, while drawing a PDF or page images (``E_RENDER``). Nothing was written."""
+
+
 class SessionError(AstraError):
     """The document is closed, or the process that held it is gone (``E_SESSION``, ``E_STATE``)."""
 
@@ -76,6 +80,7 @@ _BY_CODE = {
     "E_STATE": SessionError,
     "E_TIMEOUT": WorkerTimeout,
     "E_NEEDS_CHOICE": NeedsChoiceError,
+    "E_RENDER": RenderError,
 }
 
 

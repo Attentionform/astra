@@ -169,3 +169,4 @@ sudo dnf install -y libreoffice poppler-utils
 | `E_SESSION` | Session ID not found or expired (>30m idle) | Re-run `open_document` to get a fresh session ID. |
 | `E_QUOTA` | Operation exceeded caps (>500 ops / >200 MB) | Split large modifications into smaller sequential batches. |
 | `E_DEPENDENCY` | Missing host system utility (LibreOffice) | Install `libreoffice` via your OS package manager. |
+| `E_RENDER` | LibreOffice failed or did not finish while drawing a PDF | Follow the remedy: retry, repair the document in Word, or export to HTML. |

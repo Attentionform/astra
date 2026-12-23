@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { ENGINE_ERROR_CODES, getEngineErrorCode, isEngineErrorCode, type EngineErrorCode } from '@attentionform/astra-engine';
+import { ENGINE_ERROR_CODES, getEngineErrorCode, getEngineRemedy, isEngineErrorCode, type EngineErrorCode } from '@attentionform/astra-engine';
 import { CLI_NAME, EXIT_FAIL, type GlobalOpts, printStderr, stringifyJsonPayload, stripAnsi } from './output';
 
 // ── Error hygiene (CLI DX): default human stderr is exactly one line ────────
@@ -218,6 +218,7 @@ function remedyForCode(code: KnownCliCode): string {
   if (code === 'E_LIMIT') return 'raise ASTRA_MAX_RATIO / --max-ratio or ASTRA_MAX_UNCOMPRESSED_BYTES / --max-uncompressed-bytes above the observed value, or use a smaller document';
   if (code === 'E_DEPENDENCY') return 'install the missing backend (LibreOffice, or Word on Windows, for PDF/visual) and retry';
   if (code === 'E_AUTH') return 'provide a valid key via --key and retry';
+  if (code === 'E_RENDER') return getEngineRemedy(code);
   return 're-inspect ids via `astra inspect` and retry';
 }
 

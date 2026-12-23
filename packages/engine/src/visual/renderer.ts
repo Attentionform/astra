@@ -16,6 +16,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { createDependencyError, resolvePoppler, resolveSoffice } from './backend';
 import {
+  codedError,
   AUTO_PREFERS_WORD,
   effectiveRasterizerPreference,
   effectiveRendererPreference,
@@ -26,6 +27,7 @@ import {
   type RasterizerReport,
   type RendererReport,
 } from './renderer-preference';
+import { endedEarly, renderClock, RenderTimeoutError, runSoffice, type RenderClock } from './soffice';
 import { runPlan } from './render-plan';
 import {
   analyseReferences,
@@ -217,7 +219,7 @@ interface RasterStep {
   selected: boolean;
 }
 
-/** DOCX -> PDF with LibreOffice headless (retry for profile lock contention). */
+/** DOCX -> PDF with LibreOffice headless, within one time limit for all attempts. */
 async function renderWithLibreOffice(
   sofficePath: string,
   workDir: string,
@@ -231,31 +233,21 @@ async function renderWithLibreOffice(
   const markupWarnings = markup ? (assertLibreOfficeMarkupSupport(sofficePath), libreOfficeMarkupWarnings()) : [];
   // With markup off the literal `pdf` is kept, so the default command line is the one from before.
   const filter = markup || destinations ? libreOfficeFilterSpec(true, markup, destinations) : 'pdf';
-  let lastErr: unknown;
-  let converted = false;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      await execFileAsync(sofficePath, [`-env:UserInstallation=${pathToFileURL(path.join(profileDir, 'lo_profile')).href}`, '--headless', '--convert-to', filter, '--outdir', workDir, inputDocx], {
-        timeout: timeoutMs,
-      });
-      converted = true;
-      break;
-    } catch (err: unknown) {
-      lastErr = err;
-      if (attempt < 3) {
-        await new Promise((r) => setTimeout(r, 250 * attempt));
-      }
-    }
-  }
-  if (!converted && markup) {
-    // No silent retry without the option. One diagnostic conversion without it, into its own folder and discarded,
-    // lets the message say what this call showed.
-    const msg = lastErr instanceof Error ? lastErr.message : String(lastErr);
-    throw markupFailureError(msg, await diagnosticPlainRun(sofficePath, workDir, inputDocx, timeoutMs));
-  }
-  if (!converted) {
-    const msg = lastErr instanceof Error ? lastErr.message : String(lastErr);
-    throw validationError(`E_VALIDATION: libreoffice PDF conversion failed: ${msg.slice(0, 500)}`, 'Verify the .docx opens in Word/LibreOffice and retry.');
+  const clock = renderClock(timeoutMs);
+  try {
+    await runSoffice(sofficePath, [`-env:UserInstallation=${pathToFileURL(path.join(profileDir, 'lo_profile')).href}`, '--headless', '--convert-to', filter, '--outdir', workDir, inputDocx], clock);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    // No silent retry without the markup option. One diagnostic conversion without it, into its own folder and discarded,
+    // lets the message say what this call showed. None is run for a render that was ended (time limit, stop signal).
+    if (markup && !endedEarly(err)) throw markupFailureError(msg, await diagnosticPlainRun(sofficePath, workDir, inputDocx, clock));
+    throw codedError(
+      'E_RENDER',
+      `E_RENDER: libreoffice PDF conversion failed: ${msg.slice(0, 500)}`,
+      err instanceof RenderTimeoutError
+        ? 'Retry, and inspect without page images if LibreOffice does not finish again.'
+        : 'Verify the .docx opens in Word/LibreOffice and retry.'
+    );
   }
   let pdfPath: string | null = null;
   try {
@@ -267,7 +259,7 @@ async function renderWithLibreOffice(
     pdfPath = null;
   }
   if (!pdfPath || !fs.existsSync(pdfPath)) {
-    throw validationError('E_VALIDATION: libreoffice produced no PDF output.', 'Verify the .docx opens in Word/LibreOffice and retry.');
+    throw codedError('E_RENDER', 'E_RENDER: libreoffice produced no PDF output.', 'Verify the .docx opens in Word/LibreOffice and retry.');
   }
   return { pdfPath, ...(markup ? { markupWarnings } : {}) };
 }
@@ -275,11 +267,11 @@ async function renderWithLibreOffice(
 const WORD_PDF_NAME = 'word-output.pdf';
 
 /** One conversion without the markup option, for the failure message only. Its output is removed. */
-async function diagnosticPlainRun(sofficePath: string, workDir: string, inputDocx: string, timeoutMs: number): Promise<PlainRunOutcome> {
+async function diagnosticPlainRun(sofficePath: string, workDir: string, inputDocx: string, clock: RenderClock): Promise<PlainRunOutcome> {
   const dir = path.join(workDir, 'markup-diagnostic');
   try {
     fs.mkdirSync(dir, { recursive: true });
-    await execFileAsync(sofficePath, [`-env:UserInstallation=${pathToFileURL(path.join(dir, 'lo_profile')).href}`, '--headless', '--convert-to', 'pdf', '--outdir', dir, inputDocx], { timeout: timeoutMs });
+    await runSoffice(sofficePath, [`-env:UserInstallation=${pathToFileURL(path.join(dir, 'lo_profile')).href}`, '--headless', '--convert-to', 'pdf', '--outdir', dir, inputDocx], clock);
     const made = fs.readdirSync(dir).some((n) => n.toLowerCase().endsWith('.pdf'));
     return made ? { ok: true } : { ok: false, error: 'LibreOffice produced no PDF output' };
   } catch (err: unknown) {

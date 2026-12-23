@@ -18,6 +18,7 @@ export const ENGINE_ERROR_CODES = [
   'E_DEPENDENCY',
   'E_AUTH',
   'E_NEEDS_CHOICE',
+  'E_RENDER',
 ] as const;
 
 /**
@@ -49,6 +50,7 @@ export const ENGINE_ERROR_REMEDIES: Record<EngineErrorCode, string> = {
   E_DEPENDENCY: 'install the missing backend (LibreOffice, or Word on Windows, for PDF/visual) and retry',
   E_AUTH: 'provide a valid key via --key and retry',
   E_NEEDS_CHOICE: 'say what to do with the tracked changes, comments or macros, and retry',
+  E_RENDER: 'repair the document in Word (accept revisions, fix charts and notes) and retry, or export to HTML instead',
 };
 
 /**

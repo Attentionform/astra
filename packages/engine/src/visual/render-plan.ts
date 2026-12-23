@@ -68,7 +68,10 @@ export async function runPlan<T, E extends string>(
       .slice(0, -1)
       .map((f) => `${f.engine} failed first: ${shortReason(f.err)}`)
       .join('; ');
-    last.err.message = `${last.err.message} (${earlier})`;
+    // Before the remedy, when the message holds one: what follows `Remedy:` is read as what to do.
+    const at = last.err.message.indexOf(' Remedy:');
+    const cut = at < 0 ? last.err.message.length : at;
+    last.err.message = `${last.err.message.slice(0, cut)} (${earlier})${last.err.message.slice(cut)}`;
     (last.err as { earlierFailures?: string[] }).earlierFailures = failures.slice(0, -1).map((f) => `${f.engine}: ${shortReason(f.err)}`);
   }
   throw last.err;

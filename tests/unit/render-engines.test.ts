@@ -174,7 +174,7 @@ describe.skipIf(!POSIX)('renderer choice through renderDocxToImages', () => {
     process.env.FAKE_SOFFICE_FAIL = '1';
     const hooks = { ...winHooks, autoPrefersWord: true, windowsRenderer: false };
     const err = await renderDocxToImages(blank(), { sofficeBin: bins.soffice, pdftoppmBin: bins.pdftoppm, testHooks: hooks }).catch((e) => e);
-    expect(err.code).toBe('E_VALIDATION');
+    expect(err.code).toBe('E_RENDER');
     expect(err.message).toMatch(/libreoffice PDF conversion failed/);
     expect(err.message).toMatch(/word failed first: .*Word could not be started/);
   });

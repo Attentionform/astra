@@ -85,20 +85,40 @@ export class RunQueue {
   }
 }
 
-function killOwnTree(pid: number | undefined, child: { kill(signal?: NodeJS.Signals): boolean }, windows: boolean): void {
-  if (windows && pid !== undefined) {
+/** What is needed of a child process to end it. */
+export interface KillableChild {
+  pid?: number;
+  kill(signal?: NodeJS.Signals): boolean;
+}
+
+/**
+ * Ends `child` and its descendants (`soffice`, for one, is only a launcher of `soffice.bin`). Elsewhere than Windows the
+ * child must have been spawned `detached`, which makes it the leader of a process group of its own; without that only the
+ * child itself is ended. On Windows `taskkill /T` walks the tree from the parent, so the parent is ended only after it has run.
+ */
+export function killProcessTree(child: KillableChild, platform: NodeJS.Platform = process.platform, run: typeof spawn = spawn): void {
+  const self = (): void => {
     try {
-      // Ends our PowerShell and anything it started. Word is not a child of PowerShell (COM starts it through
-      // the service control manager), so this never touches it.
-      spawn(systemToolPath('taskkill.exe'), ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => undefined);
+      child.kill('SIGKILL');
     } catch {
-      /* fall through to the plain kill */
+      /* already gone */
     }
+  };
+  if (child.pid === undefined) return self();
+  if (platform !== 'win32') {
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+    } catch {
+      self();
+    }
+    return;
   }
   try {
-    child.kill('SIGKILL');
+    run(systemToolPath('taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+      .on('exit', self)
+      .on('error', self);
   } catch {
-    /* already gone */
+    self();
   }
 }
 
@@ -114,7 +134,6 @@ export function runPowerShell(opts: PowerShellRunOptions): Promise<PowerShellRes
         return;
       }
     }
-    const windows = process.platform === 'win32';
     const lines: string[] = [];
     let stderr = '';
     let stdoutBytes = 0;
@@ -149,7 +168,9 @@ export function runPowerShell(opts: PowerShellRunOptions): Promise<PowerShellRes
 
     const timer = setTimeout(() => {
       timedOut = true;
-      killOwnTree(child.pid, child, windows);
+      // Ends our PowerShell and anything it started. Word is not a child of PowerShell (COM starts it through the
+      // service control manager), so this never touches it.
+      killProcessTree(child);
       // `close` follows the kill; if it never does, do not hang the caller.
       setTimeout(() => finish(null), 2000).unref();
     }, Math.max(1000, opts.timeoutMs));

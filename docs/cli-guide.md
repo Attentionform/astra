@@ -697,6 +697,8 @@ astra export doc.docx --format markdown -o doc.md
 | `-o <outPath>` | `string` | Output file path (defaults to stdout for markdown/html). |
 | `--require-verified-toc` | `flag` | PDF only: write nothing unless the page numbers of the table of contents are verified (or the document has none). See [Page numbers of a table of contents](#page-numbers-of-a-table-of-contents). |
 
+**Render failures:** LibreOffice has 30 seconds to make a PDF, all attempts together (a document with a table of contents is made up to three times, each with that limit; page images of `visual` and `inspect --visual` have 60). When it fails or does not finish, ASTra ends it with its helper processes, writes nothing and reports `E_RENDER`.
+
 **Input validation:** PDF `export` (and other format exports) refuses invalid or corrupted input upfront with exit code 1 (`E_VALIDATION`). Validation occurs before invoking conversion pipelines.
 
 **Known limits of export (intended behavior):** Markdown export is skin-blind: table shading, callout themes, code-block colors, and heading colors never survive (the format has no skin channel), and no record of the producing guide is kept, so re-import skin requires re-attaching the guide (`import --style-guide` / `create --from-md --style-guide`). Footnote markers hop over trailing punctuation (`[^1].` → `.[^1]`) and a blank line is injected between consecutive tables. HTML export uses fixed table/callout CSS (not the guide or the OOXML shading).

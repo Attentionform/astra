@@ -1,4 +1,3 @@
-import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
@@ -38,6 +37,7 @@ import {
   type MarkupReport,
 } from '../visual/markup';
 import type { VisualTestHooks } from '../visual/provider';
+import { endedEarly, renderClock, runSoffice, type RenderClock } from '../visual/soffice';
 import { hasTableOfContents, renderWithTocCheck, type TocReport } from '../visual/toc-pages';
 
 /**
@@ -54,7 +54,7 @@ export class DependencyError extends Error {
 
 /**
  * Thrown when LibreOffice could not render the document. `stage` says which run failed, `exitCode` is the process exit code when it is known,
- * and `remedy` says how to repair the document. `code` is `E_RENDER`.
+ * and `remedy` says what to do: repair the document, or, when the render was ended (time limit, stop signal), try again. `code` is `E_RENDER`.
  */
 export class RenderError extends Error {
   code = 'E_RENDER';
@@ -66,14 +66,14 @@ export class RenderError extends Error {
   exitCode?: number;
   /** Underlying failure text (the stage detail that best explains the failure). */
   cause?: string;
-  /** Document repair hint returned to callers (MCP surfaces this as its remedy). */
+  /** What to do about it (MCP surfaces this as its remedy). */
   remedy: string;
-  constructor(taggedDetail: string, untaggedDetail: string, stage?: 'tagged' | 'untagged' | 'both') {
-    super(
-      `[E_RENDER] PDF render failed (tagged: ${taggedDetail}; untagged: ${untaggedDetail}). ` +
-        `Remedy: repair the document in Word (accept revisions, fix charts/notes) and retry, ` +
-        `or export to HTML instead.`
-    );
+  constructor(taggedDetail: string, untaggedDetail: string, stage?: 'tagged' | 'untagged' | 'both', ended = false) {
+    const remedy = ended
+      ? 'Retry, and export to HTML instead if LibreOffice does not finish again.'
+      : 'Repair the document in Word (accept revisions, fix charts/notes) and retry, or export to HTML instead.';
+    const details = [taggedDetail && `tagged: ${taggedDetail}`, untaggedDetail && `untagged: ${untaggedDetail}`].filter(Boolean).join('; ');
+    super(`[E_RENDER] PDF render failed (${details}). Remedy: ${remedy}`);
     this.name = 'RenderError';
     this.taggedDetail = taggedDetail;
     this.untaggedDetail = untaggedDetail;
@@ -85,9 +85,7 @@ export class RenderError extends Error {
         : parseLoExitCode(untaggedDetail) ?? parseLoExitCode(taggedDetail);
     this.cause =
       (this.stage === 'tagged' ? taggedDetail || untaggedDetail : untaggedDetail || taggedDetail) || undefined;
-    this.remedy =
-      'Repair the document in Word (accept revisions, fix charts/notes) and retry, ' +
-      'or export to HTML instead.';
+    this.remedy = remedy;
   }
 }
 
@@ -106,6 +104,10 @@ export type { PreflightIssue, PreflightReport } from './preflight';
  * Options for PDF export: the time limit, the LibreOffice program, tagged output, strict checks, the renderer, network references and markup. See each field.
  */
 export interface PdfExportOptions {
+  /**
+   * The time limit for making one PDF, in milliseconds. With LibreOffice every attempt shares it (default 30000); a document
+   * with a table of contents is made up to three times, each with this limit. Word has a default of 60000.
+   */
   timeoutMs?: number;
   binary?: string;
   /** Make a tagged PDF, which is accessible to screen readers. The default is true. */
@@ -431,14 +433,17 @@ async function convertWithLibreOfficeMarkup(
 ): Promise<ExportStep> {
   const markupWarnings = (assertLibreOfficeMarkupSupport(binary), libreOfficeMarkupWarnings());
   const tagged = options?.tagged ?? true;
+  const clock = pdfClock(options);
   try {
-    return { path: await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(tagged, { markup: true, destinations }), options, binary, staged), markupWarnings };
+    return { path: await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(tagged, { markup: true, destinations }), clock, binary, staged), markupWarnings };
   } catch (markupErr: unknown) {
     const markupMsg = markupErr instanceof Error ? markupErr.message : String(markupErr);
+    // A second render is not possible, and the first one says why it ended.
+    if (endedEarly(markupErr)) throw new RenderError(tagged ? markupMsg : '', tagged ? '' : markupMsg, undefined, true);
     const diagnostic = path.join(secureMkdtemp('astra-pdf-diag-'), 'diagnostic.pdf');
     let plain: { ok: true } | { ok: false; error: string };
     try {
-      await convertWithFilter(docxBuffer, diagnostic, pdfFilterSpec(tagged), options, binary, undefined);
+      await convertWithFilter(docxBuffer, diagnostic, pdfFilterSpec(tagged), clock, binary, undefined);
       plain = { ok: true };
     } catch (plainErr: unknown) {
       plain = { ok: false, error: plainErr instanceof Error ? plainErr.message : String(plainErr) };
@@ -453,7 +458,7 @@ async function convertWithLibreOfficeMarkup(
   }
 }
 
-/** LibreOffice: tagged render, retried once untagged; both failing is a structured RenderError. */
+/** LibreOffice: tagged render, retried once untagged while the time limit allows; a failure is a structured RenderError. */
 async function convertWithLibreOfficePlain(
   docxBuffer: Buffer,
   outPdfPath: string,
@@ -463,25 +468,23 @@ async function convertWithLibreOfficePlain(
   destinations = false
 ): Promise<string> {
   const tagged = options?.tagged ?? true;
-  if (!tagged) {
+  const clock = pdfClock(options);
+  let taggedMsg = '';
+  if (tagged) {
     try {
-      return await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(false, { destinations }), options, binary, staged);
+      return await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(true, { destinations }), clock, binary, staged);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new RenderError('', msg, 'untagged');
+      taggedMsg = err instanceof Error ? err.message : String(err);
+      if (endedEarly(err) || clock.left() === 0) throw new RenderError(taggedMsg, '', 'tagged', true);
     }
   }
   try {
-    return await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(true, { destinations }), options, binary, staged);
-  } catch (taggedErr: unknown) {
-    const taggedMsg = taggedErr instanceof Error ? taggedErr.message : String(taggedErr);
-    process.stderr.write(`[pdf] tagged render failed (${taggedMsg}); retrying with untagged render\n`);
-    try {
-      return await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(false, { destinations }), options, binary, staged);
-    } catch (untaggedErr: unknown) {
-      const untaggedMsg = untaggedErr instanceof Error ? untaggedErr.message : String(untaggedErr);
-      throw new RenderError(taggedMsg, untaggedMsg, 'both');
-    }
+    const written = await convertWithFilter(docxBuffer, outPdfPath, pdfFilterSpec(false, { destinations }), clock, binary, staged);
+    if (tagged) process.stderr.write(`[pdf] tagged render failed (${taggedMsg}); the PDF was made without tags\n`);
+    return written;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new RenderError(taggedMsg, msg, tagged ? 'both' : 'untagged', endedEarly(err));
   }
 }
 
@@ -531,11 +534,12 @@ async function convertWithWord(
   }
 }
 
-/**
- * Per-filter LibreOffice retry cap. Total LO spawns per convertDocxToPdf call
- * are bounded at 2 filter stages x MAX_CONVERT_ATTEMPTS = 6 processes.
- */
-const MAX_CONVERT_ATTEMPTS = 3;
+/** LibreOffice's default time limit for one PDF. */
+const PDF_TIMEOUT_MS = 30000;
+
+function pdfClock(options: PdfExportOptions | undefined): RenderClock {
+  return renderClock(options?.timeoutMs || PDF_TIMEOUT_MS);
+}
 
 /** Best-effort removal of a staged failure dir after fallback success (one retry; logs when retained). */
 async function removeStagedDir(dir: string): Promise<void> {
@@ -573,7 +577,7 @@ async function convertWithFilter(
   docxBuffer: Buffer,
   outPdfPath: string,
   filterSpec: string,
-  options: PdfExportOptions | undefined,
+  clock: RenderClock,
   binary: string,
   stagedForensics?: string[]
 ): Promise<string> {
@@ -585,69 +589,11 @@ async function convertWithFilter(
     await fsp.writeFile(tmpDocxPath, docxBuffer);
     secureFile(tmpDocxPath);
 
-    let converted = false;
-    let lastError: Error | null = null;
-    for (let attempt = 1; attempt <= MAX_CONVERT_ATTEMPTS; attempt++) {
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const child = spawn(
-            binary,
-            [`-env:UserInstallation=${pathToFileURL(path.join(tmpDir, 'lo_profile')).href}`, '--headless', '--convert-to', filterSpec, tmpDocxPath, '--outdir', tmpDir],
-            { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' }
-          );
-
-          let stderr = '';
-          const MAX_STDERR_BYTES = 8 * 1024;
-          child.stderr.on('data', (d) => {
-            if (stderr.length < MAX_STDERR_BYTES) stderr += d.toString().slice(0, MAX_STDERR_BYTES - stderr.length);
-          });
-
-          let settled = false;
-          const killTree = () => {
-            if (child.pid && process.platform !== 'win32') {
-              try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
-            } else {
-              child.kill('SIGKILL');
-            }
-          };
-
-          const timeout = setTimeout(() => {
-            if (settled) return;
-            settled = true;
-            killTree();
-            reject(new Error(`PDF conversion timed out after ${options?.timeoutMs || 30000}ms`));
-          }, options?.timeoutMs || 30000);
-
-          child.on('close', (code) => {
-            clearTimeout(timeout);
-            if (settled) return;
-            settled = true;
-            if (code === 0) {
-              resolve();
-            } else {
-              reject(new Error(`LibreOffice exited with code ${code}: ${stderr.trim()}`));
-            }
-          });
-
-          child.on('error', (err) => {
-            clearTimeout(timeout);
-            if (settled) return;
-            settled = true;
-            reject(err);
-          });
-        });
-        converted = true;
-        break;
-      } catch (err: unknown) {
-        lastError = err instanceof Error ? err : new Error(String(err));
-        if (attempt < 3) {
-          await new Promise((r) => setTimeout(r, 250 * attempt));
-        }
-      }
-    }
-    if (!converted && lastError) {
-      throw lastError;
-    }
+    await runSoffice(
+      binary,
+      [`-env:UserInstallation=${pathToFileURL(path.join(tmpDir, 'lo_profile')).href}`, '--headless', '--convert-to', filterSpec, tmpDocxPath, '--outdir', tmpDir],
+      clock
+    );
 
     const expectedPdfName = path.basename(tmpDocxPath).replace(/\.docx$/i, '.pdf');
     const generatedPdfPath = path.join(tmpDir, expectedPdfName);

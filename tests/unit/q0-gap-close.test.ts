@@ -49,12 +49,12 @@ function oldNarrowIsInside(candidate: string, dir: string): boolean {
 }
 
 describe('Q0 gap-close: compose/new-document widened codes', () => {
-  it('composeErrorFrom preserves all 13 codes (coded, message-only, code-prop-only)', () => {
+  it('composeErrorFrom preserves every code (coded, message-only, code-prop-only)', () => {
     expect([...ALL].sort()).toEqual(
       [
         'E_VALIDATION', 'E_SESSION', 'E_QUOTA', 'E_IO', 'E_CONFLICT',
         'E_NOT_FOUND', 'E_SANDBOX', 'E_LIMIT', 'E_SECURITY', 'E_STATE',
-        'E_DEPENDENCY', 'E_AUTH', 'E_NEEDS_CHOICE',
+        'E_DEPENDENCY', 'E_AUTH', 'E_NEEDS_CHOICE', 'E_RENDER',
       ].sort()
     );
     for (const code of ALL) {
@@ -73,7 +73,7 @@ describe('Q0 gap-close: compose/new-document widened codes', () => {
     }
   });
 
-  it('resolveNewDocumentCode preserves all 13 codes with per-site fallbacks', () => {
+  it('resolveNewDocumentCode preserves every code with per-site fallbacks', () => {
     for (const code of ALL) {
       expect(resolveNewDocumentCode(codedErr(code), 'E_IO'), `coded ${code}`).toBe(code);
       expect(resolveNewDocumentCode(messageOnlyErr(code), 'E_IO'), `message-only ${code}`).toBe(code);

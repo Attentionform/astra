@@ -90,6 +90,8 @@ const STATUS_BY_CODE: Record<string, number> = {
   E_NEEDS_CHOICE: 409,
   E_LIMIT: 413,
   E_QUOTA: 429,
+  // The renderer this server runs (LibreOffice, Word) failed or did not finish.
+  E_RENDER: 502,
   E_BUSY: 503,
   E_TIMEOUT: 504,
 };

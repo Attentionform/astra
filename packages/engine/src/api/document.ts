@@ -917,7 +917,7 @@ export class Document extends Editor {
 
   /**
    * The document as a PDF, made by Word (Windows) or LibreOffice, from the checked bytes. Throws `AstraError` with code `E_DEPENDENCY` when
-   * neither is installed.
+   * neither is installed, and `E_RENDER` when the one that runs fails or does not finish within `timeoutMs`.
    */
   toPdf(options?: PdfExportOptions): Promise<{ pdf: Buffer; conversion: PdfConversionResult }> {
     return this.enqueue(async () => {

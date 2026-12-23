@@ -1048,6 +1048,7 @@ Arguments that do not fit the input schema of a tool (an unknown field, a wrong 
 | `E_SESSION` | Session ID is invalid or has expired. | Call `open_document` to start a fresh editing session. |
 | `E_CONFLICT` | Overwrite conflict on file creation, dirty revert, or a file changed on disk since it was opened or saved. | Pass `force: true`, `discardUnsaved: true` or `overwrite: true`. Net-zero edits still count as dirty (pending revisions, not a content diff); the conflict carries `dirtyReason` with the pending count. |
 | `E_DEPENDENCY` | External system tool missing (e.g. LibreOffice). | Install `libreoffice` and ensure it is available in system `PATH`. |
+| `E_RENDER` | LibreOffice or Word failed, or did not finish within the time limit, while drawing a PDF or page images. Nothing was written. | Follow `remedy`: retry, repair the document in Word, or export to HTML. |
 | `E_NEEDS_CHOICE` | `sanitize_document` on a document with tracked changes, comments or macros, without saying what to do with them. Nothing changed. | Ask the user, then pass `profile: "recipient"` or `revisions`, `comments`, `macros`. |
 | `E_QUOTA` | The operations of one batch are larger than 200 MB. (More than 500 operations are refused by the input schema.) | Split the batch, and give large media by file path. |
 | `E_NOT_FOUND` | Something named does not exist: the file to open, a style, the text to match, or anything to redo. | Follow `remedy`. |

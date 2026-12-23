@@ -14,6 +14,7 @@ from .errors import (
     BatchError,
     NotFoundError,
     NeedsChoiceError,
+    RenderError,
     SandboxError,
     SessionError,
     ValidationError,
@@ -29,6 +30,6 @@ __version__ = "0.6.0"
 __all__ = [
     "AgentTools", "Astra", "AsyncAstra", "AsyncDocument", "AsyncTransaction", "Document", "Transaction", "WorkerClient",
     "describe_style_guide", "list_style_guides", "list_templates", "template_recipe",
-    "AstraError", "BatchError", "NotFoundError", "NeedsChoiceError", "SandboxError", "SessionError", "ValidationError",
+    "AstraError", "BatchError", "NotFoundError", "NeedsChoiceError", "RenderError", "SandboxError", "SessionError", "ValidationError",
     "WorkerCrashed", "WorkerStartError", "WorkerTimeout", "__version__",
 ]

@@ -33,6 +33,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **A PDF that cannot be made fails in time and says why.** LibreOffice has one time limit for all its attempts (30 seconds; 60 for page images) and is ended together with its helper processes, on Windows too. Before, a stalled export took three minutes and answered `E_IO` with two remedies. The code is `E_RENDER` in every way in (command line, HTTP status 502, TypeScript, Python `RenderError`); a page image that LibreOffice cannot draw was `E_VALIDATION`.
 - An error from the TypeScript or Python library names the library's methods (`doc.inspect()`, `roots=[...]`), not MCP tools or command-line flags.
 - A failed batch carries its remedy in `remedy` (before, Python and agent tools said "Batch failed") and no longer repeats it in the message. Python raises `SandboxError`, `ValidationError` and `SessionError` where it raised the plain `AstraError`.
 - Fixes found in review: an agent's call reads no style guide beside a document from another folder; `sanitize` asks for a choice also when a file uses another prefix for the Word namespace, removes commenter account ids of every provider, and the template name and editing time; `opencode` entries keep added fields when moved; a failing Codex is reported as itself.
