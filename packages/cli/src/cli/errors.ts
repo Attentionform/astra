@@ -1,5 +1,6 @@
 import * as path from 'path';
-import { ENGINE_ERROR_CODES, getEngineErrorCode, getEngineRemedy, isEngineErrorCode, type EngineErrorCode, remedyAt } from '@attentionform/astra-engine';
+import { remedyAt } from '@attentionform/astra-engine/internal';
+import { ENGINE_ERROR_CODES, getEngineErrorCode, getEngineRemedy, isEngineErrorCode, type EngineErrorCode } from '@attentionform/astra-engine';
 import { CLI_NAME, EXIT_FAIL, type GlobalOpts, printStderr, stringifyJsonPayload, stripAnsi } from './output';
 
 // ── Error hygiene (CLI DX): default human stderr is exactly one line ────────

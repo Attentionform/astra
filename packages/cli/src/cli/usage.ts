@@ -1,7 +1,6 @@
 import { CLI_NAME, EXIT_OK, EXIT_USAGE, type GlobalOpts, formatCliOutput, printStderr, stringifyJsonPayload } from './output';
-import { remedyAt } from '@attentionform/astra-engine';
 import { cleanCliMessage, rewriteMcpRemedies } from './errors';
-import { operationActions, operationHelp } from '@attentionform/astra-engine/internal';
+import { operationActions, operationHelp, remedyAt } from '@attentionform/astra-engine/internal';
 
 export function printUsage(out: GlobalOpts): number {
   const text = [

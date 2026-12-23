@@ -1,5 +1,5 @@
-import { DocxParser, ToonGenerator, splitAtRemedy } from '@attentionform/astra-engine';
-import { VISUAL_PROMPT_LAW, listHeaderFooterParagraphs, packageNotes, placeholderReport, readDocument } from '@attentionform/astra-engine/internal';
+import { DocxParser, ToonGenerator } from '@attentionform/astra-engine';
+import { VISUAL_PROMPT_LAW, listHeaderFooterParagraphs, packageNotes, placeholderReport, readDocument, splitAtRemedy } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type Fidelity, type GlobalOpts, print, printJson, printStderr, resolveInspectWidth } from './output';
 import { cleanCliMessage, failHuman, rewriteMcpRemedies } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
