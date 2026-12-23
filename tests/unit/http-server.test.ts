@@ -141,6 +141,11 @@ describe('a client cannot reach the server', () => {
       expect(r.json.code).toBe('E_SANDBOX');
     }
     expect((await tool('execute_batch', { sessionId, allowedDir: '/', operations: append('x') })).status).toBe(403);
+    // A folder for page images is not taken at all, so the answer does not ask for a file name such as export.pdf.
+    const folder = await tool('visual_inspect', { sessionId, outputDir: '/tmp/pages' });
+    expect(folder.status).toBe(400);
+    expect(folder.json.message).toContain('outputDir is not taken over HTTP');
+    expect(JSON.stringify(folder.json)).not.toContain('export.pdf');
     expect((await tool('compose_document', { sessionId, markdown: 'x', styleGuide: '/etc/passwd' })).status).toBe(400);
     expect((await call('GET', `/v1/documents/${sessionId}/files/..%2f..%2fetc%2fpasswd`)).status).toBe(400);
     // fetch tidies `..` out of a URL, so the raw request is sent with the path as an attacker would write it.

@@ -13,6 +13,8 @@ astra serve --http --token-file token          # http://127.0.0.1:8787
 
 The token comes from `--token-file` or the environment variable `ASTRA_SERVER_TOKEN`, and has at least 24 characters (not blank or one repeated character). On Linux and macOS the server warns when other users can read the token file; keep it yours alone (`chmod 600`). It is never taken from an option, so it does not show in a process list. Without a valid token the server does not start.
 
+Once it listens, the server writes its address to standard error (`astra: serving http://127.0.0.1:8787 …`), not to standard output; with `--port 0`, read the port from that line.
+
 The server speaks plain HTTP and listens on `127.0.0.1`. To reach it from another machine, use `--host`, and put a proxy with TLS in front of it. Do not expose the plain port.
 
 | Option | Default | Meaning |
@@ -63,7 +65,7 @@ The tools `open_document` and `import_document` read a file of the server by pat
 - **Authentication is required.** A wrong or missing token gets 401. The token is compared in constant time. An address that sends ten wrong tokens in a minute gets 429 for further wrong tokens until the minute ends. A valid token is always served, so one caller behind a shared proxy cannot lock out the others. This limit only quiets a caller that keeps sending wrong tokens; the defence against guessing is a long random token, and per-client rate limiting belongs at your TLS proxy.
 - **One token reaches every session.** The token is a credential between your own backend and this server, never for a browser or an end user. Your backend signs in your users, keeps which `sessionId` belongs to whom, and calls this server for them. Where one customer must be strictly apart from another, run one server for each.
 - **One private folder for each session.** On Linux and macOS, the work folder and session folders are locked to mode `0700` and files to mode `0600`. On Windows, the server cannot set or verify NTFS folder permissions (ACLs) for `--work-dir` or `--token-file`: make sure those paths grant access only to the account running the server, or run the server in the Linux container. Two sessions never share a folder, and closing a session, or an idle session expiring, deletes the folder.
-- **A client names files, never places.** A parameter that is a path (`path`, `allowedDir`, `filePath`, `inPath`) is refused with 403. `new_document` accepts only built-in template names over HTTP, never a file path. An inherited `ASTRA_EXTRA_DOC_ROOTS` is ignored for HTTP requests. An output name (`outPath`) must be a plain file name, such as `export.pdf`, and is written in the session folder. `visual_inspect` writes its page images in the session folder (its `outputDir` is refused); each image it names downloads with `GET /v1/documents/<sessionId>/files/<name>`. Images for an operation are uploaded first and named by that plain name. Error messages hide host paths, and answers never contain a folder of the server.
+- **A client names files, never places.** A parameter that names a file or folder of the server (`path`, `allowedDir`, `filePath`, `inPath`) is refused with 403 `E_SANDBOX`. `new_document` accepts only built-in template names over HTTP, never a file path. An inherited `ASTRA_EXTRA_DOC_ROOTS` is ignored for HTTP requests. An output name (`outPath`) must be a plain file name, such as `export.pdf`, and is written in the session folder; a path there is answered with 400 `E_VALIDATION`. `visual_inspect` writes its page images in the session folder (its `outputDir` is refused with 400); each image it names downloads with `GET /v1/documents/<sessionId>/files/<name>`. Images for an operation are uploaded first and named by that plain name. Error messages hide host paths, and answers never contain a folder of the server.
 - **Limits.** Upload size (also when the length is not declared), JSON size, request time, concurrent requests, open sessions, and the bytes in a session folder. Archives are checked at open for size and compression ratio, so a zip bomb is refused and leaves nothing behind. Regular-expression searches have a time budget. Limit options must be whole numbers above 0 (only `--port` may be `0`).
 
 If one regular-expression search runs too long, the server stops that search and reports a timeout. Other searches continue normally.
@@ -73,6 +75,23 @@ If one regular-expression search runs too long, the server stops that search and
 - **Memory and temporary files.** `maxSessionBytes` (200 MiB) and the session store's byte cap measure compressed `.docx` files on disk, not unpacked memory, AST trees, or LibreOffice render memory. On render or PDF failures, the engine may keep a copy of the document temporarily under `$ASTRA_TMPDIR` or, when unset, the system temporary folder (up to 20 items, 50 MiB, 24 hours), outside the session folder, and deleting the session does not remove it. Keep that folder on a private temporary folder or size-limited `tmpfs`; if you set `$ASTRA_TMPDIR`, point it at a directory owned by the server user. A failed export or render deletes its temporary copy of the document; `ASTRA_KEEP_FAILED_TEMP=1` keeps it for a bug report.
 
 The tests (`tests/unit/http-server.test.ts`) run these against a listening server: path traversal, oversized and streamed bodies, a zip bomb, an XML external entity and an entity expansion, a catastrophic pattern, parallel requests, session and size limits, idle expiry and the throttle.
+
+## Serving your own users
+
+The server is a part of your backend. A browser or a mobile app talks to your backend, and your backend talks to the server:
+
+1. Your backend signs the user in.
+2. It uploads the user's document (`POST /v1/documents`) and keeps the `sessionId` with that user.
+3. For each request of the user it checks that the `sessionId` is theirs, then calls the tool.
+4. It downloads the saved file, stores it where your documents live, and closes the session (`DELETE`).
+
+The server keeps nothing for later: a session lives in one server process, and ends when it is closed, idle too long, or the server stops. Keep the document itself in your own storage, and upload it again when you need it.
+
+**Sizing.** Three numbers bound one server: `--max-sessions` (open documents, 32), `--max-concurrent` (requests at work at once, 8) and `--max-upload-mb` (25). Edits and reads are quick; PDF export and page images start LibreOffice and take the most memory and processor time, so lower `--max-concurrent` when most requests render. A document takes much more memory unpacked than its file size. Measure with your own documents before you set the limits, and treat 429 (`E_QUOTA`, too many open documents) and 503 (`E_BUSY`, with `Retry-After`) as signals to wait or to add a server.
+
+**More than one server.** A `sessionId` is known only to the server that made it. Send every request for a session to the same server, for example by keeping the server's address beside the `sessionId`. One server for each customer keeps customers strictly apart.
+
+**Temporary files.** Set `$ASTRA_TMPDIR` to a private, size-limited folder that only the server user can read; see "Memory and temporary files" above for what is written there.
 
 ## Docker
 

@@ -370,6 +370,12 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     if (guide !== undefined && !(typeof guide === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(guide))) {
       throw new HttpError(400, 'E_VALIDATION', 'styleGuide must be the name of a built-in guide over HTTP.', 'Use a name such as "legal".');
     }
+    // Before the file names are read: a folder for page images is not taken at all, whatever it says.
+    if (name === 'visual_inspect' && info) {
+      if (params['outputDir'] !== undefined) {
+        throw new HttpError(400, 'E_VALIDATION', 'outputDir is not taken over HTTP: the page images are written to the session.', 'Leave outputDir out; download each image named in the result with GET /v1/documents/<sessionId>/files/<name>.');
+      }
+    }
     const dir = info?.dir ?? workRoot;
     for (const key of OUTPUT_NAME_KEYS) {
       const value = out[key];
@@ -383,9 +389,6 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     // The page images go into the session's own folder, named flat, so each one downloads with GET .../files/<name>
     // and the result names no folder of the server.
     if (name === 'visual_inspect' && info) {
-      if (params['outputDir'] !== undefined) {
-        throw new HttpError(400, 'E_VALIDATION', 'outputDir is not taken over HTTP: the page images are written to the session.', 'Leave outputDir out; download each image named in the result with GET /v1/documents/<sessionId>/files/<name>.');
-      }
       out['outputDir'] = info.dir;
     }
     return out;
