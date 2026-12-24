@@ -316,17 +316,18 @@ class Document:
         revisions: Optional[str] = None,
         comments: Optional[str] = None,
         macros: Optional[str] = None,
+        hidden_text: Optional[str] = None,
         redact_pii: Optional[bool] = None,
         replacement_author: Optional[str] = None,
         zero_retention: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Removes what the document carries without showing: edit-session ids, author names, document properties and picture data. Changes this
-        document and returns the report. Tracked changes, comments and macros are removed or kept as you say (``revisions="accept"|"keep"``,
-        ``comments="remove"|"keep"``, ``macros="strip"|"keep"``, or ``profile="recipient"`` to accept and remove); a document that holds some and
-        no choice raises :class:`NeedsChoiceError` and nothing changes. The visible text changes only with ``redact_pii=True``."""
+        document and returns the report. Tracked changes, comments, macros and hidden text are removed or kept as you say (``revisions="accept"|"keep"``,
+        ``comments="remove"|"keep"``, ``macros="strip"|"keep"``, ``hidden_text="remove"|"keep"``, or ``profile="recipient"`` to accept and remove); a
+        document that holds some and no choice raises :class:`NeedsChoiceError` and nothing changes. The visible text changes only with ``redact_pii=True``."""
         return self._call(
             "sanitize_document",
-            _given(profile=profile, revisions=revisions, comments=comments, macros=macros, redactPii=redact_pii, replacementAuthor=replacement_author, zeroRetention=zero_retention),
+            _given(profile=profile, revisions=revisions, comments=comments, macros=macros, hiddenText=hidden_text, redactPii=redact_pii, replacementAuthor=replacement_author, zeroRetention=zero_retention),
         )
 
     def sanitized_copy(
@@ -336,12 +337,13 @@ class Document:
         revisions: Optional[str] = None,
         comments: Optional[str] = None,
         macros: Optional[str] = None,
+        hidden_text: Optional[str] = None,
         redact_pii: Optional[bool] = None,
         replacement_author: Optional[str] = None,
         zero_retention: Optional[bool] = None,
     ) -> Tuple[bytes, Dict[str, Any]]:
         """A cleaned copy as bytes, with its report, by the same rule and options as :meth:`sanitize`. This document is not changed."""
-        choices = _given(profile=profile, revisions=revisions, comments=comments, macros=macros, redactPii=redact_pii, replacementAuthor=replacement_author, zeroRetention=zero_retention)
+        choices = _given(profile=profile, revisions=revisions, comments=comments, macros=macros, hiddenText=hidden_text, redactPii=redact_pii, replacementAuthor=replacement_author, zeroRetention=zero_retention)
         data = self.to_bytes()
         with tempfile.TemporaryDirectory(prefix="astra-copy-", dir=self._astra._scratch()) as folder:
             source, target = os.path.join(folder, "in.docx"), os.path.join(folder, "out.docx")

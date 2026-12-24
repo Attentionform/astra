@@ -496,10 +496,11 @@ Remove what a document carries without showing. Author names, edit-session ids, 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
-| `profile` | `"recipient"` | No | Accept tracked changes, remove comments and macros. A choice given beside it wins. |
+| `profile` | `"recipient"` | No | Accept tracked changes, remove comments, macros and hidden text. A choice given beside it wins. |
 | `revisions` | `"accept"` \| `"keep"` | When there are tracked changes | What to do with them. |
 | `comments` | `"remove"` \| `"keep"` | When there are comments | What to do with them. |
 | `macros` | `"strip"` \| `"keep"` | When there are macros | What to do with them. |
+| `hiddenText` | `"remove"` \| `"keep"` | When it has hidden text | Text set to Hidden in Word, by itself or by its style, and hidden table rows. |
 | `redactPii` | `boolean` | No | Also redact detected personal data in the visible text. |
 | `replacementAuthor` | `string` | No | Author replacement string (≤ 256 chars). |
 | `zeroRetention` | `boolean` | No | Default true. `false` keeps the descriptive properties and dates. |

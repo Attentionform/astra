@@ -1,5 +1,6 @@
 import { asUtf8XmlPart } from './ooxml/part-text';
 import { resolvePartName } from './ooxml/prune-unused-parts';
+import { countHidden, removeHidden } from './sanitize-hidden';
 import { removeLeftovers, stillHolds } from './sanitize-leftovers';
 import { resolveRevisions, type UnresolvedRevision } from './ooxml/revisions';
 import { commentThreadMap, commentThreadsCoveredBy, deleteCommentThread } from './ooxml/comments';
@@ -132,6 +133,7 @@ export const SanitizeOptionsSchema = z
     purgeBodyPII: z.boolean().optional(),
     acceptAllRevisions: z.boolean().optional(),
     stripComments: z.boolean().optional(),
+    removeHiddenText: z.boolean().optional(),
     replacementAuthor: z.string().max(256).optional(),
     allowMacros: z.boolean().optional(),
     stripMacros: z.boolean().optional(),
@@ -161,6 +163,8 @@ export interface SanitizeReport {
   revisionByKind?: Record<string, number>;
   /** How many comment parts, comment references and comment entries in the package were removed. Counts only. */
   strippedComments: number;
+  /** Pieces of hidden text, and hidden table rows, removed. */
+  removedHiddenText: number;
   filesTouched: string[];
   /**
    * The parts that the sanitizer scanned for content, sorted by name: the document and its embedded parts, the document properties, the images (for metadata), and the package lists when the comment strip ran.
@@ -201,7 +205,7 @@ export function validateSanitizeOptionsStrict(op: unknown): {
       .join('; ');
     throw new Error(
       `E_VALIDATION: invalid sanitizer options. ${detail}. ` +
-        `Remedy: pass a strict subset of { zeroRetention, purgeRSIDs, purgeAuthors, purgeExif, purgePII, acceptAllRevisions, stripComments, replacementAuthor, allowMacros, stripMacros }.`
+        `Remedy: pass a strict subset of { zeroRetention, purgeRSIDs, purgeAuthors, purgeExif, purgePII, acceptAllRevisions, stripComments, removeHiddenText, replacementAuthor, allowMacros, stripMacros }.`
     );
   }
   const d = parsed.data;
@@ -217,6 +221,7 @@ export function validateSanitizeOptionsStrict(op: unknown): {
       purgeBodyPII: d.purgeBodyPII ?? d.purgePII ?? true,
       acceptAllRevisions: d.acceptAllRevisions ?? false,
       stripComments: d.stripComments ?? false,
+      removeHiddenText: d.removeHiddenText ?? false,
       replacementAuthor: d.replacementAuthor ?? SANITIZER_DEFAULT_AUTHOR,
       allowMacros: d.allowMacros ?? false,
       stripMacros: d.stripMacros ?? false,
@@ -2659,6 +2664,9 @@ export function sanitizePackageEntries(
     strippedComments += deleteRemovedComments(out, removedCommentIds, touched);
   }
 
+  // After tracked changes and comments, so that what they took with them is not counted again.
+  const removedHiddenText = o.removeHiddenText ? removeHidden(out, touched) : 0;
+  if (o.removeHiddenText && countHidden(out) > 0) throw new Error('E_VALIDATION: sanitize could not finish "hiddenText": hidden text is left. Nothing was written. Open the file in Word, save it again, then retry.');
   if (o.purgeBodyPII) bodyPII += scrubPiiLinks(out, touched, scanned);
   unbindProperties(out, touched, touched);
   if (o.purgeAuthors || o.purgeExif || o.purgeBodyPII) dropThumbnails(out, touched);
@@ -2683,6 +2691,7 @@ export function sanitizePackageEntries(
       unresolvedRevisions,
       revisionByKind,
       strippedComments,
+      removedHiddenText,
       filesTouched: [...touched].sort(),
       droppedRogue: [...droppedRogue].sort(),
       scannedParts: [...scanned].sort(),
@@ -2912,6 +2921,8 @@ export const SanitizeChoicesSchema = z.strictObject({
   revisions: z.enum(['accept', 'keep']).optional(),
   comments: z.enum(['remove', 'keep']).optional(),
   macros: z.enum(['strip', 'keep']).optional(),
+  /** Text that Word does not show (the Hidden font setting, hidden table rows). */
+  hiddenText: z.enum(['remove', 'keep']).optional(),
   /** Also replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with `[redacted]`. */
   redactPii: z.boolean().optional(),
   replacementAuthor: z.string().max(256).optional(),
@@ -2925,6 +2936,8 @@ export interface ReviewContent {
   revisions: number;
   comments: number;
   macroParts: string[];
+  /** Pieces of hidden text, and hidden table rows. */
+  hiddenText: number;
 }
 
 /** What a run kept, and whether it changed visible text. */
@@ -2945,12 +2958,13 @@ export class SanitizeChoiceError extends Error {
     const has = [
       found.revisions > 0 ? `${found.revisions} tracked change mark${found.revisions === 1 ? '' : 's'}` : '',
       found.comments > 0 ? `${found.comments} comment${found.comments === 1 ? '' : 's'}` : '',
+      found.hiddenText > 0 ? `hidden text in ${found.hiddenText} place${found.hiddenText === 1 ? '' : 's'}` : '',
       found.macroParts.length > 0 ? `${found.macroParts.length} macro or active-content part${found.macroParts.length === 1 ? '' : 's'} (${found.macroParts.join(', ')})` : '',
     ].filter((part) => part !== '');
     super(`The document holds ${has.join(', ')}. Say what to do with ${requiredOptions.join(' and ')}; nothing was changed.`);
     this.name = 'SanitizeChoiceError';
-    const values: Record<string, string> = { revisions: 'revisions "accept" or "keep"', comments: 'comments "remove" or "keep"', macros: 'macros "strip" or "keep"' };
-    this.remedy = `Choose ${requiredOptions.map((o) => values[o] ?? o).join(', ')}, or profile "recipient" to accept tracked changes and remove comments and macros.`;
+    const values: Record<string, string> = { revisions: 'revisions "accept" or "keep"', comments: 'comments "remove" or "keep"', macros: 'macros "strip" or "keep"', hiddenText: 'hiddenText "remove" or "keep"' };
+    this.remedy = `Choose ${requiredOptions.map((o) => values[o] ?? o).join(', ')}, or profile "recipient" to accept tracked changes and remove comments, macros and hidden text.`;
     this.details = { found, requiredOptions };
   }
 }
@@ -2971,7 +2985,7 @@ function reviewContentOf(files: ReadonlyMap<string, Buffer>): ReviewContent {
     revisions += data.toString('utf8').replace(/<!--[\s\S]*?-->/g, '').match(REVISION_MARK_RE)?.length ?? 0;
   }
   const macroParts = findMacroPartNames(parts.keys(), (name) => parts.get(name)?.toString('utf8') ?? null).sort();
-  return { revisions, comments: countComments(parts), macroParts };
+  return { revisions, comments: countComments(parts), macroParts, hiddenText: countHidden(parts) };
 }
 
 /** What `sanitizeDocxBuffer` would have to be told about this document. */
@@ -3003,11 +3017,13 @@ export function sanitizeDocxBuffer(docx: Buffer, choices?: SanitizeChoices): { b
   const revisions = c.revisions ?? (recipient ? 'accept' : undefined);
   const comments = c.comments ?? (recipient ? 'remove' : undefined);
   const macros = c.macros ?? (recipient ? 'strip' : undefined);
+  const hiddenText = c.hiddenText ?? (recipient ? 'remove' : undefined);
   const found = findReviewContent(docx);
   const required = [
     ...(found.revisions > 0 && revisions === undefined ? ['revisions'] : []),
     ...(found.comments > 0 && comments === undefined ? ['comments'] : []),
     ...(found.macroParts.length > 0 && macros === undefined ? ['macros'] : []),
+    ...(found.hiddenText > 0 && hiddenText === undefined ? ['hiddenText'] : []),
   ];
   if (required.length > 0) throw new SanitizeChoiceError(found, required);
   const { buffer, report } = scrubDocxBuffer(docx, {
@@ -3015,6 +3031,7 @@ export function sanitizeDocxBuffer(docx: Buffer, choices?: SanitizeChoices): { b
     purgeBodyPII: c.redactPii === true,
     acceptAllRevisions: revisions === 'accept',
     stripComments: comments === 'remove',
+    removeHiddenText: hiddenText === 'remove',
     ...(macros === 'strip' ? { stripMacros: true } : macros === 'keep' ? { allowMacros: true } : {}),
     ...(c.replacementAuthor !== undefined ? { replacementAuthor: c.replacementAuthor } : {}),
     // Metadata is always removed (title, subject, keywords, dates, authorship). `zeroRetention: false` keeps the descriptive properties.

@@ -166,7 +166,7 @@ export const PARITY_DESCRIPTIONS: Record<ParityToolName, string> = {
   ),
   sanitize_document: withSharedDocs(
     'Remove what the open document carries without showing: revision ids, author names, document properties and picture data (always). ' +
-      'Tracked changes, comments and macros: say revisions "accept" or "keep", comments "remove" or "keep", macros "strip" or "keep", or profile "recipient" (accept, remove, strip) for a copy to send outside. ' +
+      'Tracked changes, comments, macros and hidden text: say revisions "accept" or "keep", comments "remove" or "keep", macros "strip" or "keep", hiddenText "remove" or "keep", or profile "recipient" (accept, remove, strip) for a copy to send outside. ' +
       'When the document holds some and you did not say, the answer is E_NEEDS_CHOICE with found and requiredOptions and nothing changes: ask the user which they want. ' +
       'The visible text changes only with redactPii:true, which replaces email addresses, phone numbers, US Social Security numbers and card numbers with [redacted]; it does not look for names or postal addresses. ' +
       'Returns {ok:true,sessionId,revision,dirty,kept,bodyTextRedacted,historyRetained,purgedAuthors,acceptedRevisions,strippedComments,...}. Save after. ' +

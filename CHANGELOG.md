@@ -34,6 +34,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **Faster editing and validation.** Precompiled validator, faster XML tree copying, single-pass search, one-call history commits, and single-request Python `inspect()`.
 - `astra serve --http` takes a second token (`--second-token-file` or `ASTRA_SERVER_SECOND_TOKEN`), so a token can be changed with no request refused. It warns at the start when `--cors-origin` lets web pages call it.
 
+### Changed
+
+- `sanitize` asks what to do with hidden text, as it does with comments: `--hidden-text remove|keep` (`hiddenText`, Python `hidden_text`). `--profile recipient` removes it.
+
 ### Fixed
 
 - Markdown import takes tags written as code and web or mail addresses in angle brackets, finds a picture whose path holds `%20`, and takes an SVG that names its public document type.

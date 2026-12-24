@@ -76,8 +76,9 @@ describe('data beside the pages', () => {
       zip.addFile('word/embeddings/Microsoft_Excel_Worksheet.xlsx', new AdmZip().toBuffer());
       body('<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>h</w:t></w:r><w:fldSimple w:instr=" AUTHOR "><w:r><w:t>Ann</w:t></w:r></w:fldSimple></w:p>')(zip, edit);
     });
-    const held = sanitizeDocxBuffer(input).report.stillHolds.join('; ');
-    for (const part of [/hidden text/i, /AUTHOR/, /embedded/i]) expect(held).toMatch(part);
+    const report = sanitizeDocxBuffer(input, { hiddenText: 'keep' }).report;
+    expect(report.kept.hiddenText).toBe(1);
+    for (const part of [/AUTHOR/, /embedded/i]) expect(report.stillHolds.join('; ')).toMatch(part);
     expect(sanitizeDocxBuffer(make(() => {})).report.stillHolds).toEqual([]);
   });
 });

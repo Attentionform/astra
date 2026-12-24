@@ -62,7 +62,7 @@ Usage: astra [--json] [--verbose] [--office-version <version>] [--version] [--he
 Commands (exit 0 ok · 1 operational failure · 2 usage):
   inspect  <docx> [--fidelity outline|compact|standard|full | --outline] [--section <id>] [--max-text <n>] [--width <n>] [--wrap] [--offset <n> --limit <n> | --around <id> [--window <n>]] [--max-tokens <n>] [--include comments|revisions|placeholders[,...]] [--review-offset <n>] [--review-limit <n>] [--revision <id>] [--comment <id>] [--no-legend] [--visual] [--page <n>] [--format png|jpeg] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
   validate <docx> [--max-errors <n>] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--style-guide <name|path>]
-  sanitize <in.docx> <out.docx> [--profile recipient] [--revisions accept|keep] [--comments remove|keep] [--macros strip|keep] [--redact-pii] [--replacement-author <name>] [--force]
+  sanitize <in.docx> <out.docx> [--profile recipient] [--revisions accept|keep] [--comments remove|keep] [--macros strip|keep] [--hidden-text remove|keep] [--redact-pii] [--replacement-author <name>] [--force]
   batch    <docx> [<ops.json|->] [--target-text <needle> --append <text>] [--append <text>] [--out <docx>] [--force] [--sequential|--no-sequential] [--no-validate] [--strict] [--no-history] [--schema [<action>]] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--dry-run] [--backup[=<path>]] [--matrix <vars.csv>] [--reproducible|--no-reproducible] [--author <name>] [--stream [--on-error abort|continue] [--max-errors <n>]] [--style-guide <name|path>]
   replace  <docx> "old text" "new text" [--all] [--track-changes] [--dry-run] [--out <docx>]
   append   <docx> "text" [--after "heading text"] [--track-changes] [--dry-run] [--out <docx>]
@@ -100,7 +100,7 @@ Ops file for batch: { "operations": [ ... ], "sequential": true } or a bare [ ..
 Batch shortcuts (no ops file, no ids): `--target-text <needle> --append <text>` replaces one text-matched node;
   lone `--append <text>` inserts a final paragraph. Both share the ops-file validation/rollback/exit codes.
 Single edit = 1-item batch. Failed batches roll back and never write.
-Sanitize removes metadata and keeps the text; a document with tracked changes, comments or macros also needs --profile recipient, or --revisions/--comments/--macros.
+Sanitize removes metadata and keeps the text; a document with tracked changes, comments, macros or hidden text also needs --profile recipient, or --revisions/--comments/--macros/--hidden-text.
 Create/import refuse to overwrite without --force; batch/compose/normalize/export/visual --out targets do too (exit 2 naming the file).
 Inspect --visual adds spatial telemetry (<500 tok) + one headless page render (--page, PNG default, JPEG opt-in); missing renderer or Poppler degrades with E_DEPENDENCY hint.
 Rendering: --renderer auto|word|libreoffice picks the DOCX-to-PDF program (auto is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; word is Windows only and never falls back), --pdf-to-image auto|windows|poppler picks the page-image program (Windows: auto tries the built-in renderer, then Poppler); env ASTRA_RENDERER, ASTRA_PDF_TO_IMAGE. Network references in a document are not loaded unless --allow-network-references (env ASTRA_ALLOW_NETWORK_REFERENCES=1). Without --show-markup, Word draws the content only (tracked changes as if accepted, no comments) and LibreOffice draws tracked changes, deleted text included, but no comments; --show-markup (env ASTRA_SHOW_MARKUP=1) draws tracked changes and comments in both. That view scales pages, and the output shows author names, deleted text and comments.
@@ -422,7 +422,7 @@ A table of a header or footer is named `header:table:1` or `footer:table:1` (`he
 Writes a copy of a document without what it carries unseen, before you send it to someone.
 
 ```bash
-# For a recipient: accept tracked changes, remove comments and macros
+# For a recipient: accept tracked changes, remove comments, macros and hidden text
 astra sanitize internal_draft.docx for_client.docx --profile recipient
 
 # The same, and replace emails and phone numbers in the text with [redacted]
@@ -436,14 +436,15 @@ astra sanitize internal_draft.docx redline.docx --revisions keep --comments remo
 
 **Removed only with `--redact-pii`:** personal data in the text, in the cells of embedded workbooks, and in the addresses of links and fields (a `mailto:` link keeps its address without this flag). Names inside ordinary text are never detected, so read a document before you send it.
 
-**Said by you:** a document that holds tracked changes, comments or macros is refused until you say what to do with each. Nothing is written, the exit code is 1, and the error (`E_NEEDS_CHOICE`) counts what was found. With `--json` it also has `found` and `requiredOptions`.
+**Said by you:** a document that holds tracked changes, comments, macros or hidden text is refused until you say what to do with each. Nothing is written, the exit code is 1, and the error (`E_NEEDS_CHOICE`) counts what was found. With `--json` it also has `found` and `requiredOptions`.
 
 | Flag | What it does |
 |---|---|
-| `--profile recipient` | `--revisions accept --comments remove --macros strip`. A flag given beside it wins. |
+| `--profile recipient` | `--revisions accept --comments remove --macros strip --hidden-text remove`. A flag given beside it wins. |
 | `--revisions accept\|keep` | Accept all tracked changes (deleted text goes), or leave them. A kept deletion is still readable in the file. |
 | `--comments remove\|keep` | Remove every comment, or keep them. Kept comments lose their authors and the commenters' account ids. |
 | `--macros strip\|keep` | Remove macros and active content, or keep them (the output must be named `.docm` or `.dotm`). |
+| `--hidden-text remove\|keep` | Hidden text is text set to Hidden in Word, by itself or by its style, and hidden table rows. `remove` also takes what only that text led to: its footnote, link address or picture. Field instructions, such as index entries, stay. |
 | `--redact-pii` | Replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with `[redacted]`, also in kept tracked text and comments. It does not look for names, postal addresses or other national ID numbers. |
 | `--replacement-author <name>` | Write this name over tracked-change and comment authors. |
 | `--force` | Replace the output file when it exists. |

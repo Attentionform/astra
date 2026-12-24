@@ -150,7 +150,7 @@ function sanitizedLine(input: string, output: string, report: SanitizeOutcome, b
     `(rsids=${report.removedRSIDs} authors=${report.purgedAuthors} ` +
     `exifBytes=${report.strippedExifBytes} pii=${report.purgedPII} ` +
     `bodyRedactions=${report.bodyPII} bodyLocations=${bodyLocations} ` +
-    `revisions=${report.acceptedRevisions} comments=${report.strippedComments} files=${report.filesTouched.length})`
+    `revisions=${report.acceptedRevisions} comments=${report.strippedComments} hidden=${report.removedHiddenText} files=${report.filesTouched.length})`
   );
 }
 
@@ -160,6 +160,7 @@ function keptNotes(report: SanitizeOutcome): string[] {
   if (report.stillHolds.length > 0) notes.push(`still in the file, look before you send it: ${report.stillHolds.join('; ')}`);
   if (report.kept.revisions > 0) notes.push(`tracked changes kept (${report.kept.revisions} marks): deleted text is still readable in this file and the revision dates are kept`);
   if (report.kept.comments > 0) notes.push(`comments kept (${report.kept.comments}): the comment dates are kept`);
+  if (report.kept.hiddenText > 0) notes.push(`hidden text kept (${report.kept.hiddenText} places): a reader can switch it on`);
   if (report.kept.macroParts.length > 0) notes.push(`macro or active-content parts kept: ${report.kept.macroParts.join(', ')}`);
   return notes;
 }
@@ -178,11 +179,12 @@ const RENAMED_FLAGS: Record<string, string> = {
 };
 
 /** The flags that take one of a fixed set of words. */
-const CHOICE_FLAGS: Record<string, { key: 'profile' | 'revisions' | 'comments' | 'macros'; values: readonly string[] }> = {
+const CHOICE_FLAGS: Record<string, { key: 'profile' | 'revisions' | 'comments' | 'macros' | 'hiddenText'; values: readonly string[] }> = {
   '--profile': { key: 'profile', values: ['recipient'] },
   '--revisions': { key: 'revisions', values: ['accept', 'keep'] },
   '--comments': { key: 'comments', values: ['remove', 'keep'] },
   '--macros': { key: 'macros', values: ['strip', 'keep'] },
+  '--hidden-text': { key: 'hiddenText', values: ['remove', 'keep'] },
 };
 
 /** The command: `sanitize <in.docx> <out.docx>`, with what to do about tracked changes, comments and macros when the document has them. */
@@ -254,13 +256,13 @@ export async function cmdSanitize(out: GlobalOpts, args: string[]): Promise<numb
     return EXIT_OK;
   } catch (err: unknown) {
     if (err instanceof SanitizeChoiceError) {
-      const flags: Record<string, string> = { revisions: '--revisions accept|keep', comments: '--comments remove|keep', macros: '--macros strip|keep' };
+      const flags: Record<string, string> = { revisions: '--revisions accept|keep', comments: '--comments remove|keep', macros: '--macros strip|keep', hiddenText: '--hidden-text remove|keep' };
       return failWithCode(
         out,
         err.message,
         'E_NEEDS_CHOICE',
         { found: err.details.found, requiredOptions: err.details.requiredOptions },
-        `add ${err.details.requiredOptions.map((o) => flags[o] ?? o).join(' and ')}, or --profile recipient to accept tracked changes and remove comments and macros`
+        `add ${err.details.requiredOptions.map((o) => flags[o] ?? o).join(' and ')}, or --profile recipient to accept tracked changes and remove comments, macros and hidden text`
       );
     }
     return failHuman(out, err, { file: input, fallbackCode: 'E_VALIDATION' });

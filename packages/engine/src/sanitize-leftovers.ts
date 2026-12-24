@@ -30,6 +30,35 @@ function dropRelated(files: Parts, touched: Set<string>, drop: (type: string, pa
     });
     if (next !== text) write(name, next);
   }
+  removeParts(files, touched, gone);
+}
+
+/** Removes the relationships of a part that have these ids, and the parts that nothing points to any more. */
+export function dropRelationships(files: Parts, touched: Set<string>, source: string, ids: ReadonlySet<string>): void {
+  const name = relsOf(source);
+  const text = files.get(name)?.toString('utf8');
+  if (text === undefined) return;
+  const gone: string[] = [];
+  const next = text.replace(RELATIONSHIP, (element) => {
+    if (!ids.has(attribute(element, 'Id'))) return element;
+    const part = attribute(element, 'TargetMode') === 'External' ? null : resolvePartName(attribute(element, 'Target'), source);
+    if (part !== null) gone.push(part);
+    return '';
+  });
+  if (next === text) return;
+  files.set(name, Buffer.from(next, 'utf8'));
+  touched.add(name);
+  const pointedTo = (part: string): boolean =>
+    [...files].some(([rels, data]) => /\.rels$/i.test(rels) && (data.toString('utf8').match(RELATIONSHIP) ?? []).some((element) => attribute(element, 'TargetMode') !== 'External' && resolvePartName(attribute(element, 'Target'), sourceOf(rels)) === part));
+  removeParts(files, touched, gone.filter((part) => !pointedTo(part)));
+}
+
+/** Removes parts, what their relationships lead to, and their content types. */
+function removeParts(files: Parts, touched: Set<string>, gone: string[]): void {
+  const write = (name: string, text: string) => {
+    files.set(name, Buffer.from(text, 'utf8'));
+    touched.add(name);
+  };
   const removed = new Set<string>();
   for (let part = gone.pop(); part !== undefined; part = gone.pop()) {
     const own = files.get(relsOf(part))?.toString('utf8') ?? '';
@@ -136,7 +165,6 @@ export function stillHolds(files: Parts): string[] {
     if (/^word\/media\/.*\.(?:tiff?|emf|wmf)$/i.test(name)) held.add('data that TIFF, EMF and WMF pictures carry inside them');
     if (!/^word\/[^/]*\.xml$/i.test(name) || /styles|numbering|settings|fontTable|webSettings/i.test(name)) continue;
     const xml = data.toString('utf8');
-    if (/<w:vanish\b(?![^>]*w:val="(?:0|false|off)")/.test(xml)) held.add('hidden text');
     if (/<(?:wp:docPr|pic:cNvPr)\b[^>]*\bdescr=(?:"[^"]+"|'[^']+')/.test(xml)) held.add('descriptions of pictures (alternative text)');
     // A field's instruction can be split over several runs, and written in any case.
     const complex = xml.split(/<w:fldChar\b[^>]*>/).map((piece) => [...piece.matchAll(/<w:instrText\b[^>]*>([^<]*)<\/w:instrText>/g)].map((m) => m[1]).join(''));
