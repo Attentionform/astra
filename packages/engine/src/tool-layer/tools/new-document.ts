@@ -59,7 +59,7 @@ export type NewDocumentInput = z.infer<typeof NewDocumentSchema>;
 
 export const NEW_DOCUMENT_DESCRIPTION =
   `Create a new .docx from a template (${NEW_DOCUMENT_TEMPLATES.join('|')}; default blank) and open it in a session. ` +
-  'template may also be the path of a Word file (.docx, .dotx, .docm, .dotm) in an allowed folder: the new document keeps its styles, margins and headers, Markdown composed onto it is appended, and a file with macros is refused unless stripMacros removes them (these tools write .docx only; astra create --allow-macros keeps macros in a .docm). ' +
+  'template may also be the path of a Word file (.docx, .dotx, .docm, .dotm) in an allowed folder: the new document keeps its styles, margins and headers, Markdown composed onto it is appended, and a file with macros is refused unless stripMacros removes them (these tools write .docx only). ' +
   'template may also be a Markdown template (.md) in an allowed folder: front matter names the base (template:), the guide (style-guide:) and variables with defaults, the body uses them as {{name}}, and variables gives their values; one without a value is left as a placeholder [name] and listed in placeholdersRemaining. ' +
   'A template brings styles, page setup, header, footer and placeholders such as [Client name], all editable. ' +
   'outPath names a file inside an allowed folder (a folder that ASTra was given; only when it was given none, ./documents and the system temp folder) and writes the file at once; leave it out to work in memory (save_document then needs an outPath). An existing file is not overwritten without force:true (E_CONFLICT). ' +

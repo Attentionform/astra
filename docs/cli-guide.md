@@ -90,8 +90,8 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   mcp      add <assistant|all> [--allowed-dir <dir>] | remove <assistant|all> | list  (put that server into the settings of an AI assistant)
   setup    [--assistants <names|all|none>] [--allowed-dir <dir>] [--no-skill] [--no-mcp] [--yes] | --remove  (connect ASTra to your AI assistants; asks when run in a terminal)
   update   [--check] [--version <x.y.z>] [--yes] [--this-only] | --notice on|off  (update every ASTra program on this computer; asks first)
-  serve    --http [--host <addr>] [--port <n>] [--token-file <file>] [limits]  (the tools over HTTP for a web or mobile client; see docs/server-mode.md)
-  --stdio-worker [--allowed-dir <dir>] [--max-documents <n>] [--max-memory-mb <n>] [--show-paths]  (a JSON-lines worker on standard input and output; see docs/worker-protocol.md)
+  serve    --http [--host <addr>] [--port <n>] [--token-file <file>] [limits]  (the tools over HTTP for a web or mobile client; see https://github.com/Attentionform/astra/blob/main/docs/server-mode.md)
+  --stdio-worker [--allowed-dir <dir>] [--max-documents <n>] [--max-memory-mb <n>] [--show-paths]  (a JSON-lines worker on standard input and output; see https://github.com/Attentionform/astra/blob/main/docs/worker-protocol.md)
 
 Output carries real dates and ids by default. For byte-identical output pass --reproducible (or set ASTRA_REPRODUCIBLE=1 or SOURCE_DATE_EPOCH): timestamps, ids and docProps are then pinned to SOURCE_DATE_EPOCH else 1980-01-01Z. --author <name> sets the default author for tracked changes and comments that do not name one.
 

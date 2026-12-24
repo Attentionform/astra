@@ -182,7 +182,7 @@ export function toCliError(
   return {
     code: opts?.fallbackCode ?? 'E_VALIDATION',
     message: msg,
-    remedy: opts?.fallbackRemedy ?? 're-inspect ids via `astra inspect` and retry',
+    remedy: opts?.fallbackRemedy ?? remedyForCode(opts?.fallbackCode ?? 'E_VALIDATION'),
     verboseDetail,
   };
 }
@@ -219,7 +219,8 @@ function remedyForCode(code: KnownCliCode): string {
   if (code === 'E_QUOTA') return 'split into batches of <= 500 operations (sequential:true) and retry';
   if (code === 'E_LIMIT') return 'raise ASTRA_MAX_RATIO / --max-ratio or ASTRA_MAX_UNCOMPRESSED_BYTES / --max-uncompressed-bytes above the observed value, or use a smaller document';
   if (code === 'E_DEPENDENCY') return 'install the missing backend (LibreOffice, or Word on Windows, for PDF/visual) and retry';
-  if (code === 'E_AUTH') return 'provide a valid key via --key and retry';
+  if (code === 'E_AUTH') return 'give the server token and retry';
+  if (code === 'E_IO') return 'check that the path exists and that its folder can be written, then retry';
   if (code === 'E_RENDER') return getEngineRemedy(code);
   return 're-inspect ids via `astra inspect` and retry';
 }
