@@ -39,6 +39,8 @@ try {
 
 $Base = $env:ASTRA_DOWNLOAD_BASE
 if (-not $Base) { $Base = 'https://github.com/Attentionform/astra/releases' }
+# What is fetched from here is run, so plain HTTP, which anyone on the way can change, is refused (as `astra update` does).
+if ($Base -notmatch '^(https://|file:|http://(127\.0\.0\.1|localhost)[:/])') { throw "ASTRA_DOWNLOAD_BASE must be an https:// or file: address, not $Base" }
 if (-not $Dir) { $Dir = Join-Path $env:LOCALAPPDATA 'Programs\astra' }
 
 # The same folder, whether the PATH entry spells it out or uses a variable such as %LOCALAPPDATA%.

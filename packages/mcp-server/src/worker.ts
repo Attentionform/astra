@@ -11,7 +11,7 @@ import * as path from 'path';
 import type { Readable, Writable } from 'stream';
 import { z } from 'zod';
 import { latexToOmml } from '@attentionform/astra-engine/internal';
-import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots, withOnlyRoots, sanitizeDocxBuffer, SanitizeChoicesSchema, type SanitizeChoices } from '@attentionform/astra-engine/internal';
+import { canonicalizeForAsset, writeFileNoFollow, writeFileNoFollowSync, isPathInsideDir, extraRootsSetting, withExtraRoots, withOnlyRoots, sanitizeDocxBuffer, SanitizeChoicesSchema, type SanitizeChoices } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { handleInspectDocument, handleOpenBytes } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/handlers/open-inspect';
 import { showHostPathsInErrors, mcpErrorFrom } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
@@ -102,7 +102,8 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       if (!staged || !target) return { ok: false, code: 'E_SANDBOX', message: 'The staged file is not inside an allowed folder.', remedy: 'Write it inside a folder named with --allowed-dir.' };
       try {
         const { buffer, report } = sanitizeDocxBuffer(await fs.promises.readFile(staged), choices);
-        await fs.promises.writeFile(target, buffer, { mode: 0o600 });
+        // Not through a link that leads out of the allowed folder.
+        await writeFileNoFollow(target, buffer);
         return { ok: true, report };
       } catch (err) {
         return mcpErrorFrom(err, 'E_VALIDATION', 'Pass the bytes of a .docx file.');
@@ -176,7 +177,11 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     }
     if (!target) return { type: 'response', id, ok: true, result };
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, text, { mode: 0o600 });
+    try {
+      writeFileNoFollowSync(target, text);
+    } catch (err) {
+      return { type: 'response', id, ok: false, error: { code: 'E_SANDBOX', message: err instanceof Error ? err.message : String(err), remedy: 'Name a plain file, not a link.' } };
+    }
     return { type: 'response', id, ok: true, resultPath: target, bytes };
   };
 

@@ -311,3 +311,11 @@ describe.runIf(powershell !== null)('install.ps1', () => {
     expect(existsSync(path.join(bin, 'astra.exe'))).toBe(false);
   }, 300_000);
 });
+
+describe.skipIf(process.platform === 'win32')('a release address in plain HTTP', () => {
+  it('is refused before anything is fetched', () => {
+    const r = spawnSync('sh', [path.resolve('install/install.sh'), '--no-setup'], { encoding: 'utf8', env: { ...process.env, ASTRA_DOWNLOAD_BASE: 'http://example.com/releases' }, timeout: 30_000 });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('https://');
+  });
+});

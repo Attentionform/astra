@@ -67,3 +67,13 @@ describe('help and errors', () => {
     if (process.platform !== 'win32') expect(result.stderr).toContain('ASTRA_SESSION_DIR');
   });
 });
+
+describe('a report whose title is still to be filled', () => {
+  it('takes the filled title, not the first heading', async () => {
+    await run(['create', at('r.docx'), '--template', 'report']);
+    await run(['append', at('r.docx'), 'More.']);
+    expect(await run(['fill', at('r.docx'), '--set', 'title=Cloud plan'])).toBe(0);
+    const AdmZip = (await import('adm-zip')).default;
+    expect(new AdmZip(at('r.docx')).readAsText('docProps/core.xml')).toContain('<dc:title>Cloud plan</dc:title>');
+  });
+});

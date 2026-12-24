@@ -119,6 +119,21 @@ export function setUpdateNotice(line: string | undefined): void {
   pendingNotice = line;
 }
 
+/**
+ * Loading what a document names on the network is for the person who runs the server to allow, not for the assistant: text in a document
+ * can ask an assistant for it.
+ */
+function networkRefusal(args: unknown): Record<string, unknown> | undefined {
+  if ((args as { allowNetworkReferences?: unknown } | null)?.allowNetworkReferences !== true) return undefined;
+  if (/^(?:1|true|yes|on)$/i.test((process.env.ASTRA_ALLOW_NETWORK_REFERENCES ?? '').trim())) return undefined;
+  return {
+    ok: false,
+    code: 'E_SANDBOX',
+    message: 'This server does not load what a document names on the network.',
+    remedy: 'Call again without allowNetworkReferences. The person who set up ASTra can allow it with ASTRA_ALLOW_NETWORK_REFERENCES=1 in the server settings.',
+  };
+}
+
 function toTextResult(raw: unknown): TextResult {
   const result = shownResult(raw);
   const failed =
@@ -295,7 +310,7 @@ export function createAstraMcpServer(store: McpSessionStore = createMcpSessionSt
   server.registerTool(
     'export_document',
     { description: EXPORT_DOCUMENT_DESCRIPTION, inputSchema: ExportDocumentSchema },
-    async (args: unknown) => toTextResult(await handleExportDocument(store, args))
+    async (args: unknown) => toTextResult(networkRefusal(args) ?? (await handleExportDocument(store, args)))
   );
   server.registerTool(
     'visual_inspect',
@@ -303,7 +318,7 @@ export function createAstraMcpServer(store: McpSessionStore = createMcpSessionSt
       description: VISUAL_INSPECT_DESCRIPTION,
       inputSchema: VisualInspectSchema,
     },
-    async (args: unknown) => toTextResult(await handleVisualInspect(store, args))
+    async (args: unknown) => toTextResult(networkRefusal(args) ?? (await handleVisualInspect(store, args)))
   );
   server.registerTool(
     'export_original_document',

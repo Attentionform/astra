@@ -20,6 +20,11 @@ set -eu
 NOTICES="LICENSE NOTICE THIRD_PARTY_NOTICES.md BUN-NOTICES.md LGPL-2.0.txt LGPL-2.1.txt BUNDLED-NOTICES.txt DOTNET-LICENSE.TXT THIRD-PARTY-NOTICES.TXT"
 
 BASE="${ASTRA_DOWNLOAD_BASE:-https://github.com/Attentionform/astra/releases}"
+# What is fetched from here is run, so plain HTTP, which anyone on the way can change, is refused (as `astra update` does).
+case "$BASE" in
+  https://*|file://*|http://127.0.0.1[:/]*|http://localhost[:/]*) ;;
+  *) echo "install.sh: ASTRA_DOWNLOAD_BASE must be an https:// or file:// address, not \"$BASE\"" >&2; exit 2 ;;
+esac
 VERSION="${ASTRA_VERSION:-}"
 DIR="${ASTRA_INSTALL_DIR:-$HOME/.local/bin}"
 UNINSTALL=0
