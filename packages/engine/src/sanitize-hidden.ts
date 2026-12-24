@@ -38,6 +38,12 @@ const above = (node: Element, tag: string): Element | undefined => {
   return undefined;
 };
 
+/** Elements that hold rows, cells or runs in place of their parent: content controls, custom XML and tracked changes. */
+const WRAPPERS = new Set(['w:sdt', 'w:sdtContent', 'w:customXml', 'w:ins', 'w:del', 'w:moveFrom', 'w:moveTo']);
+
+/** The rows of a table or the cells of a row, those inside a content control too, and none of a table within. */
+const within = (container: Element, tag: string): Element[] => children(container).flatMap((e) => (e.tagName === tag ? [e] : WRAPPERS.has(e.tagName) ? within(e, tag) : []));
+
 /** The conditions of a table style that apply to a cell, the one that wins last. */
 function cellConditions(table: Element, row: Element, cell: Element): string[] {
   const look = child(child(table, 'w:tblPr'), 'w:tblLook');
@@ -46,8 +52,8 @@ function cellConditions(table: Element, row: Element, cell: Element): string[] {
     const own = look?.getAttribute(`w:${name}`);
     return own ? /^(?:1|true|on)$/i.test(own) : (bits & bit) !== 0;
   };
-  const rows = children(table).filter((e) => e.tagName === 'w:tr');
-  const cells = children(row).filter((e) => e.tagName === 'w:tc');
+  const rows = within(table, 'w:tr');
+  const cells = within(row, 'w:tc');
   const [r, c] = [rows.indexOf(row), cells.indexOf(cell)];
   const first = on('firstRow', 0x20) && r === 0;
   const last = on('lastRow', 0x40) && r === rows.length - 1;
@@ -156,23 +162,21 @@ function removeEmptiedParagraph(paragraph: Element): void {
   if (onOff(child(properties, 'w:rPr'), 'w:vanish') !== true || child(properties, 'w:sectPr')) return;
   if (children(paragraph).some((part) => part.tagName === 'w:r' || RUN_HOLDERS.has(part.tagName) || /^m:|^w:sdt$/.test(part.tagName))) return;
   // A cell, a note and a header each need a paragraph.
-  const siblings = children(paragraph.parentNode as Element);
-  const others = siblings.filter((other) => other !== paragraph && other.tagName === 'w:p');
-  if (others.length === 0) return;
-  // The ends of bookmarks and comment ranges move to the paragraph beside it, so that no range loses one.
-  const marks = children(paragraph).filter((part) => /^w:(?:bookmark|commentRange|perm)(?:Start|End)$/.test(part.tagName));
-  const next = others.find((other) => siblings.indexOf(other) > siblings.indexOf(paragraph));
-  const home = next ?? others.at(-1)!;
-  const before = next ? children(next).find((part) => part.tagName !== 'w:pPr') ?? null : null;
-  for (const mark of marks) home.insertBefore(mark, before);
+  if (!children(paragraph.parentNode as Element).some((other) => other !== paragraph && other.tagName === 'w:p')) return;
+  // The ends of bookmarks and comment ranges stay where the paragraph stood, so that no range loses one or turns around.
+  for (const mark of children(paragraph).filter((part) => /^w:(?:bookmark|commentRange|perm)(?:Start|End)$/.test(part.tagName))) {
+    paragraph.parentNode!.insertBefore(mark, paragraph);
+  }
   remove(paragraph);
 }
 
+const spanOf = (cell: Element): number => Number(child(child(cell, 'w:tcPr'), 'w:gridSpan')?.getAttribute('w:val') ?? 1);
+
 const gridColumns = (row: Element): Array<[number, Element]> => {
   let at = Number(child(child(row, 'w:trPr'), 'w:gridBefore')?.getAttribute('w:val') ?? 0);
-  return children(row).filter((e) => e.tagName === 'w:tc').map((cell) => {
+  return within(row, 'w:tc').map((cell) => {
     const start = at;
-    at += Number(child(child(cell, 'w:tcPr'), 'w:gridSpan')?.getAttribute('w:val') ?? 1);
+    at += spanOf(cell);
     return [start, cell];
   });
 };
@@ -181,15 +185,16 @@ const merge = (cell: Element): Element | undefined => child(child(cell, 'w:tcPr'
 
 /** A cell merged downwards that starts in a row that goes starts in the next row instead. */
 function passOnMergedCells(row: Element, table: Element): void {
-  const rows = children(table).filter((e) => e.tagName === 'w:tr');
+  const rows = within(table, 'w:tr');
   const below = rows[rows.indexOf(row) + 1];
   if (!below) return;
-  const next = new Map(gridColumns(below));
+  const next = gridColumns(below);
   for (const [column, cell] of gridColumns(row)) {
     if (merge(cell)?.getAttribute('w:val') !== 'restart') continue;
-    const follower = next.get(column);
-    const continued = follower && merge(follower);
-    if (continued && continued.getAttribute('w:val') !== 'restart') continued.setAttribute('w:val', 'restart');
+    for (const [at, follower] of next) {
+      const continued = at >= column && at < column + spanOf(cell) ? merge(follower) : undefined;
+      if (continued && continued.getAttribute('w:val') !== 'restart') continued.setAttribute('w:val', 'restart');
+    }
   }
 }
 
@@ -200,7 +205,7 @@ function dropUnused(files: Parts, touched: Set<string>, part: string, gone: read
     for (const item of Array.from(element.attributes)) if (item.name.startsWith('r:')) ids.add(item.value);
   }
   const xml = files.get(part)!.toString('utf8');
-  for (const id of [...ids]) if (new RegExp(`\\br:\\w+=["']${id}["']`).test(xml)) ids.delete(id);
+  for (const id of [...ids]) if (new RegExp(`\\br:\\w+=["']${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`).test(xml)) ids.delete(id);
   if (ids.size > 0) dropRelationships(files, touched, part, ids);
 }
 
@@ -217,6 +222,7 @@ export function removeHidden(files: Parts, touched: Set<string>): number {
     if (found.runs.length === 0 && found.rows.length === 0 && paragraphs.size === 0) continue;
     const gone: Element[] = [];
     const holders = new Set<Element>();
+    const links = new Set(found.runs.map((run) => above(run, 'w:hyperlink')).filter((link) => link !== undefined));
     for (const run of found.runs) {
       for (const part of children(run)) {
         if (NOT_CONTENT.has(part.tagName)) continue;
@@ -237,9 +243,8 @@ export function removeHidden(files: Parts, touched: Set<string>): number {
       }
     }
     // A link that shows nothing any more goes too; the field characters it held stay where they were.
-    for (const link of elements(doc, 'w:hyperlink')) {
-      const runs = elements(link, 'w:r');
-      if (!found.runs.some((run) => run.parentNode === link) || runs.some((run) => children(run).some((part) => !NOT_CONTENT.has(part.tagName)))) continue;
+    for (const link of links) {
+      if (!link.parentNode || elements(link, 'w:r').some((run) => children(run).some((part) => !NOT_CONTENT.has(part.tagName)))) continue;
       for (const part of children(link)) link.parentNode!.insertBefore(part, link);
       gone.push(link);
       remove(link);

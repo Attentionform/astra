@@ -57,3 +57,15 @@ it('a tracked fill of a heading tracks its contents entry too', async () => {
   const xml = new AdmZip(at('tracked.docx')).readAsText('word/document.xml');
   expect([...xml.matchAll(/<w:delText[^>]*>\[Finding one\]</g)]).toHaveLength(2);
 });
+
+it('leaves a contents line that names the heading twice, and fills the heading', async () => {
+  expect(await run(['create', at('twice.docx'), '--template', 'report', '--force'])).toBe(0);
+  const zip = new AdmZip(at('twice.docx'));
+  const xml = zip.readAsText('word/document.xml');
+  const target = /<w:hyperlink w:anchor="[^"]+" w:history="1">(?:(?!<\/w:hyperlink>)[\s\S])*?\[Finding one\]/.exec(xml)![0];
+  const extra = '<w:hyperlink w:anchor="_Toc99999999_9"><w:r><w:t>Overview of [Finding one] </w:t></w:r></w:hyperlink>';
+  zip.updateFile('word/document.xml', Buffer.from(xml.replace(target, `${extra}${target}`)));
+  zip.writeZip(at('twice.docx'));
+  expect(await run(['fill', at('twice.docx'), '--set', 'finding_one=Alpha']), vi.mocked(console.error).mock.calls.join('\n')).toBe(0);
+  expect(paragraphs(at('twice.docx')).join('\n')).toContain('Alpha');
+});

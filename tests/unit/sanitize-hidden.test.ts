@@ -200,3 +200,54 @@ describe('what removal must not break or leave', () => {
     await assertValidDocx(out, 'test');
   });
 });
+
+describe('faults the last review found', () => {
+  const inControl = (rows: string) => `<w:sdt><w:sdtPr/><w:sdtContent>${rows}</w:sdtContent></w:sdt>`;
+  const row = (text: string) => `<w:tr>${cell(text)}</w:tr>`;
+
+  it.each([
+    ['the only row is in a content control', 'lastRow', '0040', inControl(row('Shown.'))],
+    ['a middle row is in a content control', 'band2Horz', '0000', row('Shown.') + inControl(row('MARK-SECOND')) + row('Third.')],
+  ])('counts table rows right when %s', (_what, condition, look, rows) => {
+    const source = docx(table(`<w:tblStyle w:val="T"/><w:tblLook w:val="${look}"/>`, rows), {
+      styles: style('table', 'T', `<w:tblStylePr w:type="${condition}"><w:rPr><w:vanish/></w:rPr></w:tblStylePr>`),
+    });
+    const out = sanitizeDocxBuffer(source, { hiddenText: 'remove' }).buffer;
+    // A row that is the only one is the last one; a row in the middle is where it is, control or not.
+    if (condition === 'lastRow') expect(body(out)).not.toContain('Shown.');
+    else {
+      expect(body(out)).toContain('Shown.');
+      expect(body(out)).toContain('Third.');
+      expect(body(out)).not.toContain('MARK-');
+    }
+  });
+
+  const link = (inner: string) => `<w:hyperlink xmlns:r="${R}" r:id="r.L">${inner}</w:hyperlink>`;
+  const hidden = '<w:rPr><w:vanish/></w:rPr>';
+  const begin = `<w:r><w:fldChar w:fldCharType="begin"/></w:r>`;
+  const rest = `<w:r><w:instrText> REF x </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+  it.each([
+    ['beside the field character', link(`${run('MARK-TEXT', '<w:vanish/>')}${begin}`)],
+    ['inside an insertion', link(`<w:ins w:id="9" w:author="a" w:date="2026-01-01T00:00:00Z"><w:r>${hidden}<w:fldChar w:fldCharType="begin"/><w:t>MARK-TEXT</w:t></w:r></w:ins>`)],
+  ])('takes the address of a hidden link with its text %s, whatever the id looks like', (_what, inner) => {
+    const rels = `<Relationship Id="r.L" Type="${R}/hyperlink" Target="https://MARK-URL.example/" TargetMode="External"/><Relationship Id="rXL" Type="${R}/hyperlink" Target="https://kept.example/" TargetMode="External"/>`;
+    const out = sanitizeDocxBuffer(docx(p(run('Shown.') + inner + rest) + p(`<w:hyperlink xmlns:r="${R}" r:id="rXL">${run('kept')}</w:hyperlink>`), { rels }), { hiddenText: 'remove', revisions: 'keep' }).buffer;
+    expect(everything(out)).not.toContain('MARK-');
+    expect(everything(out)).toContain('https://kept.example/');
+  });
+
+  it('never moves the start of a bookmark past its end', async () => {
+    const gone = p(`<w:bookmarkStart w:id="5" w:name="myRef"/>${run('MARK-GONE', '<w:vanish/>')}`, '<w:rPr><w:vanish/></w:rPr>');
+    const after = table('', `<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p(`${run('cell')}<w:bookmarkEnd w:id="5"/>`)}</w:tc></w:tr>`);
+    const out = remove(docx(p(run('Before.')) + gone + after)).buffer;
+    expect(body(out).indexOf('w:name="myRef"')).toBeGreaterThan(-1);
+    expect(body(out).indexOf('w:name="myRef"')).toBeLessThan(body(out).indexOf('<w:bookmarkEnd w:id="5"'));
+    await assertValidDocx(out, 'test');
+  });
+
+  it('passes a merge on to every column it covered', () => {
+    const rows = `<w:tr><w:trPr><w:hidden/></w:trPr>${cell('MARK-ROW', '<w:gridSpan w:val="2"/><w:vMerge w:val="restart"/>')}</w:tr><w:tr>${cell('a', '<w:vMerge/>')}${cell('b', '<w:vMerge/>')}</w:tr>`;
+    const out = remove(docx(table('', rows).replace('<w:gridCol w:w="4000"/>', '<w:gridCol w:w="4000"/><w:gridCol w:w="4000"/>'))).buffer;
+    expect(body(out).match(/<w:vMerge w:val="restart"\/>/g)).toHaveLength(2);
+  });
+});

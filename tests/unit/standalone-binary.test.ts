@@ -31,7 +31,8 @@ describe.skipIf(!hasBun || !built)('the standalone program', () => {
     const r = spawnSync(process.execPath, [path.join(REPO, 'scripts/build-standalone.mjs'), '--out', bin], { encoding: 'utf8', timeout: 240_000 });
     if (r.status !== 0) throw new Error(`build failed: ${r.stdout}\n${r.stderr}`);
   }, 300_000);
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  // Windows keeps a program locked for a moment after it has run.
+  afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));
 
   it('prints its version and help', () => {
     expect(run(['--version']).stdout).toMatch(/^astra \d+\.\d+\.\d+/);

@@ -37,7 +37,8 @@ export function staleContentsEntries(ast: DocumentAST, before: ReadonlyMap<strin
   for (const node of nodesOf(ast)) {
     for (const link of paragraphsOf(node).flatMap((paragraph) => Array.from(paragraph.getElementsByTagName('w:hyperlink')) as Element[])) {
       const entry = changed.get(link.getAttribute('w:anchor') ?? '');
-      if (entry && visibleText(link).includes(entry.from)) stale.push({ target: node.id, find: entry.from, text: entry.to });
+      // Words that stand twice in the node cannot be told apart: that entry waits for Update Field.
+      if (entry && visibleText(link).includes(entry.from) && visibleText(node.xml as Element).split(entry.from).length === 2) stale.push({ target: node.id, find: entry.from, text: entry.to });
     }
   }
   return stale;
