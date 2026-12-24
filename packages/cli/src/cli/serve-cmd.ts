@@ -103,7 +103,7 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
   const opts: Record<string, string> = {};
   let http = false;
   let allowNetwork = false;
-  const valued = new Set(['--host', '--port', '--token-file', '--work-dir', '--max-upload-mb', '--max-sessions', '--max-concurrent', '--timeout-ms', '--session-idle-ms', '--cors-origin']);
+  const valued = new Set(['--host', '--port', '--token-file', '--second-token-file', '--work-dir', '--max-upload-mb', '--max-sessions', '--max-concurrent', '--timeout-ms', '--session-idle-ms', '--cors-origin']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--http') http = true;
@@ -139,20 +139,22 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
     const maxConcurrent = wholeNumber('--max-concurrent');
     const timeoutMs = wholeNumber('--timeout-ms');
     const sessionIdleMs = wholeNumber('--session-idle-ms');
-    if (opts['--token-file']) {
-      const tokenFile = opts['--token-file'];
+    const fromFile = (file: string): string => {
       // A warning only: a secret that a container or a cluster mounts is often readable by all inside it.
-      if (process.platform !== 'win32' && (fs.statSync(tokenFile).mode & 0o077) !== 0) {
-        printStderr(`${CLI_NAME}: serve: warning: other users of this computer can read the token file. Make it yours alone: chmod 600 "${tokenFile}"`);
+      if (process.platform !== 'win32' && (fs.statSync(file).mode & 0o077) !== 0) {
+        printStderr(`${CLI_NAME}: serve: warning: other users of this computer can read the token file. Make it yours alone: chmod 600 "${file}"`);
       }
-      token = fs.readFileSync(tokenFile, 'utf8').trim();
-    }
+      return fs.readFileSync(file, 'utf8').trim();
+    };
+    if (opts['--token-file']) token = fromFile(opts['--token-file']);
+    const second = opts['--second-token-file'] ? fromFile(opts['--second-token-file']) : (process.env.ASTRA_SERVER_SECOND_TOKEN ?? '').trim();
     if (token.length < 24 || new Set(token).size < 4) {
       printStderr(`${CLI_NAME}: serve: a token of at least 24 characters (not blank or one repeated character) is required. Remedy: put one in a file (\`(umask 077 && openssl rand -hex 32 > token)\`) and pass --token-file, or set ASTRA_SERVER_TOKEN.`);
       return 2;
     }
     const running = await server.startHttpServer({
       token,
+      ...(second ? { secondToken: second } : {}),
       ...(opts['--host'] ? { host: opts['--host'] } : {}),
       ...(port !== undefined ? { port } : {}),
       ...(opts['--work-dir'] ? { workDir: opts['--work-dir'] } : {}),
@@ -164,6 +166,9 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
       ...(opts['--cors-origin'] ? { corsOrigin: opts['--cors-origin'] } : {}),
       ...(allowNetwork ? { allowNetworkReferences: true } : {}),
     });
+    if (opts['--cors-origin']) {
+      printStderr(`${CLI_NAME}: serve: warning: pages of ${opts['--cors-origin']} may call this server from a browser, and whoever opens such a page can read a token that is in it. The token is for your server, not for a page.`);
+    }
     printStderr(`${CLI_NAME}: serving http://${running.host}:${running.port} (token required; plain HTTP, put TLS in front for any address but 127.0.0.1)`);
     await new Promise<void>((resolve) => {
       const stop = (): void => resolve();

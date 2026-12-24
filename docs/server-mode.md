@@ -13,6 +13,10 @@ astra serve --http --token-file token          # http://127.0.0.1:8787
 
 The token comes from `--token-file` or the environment variable `ASTRA_SERVER_TOKEN`, and has at least 24 characters (not blank or one repeated character). On Linux and macOS the server warns when other users can read the token file; keep it yours alone (`chmod 600`). It is never taken from an option, so it does not show in a process list. Without a valid token the server does not start.
 
+To change the token with no request refused, give the server the new one as a second token (`--second-token-file` or `ASTRA_SERVER_SECOND_TOKEN`), restart it, move your callers to the new token, then make it the only one. Both work while both are given.
+
+With `--cors-origin` the server warns at the start: a token that a web page holds can be read by whoever opens the page.
+
 Once it listens, the server writes its address to standard error (`astra: serving http://127.0.0.1:8787 …`), not to standard output; with `--port 0`, read the port from that line.
 
 The server speaks plain HTTP and listens on `127.0.0.1`. To reach it from another machine, use `--host`, and put a proxy with TLS in front of it. Do not expose the plain port.
@@ -22,6 +26,7 @@ The server speaks plain HTTP and listens on `127.0.0.1`. To reach it from anothe
 | `--host <addr>` | `127.0.0.1` | The address to listen on. |
 | `--port <n>` | `ASTRA_PORT`, else `8787` | The port; `0` picks a free one. |
 | `--token-file <file>` | | The file that holds the token. |
+| `--second-token-file <file>` | | A second token that is taken as well, for changing the token. |
 | `--work-dir <dir>` | a new private folder | Where the session folders go. |
 | `--max-upload-mb <n>` | `25` | The largest uploaded document or file. |
 | `--max-sessions <n>` | `32` | Open documents; the next upload gets 429. |

@@ -30,6 +30,8 @@ import { toolTable, describeValidationFailure, type Tool } from '@attentionform/
 export interface HttpServerOptions {
   /** The bearer token that every request (but `/healthz`) must carry. At least 24 characters. */
   token: string;
+  /** A second token that is taken as well, so that the token can be changed with no request refused. */
+  secondToken?: string;
   /** The address to listen on. The default is `127.0.0.1`: other hosts need a choice, and a TLS proxy in front. */
   host?: string;
   /** The port. `0` picks a free one. The default is 8787. */
@@ -219,8 +221,8 @@ export function folderScrubber(realRoot: string, workRoot: string): (text: strin
 }
 
 export async function startHttpServer(options: HttpServerOptions): Promise<RunningHttpServer> {
-  const trimmedToken = typeof options.token === 'string' ? options.token.trim() : '';
-  if (trimmedToken.length < 24 || new Set(trimmedToken).size < 4) {
+  const tokens = [options.token, ...(options.secondToken === undefined ? [] : [options.secondToken])];
+  if (tokens.some((token) => typeof token !== 'string' || token.trim().length < 24 || new Set(token.trim()).size < 4)) {
     throw new Error('The server needs a token of at least 24 characters (not blank or one repeated character). Make one with: (umask 077 && openssl rand -hex 32 > token)');
   }
   const corsOrigin = validateCorsOrigin(options.corsOrigin);
@@ -539,7 +541,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     const given = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : '';
     // The right token is always served: callers behind one proxy share an address, and one of them must not lock out the others. The limit on an
     // address only quiets a caller that keeps sending wrong ones; the defence against guessing is the strength the token must have.
-    if (!given || !sameToken(given, options.token)) {
+    if (!given || !tokens.some((token) => sameToken(given, token))) {
       const address = req.socket.remoteAddress ?? 'unknown';
       const failed = failures.get(address);
       if (failed && Date.now() - failed.since < AUTH_WINDOW_MS && failed.count >= 10) {
