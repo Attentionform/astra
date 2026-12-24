@@ -1,3 +1,4 @@
+import { asUtf8XmlPart } from './ooxml/part-text';
 import { resolveRevisions, type UnresolvedRevision } from './ooxml/revisions';
 import { commentThreadMap, commentThreadsCoveredBy, deleteCommentThread } from './ooxml/comments';
 import type { DocxZipAdapter } from './parser/types';
@@ -1738,6 +1739,32 @@ function boundDataParts(files: ReadonlyMap<string, Buffer>): Set<string> {
   return bound;
 }
 
+/** The data stores through which a content control shows a document property. */
+const PROPERTY_STORES: Record<string, string> = {
+  'docProps/core.xml': '{6C3C8BC8-F283-45AE-878A-BAB7291924A1}',
+  'docProps/app.xml': '{6668398D-A668-4E3E-A5EB-62B293D839F1}',
+};
+
+/**
+ * Unbinds the content controls that show a property of a part that was changed. The control keeps its text, which is text of the page;
+ * left bound, Word would copy the emptied property over it.
+ */
+function unbindProperties(files: Map<string, Buffer>, changedParts: ReadonlySet<string>, touched: Set<string>): void {
+  const stores = new Set(Object.entries(PROPERTY_STORES).flatMap(([part, store]) => (changedParts.has(part) ? [store] : [])));
+  if (stores.size === 0) return;
+  for (const [name, data] of files) {
+    if (!name.startsWith('word/') || !name.endsWith('.xml')) continue;
+    const xml = data.toString('utf8');
+    const next = xml.replace(/<(?:[\w.-]+:)?dataBinding\b[^>]*\/>/g, (element) => {
+      const store = /storeItemID\s*=\s*["']([^"']+)["']/.exec(element)?.[1];
+      return store !== undefined && stores.has(store.toUpperCase()) ? '' : element;
+    });
+    if (next === xml) continue;
+    files.set(name, Buffer.from(next, 'utf8'));
+    touched.add(name);
+  }
+}
+
 function applyRevisionAndCommentPass(
   xml: string,
   o: { acceptAllRevisions: boolean; stripComments: boolean },
@@ -2190,7 +2217,8 @@ export function sanitizeEmbeddedWorkbookBytes(
     } catch {
       continue;
     }
-    const xml = data.toString('utf8');
+    const utf8 = asUtf8XmlPart(data);
+    const xml = utf8.toString('utf8');
     assertNoForbiddenMarkup(xml, `${outerName}!${innerName}`);
     let next = xml;
     // The workbook's own properties name who made it: metadata, as the document's are.
@@ -2204,7 +2232,7 @@ export function sanitizeEmbeddedWorkbookBytes(
       purgedPII += textRes.count + attrRes.count;
       next = attrRes.xml;
     }
-    if (next !== xml) {
+    if (next !== xml || utf8 !== data) {
       changed = true;
       inner.updateFile(innerName, Buffer.from(next, 'utf8'));
     }
@@ -2513,6 +2541,7 @@ export function sanitizePackageEntries(
   }
 
   if (o.purgeBodyPII) bodyPII += scrubPiiLinks(out, touched, scanned);
+  unbindProperties(out, touched, touched);
 
   assertSanitizePostconditions(out, o, unresolvedRevisions);
   // What a reader would call a comment: the definitions that are gone, not the parts, markers and list entries that went with them.
@@ -2681,8 +2710,10 @@ export function scrubDocxBuffer(
       if (!preDropped.includes(entry.entryName)) preDropped.push(entry.entryName);
       continue;
     }
-    const data = Buffer.from(entry.getData());
+    let data: Buffer = Buffer.from(entry.getData());
     if (isXmlPart(entry.entryName)) {
+      // Every pass below reads and writes UTF-8: a part left in UTF-16 would be damaged, and what it holds would stay.
+      data = asUtf8XmlPart(data);
       assertNoForbiddenMarkup(data.toString('utf8'), entry.entryName);
     }
     files.set(entry.entryName, data);
@@ -2826,7 +2857,11 @@ export function findReviewContent(docx: Buffer): ReviewContent {
   const zip = new AdmZip(docx);
   checkZipBombCeilings(zip, { sourceCompressedBytes: docx.length });
   const files = new Map<string, Buffer>();
-  for (const entry of zip.getEntries()) if (!entry.isDirectory && !isDroppedEntry(entry.entryName)) files.set(entry.entryName, Buffer.from(entry.getData()));
+  for (const entry of zip.getEntries()) {
+    if (entry.isDirectory || isDroppedEntry(entry.entryName)) continue;
+    const data = Buffer.from(entry.getData());
+    files.set(entry.entryName, isXmlPart(entry.entryName) ? asUtf8XmlPart(data) : data);
+  }
   return reviewContentOf(files);
 }
 
