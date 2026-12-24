@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomUUID, createHash } from 'crypto';
 import { type DocumentAST, type DocxParserMacroOptions, DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, type OriginalInfo, type StyleGuideConfig } from '../../internal';
-import { commitStateIfDiffersFromHead, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, chosenAuthor, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
+import { commitStateIfDiffersFromHead, headHolds, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, chosenAuthor, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
 import { abbreviateHome, expandHomePath, sentenceEnd } from '../../sandbox/paths';
 
 /**
@@ -875,6 +875,19 @@ export function collectFileStateForGit(target: string): GitBaseline | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Refuses to replace a file that holds something no version of its history holds: another program wrote it, maybe before this session opened
+ * it, so that the bytes this session saw say nothing about that. A file that is gone or cannot be read as a document is not judged here.
+ */
+export async function assertHistoryHoldsFile(target: string, operation: string): Promise<void> {
+  const state = collectFileStateForGit(target);
+  if (!state || (await headHolds(target, state.xml, state.extras))) return;
+  throw Object.assign(
+    new Error(`E_CONFLICT: ${operation}: "${path.basename(target)}" holds changes that no saved version has. Writing would lose them, so nothing was written.`),
+    { code: 'E_CONFLICT', remedy: 'Pass overwrite: true to go on: the file as it is now is then saved as a version first, and can be brought back.' }
+  );
 }
 
 /**
