@@ -101,15 +101,15 @@ export function resolveBinaryDetails(options: { execPath?: string } = {}): { bin
   }
 
   const missing = new Error(
-    `Missing optional dependency ${pkgName} for ${process.platform}-${process.arch} (${pkgName}/${binName}). ` +
-      `Local dev binary not found at ${localDevPath}. ` +
-      'Try building locally (npm run build:native) or set OOXML_VALIDATOR_CLI to your own CLI path.' +
-      (requireErr ? ` Underlying error: ${(requireErr as Error).message}` : ''),
+    `Missing optional dependency ${pkgName} for ${process.platform}-${process.arch} (${pkgName}/${binName}): the Word file validator is not installed. ` +
+      `In a source checkout, build it (npm run build:native; looked for ${localDevPath}).` +
+      // The first line only: Node adds the stack of modules that asked.
+      (requireErr ? ` Underlying error: ${(requireErr as Error).message.split('\n')[0]}` : ''),
   );
   // Read by the tools that report a failure with advice of its own, so that it is this advice.
   throw Object.assign(missing, {
     code: 'E_DEPENDENCY',
-    remedy: `install the validator with "npm install ${pkgName}" (optional packages must not be skipped), or set OOXML_VALIDATOR_CLI to a validator program`,
+    remedy: `install the validator with "npm install ${pkgName}" (add -g when ASTra is installed with -g; optional packages must not be skipped), or set OOXML_VALIDATOR_CLI to a validator program`,
   });
 }
 

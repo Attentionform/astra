@@ -154,7 +154,7 @@ export async function run(argv: string[]): Promise<number> {
         }
         return usage(out, `unknown help topic "${cmdArgs[0]}"`);
       default:
-        return usage(out, `unknown command "${cmd}". Expected inspect|validate|sanitize|batch|normalize|export|search|create|import|compose|skill|guide|template|config|doctor|session|stats|visual|history|preview-revert|revert|redo.`);
+        return usage(out, `unknown command "${cmd}". Expected inspect|validate|sanitize|batch|replace|append|fill|normalize|export|search|create|import|compose|skill|guide|template|config|doctor|session|stats|visual|history|preview-revert|revert|redo|help|mcp|setup|update|serve.`);
     }
   } catch (err: unknown) {
     return failHuman(out, err, { fallbackCode: 'E_VALIDATION' });

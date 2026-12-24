@@ -16,7 +16,7 @@ import { allowedDirError } from './named-files';
 import { doctorChecks, printChecks } from './doctor-cmd';
 import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Env, documentsFolder } from './mcp-register';
 import { allowedDirs, folderPath } from './entry-kept';
-import { installInto, removeSkill, skillRoot, skillTargets } from './skill-cmd';
+import { SKILL_AGENTS, hasSkill, installInto, removeSecondCopies, removeSkill, skillRoot, skillTargets } from './skill-cmd';
 
 /** Asks one question and gives the answer. */
 export type Ask = (question: string) => Promise<string>;
@@ -116,7 +116,7 @@ function remove(out: GlobalOpts, env: Env): number {
   }
   for (const line of removed) print(out, `removed ${line}`);
   for (const line of left) print(out, `left ${line}`);
-  if (left.length > 0) print(out, `What was left belongs to another ASTra. Run \`${CLI_NAME} setup --remove\` with that one, or take the entry out of the assistant's settings.`);
+  if (left.length > 0) print(out, `What was left belongs to another ASTra. Delete the \`astra\` entry in the assistant's settings, or run \`setup --remove\` with that copy if it has the command.`);
   if (removed.length === 0 && left.length === 0 && failed.length === 0) print(out, 'Nothing to remove.');
   if (failed.length > 0) return failWithCode(out, `not everything was removed. ${failed.join('; ')}`, 'E_IO', { removed, left }, 'remove the rest by hand');
   printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, removed, left });
@@ -182,7 +182,7 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
   }
   if (removing) return remove(out, env);
   // Before anything is put in: the server would point into a folder that npm clears.
-  if (mcp && selfCommand().some((part) => part.split(path.sep).includes('_npx'))) {
+  if (mcp && self.some((part) => part.split(path.sep).includes('_npx'))) {
     return failWithCode(out, 'this program runs from a temporary npx folder', 'E_DEPENDENCY', {}, `install it first (npm install -g @attentionform/astra), or add --no-mcp to install only the skill`);
   }
   const badFolder = allowedDirError('setup', given);
@@ -254,7 +254,8 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
       // What state it was left in is in the remedy: a failed add can follow a removal.
       print(out, `${what}: failed. ${said}`);
     };
-    for (const id of skill ? skillTargets(ids) : []) {
+    const present = Object.keys(SKILL_AGENTS).filter((id) => hasSkill(id, env.home, env.vars));
+    for (const id of skill ? skillTargets(ids, present, env.vars) : []) {
       try {
         const r = installInto(id, skillRoot(id, 'user', process.cwd(), env.home, env.vars), false);
         if ('error' in r) throw new Error(`${r.error}. ${r.remedy}`);
@@ -264,6 +265,7 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
         problem(`${ASSISTANTS[id].label} skill`, err);
       }
     }
+    if (skill) for (const dir of removeSecondCopies(env.home, env.vars)) print(out, `removed the second copy of the skill in ${dir}`);
     if (mcp) {
       for (const id of ids) {
         const command = [...registrationCommand(env), 'mcp', ...foldersOf.get(id)!.flatMap((dir) => ['--allowed-dir', dir])];

@@ -163,7 +163,7 @@ export async function cmdUpdate(out: GlobalOpts, args: string[], env: Env = curr
   }
   // A release address of one's own is said before anything is fetched from it and run.
   const base = releaseBase(env.vars);
-  if (base !== RELEASES) print(out, `Releases are read from ${base} (ASTRA_DOWNLOAD_BASE).`);
+  if (base !== RELEASES && rows.some((r) => r.copy.kind === 'standalone')) print(out, `Releases are read from ${base} (ASTRA_DOWNLOAD_BASE).`);
   print(out, 'Packages that a project depends on (npm, pip) and Docker images are updated in their project; this command does not touch them.');
   const report = rows.map(({ copy, target, problem }) => ({ kind: copy.kind, path: copy.file, version: copy.version, target, usedBy: copy.usedBy, self: copy.self, ...(problem ? { problem } : {}) }));
   const done = (extra: Record<string, unknown>) => printJson(out, { ok: true, command: 'update', version: CLI_VERSION, copies: report, ...extra });

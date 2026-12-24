@@ -32,7 +32,9 @@ describe('error remedies describe the folders that are really allowed, and nothi
     const text = describeAllowedFolders();
     expect(text).toMatch(/\.\/documents/);
     expect(text).toMatch(/system temp folder/);
-    expect(text).toMatch(/--allowed-dir/);
+    // An assistant reads this: it can ask, it cannot pass an option to the server.
+    expect(text).toMatch(/ask the person who set up ASTra/);
+    expect(text).not.toMatch(/--allowed-dir|ASTRA_/);
   });
 
   it('a hidden-folder refusal gives the true remedy', () => {
@@ -60,7 +62,7 @@ describe('error remedies describe the folders that are really allowed, and nothi
   });
 
   it('the new_document description states the rule', () => {
-    expect(NEW_DOCUMENT_DESCRIPTION).toMatch(/only when none are named/);
-    expect(NEW_DOCUMENT_DESCRIPTION).not.toMatch(/--allowed-dir \/ documents \/ system temp/);
+    expect(NEW_DOCUMENT_DESCRIPTION).toMatch(/only when it was given none/);
+    expect(NEW_DOCUMENT_DESCRIPTION).not.toMatch(/--allowed-dir|ASTRA_/);
   });
 });

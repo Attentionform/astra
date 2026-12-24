@@ -12,7 +12,7 @@
     "README.md",
     "LICENSE",
     "NOTICE",
-    "!dist/packages/engine",
+    "!dist/packages",
     "!dist/**/*.map"
   ],
   "publishConfig": {

@@ -130,7 +130,7 @@ export function toCliError(
     return {
       code: 'E_DEPENDENCY',
       message: `the validator for this computer is not installed (${validator})`,
-      remedy: `install it with "npm install ${validator}" (optional packages must not be skipped), or set OOXML_VALIDATOR_CLI to a validator program`,
+      remedy: `install it with "npm install ${validator}" (add -g when ASTra is installed with -g; optional packages must not be skipped), or set OOXML_VALIDATOR_CLI to a validator program`,
       verboseDetail,
     };
   }

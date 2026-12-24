@@ -19,6 +19,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **Headers, footers, styles, and cover pages.** `headerFooter` refuses `{NUMPAGES}` (use `{pages}`) and writes words like `Page` literally. A `Heading 1` or `Heading 2` guide key without a weight no longer removes bold (write `not bold`). Old `coverPage` designs (`modern_minimalist`, `corporate_navy`, `academic`, `executive`) and their sizing keys are removed; `coverPage` now draws the `report` or `proposal` cover.
 - **Agent toolkit and metadata.** `createAgentToolkit` replaces `PathSandbox` with MCP folder roots, removes batch-level `trackChanges`/`author` and `new_document`'s `markdown`, and drops `createMcpAgentToolkit`. Unsaved-only keys (`headers`, `rows`, `listLevel`, and others) are removed from `node.metadata`, and `Section.checksum` is removed.
 - **Other strict checks.** Invalid bookmark names, `target` on picture/chart inserts, invalid `breakType`, `indent` on `setTableAlignment`, and paragraph styles applied with `match` are refused. Table `columns` and `index` count grid columns, not cells. Inserting `after` a paragraph that carries a section break now stays in that section.
+- `astra sanitize --zero-retention` is no longer an option: metadata is always removed.
 
 ### New
 
@@ -31,9 +32,14 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **CLI, sessions, HTTP server, and skills.** New commands include `astra doctor`, `astra config show`, `astra.json` defaults, `astra template list|preview|recipe`, `astra guide list|show|init`, `astra replace`, `astra append`, `astra fill`, `astra compose`, `astra session`, `astra serve --http` (with Docker image), and `astra skill install`.
 - **Document features and toolkit parity.** `createAgentToolkit` and the TypeScript and Python `Document` classes cover all 22 MCP tools. Added `fill` and named placeholders, logo places, headers/footers and tables/pictures inside them, numbered equations and cross-references, `namedStyle` create/modify and table styles, `pageSetup` `bleed` and per-section page numbering, Word files as templates, redrawn templates, style guide palette/fonts/brand logos, unified `searchDocument`, and tracked changes matching Word's Reviewing Pane more closely.
 - **Faster editing and validation.** Precompiled validator, faster XML tree copying, single-pass search, one-call history commits, and single-request Python `inspect()`.
+- `astra serve --http` takes a second token (`--second-token-file` or `ASTRA_SERVER_SECOND_TOKEN`), so a token can be changed with no request refused. It warns at the start when `--cors-origin` lets web pages call it.
 
 ### Fixed
 
+- **Sanitize and hidden data.** Parts stored in UTF-16 are cleaned too; before, they were damaged and kept what they held. Text on the page that shows a document property (a title or author control) stays when the property is removed.
+- **Setup keeps your choices.** Running `astra setup` again keeps server options such as `--strict-validation`, a tool list you narrowed, and settings such as a disabled server, for every assistant. The skill goes to the folder that `CLAUDE_CONFIG_DIR` or `COPILOT_HOME` names, and is not installed twice.
+- **A missing allowed folder no longer stops the MCP server.** It starts, opens nothing in that folder, and `setup` and `doctor` name it.
+- Tool messages tell an assistant to ask you for a folder, and no longer name command-line options that it cannot use.
 - **OneDrive and other moved Documents folders.** On Windows, `astra setup` and `astra mcp add` now ask Windows where your Documents folder is, instead of assuming it is in your home folder.
 - A refusal for a path outside the allowed folders names those folders, the same way from every tool, with your home folder written as `~`. Before, some tools hid them and others showed the full path. A tool accepts `~/…` as a path.
 - A path with spaces is hidden whole in errors: no part of a folder or user name stays behind.

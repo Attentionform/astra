@@ -112,6 +112,16 @@ export function resolveNewDocumentCode(err: unknown, fallback: EngineErrorCode):
   return getEngineErrorCode(err) ?? fallback;
 }
 
+/** As `validateDocPath`, with a refusal that says it is the template and not the new document. */
+function validateTemplatePath(value: string, extensions: Parameters<typeof validateDocPath>[1]): string {
+  try {
+    return validateDocPath(value, extensions);
+  } catch (err: unknown) {
+    if (err instanceof Error) err.message = err.message.replace('Document path', 'Template path');
+    throw err;
+  }
+}
+
 /**
  * Create a template document on disk and open it into the session store.
  * Mirrors CLI `create` semantics (template gate + validate-before-write);
@@ -139,7 +149,7 @@ export async function handleNewDocument(
   const requested = parsed.data.template;
   if (requested !== undefined && isMarkdownTemplateRef(requested)) {
     try {
-      const templatePath = validateDocPath(requested, ['.md', '.markdown']);
+      const templatePath = validateTemplatePath(requested, ['.md', '.markdown']);
       fromTemplate = { ...loadMarkdownTemplate(templatePath, parsed.data.variables, getMcpAllowedRoots()), path: templatePath };
     } catch (err: unknown) {
       const missing = (err as NodeJS.ErrnoException | null)?.code === 'ENOENT';
@@ -238,7 +248,7 @@ export async function handleNewDocument(
     // A Word file as the template: read inside the allowed folders like open_document, and only read.
     let bytes: Buffer;
     try {
-      const templatePath = validateDocPath(template, TEMPLATE_FILE_EXTENSIONS);
+      const templatePath = validateTemplatePath(template, TEMPLATE_FILE_EXTENSIONS);
       if (target !== undefined && path.resolve(target) === path.resolve(templatePath)) {
         return newDocError('E_VALIDATION', `new_document: outPath "${path.basename(target)}" is the template file itself, and a template is only read.`, 'Choose another outPath for the new document.');
       }

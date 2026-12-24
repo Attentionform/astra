@@ -28,9 +28,12 @@ export const SKILL_AGENTS: Record<string, { label: string; user: string[]; proje
 /** Agents that also read the skill folder of another agent: with that one set up, a copy of their own would list the skill twice. */
 const ALSO_READS: Record<string, string[]> = { cursor: ['claude', 'codex'], vscode: ['codex'] };
 
-/** The agents of a list that need a copy of their own. */
-export function skillTargets(agents: readonly string[]): string[] {
-  return agents.filter((agent) => !(ALSO_READS[agent] ?? []).some((other) => agents.includes(other)));
+/** The other agents whose skill folder an agent reads. It looks in the usual place, so a folder that a variable moved is not seen by it. */
+const alsoReads = (agent: string, vars: NodeJS.ProcessEnv): string[] => (ALSO_READS[agent] ?? []).filter((other) => movedFolder(other, vars) === undefined);
+
+/** The agents of a list that need a copy of their own. `present` are those that have one already. */
+export function skillTargets(agents: readonly string[], present: readonly string[] = [], vars: NodeJS.ProcessEnv = {}): string[] {
+  return agents.filter((agent) => !alsoReads(agent, vars).some((other) => agents.includes(other) || present.includes(other)));
 }
 
 /** The text of a skill file, with the version of this program in the stamp. */
@@ -38,10 +41,17 @@ export function skillFileText(rel: string): string {
   return (SKILL_FILES[rel] ?? '').replace('{{astraVersion}}', CLI_VERSION);
 }
 
+/** The settings folder of an agent, when a variable moves it. The agent reads its skills from there too. */
+function movedFolder(agent: string, vars: NodeJS.ProcessEnv): string | undefined {
+  if (agent === 'claude') return vars.CLAUDE_CONFIG_DIR || undefined;
+  if (agent === 'vscode') return vars.COPILOT_HOME || undefined;
+  return agent === 'opencode' && vars.XDG_CONFIG_HOME ? path.join(vars.XDG_CONFIG_HOME, 'opencode') : undefined;
+}
+
 export function skillRoot(agent: string, scope: 'user' | 'project', cwd = process.cwd(), home = os.homedir(), vars: NodeJS.ProcessEnv = process.env): string {
   const spec = SKILL_AGENTS[agent];
-  // opencode keeps everything in its settings folder, which XDG_CONFIG_HOME moves.
-  if (agent === 'opencode' && scope === 'user' && vars.XDG_CONFIG_HOME) return path.join(vars.XDG_CONFIG_HOME, 'opencode', 'skills');
+  const moved = movedFolder(agent, vars);
+  if (scope === 'user' && moved) return path.join(moved, 'skills');
   return path.join(scope === 'user' ? home : cwd, ...(scope === 'user' ? spec.user : spec.project));
 }
 
@@ -75,6 +85,21 @@ export function installInto(agent: string, root: string, force: boolean): Instal
     }
   }
   return { agent, dir, action, ...(from !== undefined ? { from } : {}) };
+}
+
+/** Whether this program's skill is in the folder of an agent. */
+export function hasSkill(agent: string, home = os.homedir(), vars: NodeJS.ProcessEnv = process.env): boolean {
+  const skillMd = path.join(skillRoot(agent, 'user', process.cwd(), home, vars), SKILL_NAME, 'SKILL.md');
+  return fs.existsSync(skillMd) && STAMP.test(fs.readFileSync(skillMd, 'utf8'));
+}
+
+/** Takes out the copies that are a second listing of the skill, now that the agents also read another copy. */
+export function removeSecondCopies(home: string, vars: NodeJS.ProcessEnv): string[] {
+  return Object.keys(ALSO_READS).flatMap((agent) => {
+    if (!alsoReads(agent, vars).some((other) => hasSkill(other, home, vars))) return [];
+    const dir = removeSkill(agent, home, vars);
+    return dir ? [dir] : [];
+  });
 }
 
 /** Takes out the skill folder of an agent, when this command made it. Returns the folder that was removed, or null. */
@@ -138,7 +163,7 @@ export async function cmdSkill(out: GlobalOpts, args: string[]): Promise<number>
   const results: Array<Installed | { error: string; remedy: string; agent: string }> = [];
   const targets: Array<[string, string]> = [];
   if (agentsRaw !== undefined) {
-    const names = agentsRaw === 'all' ? skillTargets(Object.keys(SKILL_AGENTS)) : agentsRaw.split(',').map((s) => s.trim());
+    const names = agentsRaw === 'all' ? skillTargets(Object.keys(SKILL_AGENTS), [], scope === 'user' ? process.env : {}) : agentsRaw.split(',').map((s) => s.trim());
     for (const name of names) {
       if (!(name in SKILL_AGENTS)) return usage(out, `skill install: unknown agent "${name}". The agents are: ${Object.keys(SKILL_AGENTS).join(', ')}, all`);
       targets.push([name, skillRoot(name, scope)]);
