@@ -1,6 +1,6 @@
 /** What a document holds is data: an exported page or Markdown file must not run it. */
 
-const SCHEMES = new Set(['http', 'https', 'mailto', 'tel']);
+const SCHEMES = new Set(['http', 'https', 'mailto', 'tel', 'sms', 'ftp', 'ftps']);
 
 /** The link as it may be written, or null for one that a browser would run or that opens a file of the reader's computer. */
 export function safeHref(href: string): string | null {

@@ -83,6 +83,15 @@ export function removeLeftovers(files: Parts, touched: Set<string>, shown: Reado
     if (!/\.(?:xml|rels|vml|svg)$/i.test(name)) continue;
     const text = data.toString('utf8');
     let next = text.replace(/(<!\[CDATA\[[\s\S]*?\]\]>)|<!--[\s\S]*?-->/g, (_all, cdata: string | undefined) => cdata ?? '');
+    // A link to a file of the author's computer says who they are and where they keep things; the file's own name is all that stays.
+    if (/\.rels$/i.test(name)) {
+      next = next.replace(RELATIONSHIP, (element) => {
+        const target = attribute(element, 'Target');
+        if (attribute(element, 'TargetMode') !== 'External' || !COMPUTER_PATH.test(target) || /\/hyperlink$/.test(attribute(element, 'Type'))) return element;
+        const short = target.split(/[\\/]|%5c|%2f/i).pop() || 'linked-file';
+        return element.replace(/(\bTarget\s*=\s*)(?:"[^"]*"|'[^']*')/, (_all, key: string) => `${key}"${short}"`);
+      });
+    }
     if (/^word\//i.test(name)) {
       next = next
         .replace(/<w:mailMerge\b[^>]*?(?:\/>|>[\s\S]*?<\/w:mailMerge>)/g, '')

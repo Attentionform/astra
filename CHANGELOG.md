@@ -36,6 +36,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- SVG pictures with a web link or an embedded font are drawn in PDF and page pictures again, and `ftp:`, `sms:` links keep their address in HTML and Markdown export.
+- Sanitize keeps only the file name of a link to a file on the author's computer.
 - A report made from a template takes the title you fill in, not its first heading.
 - A revert or redo no longer drops content that another program wrote and history does not hold.
 - Commands that write a file keep its permissions.

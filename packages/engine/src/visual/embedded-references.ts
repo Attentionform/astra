@@ -11,13 +11,22 @@ export const BLANK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1" heig
 const MAX_SVG_BYTES = 32 * 1024 * 1024;
 
 const isGzip = (data: Buffer): boolean => data.length > 2 && data[0] === 0x1f && data[1] === 0x8b;
-/** The first bytes of the raster pictures that may be written into an address: PNG, JPEG, GIF, BMP, WebP. A renderer goes by these, not by the declared type. */
-const RASTER = /^(?:\x89PNG|\xff\xd8\xff|GIF8|BM|RIFF[\s\S]{4}WEBP)/;
-
+/**
+ * Whether an address is read without reading anything else: nothing, a `#` fragment of the same picture, or data written into the address
+ * that is not markup (a raster picture, a font). Markup there could itself name a file, whatever type the address claims.
+ */
 function inside(address: string): boolean {
   if (address === '' || address.startsWith('#')) return true;
-  const data = /^data:image\/(?:png|jpe?g|gif|bmp|webp);base64,/i.exec(address);
-  return data !== null && RASTER.test(Buffer.from(address.slice(data[0].length, data[0].length + 64), 'base64').toString('latin1'));
+  const data = /^data:([^,]*),/i.exec(address);
+  if (data === null || /svg|xml|html/i.test(data[1]!)) return false;
+  const body = address.slice(data[0].length);
+  let bytes: Buffer;
+  try {
+    bytes = /;base64\s*$/i.test(data[1]!) ? Buffer.from(body, 'base64') : Buffer.from(decodeURIComponent(body), 'utf8');
+  } catch {
+    return false;
+  }
+  return !isGzip(bytes) && !textOfBytes(bytes).trimStart().startsWith('<');
 }
 
 function textOfBytes(data: Buffer): string {
@@ -62,7 +71,8 @@ function svgReachesOut(whole: string): boolean {
       const attribute = element.attributes.item(j)!;
       const name = attribute.localName ?? attribute.name.split(':').pop();
       if (name === 'href' || name === 'src') {
-        if (!inside(attribute.value.trim())) return true;
+        // The address of a link is followed on a click only, and nothing is read from it to draw the picture.
+        if (element.localName !== 'a' && !inside(attribute.value.trim())) return true;
       } else if (/url\s*\(|@import/i.test(attribute.value) && styleReachesOut(attribute.value)) return true;
     }
   }

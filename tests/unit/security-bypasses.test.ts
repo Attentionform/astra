@@ -119,3 +119,37 @@ describe('the HTTP server', () => {
     }
   }, 60_000);
 });
+
+describe('an SVG picture that names nothing to be read', () => {
+  const ns = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"';
+  const font = `data:font/woff2;base64,${Buffer.from('wOF2 font bytes').toString('base64')}`;
+  it.each([
+    ['a web link around a shape', `<svg ${ns}><a xlink:href="https://example.com/why"><rect/></a></svg>`],
+    ['an embedded font', `<svg ${ns}><style>@font-face { font-family: x; src: url(${font}) format("woff2"); }</style><text>a</text></svg>`],
+    ['a warning link beside a fallback, as drawing tools write it', `<svg ${ns}><switch><g requiredFeatures="x"/><a transform="translate(0,-5)" xlink:href="https://example.com/faq" target="_blank"><text>Text is not SVG</text></a></switch></svg>`],
+    ['a picture written into it', `<svg ${ns}><image xlink:href="data:image/png;base64,iVBORw0KGgo="/></svg>`],
+  ])('is drawn as it is: %s', (_name, svg) => {
+    const input = docx({ rel: rel('rX', 'image', 'media/x.svg'), parts: { 'word/media/x.svg': svg } });
+    expect(neutraliseReferences(input).docx).toBe(input);
+  });
+
+  it('is still replaced when an address written into it holds another picture that reaches out', () => {
+    const inner = Buffer.from(`<svg ${ns}>${image}</svg>`).toString('base64');
+    for (const address of [`data:font/woff2;base64,${inner}`, `data:text/plain,${encodeURIComponent(`<svg>${image}</svg>`)}`]) {
+      const out = neutraliseReferences(docx({ rel: rel('rX', 'image', 'media/x.svg'), parts: { 'word/media/x.svg': `<svg ${ns}><image xlink:href="${address}"/></svg>` } }));
+      expect(out.local.length, address.slice(0, 30)).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('what a sanitized copy says about the computer it came from', () => {
+  it('keeps only the file name of a linked picture or document', () => {
+    const input = docx({
+      rel: rel('rX', 'image', 'file:///C:\\Users\\ann\\Pictures\\chart.png', ' TargetMode="External"') + rel('rY', 'subDocument', 'file:///home/ann/books/q3.xlsx', ' TargetMode="External"'),
+    });
+    const rels = new AdmZip(sanitizeDocxBuffer(input).buffer).readAsText('word/_rels/document.xml.rels');
+    expect(rels).not.toMatch(/ann|Users|home/);
+    expect(rels).toContain('Target="chart.png"');
+    expect(rels).toContain('Target="q3.xlsx"');
+  });
+});
