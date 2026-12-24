@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { withoutPublicSvgDoctype } from '../ooxml/xxe-guard';
 import { assertChartData } from '../manipulators/chart3d';
 import path from 'path';
 import { SUPPORTED_CHART_2D_AND_3D_TYPES } from '../chart-types';
@@ -451,7 +452,7 @@ export function readImageAsset(absPath: string, line: number, allowedDir: string
   if (!ALLOWED_IMAGE_EXTS.has(ext)) {
     fail(line, `image file extension .${ext || '(none)'} is not supported`, 'use png, jpg, gif, webp, bmp, tiff, or svg');
   }
-  const buf = readAssetBytesHardened(absPath, allowedDir, line,
+  let buf = readAssetBytesHardened(absPath, allowedDir, line,
     {
       what: 'image',
       missingRemedy: 'add the file inside the allowed directory or fix the reference path',
@@ -470,6 +471,7 @@ export function readImageAsset(absPath: string, line: number, allowedDir: string
     fail(line, `image file bytes are not a known image (${path.basename(absPath)})`, 'use a real png, jpg, gif, webp, bmp, tiff, or svg file');
   }
   if (kind === 'svg') {
+    buf = Buffer.from(withoutPublicSvgDoctype(buf.toString('utf8')), 'utf8');
     assertSvgAssetClean(buf.toString('utf8'), line, path.basename(absPath));
   }
   const mime = kind === 'jpeg' ? 'image/jpeg' : kind === 'svg' ? 'image/svg+xml' : kind === 'tiff' ? 'image/tiff' : `image/${kind}`;

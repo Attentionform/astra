@@ -287,7 +287,8 @@ export async function writeDocx(file: string, buf: Buffer): Promise<void> {
   // Another command or program may have changed the file while this one worked on what it had read.
   await assertFileUnchanged(path.resolve(file), readHashes.get(path.resolve(file)), 'write', 'Run the command again: it reads the new content.');
   try {
-    const abs = path.resolve(file);
+    // A link stays a link: the file it points at is the one that is written.
+    const abs = await fsp.realpath(path.resolve(file)).catch(() => path.resolve(file));
     await fsp.mkdir(path.dirname(abs), { recursive: true });
     // Atomic write: temp file in the TARGET dir + rename (same filesystem,
     // POSIX-atomic). A crash mid-write never truncates the original to 0 bytes.
@@ -298,7 +299,7 @@ export async function writeDocx(file: string, buf: Buffer): Promise<void> {
       const before = await fsp.stat(abs).catch(() => undefined);
       if (before) await fsp.chmod(tmp, before.mode & 0o777);
       await fsp.rename(tmp, abs);
-      readHashes.set(abs, sha256(buf));
+      readHashes.set(path.resolve(file), sha256(buf));
     } catch (err: unknown) {
       try {
         await fsp.unlink(tmp);

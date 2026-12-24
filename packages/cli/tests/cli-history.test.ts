@@ -253,7 +253,7 @@ describe('preview-revert is read-only', () => {
     const payload = JSON.parse(r.stdout);
     expect(payload.ok).toBe(true);
     expect(payload.command).toBe('preview-revert');
-    expect(payload.targetOid).toBe(commits[1].commitId);
+    expect(payload.commitId).toBe(commits[1].commitId);
     expect(payload.currentCommitId).toBe(commits[0].commitId);
     expect(payload.totalCommits).toBe(3);
     expect(payload.affectedFiles).toContain('word/document.xml');

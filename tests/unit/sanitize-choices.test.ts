@@ -52,7 +52,7 @@ describe('Document.sanitize', () => {
     const report = await doc.sanitize({ profile: 'recipient' });
     expect(holds(await doc.toBuffer())).toEqual({ author: false, changes: false, comment: false, email: true });
     expect(report.strippedComments).toBe(1);
-    expect(report.kept).toEqual({ revisions: 0, comments: 0, macroParts: [] });
+    expect(report.kept).toEqual({ revisions: 0, comments: 0, macroParts: [], hiddenText: 0 });
     expect(report.bodyTextRedacted).toBe(false);
     await doc.close();
   });

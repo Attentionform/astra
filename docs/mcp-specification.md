@@ -717,7 +717,7 @@ Performs a read-only dry-run check of reverting to a previous commit without mod
 {
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
-  "targetOid": "1c0b9a8f7e6d5c4b8f3b2a1c9e8d7c6b5a4f3e2d",
+  "commitId": "1c0b9a8f7e6d5c4b8f3b2a1c9e8d7c6b5a4f3e2d",
   "stepsBack": 1,
   "changedValuesPositional": false,
   "snapshotComplete": true,
@@ -870,16 +870,17 @@ Counts words, paragraphs, tables, callouts and images, and gives an estimated ed
 ---
 
 #### `sanitize_document`
-Removes what the document carries without showing: author names, edit-session ids, document properties, dates, picture metadata, the preview picture and what the file holds beside its pages (printer settings, mail-merge source, XML comments, stored data no control shows) (always). `stillHolds` in the answer names what stays for you to judge, such as hidden text or embedded files. Tracked changes, comments and macros are removed or kept only as the call says. A document that holds some and no choice answers `E_NEEDS_CHOICE` with `found` (`revisions`, `comments`, `macroParts`) and `requiredOptions`, and nothing changes; ask the user which they want. The visible text changes only with `redactPii`. With `revisions: "accept"` it refuses, with `E_VALIDATION`, a document whose revision markup it cannot fully resolve (see **Review operations**). Accepting a deleted paragraph also deletes the comment threads anchored only inside it.
+Removes what the document carries without showing: author names, edit-session ids, document properties, dates, picture metadata, the preview picture and what the file holds beside its pages (printer settings, mail-merge source, XML comments, stored data no control shows) (always). `stillHolds` in the answer names what stays for you to judge, such as picture descriptions or embedded files. Tracked changes, comments, macros and hidden text are removed or kept only as the call says. A document that holds some and no choice answers `E_NEEDS_CHOICE` with `found` (`revisions`, `comments`, `macroParts`, `hiddenText`) and `requiredOptions`, and nothing changes; ask the user which they want. The visible text changes only with `redactPii`. With `revisions: "accept"` it refuses, with `E_VALIDATION`, a document whose revision markup it cannot fully resolve (see **Review operations**). Accepting a deleted paragraph also deletes the comment threads anchored only inside it.
 
 **Input Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
-| `profile` | `"recipient"` | No | For a copy to send outside: accept tracked changes, remove comments and macros. A choice given beside it wins. |
+| `profile` | `"recipient"` | No | For a copy to send outside: accept tracked changes, remove comments, macros and hidden text. A choice given beside it wins. |
 | `revisions` | `"accept"` \| `"keep"` | When the document has tracked changes | What to do with them. |
 | `comments` | `"remove"` \| `"keep"` | When it has comments | What to do with them. |
 | `macros` | `"strip"` \| `"keep"` | When it has macros | What to do with them. |
+| `hiddenText` | `"remove"` \| `"keep"` | When it has hidden text | Text set to Hidden in Word, by itself or by its style, and hidden table rows. |
 | `redactPii` | `boolean` | No | Replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with `[redacted]`. Names and addresses are not detected. |
 | `replacementAuthor` | `string` | No | Name written over tracked-change and comment authors (≤ 256 chars). |
 | `zeroRetention` | `boolean` | No | Default true. `false` keeps title, subject, keywords, description, category and dates. |
@@ -1051,7 +1052,7 @@ Arguments that do not fit the input schema of a tool (an unknown field, a wrong 
 | `E_CONFLICT` | Overwrite conflict on file creation, dirty revert, a file changed on disk since it was opened or saved, or a revert or redo that would drop changes history does not hold. | Pass `force: true`, `discardUnsaved: true` or `overwrite: true`. Net-zero edits still count as dirty (pending revisions, not a content diff); the conflict carries `dirtyReason` with the pending count. |
 | `E_DEPENDENCY` | External system tool missing (e.g. LibreOffice). | Install `libreoffice` and ensure it is available in system `PATH`. |
 | `E_RENDER` | LibreOffice or Word failed, or did not finish within the time limit, while drawing a PDF or page images. Nothing was written. | Follow `remedy`: retry, repair the document in Word, or export to HTML. |
-| `E_NEEDS_CHOICE` | `sanitize_document` on a document with tracked changes, comments or macros, without saying what to do with them. Nothing changed. | Ask the user, then pass `profile: "recipient"` or `revisions`, `comments`, `macros`. |
+| `E_NEEDS_CHOICE` | `sanitize_document` on a document with tracked changes, comments, macros or hidden text, without saying what to do with them. Nothing changed. | Ask the user, then pass `profile: "recipient"` or `revisions`, `comments`, `macros`, `hiddenText`. |
 | `E_QUOTA` | The operations of one batch are larger than 200 MB. (More than 500 operations are refused by the input schema.) | Split the batch, and give large media by file path. |
 | `E_NOT_FOUND` | Something named does not exist: the file to open, a style, the text to match, or anything to redo. | Follow `remedy`. |
 | `E_LIMIT` | A file or package is over a size limit (a `.docx` that unpacks to too much, a large image or Markdown file). | Use a smaller file. |

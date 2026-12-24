@@ -509,7 +509,7 @@ describe('mcp audit bridge', () => {
     const preview = await GIT_HISTORY_HANDLERS.preview_revert(store, { sessionId, steps: 1 });
     expect(preview.ok).toBe(true);
     if (!preview.ok) return;
-    expect(preview.targetOid).toBe(hist.history[1].commitId);
+    expect(preview.commitId).toBe(hist.history[1].commitId);
     expect(preview.targetMessage).toBe(hist.history[1].message);
     expect(preview.stepsBack).toBe(1);
     expect(preview.affectedFiles).toContain('word/document.xml');

@@ -68,9 +68,9 @@ In `letter.docx`, `Dear` becomes a tracked deletion and `Hello` a tracked insert
 | Read & search | Compact outline with stable node IDs (`outline`, `compact`, `standard`, `full`), paging, token caps, stats, and text/regex search across body, tables, headers, footers, notes, and comments. |
 | Edit & batch | 28 operations applied as one atomic batch (all or none), including `replace`, `insert`, `delete`, `style`, `table`, `chart`, `image`, `equation`, `field`, `list`, `callout`, and `fill`. |
 | Tracked review | Tracked changes and comments reviewed in Word, accept/reject operations, and margin-markup PDF/image previews. |
-| Templates & layout | 11 built-in templates, Word files as templates, Markdown import/compose with style guides, sections, headers/footers, columns, paper sizes, page borders, watermarks, and cross-references. |
+| Templates & layout | 11 built-in templates, Word files as templates, one filled copy per row of a CSV file, Markdown import/compose with style guides, sections, headers/footers, columns, paper sizes, page borders, watermarks, and cross-references. |
 | Check & undo | Office Open XML schema check before saving, `normalize` repair, conflict check (`E_CONFLICT`) when a file changed on disk, history with `revert`/`redo`, and exact original recovery. |
-| Clean & export | Remove author names, ids, document properties and picture data; accept or keep tracked changes and remove or keep comments as you choose; redact detected personal data in the text on request; export to PDF, HTML, or Markdown. |
+| Clean & export | Remove author names, ids, document properties and picture data; accept or keep tracked changes, and remove or keep comments and hidden text as you choose; redact detected personal data in the text on request; export to PDF, HTML, or Markdown. |
 | Agent integration | 22 tools over MCP stdio, HTTP server, stdio worker, TypeScript `createAgentToolkit`, and Python `AgentTools`. |
 
 ## What it is not, and limits

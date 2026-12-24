@@ -51,7 +51,7 @@ Keyword options and result keys are snake_case (`track_changes`, `case_sensitive
 
 If the ASTra process ends (it is killed, or it runs out of memory), a call that waits raises `WorkerCrashed`. The next call starts a new process. A document that was open in the old process raises `SessionError` ("its unsaved edits are gone"); open it again and repeat what was not saved. Save at the points that matter. A call can have a time limit (`timeout=`); `WorkerTimeout` says `maybe_applied` because the process may have finished the call after the limit.
 
-Errors all derive from `AstraError` (`code`, `message`, `remedy`): `ValidationError`, `BatchError`, `SandboxError` (a path outside the roots), `NeedsChoiceError` (`sanitize` on a document with tracked changes, comments or macros, without saying what to do), `NotFoundError`, `SessionError`, `WorkerCrashed`, `WorkerStartError`, `WorkerTimeout`.
+Errors all derive from `AstraError` (`code`, `message`, `remedy`): `ValidationError`, `BatchError`, `SandboxError` (a path outside the roots), `NeedsChoiceError` (`sanitize` on a document with tracked changes, comments, macros or hidden text, without saying what to do), `NotFoundError`, `SessionError`, `WorkerCrashed`, `WorkerStartError`, `WorkerTimeout`.
 
 ## For an AI agent
 

@@ -3,7 +3,7 @@ import { styleReport, type StyleLine } from './style-report';
 import * as path from 'path';
 import { assertBatchHistoryWritable, extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, type ToleratedVerdict } from './baseline-gate';
-import { type DocumentAST, DocxParser, OperationEngine, getEngineRemedy, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine/internal';
+import { type DocumentAST, DocxParser, OperationEngine, getEngineRemedy, type DryRunPreview, type StyleGuideConfig, documentPlaceholderNames, fillDataPlaceholders, DATA_PLACEHOLDER } from '@attentionform/astra-engine/internal';
 import { BASELINE_MAX_ERRORS, operationActions, operationJsonSchema, BatchOperationsSchema, operationExamples, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide, collectAstIdTexts, createdIdsAsSaved, remedyAt } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, formatNormalizedInline, mergeNormalized, previewNormalizedForDisplay, print, printJson, printStderr, readEngineNormalized, readParserNormalizations, stringifyJsonPayload } from './output';
 import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode, splitRemedy } from './errors';
@@ -169,11 +169,15 @@ export interface BackupState {
 
 export interface BatchJob {
   opsFile: OpsFile;
+  /** The input with this row's values in its `{{column}}` places; without a matrix, the input. */
+  docx?: Buffer;
   target: string;
   rowLabel: string | undefined;
 }
 
 export interface RunBatchJobCtx {
+  /** Values of a data row were already written into `docx`, so a batch without operations has something to write. */
+  filled?: boolean;
   /** The verb that the run is for, as the result line says it. */
   label?: string;
   file: string;
@@ -284,16 +288,20 @@ export function splitCsvLine(line: string, source: string): string[] {
 }
 
 /**
- * Minimal CSV reader for --matrix: first non-blank line is the header,
- * every later non-blank line is one data row (one row = one --out).
+ * Minimal CSV reader for --matrix: the first non-blank line is the header,
+ * every later non-blank record is one data row (one row = one --out).
  */
 export function parseMatrixCsv(raw: string, source: string): { headers: string[]; rows: Array<Record<string, string>> } {
   const lines = raw.replace(/\r\n?/g, '\n').split('\n');
   const records: string[][] = [];
+  // A quoted value can go on over line breaks, such as a postal address: it ends where the quotes are even again.
+  let open: string | undefined;
   for (const line of lines) {
-    if (line.trim() === '') continue;
-    records.push(splitCsvLine(line, source));
+    const record = open === undefined ? line : `${open}\n${line}`;
+    open = (record.split('"').length - 1) % 2 === 1 ? record : undefined;
+    if (open === undefined && record.trim() !== '') records.push(splitCsvLine(record, source));
   }
+  if (open !== undefined) records.push(splitCsvLine(open, source));
   if (records.length === 0) {
     throw new Error(
       `E_VALIDATION: matrix CSV "${source}" is empty. Remedy: pass a CSV whose first line is a header row (e.g. name,company) followed by one data row per output.`
@@ -340,7 +348,7 @@ export function parseMatrixCsv(raw: string, source: string): { headers: string[]
  * original string (values are never re-scanned), no expressions,
  * conditionals, loops, or filters. Unknown names fail closed.
  */
-export const MATRIX_VAR_RE = /\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g;
+export const MATRIX_VAR_RE = DATA_PLACEHOLDER;
 
 export function substituteMatrixString(template: string, row: Record<string, string>, ctx: string): string {
   return template.replace(MATRIX_VAR_RE, (_match, key: string) => {
@@ -613,7 +621,7 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
   if (shortcut && opsPath !== undefined) {
     return usage(out, 'batch --target-text/--append cannot be combined with an <ops.json|-> argument (pass one or the other)');
   }
-  if (!file || (!opsPath && !shortcut)) return usage(out, 'batch requires <docx> <ops.json>');
+  if (!file || (!opsPath && !shortcut && matrixRaw === undefined)) return usage(out, 'batch requires <docx> <ops.json>');
   if (allowMacros && stripMacros) return usage(out, macroFlagsUsageError());
   if (reproducible === true && noReproducible === true) return usage(out, 'batch --reproducible and --no-reproducible cannot be combined (deterministic is the default; use --no-reproducible to restore wall-clock)');
   const effectiveReproducible: boolean | undefined = noReproducible ? false : reproducible;
@@ -781,7 +789,8 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
       };
     }
   } else {
-    if (opsPath === undefined) return usage(out, 'batch requires <docx> <ops.json>');
+    // A mail merge needs no operations: the values go into the `{{column}}` places of the document.
+    if (opsPath === undefined && matrixRaw === undefined) return usage(out, 'batch requires <docx> <ops.json>');
     const opsArg = opsPath;
     let opsRaw: string;
     // R-44: ops path `-` reads ops JSON from stdin (same parseOpsFile path,
@@ -805,7 +814,7 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
         docx = docBuf;
         opsRaw = stdinRaw;
       } else {
-        [docx, opsRaw] = await Promise.all([readDocx(file), fsp.readFile(opsArg, 'utf8')]);
+        [docx, opsRaw] = await Promise.all([readDocx(file), opsArg === undefined ? Promise.resolve('[]') : fsp.readFile(opsArg, 'utf8')]);
       }
     } catch (err: unknown) {
       // F5-CLI: IO failures also carry a machine code (human + --json).
@@ -813,7 +822,7 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
       // Read failures (missing/corrupt/directory, docx or ops side) use the
       // single normalized shape; anything else keeps the existing path.
       const rawMsg = err instanceof Error ? err.message : String(err);
-      const namesOps = opsArg !== '-' && rawMsg.includes(opsArg);
+      const namesOps = opsArg !== undefined && opsArg !== '-' && rawMsg.includes(opsArg);
       const read = classifyFileReadError(err, namesOps ? opsArg : file);
       if (read !== undefined) return failWithCode(out, read.message, read.code, undefined, read.remedy, err);
       const code = /ENOENT|no such file/i.test(rawMsg) ? 'E_IO' : inferBatchCode(err, 'E_VALIDATION');
@@ -864,7 +873,26 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
     } catch (err: unknown) {
       return failWithCode(out, err instanceof Error ? err.message : String(err), 'E_VALIDATION', undefined, undefined, err);
     }
-    void headers;
+    // A name the document asks for and the file does not have is a typing mistake that would go out in every copy.
+    let asked: string[];
+    try {
+      asked = documentPlaceholderNames(docx);
+    } catch (err: unknown) {
+      return failWithCode(out, err instanceof Error ? err.message : String(err), inferBatchCode(err, 'E_VALIDATION'), undefined, undefined, err);
+    }
+    const lacking = asked.filter((name) => !headers.includes(name));
+    if (lacking.length > 0) {
+      return failWithCode(
+        out,
+        `E_VALIDATION: the document asks for ${lacking.map((name) => `{{${name}}}`).join(', ')}, and "${path.basename(csvSource)}" has no column of that name. Nothing was written.`,
+        'E_VALIDATION',
+        undefined,
+        `add the column, or write one of these names in the document: ${headers.join(', ')}; text styled as code is left as written`
+      );
+    }
+    if (asked.length === 0 && opsFile.operations.length === 0) {
+      return usage(out, 'batch --matrix: the document holds no {{column}} and there are no operations, so every copy would be the input');
+    }
     const outTemplate = outPath as string;
     const seenOuts = new Set<string>();
     jobs = [];
@@ -901,7 +929,13 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
         );
       }
       seenOuts.add(absOut);
-      jobs.push({ opsFile: { ...opsFile, operations: rowOps as unknown[] }, target: rowOut, rowLabel: ctx });
+      let rowDocx: Buffer;
+      try {
+        rowDocx = fillDataPlaceholders(docx, row);
+      } catch (err: unknown) {
+        return failWithCode(out, err instanceof Error ? err.message : String(err), inferBatchCode(err, 'E_VALIDATION'), undefined, undefined, err);
+      }
+      jobs.push({ opsFile: { ...opsFile, operations: rowOps as unknown[] }, docx: rowDocx, target: rowOut, rowLabel: ctx });
     }
   } else {
     jobs = [{ opsFile, target: (outPath ?? file) as string, rowLabel: undefined }];
@@ -939,7 +973,8 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
   for (const job of jobs) {
     const code = await withReproducibleEnv(effectiveReproducible, () => withAuthorEnv(author, () => runBatchJob(out, {
       file,
-      docx,
+      docx: job.docx ?? docx,
+      filled: job.docx !== undefined && job.docx !== docx,
       opsFile: job.opsFile,
       ...(verb !== undefined ? { label: verb.name.toUpperCase() } : {}),
       target: job.target,
@@ -1006,7 +1041,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
   // Clear-only batches (only `{action:'clearDoc'}` ops) skip the engine
   // schema gate (its min(1) would reject the now-empty op list); the reset
   // itself is applied + validated below.
-  const clearOnly = engineOps.length === 0 && clearCount > 0;
+  const clearOnly = engineOps.length === 0 && (clearCount > 0 || ctx.filled === true);
   const checked = clearOnly
     ? null
     : BatchOperationsSchema.safeParse({
@@ -1095,8 +1130,8 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
           return failWithCode(
             out,
             verdict.kind === 'introduced'
-              ? `clearDoc applied but ${introducedText(verdict, String((validation.errors[0] as { description?: unknown } | undefined)?.description ?? 'OOXML invalid').slice(0, 500))}`
-              : 'clearDoc applied but post-batch validation failed, nothing written.',
+              ? `${clearCount > 0 ? 'clearDoc' : 'the data'} applied but ${introducedText(verdict, String((validation.errors[0] as { description?: unknown } | undefined)?.description ?? 'OOXML invalid').slice(0, 500))}`
+              : `${clearCount > 0 ? 'clearDoc' : 'the data'} applied but post-batch validation failed, nothing written.`,
             'E_VALIDATION',
             undefined,
             'pick a valid .docx and retry',
@@ -1113,7 +1148,8 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
             preview.push({ nodeId: n.id, before: n.metadata?.text ?? '', after: null });
           }
         }
-        preview.push({ nodeId: '(empty paragraph)', before: null, after: '' });
+        if (clearCount > 0) preview.push({ nodeId: '(empty paragraph)', before: null, after: '' });
+        else preview.length = 0;
         reportDryRun(out, { file, target, appliedCount: 0, cleared: clearCount, preview, normalized: previewNormalizedForDisplay(working, ctx.macroOpts), rowLabel: ctx.rowLabel });
         return EXIT_OK;
       }
@@ -1128,7 +1164,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       const clearBytes = cleared.rezip({ reproducible: ctx.reproducible });
       const clearNormalized = mergeNormalized(clearGateNormalized, readParserNormalizations(cleared));
       await writeDocx(target, clearBytes);
-      const clearHistory = await recordBatchRevision({ file, target, parser: cleared, message: 'batch: clear document', noHistory: ctx.noHistory === true });
+      const clearHistory = await recordBatchRevision({ file, target, parser: cleared, message: clearCount > 0 ? 'batch: clear document' : 'batch: fill from data', noHistory: ctx.noHistory === true });
       print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=${clearCount} cleared=${clearCount} ${formatNormalizedInline(clearNormalized)})${rowSuffix}`);
       if (tolerated) printStderr(`${CLI_NAME}: NOTE: ${toleratedNote(tolerated)}`);
       printJson(out, {
@@ -1725,7 +1761,6 @@ export async function runStreamSession(
   let batchesApplied = 0;
   // Whether any line changed the document, and whether any line was only deletes of ids that are not there.
   let changedByLine = false;
-  let skippedOnly = false;
   let batchesFailed = 0;
   let consecutiveFailures = 0;
   let revision = 0;
@@ -1750,9 +1785,10 @@ export async function runStreamSession(
   const flushToDisk = async (): Promise<
     { ok: true } | { ok: false; code: KnownCliCode; message: string; remedy: string }
   > => {
-    // As a single batch: deletes of ids that are not there, and nothing else, leave the file and its history as they were.
+    // Nothing changed since the last write: the file, its backup and its history stay as they were. Another output than the input is
+    // still written once, because it was asked for, and so is the removal of macros.
     const stripping = opts.macroOpts !== undefined && 'stripMacros' in opts.macroOpts;
-    if (skippedOnly && !changedByLine && !stripping && path.resolve(target) === path.resolve(file)) return { ok: true };
+    if (!changedByLine && (lastWritten !== undefined || (!stripping && path.resolve(target) === path.resolve(file)))) return { ok: true };
     try {
       if (!skipValidate) {
         const validation = await withGatedEngineOutput(out, () => parser.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
@@ -1805,6 +1841,7 @@ export async function runStreamSession(
       }
       await writeDocx(target, finalBytes);
       lastWritten = finalBytes;
+      changedByLine = false;
       await recordBatchRevision({ file, target, parser, message: `batch (stream): ${batchesApplied} batch(es)`, noHistory: opts.noHistory === true });
       revision += 1;
       return { ok: true };
@@ -1908,7 +1945,7 @@ export async function runStreamSession(
         engine = new OperationEngine(freshAst, fresh, opts.styleGuide !== undefined ? { styleGuide: opts.styleGuide } : undefined);
       }
       if (engineOps.length === 0) {
-        changedByLine = true;
+        if (clearCount > 0) changedByLine = true;
         return { ok: true, appliedCount: clearCount };
       }
       const input = batchData as {
@@ -1925,8 +1962,7 @@ export async function runStreamSession(
         )
       );
       if (!res.success) return { ...describeStreamEngineFailure(res), rollbackTriggered: res.rollbackTriggered };
-      if (res.appliedCount + clearCount === 0 && res.skippedIds.length > 0) skippedOnly = true;
-      else changedByLine = true;
+      if (res.appliedCount + clearCount > 0) changedByLine = true;
       return { ok: true, appliedCount: res.appliedCount + clearCount };
     } catch (err: unknown) {
       const rawMsg = err instanceof Error ? err.message : String(err);

@@ -1,4 +1,5 @@
 import { elementsNamed } from './ooxml/elements-named';
+import { contentsHeadings, staleContentsEntries } from './operations/contents-entries';
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
 import { fitAskedMedia, forgetMediaFit } from './operations/media-fit';
 import { withPalette } from './operations/colour';
@@ -2111,6 +2112,7 @@ export class OperationEngine {
     const stamp = { ...(fields.trackChanges !== undefined ? { trackChanges: fields.trackChanges } : {}), ...(fields.author !== undefined ? { author: fields.author } : {}), ...(fields.date !== undefined ? { date: fields.date } : {}) };
     const warnings: string[] = [];
     const revisionIds: number[] = [];
+    const headings = contentsHeadings(this.ast);
     for (const step of steps) {
       if ('mark' in step) {
         revisionIds.push(...fillPicturePlace(step.mark, step.picture, { action: 'image', ...stamp } as unknown as BaseOperation, this.ast, this.parser, allowedDir));
@@ -2119,6 +2121,11 @@ export class OperationEngine {
       const out = this.routeOperationCore({ action: 'replace', ...step, all: true, ...stamp } as unknown as BaseOperation, allowedDir);
       // The count that `replace` reports says nothing here: fill names every place itself. Other notes are passed on.
       warnings.push(...collectRouteWarnings(out).filter((w) => !/^Replaced \d+ occurrences? of /.test(w)));
+      revisionIds.push(...((out as { revisionIds?: number[] } | null | undefined)?.revisionIds ?? []));
+    }
+    // A heading that was a placeholder reads anew on the contents page too, tracked when the fill is.
+    for (const entry of staleContentsEntries(this.ast, headings)) {
+      const out = this.routeOperationCore({ action: 'replace', ...entry, ...stamp } as unknown as BaseOperation, allowedDir);
       revisionIds.push(...((out as { revisionIds?: number[] } | null | undefined)?.revisionIds ?? []));
     }
     return { ...(warnings.length > 0 ? { warnings: [...new Set(warnings)] } : {}), ...(revisionIds.length > 0 ? { revisionIds } : {}) };

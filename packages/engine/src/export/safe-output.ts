@@ -1,6 +1,6 @@
 /** What a document holds is data: an exported page or Markdown file must not run it. */
 
-const SCHEMES = new Set(['http', 'https', 'mailto', 'tel']);
+const SCHEMES = new Set(['http', 'https', 'mailto', 'tel', 'sms', 'ftp', 'ftps']);
 
 /** The link as it may be written, or null for one that a browser would run or that opens a file of the reader's computer. */
 export function safeHref(href: string): string | null {
@@ -27,11 +27,15 @@ const OWN_TAG = /^<\/?(?:u|s|sub|sup|br)\s*\/?>$/;
  * names, formulas), so the whole is looked at once. Code keeps its text; in a formula a space keeps a `<` from opening a tag.
  */
 export function escapeDocumentTags(markdown: string): string {
-  const kept = /(^(`{3,}|~{3,})[\s\S]*?^\2)|((?<!\\)`+)[\s\S]*?(?<!`)\3(?!`)|\]\(<[^<>\n]*>\)|(\$\$[\s\S]*?\$\$|(?<!\\)\$[^$\n]*\$)/gm;
+  // Code keeps its text. A code span the export writes is on one line: two stray backticks further apart open nothing.
+  // A link's address in angle brackets is kept only when it begins like an address, which no tag does.
+  const kept = /(^(`{3,}|~{3,})[\s\S]*?^\2)|((?<=(?<!\\)(?:\\\\)*)`+)[^\n]*?(?<!`)\3(?!`)|\]\(<(?:[a-z][a-z0-9+.-]+:|#|\.{0,2}\/)[^<>\n]*>\)|(\$\$[\s\S]*?\$\$|(?<!\\)\$[^$\n]*\$)/gm;
   const outside = (text: string) => text.replace(/<[^<>\n]{0,40}>|<(?=[A-Za-z/!?])/g, (found) => (OWN_TAG.test(found) ? found : found.replace(/<(?=[A-Za-z/!?])/, '&lt;')));
   let out = '';
   let at = 0;
   for (const match of markdown.matchAll(kept)) {
+    // In a table row a bar ends the cell, and a code span with it.
+    if (match[3] !== undefined && /^[>\s]*\|/.test(markdown.slice(markdown.lastIndexOf('\n', match.index) + 1)) && /(?<!\\)(?:\\\\)*\|/.test(match[0])) continue;
     out += outside(markdown.slice(at, match.index)) + (match[4] !== undefined ? match[0].replace(/<(?=[A-Za-z/!?])/g, '< ') : match[0]);
     at = match.index + match[0].length;
   }

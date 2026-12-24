@@ -414,3 +414,6 @@ export function getExternalRelAuditTrail(): ExternalRelAuditEntry[] {
 export function clearExternalRelAuditTrail(): void {
   externalRelAudit.length = 0;
 }
+
+/** The SVG without a document type that only names the public definition of SVG, which drawing programs write and which declares nothing. */
+export const withoutPublicSvgDoctype = (svg: string): string => svg.replace(/<!DOCTYPE\s+svg\s+PUBLIC\s+(?:"[^"<>]*"|'[^'<>]*')\s+(?:"[^"<>]*"|'[^'<>]*')\s*>\s*/i, '');

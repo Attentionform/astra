@@ -36,6 +36,8 @@ interface DaemonState {
   token: string;
   version: string;
   startedAt: string;
+  /** The temporary folder of the background program, under which it leaves large results. */
+  tmp?: string;
 }
 
 /** The private folder of the daemon: its state file and, on a system with Unix sockets, its socket. */
@@ -183,7 +185,7 @@ export async function runSessionDaemon(dir: string, idleMs: number): Promise<num
     net1.listen(endpoint, () => resolve());
   });
   if (process.platform !== 'win32') fs.chmodSync(endpoint, 0o600);
-  const state: DaemonState = { pid: process.pid, endpoint, token, version: CLI_VERSION, startedAt: new Date().toISOString() };
+  const state: DaemonState = { pid: process.pid, endpoint, token, version: CLI_VERSION, startedAt: new Date().toISOString(), tmp: os.tmpdir() };
   fs.writeFileSync(statePath(dir), JSON.stringify(state), { mode: 0o600 });
 
   const cleanup = (): void => {
@@ -321,14 +323,22 @@ async function request(state: DaemonState, allowDir: string[], method: string, p
     const err = replies.find((l) => l.type === 'error');
     throw new Error(typeof err?.message === 'string' ? err.message : 'the session daemon closed the connection without an answer');
   }
-  return withSpilledResult(response);
+  return withSpilledResult(response, state.tmp ?? os.tmpdir());
 }
 
 /** A result over the worker's inline limit (4 MiB) comes as a file: read it into `result` and delete it, so every command sees the result inline. */
-function withSpilledResult(response: Record<string, unknown>): Record<string, unknown> {
+export function withSpilledResult(response: Record<string, unknown>, tmpDir: string): Record<string, unknown> {
   if (response.ok !== true || typeof response.resultPath !== 'string') return response;
   const file = response.resultPath;
-  // Only a file that the background program made: in its own private folder. Any other path is not read, and not deleted.
+  // Only a file that the background program made: in its own private folder, in its temporary folder. Any other path is not read, and not
+  // deleted.
+  const real = (dir: string) => {
+    try {
+      return fs.realpathSync(dir);
+    } catch {
+      return path.resolve(dir);
+    }
+  };
   const isPlainFile = () => {
     try {
       return fs.lstatSync(file).isFile();
@@ -336,7 +346,7 @@ function withSpilledResult(response: Record<string, unknown>): Record<string, un
       return true; // a file that is gone is reported by the read below
     }
   };
-  if (!path.basename(path.dirname(file)).startsWith('astra-worker-') || !isPlainFile() || (process.platform !== 'win32' && !ownsPrivately(path.dirname(file)))) {
+  if (real(path.dirname(path.dirname(file))) !== real(tmpDir) || !path.basename(path.dirname(file)).startsWith('astra-worker-') || !isPlainFile() || (process.platform !== 'win32' && !ownsPrivately(path.dirname(file)))) {
     return { type: 'response', id: response.id, ok: false, error: { code: 'E_SANDBOX', message: 'the session answered with a file outside its own folder, which was not read', remedy: 'stop the session with `astra session stop` and open the document again' } };
   }
   try {

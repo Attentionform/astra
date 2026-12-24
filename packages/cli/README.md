@@ -101,7 +101,7 @@ Structure, node IDs, and document stats; `--visual` adds spatial telemetry plus 
 ECMA-376 schema conformance and package integrity; never writes.
 
 ### 3. Sanitize Document (`astra sanitize`)
-Removes author names, edit-session ids, document properties and picture metadata, and keeps the text. A document with tracked changes, comments or macros also needs `--profile recipient` (accept, remove, strip) or `--revisions accept|keep`, `--comments remove|keep`, `--macros strip|keep`. `--redact-pii` also redacts emails, phone numbers and card and social security numbers. It lists what stays for you to check, such as hidden text and embedded files.
+Removes author names, edit-session ids, document properties and picture metadata, and keeps the text. A document with tracked changes, comments, macros or hidden text also needs `--profile recipient` (accept tracked changes; remove comments, macros and hidden text) or `--revisions accept|keep`, `--comments remove|keep`, `--macros strip|keep`, `--hidden-text remove|keep`. `--redact-pii` also redacts emails, phone numbers and card and social security numbers. It lists what stays for you to check, such as picture descriptions and embedded files.
 
 ### 4. Atomic Batch Operations (`astra batch`)
 Applies an ops file with rollback; supports `--stream`, `--matrix`, and shortcut flags.

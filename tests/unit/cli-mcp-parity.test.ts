@@ -167,6 +167,7 @@ const TABLE: Record<string, Record<string, Equivalent>> = {
     macros: { cli: 'sanitize --macros' },
     redactPii: { cli: 'sanitize --redact-pii' },
     replacementAuthor: { cli: 'sanitize --replacement-author' },
+    hiddenText: { cli: 'sanitize --hidden-text' },
     zeroRetention: { mcpOnly: 'The CLI always removes the metadata.' },
   },
   normalize_document: { sessionId: SESSION },

@@ -44,7 +44,7 @@ class NotFoundError(AstraError):
 
 
 class NeedsChoiceError(AstraError):
-    """``sanitize`` must be told what to do with tracked changes, comments or macros. Nothing was changed. ``details`` holds ``found`` (the
+    """``sanitize`` must be told what to do with tracked changes, comments, macros or hidden text. Nothing was changed. ``details`` holds ``found`` (the
     counts) and ``required_options``."""
 
 
@@ -87,6 +87,7 @@ _BY_CODE = {
 #: The program behind the SDK also serves the command line and MCP, and its advice names their flags and tools: a Python caller has methods.
 _LIBRARY_WORDS = [
     (re.compile(r"name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS"), "add its folder to Astra(roots=[...])"),
+    (re.compile(r"ask the person who set up ASTra to add (?:that|another) folder"), "add its folder to Astra(roots=[...])"),
     (re.compile(r"start the server with --allowed-dir <folder> to allow another folder"), "add the folder to Astra(roots=[...])"),
     (re.compile(r"; MCP execute_batch allowedDir; CLI batch --allowed-dir|\s*\(CLI --allowed-dir\)"), ""),
     (re.compile(r"--allowed-dir(?: <\w+>)?(?: or ASTRA_EXTRA_DOC_ROOTS)?|ASTRA_EXTRA_DOC_ROOTS"), "Astra(roots=[...])"),

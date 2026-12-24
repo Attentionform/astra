@@ -34,8 +34,27 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **Faster editing and validation.** Precompiled validator, faster XML tree copying, single-pass search, one-call history commits, and single-request Python `inspect()`.
 - `astra serve --http` takes a second token (`--second-token-file` or `ASTRA_SERVER_SECOND_TOKEN`), so a token can be changed with no request refused. It warns at the start when `--cors-origin` lets web pages call it.
 
+### Changed
+
+- `sanitize` asks what to do with hidden text, as it does with comments: `--hidden-text remove|keep` (`hiddenText`, Python `hidden_text`). `--profile recipient` removes it.
+- `batch --matrix` fills `{{column}}` in the document itself, not only in the operations and `--out`; the ops file may be left out, a CSV value may span lines, and a `{{name}}` with no column refuses the run.
+- The built-in `newsletter` and `report` templates have no sample text outside a placeholder: `fill` lists their headlines, quote, table title and key point, and updates the contents entry of a heading it fills.
+- `batch --stream` writes only when something changed: an empty stream leaves the file, its backup and its history alone (`revision: 0`).
+- `preview_revert` returns the saved version as `commitId`, the name every other result uses (it was `targetOid`).
+
 ### Fixed
 
+- Markdown import takes tags written as code and web or mail addresses in angle brackets, finds a picture whose path holds `%20`, and takes an SVG that names its public document type.
+- Markdown export keeps an entity written as text, and writes the numbered lists of a template as lists. Contents links in HTML export lead to their heading.
+- A table of contents bookmarks a heading that already holds another bookmark, so a new `report` has no broken contents entry.
+- Editing a file through a symbolic link writes the file it points at; the link stays.
+- A large result of `astra session` is read only from the temporary folder of the background program.
+- Markdown export escapes a tag between stray backticks of different paragraphs or table cells.
+- Render leaves out an SVG with any document type but the public one of SVG, and no longer leaves out embedded text that only speaks of files and links.
+- The HTTP server counts XML in deeply nested packages, and not the bytes of fonts and PDF files.
+- Sanitize removes the properties and declaration of stored data that it removes.
+- SVG pictures with a web link or an embedded font are drawn in PDF and page pictures again, and `ftp:`, `sms:` links keep their address in HTML and Markdown export.
+- Sanitize keeps only the file name of a link to a file on the author's computer.
 - A report made from a template takes the title you fill in, not its first heading.
 - A revert or redo no longer drops content that another program wrote and history does not hold.
 - Commands that write a file keep its permissions.
@@ -99,7 +118,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Security
 
-- An assistant cannot turn on `allowNetworkReferences` by itself: the person who runs the MCP server allows it with `ASTRA_ALLOW_NETWORK_REFERENCES=1`.
+- An assistant cannot turn on `allowNetworkReferences` by itself, over MCP, through the TypeScript toolkit or through Python `AgentTools`: the person who set up ASTra allows it with `ASTRA_ALLOW_NETWORK_REFERENCES=1`. Your own program code is not affected.
 - The worker protocol does not write through a symbolic link, and the install scripts refuse a plain-HTTP release address.
 - **A drawn document reads no file of your computer.** PDF export and page pictures no longer follow a document to a file on disk, whether it names it as a linked picture, inside an SVG picture, in an imported chunk or in an include field. A document whose references cannot be checked is not drawn.
 - **Sessions of the command line** are trusted only through a folder that is your own and closed to others.

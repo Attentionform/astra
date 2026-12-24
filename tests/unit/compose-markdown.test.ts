@@ -204,6 +204,19 @@ describe('compose code fences', () => {
     expectLineError(() => compileMarkdown('```mermaid\ngraph TD\n```\n'), 1, 'chart');
   });
 
+  it.each([
+    ['in a paragraph', 'Contact <https://example.com> now\n'],
+    ['alone', '<https://example.com>\n'],
+    ['of mail', 'Mail <mailto:foo@bar.com> or <user@example.com>\n'],
+    ['in a heading', '# Title <https://example.com>\n'],
+    ['in a list', '- item <https://example.com>\n'],
+    ['in a table', '| a |\n|---|\n| <https://example.com> |\n'],
+    ['in a footnote', 'Note[^a].\n\n[^a]: See <https://example.com>\n'],
+  ])('takes an address in angle brackets as a link, %s', async (_where, source) => {
+    const result = await composeDocument(DocxParser.createNewDocument('blank'), source);
+    expect(result.success, JSON.stringify(result)).toBe(true);
+  });
+
   it('keeps autolinks and footnote markers literal inside fences', async () => {
     const ops = compileMarkdown('```text\n<https://example.com>\n[^a] literal\n```\n');
     const insert = ops.find((op) => op.action === 'insert');
@@ -244,14 +257,6 @@ describe('compose rejects out-of-scope input', () => {
     ['image', '![alt](pic.png)\n', 1, 'needs the folder'],
     ['html block', '<div>hi</div>\n', 1, 'raw HTML'],
     ['inline html', 'Text <b>bold</b> here\n', 1, 'raw HTML'],
-    ['autolink url', 'Contact <https://example.com> now\n', 1, 'raw HTML'],
-    ['autolink bare', '<https://example.com>\n', 1, 'raw HTML'],
-    ['autolink mailto', 'Mail <mailto:foo@bar.com> here\n', 1, 'raw HTML'],
-    ['autolink email', 'Email <user@example.com> test\n', 1, 'raw HTML'],
-    ['autolink heading', '# Title <https://example.com>\n', 1, 'raw HTML'],
-    ['autolink list item', '- item <https://example.com>\n', 1, 'raw HTML'],
-    ['autolink table cell', '| a |\n|---|\n| <https://example.com> |\n', 1, 'raw HTML'],
-    ['autolink footnote body', 'Note[^a].\n\n[^a]: See <https://example.com>\n', 3, 'image or HTML'],
     ['blockquote table', '> | a | b |\n> | - | - |\n> | 1 | 2 |\n', 1, 'tables inside a quote'],
     ['container fence', '::: note\ntext\n:::\n', 1, 'container fences'],
     ['heading attribute', '# Title {#custom}\n', 1, 'custom heading attributes'],

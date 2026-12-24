@@ -232,12 +232,12 @@ export class TOCManipulator {
             ? `_Toc${tocHash8(`${text}:${headingLevel}:${node.id}`)}_${tocCounter}`
             : `_Toc${Date.now()}_${tocCounter}`;
           {
-            const existingBm = paragraph.getElementsByTagName('w:bookmarkStart')[0];
-            if (existingBm) {
-              const name = existingBm.getAttribute('w:name');
-              if (name && name.startsWith('_Toc')) {
-                bookmarkName = name;
-              }
+            // A heading may hold other bookmarks (a cross-reference target, a template mark): only a contents bookmark serves here.
+            const existing = Array.from(paragraph.getElementsByTagName('w:bookmarkStart'))
+              .map((mark) => mark.getAttribute('w:name') ?? '')
+              .find((name) => name.startsWith('_Toc'));
+            if (existing) {
+              bookmarkName = existing;
             } else {
               // Stamp bookmark into heading XML. OX-12/BX-05: allocate the w:id
               // via the shared safe allocator (max in-use + 1) instead of a

@@ -112,7 +112,7 @@ export const GIT_HISTORY_DESCRIPTIONS: Record<GitHistoryToolName, string> = {
   preview_revert: withSharedDocs(
     'Show what revert_document would restore, without changing anything. ' +
       'Target one commit with steps:N (N saved commits back from the head; 1 is the previous one) or commitId (40 hex characters), not both. ' +
-      'Returns {ok:true,targetOid,targetMessage,stepsBack,affectedFiles,changedValues:[{nodeId,before,after}],dirty,dirtyHandling,totalCommits} ' +
+      'Returns {ok:true,commitId,targetMessage,stepsBack,affectedFiles,changedValues:[{nodeId,before,after}],dirty,dirtyHandling,totalCommits} ' +
       '(changedValues are bounded and say when they pair by position, not identity). Preview first when unsaved edits would be discarded. ' +
       'Example {"sessionId":"sess_abc","steps":1}.'
   ),
@@ -166,10 +166,10 @@ export const PARITY_DESCRIPTIONS: Record<ParityToolName, string> = {
   ),
   sanitize_document: withSharedDocs(
     'Remove what the open document carries without showing: revision ids, author names, document properties and picture data (always). ' +
-      'Tracked changes, comments and macros: say revisions "accept" or "keep", comments "remove" or "keep", macros "strip" or "keep", or profile "recipient" (accept, remove, strip) for a copy to send outside. ' +
+      'Tracked changes, comments, macros and hidden text: say revisions "accept" or "keep", comments "remove" or "keep", macros "strip" or "keep", hiddenText "remove" or "keep", or profile "recipient" (accept, remove, strip) for a copy to send outside. ' +
       'When the document holds some and you did not say, the answer is E_NEEDS_CHOICE with found and requiredOptions and nothing changes: ask the user which they want. ' +
       'The visible text changes only with redactPii:true, which replaces email addresses, phone numbers, US Social Security numbers and card numbers with [redacted]; it does not look for names or postal addresses. ' +
-      'Returns {ok:true,sessionId,revision,dirty,kept,bodyTextRedacted,historyRetained,purgedAuthors,acceptedRevisions,strippedComments,...}. Save after. ' +
+      'Returns {ok:true,sessionId,revision,dirty,kept,bodyTextRedacted,historyRetained,purgedAuthors,acceptedRevisions,strippedComments,removedHiddenText,...}. Save after. ' +
       'Example {"sessionId":"sess_abc","profile":"recipient"}.'
   ),
   normalize_document: withSharedDocs(

@@ -1,4 +1,5 @@
 /** How the Markdown export writes list items: their level, their number, task boxes and the paragraphs that sit under an item. */
+import { listProperties } from './markdown';
 import type { DocumentAST } from '../ast';
 import { NumberingManipulator } from '../manipulators/numbering';
 import { CODE_BLOCK_BASE_INDENT } from '../compose/constants';
@@ -44,7 +45,7 @@ export class MarkdownLists {
 
   /** A numbered or bulleted item. `ordered` says which of the two the export takes it for. */
   item(paragraph: Element | undefined, ordered: boolean): ListLine {
-    const numPr = child(child(paragraph, 'w:pPr'), 'w:numPr');
+    const numPr = paragraph ? listProperties(paragraph, this.ast) : undefined;
     const level = Number(attr(child(numPr, 'w:ilvl')) ?? 0) || 0;
     const marker = ordered ? `${this.count(attr(child(numPr, 'w:numId')) ?? '', level)}.` : '-';
     return { prefix: `${this.indent(level)}${marker} `, dropMark: false };

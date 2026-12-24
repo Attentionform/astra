@@ -44,4 +44,4 @@ The `target` of `reply`, `resolve`, `unresolve` and `delete` is a comment id. Li
 
 ## Before you share the file
 
-A tracked change keeps the old text and the author name. To remove all review data, use `astra sanitize <in> <out> --revisions accept --comments remove` or MCP `sanitize_document`.
+A tracked change keeps the old text and the author name. To remove all review data, use `astra sanitize <in> <out> --profile recipient` (accepts changes; removes comments, macros and hidden text) or MCP `sanitize_document`.

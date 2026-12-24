@@ -112,13 +112,13 @@
  *   sets `w:b`, italic sets `w:i`, code sets a monospace face, links become
  *   real `w:hyperlink` entries with external relationships plus the usual
  *   link color and underline. Combined spans (bold italic, bold link) keep
- *   both properties. Autolinks (`<https://...>`, `<user@...>`) still fail as
- *   raw HTML (write `[text](url)` instead). Bad link schemes (`javascript:`,
+ *   both properties. A web or mail address in angle brackets (`<https://...>`,
+ *   `<user@...>`) is a link. Bad link schemes (`javascript:`,
  *   `data:`, `vbscript:`, `file:`) fail. Images and raw HTML inside text
  *   fail. Unsupported inline markup stays literal text.
  *
  * Fail-closed with `E_VALIDATION` + line number: remote image URLs, raw HTML
- * (block or inline, including autolinks), custom-style syntax (`:::` fences,
+ * (block or inline), custom-style syntax (`:::` fences,
  * `{#id}`/`{.class}` heading attributes), tables, headings or images inside a quote, deeper
  * headings, nested tables (only expressible via HTML, caught by that rule),
  * and any other unlisted block shape. Inputs larger than
