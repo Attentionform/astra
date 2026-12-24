@@ -218,7 +218,7 @@ For scripts and CI:
 
 ```bash
 # one filled copy per row of clients.csv, named from its "client" column
-npx -y @attentionform/astra batch template.docx ops.json --matrix clients.csv --out "{{client}}.docx"
+npx -y @attentionform/astra batch template.docx --matrix clients.csv --out "{{client}}.docx"
 
 # remove personal data before sharing
 npx -y @attentionform/astra sanitize draft.docx clean.docx --profile recipient --redact-pii

@@ -229,3 +229,4 @@ export { closestNames } from './closest-names';
 export { collectAstIdTexts, createdIdsAsSaved } from './tool-layer/lib/mcp/diff';
 export { operationHelp } from './operation-reference';
 export { assertFileUnchanged, isSameFile } from './file-fingerprint';
+export { documentPlaceholderNames, fillDataPlaceholders, DATA_PLACEHOLDER } from './matrix-fill';

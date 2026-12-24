@@ -37,6 +37,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 ### Changed
 
 - `sanitize` asks what to do with hidden text, as it does with comments: `--hidden-text remove|keep` (`hiddenText`, Python `hidden_text`). `--profile recipient` removes it.
+- `batch --matrix` fills `{{column}}` in the document itself, not only in the operations and `--out`; the ops file may be left out, a CSV value may span lines, and a `{{name}}` with no column refuses the run.
 
 ### Fixed
 
