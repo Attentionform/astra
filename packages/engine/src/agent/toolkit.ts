@@ -8,6 +8,7 @@
  * operation: history, revert, redo, the exact original, visual inspection, export, import and the rest). A path from the model goes through the folders
  * named in `roots`, and the model never sees where they are.
  */
+import { networkRefusal } from '../tool-layer/lib/mcp/errors';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { AstraError, Document } from '../api/document';
@@ -208,6 +209,8 @@ export class AgentToolkit {
         return fail('E_VALIDATION', `The operation "${String(refused)}" is not available in the ${this.profile} profile.`, `Use ${EDIT_ACTIONS.join(', ')}, or create the toolkit with profile "full".`);
       }
     }
+    const network = networkRefusal(args);
+    if (network) return this.publish(fail(network.code, network.message, network.remedy));
     const refusedPath = this.resolvePaths(args);
     if (refusedPath) return this.publish(refusedPath);
     if (name === 'visual_inspect' && args['withVisual'] === true) {

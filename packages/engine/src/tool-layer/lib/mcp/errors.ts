@@ -38,6 +38,21 @@ export function shownResult<T>(result: T): T {
   return walk(result) as T;
 }
 
+/**
+ * Loading what a document names on the network is for the person who runs ASTra to allow, not for an assistant: text in a document can ask
+ * an assistant for it. The refusal of an assistant's call that asks for it without that permission; undefined when it may go on.
+ */
+export function networkRefusal(args: unknown): { ok: false; code: 'E_SANDBOX'; message: string; remedy: string } | undefined {
+  if ((args as { allowNetworkReferences?: unknown } | null)?.allowNetworkReferences !== true) return undefined;
+  if (/^(?:1|true|yes|on)$/i.test((process.env.ASTRA_ALLOW_NETWORK_REFERENCES ?? '').trim())) return undefined;
+  return {
+    ok: false,
+    code: 'E_SANDBOX',
+    message: 'Loading what a document names on the network is not allowed here.',
+    remedy: 'Call again without allowNetworkReferences. The person who set up ASTra can allow it with ASTRA_ALLOW_NETWORK_REFERENCES=1.',
+  };
+}
+
 // ── Error contract ───────────────────────────────────────────────────────────
 // Q0b: full central engine set (previously the 7-code subset below;
 // previously-dropped E_LIMIT/E_SECURITY/E_STATE/E_DEPENDENCY/E_AUTH now pass

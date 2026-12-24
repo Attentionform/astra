@@ -99,7 +99,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Security
 
-- An assistant cannot turn on `allowNetworkReferences` by itself: the person who runs the MCP server allows it with `ASTRA_ALLOW_NETWORK_REFERENCES=1`.
+- An assistant cannot turn on `allowNetworkReferences` by itself, over MCP, through the TypeScript toolkit or through Python `AgentTools`: the person who set up ASTra allows it with `ASTRA_ALLOW_NETWORK_REFERENCES=1`. Your own program code is not affected.
 - The worker protocol does not write through a symbolic link, and the install scripts refuse a plain-HTTP release address.
 - **A drawn document reads no file of your computer.** PDF export and page pictures no longer follow a document to a file on disk, whether it names it as a linked picture, inside an SVG picture, in an imported chunk or in an include field. A document whose references cannot be checked is not drawn.
 - **Sessions of the command line** are trusted only through a folder that is your own and closed to others.

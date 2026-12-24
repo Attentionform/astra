@@ -35,7 +35,7 @@ import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 // ── Engine wiring: local lib imports ─────────
 import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine/internal';
 import { closeNativeValidator, expandHomePath, officeVersionChoices, setDuplicateParaIdPolicy } from '@attentionform/astra-engine/internal';
-import { shownResult } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
+import { networkRefusal, shownResult } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
 import { configureOfficeVersion, serverOfficeVersion } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/validation-target';
 import { setOpenValidationTimeoutMs, setStrictValidationDefault, strictValidationDefault } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/baseline-gate';
 import {
@@ -117,21 +117,6 @@ let pendingNotice: string | undefined;
 
 export function setUpdateNotice(line: string | undefined): void {
   pendingNotice = line;
-}
-
-/**
- * Loading what a document names on the network is for the person who runs the server to allow, not for the assistant: text in a document
- * can ask an assistant for it.
- */
-function networkRefusal(args: unknown): Record<string, unknown> | undefined {
-  if ((args as { allowNetworkReferences?: unknown } | null)?.allowNetworkReferences !== true) return undefined;
-  if (/^(?:1|true|yes|on)$/i.test((process.env.ASTRA_ALLOW_NETWORK_REFERENCES ?? '').trim())) return undefined;
-  return {
-    ok: false,
-    code: 'E_SANDBOX',
-    message: 'This server does not load what a document names on the network.',
-    remedy: 'Call again without allowNetworkReferences. The person who set up ASTra can allow it with ASTRA_ALLOW_NETWORK_REFERENCES=1 in the server settings.',
-  };
 }
 
 function toTextResult(raw: unknown): TextResult {

@@ -5,6 +5,7 @@
  * Parsed documents stay in memory between requests, so a request costs no start-up. The protocol is written in `docs/worker-protocol.md`; this file
  * is the whole implementation of it. Standard output carries protocol lines only; logs go to standard error.
  */
+import { networkRefusal } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -218,6 +219,9 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
               : tool.handler(store, params);
           // `onlyRoots` narrows one request: an agent's call reaches these folders and no other. It never widens what the worker was started with.
           let raw: unknown;
+          // A request scoped for an agent comes from an assistant; one without comes from the program that holds the document.
+          const network = onlyRoots ? networkRefusal(params) : undefined;
+          if (network) return settle({ type: 'response', id, ok: false, error: { code: network.code, message: network.message, remedy: network.remedy } });
           if (onlyRoots) {
             const served = scoped ? withExtraRoots(scoped, path.delimiter, getMcpAllowedRoots) : getMcpAllowedRoots();
             const narrowed = onlyRoots.filter((dir) => served.some((root) => isPathInsideDir(canonicalizeForAsset(path.resolve(dir)), canonicalizeForAsset(path.resolve(root)))));
