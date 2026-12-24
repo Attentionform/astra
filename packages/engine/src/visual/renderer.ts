@@ -30,10 +30,8 @@ import {
 import { endedEarly, renderClock, RenderTimeoutError, runSoffice, type RenderClock } from './soffice';
 import { runPlan } from './render-plan';
 import {
-  analyseReferences,
   buildReferenceReport,
   effectiveAllowNetworkReferences,
-  emptyReferenceReport,
   neutraliseReferences,
   removeUpdateFields,
   type ReferenceReport,
@@ -423,21 +421,11 @@ export async function renderDocxToImages(
   if (rasterizerPlan.engines.length === 0) missing.push('pdftoppm');
   if (missing.length > 0) throw createDependencyError(missing);
 
-  // Network references: neutralised on the render copy unless the caller allowed them. A failure to check
-  // fails the render (fail closed); in allowed mode the scan only reports, so its failure is not fatal.
-  let renderBytes = docxBuffer;
-  let references: ReferenceReport;
-  if (allowRefs) {
-    try {
-      references = buildReferenceReport(true, analyseReferences(docxBuffer, { mutate: false }));
-    } catch {
-      references = { ...emptyReferenceReport(true), scanFailed: true };
-    }
-  } else {
-    const neutralised = neutraliseReferences(docxBuffer);
-    renderBytes = neutralised.docx;
-    references = buildReferenceReport(false, neutralised);
-  }
+  // References outside the document are neutralised on the render copy; network ones stay when the caller allowed them.
+  // Files of this computer are never read, whatever was allowed, so a document that cannot be checked is not rendered.
+  const neutralised = neutraliseReferences(docxBuffer, { keepNetwork: allowRefs });
+  let renderBytes = neutralised.docx;
+  const references: ReferenceReport = buildReferenceReport(allowRefs, neutralised);
   renderBytes = removeUpdateFields(renderBytes);
   const hasToc = hasTableOfContents(renderBytes);
 

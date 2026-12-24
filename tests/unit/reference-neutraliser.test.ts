@@ -82,9 +82,12 @@ describe('inspectFieldInstruction', () => {
     expect(v?.class).toBe('network');
     expect(v?.rewritten).toBe(` INCLUDEPICTURE "${INERT_TARGET}" \\d \\* MERGEFORMATINET `);
   });
-  it('leaves a local file alone', () => {
-    expect(inspectFieldInstruction(' INCLUDEPICTURE "C:\\\\pics\\\\a.png" \\d')?.class).toBe('local');
-    expect(inspectFieldInstruction(' INCLUDEPICTURE "C:\\\\pics\\\\a.png" \\d')?.rewritten).toBeUndefined();
+  it('takes a file of this computer out of the instruction, and leaves a converter or bookmark name', () => {
+    const picture = inspectFieldInstruction(' INCLUDEPICTURE "C:\\\\pics\\\\a.png" \\d');
+    expect(picture?.class).toBe('local');
+    expect(picture?.rewritten).not.toContain('a.png');
+    expect(inspectFieldInstruction(' LINK Excel.Sheet.12 "C:\\\\a.xlsx" "Sheet1!A1:B2"')?.rewritten).toContain('Excel.Sheet.12');
+    expect(inspectFieldInstruction(' INCLUDETEXT bm')?.rewritten).toBeUndefined();
   });
   it('handles quoted and unquoted UNC paths and doubled backslashes', () => {
     expect(inspectFieldInstruction(' INCLUDETEXT "\\\\\\\\host\\\\share\\\\a.docx" bm')?.class).toBe('network');
@@ -137,7 +140,7 @@ describe('relationships', () => {
   ];
   const docx = buildDocx({ rels });
 
-  it('retargets network references in place, keeps ids, and leaves hyperlinks, local and embedded parts', () => {
+  it('retargets references outside the package in place, keeps ids, and leaves hyperlinks and parts of the package', () => {
     const a = neutraliseReferences(docx);
     expect(a.changed).toBe(true);
     const out = readPart(a.docx, 'word/_rels/document.xml.rels');
@@ -146,8 +149,8 @@ describe('relationships', () => {
     expect(out).not.toContain('SECRET');
     expect(out).not.toContain('PASS');
     for (const id of ['rId1', 'rId2', 'rId3', 'rId4', 'rId5', 'rId6', 'rId7', 'rId8']) expect(out).toContain(`Id="${id}"`);
-    expect(out.match(new RegExp(`Target="${INERT_TARGET}"`, 'g'))?.length).toBe(4); // rId1, rId2, rId7, rId8
-    expect(out).toContain('Target="C:\\pics\\local.png"');
+    expect(out.match(new RegExp(`Target="${INERT_TARGET}"`, 'g'))?.length).toBe(5); // rId1, rId2, rId4, rId7, rId8
+    expect(out).not.toContain('local.png');
     expect(out).toContain('Target="media/image1.png"');
     expect(out).toContain('Target="embeddings/oleObject1.bin"');
     // the hyperlink is untouched (it is only followed on click)
@@ -334,7 +337,8 @@ describe('fields in the document body', () => {
       });
       it('a simple field in the result part, or in a field of another type, changes nothing', () => {
         const result = `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> INCLUDETEXT "local.docx" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${simple('shown')}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
-        expect(neutraliseReferences(buildDocx({ body: result })).changed).toBe(false);
+        const kept = readPart(neutraliseReferences(buildDocx({ body: result })).docx, 'word/document.xml');
+        expect(kept).toContain('QUOTE &quot;shown&quot;');
         expect(neutraliseReferences(buildDocx({ body: outer('IF 1 = 1 "', simple('plain'), '<w:r><w:instrText xml:space="preserve">" ""</w:instrText></w:r>') })).changed).toBe(false);
       });
       it('a simple field with a network INCLUDEPICTURE inside is still judged on its own', () => {
@@ -347,7 +351,7 @@ describe('fields in the document body', () => {
     it('a nested field in the result part of a field is not an argument', () => {
       const body = `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> INCLUDETEXT "local.docx" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${quote('shown')}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
       const a = neutraliseReferences(buildDocx({ body }));
-      expect(a.changed).toBe(false);
+      expect(readPart(a.docx, 'word/document.xml')).toContain('shown');
       expect(a.local).toHaveLength(1);
     });
     it('the nested field is still judged on its own', () => {
@@ -386,11 +390,11 @@ describe('fields in the document body', () => {
     expect(xml).not.toContain('cmd.exe');
     expect(a.found[0]).toMatchObject({ type: 'DDEAUTO', class: 'dde' });
   });
-  it('keeps a local field and reports it as local', () => {
+  it('takes the path out of a local field, keeps what it shows, and reports it as local', () => {
     const body = `<w:p>${complexField([' INCLUDEPICTURE "C:\\\\pics\\\\a.png" \\d'])}</w:p>`;
     const clean = buildDocx({ body });
     const a = neutraliseReferences(clean);
-    expect(a.docx).toBe(clean);
+    expect(readPart(a.docx, 'word/document.xml')).not.toContain('a.png');
     expect(a.local).toHaveLength(1);
   });
   it('works with an unprefixed default namespace, another prefix and the strict namespace', () => {

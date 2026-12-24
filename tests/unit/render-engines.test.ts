@@ -365,14 +365,13 @@ describe.skipIf(!POSIX)('network references through the render path', () => {
     expect(r.references?.networkReferencesAllowed).toBe(false);
   });
 
-  it('a package that cannot be checked fails closed before any renderer runs, and allowed mode still renders', async () => {
+  it('a package that cannot be checked is refused before any renderer runs, whether or not network references are allowed', async () => {
     process.env.FAKE_LOG = path.join(tmpBase, 'log');
     const bad = Buffer.from('this is not a zip');
-    await expect(renderDocxToImages(bad, { sofficeBin: bins.soffice, pdftoppmBin: bins.pdftoppm })).rejects.toMatchObject({ code: 'E_SECURITY', remedy: expect.stringMatching(/allow-network-references/) });
+    await expect(renderDocxToImages(bad, { sofficeBin: bins.soffice, pdftoppmBin: bins.pdftoppm })).rejects.toMatchObject({ code: 'E_SECURITY', remedy: expect.stringMatching(/Repair the document/) });
+    await expect(renderDocxToImages(bad, { sofficeBin: bins.soffice, pdftoppmBin: bins.pdftoppm, allowNetworkReferences: true })).rejects.toMatchObject({ code: 'E_SECURITY' });
     expect(logRows(process.env.FAKE_LOG)).toEqual([]);
     expect(leftovers()).toEqual([]);
-    const r = await renderDocxToImages(bad, { sofficeBin: bins.soffice, pdftoppmBin: bins.pdftoppm, allowNetworkReferences: true });
-    expect(r.references).toMatchObject({ networkReferencesAllowed: true, scanFailed: true });
   });
 
   it('a valid document with UTF-16 XML parts renders by default, and its network field is still neutralised', async () => {
