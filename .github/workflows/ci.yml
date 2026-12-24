@@ -249,3 +249,6 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./tests/fixtures/windows-locked-restore.ps1
+      - name: Verify that setup finds the Windows Documents folder
+        if: runner.os == 'Windows'
+        run: npx vitest run tests/unit/documents-folder.test.ts

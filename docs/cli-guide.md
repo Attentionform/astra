@@ -631,7 +631,7 @@ astra mcp remove all
 | `cursor` | Cursor | `~/.cursor/mcp.json` |
 | `vscode` | VS Code (Copilot) and Copilot CLI | `~/.copilot/mcp-config.json` (or in `$COPILOT_HOME`) |
 
-Only the `astra` entry is written. The file is first copied to `<file>.astra-backup`, comments and other settings stay, and a file that is not valid JSON is left as it is. `--allowed-dir` (repeatable) names the folders the assistant may read and write through ASTra; without it that is your Documents folder. Restart the assistant afterwards.
+Only the `astra` entry is written. The file is first copied to `<file>.astra-backup`, comments and other settings stay, and a file that is not valid JSON is left as it is. `--allowed-dir` (repeatable) names the folders the assistant may read and write through ASTra; without it that is your Documents folder (on Windows, the one Windows names, also when OneDrive has moved it). Restart the assistant afterwards.
 
 ---
 

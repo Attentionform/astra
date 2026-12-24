@@ -14,7 +14,7 @@ import { readState, scriptOf, stateFile, writeState } from '@attentionform/astra
 import { looksLikeAstra, missingProgram, registrationCommand, startsThisProgram } from './entries';
 import { allowedDirError } from './named-files';
 import { doctorChecks, printChecks } from './doctor-cmd';
-import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Env } from './mcp-register';
+import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Env, documentsFolder } from './mcp-register';
 import { installInto, removeSkill, skillRoot, skillTargets } from './skill-cmd';
 
 /** Asks one question and gives the answer. */
@@ -67,7 +67,7 @@ function folderTyped(answer: string, env: Env): string {
 
 /** Asks for one folder after another until an empty answer. Null when no folder was named. */
 async function askFolders(out: GlobalOpts, ask: Ask, env: Env): Promise<string[] | null> {
-  const documents = path.join(env.home, 'Documents');
+  const documents = documentsFolder(env);
   const suggestion = isFolder(documents) ? documents : null;
   const folders: string[] = [];
   print(out, 'Which folders may the assistants read and write through ASTra? Give one at a time.');
@@ -246,7 +246,7 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
         else needsFolder.push(id);
       }
       if (needsFolder.length > 0) {
-        const documents = path.join(env.home, 'Documents');
+        const documents = documentsFolder(env);
         const dirs = ask ? await askFolders(out, ask, env) : isFolder(documents) ? [documents] : null;
         if (dirs === null) return usage(out, 'setup: say which folder the assistants may read and write with --allowed-dir <dir>');
         for (const id of needsFolder) foldersOf.set(id, dirs);

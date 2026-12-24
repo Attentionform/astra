@@ -7,7 +7,7 @@ import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { selfCommand } from './self-command';
 import { registrationCommand } from './entries';
 import { allowedDirError } from './named-files';
-import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Change, type Env } from './mcp-register';
+import { ASSISTANTS, currentCommand, currentEnv, documentsFolder, isDetected, register, unregister, type Change, type Env } from './mcp-register';
 
 export const MCP_SUBCOMMANDS = ['add', 'remove', 'list'];
 
@@ -24,7 +24,7 @@ const failure = (assistant: string, err: unknown): Result => ({
 /** The folders the server may read and write: those given, else the Documents folder. */
 function folders(given: string[], env: Env): string[] | string {
   if (given.length === 0) {
-    const documents = path.join(env.home, 'Documents');
+    const documents = documentsFolder(env);
     if (!fs.existsSync(documents)) return 'mcp add: say which folder the assistant may read and write with --allowed-dir <dir> (there is no Documents folder to use)';
     return [documents];
   }

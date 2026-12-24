@@ -34,6 +34,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **OneDrive and other moved Documents folders.** On Windows, `astra setup` and `astra mcp add` now ask Windows where your Documents folder is, instead of assuming it is in your home folder.
 - A refusal for a path outside the allowed folders names those folders, the same way from every tool, with your home folder written as `~`. Before, some tools hid them and others showed the full path. A tool accepts `~/…` as a path.
 - A path with spaces is hidden whole in errors: no part of a folder or user name stays behind.
 - `astra replace` reports the count of what it replaced as a note, not as a warning.

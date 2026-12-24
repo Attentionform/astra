@@ -17,9 +17,27 @@ export interface Env {
   home: string;
   platform: NodeJS.Platform;
   vars: NodeJS.ProcessEnv;
+  /** Where the system says the Documents folder is, on a system that lets it be moved. */
+  documents?: () => string | null;
 }
 
-export const currentEnv = (): Env => ({ home: os.homedir(), platform: process.platform, vars: process.env });
+/** On Windows the Documents folder can be moved, as OneDrive does, so Windows is asked where it is. Null when it does not say. */
+function windowsDocuments(): string | null {
+  const powershell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetFolderPath('MyDocuments')";
+  const result = spawn.sync(powershell, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 10_000 });
+  const found = result.status === 0 ? result.stdout.replace(/^\uFEFF/, '').trim() : '';
+  return path.isAbsolute(found) ? found : null;
+}
+
+/** Windows answers for the signed-in account, so it is not asked when the home folder is set to another place. */
+export const currentEnv = (): Env => {
+  const env: Env = { home: os.homedir(), platform: process.platform, vars: process.env };
+  if (env.platform === 'win32' && path.resolve(env.home).toLowerCase() === path.resolve(os.userInfo().homedir).toLowerCase()) env.documents = windowsDocuments;
+  return env;
+};
+
+export const documentsFolder = (env: Env): string => env.documents?.() ?? path.join(env.home, 'Documents');
 
 interface JsonAssistant {
   kind: 'json';
