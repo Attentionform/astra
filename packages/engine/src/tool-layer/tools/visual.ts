@@ -28,7 +28,7 @@ import { assertPathAllowed } from './compose-document';
 import { DocxParser, getEngineErrorCode, getVisualArtifactsDir, renderDocxToImages, type DocumentAST, type EngineErrorCode, type RasterizerReport, type MarkupReport, type ReferenceReport, type RendererReport, type TocReport, type VisualImageFormat } from '../../internal';
 import { AdmZip, buildVisualTelemetry, estimateTokenCount, hasVisualPdfBackend as hasPdfBackend, VISUAL_PROMPT_LAW, VISUAL_TELEMETRY_TOKEN_BUDGET, VISUAL_VERIFY_RULE, writeFileNoFollowSync, type VisualPageMap, type VisualTelemetry } from '../../internal';
 import { NETWORK_REFERENCES_PARAM_NOTE, SHOW_MARKUP_PARAM_NOTE, mcpFlagNames, renderNotes } from '../lib/mcp/render-notes';
-import { redactHostPaths } from '../../sandbox/paths';
+import { pathsForModel } from '../lib/mcp/errors';
 
 /** Legacy argv helper; opt-in renders use the withVisual tool param (startup rejects unknown flags). */
 export const MCP_VISUAL_FLAG = '--with-visual';
@@ -103,7 +103,7 @@ export interface VisualInspectOk {
 }
 
 function visualError(code: McpVisualErrorCode, message: string, remedy: string): McpVisualError {
-  return { ok: false, code, message, remedy };
+  return { ok: false, code, message: pathsForModel(message), remedy: pathsForModel(remedy) };
 }
 
 /**
@@ -119,7 +119,7 @@ export function mapVisualRenderError(err: unknown): McpVisualError {
         ? String((err as { remedy?: unknown }).remedy)
         : 'Install LibreOffice and poppler-utils (on Windows Word or the built-in page renderer also work), or inspect without withVisual.';
     const msg = err instanceof Error ? err.message : String(err);
-    return visualError('E_DEPENDENCY', mcpFlagNames(redactHostPaths(msg)), mcpFlagNames(redactHostPaths(remedy)));
+    return visualError('E_DEPENDENCY', mcpFlagNames(pathsForModel(msg)), mcpFlagNames(pathsForModel(remedy)));
   }
   const msg = err instanceof Error ? err.message : String(err);
   if (preserved !== undefined) {
@@ -127,9 +127,9 @@ export function mapVisualRenderError(err: unknown): McpVisualError {
       (err as { remedy?: unknown })?.remedy && typeof (err as { remedy?: unknown }).remedy === 'string'
         ? String((err as { remedy?: unknown }).remedy)
         : 'Retry telemetry-only (withVisual:false) or fix the document and retry.';
-    return visualError(preserved, mcpFlagNames(`visual_inspect: render failed: ${redactHostPaths(msg.slice(0, 1000))}`), mcpFlagNames(redactHostPaths(remedy)));
+    return visualError(preserved, mcpFlagNames(`visual_inspect: render failed: ${pathsForModel(msg.slice(0, 1000))}`), mcpFlagNames(pathsForModel(remedy)));
   }
-  return visualError('E_IO', `visual_inspect: render failed: ${redactHostPaths(msg.slice(0, 1000))}`, 'Retry telemetry-only (withVisual:false) or fix the document and retry.');
+  return visualError('E_IO', `visual_inspect: render failed: ${pathsForModel(msg.slice(0, 1000))}`, 'Retry telemetry-only (withVisual:false) or fix the document and retry.');
 }
 
 /**

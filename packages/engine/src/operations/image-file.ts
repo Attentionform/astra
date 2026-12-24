@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { toError } from '../errors';
 import { assertNoSvgActiveContent, assertNoXxe, assertNoXxeAdjacent } from '../ooxml/xxe-guard';
-import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
+import { canonicalizeForAsset, hasUriScheme, isPathInsideDir, expandHomePath } from '../sandbox/paths';
 
 /**
  * Decoded-byte cap for batch `filePath` image reads. Matches the inline
@@ -26,7 +26,7 @@ export function assertImageAllowedDir(allowedDir: string | undefined): string {
         '(engine OperationEngineOptions or per-batch allowedDir; MCP execute_batch allowedDir; CLI batch --allowed-dir)'
     );
   }
-  const trimmed = allowedDir.trim();
+  const trimmed = expandHomePath(allowedDir.trim());
   if (trimmed.includes('\0') || /%00/i.test(trimmed) || trimmed.includes('\n') || trimmed.includes('\r')) {
     throw toError(
       'E_VALIDATION',
@@ -68,7 +68,7 @@ export function assertImageAllowedDir(allowedDir: string | undefined): string {
  * in the F42 envelope shape. Returns the canonical absolute path.
  */
 export function resolveImageFilePath(allowedDir: string, filePath: string): string {
-  const trimmed = filePath.trim();
+  const trimmed = expandHomePath(filePath.trim());
   if (trimmed.includes('\0') || /%00/i.test(trimmed) || trimmed.includes('\n') || trimmed.includes('\r')) {
     throw toError(
       'E_VALIDATION',

@@ -22,7 +22,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### New
 
-- **One-step assistant setup (`astra setup`).** Finds the AI assistants on your computer, asks which to connect and which folder they may read and write, installs the skill and the MCP server, and runs `astra doctor`. Flags answer the questions for scripts; `--remove` takes out only the skill folders ASTra made and server entries that start the same program. Refuses to register a temporary `npx` copy before installing anything.
+- **One-step assistant setup (`astra setup`).** Finds the AI assistants on your computer, asks which to connect and which folders they may read and write (one at a time), installs the skill and the MCP server, and runs `astra doctor`. Flags answer the questions for scripts; `--remove` takes out only the skill folders ASTra made and server entries that start the same program. Refuses to register a temporary `npx` copy before installing anything.
 - **Manage MCP entries (`astra mcp add | remove | list`).** Adds, removes, or lists the `astra` MCP server for Claude Code, OpenAI Codex, Gemini CLI, Antigravity, opencode, Cursor, and VS Code. Writes only the `astra` entry after saving `<file>.astra-backup`, and keeps comments and other settings.
   - **VS Code and opencode locations.** VS Code writes to `~/.copilot/mcp-config.json` (or `$COPILOT_HOME`), where Copilot reads it. opencode writes to `~/.config/opencode/opencode.json` or `.jsonc` (under `$XDG_CONFIG_HOME` when set) under `mcp.servers` (opencode 2) and moves an entry from the older `mcp` location; its skill folder also follows `$XDG_CONFIG_HOME`.
 - **Standalone program and install scripts.** Single-file downloads need no Node.js. `install.sh` and `install.ps1` verify SHA-256 checksums, upgrade in place, uninstall, and run `astra setup` (skip with `--no-setup` / `-NoSetup`). Both keep licence files in `astra-licenses/` beside the program and remove them on uninstall. `install.sh` handles `file://` URLs with `wget` and refuses empty `--assistants` or `--allowed-dir` values. `install.ps1` continues uninstalling even if `astra.exe` cannot run, and uses a unique `.old` name so repeated upgrades work while old binaries are still in use.
@@ -34,6 +34,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A refusal for a path outside the allowed folders names those folders, the same way from every tool, with your home folder written as `~`. Before, some tools hid them and others showed the full path. A tool accepts `~/…` as a path.
 - A path with spaces is hidden whole in errors: no part of a folder or user name stays behind.
 - `astra replace` reports the count of what it replaced as a note, not as a warning.
 - `astra serve --http` refuses `visual_inspect`'s `outputDir` with its own message, also when it is a path.

@@ -15,6 +15,7 @@ import { composeDocument } from '../../compose/markdown';
 import { isMarkdownTemplateRef, loadMarkdownTemplate, type LoadedMarkdownTemplate } from '../../compose/markdown-template-file';
 import type { ExecutionResult } from '../../operation-engine';
 import type { PlaceholderHit } from '../../placeholders';
+import { pathsForModel } from '../lib/mcp/errors';
 
 /** Templates mirrored from the CLI `create` command: the engine's built-in set. */
 export const NEW_DOCUMENT_TEMPLATES = TEMPLATE_NAMES;
@@ -98,7 +99,7 @@ function newDocError(
   message: string,
   remedy: string
 ): NewDocumentErr {
-  return { ok: false, code, message, remedy };
+  return { ok: false, code, message: pathsForModel(message), remedy: pathsForModel(remedy) };
 }
 
 /**

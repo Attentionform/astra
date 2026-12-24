@@ -51,16 +51,39 @@ async function askAssistants(out: GlobalOpts, ask: Ask, found: string[]): Promis
   return [];
 }
 
-async function askFolder(out: GlobalOpts, ask: Ask, env: Env): Promise<string | null> {
+/**
+ * A folder as a person gives it at a question: typed, pasted with the quotes a file manager adds, or dragged into a terminal that puts a
+ * backslash before each space.
+ */
+function folderTyped(answer: string, env: Env): string {
+  const bare = answer.replace(/^(["'])(.*)\1$/, '$2');
+  const dir = path.resolve(expandHome(bare, env));
+  if (isFolder(dir) || env.platform === 'win32' || bare !== answer) return dir;
+  const unescaped = path.resolve(expandHome(bare.replace(/\\(.)/g, '$1'), env));
+  return isFolder(unescaped) ? unescaped : dir;
+}
+
+/** Asks for one folder after another until an empty answer. Null when no folder was named. */
+async function askFolders(out: GlobalOpts, ask: Ask, env: Env): Promise<string[] | null> {
   const documents = path.join(env.home, 'Documents');
   const suggestion = isFolder(documents) ? documents : null;
-  for (let tries = 0; tries < 3; tries++) {
-    const answer = (await ask(`Folder the assistants may read and write through ASTra${suggestion ? ` [${suggestion}]` : ''}: `)).trim();
-    const dir = answer === '' ? suggestion : path.resolve(expandHome(answer, env));
-    if (dir !== null && isFolder(dir)) return dir;
-    print(out, dir === null ? 'Name a folder.' : `"${dir}" is not a folder.`);
+  const folders: string[] = [];
+  print(out, 'Which folders may the assistants read and write through ASTra? Give one at a time.');
+  for (let misses = 0; misses < 3; ) {
+    const hint = folders.length > 0 ? ' (Enter to finish)' : suggestion ? ` [${suggestion}]` : '';
+    const answer = (await ask(`Folder ${folders.length + 1}${hint}: `)).trim();
+    if (answer === '' && folders.length > 0) return folders;
+    const dir = answer === '' ? suggestion : folderTyped(answer, env);
+    if (dir !== null && isFolder(dir)) {
+      if (folders.includes(dir)) print(out, `"${dir}" is in the list already.`);
+      else folders.push(dir);
+      misses = 0;
+    } else {
+      print(out, dir === null ? 'Name a folder.' : `"${dir}" is not a folder.`);
+      misses++;
+    }
   }
-  return null;
+  return folders.length > 0 ? folders : null;
 }
 
 /** The folders that an entry names with --allowed-dir. */
@@ -221,9 +244,9 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
       }
       if (needsFolder.length > 0) {
         const documents = path.join(env.home, 'Documents');
-        const dir = ask ? await askFolder(out, ask, env) : isFolder(documents) ? documents : null;
-        if (dir === null) return usage(out, 'setup: say which folder the assistants may read and write with --allowed-dir <dir>');
-        for (const id of needsFolder) foldersOf.set(id, [dir]);
+        const dirs = ask ? await askFolders(out, ask, env) : isFolder(documents) ? [documents] : null;
+        if (dirs === null) return usage(out, 'setup: say which folder the assistants may read and write with --allowed-dir <dir>');
+        for (const id of needsFolder) foldersOf.set(id, dirs);
       }
     }
 

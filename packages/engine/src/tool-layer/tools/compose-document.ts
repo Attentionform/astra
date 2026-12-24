@@ -25,6 +25,8 @@ import {
   sanitizeMcpClientMessage,
   type BatchOpCreatedIds,
 } from '../lib/mcp-tool-adapter';
+import { expandHomePath } from '../../sandbox/paths';
+import { pathsForModel } from '../lib/mcp/errors';
 
 /** Upper bound on the Markdown source per call (chars). Larger sources should be split by the caller. */
 export const COMPOSE_MARKDOWN_MAX = 500000;
@@ -201,8 +203,8 @@ function composeError(
   return {
     ok: false,
     code,
-    message: rewritePhantomMcpToolNames(message),
-    remedy: rewritePhantomMcpToolNames(remedy),
+    message: rewritePhantomMcpToolNames(pathsForModel(message)),
+    remedy: rewritePhantomMcpToolNames(pathsForModel(remedy)),
   };
 }
 
@@ -267,7 +269,7 @@ export function assertPathAllowed(allowedDir: string, roots: string[]): string {
       remedy: 'Remove line breaks from the path and retry.',
     });
   }
-  const trimmed = allowedDir.trim();
+  const trimmed = expandHomePath(allowedDir.trim());
   const segments = trimmed.split(/[\\/]/);
   if (segments.includes('..')) {
     throw Object.assign(new Error('allowedDir contains forbidden ".." traversal'), {

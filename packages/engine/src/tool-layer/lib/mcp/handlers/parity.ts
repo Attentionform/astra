@@ -47,6 +47,7 @@ import {
   SanitizeDocumentSchema,
   ValidateDocumentSchema,
 } from '../schemas';
+import { expandHomePath } from '../../../../sandbox/paths';
 
 /** Import file cap (bytes): single source is the compose Markdown cap. */
 const IMPORT_FILE_MAX_BYTES = COMPOSE_MARKDOWN_MAX;
@@ -493,7 +494,7 @@ export function readImportMarkdownFile(rawPath: unknown, roots: string[] = getMc
   if (rawPath.includes('\n') || rawPath.includes('\r')) {
     throw toError('E_SANDBOX', 'import path contains forbidden line break', 'Remove line breaks from the path and retry.');
   }
-  const trimmed = rawPath.trim();
+  const trimmed = expandHomePath(rawPath.trim());
   const segments = trimmed.split(/[\\/]/);
   if (segments.includes('..')) {
     throw toError('E_SANDBOX', 'import path contains forbidden ".." traversal', 'Use a path inside the workspace documents directory.');

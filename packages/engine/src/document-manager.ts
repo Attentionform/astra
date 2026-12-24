@@ -16,6 +16,7 @@ import { lintDocumentStyle, chartXmlGetterForAst, type StyleWarning } from './st
 import {
   canonicalizeForAsset as canonicalizeForSandbox,
   isPathInsideDir,
+  expandHomePath,
 } from './sandbox/paths';
 import { extraRootsSetting, onlyRootsScoped } from './sandbox/extra-roots';
 
@@ -1314,7 +1315,7 @@ export function validateSandboxDocumentPath(rawPath: unknown): string {
   if (rawPath.includes('\n') || rawPath.includes('\r')) {
     throw new Error('Document path contains forbidden line break');
   }
-  const trimmed = rawPath.trim();
+  const trimmed = expandHomePath(rawPath.trim());
   if (trimmed.includes('\0') || /%00/i.test(trimmed)) {
     throw new Error('Document path contains a null byte');
   }

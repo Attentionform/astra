@@ -6,6 +6,7 @@ import * as path from 'path';
 import { randomUUID, createHash } from 'crypto';
 import { type DocumentAST, type DocxParserMacroOptions, DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, type OriginalInfo, type StyleGuideConfig } from '../../internal';
 import { commitStateIfDiffersFromHead, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, chosenAuthor, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
+import { abbreviateHome, expandHomePath } from '../../sandbox/paths';
 
 /**
  * Sprint-2 Muse session store (MCP Lean-6 backing).
@@ -551,8 +552,8 @@ export function describeAllowedFolders(): string {
   const named = getExistingExtraRoots();
   if (onlyRootsScoped()) return 'inside the folders you were given';
   if (named.length > 0) {
-    // The folders are not named: an answer goes to a model, which must not learn where files live on the host.
-    return `inside the folder${named.length > 1 ? 's' : ''} this server allows (--allowed-dir)`;
+    // Written from ~ here too: this text also goes into answers that are not redacted afterwards.
+    return `inside ${[...new Set(named)].map(abbreviateHome).join(' or ')}`;
   }
   return 'inside ./documents or the system temp folder, or start the server with --allowed-dir <folder> to allow another folder';
 }
@@ -582,7 +583,7 @@ function getExistingExtraRoots(): string[] {
     const p = part.trim();
     if (!p) continue;
     try {
-      const resolved = path.resolve(p);
+      const resolved = path.resolve(expandHomePath(p));
       const stat = fs.statSync(resolved);
       if (!stat.isDirectory()) continue;
       out.push(resolved);
@@ -671,7 +672,7 @@ export function validateDocPath(rawPath: unknown, extensions: readonly string[] 
       remedy: 'Remove line breaks from the path and retry.',
     });
   }
-  const trimmed = rawPath.trim();
+  const trimmed = expandHomePath(rawPath.trim());
   if (trimmed.includes('\0') || /%00/i.test(trimmed)) {
     throw Object.assign(new Error('Document path contains a null byte'), {
       code: 'E_SANDBOX',

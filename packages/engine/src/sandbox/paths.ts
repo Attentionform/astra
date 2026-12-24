@@ -284,11 +284,54 @@ export function writeFileNoFollowSync(
   assertWriteTargetNoSymlink(path.resolve(target));
 }
 
+/** `~` and `~/…` (on Windows `~\…` too) name the home folder, as in a shell; any other path is returned as it is. */
+export function expandHomePath(value: string): string {
+  if (value !== '~' && !value.startsWith('~/') && !(process.platform === 'win32' && value.startsWith('~\\'))) return value;
+  // Joined as text: a ".." after the ~ must still be there for the checks that refuse it.
+  return `${os.homedir()}${value.slice(1)}`;
+}
+
+/** The path as the file system spells it (long names on Windows, links followed), as far as it exists. */
+function realName(value: string): string {
+  let head = value;
+  const tail: string[] = [];
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync.native(head), ...tail);
+    } catch {
+      const up = path.dirname(head);
+      if (up === head) return value;
+      tail.unshift(path.basename(head));
+      head = up;
+    }
+  }
+}
+
+/** A path in the home folder written from `~`, so that it can be shown without the account name; any other path is returned as it is. */
+export function abbreviateHome(value: string): string {
+  const home = os.homedir();
+  if (home.length <= path.parse(home).root.length) return value;
+  const shape = (text: string): string => (process.platform === 'win32' ? text.replace(/\//g, '\\').toLowerCase() : text);
+  const from = (text: string, folder: string): string | undefined => {
+    const rest = text.slice(folder.length);
+    // What follows the folder is a separator or the punctuation of a sentence, so that /home/ann is not found in /home/anna.
+    return shape(text).startsWith(shape(folder)) && /^(?:[\\/]|[.,;:]*$)/.test(rest) ? `~${rest}` : undefined;
+  };
+  const end = /[.,;:]*$/.exec(value)![0];
+  const real = (): string | undefined => {
+    if (!path.isAbsolute(value)) return undefined;
+    const found = from(realName(value.slice(0, value.length - end.length)), realName(home));
+    return found === undefined ? undefined : found + end;
+  };
+  return from(value, home) ?? real() ?? value;
+}
+
 /**
  * Text for a caller that must not learn where files live on the host (an AI agent, a client of a shared server):
  * every absolute path is replaced with `[redacted-path]`. POSIX homes, temp and system folders, macOS
- * `/private` and `/Users`, Windows drive letters and UNC shares are covered; a relative path is kept. `keep`
- * may spare a path the caller already knows (one inside the folders it works in).
+ * `/private` and `/Users`, Windows drive letters, UNC shares and paths from `~` are covered; a relative path is
+ * kept. `keep` may spare a path the caller already knows (one inside the folders it works in); a spared path in
+ * the home folder is written from `~`.
  *
  * A folder name may hold spaces. `known` names folders that are hidden whole whatever they are called (the home
  * and temporary folders always are); elsewhere a space belongs to the path when a separator follows within a few
@@ -298,17 +341,19 @@ export function redactHostPaths(raw: string, keep?: (path: string) => boolean, k
   let text = String(raw ?? '');
   const kept: string[] = [];
   // A kept path is set aside, so that no later pattern cuts into it.
-  const redact = (found: string): string => (keep?.(found) ? `\uE000${kept.push(found) - 1}\uE000` : '[redacted-path]');
+  const redact = (found: string): string => (keep?.(expandHomePath(found)) ? `\uE000${kept.push(abbreviateHome(found)) - 1}\uE000` : '[redacted-path]');
   const end = '"\'`()\\[\\]\\uE000';
   const name = `[^\\s\\\\/,:;${end}]+`;
   // One more character of a path: any but a space or a delimiter, or a space inside a folder name.
   const step = `(?:[^\\s${end}]|(?<!\\.[A-Za-z0-9]{2,5}) (?=${name}(?: ${name}){0,2}[\\\\/][^\\s${end}]))`;
   const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const folders = [...new Set([...known, os.homedir(), os.tmpdir()])].filter((folder) => folder.length > 3).sort((a, b) => b.length - a.length);
+  const folders = [...new Set([...known, ...known.map(abbreviateHome), os.homedir(), os.tmpdir()])].filter((folder) => folder.length > 3).sort((a, b) => b.length - a.length);
   for (const folder of folders) {
     // Not in the middle of a relative path.
-    text = text.replace(new RegExp(`(?<![\\w.-])${escape(folder)}(?![\\w-])(?:[\\\\/]${step}*)?`, 'g'), redact);
+    text = text.replace(new RegExp(`(?<![\\w.~-])${escape(folder)}(?![\\w-])(?:[\\\\/]${step}*)?`, 'g'), redact);
   }
+  // A path from ~ goes first, so that no later pattern takes its middle out of it.
+  text = text.replace(new RegExp(`(?<![\\w.~-])~(?=[\\\\/])${step}*`, 'g'), redact);
   const under = (prefix: string): RegExp => new RegExp(`${prefix}${step}*`, 'g');
   // Longest bases first, so /private/tmp/… is one unit.
   for (const base of ['private', 'home', 'tmp', 'var', 'Users']) text = text.replace(under(`\\/${base}\\/`), redact);

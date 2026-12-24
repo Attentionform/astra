@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { printStderr } from './output';
 import { CLI_NAME, EXIT_FAIL, EXIT_USAGE } from './output';
+import { expandHomePath } from '@attentionform/astra-engine/internal';
 import { allowedDirError } from './named-files';
 
 /** True when the arguments ask for the MCP server or the worker, which take over standard input and output. */
@@ -29,7 +30,7 @@ export async function runServe(argv: readonly string[]): Promise<number> {
     // A server that started anyway would serve other folders than the ones that were meant.
     const flags = argv.slice(1);
     const given = flags.flatMap((a, i) => (a === '--allowed-dir' && flags[i + 1] && !flags[i + 1].startsWith('-') ? [flags[i + 1]] : a.startsWith('--allowed-dir=') && a.length > '--allowed-dir='.length ? [a.slice('--allowed-dir='.length)] : []));
-    const badFolder = flags.includes('--help') || flags.includes('-h') ? undefined : allowedDirError('mcp', given);
+    const badFolder = flags.includes('--help') || flags.includes('-h') ? undefined : allowedDirError('mcp', given.map(expandHomePath));
     if (badFolder !== undefined) {
       printStderr(`${CLI_NAME}: usage error: ${badFolder}. Remedy: name a folder that exists.`);
       return EXIT_USAGE;
@@ -58,8 +59,8 @@ export async function runServe(argv: readonly string[]): Promise<number> {
       if (a === '--max-documents') limits.maxDocuments = n;
       else limits.maxMemoryBytes = n * 1024 * 1024;
     }
-    else if (a === '--allowed-dir' && args[i + 1] && !args[i + 1].startsWith('-')) roots.push(path.resolve(args[++i]));
-    else if (a.startsWith('--allowed-dir=') && a.length > '--allowed-dir='.length) roots.push(path.resolve(a.slice('--allowed-dir='.length)));
+    else if (a === '--allowed-dir' && args[i + 1] && !args[i + 1].startsWith('-')) roots.push(path.resolve(expandHomePath(args[++i])));
+    else if (a.startsWith('--allowed-dir=') && a.length > '--allowed-dir='.length) roots.push(path.resolve(expandHomePath(a.slice('--allowed-dir='.length))));
     else {
       printStderr(`${CLI_NAME}: --stdio-worker takes only --allowed-dir <dir> (repeatable), --max-documents <n>, --max-memory-mb <n> and --show-paths. Remedy: remove '${a}'.`);
       return 2;

@@ -9,7 +9,8 @@ import { McpSessionStore, canonicalizeForMcp, getMcpAllowedRoots } from '../lib/
 import { assertValidDocx, convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, getEngineErrorCode, type DocumentAST, type PreflightIssue, type MarkupReport, type ReferenceReport, type RendererReport, type TocReport } from '../../internal';
 import { AdmZip, exportView, assertWriteTargetNoSymlink, collectMarkdownImageAssets, htmlDocumentTitle, effectiveRendererPreference, planPdfRenderers, runPreflightChecks, writeFileNoFollow } from '../../internal';
 import { NETWORK_REFERENCES_PARAM_NOTE, SHOW_MARKUP_PARAM_NOTE, mcpFlagNames, renderNotes } from '../lib/mcp/render-notes';
-import { redactHostPaths } from '../../sandbox/paths';
+import { pathsForModel } from '../lib/mcp/errors';
+import { expandHomePath } from '../../sandbox/paths';
 
 export const ExportDocumentSchema = z.object({
   sessionId: z.string().describe('Active document session ID returned by open_document'),
@@ -58,8 +59,8 @@ export function mapExportError(err: unknown): { code: string; message: string; r
   }
   return {
     code,
-    message: mcpFlagNames(`Export failed: ${redactHostPaths(msg)}`),
-    remedy: mcpFlagNames(redactHostPaths((err as { remedy?: string })?.remedy || 'Check disk space, file permissions, and backend availability.')),
+    message: mcpFlagNames(`Export failed: ${pathsForModel(msg)}`),
+    remedy: mcpFlagNames(pathsForModel((err as { remedy?: string })?.remedy || 'Check disk space, file permissions, and backend availability.')),
   };
 }
 
@@ -83,7 +84,7 @@ export function validateExportTarget(rawPath: unknown, expectedFormat: 'html' | 
       remedy: 'Remove line breaks from the path and retry.',
     });
   }
-  const trimmed = rawPath.trim();
+  const trimmed = expandHomePath(rawPath.trim());
   const segments = trimmed.split(/[\\/]/);
   if (segments.includes('..')) {
     throw Object.assign(new Error('Export path contains forbidden ".." traversal'), {
@@ -156,7 +157,7 @@ export function validateAssetTarget(rawPath: unknown): string {
       remedy: 'Remove line breaks from the path and retry.',
     });
   }
-  const trimmed = rawPath.trim();
+  const trimmed = expandHomePath(rawPath.trim());
   const segments = trimmed.split(/[\\/]/);
   if (segments.includes('..')) {
     throw Object.assign(new Error('[E_SANDBOX] Asset export path contains forbidden ".." traversal'), {

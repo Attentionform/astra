@@ -40,6 +40,22 @@ describe('astra setup', () => {
     expect(has('.gemini', 'config', 'skills', 'astra', 'SKILL.md')).toBe(true);
   });
 
+  it('takes one folder per question until an empty answer, asking again only for the one that is not there', async () => {
+    for (const dir of ['work', 'Client Files, Inc', 'last', 'Dragged In']) fs.mkdirSync(path.join(home, dir));
+    const asked: string[] = [];
+    const given = ['all', '', '~/work', 'nope', `"${path.join(home, 'Client Files, Inc')}"`, ` '${path.join(home, 'last')}' `, '~/work', `${home}/Dragged\\ In `, ''];
+    const ask: Ask = async (question) => {
+      asked.push(question);
+      return given.shift() ?? '';
+    };
+    expect(await cmdSetup(out, [], env, ask)).toBe(0);
+    const folders = ['Documents', 'work', 'Client Files, Inc', 'last', 'Dragged In'].map((dir) => path.join(home, dir));
+    expect(currentCommand('cursor', env)!.slice(-10)).toEqual(folders.flatMap((dir) => ['--allowed-dir', dir]));
+    expect(asked.filter((q) => q.startsWith('Folder ')).map((q) => q.split(' ')[1])).toEqual(['1', '2', '3', '3', '4', '5', '5', '6']);
+    expect(asked[1]).toContain(`[${path.join(home, 'Documents')}]`);
+    expect(asked[2]).toContain('(Enter to finish)');
+  });
+
   it('takes a choice by number and a typed folder, and asks again for one that is not there', async () => {
     fs.mkdirSync(path.join(home, 'work'));
     expect(await cmdSetup(out, [], env, answers('nine', '2', '~/none', '~/work'))).toBe(0);

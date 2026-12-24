@@ -34,7 +34,7 @@ import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 // ── Engine wiring: local lib imports ─────────
 import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine/internal';
-import { closeNativeValidator, officeVersionChoices, setDuplicateParaIdPolicy } from '@attentionform/astra-engine/internal';
+import { closeNativeValidator, expandHomePath, officeVersionChoices, setDuplicateParaIdPolicy } from '@attentionform/astra-engine/internal';
 import { configureOfficeVersion, serverOfficeVersion } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/validation-target';
 import { setOpenValidationTimeoutMs, setStrictValidationDefault, strictValidationDefault } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/baseline-gate';
 import {
@@ -212,11 +212,11 @@ export function initAllowedDirs(argv: string[] = process.argv): void {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--') break;
     if (argv[i] === '--allowed-dir' && argv[i + 1] && !argv[i + 1].startsWith('-')) {
-      currentRoots.add(path.resolve(argv[i + 1]));
+      currentRoots.add(path.resolve(expandHomePath(argv[i + 1])));
       i++;
     } else if (argv[i].startsWith('--allowed-dir=')) {
       const value = argv[i].slice('--allowed-dir='.length).trim();
-      if (value && !value.startsWith('-')) currentRoots.add(path.resolve(value));
+      if (value && !value.startsWith('-')) currentRoots.add(path.resolve(expandHomePath(value)));
     }
   }
   if (currentRoots.size > 0) {

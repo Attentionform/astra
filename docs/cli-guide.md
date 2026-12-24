@@ -637,14 +637,17 @@ Only the `astra` entry is written. The file is first copied to `<file>.astra-bac
 
 ### 4.6.3a Connect your assistants in one step (`astra setup`)
 
-`astra setup` does the two things above for every assistant at once. In a terminal it lists the assistants it found, asks which to set up and which folder they may read and write, installs the skill, adds the MCP server and ends with what `astra doctor` says. The install scripts of the program run it after installing.
+`astra setup` does the two things above for every assistant at once. In a terminal it lists the assistants it found, asks which to set up and which folders they may read and write (one at a time, Enter on an empty line to finish), installs the skill, adds the MCP server and ends with what `astra doctor` says. The install scripts of the program run it after installing.
 
 ```bash
 astra setup                                                        # asks
 astra setup --yes                                                  # every assistant found, the Documents folder
 astra setup --assistants claude,cursor --allowed-dir ~/contracts   # asks nothing
+astra setup --allowed-dir ~/Documents --allowed-dir ~/Desktop      # two folders: repeat the flag
 astra setup --remove                                               # takes out what it put in
 ```
+
+`--allowed-dir` names all the folders of the assistants you set up: it replaces the list they had, and without it they keep theirs. When the server refuses a path, it names the allowed folders, writing your home folder as `~` so that your account name does not go into the chat; `~/…` (on Windows `~\…` too) is read the same way in a tool call.
 
 `--no-skill` and `--no-mcp` leave one half out. Where two assistants read the same skill folder, the skill is copied once. `--remove` takes out the skill folders that ASTra made, the `astra` entries that start this same program, and ASTra entries whose program is gone (after a Node.js upgrade, say). It names the entries it leaves.
 

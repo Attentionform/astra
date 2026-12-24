@@ -23,7 +23,7 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { TEMPLATE_NAMES, redactHostPaths, withExtraRoots } from '@attentionform/astra-engine/internal';
+import { TEMPLATE_NAMES, abbreviateHome, redactHostPaths, withExtraRoots } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { toolTable, describeValidationFailure, type Tool } from '@attentionform/astra-engine/internal/tool-layer/tool-table';
 
@@ -403,7 +403,10 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   /** A session's folder named on its own (an output folder such as visual_inspect's outDir) is the session itself: ".". */
   const sessionFolderValue = new RegExp(`${escapeRegExp(realRoot + path.sep)}s-[A-Za-z0-9]+$`, 'g');
   const scrubString = (text: string, redactAll: boolean): string => {
-    let out = text.replace(sessionFolder, '').replace(sessionFolderValue, '.');
+    // A tool writes a folder in the home folder from ~; it is spelled out again, so that the server's folders are found.
+    let spelled = text;
+    for (const root of bareRoots) spelled = spelled.split(abbreviateHome(root)).join(root);
+    let out = spelled.replace(sessionFolder, '').replace(sessionFolderValue, '.');
     for (const prefix of rootPrefixes) out = out.split(prefix).join('');
     for (const root of bareRoots) out = out.split(root).join('[redacted-path]');
     return redactAll ? redactHostPaths(out) : out;

@@ -50,7 +50,7 @@ import {
   type PlainRunOutcome,
 } from './markup';
 import { windowsPdfToImages, windowsRendererAvailable } from './windows-pdf';
-import { canonicalizeForAsset as canonicalizeVisualPath, isPathInsideDir as isVisualInsideDir } from '../sandbox/paths';
+import { canonicalizeForAsset as canonicalizeVisualPath, isPathInsideDir as isVisualInsideDir, expandHomePath } from '../sandbox/paths';
 import { keepForForensics, removeDirBestEffort, resolveAstraTmpBase, secureDir, secureFile, secureMkdtemp } from '../tmp';
 import type {
   ScreenshotProvider,
@@ -185,7 +185,7 @@ function assertVisualInsideBase(canonicalOutDir: string, rawOutDir: string, cano
  * pre-write on any escape. Returns the canonical dir to write under.
  */
 export function resolveJailedVisualOutDir(rawOutDir: string): string {
-  const trimmed = rawOutDir.trim();
+  const trimmed = expandHomePath(rawOutDir.trim());
   if (!trimmed) {
     throw sandboxError('E_SANDBOX: visual outDir must be a non-empty string.', 'Pass an outDir inside the visual artifacts dir (use getVisualArtifactsDir(subDir) for a run-scoped dir) and retry.');
   }

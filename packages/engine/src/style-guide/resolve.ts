@@ -23,7 +23,7 @@ import {
 } from './parser';
 import type { StyleGuideConfig } from './types';
 import { createDefaultStyleGuide } from './defaults';
-import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
+import { canonicalizeForAsset, hasUriScheme, isPathInsideDir, expandHomePath } from '../sandbox/paths';
 import { toError } from '../errors';
 import { readImageFileBytes } from '../operations/image-file';
 import { decodeImageBytes } from '../operations/image-file';
@@ -203,14 +203,14 @@ function readLogo(config: StyleGuideConfig, folder: string, warnings: string[]):
 }
 
 function resolveFileGuide(ref: string, opts?: ResolveStyleGuideOptions): ResolvedStyleGuide {
-  const trimmed = String(ref ?? '').trim();
+  const trimmed = expandHomePath(String(ref ?? '').trim());
   if (hasScheme(trimmed)) {
     failValidation(
       `style guide '${trimmed}' is a remote URL; guides must be local files or bundled names`,
       'download the guide markdown into the workspace and pass its file path instead',
     );
   }
-  const allowed = opts?.allowedDir?.trim() ? opts.allowedDir.trim() : undefined;
+  const allowed = opts?.allowedDir?.trim() ? expandHomePath(opts.allowedDir.trim()) : undefined;
   const base = allowed ?? process.cwd();
   const candidate = path.isAbsolute(trimmed)
     ? path.resolve(trimmed)

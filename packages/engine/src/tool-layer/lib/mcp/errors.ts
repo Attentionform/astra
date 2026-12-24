@@ -17,9 +17,12 @@ export function showHostPathsInErrors(shown: boolean): void {
   hostPathsShown = shown;
 }
 
-/** A remedy names a path only inside the allowed folders: the client works there, and a recovery backup or a lock
- * to remove is found there. Every other host path is redacted. */
-const redactRemedy = (text: string): string => (hostPathsShown ? text : redactHostPaths(text, isInsideMcpAllowedRoots, getMcpAllowedRoots()));
+/**
+ * A message or a remedy as it goes to a model. A path inside the allowed folders stays, the folders themselves included, so that the
+ * assistant can say where it may work and find a recovery backup or a lock; in the home folder it is written from `~`, without the
+ * account name. Every other host path is redacted.
+ */
+export const pathsForModel = (text: string): string => (hostPathsShown ? text : redactHostPaths(text, isInsideMcpAllowedRoots, getMcpAllowedRoots()));
 
 // ── Error contract ───────────────────────────────────────────────────────────
 // Q0b: full central engine set (previously the 7-code subset below;
@@ -47,7 +50,7 @@ export interface McpErrorShape {
 
 export function mcpError(code: McpErrorCode, message: string, remedy: string): McpErrorShape {
   const said = splitAtRemedy(message);
-  return { ok: false, code, message: rewritePhantomMcpToolNames(hostPathsShown ? said.words : redactHostPaths(said.words, undefined, getMcpAllowedRoots())), remedy: rewritePhantomMcpToolNames(redactRemedy(said.remedy ?? remedy)) };
+  return { ok: false, code, message: rewritePhantomMcpToolNames(pathsForModel(said.words)), remedy: rewritePhantomMcpToolNames(pathsForModel(said.remedy ?? remedy)) };
 }
 
 /**
@@ -72,8 +75,8 @@ export function mcpErrorFrom(
   const message = rewritePhantomMcpToolNames(said.words);
   const remedy =
     (err as { remedy?: unknown } | null)?.remedy && typeof (err as { remedy?: unknown }).remedy === 'string'
-      ? rewritePhantomMcpToolNames(redactRemedy(String((err as { remedy?: unknown }).remedy)))
-      : rewritePhantomMcpToolNames(redactRemedy(said.remedy ?? fallbackRemedy));
+      ? rewritePhantomMcpToolNames(pathsForModel(String((err as { remedy?: unknown }).remedy)))
+      : rewritePhantomMcpToolNames(pathsForModel(said.remedy ?? fallbackRemedy));
   const shape: McpErrorShape = { ok: false, code: resolved, message, remedy };
   const choice = (err as { details?: { found?: unknown; requiredOptions?: unknown } } | null)?.details;
   if (resolved === 'E_NEEDS_CHOICE' && choice) {
@@ -122,7 +125,7 @@ export function sanitizeMcpClientMessage(raw: unknown): string {
   // Windows drive-letter (C:\…) + UNC (\\host\share) shapes. Bare project-
   // relative paths are left intact (only absolute shapes redact).
   // NOTE: longest-prefix bases first so /private/tmp/… matches as one unit.
-  if (!hostPathsShown) text = redactHostPaths(text, undefined, getMcpAllowedRoots());
+  text = pathsForModel(text);
   // Collapse leftover ` (…:line:col)` remnants after redaction.
   text = text.replace(/\s*\([^\n()]*:\d+:\d+\)/g, '');
   if (text.length > 2000) text = text.slice(0, 2000);

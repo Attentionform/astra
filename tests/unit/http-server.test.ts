@@ -119,6 +119,28 @@ describe('a job over HTTP', () => {
     expect(fs.readdirSync(path.join(work, 'sessions')).filter((n) => n.startsWith('s-'))).not.toContain(id);
   });
 
+  // The tools write a folder in the home folder from ~. On Windows the work folder of a server is in the home folder.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('names the file, and no folder, when the work folder is in the home folder', async () => {
+    const before = process.env.HOME;
+    process.env.HOME = work;
+    try {
+      const { sessionId } = await upload();
+      const folders = fs.readdirSync(path.join(work, 'sessions')).filter((n) => n.startsWith('s-'));
+      for (const folder of folders) fs.chmodSync(path.join(work, 'sessions', folder), 0o500);
+      try {
+        const failed = await tool('export_document', { sessionId, format: 'html', outPath: 'locked.html' });
+        expect(failed.json.ok).toBe(false);
+        expect(failed.json.message).toContain('locked.html');
+        expect(JSON.stringify(failed.json)).not.toMatch(/~|sessions|redacted/);
+      } finally {
+        for (const folder of folders) fs.chmodSync(path.join(work, 'sessions', folder), 0o700);
+      }
+      await call('DELETE', `/v1/documents/${sessionId}`);
+    } finally {
+      process.env.HOME = before;
+    }
+  });
+
   it('runs the commands of one session one after the other when they arrive together', async () => {
     const { sessionId } = await upload();
     const answers = await Promise.all([1, 2, 3].map((n) => tool('execute_batch', { sessionId, operations: append(`Parallel ${n}.`) })));
