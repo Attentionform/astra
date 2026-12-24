@@ -631,6 +631,7 @@ describe.skipIf(process.platform === 'win32')('the folders of the server in a te
       expect(scrub(`cannot write ${root}/s-Ab12Cd/locked.html`), root).toBe('cannot write locked.html');
     }
     expect(scrub('see ~/working/file.docx')).toBe('see ~/working/file.docx');
+    expect(scrub('see /home/op/working/file.docx')).toBe('see /home/op/working/file.docx');
     expect(scrub('not in ~/work at all')).toBe('not in [redacted-path] at all');
   });
 });

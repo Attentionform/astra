@@ -58,7 +58,7 @@ async function askAssistants(out: GlobalOpts, ask: Ask, found: string[]): Promis
 function folderTyped(answer: string, env: Env): string {
   const bare = answer.replace(/^(["'])(.*)\1$/, '$2');
   // Empty quotes name no folder; resolved as a path they would name the working folder.
-  if (bare === '') return '';
+  if (bare.trim() === '') return '';
   const dir = path.resolve(expandHome(bare, env));
   if (isFolder(dir) || env.platform === 'win32' || bare !== answer) return dir;
   const unescaped = path.resolve(expandHome(bare.replace(/\\(.)/g, '$1'), env));

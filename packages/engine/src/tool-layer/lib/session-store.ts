@@ -6,7 +6,7 @@ import * as path from 'path';
 import { randomUUID, createHash } from 'crypto';
 import { type DocumentAST, type DocxParserMacroOptions, DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, type OriginalInfo, type StyleGuideConfig } from '../../internal';
 import { commitStateIfDiffersFromHead, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, chosenAuthor, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
-import { abbreviateHome, expandHomePath } from '../../sandbox/paths';
+import { abbreviateHome, expandHomePath, sentenceEnd } from '../../sandbox/paths';
 
 /**
  * Sprint-2 Muse session store (MCP Lean-6 backing).
@@ -607,7 +607,7 @@ export { canonicalizeForMcp };
  */
 export function isInsideMcpAllowedRoots(p: string): boolean {
   if (!path.isAbsolute(p)) return false;
-  const resolved = path.resolve(p.replace(/[.,;:]+$/, ''));
+  const resolved = path.resolve(p.slice(0, sentenceEnd(p)));
   return findMcpContainingRoot(resolved) !== undefined;
 }
 

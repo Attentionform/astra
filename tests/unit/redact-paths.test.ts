@@ -68,3 +68,44 @@ describe('a name that starts like a known folder', () => {
   });
 });
 
+
+describe('harder names and texts', () => {
+  const R = '[redacted-path]';
+  const root = '/srv/team/My';
+  const keep = (file: string) => file === root || file.startsWith(`${root}/`);
+  const hidden = (text: string) => redactHostPaths(text, keep, [root]);
+
+  it('hides a longer name whole, whatever spaces and brackets it has', () => {
+    for (const other of [`${root} Secret (old)/payroll.docx`, `${root} (old) copy/payroll.docx`, `${root} (old) (v2)/payroll.docx`, `${root} One Two Three Four/payroll.docx`, '/srv/team/Secret (old)/payroll.docx']) {
+      expect(hidden(`cannot read ${other}`), other).toBe(`cannot read ${R}`);
+    }
+  });
+
+  it('still keeps a list of folders and the words between them', () => {
+    expect(hidden(`outside (${root}, ${root}/a (1)/b)`)).toBe(`outside (${root}, ${root}/a (1)/b)`);
+    expect(hidden(`inside ${root} or ${root}/x`)).toBe(`inside ${root} or ${root}/x`);
+    expect(hidden(`inside ${root} (the folder you named)`)).toBe(`inside ${root} (the folder you named)`);
+  });
+
+  it('leaves a web address, a relative path and an XML path as they are', () => {
+    for (const text of ['see https://example.com/data/report and https://example.com/app/v1', 'at /w:document[1]/w:body[1]/w:p[1]', 'wrote out/home/a.docx', 'test/a:/b']) {
+      expect(redactHostPaths(text), text).toBe(text);
+    }
+  });
+
+  it('takes no longer for long runs of punctuation', () => {
+    const started = Date.now();
+    for (const text of [`${root}${'.'.repeat(80_000)}x`, `${root}/${';'.repeat(80_000)}x`, `${root} ${'a '.repeat(40_000)}`, `${root}${' ('.repeat(40_000)}`]) hidden(text);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it.skipIf(process.platform === 'win32')('hides a home folder that is set with a slash at its end', () => {
+    const before = process.env.HOME;
+    process.env.HOME = '/custom/ann/';
+    try {
+      expect(redactHostPaths('home is /custom/ann today')).toBe(`home is ${R} today`);
+    } finally {
+      process.env.HOME = before;
+    }
+  });
+});

@@ -195,20 +195,26 @@ function checkName(name: string, what: string): string {
   return name;
 }
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const either = (folders: readonly string[]): string => `(?:${[...new Set(folders)].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')})`;
+const windowsPaths = process.platform === 'win32';
+/** A folder as a pattern; on Windows either separator counts, as every spelling of a name does. */
+const folderPattern = (folder: string): string => {
+  const literal = folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return windowsPaths ? literal.replace(/\\\\|\//g, '[\\\\/]') : literal;
+};
+const either = (folders: readonly string[]): string => `(?:${[...new Set(folders)].sort((a, b) => b.length - a.length).map(folderPattern).join('|')})`;
 
 /**
  * Takes the folders of the server out of a text. A session's folder goes with its random name, a file in it keeps its name, and a
- * session's folder named on its own is ".". A tool may write a folder in the home folder from `~`; that spelling counts only where a
- * name ends, so that `~/work` is not found in `~/working`.
+ * session's folder named on its own is ".". A tool may write a folder in the home folder from `~`. A folder counts only as a whole
+ * name, so that `~/work` is not found in `~/working`.
  */
 export function folderScrubber(realRoot: string, workRoot: string): (text: string) => string {
-  const real = [realRoot, workRoot];
-  const short = real.map(abbreviateHome).filter((folder) => !real.includes(folder));
-  const session = new RegExp(`${either([...real, ...short])}${escapeRegExp(path.sep)}s-[A-Za-z0-9]+(${escapeRegExp(path.sep)}|(?![\\w-]))`, 'g');
-  const prefix = new RegExp(`${either([...real, ...short])}${escapeRegExp(path.sep)}`, 'g');
-  const bare = new RegExp(short.length === 0 ? either(real) : `${either(real)}|${either(short)}(?![\\w-])`, 'g');
+  const folders = either([realRoot, workRoot, abbreviateHome(realRoot), abbreviateHome(workRoot)]);
+  const separator = windowsPaths ? '[\\\\/]' : '/';
+  const flags = windowsPaths ? 'gi' : 'g';
+  const session = new RegExp(`${folders}${separator}s-[A-Za-z0-9]+(${separator}|(?![\\w-]))`, flags);
+  const prefix = new RegExp(`${folders}${separator}`, flags);
+  const bare = new RegExp(`${folders}(?![\\w-])`, flags);
   return (text) => text.replace(session, (_all, after: string) => (after ? '' : '.')).replace(prefix, '').replace(bare, '[redacted-path]');
 }
 

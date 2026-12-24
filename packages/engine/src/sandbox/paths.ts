@@ -291,6 +291,19 @@ export function expandHomePath(value: string): string {
   return `${os.homedir()}${value.slice(1)}`;
 }
 
+/**
+ * Where the punctuation of a sentence starts at the end of a text. Counted by hand: a pattern anchored only at the end takes a time that
+ * grows with the square of a long run of dots.
+ */
+export function sentenceEnd(text: string): number {
+  let i = text.length;
+  while (i > 0 && '.,;:'.includes(text[i - 1]!)) i--;
+  return i;
+}
+
+/** The home folder, without the separator that HOME may be set with at its end. */
+const homeFolder = (): string => os.homedir().replace(/(?<=[^\\/:])[\\/]+$/, '');
+
 /** The path as the file system spells it (long names on Windows, links followed), as far as it exists. */
 function realName(value: string): string {
   let head = value;
@@ -309,16 +322,15 @@ function realName(value: string): string {
 
 /** A path in the home folder written from `~`, so that it can be shown without the account name; any other path is returned as it is. */
 export function abbreviateHome(value: string): string {
-  // HOME may be set with a separator at its end.
-  const home = os.homedir().replace(/(?<=[^\\/:])[\\/]+$/, '');
+  const home = homeFolder();
   if (home.length <= path.parse(home).root.length) return value;
   const shape = (text: string): string => (process.platform === 'win32' ? text.replace(/\//g, '\\').toLowerCase() : text);
   const from = (text: string, folder: string): string | undefined => {
     const rest = text.slice(folder.length);
     // What follows the folder is a separator or the punctuation of a sentence, so that /home/ann is not found in /home/anna.
-    return shape(text).startsWith(shape(folder)) && /^(?:[\\/]|[.,;:]*$)/.test(rest) ? `~${rest}` : undefined;
+    return shape(text).startsWith(shape(folder)) && (/^[\\/]/.test(rest) || sentenceEnd(rest) === 0) ? `~${rest}` : undefined;
   };
-  const end = /[.,;:]*$/.exec(value)![0];
+  const end = value.slice(sentenceEnd(value));
   const real = (): string | undefined => {
     if (!path.isAbsolute(value)) return undefined;
     const found = from(realName(value.slice(0, value.length - end.length)), realName(home));
@@ -343,23 +355,25 @@ export function redactHostPaths(raw: string, keep?: (path: string) => boolean, k
   const kept: string[] = [];
   // A kept path is set aside, so that no later pattern cuts into it. The punctuation of the sentence stays where it is.
   const redact = (match: string): string => {
-    const tail = /[.,;:]*$/.exec(match)![0];
-    const found = match.slice(0, match.length - tail.length);
+    const cut = sentenceEnd(match);
+    const found = match.slice(0, cut);
+    const tail = match.slice(cut);
     return (keep?.(expandHomePath(found)) ? `\uE000${kept.push(abbreviateHome(found)) - 1}\uE000` : '[redacted-path]') + tail;
   };
   const end = '"\'`()\\[\\]\\uE000';
   const name = `[^\\s\\\\/,:;${end}]+`;
-  // One more character of a path: any but a space or a delimiter, or a space inside a folder name.
-  const step = `(?:[^\\s${end}]|(?<!\\.[A-Za-z0-9]{2,5}) (?=${name}(?: ${name}){0,2}[\\\\/][^\\s${end}]))`;
+  // One more character of a path: any but a space or a delimiter, a space inside a folder name, or a part in brackets that a separator follows.
+  const step = `(?:[^\\s${end}]|(?<!\\.[A-Za-z0-9]{2,5}) (?=${name}(?: ${name}){0,2}[\\\\/][^\\s${end}])| ?\\([^()\\n]{0,80}\\)(?=[^\\s()"'\`]{0,80}[\\\\/]))`;
   const windows = process.platform === 'win32';
   const escape = (value: string): string => {
     const literal = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return windows ? literal.replace(/\\\\|\//g, '[\\\\/]') : literal;
   };
-  // What follows a known folder when the name goes on, so that it names another folder: `My Secret`, `work.bak`, `work (old)`.
-  const word = `(?![~\\\\/])${name}`;
-  const longer = `(?=[^\\s\\\\/.,;:${end}]|[.,;:]+[^\\s.,;:${end}]| ${word}(?: ${word}){0,2}[\\\\/]| \\([^()\\n]*\\)[\\\\/])(?: \\([^()\\n]*\\))?${step}*`;
-  const folders = [...new Set([...known, ...known.map(abbreviateHome), os.homedir(), os.tmpdir()])].filter((folder) => folder.length > 3).sort((a, b) => b.length - a.length);
+  // What follows a known folder when the name goes on, so that it names another folder: `work.bak`, or a longer name with spaces or
+  // brackets up to its separator. A space before a separator, or before `~` or a drive letter, starts another path and not a longer name.
+  const onward = `[^"'\`\\n\\\\/~:]{0,200}`;
+  const longer = `(?=[^\\s\\\\/.,;:${end}]|[.,;:]{1,8}[^\\s.,;:${end}]| ${onward}(?<!\\s)[\\\\/]| ?\\([^()\\n]{0,80}\\)[\\\\/])(?:${onward}(?<!\\s)(?=[\\\\/]))?${step}*`;
+  const folders = [...new Set([...known, ...known.map(abbreviateHome), homeFolder(), os.tmpdir()])].filter((folder) => folder.length > 3).sort((a, b) => b.length - a.length);
   for (const folder of folders) {
     // Not in the middle of a relative path.
     text = text.replace(new RegExp(`(?<![\\w.~-])${escape(folder)}(?:[\\\\/]${step}*|${longer})?`, windows ? 'gi' : 'g'), redact);
@@ -368,11 +382,13 @@ export function redactHostPaths(raw: string, keep?: (path: string) => boolean, k
   text = text.replace(new RegExp(`(?<![\\w.~-])~(?=[\\\\/])${step}*`, 'g'), redact);
   const under = (prefix: string): RegExp => new RegExp(`${prefix}${step}*`, 'g');
   // Drive letters and shares before the folder names below, which would otherwise take the middle out of C:/Users/….
-  text = text.replace(under('(?<![A-Za-z])[A-Za-z]:(?:\\\\|/(?!/))'), redact);
+  text = text.replace(under('(?<![A-Za-z0-9])(?<![A-Za-z0-9]/)[A-Za-z]:(?:\\\\|/(?!/))'), redact);
   text = text.replace(under('\\\\\\\\'), redact);
   // Longest bases first, so /private/tmp/… is one unit.
-  for (const base of ['private', 'home', 'tmp', 'var', 'Users']) text = text.replace(under(`\\/${base}\\/`), redact);
+  // Not in the middle of a web address or a relative path.
+  const start = '(?<![\\w.~-])';
+  for (const base of ['private', 'home', 'tmp', 'var', 'Users']) text = text.replace(under(`${start}\\/${base}\\/`), redact);
   // A system folder counts only as a whole name (/data, /data/x), never as the start of a word (/database).
-  text = text.replace(new RegExp(`\\/(?:root|etc|opt|usr|srv|mnt|media|data|workspace|app)(?=[/\\s${end}]|$)(?:\\/${step}*)?`, 'g'), redact);
+  text = text.replace(new RegExp(`${start}\\/(?:root|etc|opt|usr|srv|mnt|media|data|workspace|app)(?=[/\\s${end}]|$)(?:\\/${step}*)?`, 'g'), redact);
   return text.replace(/\uE000(\d+)\uE000/g, (_all, index: string) => kept[Number(index)]!);
 }

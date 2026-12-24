@@ -58,7 +58,7 @@ describe('astra setup', () => {
 
   it('does not take empty quotes for a folder, and goes on asking after several mistakes', async () => {
     fs.mkdirSync(path.join(home, 'work'));
-    const given = ['all', '', '""', 'a', 'b', 'c', 'd', '~/work', ''];
+    const given = ['all', '', '""', '"   "', 'a', 'b', 'c', 'd', '~/work', ''];
     const ask: Ask = async () => given.shift() ?? '';
     expect(await cmdSetup(out, [], env, ask)).toBe(0);
     expect(currentCommand('cursor', env)!.slice(-4)).toEqual(['--allowed-dir', path.join(home, 'Documents'), '--allowed-dir', path.join(home, 'work')]);
