@@ -22,7 +22,7 @@ function inside(address: string): boolean {
   const body = address.slice(data[0].length);
   let bytes: Buffer;
   try {
-    bytes = /;base64\s*$/i.test(data[1]!) ? Buffer.from(body, 'base64') : Buffer.from(decodeURIComponent(body), 'utf8');
+    bytes = /;\s*base64\b/i.test(data[1]!) ? Buffer.from(body, 'base64') : Buffer.from(decodeURIComponent(body), 'utf8');
   } catch {
     return false;
   }
@@ -30,6 +30,11 @@ function inside(address: string): boolean {
 }
 
 function textOfBytes(data: Buffer): string {
+  // UTF-32 read as UTF-16 has a NUL beside every letter.
+  return decodedText(data).replace(/\0/g, '');
+}
+
+function decodedText(data: Buffer): string {
   const even = () => data.subarray(0, data.length - (data.length % 2));
   // UTF-16 is read with or without its mark: a NUL beside the first byte tells which half comes first.
   if ((data[0] === 0xff && data[1] === 0xfe) || (data[1] === 0 && data[0] !== 0)) return even().toString('utf16le').replace(/^\uFEFF/, '');
@@ -38,7 +43,7 @@ function textOfBytes(data: Buffer): string {
 }
 
 /** A document type that only names the public definition of SVG declares nothing of its own. */
-const PLAIN_DOCTYPE = /<!DOCTYPE\s+svg\b[^[>]*>/i;
+const PLAIN_DOCTYPE = /<!DOCTYPE\s+svg(?:\s+PUBLIC\s+(["'])-\/\/W3C\/\/DTD SVG[^"'<>]*\1\s+(["'])https?:\/\/www\.w3\.org\/[^"'<>]*\2)?\s*>/i;
 
 /** Whether the first element of a text is `svg`: what stands before it (declarations, comments, a document type) is passed over. */
 function isSvg(text: string): boolean {
@@ -97,9 +102,12 @@ export function cleanSvgPart(data: Buffer): Buffer | null {
 /** Whether a text chunk (a web page, rich text, a web archive) may read something from outside when it is imported. */
 export function textChunkReachesOut(data: Buffer): boolean {
   const text = textOfBytes(data);
-  // Rich text with any field, and a web archive, are not read apart: they are left out.
-  if (/^\s*\{\\rtf/.test(text)) return /\\fldinst|\\\*\\template|INCLUDE|\bLINK\b|file:/i.test(text);
-  if (/file:|@import|url\s*\(|<link\b|<base\b|\bsrcset\s*=|Content-Location:/i.test(text)) return true;
+  // Rich text with any field, and a web archive, are not read apart: they are left out. Words in the text are only words.
+  if (/^\s*\{\\rtf/.test(text)) return /\\fldinst|\\\*\\template|\\objautlink|\\objlink|pibName/.test(text);
+  if (/Content-Location:/i.test(text)) return true;
+  // Only markup and style sheets read anything.
+  const markup = (text.match(/<style\b[\s\S]*?(?:<\/style\s*>|$)|<[A-Za-z!/?][^>]*>?/gi) ?? []).join('\n');
+  if (/file:|@import|url\s*\(|<link\b|<base\b|\bsrcset\s*=/i.test(markup)) return true;
   // A picture is read from the address itself only when it is a raster picture written into it.
   return [...text.matchAll(/\b(?:src|data|background)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)].some((match) => !inside((match[1] ?? match[2] ?? match[3] ?? '').trim()));
 }

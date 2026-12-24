@@ -1,4 +1,6 @@
 import type { Token } from 'marked';
+import * as path from 'path';
+import * as fs from 'fs';
 import { folderRemedy } from '../sandbox/extra-roots';
 import { barsAsCommands, lexMarkdown, MAX_BLOCK_MATH, lexInlineMarkdown } from './math-extensions';
 import type { Operation } from '../operation-schema';
@@ -42,7 +44,7 @@ import {
 } from './constants';
 import type { CitationDef, InlineToken, SpanSegment } from './text-spans';
 import { QUOTE_INDENT_TWIPS } from '../ooxml/quote-style';
-import { failOnImageOrHtml, inlineTag, parseInlineTokens, plainJoin, segmentsNeedSplit, unescapeMarkedText, validateLinkUrl } from './text-spans';
+import { ANGLE_LINK, failOnImageOrHtml, inlineTag, parseInlineTokens, plainJoin, segmentsNeedSplit, unescapeMarkedText, validateLinkUrl } from './text-spans';
 import { columnAlignments } from './table-alignment';
 import { readReferences, referenceOperations } from './references';
 
@@ -316,7 +318,7 @@ export function compileMarkdownDetailed(
         fail(line, `footnote definition [^${label}] has an empty body`, 'write the note text after the colon on the same line');
       }
       // A note takes the tags that are read everywhere; what stands in code or after a backslash is text.
-      const markup = body.replace(/(`+)[\s\S]*?\1/g, '').replace(/\\./g, '').replace(/<(?:br\s*\/?|\/?(?:sub|sup|u))>/gi, '');
+      const markup = body.replace(/(`+)[\s\S]*?\1/g, '').replace(/\\./g, '').replace(ANGLE_LINK, '').replace(/<(?:br\s*\/?|\/?(?:sub|sup|u))>/gi, '');
       if (IMAGE_PATTERN.test(body) || HTML_PATTERN.test(markup) || AUTOLINK_PATTERN.test(markup)) {
         fail(line, `footnote definition [^${label}] carries image or HTML markup`, 'write the note in Markdown; the only tags read are <br>, <sub>, <sup> and <u>');
       }
@@ -545,7 +547,7 @@ export function compileMarkdownDetailed(
             fail(line, 'nested links are out of scope', 'keep one link per span without links inside links');
           }
           const raw = (t as { raw?: unknown }).raw;
-          if (typeof raw === 'string' && raw.startsWith('<')) {
+          if (typeof raw === 'string' && raw.startsWith('<') && !raw.match(ANGLE_LINK)) {
             fail(line, 'raw HTML is out of scope in a table', 'use plain Markdown blocks instead of HTML tags');
           }
           validateLinkUrl(String(t.href ?? ''), line);
@@ -648,8 +650,17 @@ export function compileMarkdownDetailed(
       fail(line, 'image needs the folder holding the picture file', folderRemedy('pass allowedDir pointing at the folder with the picture (CLI --allowed-dir), or move the picture into that folder'));
     }
     const isChart = target.toLowerCase().endsWith(CHART_JSON_SUFFIX);
-    const allowedDir = folderOfReference(assetDirs, target);
-    const absPath = resolveAssetPath(allowedDir, target, line, isChart ? 'chart' : 'image');
+    // Markdown writes a space in a path as %20. A file that is really named with it is taken as named.
+    let named = target;
+    if (/%[0-9a-f]{2}/i.test(target) && !assetDirs.some((dir) => fs.existsSync(path.resolve(dir, target)))) {
+      try {
+        named = decodeURIComponent(target);
+      } catch {
+        /* not an escaped path: taken as written */
+      }
+    }
+    const allowedDir = folderOfReference(assetDirs, named);
+    const absPath = resolveAssetPath(allowedDir, named, line, isChart ? 'chart' : 'image');
     const id = nextId();
     const chartAnchor = insertAnchor();
     if (isChart) {
@@ -702,7 +713,7 @@ export function compileMarkdownDetailed(
         const t = tok as InlineToken;
         if (t.type === 'link') {
           const raw = (t as { raw?: unknown }).raw;
-          if (typeof raw === 'string' && raw.startsWith('<')) {
+          if (typeof raw === 'string' && raw.startsWith('<') && !raw.match(ANGLE_LINK)) {
             fail(line, 'raw HTML is out of scope in an alert', 'use plain Markdown blocks instead of HTML tags');
           }
         }

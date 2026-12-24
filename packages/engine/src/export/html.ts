@@ -511,6 +511,13 @@ function codeBlockText(xml: Element | null | undefined): string {
   return out.replace(/[ \t]+\n/g, '\n').trim();
 }
 
+/** Puts a target where the page links to a bookmark, such as a contents entry does, and drops the other marks. */
+function placeBookmarkTargets(page: string): string {
+  const linked = new Set(Array.from(page.matchAll(/href="#([^"]+)"/g), (link) => link[1]));
+  // eslint-disable-next-line no-control-regex -- the marks are bytes that no document text can hold
+  return page.replace(/\u0001([^\u0001]*)\u0001/g, (_, name: string) => (linked.has(name) ? `<a id="${name}"></a>` : ''));
+}
+
 function renderParagraphContent(node: ExportNodeLike, ast?: DocumentAST): ParagraphRender {  const ctx = { footnoteIds: [] as string[], commentIds: [] as string[] };
   let html = '';
   if (node.xml && typeof (node.xml as unknown as Element).getElementsByTagName === 'function') {
@@ -526,6 +533,12 @@ function renderParagraphContent(node: ExportNodeLike, ast?: DocumentAST): Paragr
       ? `[Comment ${escapeHtml(ctx.commentIds[0])}]`
       : `[Comments ${ctx.commentIds.map(escapeHtml).join(', ')}]`;
     html += ` <span class="comment-badge">${label}</span>`;
+  }
+  // A mark for each bookmark, which becomes a link target if the page links to it (`placeBookmarkTargets`).
+  if (html && xml?.getElementsByTagName) {
+    html = Array.from(xml.getElementsByTagName('w:bookmarkStart'))
+      .map((mark) => `\u0001${escapeAttr(mark.getAttribute('w:name') ?? '')}\u0001`)
+      .join('') + html;
   }
   return { html, footnoteIds: ctx.footnoteIds, commentIds: ctx.commentIds };
 }
@@ -1141,7 +1154,7 @@ export function convertAstToHtml(
     };
     for (const [at, node] of section.nodes.entries()) {
       boxesAfter(section.nodes[at - 1]);
-      if (node.type === 'paragraph' && !isListItemParagraph(node)) {
+      if (node.type === 'paragraph' && !isListItemParagraph(node, ast)) {
         flushList();
         const text = node.metadata?.text || '';
         const pStyleEl = (node.xml as unknown as Element)?.getElementsByTagName ? (node.xml as Element).getElementsByTagName('w:pStyle')[0] : null;
@@ -1212,7 +1225,7 @@ export function convertAstToHtml(
         if (node.type !== 'image' && caption && caption !== '[Image]') {
           bodyContent += `<p class="paragraph">${escapeHtml(caption)}</p>\n`;
         }
-      } else if (node.type === 'list' || (node.type === 'paragraph' && isListItemParagraph(node))) {
+      } else if (node.type === 'list' || (node.type === 'paragraph' && isListItemParagraph(node, ast))) {
         // OX-07: group consecutive items — never emit a bare <li>.
         const { tag, li, footnoteIds } = listItemHtml(node);
         noteFootnote(footnoteIds);
@@ -1296,7 +1309,7 @@ export function convertAstToHtml(
     .doc-table th, .doc-table td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   ` : '';
 
-  return `<!DOCTYPE html>
+  return placeBookmarkTargets(`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -1336,7 +1349,7 @@ export function convertAstToHtml(
 <body>
 ${bodyContent}
 </body>
-</html>`;
+</html>`);
 }
 
 function renderVectorSvgChart(chartData: { title?: string; categories?: string[]; series?: Array<{ name: string; values: number[]; color?: string; xValues?: number[]; unpairedX?: number; unpairedY?: number; chartType?: 'column' | 'line'; axis?: 'primary' | 'secondary' }>; chartType?: string; holeSize?: number }): string {

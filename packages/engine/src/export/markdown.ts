@@ -11,7 +11,7 @@ import { equationRows, isEquationTable } from '../operations/equation-table';
 import { ownElements, readTableMerges } from './table-merges';
 import { createWordElement } from '../ooxml/ns';
 import { headingOfNode, isTitleStyle } from '../heading-style';
-import { effectiveRunBold, effectiveRunItalic, useStylesForExport } from './style-italic';
+import { effectiveRunBold, effectiveRunItalic, exportStyle, useStylesForExport } from './style-italic';
 import { barsAsCommands } from '../compose/math-extensions';
 
 /** Loose node view for exporters (mirrors html.ts ExportNodeLike; tolerates
@@ -283,6 +283,8 @@ export function isMonospaceRun(el: Element): boolean {
 
 function mdEscapeRunText(s: string): string {
   const escaped = s
+    // `&lt;` written in the text would be read back as `<`.
+    .replace(/&(?=#?\w+;)/g, '&amp;')
     .replace(/\\/g, '\\\\')
     .replace(/\*/g, '\\*')
     .replace(/_/g, '\\_')
@@ -439,7 +441,9 @@ function mdChildText(
     const allowed = href ? safeHref(href) : null;
     if (allowed === null) return inner;
     href = allowed.replace(/</g, '%3C').replace(/>/g, '%3E');
-    return /[\s()]/.test(href) ? `[${inner}](<${href}>)` : `[${inner}](${href})`;
+    if (!/[\s()]/.test(href)) return `[${inner}](${href})`;
+    // A relative address is marked as one, so that it cannot be read as a tag.
+    return `[${inner}](<${/^(?:[a-z][a-z0-9+.-]+:|#|\.{0,2}\/)/i.test(href) ? href : `./${href}`}>)`;
   }
   if (tag === 'w:br') return raw || el.getAttribute('w:type') ? '\n' : '<br>';
   if (tag === 'w:t') {
@@ -482,19 +486,36 @@ function mdParagraph(node: MarkdownNodeLike, ast?: DocumentAST): MdParagraph {
 /** True when a paragraph carries list numbering (w:numPr). The parser keeps
  * such paragraphs as type 'paragraph', so exporters must check the XML —
  * testing node.type alone misses every real-world list. Shared with html.ts. */
-export function hasListNumbering(node: MarkdownNodeLike): boolean {
+export function hasListNumbering(node: MarkdownNodeLike, ast?: DocumentAST): boolean {
   try {
     const xml = node?.xml as Element | undefined;
     if (!xml || typeof (xml as unknown as Element).getElementsByTagName !== 'function') return false;
-    return (xml as Element).getElementsByTagName('w:numPr').length > 0;
+    return listProperties(xml as Element, ast) !== undefined;
   } catch {
     return false;
   }
 }
 
+/**
+ * The numbering of a paragraph: its own `w:numPr`, else the one its style gives (through the styles it is based on), as the list styles of
+ * a template do. A `numId` of 0 means none.
+ */
+export function listProperties(paragraph: Element, ast?: DocumentAST): Element | undefined {
+  const own = paragraph.getElementsByTagName('w:numPr')[0] as Element | undefined;
+  const value = (element: Element | undefined, tag: string): string | undefined => element?.getElementsByTagName(tag)[0]?.getAttribute('w:val') ?? undefined;
+  let found = own;
+  let style = value(paragraph, 'w:pStyle');
+  for (let depth = 0; !found && style && depth < 10; depth++) {
+    const definition = ast ? (exportStyle(ast, style) ?? ast.styles?.[style]?.xml) : undefined;
+    found = definition?.getElementsByTagName('w:numPr')[0] as Element | undefined;
+    style = value(definition, 'w:basedOn');
+  }
+  return found && value(found, 'w:numId') !== '0' ? found : undefined;
+}
+
 /** A numbered or bulleted paragraph that exports as a list item. A numbered heading (1, 1.1) stays a heading. */
-export function isListItemParagraph(node: MarkdownNodeLike): boolean {
-  return hasListNumbering(node) && !(node.xml && headingOfNode({ xml: node.xml as Element }));
+export function isListItemParagraph(node: MarkdownNodeLike, ast?: DocumentAST): boolean {
+  return hasListNumbering(node, ast) && !(node.xml && headingOfNode({ xml: node.xml as Element }));
 }
 
 /** Bullet vs ordered for a list node or a numbered paragraph. Explicit
@@ -504,7 +525,7 @@ export function isListItemParagraph(node: MarkdownNodeLike): boolean {
 export function isOrderedListItem(node: MarkdownNodeLike, ast?: DocumentAST): boolean {
   try {
     const xml = node?.xml as Element | undefined;
-    const numPr = xml?.getElementsByTagName?.('w:numPr')?.[0] as Element | undefined;
+    const numPr = xml?.getElementsByTagName ? listProperties(xml, ast) : undefined;
     const numId = numPr?.getElementsByTagName?.('w:numId')?.[0]?.getAttribute?.('w:val');
     if (numId == null || numId === '') return false;
     const concrete = ast?.numbering?.concreteNum as Record<string, Element> | undefined;
@@ -1172,7 +1193,7 @@ export function convertAstToMarkdown(
     }
 
     const listsAfter = (next: (typeof section.nodes)[number] | undefined): boolean =>
-      !!next && ((next.type as string) === 'list' || (next.type === 'paragraph' && (isListItemParagraph(next) || lists.isTask(next.xml as Element))));
+      !!next && ((next.type as string) === 'list' || (next.type === 'paragraph' && (isListItemParagraph(next, ast) || lists.isTask(next.xml as Element))));
     // The words of a text box follow the block that holds the box.
     const boxesAfter = (holder: (typeof section.nodes)[number] | undefined): void => {
       const xml = holder?.xml as Element | undefined;
@@ -1192,7 +1213,7 @@ export function convertAstToMarkdown(
       moveUnderItem();
       boxesAfter(section.nodes[ni - 1]);
       const xml = node.xml as Element | undefined;
-      const numberedItem = (node.type as string) === 'list' || (node.type === 'paragraph' && isListItemParagraph(node));
+      const numberedItem = (node.type as string) === 'list' || (node.type === 'paragraph' && isListItemParagraph(node, ast));
       const task = node.type === 'paragraph' && !numberedItem ? lists.task(xml) : null;
       if (numberedItem || task) {
         const para = mdParagraph(node, ast);
@@ -1225,7 +1246,7 @@ export function convertAstToMarkdown(
       // Runtime nodes may carry extended types beyond the AST union
       // (divider/callout/quote/hr); compare through a string view.
       const nodeType = node.type as string;
-      if ((node.type === 'paragraph' && !isListItemParagraph(node)) || nodeType === 'divider' || nodeType === 'horizontalRule' || nodeType === 'hr' || nodeType === 'callout') {
+      if ((node.type === 'paragraph' && !isListItemParagraph(node, ast)) || nodeType === 'divider' || nodeType === 'horizontalRule' || nodeType === 'hr' || nodeType === 'callout') {
         const para = mdParagraph(node, ast);
         for (const id of para.footnoteIds) {
           if (!footnoteOrder.includes(id)) footnoteOrder.push(id);

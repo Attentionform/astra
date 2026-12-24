@@ -36,6 +36,15 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- Markdown import takes tags written as code and web or mail addresses in angle brackets, finds a picture whose path holds `%20`, and takes an SVG that names its public document type.
+- Markdown export keeps an entity written as text, and writes the numbered lists of a template as lists. Contents links in HTML export lead to their heading.
+- A table of contents bookmarks a heading that already holds another bookmark, so a new `report` has no broken contents entry.
+- Editing a file through a symbolic link writes the file it points at; the link stays.
+- A large result of `astra session` is read only from the temporary folder of the background program.
+- Markdown export escapes a tag between stray backticks of different paragraphs or table cells.
+- Render leaves out an SVG with any document type but the public one of SVG, and no longer leaves out embedded text that only speaks of files and links.
+- The HTTP server counts XML in deeply nested packages, and not the bytes of fonts and PDF files.
+- Sanitize removes the properties and declaration of stored data that it removes.
 - SVG pictures with a web link or an embedded font are drawn in PDF and page pictures again, and `ftp:`, `sms:` links keep their address in HTML and Markdown export.
 - Sanitize keeps only the file name of a link to a file on the author's computer.
 - A report made from a template takes the title you fill in, not its first heading.

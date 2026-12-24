@@ -1,4 +1,5 @@
 import { widthOnPage } from '../page/size';
+import { withoutPublicSvgDoctype } from '../ooxml/xxe-guard';
 import { parseLength } from '../page/length';
 import { assertInsertTarget } from './insert-target';
 import { takeRevisionId } from '../ooxml/revision-ids';
@@ -789,6 +790,8 @@ export function executeImage(op: ImageOperation, ast: DocumentAST, parser?: Docx
 
   if (hasFilePath) {
     imgBuffer = readImageFileBytes(op.filePath as string, allowedDir);
+    // A document type that only names SVG's public definition goes: what is stored declares nothing.
+    if (/<!DOCTYPE\s+svg\s+PUBLIC/i.test(imgBuffer.subarray(0, 4096).toString('utf8'))) imgBuffer = Buffer.from(withoutPublicSvgDoctype(imgBuffer.toString('utf8')), 'utf8');
     const decoded = decodeImageBytes(imgBuffer, 'use a real png, jpg, gif, webp, bmp, tiff, or svg file inside the allowed directory');
     ext = decoded.ext;
     contentType = decoded.contentType;

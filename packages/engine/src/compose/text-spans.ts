@@ -61,11 +61,16 @@ export function inlineTag(raw: string): InlineTag | null {
   return found[1] ? { name: 'br', closing: false } : { name: found[3].toLowerCase() as InlineTag['name'], closing: found[2] === '/' };
 }
 
-export function failOnImageOrHtml(text: string, line: number, what: string): void {
+/** A web or mail address in angle brackets is a link, not a tag. */
+export const ANGLE_LINK = /<(?:(?:https?:\/\/|mailto:)[^\s<>]*|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)>/gi;
+
+export function failOnImageOrHtml(source: string, line: number, what: string): void {
+  // What stands between backticks is text, and so is a link's address written in angle brackets.
+  const text = source.replace(/(?<!\\)(`+)[\s\S]*?(?<!`)\1(?!`)/g, 'code').replace(/\]\(<[^<>\n]*>/g, '](link');
   if (IMAGE_PATTERN.test(text)) {
     fail(line, `images are out of scope in ${what}`, 'attach images with the image insert op instead');
   }
-  const rest = text.replace(INLINE_TAGS, '');
+  const rest = text.replace(INLINE_TAGS, '').replace(ANGLE_LINK, 'link');
   if (HTML_PATTERN.test(rest) || AUTOLINK_PATTERN.test(rest)) {
     fail(line, `raw HTML is out of scope in ${what}`, 'use plain Markdown blocks instead of HTML tags');
   }
@@ -313,7 +318,7 @@ export function parseInlineTokens(
           break;
         case 'link': {
           const raw = t.raw ?? '';
-          if (raw.startsWith('<')) {
+          if (raw.startsWith('<') && !raw.match(ANGLE_LINK)) {
             fail(line, 'raw HTML is out of scope in ' + what, 'write links as [text](https://example.com) instead of <...>');
           }
           const footMatches = Array.from(raw.matchAll(/\[\^([^\]]+)\]/g));

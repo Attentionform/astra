@@ -4,12 +4,17 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
+import { randomBytes } from 'crypto';
 import { run } from '../../packages/cli/src/cli';
 import { DocxParser } from '../../packages/engine/src/parser';
 import { neutraliseReferences } from '../../packages/engine/src/visual/references';
 import { sanitizeDocxBuffer } from '../../packages/engine/src/sanitizer';
 import { startHttpServer } from '../../packages/mcp-server/src/http';
+import { escapeDocumentTags } from '../../packages/engine/src/export/safe-output';
+import { cleanSvgPart, textChunkReachesOut } from '../../packages/engine/src/visual/embedded-references';
+import { withSpilledResult } from '../../packages/cli/src/cli/session-cmd';
 
+const TOKEN_2 = 'a-token-for-these-tests-0123456789';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const SECRET = 'file:///home/someone/outside/secret.png';
 const rel = (id: string, type: string, target: string, mode = '') => `<Relationship Id="${id}" Type="${R}/${type}" Target="${target}"${mode}/>`;
@@ -151,5 +156,91 @@ describe('what a sanitized copy says about the computer it came from', () => {
     expect(rels).not.toMatch(/ann|Users|home/);
     expect(rels).toContain('Target="chart.png"');
     expect(rels).toContain('Target="q3.xlsx"');
+  });
+});
+
+describe('ways found by the second review', () => {
+  it.each([
+    ['backticks in two paragraphs', '*Header: note `here*\n\n<img src=x onerror=alert(1)>\n\n*Footer: end`*'],
+    ['backticks in two cells', '| `a | <img src=x onerror=alert(1)> | b` |'],
+    ['the end of a link without a link', 'x ](<img src=x onerror=alert(1)>)'],
+  ])('writes no tag through %s', (_what, markdown) => {
+    expect(escapeDocumentTags(markdown)).not.toContain('<img');
+  });
+
+  it('keeps code and links as they are', () => {
+    const own = 'a `<div>` b\n\n| `x<br/>y` |\n\n[a](<https://e.example/(x)>) [b](<./my file.docx>) [c](<#a b>)';
+    expect(escapeDocumentTags(own)).toBe(own);
+  });
+
+  const drawn = (doctype: string) => cleanSvgPart(Buffer.from(`${doctype}<svg xmlns="http://www.w3.org/2000/svg"/>`));
+
+  it('takes only the public document type of SVG for harmless', () => {
+    expect(drawn('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">')).toBeNull();
+    expect(drawn('<!DOCTYPE svg SYSTEM "file:///etc/passwd">')).not.toBeNull();
+    expect(drawn('<!DOCTYPE svg PUBLIC "x" "http://e.example/a.dtd">')).not.toBeNull();
+    expect(cleanSvgPart(Buffer.from(`\uFEFF${svg}`.split('').join('\0') + '\0', 'utf16le'))).not.toBeNull();
+  });
+
+  it('reads a data address whose base64 mark is not last', () => {
+    const body = Buffer.from(svg).toString('base64');
+    expect(drawn('')).toBeNull();
+    expect(textChunkReachesOut(Buffer.from(`<img src="data:image/png;base64;charset=utf-8,${body}">`))).toBe(true);
+  });
+
+  it('leaves text that only speaks of files and links', () => {
+    expect(textChunkReachesOut(Buffer.from('<p>see file: readme, enter url(s), then @import it</p>'))).toBe(false);
+    expect(textChunkReachesOut(Buffer.from('{\\rtf1 please include this, see link below, file: x}'))).toBe(false);
+    for (const reaching of ['<p style="background:url(file:///a)">', '<style>@import "a.css";</style>', '<img src="file:///a.png">', '<object data=file:///a>']) {
+      expect(textChunkReachesOut(Buffer.from(reaching)), reaching).toBe(true);
+    }
+  });
+
+  it('counts XML nested deep, and not fonts or PDF files', async () => {
+    const wrap = (name: string, data: Buffer) => {
+      const zip = new AdmZip(DocxParser.createNewDocument('blank').rezip());
+      zip.addFile(name, data);
+      return zip.toBuffer();
+    };
+    const big = Buffer.from(`<a>${'x'.repeat(2 * 1024 * 1024)}</a>`);
+    const nested = wrap('word/embeddings/c.docx', wrap('word/embeddings/b.xlsx', wrap('word/embeddings/a.zip', wrap('word/big.xml', big))));
+    const font = wrap('word/fonts/a.ttf', Buffer.concat([Buffer.from([0, 1, 0, 0]), randomBytes(2 * 1024 * 1024)]));
+    const pdf = wrap('word/embeddings/a.pdf', Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(2 * 1024 * 1024)]));
+    const own = await startHttpServer({ token: TOKEN_2, port: 0, maxXmlBytes: 1024 * 1024 });
+    const send = async (body: Buffer) => (await fetch(`http://127.0.0.1:${own.port}/v1/documents`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN_2}` }, body: new Uint8Array(body) })).status;
+    try {
+      expect(await send(nested)).toBe(413);
+      expect(await send(font)).toBe(200);
+      expect(await send(pdf)).toBe(200);
+    } finally {
+      await own.close();
+    }
+  }, 60_000);
+
+  it('reads a large result only from the folder the background program writes to', () => {
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-elsewhere-'));
+    const own = path.join(elsewhere, 'astra-worker-x');
+    fs.mkdirSync(own, { mode: 0o700 });
+    const file = path.join(own, 'r.json');
+    fs.writeFileSync(file, '{"a":1}');
+    const refused = withSpilledResult({ ok: true, resultPath: file }, os.tmpdir());
+    expect(refused.ok).toBe(false);
+    expect(fs.existsSync(file)).toBe(true);
+    expect(withSpilledResult({ ok: true, resultPath: file }, elsewhere)).toMatchObject({ ok: true, result: { a: 1 } });
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+  });
+
+  it('leaves no trace of stored data that nothing points to', () => {
+    const override = (name: string) => `<Override PartName="/customXml/${name}" ContentType="application/xml"/>`;
+    const clean = sanitizeDocxBuffer(
+      docx({
+        types: override('item7.xml') + override('itemProps7.xml'),
+        parts: { 'customXml/item7.xml': '<a/>', 'customXml/itemProps7.xml': '<b/>', 'customXml/_rels/item7.xml.rels': `<Relationships>${rel('r1', 'customXmlProps', 'itemProps7.xml')}</Relationships>` },
+      }),
+      {}
+    );
+    const zip = new AdmZip(clean.buffer);
+    expect(zip.getEntries().map((e) => e.entryName).filter((n) => n.startsWith('customXml/'))).toEqual([]);
+    expect(zip.readAsText('[Content_Types].xml')).not.toContain('item');
   });
 });

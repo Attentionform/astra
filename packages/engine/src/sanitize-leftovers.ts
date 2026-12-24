@@ -75,8 +75,19 @@ export function removeLeftovers(files: Parts, touched: Set<string>, shown: Reado
   }
   for (const [name, data] of files) {
     if (/^customXml\/item\d*\.xml$/i.test(name) && !pointedTo.has(name) && !shown.has(name) && !isBibliography(data)) {
-      files.delete(name);
-      touched.add(name);
+      // The part goes with its properties, their relationships and the lines that declare them.
+      const rels = name.replace(/([^/]+)$/, '_rels/$1.rels');
+      const companions = [rels, ...(files.get(rels)?.toString('utf8').match(RELATIONSHIP) ?? []).map((element) => resolvePartName(attribute(element, 'Target'), name) ?? '')];
+      for (const part of [name, ...companions.filter((part) => files.has(part))]) {
+        files.delete(part);
+        touched.add(part);
+        const types = files.get('[Content_Types].xml')?.toString('utf8');
+        const declared = types?.replace(/<Override\b[^>]*?(?:\/>|>\s*<\/Override>)/g, (element) => (attribute(element, 'PartName') === `/${part}` ? '' : element));
+        if (declared !== undefined && declared !== types) {
+          files.set('[Content_Types].xml', Buffer.from(declared, 'utf8'));
+          touched.add('[Content_Types].xml');
+        }
+      }
     }
   }
   for (const [name, data] of files) {

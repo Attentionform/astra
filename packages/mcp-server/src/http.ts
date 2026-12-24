@@ -81,13 +81,13 @@ interface SessionInfo {
   xmlBytes: number;
 }
 
-/** The first bytes of a picture or recording, which no parser reads as XML. */
+/** The first bytes of a picture, recording, font or PDF file, which no parser reads as XML. */
 // eslint-disable-next-line no-control-regex -- file signatures are bytes
-const MEDIA_BYTES = /^(?:\x89PNG|\xff\xd8\xff|GIF8|BM|II\*\x00|MM\x00\*|\x01\x00\x00\x00|\xd7\xcd\xc6\x9a|RIFF|OggS|ID3|\x00\x00\x00.ftyp)/s;
+const MEDIA_BYTES = /^(?:\x89PNG|\xff\xd8\xff|GIF8|BM|II\*\x00|MM\x00\*|\x01\x00\x00\x00|\xd7\xcd\xc6\x9a|RIFF|OggS|ID3|\x00\x00\x00.ftyp|%PDF-|\x00\x01\x00\x00|OTTO|wOFF|wOF2)/s;
 
 /**
  * How many bytes of a package a parser may read, unpacked, or `limit + 1` once they pass the limit. A part can hold XML under any name, so
- * every part counts that is not a picture or recording, and those of packages inside it. They are unpacked here with a ceiling, because the
+ * every part counts that is not a picture, recording, font or PDF file, and those of packages inside it. They are unpacked here with a ceiling, because the
  * sizes that a package states about itself are its sender's word.
  */
 function unpackedXmlBytes(docx: Buffer, limit: number, depth = 0): number {
@@ -96,9 +96,14 @@ function unpackedXmlBytes(docx: Buffer, limit: number, depth = 0): number {
     for (const entry of new AdmZip(docx).getEntries()) {
       if (entry.isDirectory) continue;
       const packed = entry.getCompressedData();
+      // The first bytes say what a part is, so a large picture is not unpacked to be passed over.
+      const head = entry.header.method === 0 ? packed : zlib.inflateRawSync(packed.subarray(0, 128), { finishFlush: zlib.constants.Z_SYNC_FLUSH });
+      if (MEDIA_BYTES.test(head.subarray(0, 12).toString('latin1')) && !/\.(?:xml|rels|vml)$/i.test(entry.entryName)) continue;
       const data = entry.header.method === 0 ? packed : zlib.inflateRawSync(packed, { maxOutputLength: Math.max(1, limit - total + 1) });
-      if (data.subarray(0, 2).toString('latin1') === 'PK' && depth < 2) total += unpackedXmlBytes(data, limit - total, depth + 1);
-      else if (!MEDIA_BYTES.test(data.subarray(0, 12).toString('latin1'))) total += data.length;
+      if (data.subarray(0, 2).toString('latin1') !== 'PK') total += data.length;
+      // No document nests packages this deep.
+      else if (depth >= 8) return limit + 1;
+      else total += unpackedXmlBytes(data, limit - total, depth + 1);
       if (total > limit) return limit + 1;
     }
   } catch (err) {

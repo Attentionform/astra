@@ -52,6 +52,9 @@ export function useStylesForExport(ast: DocumentAST, parser: unknown): void {
   lookups.delete(ast);
 }
 
+/** The `w:style` of an id, from the styles the export of this AST was given. */
+export const exportStyle = (ast: DocumentAST, styleId: string): Element | undefined => lookups.get(ast)?.elements.get(styleId);
+
 function isOff(val: string | null | undefined): boolean {
   const v = (val ?? '').toLowerCase();
   return v === '0' || v === 'false' || v === 'off' || v === 'none';

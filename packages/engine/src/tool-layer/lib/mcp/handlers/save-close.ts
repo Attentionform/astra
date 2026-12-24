@@ -610,7 +610,7 @@ export async function handleCloseDocument(
       ...(outcome.wasDirty
         ? {
             warning:
-              `close_document closed a session with ${outcome.discardedRevisions} revision(s) of edits that were not saved to its own file (a save with copy:true keeps them in the copy only). ` +
+              `close_document discarded ${outcome.discardedRevisions} revision(s) of edits that were not saved to the file of the session (a save with copy:true keeps them in the copy only). ` +
               'To change the file itself, save via save_document without copy before closing.',
           }
         : {}),
