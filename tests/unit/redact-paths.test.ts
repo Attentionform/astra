@@ -87,9 +87,15 @@ describe('harder names and texts', () => {
     expect(hidden(`inside ${root} (the folder you named)`)).toBe(`inside ${root} (the folder you named)`);
   });
 
-  it('leaves a web address, a relative path and an XML path as they are', () => {
-    for (const text of ['see https://example.com/data/report and https://example.com/app/v1', 'at /w:document[1]/w:body[1]/w:p[1]', 'wrote out/home/a.docx', 'test/a:/b']) {
+  it('leaves a web address and an XML path as they are', () => {
+    for (const text of ['see https://example.com/data/report and https://example.com/app/v1.', 'at /w:document[1]/w:body[1]/w:p[1]']) {
       expect(redactHostPaths(text), text).toBe(text);
+    }
+  });
+
+  it('hides a path that is stuck to the word before it', () => {
+    for (const text of [`see foo-${os.homedir()}/secret.docx`, `see foo_${os.homedir()}/secret.docx`, 'see foo./tmp/secret.docx', 'see foo-/home/bob/secret.docx', 'see foo/D:\\secret\\payroll.docx', 'see foo/D:/secret/payroll.docx', 'see https://example.com,/home/bob/secret.docx']) {
+      expect(redactHostPaths(text), text).not.toMatch(/secret\./);
     }
   });
 

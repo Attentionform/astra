@@ -373,6 +373,8 @@ export function redactHostPaths(raw: string, keep?: (path: string) => boolean, k
   // brackets up to its separator. A space before a separator, or before `~` or a drive letter, starts another path and not a longer name.
   const onward = `[^"'\`\\n\\\\/~:]{0,200}`;
   const longer = `(?=[^\\s\\\\/.,;:${end}]|[.,;:]{1,8}[^\\s.,;:${end}]| ${onward}(?<!\\s)[\\\\/]| ?\\([^()\\n]{0,80}\\)[\\\\/])(?:${onward}(?<!\\s)(?=[\\\\/]))?${step}*`;
+  // A web address is not a path of this computer.
+  text = text.replace(/\bhttps?:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/[A-Za-z0-9._~%!$&*+=:@/?#-]*)?/g, (url) => `\uE000${kept.push(url) - 1}\uE000`);
   const folders = [...new Set([...known, ...known.map(abbreviateHome), homeFolder(), os.tmpdir()])].filter((folder) => folder.length > 3).sort((a, b) => b.length - a.length);
   for (const folder of folders) {
     // Not in the middle of a relative path.
@@ -382,13 +384,11 @@ export function redactHostPaths(raw: string, keep?: (path: string) => boolean, k
   text = text.replace(new RegExp(`(?<![\\w.~-])~(?=[\\\\/])${step}*`, 'g'), redact);
   const under = (prefix: string): RegExp => new RegExp(`${prefix}${step}*`, 'g');
   // Drive letters and shares before the folder names below, which would otherwise take the middle out of C:/Users/….
-  text = text.replace(under('(?<![A-Za-z0-9])(?<![A-Za-z0-9]/)[A-Za-z]:(?:\\\\|/(?!/))'), redact);
+  text = text.replace(under('(?<![A-Za-z])[A-Za-z]:(?:\\\\|/(?!/))'), redact);
   text = text.replace(under('\\\\\\\\'), redact);
   // Longest bases first, so /private/tmp/… is one unit.
-  // Not in the middle of a web address or a relative path.
-  const start = '(?<![\\w.~-])';
-  for (const base of ['private', 'home', 'tmp', 'var', 'Users']) text = text.replace(under(`${start}\\/${base}\\/`), redact);
+  for (const base of ['private', 'home', 'tmp', 'var', 'Users']) text = text.replace(under(`\\/${base}\\/`), redact);
   // A system folder counts only as a whole name (/data, /data/x), never as the start of a word (/database).
-  text = text.replace(new RegExp(`${start}\\/(?:root|etc|opt|usr|srv|mnt|media|data|workspace|app)(?=[/\\s${end}]|$)(?:\\/${step}*)?`, 'g'), redact);
+  text = text.replace(new RegExp(`\\/(?:root|etc|opt|usr|srv|mnt|media|data|workspace|app)(?=[/\\s${end}]|$)(?:\\/${step}*)?`, 'g'), redact);
   return text.replace(/\uE000(\d+)\uE000/g, (_all, index: string) => kept[Number(index)]!);
 }
