@@ -1,8 +1,7 @@
 # Citations: manual references pattern
 
-No CSL processor. No bibliography command. `astra batch --schema` exposes
-`clearDoc, comment, delete, insert, list, move, namedStyle, replace, style,
-table`; no `citation`/`bibliography` action. References are plain paragraphs.
+No CSL processor. No bibliography command: `astra batch --schema` has no
+`citation` or `bibliography` action. References are plain paragraphs.
 
 ## Pattern
 
@@ -11,9 +10,9 @@ table`; no `citation`/`bibliography` action. References are plain paragraphs.
 
 ```sh
 cp test-gallery/T8_footnotes_endnotes.docx /tmp/citedemo.docx
-astra batch /tmp/citedemo.docx ops.json --out /tmp/citedemo.docx
+astra batch /tmp/citedemo.docx ops.json
 # ops.json: {"operations": [{"action": "insert", "type": "paragraph",
-#   "anchor": "25B763D2", "position": "after",
+#   "anchor": "7E9091D2", "position": "after",
 #   "text": "[3] Vega and Okafor, Field Methods for Archive Verification, 2023."}]}
 # => BATCH OK /tmp/citedemo.docx -> /tmp/citedemo.docx (applied=1)
 
@@ -27,10 +26,10 @@ astra export /tmp/citedemo.docx --format markdown -o /tmp/citedemo.md
 # [^en-1]: T8 endnote body EN-BETA: ...
 ```
 
-Verified 2026-09-24 against `node packages/cli/dist/cli.js` (exits 0; bad ops exit 1/2 per `docs/cli-guide.md`).
+Bad operations exit 1 or 2 (see the [CLI guide](cli-guide.md)).
 Live example: `test-gallery/T8_footnotes_endnotes.docx` (`References` heading + entries `[1]`, `[2]`).
 
 ## Automation
 
-Any CSL-style auto-formatting is future work. Until then, manual pattern
-only: no automation track exists yet, so there is nothing to wait on.
+There is no automatic citation formatting. Write the entries yourself, or
+generate them with your own tool and insert them as paragraphs.

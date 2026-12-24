@@ -97,6 +97,16 @@ astra fill report.docx --set "client=Northwind" --set "author=Ada" --set "date=2
 
 Use `astra batch --matrix` with a CSV file whose first line names the columns and `--out` containing `{{column}}`. In-place writes are refused for matrix runs.
 
+If your document already holds `{{column}}` text where each value belongs (in the body, tables, headers, footers or notes), no operations file is needed:
+
+```bash
+astra batch template.docx --matrix vars.csv --out "out-{{name}}.docx"
+```
+
+A `{{name}}` in the document with no column refuses the whole run, and nothing is written. Text styled as code stays as written.
+
+To fill a built-in template, whose places have their own names, pair each place with a column in an operations file:
+
 `vars.csv`:
 
 ```csv
@@ -177,17 +187,18 @@ astra inspect paper.docx --fidelity compact
 Before sending a file outside your team, strip metadata, edit-session tags (RSIDs), authors, EXIF data, and detected personal data:
 
 ```bash
-# For someone outside: accept tracked changes, remove comments and macros, redact detected personal data
+# For someone outside: accept tracked changes, remove comments, macros and hidden text, redact detected personal data
 astra sanitize report.docx clean.docx --profile recipient --redact-pii
 
 # A redline to send back: keep tracked changes and comments, remove names and metadata
+# (add --hidden-text remove|keep if the document has hidden text)
 astra sanitize report.docx keep.docx --revisions keep --comments keep
 ```
 
 Important notes:
 
-- **You choose what happens to review marks.** Names, ids, document properties and picture data are always removed. A document with tracked changes, comments or macros is refused (`E_NEEDS_CHOICE`) until you say what to do with them. The command line, the MCP tool and both SDKs follow this rule.
-- **Check what stays.** Hidden text, picture descriptions, some field results and embedded files remain; the command lists what it finds.
+- **You choose what happens to review marks.** Names, ids, document properties and picture data are always removed. A document with tracked changes, comments, macros or hidden text is refused (`E_NEEDS_CHOICE`) until you say what to do with them. The command line, the MCP tool and both SDKs follow this rule.
+- **Check what stays.** Picture descriptions, some field results and embedded files remain; the command lists what it finds.
 - **Text changes only on request.** Without `--redact-pii` the visible text is left as it is.
 - **What PII detection covers:** email addresses, phone numbers, US Social Security numbers, and 13 to 19 digit runs (card numbers). It does not detect names, postal addresses, or other national ID numbers — review the file yourself.
 - **History keeps earlier text:** sanitizing writes a clean file, not a clean `.astra` history folder. Delete or protect the `.astra` folder separately if earlier text must not stay on disk.

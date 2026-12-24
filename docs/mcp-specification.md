@@ -126,7 +126,7 @@ Autonomous agents should interact with documents through this canonical lifecycl
    └── Runs ECMA-376 pre-write schema validation gate and commits changes to disk.
 
 7. close_document
-   └── Evicts in-memory session and releases file locks.
+   └── Drops the in-memory session and releases its memory.
 ```
 
 ---
@@ -255,7 +255,7 @@ naming the discarded unsaved revision count. Save first when the warning matters
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "dirty": true,
   "discardedRevisions": 2,
-  "warning": "close_document discarded 2 revision(s) of unsaved edits with this session. Save via save_document before closing to keep edits."
+  "warning": "close_document discarded 2 revision(s) of edits that were not saved to the file of the session (a save with copy:true keeps them in the copy only). To change the file itself, save via save_document without copy before closing."
 }
 ```
 (A clean close returns `"dirty": false, "discardedRevisions": 0` with no `warning`.)
@@ -417,7 +417,7 @@ Executes an atomic array of typed operations (1–500 ops) with schema validatio
 
 **Resolution speed.** Accept and reject operations in a run refresh the session's view of the document once, before the next operation of another kind and at the end of the batch. Each operation still sees the document as the previous one left it. A block that the run changed has its version raised once for the run.
 
-The resolver reports revision kinds it cannot safely apply. In particular, accepting `cellDel`, rejecting `cellIns` or `cellMerge`, rejecting `numberingChange`, and incomplete moves can remain unresolved. Use Word for a final visual check and for revisions reported as unresolved. `sanitize_document` can remove deleted cells when accepting all revisions. With `acceptAllRevisions`, `sanitize_document` is fail-closed: when any revision markup remains after accepting (unresolvable kinds, an unpaired move, or revisions the resolver does not know), it refuses with `E_VALIDATION`, names the part and the kinds, and returns no file, because a partly cleaned file could still contain deleted text and author names and dates. Accept or reject those revisions in Word and sanitize again.
+The resolver reports revision kinds it cannot safely apply. In particular, accepting `cellDel`, rejecting `cellIns` or `cellMerge`, rejecting `numberingChange`, and incomplete moves can remain unresolved. Use Word for a final visual check and for revisions reported as unresolved. `sanitize_document` can remove deleted cells when accepting all revisions. With `revisions: "accept"`, `sanitize_document` is fail-closed: when any revision markup remains after accepting (unresolvable kinds, an unpaired move, or revisions the resolver does not know), it refuses with `E_VALIDATION`, names the part and the kinds, and returns no file, because a partly cleaned file could still contain deleted text and author names and dates. Accept or reject those revisions in Word and sanitize again.
 
 **Edits that ASTra refuses.** An edit is refused with `E_VALIDATION`, and the document is left unchanged, in these cases. The message names the reason and a remedy that works.
 
@@ -764,6 +764,7 @@ default revert (no author/reason/message) quotes the target commit message in th
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "path": "/path/to/documents/quarterly_review.docx",
   "revertedToCommit": "1c0b9a8f7e6d5c4b8f3b2a1c9e8d7c6b5a4f3e2d",
+  "commitId": "5a4f3e2d1c0b9a8f7e6d5c4b8f3b2a1c9e8d7c6b",
   "revision": 4,
   "dirty": false,
   "snapshotComplete": true
@@ -891,7 +892,8 @@ Removes what the document carries without showing: author names, edit-session id
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "revision": 3,
-  "kept": { "revisions": 0, "comments": 0, "macroParts": [] },
+  "removedHiddenText": 0,
+  "kept": { "revisions": 0, "comments": 0, "macroParts": [], "hiddenText": 0 },
   "bodyTextRedacted": false,
   "stillHolds": [],
   "historyRetained": false

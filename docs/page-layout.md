@@ -82,13 +82,15 @@ After you change paper size, margins or columns, render the affected pages and l
 
 ## 3. Sections
 
-Insert a section break after a paragraph. `breakType` is `nextPage` (start the next section on a new page) or `continuous` (no page change).
+Insert a section break after a paragraph. `breakType` is `nextPage` (start the next section on a new page) or `continuous` (no page change). These operations make three sections:
 
 ```json
 [
   { "action": "insert", "type": "paragraph", "anchor": "end", "position": "after", "text": "Cover page", "id": "cover" },
   { "action": "insert", "type": "sectionBreak", "anchor": "cover", "position": "after", "breakType": "nextPage" },
-  { "action": "insert", "type": "paragraph", "anchor": "end", "position": "after", "text": "Wide table section", "id": "wide" }
+  { "action": "insert", "type": "paragraph", "anchor": "end", "position": "after", "text": "Wide table section", "id": "wide" },
+  { "action": "insert", "type": "sectionBreak", "anchor": "wide", "position": "after", "breakType": "nextPage" },
+  { "action": "insert", "type": "paragraph", "anchor": "end", "position": "after", "text": "Two-column section", "id": "cols" }
 ]
 ```
 
@@ -193,7 +195,7 @@ astra visual report.docx --page 2 --out page2.png
 - **A batch takes at most 500 operations and 200 MB** of document data; over that it stops with `E_QUOTA`.
 - **Deleting a section break merges the sections** and the text takes the next section's page setup (section 7).
 - **Landscape swaps width and height and keeps the margins.** Change margins separately if you want them to follow.
-- **Revision history is off until you turn it on** (`astra history <file> --init`).
+- **From the command line, revision history is off until you turn it on** (`astra history <file> --init`).
 
 ### Review marks: what was tried
 
