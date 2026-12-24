@@ -6,6 +6,7 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { parse } from 'jsonc-parser';
 import { cmdSetup } from '../../packages/cli/src/cli/setup-cmd';
+import { keepCodexSettings } from '../../packages/cli/src/cli/entry-kept';
 import { assistantChecks } from '../../packages/cli/src/cli/entries';
 import { ASSISTANTS, currentCommand, register, type Env } from '../../packages/cli/src/cli/mcp-register';
 import { getMcpAllowedRoots } from '../../packages/engine/src/tool-layer/lib/session-store';
@@ -99,6 +100,29 @@ fs.writeFileSync(file, rest + '[mcp_servers.astra]\\ncommand = ' + JSON.stringif
       expect(after, kept).toContain(kept);
     }
     expect(after.match(/^command = "new"$/gm)).toHaveLength(1);
+  });
+});
+
+describe('a Codex entry in another spelling', () => {
+  const after = '[mcp_servers.astra]\ncommand = "new"\nargs = ["mcp"]\n';
+  const said = { enabled: false, enabled_tools: null, disabled_tools: ['a'], startup_timeout_sec: 40, tool_timeout_sec: null, transport: { cwd: null, env_vars: [] } };
+  const same = 'enabled = false\ndisabled_tools = ["a"]\nstartup_timeout_sec = 40\n';
+
+  it.each([
+    ['an indented table', `  [mcp_servers.astra]\n  command = "old"\n${same.replace(/^(?=.)/gm, '  ')}`],
+    ['a quoted name and Windows line ends', `[mcp_servers."astra"]\ncommand = "old"\n${same}`.replace(/\n/g, '\r\n')],
+    ['a list with a bracket on a line of its own', `[mcp_servers.astra]\nargs = [\n["mcp"]\n]\n${same}`],
+    ['dotted keys', '[mcp_servers]\nastra.command = "old"\nastra.enabled = false\n'],
+  ])('%s', (_name, before) => {
+    const text = keepCodexSettings(before, after, said);
+    for (const kept of ['enabled = false', 'disabled_tools = ["a"]', 'startup_timeout_sec = 40', 'command = "new"']) expect(text).toContain(kept);
+    expect(text).not.toContain('old');
+    expect(text.match(/^\s*enabled =/gm)).toHaveLength(1);
+  });
+
+  it('one line', () => {
+    const text = keepCodexSettings('[mcp_servers]\nastra = { command = "old", enabled = false }\n', '[mcp_servers]\nastra = { command = "new", args = ["mcp"]}\n', said);
+    expect(text).toBe('[mcp_servers]\nastra = { command = "new", args = ["mcp"], enabled = false, disabled_tools = ["a"], startup_timeout_sec = 40 }\n');
   });
 });
 

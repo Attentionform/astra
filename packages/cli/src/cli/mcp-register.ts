@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import spawn from 'cross-spawn';
 import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
-import { keepCodexSettings, withServerFlags } from './entry-kept';
+import { keepCodexSettings, withServerFlags, type CodexDescribed } from './entry-kept';
 
 export const SERVER_KEY = 'astra';
 
@@ -97,8 +97,10 @@ const envFlags = (flag: string, vars: Record<string, string>): string[] => Objec
 const stringMap = (value: unknown): Record<string, string> =>
   value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
 
+type CodexTransport = { command?: string; args?: string[]; env?: unknown };
+
 /** Codex's `astra` entry. Null when Codex says it has none; a Codex that fails or answers something else is an error, not an empty answer. */
-function codexEntry(env: Env): { command?: string; args?: string[]; env?: unknown } | null {
+function codexDescribed(env: Env): (CodexDescribed & { transport?: CodexTransport } & CodexTransport) | null {
   // Without its settings file Codex holds no entry, and a Codex that was never used may not even start.
   if (!fs.existsSync(codexFile(env))) return null;
   const found = findProgram('codex', env);
@@ -111,11 +113,15 @@ function codexEntry(env: Env): { command?: string; args?: string[]; env?: unknow
     throw Object.assign(new Error(`\`codex mcp get\` failed: ${said.slice(0, 300) || (result.signal ? `ended by ${result.signal}` : `exit status ${result.status}`)}`), { remedy: 'run `codex mcp get astra` to see why, then retry' });
   }
   try {
-    const data = JSON.parse(String(result.stdout)) as { transport?: { command?: string; args?: string[]; env?: unknown }; command?: string; args?: string[]; env?: unknown };
-    return data.transport ?? data;
+    return JSON.parse(String(result.stdout));
   } catch {
     throw Object.assign(new Error('`codex mcp get --json` did not answer with JSON'), { remedy: 'update Codex, or add the server with `codex mcp add`' });
   }
+}
+
+function codexEntry(env: Env): CodexTransport | null {
+  const data = codexDescribed(env);
+  return data?.transport ?? data;
 }
 
 export const ASSISTANTS: Record<string, Assistant> = {
@@ -314,11 +320,11 @@ function runProgram(assistant: CliAssistant, args: string[], env: Env): { status
 const same = (a: string[] | null, b: string[]) => a !== null && a.length === b.length && a.every((part, i) => part === b[i]);
 
 /** Puts back into an entry that a program of the assistant wrote anew what a person had set in it. */
-function keepSettings(id: string, file: string, before: string): void {
+function keepSettings(id: string, file: string, before: string, described: CodexDescribed | null): void {
   const after = readText(file);
   if (after === null) return;
   if (id === 'codex') {
-    const kept = keepCodexSettings(before, after);
+    const kept = keepCodexSettings(before, after, described);
     if (kept !== after) replaceFile(file, kept);
     return;
   }
@@ -345,6 +351,7 @@ export function register(id: string, wanted: string[], env: Env): Change {
   if (assistant.kind === 'cli') {
     const vars = previous ? assistant.variables(env) : {};
     const before = previous ? readText(file) : null;
+    const described = previous && id === 'codex' ? codexDescribed(env) : null;
     const steps = assistant.add(command, vars);
     for (const [index, args] of steps.entries()) {
       const { status, output } = runProgram(assistant, args, env);
@@ -354,7 +361,7 @@ export function register(id: string, wanted: string[], env: Env): Change {
         let restored = false;
         try {
           restored = previous !== null && runProgram(assistant, assistant.add(previous, vars).at(-1)!, env).status === 0;
-          if (restored && before !== null) keepSettings(id, file, before);
+          if (restored && before !== null) keepSettings(id, file, before, described);
         } catch {
           restored = false; // the first failure is the one to report
         }
@@ -363,7 +370,7 @@ export function register(id: string, wanted: string[], env: Env): Change {
         });
       }
     }
-    if (before !== null) keepSettings(id, file, before);
+    if (before !== null) keepSettings(id, file, before, described);
   } else {
     let text = readText(file) ?? '';
     if (text.trim() === '') text = '{}\n';
