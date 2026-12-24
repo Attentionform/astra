@@ -90,7 +90,7 @@ const SERVE_USAGE = [
   '  --second-token-file <file> (or ASTRA_SERVER_SECOND_TOKEN)  a second token that is taken as well, to change the token with no request refused.',
   '  --host <addr>          address to listen on (default 127.0.0.1). Any other address needs a TLS proxy in front: the server speaks plain HTTP.',
   '  --port <n>             port (default: ASTRA_PORT, else 8787).  --work-dir <dir>  where the session folders go (default: a new private folder in the temporary folder).',
-  '  --max-upload-mb <n> 25 · --max-sessions <n> 32 · --max-concurrent <n> 8 · --timeout-ms <n> 120000 · --session-idle-ms <n> 900000: the limits.',
+  '  --max-upload-mb <n> 25 · --max-xml-mb <n> 32 (what a document unpacks to; four times this for all open documents) · --max-sessions <n> 32 · --max-concurrent <n> 8 · --timeout-ms <n> 120000 · --session-idle-ms <n> 900000: the limits.',
   '  --cors-origin <origin> allow browsers on this one origin.  --allow-network-references  let a renderer load content from the network (off by default).',
   'Hosting ASTra for other people is a competing offering and needs its own licence (LICENSING.md).',
   'Exit 0 on a clean stop · 2 bad args.',
@@ -104,7 +104,7 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
   const opts: Record<string, string> = {};
   let http = false;
   let allowNetwork = false;
-  const valued = new Set(['--host', '--port', '--token-file', '--second-token-file', '--work-dir', '--max-upload-mb', '--max-sessions', '--max-concurrent', '--timeout-ms', '--session-idle-ms', '--cors-origin']);
+  const valued = new Set(['--host', '--port', '--token-file', '--second-token-file', '--work-dir', '--max-upload-mb', '--max-xml-mb', '--max-sessions', '--max-concurrent', '--timeout-ms', '--session-idle-ms', '--cors-origin']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--http') http = true;
@@ -136,6 +136,7 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
     const port = wholeNumber('--port', true);
     if (port !== undefined && port > 65535) throw new Error('--port must be between 0 and 65535');
     const maxUploadMb = wholeNumber('--max-upload-mb');
+    const maxXmlMb = wholeNumber('--max-xml-mb');
     const maxSessions = wholeNumber('--max-sessions');
     const maxConcurrent = wholeNumber('--max-concurrent');
     const timeoutMs = wholeNumber('--timeout-ms');
@@ -164,6 +165,7 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
       ...(port !== undefined ? { port } : {}),
       ...(opts['--work-dir'] ? { workDir: opts['--work-dir'] } : {}),
       ...(maxUploadMb !== undefined ? { maxUploadBytes: maxUploadMb * 1024 * 1024 } : {}),
+      ...(maxXmlMb !== undefined ? { maxXmlBytes: maxXmlMb * 1024 * 1024 } : {}),
       ...(maxSessions !== undefined ? { maxSessions } : {}),
       ...(maxConcurrent !== undefined ? { maxConcurrent } : {}),
       ...(timeoutMs !== undefined ? { requestTimeoutMs: timeoutMs } : {}),

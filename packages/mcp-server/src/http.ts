@@ -23,6 +23,8 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
+import * as zlib from 'zlib';
+import AdmZip from '@attentionform/astra-engine/internal/adm-zip-safe';
 import { TEMPLATE_NAMES, abbreviateHome, redactHostPaths, withExtraRoots } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { toolTable, describeValidationFailure, type Tool } from '@attentionform/astra-engine/internal/tool-layer/tool-table';
@@ -40,6 +42,10 @@ export interface HttpServerOptions {
   workDir?: string;
   /** The largest uploaded document or file, in bytes. The default is 25 MiB. */
   maxUploadBytes?: number;
+  /** The most XML one document may unpack to, in bytes. Reading XML takes many times its size in memory. The default is 32 MiB. */
+  maxXmlBytes?: number;
+  /** The most XML that all open documents may unpack to together. The default is four times `maxXmlBytes`. */
+  maxTotalXmlBytes?: number;
   /** The largest JSON body, in bytes. The default is 8 MiB. */
   maxJsonBytes?: number;
   /** How long a request may run, in milliseconds. The default is 120,000. */
@@ -71,6 +77,28 @@ interface SessionInfo {
   lastUse: number;
   /** The requests of one session run one after the other. */
   tail: Promise<unknown>;
+  /** What the XML of the uploaded document unpacked to. */
+  xmlBytes: number;
+}
+
+/**
+ * How many bytes the XML of an uploaded document unpacks to, or `limit + 1` once it passes the limit. The parts are unpacked here with a
+ * ceiling, because the sizes that a package states about itself are its sender's word.
+ */
+function unpackedXmlBytes(docx: Buffer, limit: number): number {
+  let total = 0;
+  try {
+    for (const entry of new AdmZip(docx).getEntries()) {
+      if (entry.isDirectory || !/\.(?:xml|rels|vml)$/i.test(entry.entryName)) continue;
+      const data = entry.getCompressedData();
+      total += entry.header.method === 0 ? data.length : zlib.inflateRawSync(data, { maxOutputLength: Math.max(1, limit - total + 1) }).length;
+      if (total > limit) return limit + 1;
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') return limit + 1;
+    // A package that cannot be read is refused by the parser, with its own words.
+  }
+  return total;
 }
 
 const DOCUMENT_NAME = 'document.docx';
@@ -230,6 +258,8 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   if (!options.allowNetworkReferences) delete process.env.ASTRA_ALLOW_NETWORK_REFERENCES;
   const host = options.host ?? '127.0.0.1';
   const maxUpload = requirePositive('maxUploadBytes', options.maxUploadBytes, 25 * 1024 * 1024);
+  const maxXml = requirePositive('maxXmlBytes', options.maxXmlBytes, 32 * 1024 * 1024);
+  const maxTotalXml = requirePositive('maxTotalXmlBytes', options.maxTotalXmlBytes, 4 * maxXml);
   const maxJson = requirePositive('maxJsonBytes', options.maxJsonBytes, 8 * 1024 * 1024);
   const timeoutMs = requirePositive('requestTimeoutMs', options.requestTimeoutMs, 120_000);
   const maxConcurrent = requirePositive('maxConcurrent', options.maxConcurrent, 8);
@@ -516,7 +546,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
         return send(res, STATUS_BY_CODE[code] ?? 422, made);
       }
       const sessionId = isRecord(made) ? String(made['sessionId']) : '';
-      sessions.set(sessionId, { dir, lastUse: Date.now(), tail: Promise.resolve() });
+      sessions.set(sessionId, { dir, lastUse: Date.now(), tail: Promise.resolve(), xmlBytes: 0 });
       return send(res, 200, made);
     } catch (err) {
       if (!deferred) fs.rmSync(dir, { recursive: true, force: true });
@@ -587,6 +617,10 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
           try {
             const bytes = await readBody(req, maxUpload);
             if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new HttpError(400, 'E_VALIDATION', 'The body is not a .docx file (a ZIP archive).', 'Send the bytes of the document.');
+            const xmlBytes = unpackedXmlBytes(bytes, maxXml);
+            if (xmlBytes > maxXml) throw new HttpError(413, 'E_LIMIT', `The XML of the document unpacks to more than ${maxXml} bytes, the limit of this server.`, 'Send a smaller document, or start the server with a higher --max-xml-mb and more memory.');
+            const open = [...sessions.values()].reduce((sum, info) => sum + info.xmlBytes, 0);
+            if (open + xmlBytes > maxTotalXml) throw new HttpError(429, 'E_QUOTA', 'The open documents leave no room for this one in the memory of the server.', 'Close a session (DELETE /v1/documents/<sessionId>) or wait.');
             dir = fs.mkdtempSync(path.join(realRoot, 's-'));
             fs.chmodSync(dir, 0o700);
             const file = path.join(dir, DOCUMENT_NAME);
@@ -600,7 +634,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
               return send(res, STATUS_BY_CODE[code] ?? 422, opened);
             }
             const sessionId = isRecord(opened) ? String(opened['sessionId']) : '';
-            sessions.set(sessionId, { dir: sessionDir, lastUse: Date.now(), tail: Promise.resolve() });
+            sessions.set(sessionId, { dir: sessionDir, lastUse: Date.now(), tail: Promise.resolve(), xmlBytes });
             return send(res, 200, opened);
           } catch (err) {
             if (dir && !deferred) fs.rmSync(dir, { recursive: true, force: true });
