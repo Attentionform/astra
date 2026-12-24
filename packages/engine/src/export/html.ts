@@ -1,4 +1,5 @@
 import { blockText, characterInTree, drawingMarker, exportBlockText, exportCharacter, isInFallback, isRemoved, visibleText } from '../ooxml/paragraph-text';
+import { safeColor, safeHref } from './safe-output';
 import { hasTextBox, textBoxParagraphs } from '../ooxml/run-model';
 import { headingOfNode, isTitleStyle } from '../heading-style';
 import { DocumentAST } from '../ast';
@@ -406,7 +407,8 @@ function renderParagraphChild(
       const rel = (ast.relationships as Record<string, { target?: string }>)?.[rId];
       if (rel?.target) href = rel.target;
     }
-    if (href) return `<a href="${escapeHtml(href)}">${inner}</a>`;
+    const allowed = href ? safeHref(href) : null;
+    if (allowed !== null) return `<a href="${escapeHtml(allowed)}">${inner}</a>`;
     return inner;
   }
   if (tag === 'w:br') return '<br/>';
@@ -684,9 +686,7 @@ function tableCellFacts(tc: Element, ctx?: TableRenderContext): { html: string; 
   const shdEl = tc.getElementsByTagName('w:shd')[0];
   if (shdEl) {
     const fill = shdEl.getAttribute('w:fill');
-    if (fill && fill !== 'auto' && fill !== 'none' && fill !== 'clear') {
-      bg = `#${fill.replace(/^#/, '')}`;
-    }
+    bg = safeColor(fill);
   }
 
   // Text Color (<w:color>)
@@ -694,9 +694,7 @@ function tableCellFacts(tc: Element, ctx?: TableRenderContext): { html: string; 
   const colorEl = tc.getElementsByTagName('w:color')[0];
   if (colorEl) {
     const val = colorEl.getAttribute('w:val');
-    if (val && val !== 'auto') {
-      color = `#${val.replace(/^#/, '')}`;
-    }
+    color = safeColor(val);
   } else if (bg && isColorDark(bg)) {
     color = '#FFFFFF';
   }

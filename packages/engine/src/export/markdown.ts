@@ -1,4 +1,5 @@
 import { blockText, exportBlockText, exportCharacter, hasFormulaAnchor } from '../ooxml/paragraph-text';
+import { escapeTags, safeHref } from './safe-output';
 import { hasTextBox, textBoxParagraphs } from '../ooxml/run-model';
 import { MarkdownLists } from './markdown-lists';
 import { DocumentAST, Node, NodeMetadata } from '../ast';
@@ -289,7 +290,7 @@ function mdEscapeRunText(s: string): string {
     .replace(/\[/g, '\\[')
     .replace(/\]/g, '\\]');
   // Two tildes can be read as strikethrough, so then they are escaped; a lone one, as in "~5", is left alone.
-  return s.indexOf('~') === s.lastIndexOf('~') ? escaped : escaped.replace(/~/g, '\\~');
+  return escapeTags(s.indexOf('~') === s.lastIndexOf('~') ? escaped : escaped.replace(/~/g, '\\~'));
 }
 
 function mdStyledSpan(text: string, bold: boolean, italic: boolean, code: boolean): string {
@@ -435,7 +436,9 @@ function mdChildText(
       if (rel?.target) href = rel.target;
     }
     // Unresolvable (missing/empty rel, no anchor) degrades to plain text.
-    if (!href) return inner;
+    const allowed = href ? safeHref(href) : null;
+    if (allowed === null) return inner;
+    href = allowed.replace(/</g, '%3C').replace(/>/g, '%3E');
     return /[\s()]/.test(href) ? `[${inner}](<${href}>)` : `[${inner}](${href})`;
   }
   if (tag === 'w:br') return raw || el.getAttribute('w:type') ? '\n' : '<br>';
