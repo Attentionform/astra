@@ -57,6 +57,8 @@ In `letter.docx`, `Dear` becomes a tracked deletion and `Hello` a tracked insert
 | Python (SDK only) | `pip install attentionform-astra` | Python 3.10+. Installs the SDK and validator wheel; adds no `astra` command. |
 | TypeScript | `npm install @attentionform/astra-engine` | Node.js 22.19 or newer. Use `Document` for checked saves and history. |
 
+**If something does not work:** restart your assistant and run `astra doctor`. A path outside the allowed folders gives `E_SANDBOX`.
+
 **Deployment note:** to serve the same tools over HTTP for a web or mobile app, run `astra serve --http` or use the container image; see [Server mode](docs/server-mode.md). Alpine and other musl Linux systems are not supported. Standalone downloads are unsigned; see [Start](docs/start.md) to verify checksums and handle OS warnings.
 
 ## What it can do
@@ -68,7 +70,7 @@ In `letter.docx`, `Dear` becomes a tracked deletion and `Hello` a tracked insert
 | Tracked review | Tracked changes and comments reviewed in Word, accept/reject operations, and margin-markup PDF/image previews. |
 | Templates & layout | 11 built-in templates, Word files as templates, Markdown import/compose with style guides, sections, headers/footers, columns, paper sizes, page borders, watermarks, and cross-references. |
 | Check & undo | Office Open XML schema check before saving, `normalize` repair, conflict check (`E_CONFLICT`) when a file changed on disk, history with `revert`/`redo`, and exact original recovery. |
-| Clean & export | Strip metadata, RSIDs, comments, tracked changes, EXIF, and detected body PII; export to PDF, HTML, or Markdown. |
+| Clean & export | Remove author names, ids, document properties and picture data; accept or keep tracked changes and remove or keep comments as you choose; redact detected personal data in the text on request; export to PDF, HTML, or Markdown. |
 | Agent integration | 22 tools over MCP stdio, HTTP server, stdio worker, TypeScript `createAgentToolkit`, and Python `AgentTools`. |
 
 ## What it is not, and limits

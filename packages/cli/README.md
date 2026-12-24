@@ -10,7 +10,7 @@
 
 The official command-line interface for the ASTra document engine (`astra`).
 
-`@attentionform/astra` provides high-performance terminal inspection, ECMA-376 schema validation, atomic batch editing, privacy sanitization, and multi-format export for Microsoft Word (`.docx`) files. The interactive chat IDE moved to the separate `astra-agent` binary.
+`@attentionform/astra` provides high-performance terminal inspection, ECMA-376 schema validation, atomic batch editing, privacy sanitization, and multi-format export for Microsoft Word (`.docx`) files.
 
 ---
 
@@ -67,7 +67,7 @@ astra sanitize proposal.docx proposal_clean.docx
 | `append` | Adds a paragraph at the end, or at the end of a section | `astra append doc.docx "A second risk." --after "Risks"` |
 | `fill` | Lists and fills the placeholders of a template | `astra fill doc.docx --set client="Acme"` |
 | `search` | Searches text across nodes with literal or regex matching | `astra search doc.docx "Revenue" --limit 5` |
-| `create` | Generates a fresh `.docx` from `report`, `memo`, or `blank` | `astra create new.docx --template memo` |
+| `create` | Generates a fresh `.docx` from one of the 11 built-in templates | `astra create new.docx --template memo` |
 | `import` | Compiles Markdown files directly into `.docx` | `astra import spec.md -o spec.docx` |
 | `compose` | Adds Markdown to an existing `.docx`, at an anchor | `astra compose doc.docx part.md --anchor <id>` |
 | `skill` | Installs the ASTra skill for a coding agent | `astra skill install --agent claude` |

@@ -57,6 +57,25 @@ How to move from ASTra 0.5.4 to 0.6.0. Read every section that matches how you u
 - Table `columns` and `index` count grid columns, not cells.
 - Inserting `after` a paragraph that carries a section break now stays in that section.
 
+### 7. Sanitize has one rule everywhere
+
+Names, ids, document properties and picture data always go. Tracked changes, comments and macros go or stay only as you say (`profile: "recipient"`, or `revisions`, `comments`, `macros`); a document that has them and no choice is refused with `E_NEEDS_CHOICE`. The visible text changes only with `redactPii`; 0.5.4 redacted it by default in the MCP tool and the library.
+
+**Action:**
+
+- Command line: replace `--client-safe` with `--profile recipient --redact-pii`; `--keep-revisions` and `--accept-all-revisions` with `--revisions keep` and `--revisions accept`; `--keep-comments` and `--strip-comments` with `--comments keep` and `--comments remove`; `--allow-macros` and `--strip-macros` with `--macros keep` and `--macros strip`. Drop `--zero-retention`, and replace `--metadata-only` with your `--revisions` and `--comments` choices.
+- MCP `sanitize_document` and `sanitizeDocxBuffer`: replace `acceptAllRevisions`, `stripComments` and `purgePII` with `revisions`, `comments` and `redactPii`.
+
+### 8. Names in results, batches and errors
+
+- A search returns `matches[].id` (`astra search --json` returned `hits`).
+- A saved version is `commitId` (before: `oid`, `commitOid` or `historyId`).
+- `maxSteps` is gone from batches, ops files and `execute_batch`.
+- With `--json`, a command-line failure is `{ ok:false, code, error, remedy }`: `error` holds neither the code nor the remedy.
+- A PDF that cannot be drawn fails with `E_RENDER`.
+
+**Action:** rename these in your scripts and prompts, and remove `maxSteps`.
+
 ## Behavior changes to know about
 
 ### Conflict check before writing (`E_CONFLICT`)
@@ -101,7 +120,7 @@ You can now connect ASTra to installed AI assistants with `astra setup` or manag
 
 1. Update packages to `0.6.0` (npm, pip, standalone installer, or Docker image).
 2. Run `astra doctor` to verify the validator and optional renderers.
-3. Search your scripts and prompts for: `t_1` / `t_01` / `sec_2`, `rollbackOnError`, `{NUMPAGES}`, `modern_minimalist` / `corporate_navy` / `academic` / `executive`, `createMcpAgentToolkit`, `PathSandbox`, `Section.checksum`, and unitless margins or lengths.
+3. Search your scripts and prompts for: `t_1` / `t_01` / `sec_2`, `rollbackOnError`, `{NUMPAGES}`, `modern_minimalist` / `corporate_navy` / `academic` / `executive`, `createMcpAgentToolkit`, `PathSandbox`, `Section.checksum`, `--client-safe`, `acceptAllRevisions` / `stripComments`, `hits`, `commitOid`, `maxSteps`, and unitless margins or lengths.
 4. Ensure every `chart` insert provides `categories` and `series`, and every `table` row matches column width.
 5. Handle `E_CONFLICT` in automation that shares files with other editors or processes.
 6. If you use MCP with `opencode` or VS Code, rerun `astra mcp add <assistant>` (or `astra setup`).

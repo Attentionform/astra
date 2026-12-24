@@ -2,7 +2,7 @@
 
 Install ASTra and complete one first task with a checked, tracked edit and undo.
 
-ASTra runs locally with no Word required and sends no document or telemetry anywhere.
+ASTra runs locally with no Word required and sends no document or telemetry anywhere. The one request ASTra makes on its own is a daily check for a newer version; it carries nothing about you or a document, and `astra update --notice off` or `ASTRA_UPDATE_CHECK=off` turns it off.
 
 ## Install
 
@@ -20,9 +20,11 @@ ASTra runs locally with no Word required and sends no document or telemetry anyw
 
 `install.sh` and `install.ps1` download the archive and `SHA256SUMS`, verify the SHA-256 checksum before installing, install `astra` and `ooxml-validator` together, keep license notices in `astra-licenses/`, and run `astra setup`.
 
-- `astra setup` detects installed AI assistants, asks which to configure, asks which folder they may read and write (default `Documents`), installs the skill and MCP server entry, and runs `astra doctor`.
+- `astra setup` detects installed AI assistants, asks which to configure, asks which folders they may read and write (default: your Documents folder), installs the skill and MCP server entry, and runs `astra doctor`.
 - `astra mcp add|remove|list <assistant>` manages only the `astra` entry after saving `<file>.astra-backup`. Supported assistants are listed by `astra mcp list` (see [CLI guide](cli-guide.md)).
-- Script flags: `--no-setup` (`-NoSetup`), `--no-skill` (`-NoSkill`), `--no-mcp` (`-NoMcp`), `--assistants <names|all|none>` (`-Assistants`), `--allowed-dir <dir>` (`-AllowedDir`), `--yes` (`-Yes`), and `--uninstall` (`-Uninstall`).
+- Script flags: `--version <x.y.z>` (`-Version`), `--dir <folder>` (`-Dir`), `--no-setup` (`-NoSetup`), `--no-skill` (`-NoSkill`), `--no-mcp` (`-NoMcp`), `--assistants <names|all|none>` (`-Assistants`), `--allowed-dir <dir>` (`-AllowedDir`), `--yes` (`-Yes`), and `--uninstall` (`-Uninstall`). With the piped script, pass them as `... | sh -s -- --no-setup`.
+- The program goes to `~/.local/bin` (Linux, macOS) or `%LOCALAPPDATA%\Programs\astra` (Windows). If `astra` is not found on Linux or macOS, add `~/.local/bin` to your `PATH`.
+- Update with `astra update`. To uninstall a script install on Linux or macOS: `curl -fsSL https://github.com/Attentionform/astra/releases/latest/download/install.sh | sh -s -- --uninstall`. Windows and other ways of installing: [CLI guide](cli-guide.md#update-and-uninstall-for-each-way-of-installing).
 - `astra setup` refuses to register a temporary `npx` copy; install the standalone program or `npm install -g @attentionform/astra` first.
 
 ### Unsigned-program warnings
@@ -31,7 +33,7 @@ The standalone downloads (`astra` and `ooxml-validator`) are not code-signed. Th
 
 If you download the standalone program:
 
-1. Check the SHA-256 checksum against `SHA256SUMS` from the release (the install scripts do this automatically). On Linux/macOS run `sha256sum -c SHA256SUMS` (or `shasum -a 256 -c SHA256SUMS`); on Windows compare `Get-FileHash <archive> -Algorithm SHA256` with the line in `SHA256SUMS`.
+1. Check the SHA-256 checksum against `SHA256SUMS` from the release (the install scripts do this automatically). On Linux/macOS run `sha256sum -c SHA256SUMS --ignore-missing` (or `shasum -a 256 -c SHA256SUMS --ignore-missing`); on Windows compare `Get-FileHash <archive> -Algorithm SHA256` with the line in `SHA256SUMS`.
 2. **macOS:** Gatekeeper may block an unsigned binary on first run. After checking the checksum, remove the quarantine flag with `xattr -d com.apple.quarantine <path>` or allow it in System Settings → Privacy & Security.
 3. **Windows:** SmartScreen may warn about an unrecognized app. After checking the checksum, choose More info → Run anyway.
 
@@ -62,9 +64,9 @@ The `.astra` folder next to a document keeps earlier versions, including content
 2. Restart your assistant. It lists an `astra` server with 22 tools.
 3. Ask:
 
-> Open `letter.docx` in my documents folder, change `Dear` to `Hello` as a tracked change with author `Legal`, save it, and show the history.
+> Create `letter.docx` from the letter template in my documents folder. Change `Dear` to `Hello` as a tracked change with author `Legal`, save it, and show the history.
 
-The assistant uses `open_document`, `inspect_document` or `search_content`, `execute_batch`, `save_document`, and `get_document_history`. Saving to a file records history automatically and runs the schema check before writing.
+The assistant uses `new_document`, `inspect_document` or `search_content`, `execute_batch`, `save_document`, and `get_document_history`. Saving to a file records history automatically and runs the schema check before writing.
 
 To configure an MCP client manually without `astra setup`:
 
@@ -103,9 +105,9 @@ from attentionform_astra import Astra
 doc_path = os.path.abspath("letter.docx")
 with Astra(roots=[os.path.dirname(doc_path)]) as astra:
     with astra.create(template="letter", path=doc_path) as doc:
-        doc.replace_text("Dear", "Hello", trackChanges=True, author="Legal")
+        doc.replace_text("Dear", "Hello", track_changes=True, author="Legal")
         doc.save()
-        print("commits:", doc.history()["totalCommits"])
+        print("commits:", doc.history()["total_commits"])
         doc.revert(steps=1)
 ```
 
@@ -128,3 +130,9 @@ await doc.close();
 ```
 
 Use `Document` rather than the low-level `DocxParser` for checked saves, conflict checks (`E_CONFLICT`), and history.
+
+## If something does not work
+
+- **The assistant shows no `astra` tools:** restart the assistant after `astra setup`.
+- **Anything else:** run `astra doctor`. It says what works on this computer and what is missing.
+- **`E_SANDBOX`:** the path is outside the allowed folders. Move the file into one, or run `astra setup --allowed-dir <dir>`, repeating `--allowed-dir` for every folder you want (the new list replaces the old one), then restart the assistant.

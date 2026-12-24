@@ -18,11 +18,11 @@ Change a table with `action: "table"`, an `operation` and the `target` table id.
 
 ```json
 [
-  { "action": "table", "operation": "updateCell", "target": "t_001", "rowIndex": 2, "colIndex": 2, "text": "1500" },
-  { "action": "table", "operation": "addRow", "target": "t_001", "afterIndex": 2, "cells": ["Training", "800"] },
-  { "action": "table", "operation": "setShading", "target": "t_001", "headerFill": "1E3A8A", "zebra": true },
-  { "action": "table", "operation": "setColumnWidths", "target": "t_001", "widths": [5000, 2000] },
-  { "action": "table", "operation": "setCaption", "target": "t_001", "captionText": "Table 1: Costs", "captionPosition": "above" }
+  { "action": "table", "operation": "updateCell", "target": "t_3F2A9C1B", "rowIndex": 2, "colIndex": 2, "text": "1500" },
+  { "action": "table", "operation": "addRow", "target": "t_3F2A9C1B", "afterIndex": 2, "cells": ["Training", "800"] },
+  { "action": "table", "operation": "setShading", "target": "t_3F2A9C1B", "headerFill": "1E3A8A", "zebra": true },
+  { "action": "table", "operation": "setColumnWidths", "target": "t_3F2A9C1B", "widths": [5000, 2000] },
+  { "action": "table", "operation": "setCaption", "target": "t_3F2A9C1B", "captionText": "Table 1: Costs", "captionPosition": "above" }
 ]
 ```
 
@@ -30,7 +30,7 @@ Change a table with `action: "table"`, an `operation` and the `target` table id.
 - To number a caption so that references can cite it, add `label`. To start at another number, as when a part of a longer paper is rebuilt, add `startAt`; the later captions count on. `footnote` and `endnote` take `startAt` for the first note of the document.
 - Widths and heights are in twips (1/20 of a point; 1440 = 1 inch) unless the field name says otherwise (`heightIn`, `widthPercent`).
 - `updateCell` and `addRow` read the inline marks that `insert` reads: `**bold**`, `*italic*`, `<sup>`, `<sub>`, links and `\\(formula\\)`. Write `\\*` for a real asterisk.
-- A row, column or block as target: `t_001:r2`, `t_001:c3`, `t_001:r2c1-r5c3` (or `table:1:r2`). `style` takes them, and so do `setCellShading`, `setCellTextColor`, `setCellAlignment` and `setVerticalAlign`. One `style` op then does a whole row:
+- A row, column or block as target: `t_3F2A9C1B:r2`, `t_3F2A9C1B:c3`, `t_3F2A9C1B:r2c1-r5c3` (or `table:1:r2`). `style` takes them, and so do `setCellShading`, `setCellTextColor`, `setCellAlignment` and `setVerticalAlign`. One `style` op then does a whole row:
   `{ "action": "style", "target": "table:1:r1", "bold": true }`
 - Shade every cell that holds a tick in one op: `{ "action": "table", "operation": "setCellShading", "target": "table:1", "match": "✓", "fill": "E6E6E6" }`
 - Colour every citation in a table in one op: `{ "action": "style", "target": "table:1", "match": "\\[\\d+\\]", "regex": true, "matchAll": true, "color": "1F4E9C" }`

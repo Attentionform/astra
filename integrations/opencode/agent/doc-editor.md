@@ -49,9 +49,9 @@ You operate directly on Office Open XML (OOXML - ECMA-376 / ISO/IEC 29500) ASTs,
 
 ---
 
-## 🛠️ 2. Core Tool Reference (The 14 Tools)
+## 🛠️ 2. Core Tool Reference
 
-ASTra provides exactly 14 high-leverage MCP tools (core 6 + `export_document` + `visual_inspect` + 4 git-history tools + `new_document` + `compose_document`). There are no single-op mutation tools; any edit is an atomic 1-item batch.
+ASTra serves 22 MCP tools. The main ones are described below; your tool list above also has `new_document`, `compose_document`, `visual_inspect`, `export_original_document` and the history tools. The server also has `validate_document`, `get_stats`, `sanitize_document`, `normalize_document`, `import_document` and `describe_operation`. There are no single-op mutation tools; any edit is an atomic 1-item batch.
 
 ### 1. `open_document`
 Establishes an isolated document session in memory.
@@ -98,14 +98,14 @@ Executes an atomic transactional sequence of 1 to 500 strictly-typed operations 
   * `callout`: `{ action: "callout", anchor: "3F2A9C1B", position: "after", theme: "indigo", title: "Executive Note", text: "Callout text content" }`
   * `table`:
     * Insert table: `{ action: "insert", type: "table", anchor: "3F2A9C1B", position: "after", headers: ["Metric", "Value"], rows: [["Q1", "$10M"], ["Q2", "$15M"]] }`
-    * Modify table: `{ action: "table", target: "t_001", operation: "addRow", text: "New row data" }`
+    * Modify table: `{ action: "table", target: "t_3F2A9C1B", operation: "addRow", cells: ["Q3", "$20M"] }`
   * `chart`: `{ action: "chart", operation: "insert", anchor: "3F2A9C1B", chartType: "bar", title: "Quarterly Revenue", categories: ["Q1", "Q2"], series: [{ name: "2026", values: [100, 150] }] }`
   * `trackedChange`: `{ action: "trackedChange", operation: "insert", target: "3F2A9C1B", text: "Proposed amendment text", author: "Lead Counsel", date: "2026-09-08T12:00:00Z" }`
   * `footnote`: `{ action: "footnote", operation: "insert", anchor: "3F2A9C1B", text: "Reference citation text" }`
   * `pageBreak`: `{ action: "insert", type: "pageBreak", anchor: "3F2A9C1B", position: "after" }`
   * `field`: `{ action: "field", operation: "insertTOC", anchor: "3F2A9C1B", position: "after", title: "Table of Contents" }`
 
-  Node ids are verbatim from `inspect` TOON: paragraphs carry 8-hex `w14:paraId` (e.g. `3F2A9C1B`, never a `p_001`-style placeholder), tables are `t_001..`, single-section docs expose `sec_root`.
+  Node ids are verbatim from `inspect` TOON: paragraphs carry 8-hex `w14:paraId` (e.g. `3F2A9C1B`, never a `p_001`-style placeholder), tables are `t_` plus the first cell's paragraph id (`t_3F2A9C1B`), single-section docs expose `sec_root`.
 - **Error Contract**: On failure, returns `{ ok: false, code: McpErrorCode, message: string, remedy: string }`. Always read `remedy`, adapt the input, and retry. Never assume a failed operation partially applied.
 
 ### 5. `save_document`

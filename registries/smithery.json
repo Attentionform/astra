@@ -97,7 +97,7 @@
       },
       {
         "name": "sanitize_document",
-        "description": "Scrub revision IDs, authorship, embedded EXIF and hidden-text PII from a document session; tracked changes and comments are kept unless acceptAllRevisions or stripComments is set"
+        "description": "Remove revision ids, authorship, document properties and picture data; tracked changes, comments and macros go or stay only as you say; redact personal data in the text on request"
       },
       {
         "name": "normalize_document",
@@ -118,7 +118,7 @@
     "properties": {
       "allowedDir": {
         "type": "string",
-        "description": "Absolute directory holding allowed .docx files. Manual step: copy this value into startCommand.config.args after --allowed-dir before install (this JSON file has no args interpolation; Smithery wires config via commandFunction in smithery.yaml, which this file does not use). Must be an absolute path."
+        "description": "Folder that holds your .docx files. Put its absolute path after --allowed-dir."
       }
     }
   },

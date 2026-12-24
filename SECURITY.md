@@ -36,6 +36,9 @@ Only the latest published release of each package receives security fixes while 
 | Package | Supported |
 | --- | --- |
 | `@attentionform/astra-engine`, `@attentionform/astra-mcp-server`, `@attentionform/astra`, `@attentionform/ooxml-validator` | latest release |
+| The standalone `astra` program | latest release |
+| `attentionform-astra`, `attentionform-astra-validator` (PyPI) | latest release |
+| The server image | latest release |
 
 ## What is in scope
 

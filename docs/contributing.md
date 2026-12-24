@@ -70,24 +70,18 @@ Before contributing, ensure your development environment meets the following req
    ```
    *Note: Always use `npm ci` rather than `npm install` to ensure lockfile fidelity.*
 
-3. **Optional: API keys for chat**: copy the template and fill only the providers you use:
-   ```bash
-   cp .env.example .env
-   ```
-   `.env.example` lists OpenAI, Anthropic, Groq, Google, Azure, OpenRouter/OpenCode, plus custom OpenAI-compatible endpoints; Ollama needs no key, only a local server on port 11434. Never commit `.env`.
-
-4. **Build monorepo workspace packages:**
+3. **Build monorepo workspace packages:**
    ```bash
    npm run build:packages
    ```
    *Note: Packages depend on `@attentionform/astra-engine` compilation output. Run this build step before running tests.*
 
-5. **Verify typecheck:**
+4. **Verify typecheck:**
    ```bash
    npx tsc --noEmit
    ```
 
-6. **Run the full test suite:**
+5. **Run the full test suite:**
    ```bash
    npm test
    ```

@@ -9,4 +9,5 @@ converts to the Apache License, Version 2.0 four years after it is first made
 publicly available. For a commercial license, write to astra@attentionform.com.
 
 Third-party software included in or used by ASTra, with its own licenses and
-copyright notices, is listed in THIRD_PARTY_NOTICES.md.
+copyright notices, is listed in THIRD_PARTY_NOTICES.md in the ASTra
+repository: https://github.com/Attentionform/astra

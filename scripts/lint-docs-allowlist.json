@@ -31,6 +31,16 @@
       "file": "docs/cli-guide.md",
       "match": "Antigr[a]vity|`antigr[a]vity`|[.]gemini/antigr[a]vity",
       "why": "Antigravity is a product that `astra mcp add` and `astra skill install` support"
+    },
+    {
+      "file": "docs/README.md",
+      "match": "Antigr[a]vity",
+      "why": "Antigravity is a product that `astra skill install` supports"
+    },
+    {
+      "file": "docs/skills.md",
+      "match": "Antigr[a]vity",
+      "why": "Antigravity is a product that `astra skill install` supports"
     }
   ]
 }

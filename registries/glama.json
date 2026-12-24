@@ -93,7 +93,7 @@
     },
     {
       "name": "sanitize_document",
-      "description": "Scrub revision IDs, authorship, embedded EXIF and hidden-text PII from a document session; tracked changes and comments are kept unless acceptAllRevisions or stripComments is set"
+      "description": "Remove revision ids, authorship, document properties and picture data; tracked changes, comments and macros go or stay only as you say; redact personal data in the text on request"
     },
     {
       "name": "normalize_document",

@@ -4,7 +4,7 @@ Information for security, legal, procurement, and engineering teams evaluating A
 
 ## Security
 
-- **Local execution, no telemetry:** the engine, CLI, MCP server, and Python SDK run on your machine or your own server. They contain no telemetry and send no document content to Attentionform.
+- **Local execution, no telemetry:** the engine, CLI, MCP server, and Python SDK run on your machine or your own server. They contain no telemetry and send no document content to Attentionform. The one request ASTra makes on its own is a daily check for a newer version; it carries nothing about you or a document, and `astra update --notice off` or `ASTRA_UPDATE_CHECK=off` turns it off.
 - **Folder boundary:** MCP and worker modes only read and write inside folders declared with `--allowed-dir` (or `roots` in Python). Symbolic links below an allowed folder that point outside it are refused with `E_SANDBOX`.
 - **In-memory archive handling and XML defenses:** `.docx` packages are handled in memory with Zip-Slip guards, XXE/DOCTYPE refusal, SVG active-content stripping, external relationship checks, and decompression limits.
 - **Network references blocked during rendering:** before running Word or LibreOffice for PDF export or page images, ASTra neutralizes network references on a temporary copy unless opted in per call.
@@ -14,9 +14,9 @@ Information for security, legal, procurement, and engineering teams evaluating A
 ## Supply chain and verification
 
 - **License notices in shipped artifacts:** release archives, `attentionform-astra` wheels, and the Docker image carry notices for ASTra, the Bun runtime and its LGPL libraries (`BUN-NOTICES.md`, `LGPL-2.0.txt`, `LGPL-2.1.txt`), bundled npm packages (`BUNDLED-NOTICES.txt`), and the validator's .NET runtime (`DOTNET-LICENSE.TXT`, `THIRD-PARTY-NOTICES.TXT`). See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
-- **Checksums and provenance:** release downloads include `SHA256SUMS` (checked automatically by `install.sh` and `install.ps1`), build provenance attestation, and a software bill of materials. See [Releasing](releasing.md).
+- **Checksums and provenance:** release downloads include `SHA256SUMS` (checked automatically by `install.sh` and `install.ps1`) and a build provenance attestation. See [Releasing](releasing.md).
 - **Unsigned binaries:** standalone executables (`astra` and `ooxml-validator`) are currently **not code-signed**. For automated pipelines or environments that require no OS unsigned-binary prompt, install via `npm` or `pip`, or run the Linux container image.
-- **Supported platforms:** Linux (glibc 2.31+ / manylinux_2_28), macOS 13+, and Windows 10+ on x64 and arm64. Alpine and other musl Linux distributions are not supported.
+- **Supported platforms:** Linux (glibc 2.28+, `manylinux_2_28`), macOS 13+, and Windows 10+ on x64 and arm64. Alpine and other musl Linux distributions are not supported.
 - **No file lock:** conflict detection (`E_CONFLICT`) compares the file's SHA-256 fingerprint before writing, without holding an OS file lock. Give each document one writer at a time.
 
 ## Licensing

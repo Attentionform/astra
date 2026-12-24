@@ -63,7 +63,7 @@ To make a placeholder, put `"placeholder":{"name":"client"}` (or `true`) on a `s
 ## After an edit
 
 - A reply lists `warnings`, `revisionsPending` (tracked changes still open) and `normalized` (repairs ASTra made). Read them.
-- The ids of blocks you just added come back in the reply. A table of an opened file has an id such as `t_001`, and `table:N` names the Nth table. A table that a batch added has no number inside that batch: give its insert an `id` and target that.
+- The ids of blocks you just added come back in the reply. A table of an opened file has an id such as `t_3F2A9C1B`, and `table:N` names the Nth table. A table that a batch added has no number inside that batch: give its insert an `id` and target that.
 
 ## Many steps on one document from the command line
 

@@ -177,16 +177,17 @@ astra inspect paper.docx --fidelity compact
 Before sending a file outside your team, strip metadata, edit-session tags (RSIDs), authors, EXIF data, and detected personal data:
 
 ```bash
-# Scrub metadata, accept tracked changes, remove comments, and redact detected body PII
-astra sanitize report.docx clean.docx --client-safe
+# For someone outside: accept tracked changes, remove comments and macros, redact detected personal data
+astra sanitize report.docx clean.docx --profile recipient --redact-pii
 
-# Scrub metadata and authors while keeping tracked changes and comments
-astra sanitize report.docx keep.docx --keep-revisions --keep-comments
+# A redline to send back: keep tracked changes and comments, remove names and metadata
+astra sanitize report.docx keep.docx --revisions keep --comments keep
 ```
 
 Important notes:
 
-- **CLI and MCP have opposite defaults:** the CLI presets accept tracked changes and remove comments unless you pass `--keep-revisions` or `--keep-comments`. MCP `sanitize_document` keeps tracked changes and comments unless you pass `acceptAllRevisions: true` or `stripComments: true`.
+- **You choose what happens to review marks.** Names, ids, document properties and picture data are always removed. A document with tracked changes, comments or macros is refused (`E_NEEDS_CHOICE`) until you say what to do with them. The command line, the MCP tool and both SDKs follow this rule.
+- **Text changes only on request.** Without `--redact-pii` the visible text is left as it is.
 - **What PII detection covers:** email addresses, phone numbers, US Social Security numbers, and 13 to 19 digit runs (card numbers). It does not detect names, postal addresses, or other national ID numbers — review the file yourself.
 - **History keeps earlier text:** sanitizing writes a clean file, not a clean `.astra` history folder. Delete or protect the `.astra` folder separately if earlier text must not stay on disk.
 

@@ -119,7 +119,7 @@ CI runs a real packed app with Electron (`scripts/check-electron-asar.mjs`) on L
 
 ## Supported Platforms
 
-- Linux (x64, arm64) - glibc 2.31+ (Linux musl / Alpine is currently not supported)
+- Linux (x64, arm64) - glibc 2.28+ (Linux musl / Alpine is currently not supported)
 - macOS (Apple Silicon arm64, Intel x64) - macOS 13+
 - Windows (x64, arm64) - Windows 10+ / Windows Server 2019+
 

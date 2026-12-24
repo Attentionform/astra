@@ -172,7 +172,7 @@ Inspects document structure using Token-Optimized Outline Notation (TOON).
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
-| `fidelity` | `string` | No | `"compact"` (default), `"standard"`, or `"full"`. |
+| `fidelity` | `string` | No | `"outline"` (headings only), `"compact"`, `"standard"` (default), or `"full"` (needs `sectionId`). |
 | `sectionId` | `string` | No | Restrict outline to a specific section. |
 | `maxTextLength` | `number` | No | Truncate run text at character limit. |
 | `offset` | `number` | No | Pagination start row for document nodes only (default: 0). An offset past the last node is rejected. |
@@ -206,15 +206,7 @@ Search the whole document and return matching stable node IDs with text previews
 | `offset` | `number` | No | Skip this many hits (default `0`). |
 | `limit` | `number` | No | Hits to return, 1–200 (default `50`). |
 
-**Returns:** `{ ok: true, sessionId, total, matches: [{ id?, nodeId?, cell?, paragraphId?, part, kind, headingPath, preview, match: { start, end }, revision? }], nextOffset?, hint? }`. One hit per paragraph or cell, at its first match. `total` counts every hit; `nextOffset` is the `offset` of the next page. `preview` is centred on the match and `match` gives its offsets inside the preview. `headingPath` lists the headings above the hit. A table hit has `cell`, a cell address such as `t_001:r3c1`, that you can pass as the `target` of `replace`, `style`, `namedStyle`, `clearFormat`, `hyperlink`, `bookmark` or `comment`. Cell addresses are `<tableId>:r<row>c<col>`, 1-based as `inspect_document` prints the grid (add `:p<n>` for a cell with several paragraphs). A note hit carries the id of the body node that holds its reference. A header or footer hit has no `id`: `part` names it and `paragraphId` is the stable id of the paragraph (the same on every read and after a save and reload). A comment hit has the id `comment:<n>`.
-
----|---|:---:|---|
-| `sessionId` | `string` | Yes | Active session identifier. |
-| `query` | `string` | Yes | Search query string (1–500 characters). |
-| `regex` | `boolean` | No | Treat query as regular expression (default: `false`). |
-| `scope` | `string` | No | Search scope: `"body"` (default), `"comments"`, or `"all"`. |
-
-**Returns:** `{ ok: true, sessionId, matches: [{ id, preview, cells? }], truncated? }`. At most 50 matches are returned; `truncated: true` says more exist. A table hit lists `cells`, up to five cell addresses such as `t_001:r3c1`, that you can pass as the `target` of `replace`, `style`, `namedStyle`, `clearFormat`, `hyperlink`, `bookmark` or `comment`. Cell addresses are `<tableId>:r<row>c<col>`, 1-based as `inspect_document` prints the grid (add `:p<n>` for a cell with several paragraphs).
+**Returns:** `{ ok: true, sessionId, total, matches: [{ id?, nodeId?, cell?, paragraphId?, part, kind, headingPath, preview, match: { start, end }, revision? }], nextOffset?, hint? }`. One hit per paragraph or cell, at its first match. `total` counts every hit; `nextOffset` is the `offset` of the next page. `preview` is centred on the match and `match` gives its offsets inside the preview. `headingPath` lists the headings above the hit. A table hit has `cell`, a cell address such as `t_3F2A9C1B:r3c1`, that you can pass as the `target` of `replace`, `style`, `namedStyle`, `clearFormat`, `hyperlink`, `bookmark` or `comment`. Cell addresses are `<tableId>:r<row>c<col>`, 1-based as `inspect_document` prints the grid (add `:p<n>` for a cell with several paragraphs). A note hit carries the id of the body node that holds its reference. A header or footer hit has no `id`: `part` names it and `paragraphId` is the stable id of the paragraph (the same on every read and after a save and reload). A comment hit has the id `comment:<n>`.
 
 ---
 

@@ -12,8 +12,6 @@ The wheel for your system installs `attentionform-astra` (the SDK and `astra` wo
 
 Saving to a file records history automatically in the `.astra` folder next to the file (in-memory documents keep no history). If the file changed on disk outside the session, `doc.save()` refuses with `E_CONFLICT` (`overwrite=True` replaces it). See [Saving, checking, and history](saving-and-history.md).
 
-The package name is the one that the project uses on the registries; it is published only when the owner decides.
-
 ## The basics
 
 ```python
@@ -65,7 +63,7 @@ for block in response.content:
         outcome = tools.call(block.name, block.input)   # {"ok": True, "result": ...} or {"ok": False, "error": {...}}
 ```
 
-The profiles match the TypeScript `createAgentToolkit` (`@attentionform/astra-engine/agent`): `read` and `edit` offer the same tools, `edit` runs only the `insert`, `replace`, `delete` and `style` actions of `execute_batch`, and `describe_operation` is in `edit`. `tests/parity/agent-tools.json` is the shared list; a test in each language reads it. `full` is `edit` plus the rest of the tools: all 22 tools of the MCP server in both languages, with the same descriptions, parameters and answers (the TypeScript toolkit runs the tool layer in its own process; Python runs it in the worker).
+The profiles match the TypeScript `createAgentToolkit` (`@attentionform/astra-engine/agent`): `read` offers `open_document`, `inspect_document`, `search_content` and `close_document`; `edit` adds `new_document`, `execute_batch` (only `insert`, `replace`, `delete`, `style`), `describe_operation`, `validate_document` and `save_document`. `tests/parity/agent-tools.json` is the shared list; a test in each language reads it. `full` is `edit` plus the rest of the tools: all 22 tools of the MCP server in both languages, with the same descriptions, parameters and answers (the TypeScript toolkit runs the tool layer in its own process; Python runs it in the worker).
 
 The `operations` of `execute_batch` are published in the short form with `additionalProperties: true` (see `docs/mcp-specification.md`), so call the OpenAI API with `strict` off for that tool; the call is still checked against the full schema.
 
@@ -89,4 +87,4 @@ A backend that serves many users should not give a document a place on disk that
 
 ## Building the wheels
 
-`python/scripts/build_wheel.py --target linux-x64 --astra <astra> --validator <ooxml-validator> [--extra <file>]` builds the wheel of one system from the files of its release archive (see [Releasing](releasing.md)); `--target none` builds a wheel with no program. The CI job `python` in `standalone.yml` builds each wheel from the archive of its system, installs it into an empty Python environment (3.10 to 3.14 on Linux, macOS and Windows) and runs `python/tests` from there. Nothing is uploaded to PyPI by CI.
+`python/scripts/build_wheel.py --target linux-x64 --astra <astra> --validator <ooxml-validator> [--extra <file>]` builds the wheel of one system from the files of its release archive (see [Releasing](releasing.md)); `--target none` builds a wheel with no program. The CI job `python` in `standalone.yml` builds each wheel from the archive of its system, installs it into an empty Python environment (3.10 to 3.14 on Linux, macOS and Windows) and runs `python/tests` from there. The Release workflow uploads them; see [Releasing](releasing.md).

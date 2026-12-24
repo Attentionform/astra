@@ -84,7 +84,7 @@ await doc.close();
 | --- | --- |
 | Read & search | `read(options)`, `inspect({ fidelity })`, `search(query, options)`, `listRevisions()`, `listComments()`, `stats()` |
 | Edit | `replaceText`, `replace`, `addParagraph`, `addHeading`, `table`, `delete`, `batch`, `transaction`, `compose`, `importFile` |
-| Check & clean | `validate()`, `lintStyle()`, `normalize()`, `scrub(options)` *(mutates in place)*, `sanitize(options)` *(returns clean `{ buffer, report }` copy without mutating)* |
+| Check & clean | `validate()`, `lintStyle()`, `normalize()`, `sanitize(choices)` *(changes this document)*, `sanitizedCopy(choices)` *(returns a clean `{ buffer, report }` copy)* |
 | Export & render | `toBuffer()`, `save(target?, { overwrite? })`, `toMarkdown()`, `toHtml()`, `toPdf()`, `export(options)`, `visualInspect(options)` |
 | History & recovery | `history()`, `previewRevert()`, `revert()`, `redo()`, `exportOriginal(outPath)`, `restoreOriginal()` *(requires `history: true`)* |
 | Schema discovery | `Document.describeOperation(action)` |
@@ -97,7 +97,7 @@ await doc.close();
 
 ## AI-agent side: `createAgentToolkit`
 
-`@attentionform/astra-engine/agent` gives any model loop (Anthropic, OpenAI, Vercel AI SDK, LangGraph, or custom) the exact 22 MCP tools without running an MCP server.
+`@attentionform/astra-engine/agent` gives any agent framework (Anthropic, OpenAI, Vercel AI SDK, LangGraph, or custom) the exact 22 MCP tools without running an MCP server.
 
 ```typescript
 import Anthropic from '@anthropic-ai/sdk';

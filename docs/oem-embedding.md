@@ -67,7 +67,7 @@ def run_tenant_edit(upload_bytes: bytes, run_model) -> bytes:
 3. **Never forward raw paths or host errors:** `createAgentToolkit` and `AgentTools` already redact absolute paths in error messages to `[redacted-path]`. Keep `roots: []` in multi-tenant APIs so tenants cannot probe each other's directories.
 4. **Sanitize before external delivery:** strip metadata, revisions, comments, and EXIF when exporting final deliverables. Remember `.astra` history folders (if enabled for file-based flows) retain pre-sanitize content.
 5. **HTTP server hardening:** run behind TLS, pass a strong `ASTRA_SERVER_TOKEN` (24+ chars), pin the container image, keep `--read-only` with bounded tmpfs mounts, and delete sessions promptly (`DELETE /v1/documents/{sessionId}`). See [Server mode](server-mode.md).
-6. **Platform & signing notes:** Linux glibc 2.31+ (`manylinux_2_28`), macOS 13+, Windows 10+ on x64/arm64. Alpine/musl is not supported. Standalone binaries are currently unsigned — prefer npm, PyPI, or the container image in locked-down production environments.
+6. **Platform & signing notes:** Linux glibc 2.28+ (`manylinux_2_28`), macOS 13+, Windows 10+ on x64/arm64. Alpine/musl is not supported. Standalone binaries are currently unsigned — prefer npm, PyPI, or the container image in locked-down production environments.
 
 ## Licensing for embedded products (`BUSL-1.1`)
 

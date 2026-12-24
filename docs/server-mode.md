@@ -100,7 +100,7 @@ The server keeps nothing for later: a session lives in one server process, and e
 
 ## Docker
 
-The image holds the program, its validator, LibreOffice, Poppler and fonts, and runs as user 10001. CI builds it from the Linux release archive and drives it over HTTP (`scripts/docker-smoke.mjs`).
+The image holds the program, its validator, LibreOffice, Poppler and fonts, and runs as user 10001. CI builds it from the Linux release archive and drives it over HTTP (`scripts/docker-smoke.mjs`). To build it yourself, run this from a clone of the repository.
 
 ```bash
 tar -xzf astra-<version>-linux-x64.tar.gz

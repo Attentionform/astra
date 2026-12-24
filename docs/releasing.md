@@ -51,7 +51,7 @@ If a run stops half way, run it again with the same choices: PyPI keeps the file
 The platform packages carry the **binary version**; the wrapper has its own version. The wrapper's `package.json` says which binaries it works with:
 
 ```json
-"validatorBinary": { "version": "0.1.0", "range": ">=0.1.0 <0.2.0" }
+"validatorBinary": { "version": "0.6.0", "range": ">=0.1.0 <0.7.0" }
 ```
 
 - `version` is what the next `validator_platforms` run publishes.

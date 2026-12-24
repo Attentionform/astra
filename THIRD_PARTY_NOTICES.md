@@ -19,7 +19,7 @@ The standalone `astra` program (release archives, the `attentionform-astra` whee
   - `packages/ooxml-validator/src/**`
   - `packages/ooxml-validator/native/**`
   - `@attentionform/ooxml-validator-<platform>` packages
-- **Modifications:** Modified by Attention Form for use in ASTra.
+- **Modifications:** Modified by Attentionform for use in ASTra.
 
 ---
 

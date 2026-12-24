@@ -57,6 +57,8 @@ History is append-only: reverting writes a new commit rather than deleting histo
 
 After a revert, node IDs may change. Inspect or search again before editing.
 
+After another program changes a file, `astra revert` and `astra redo` refuse and write nothing. Run `astra history <file> --record` to record the file as it is now, then revert. A revert made before that can no longer be redone.
+
 ## Exact original recovery
 
 When a history is created on a document that already exists on disk, ASTra saves the exact original bytes and verifies their SHA-256 checksum on recovery.

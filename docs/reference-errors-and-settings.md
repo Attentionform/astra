@@ -19,6 +19,11 @@ Handle failures by `code`, not by message text. Every coded error carries a `cod
 | `E_SECURITY` | Blocked content (XXE, unsafe relationship, uninspectable network reference). | Remove the blocked content or handle the file in a sandbox. |
 | `E_STATE` | Operation invalid in the current state (for example, saving an in-memory document without a path). | Check live vs saved state and retry. |
 | `E_DEPENDENCY` | Missing optional dependency (LibreOffice, Word on Windows, Poppler) or unsupported call environment. | Install the missing tool (`astra doctor` reports what is missing) and retry. |
+| `E_NEEDS_CHOICE` | Sanitize needs to know what to do with tracked changes, comments or macros. Nothing changed. | Say `profile: "recipient"`, or `revisions`, `comments`, `macros`. |
+| `E_RENDER` | LibreOffice or Word failed or did not finish while drawing. Nothing was written. | Retry, repair the document in Word, or export to HTML. |
+| `E_TIMEOUT` | A request did not finish in time; the work may still complete. | Read the document before you repeat an edit. |
+| `E_BUSY` | The HTTP server is at its limit of concurrent requests. | Try again in a moment. |
+| `E_USAGE` | The command line was used wrongly (exit code 2). | Run the command with `--help`. |
 | `E_AUTH` | Missing, invalid, or throttled server bearer token. | Provide a valid token (`--token-file` or `ASTRA_SERVER_TOKEN`) and retry. |
 
 HTTP server mode (`astra serve --http`) maps these codes to HTTP status codes; see [Server mode](server-mode.md).
@@ -34,6 +39,8 @@ In `attentionform_astra`, errors derive from `AstraError(code, message, remedy, 
 | `NotFoundError` | `E_NOT_FOUND` |
 | `SandboxError` | `E_SANDBOX` |
 | `SessionError` | `E_SESSION`, `E_STATE` |
+| `NeedsChoiceError` | `E_NEEDS_CHOICE` |
+| `RenderError` | `E_RENDER` |
 | `WorkerTimeout` | `E_TIMEOUT` (`maybe_applied` may be `True`) |
 | `WorkerCrashed` | Worker process exited unexpectedly (unsaved edits lost) |
 | `WorkerStartError` | Worker program could not start |
@@ -77,7 +84,6 @@ Command-line flags and explicit API options override these environment variables
 | `ASTRA_PDF_TO_IMAGE` | Rasterizer choice: `auto`, `windows`, or `poppler`. |
 | `ASTRA_ALLOW_NETWORK_REFERENCES` | Set to `1` to let renderers load network references (ignored by HTTP server unless `--allow-network-references` is set). |
 | `ASTRA_SHOW_MARKUP` | Set to `1` to draw tracked changes and comments in renders. |
-| `ASTRA_ZERO_RETENTION` | Set to `1` to enable zero-retention sanitize mode. |
 | `ASTRA_REPRODUCIBLE` / `SOURCE_DATE_EPOCH` | Pin timestamps, IDs, and properties for byte-identical output. |
 | `ASTRA_NO_REPRODUCIBLE` | Set to `1` to force real dates and IDs even when reproducible variables are set. |
 | `ASTRA_TMPDIR` | Private temporary directory for render/PDF failure scratch copies. |
@@ -89,3 +95,8 @@ Command-line flags and explicit API options override these environment variables
 | `ASTRA_SESSION_DIR` / `ASTRA_SESSION_IDLE_MS` | Directory and idle timeout for `astra session` background daemon. |
 | `ASTRA_VISUAL_NO_FALLBACK_DIRS` | Set to `1` to disable fallback search directories for renderers. |
 | `ASTRA_ALLOW_CLIENT_SESSION_IDS` | Allow caller-chosen session IDs in session store. |
+| `ASTRA_UPDATE_CHECK` | Set to `off` to stop the daily check for a newer version. |
+| `ASTRA_DOWNLOAD_BASE` | Another release address for the install scripts and `astra update`. |
+| `ASTRA_INSTALL_DIR` / `ASTRA_VERSION` | Folder and version for the install scripts. |
+| `ASTRA_SERVER_SECOND_TOKEN` | A second server token, for changing the token. |
+| `ASTRA_KEEP_FAILED_TEMP` | Set to `1` to keep the temporary copy of a failed export for a bug report. |

@@ -115,7 +115,7 @@ describe('OpenCode Integration Suite', () => {
       }
 
       // 14-tool header reference & UUID-slice session ID format
-      expect(content).toContain('The 14 Tools');
+      expect(content).toContain('Core Tool Reference');
       expect(content).not.toContain('Lean-7');
       expect(content).not.toContain('lean-7');
       expect(content).toContain('sess_<uuid>');
