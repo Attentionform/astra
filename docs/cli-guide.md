@@ -87,9 +87,9 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   redo     <docx>
   help     <command>, or help <operation> for the keys and an example of a batch operation (insert, table, style, pageSetup and so on)
   mcp      [--allowed-dir <dir>] [options of astra-mcp-server]  (serve the tools to an agent on standard input and output)
+  mcp      add <assistant|all> [--allowed-dir <dir>] | remove <assistant|all> | list  (put that server into the settings of an AI assistant)
   setup    [--assistants <names|all|none>] [--allowed-dir <dir>] [--no-skill] [--no-mcp] [--yes] | --remove  (connect ASTra to your AI assistants; asks when run in a terminal)
   update   [--check] [--version <x.y.z>] [--yes] [--this-only] | --notice on|off  (update every ASTra program on this computer; asks first)
-  mcp      add <assistant|all> [--allowed-dir <dir>] | remove <assistant|all> | list  (put that server into the settings of an AI assistant)
   serve    --http [--host <addr>] [--port <n>] [--token-file <file>] [limits]  (the tools over HTTP for a web or mobile client; see docs/server-mode.md)
   --stdio-worker [--allowed-dir <dir>] [--max-documents <n>] [--max-memory-mb <n>] [--show-paths]  (a JSON-lines worker on standard input and output; see docs/worker-protocol.md)
 
