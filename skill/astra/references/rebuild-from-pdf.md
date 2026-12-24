@@ -14,7 +14,7 @@ If these tools are missing, work from page images and say that the measurements 
 
 Write headings, paragraphs, lists, tables, footnotes, `\(…\)` and `$$…$$` formulas in one Markdown file, then `astra create out.docx --from-md body.md` or `compose_document`. `{#eq:loss}` after a formula numbers it and `@eq:loss` cites it (`astra help field`). Give a picture its width from the page: `![alt](fig.png){width=3.25in}`. Write all of the text that cites a label in the same Markdown file as the label.
 
-Use Markdown for running text. The `text` of an `insert` or `replace` operation is literal: it does not read `**bold**` or `\(x\)`.
+Use Markdown for running text. The `text` of an `insert` or `replace` operation is literal unless the operation has `"markdown": true`: without it, `**bold**` and `\(x\)` are written as typed.
 
 ## 3. Set the look with operations
 

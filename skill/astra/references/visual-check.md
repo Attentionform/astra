@@ -8,13 +8,13 @@ Render a page to an image to see what the reader sees. Use it after a layout cha
 | The text outline with the image | `inspect_document` | `astra inspect <file> --visual --page 2` |
 | A PDF | `export_document` `format: "pdf"` | `astra export <file> --format pdf --out report.pdf` |
 
-Options for both: `--format png|jpeg`, `--dpi <72-300>`, `--jpeg-quality <1-100>`, `--renderer auto|word|libreoffice`, `--show-markup` (draws tracked changes and comments).
+Options for page images, MCP and command line: `--format png|jpeg`, `--dpi <72-300>`, `--jpeg-quality <1-100>`, `--renderer auto|word|libreoffice`, `--show-markup` (draws tracked changes and comments).
 
 ```bash
 astra visual report.docx --page 3 --out page3.png --dpi 110
 ```
 
-- Without an output path the image goes to the `ASTra/visual` folder of the system temporary folder; the reply names the file.
+- `astra visual` needs `--out`. `astra inspect --visual`, and `visual_inspect` without `outputDir`, write the image to a temporary folder; the reply names the file.
 - A pagination mismatch warning means the renderer and ASTra's page map count differently. The image shows the renderer's pages; open the file in Word to know Word's.
 - The image is of the saved file. Save (or run the batch) before you render.
 - Page numbers in a table of contents are right only after a LibreOffice render fills them in. `toc.status` in the reply says `verified` or why not.

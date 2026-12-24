@@ -54,7 +54,7 @@ To make a placeholder, put `"placeholder":{"name":"client"}` (or `true`) on a `s
 | Need | MCP | Command line |
 |---|---|---|
 | See every failure of a batch at once | `sequential: false` (the batch still changes nothing) | `--stream --on-error continue` (each line is its own batch) |
-| See what would change, without writing | nothing is written until `save_document` | `--dry-run` |
+| See what would change, without applying it | `dryRun: true` | `--dry-run` |
 | Another output file | `save_document` `outPath` | `--out <file>` |
 | Images from a folder | `allowedDir` | `--allowed-dir <dir>` |
 | A house style | `styleGuide` | `--style-guide <name\|path>` |
