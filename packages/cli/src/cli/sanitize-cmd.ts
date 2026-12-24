@@ -157,6 +157,7 @@ function sanitizedLine(input: string, output: string, report: SanitizeOutcome, b
 /** What is still in the output because the user said to keep it, in words. Empty when nothing was kept. */
 function keptNotes(report: SanitizeOutcome): string[] {
   const notes: string[] = [];
+  if (report.stillHolds.length > 0) notes.push(`still in the file, look before you send it: ${report.stillHolds.join('; ')}`);
   if (report.kept.revisions > 0) notes.push(`tracked changes kept (${report.kept.revisions} marks): deleted text is still readable in this file and the revision dates are kept`);
   if (report.kept.comments > 0) notes.push(`comments kept (${report.kept.comments}): the comment dates are kept`);
   if (report.kept.macroParts.length > 0) notes.push(`macro or active-content parts kept: ${report.kept.macroParts.join(', ')}`);

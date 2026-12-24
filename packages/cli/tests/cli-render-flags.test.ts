@@ -259,7 +259,7 @@ describe.skipIf(!POSIX)('render flags through the CLI', () => {
     expect(JSON.parse(r.stdout).visual.remedy).toMatch(/--renderer auto/);
   });
 
-  it('inspect --visual: a package whose references cannot be checked is not rendered (E_SECURITY), the inspection still works, and allowing network references renders it', async () => {
+  it('inspect --visual: a package whose references cannot be checked is not rendered (E_SECURITY), the inspection still works, and allowing network references does not change that', async () => {
     // An unrelated relationships part that is not well-formed XML: the inspector reads the document, the reference check refuses to guess.
     const doc = writeDoc('i.docx', buildDocx({ extra: { 'customXml/_rels/item1.xml.rels': '<Relationships><Relationship' } }));
     process.env.FAKE_COPY_INPUT = path.join(base, 'seen');
@@ -267,11 +267,11 @@ describe.skipIf(!POSIX)('render flags through the CLI', () => {
     const refused = await cli(['--json', 'inspect', doc, '--visual']);
     expect(refused.status, refused.stderr + refused.stdout.slice(0, 300)).toBe(0);
     expect(JSON.parse(refused.stdout).visual).toMatchObject({ skipped: 'E_SECURITY', images: [] });
-    expect(JSON.parse(refused.stdout).visual.remedy).toMatch(/--allow-network-references/);
+    expect(JSON.parse(refused.stdout).visual.remedy).toMatch(/Repair the document/);
     expect(fs.existsSync(`${path.join(base, 'seen')}.0`)).toBe(false); // the renderer never saw the file
     const allowed = await cli(['--json', 'inspect', doc, '--visual', '--allow-network-references']);
-    expect(JSON.parse(allowed.stdout).visual.references).toMatchObject({ networkReferencesAllowed: true, scanFailed: true });
-    expect(allowed.stderr).toMatch(/the scan for them failed/);
+    expect(JSON.parse(allowed.stdout).visual).toMatchObject({ skipped: 'E_SECURITY', images: [] });
+    expect(fs.existsSync(`${path.join(base, 'seen')}.0`)).toBe(false);
   });
 
   it('export --format pdf: renderer and references in --json; notes on stderr; flags accepted in = form', async () => {

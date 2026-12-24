@@ -1,0 +1,121 @@
+/** Ways around the first security fixes that a review found. */
+import { describe, expect, it } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import AdmZip from 'adm-zip';
+import { run } from '../../packages/cli/src/cli';
+import { DocxParser } from '../../packages/engine/src/parser';
+import { neutraliseReferences } from '../../packages/engine/src/visual/references';
+import { sanitizeDocxBuffer } from '../../packages/engine/src/sanitizer';
+import { startHttpServer } from '../../packages/mcp-server/src/http';
+
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const SECRET = 'file:///home/someone/outside/secret.png';
+const rel = (id: string, type: string, target: string, mode = '') => `<Relationship Id="${id}" Type="${R}/${type}" Target="${target}"${mode}/>`;
+const docx = (change: { rel?: string; body?: string; types?: string; parts?: Record<string, Buffer | string> }): Buffer => {
+  const zip = new AdmZip(DocxParser.createNewDocument('blank').rezip());
+  const edit = (name: string, find: string, text: string) => zip.updateFile(name, Buffer.from(zip.readAsText(name).replace(find, text)));
+  if (change.body) edit('word/document.xml', '<w:body>', `<w:body>${change.body}`);
+  if (change.rel) edit('word/_rels/document.xml.rels', '</Relationships>', `${change.rel}</Relationships>`);
+  if (change.types) edit('[Content_Types].xml', '</Types>', `${change.types}</Types>`);
+  for (const [name, data] of Object.entries(change.parts ?? {})) zip.addFile(name, Buffer.from(data));
+  return zip.toBuffer();
+};
+const readable = (buf: Buffer): string =>
+  new AdmZip(buf)
+    .getEntries()
+    .map((e) => e.getData())
+    .map((d) => `${d.toString('utf8')}${d.toString('utf16le')}${Buffer.from(d.subarray(0, d.length - (d.length % 2))).swap16().toString('utf16le')}`)
+    .join('\n')
+    .replace(/data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/g, (_m, b: string) => Buffer.from(b, 'base64').toString('utf8'));
+const image = `<image xlink:href="${SECRET}"/>`;
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">${image}</svg>`;
+const picture = (data: Buffer | string, types = '') => docx({ rel: rel('rX', 'image', 'media/x.svg'), types, parts: { 'word/media/x.svg': data } });
+const field = (instruction: string) => `<w:p><w:fldSimple w:instr="${instruction.replace(/"/g, '&quot;')}"><w:r><w:t>cached</w:t></w:r></w:fldSimple></w:p>`;
+
+describe('a file of this computer, named another way', () => {
+  it.each<[string, Buffer, boolean]>([
+    ['UTF-16 without a mark, little endian', picture(Buffer.from(svg, 'utf16le')), false],
+    ['UTF-16 without a mark, big endian', picture(Buffer.from(svg, 'utf16le').swap16()), false],
+    ['an SVG declared as an OOXML part', picture(svg, '<Override PartName="/word/media/x.svg" ContentType="application/vnd.openxmlformats-officedocument.drawingml.diagramData+xml"/>'), false],
+    ['beside a web address in one field, network allowed', docx({ body: field(`INCLUDETEXT "${SECRET}" "https://example.com/a"`) }), true],
+    ['a name with no extension in a field', docx({ body: field('INCLUDEPICTURE "secret_png"') }), false],
+    ['an SVG written into a chunk as an address', docx({ rel: rel('rX', 'aFChunk', 'c.html'), parts: { 'word/c.html': `<img src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}">` } }), false],
+    ['a web page chunk with a base address', docx({ rel: rel('rX', 'aFChunk', 'c.html'), parts: { 'word/c.html': '<base href="/home/someone/outside/"><img srcset="secret.png 1x">' } }), false],
+    ['an internal relationship that leaves the package', docx({ rel: rel('rX', 'image', '../../../home/someone/outside/secret.png') }), false],
+    ['a file address with an escaped colon', docx({ rel: rel('rX', 'image', 'file%3a///home/someone/outside/secret.png') }), false],
+  ])('%s', (_name, input, network) => {
+    const out = neutraliseReferences(input, { keepNetwork: network });
+    expect(readable(out.docx)).not.toMatch(/secret[._]png|someone\/outside/);
+  });
+
+  it('leaves an icon with a plain document type as it is, and data that only holds an SVG', () => {
+    const icon = '<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
+    const input = docx({ rel: rel('rX', 'image', 'media/x.svg'), parts: { 'word/media/x.svg': icon, 'customXml/item1.xml': `<store>${svg}</store>` } });
+    expect(neutraliseReferences(input).docx).toBe(input);
+  });
+});
+
+describe('sanitize', () => {
+  const bibliography = (ns: string) => `<b:Sources xmlns:b="${ns}"><b:Source>SOURCE-book</b:Source></b:Sources>`;
+  it('is not talked into keeping stored data by a comment, and removes data with no relationship', () => {
+    const input = docx({ rel: rel('rX', 'customXml', '../customXml/item1.xml'), parts: { 'customXml/item1.xml': '<r><!-- officeDocument/2006/bibliography -->MARK-one</r>', 'customXml/item2.xml': '<r>MARK-two</r>' } });
+    expect(readable(sanitizeDocxBuffer(input).buffer)).not.toContain('MARK-');
+  });
+  it('keeps the sources of a strict bibliography', () => {
+    const input = docx({ rel: rel('rX', 'customXml', '../customXml/item1.xml'), parts: { 'customXml/item1.xml': bibliography('http://purl.oclc.org/ooxml/officeDocument/bibliography') } });
+    expect(readable(sanitizeDocxBuffer(input).buffer)).toContain('SOURCE-book');
+  });
+  it('removes paths however they are written, and names every person field that is left', () => {
+    const drawing = `<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="1" cy="1"/><wp:docPr id="1" name=' /opt/ann/a.png' descr='../ann/b.png'/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="urn:x"/></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+    const split = '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> au</w:instrText></w:r><w:r><w:instrText>thor </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>x</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+    const out = sanitizeDocxBuffer(docx({ body: drawing + split + field(' USERNAME ').replace(/"/g, "'"), parts: { 'word/media/x.svg': '<svg xmlns="http://www.w3.org/2000/svg"><!-- MARK-svg --></svg>' } }));
+    expect(readable(out.buffer)).not.toMatch(/\/ann\/|MARK-svg/);
+    expect(out.report.stillHolds.join(' ')).toMatch(/AUTHOR, USERNAME/);
+  });
+});
+
+describe('exports', () => {
+  it('write no tag from a header, a picture name or a chart, and no script link behind unusual spaces', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-bypass-'));
+    const zip = new AdmZip(docx({ rel: rel('rL', 'hyperlink', '&#160;javascript:alert(1)', ' TargetMode="External"'), body: `<w:p><w:hyperlink xmlns:r="${R}" r:id="rL"><w:r><w:t>bad</w:t></w:r></w:hyperlink></w:p><w:p><w:r><w:rPr><w:rFonts w:ascii="A&lt;script&gt;"/></w:rPr><w:t>x</w:t></w:r></w:p>` }));
+    zip.addFile('word/header1.xml', Buffer.from('<?xml version="1.0"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>&lt;img src=x onerror=a()&gt;</w:t></w:r></w:p></w:hdr>'));
+    zip.updateFile('word/_rels/document.xml.rels', Buffer.from(zip.readAsText('word/_rels/document.xml.rels').replace('</Relationships>', `${rel('rH', 'header', 'header1.xml')}</Relationships>`)));
+    zip.updateFile('word/document.xml', Buffer.from(zip.readAsText('word/document.xml').replace(/<w:sectPr\b[^>]*>/, `$&<w:headerReference xmlns:r="${R}" w:type="default" r:id="rH"/>`)));
+    zip.writeZip(path.join(dir, 'a.docx'));
+    for (const format of ['html', 'markdown']) {
+      expect(await run(['export', path.join(dir, 'a.docx'), '--format', format, '-o', path.join(dir, `a.${format}`)])).toBe(0);
+      expect(fs.readFileSync(path.join(dir, `a.${format}`), 'utf8')).not.toMatch(/<script|<img src=x|\sjavascript:/i);
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('the HTTP server', () => {
+  const TOKEN = 'test-token-0123456789abcdef-0123456789';
+  const sized = (megabytes: number, part = 'word/document.xml'): Buffer => {
+    const body = `<w:p><w:r><w:t>${'word '.repeat(20)}</w:t></w:r></w:p>`.repeat(Math.ceil((megabytes * 1024 * 1024) / 130));
+    const zip = new AdmZip(docx({}));
+    if (part === 'word/document.xml') zip.updateFile(part, Buffer.from(zip.readAsText(part).replace('<w:body>', `<w:body>${body}`)));
+    else if (part.endsWith('.xlsx')) {
+      const inner = new AdmZip();
+      inner.addFile('xl/sheet.xml', Buffer.from(body));
+      zip.addFile(part, inner.toBuffer());
+    } else zip.addFile(part, Buffer.from(body));
+    return zip.toBuffer();
+  };
+
+  it('counts uploads that arrive together, and XML under any name', async () => {
+    const own = await startHttpServer({ token: TOKEN, port: 0, maxXmlBytes: 1024 * 1024, maxTotalXmlBytes: 1536 * 1024 });
+    const send = (body: Buffer) => fetch(`http://127.0.0.1:${own.port}/v1/documents`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: new Uint8Array(body) });
+    try {
+      expect((await send(sized(2, 'word/custom.bin'))).status).toBe(413);
+      expect((await send(sized(2, 'word/embeddings/book.xlsx'))).status).toBe(413);
+      const statuses = (await Promise.all([1, 2, 3, 4].map(() => send(sized(0.8))))).map((r) => r.status);
+      expect(statuses.filter((s) => s === 200)).toHaveLength(1);
+    } finally {
+      await own.close();
+    }
+  }, 60_000);
+});

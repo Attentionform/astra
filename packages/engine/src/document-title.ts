@@ -42,6 +42,8 @@ export interface DerivedTitle {
   title: string;
   /** Where it came from: the cover page, the title place of a template, a paragraph in the Title style, or the first Heading 1. */
   from: 'cover page' | 'title place' | 'Title' | 'Heading 1';
+  /** Set when the document has a place for its title that is still to be filled. */
+  titleWaiting?: boolean;
 }
 
 /**
@@ -77,11 +79,19 @@ export function deriveTitleFromContent(ast: DocumentAST): DerivedTitle | null {
     }
     return null;
   };
+  const cover = (c: Candidate) => c.id.startsWith('cover_title_');
+  const titlePlace = (c: Candidate) => Array.from(c.xml.getElementsByTagName('w:bookmarkStart')).some((b) => b.getAttribute('w:name') === 'astra_slot_title');
+  const titleStyle = (c: Candidate) => styleOf(c) === 'Title' || styleOf(c) === TITLE_STYLE_ID;
   return (
-    pick((c) => c.id.startsWith('cover_title_'), 'cover page') ??
-    pick((c) => Array.from(c.xml.getElementsByTagName('w:bookmarkStart')).some((b) => b.getAttribute('w:name') === 'astra_slot_title'), 'title place') ??
-    pick((c) => styleOf(c) === 'Title' || styleOf(c) === TITLE_STYLE_ID, 'Title') ??
-    pick((c) => styleOf(c) === 'Heading1', 'Heading 1')
+    pick(cover, 'cover page') ??
+    pick(titlePlace, 'title place') ??
+    pick(titleStyle, 'Title') ??
+    // Said with `titleWaiting`, so that a caller can propose a heading without writing it down while the title's place is still empty.
+    (() => {
+      const heading = pick((c) => styleOf(c) === 'Heading1', 'Heading 1');
+      const waiting = candidates.some((c) => (cover(c) || titlePlace(c) || titleStyle(c) || c.xml.getElementsByTagName('w:sdt').length > 0) && /\[[^\]]*title\]/i.test(textOf(c)));
+      return heading && waiting ? { ...heading, titleWaiting: true } : heading;
+    })()
   );
 }
 
@@ -153,7 +163,8 @@ export function applyDocumentIdentity(ast: DocumentAST, parser: DocxParser | und
   // from another application it is a title somebody chose.
   if (isPlaceholderTitle(ast.metadata?.title) && createdByAstra(parser)) {
     const derived = deriveTitleFromContent(ast);
-    if (derived) {
+    // A heading ("Executive summary") is not written over a title that is still to be filled: once written it would stay.
+    if (derived && !derived.titleWaiting) {
       patch.title = derived.title;
       result.title = derived.title;
       result.titleSetFrom = derived.from;

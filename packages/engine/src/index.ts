@@ -1,5 +1,5 @@
 // The supported root of @attentionform/astra-engine. Every name here is documented and follows semver.
-// Generated from the approved list in scratch/library-and-docs-plan/a5/PROPOSED-API.md; see docs/api-surface.md.
+// The approved public names; see docs/api-surface.md.
 // Anything not exported here is internal: it lives in `./internal` and carries no promise.
 
 export type { OfficeVersion, ValidateOptions, ValidationResult } from './internal';

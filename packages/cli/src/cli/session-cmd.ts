@@ -42,17 +42,51 @@ interface DaemonState {
 export function sessionDir(): string {
   const override = process.env.ASTRA_SESSION_DIR;
   if (override) return path.resolve(override);
+  // The folder that the system gives each user for this, when there is one: nobody else can put anything there.
+  const runtime = process.env.XDG_RUNTIME_DIR;
+  if (process.platform !== 'win32' && runtime && path.isAbsolute(runtime) && ownsPrivately(runtime)) return path.join(runtime, 'astra-session');
   const who = typeof process.getuid === 'function' ? String(process.getuid()) : os.userInfo().username.replace(/[^A-Za-z0-9_.-]/g, '_');
   return path.join(os.tmpdir(), `astra-session-${who}`);
 }
 
-function ensureDir(dir: string): void {
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (process.platform !== 'win32') {
-    const st = fs.statSync(dir);
-    if (typeof process.getuid === 'function' && st.uid !== process.getuid()) throw new Error(`"${dir}" belongs to another user`);
-    fs.chmodSync(dir, 0o700);
+/** Whether a path is a real folder (not a link) of this user that nobody else can enter. */
+function ownsPrivately(dir: string): boolean {
+  try {
+    const st = fs.lstatSync(dir);
+    return st.isDirectory() && (typeof process.getuid !== 'function' || st.uid === process.getuid()) && (st.mode & 0o077) === 0;
+  } catch {
+    return false;
   }
+}
+
+/**
+ * Whether the session folder is there, once it is known to be this user's own. The folder is in the temporary folder of the computer, so
+ * another account can make it first and answer in the place of the background program: such a folder is refused, never read.
+ */
+function sessionFolderIsMine(dir: string): boolean {
+  if (process.platform === 'win32') return fs.existsSync(dir); // the temporary folder of Windows is each user's own
+  let st: fs.Stats;
+  try {
+    st = fs.lstatSync(dir);
+  } catch {
+    return false;
+  }
+  if (ownsPrivately(dir)) return true;
+  const why = st.isSymbolicLink() ? 'is a link' : !st.isDirectory() ? 'is not a folder' : typeof process.getuid === 'function' && st.uid !== process.getuid() ? 'belongs to another user' : 'can be entered by others';
+  throw Object.assign(new Error(`the session folder "${dir}" ${why}, so others can answer in place of ASTra`), {
+    code: 'E_SANDBOX',
+    remedy: `if it is yours, run \`chmod 700 "${dir}"\`; if not, delete it, or set ASTRA_SESSION_DIR to a folder of your own`,
+  });
+}
+
+function ensureDir(dir: string): void {
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  try {
+    fs.mkdirSync(dir, { mode: 0o700 });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+  }
+  sessionFolderIsMine(dir);
 }
 
 const statePath = (dir: string): string => path.join(dir, 'state.json');
@@ -121,6 +155,10 @@ export async function runSessionDaemon(dir: string, idleMs: number): Promise<num
       const given = typeof hello.token === 'string' ? Buffer.from(hello.token) : Buffer.alloc(0);
       if (given.length !== token.length || !crypto.timingSafeEqual(given, Buffer.from(token))) {
         conn.end(`${JSON.stringify({ type: 'error', code: 'E_SANDBOX', message: 'The token is wrong.' })}\n`);
+        return;
+      }
+      if ((hello as { list?: unknown }).list === true) {
+        conn.end(`${JSON.stringify({ type: 'sessions', ids: store.ids() })}\n`);
         return;
       }
       if (hello.stop === true) {
@@ -245,11 +283,15 @@ async function alive(state: DaemonState): Promise<boolean> {
 }
 
 async function startDaemon(dir: string): Promise<DaemonState> {
+  // A socket has a short limit on the length of its path, and past it the program cannot listen.
+  if (process.platform !== 'win32' && Buffer.byteLength(endpointFor(dir)) > 100) {
+    throw Object.assign(new Error(`the session folder "${dir}" has too long a path for a local socket`), { code: 'E_IO', remedy: 'set ASTRA_SESSION_DIR to a folder with a short path, such as ~/.astra-session' });
+  }
   ensureDir(dir);
   const stale = readState(dir);
   if (stale) {
     fs.rmSync(statePath(dir), { force: true });
-    if (process.platform !== 'win32') fs.rmSync(stale.endpoint, { force: true });
+    if (process.platform !== 'win32') fs.rmSync(endpointFor(dir), { force: true });
   }
   const [cmd, ...head] = selfCommand();
   const child = spawn(cmd, [...head, '--session-daemon', dir], { detached: true, stdio: 'ignore', windowsHide: true, env: process.env });
@@ -266,8 +308,9 @@ async function startDaemon(dir: string): Promise<DaemonState> {
 /** The running daemon, started first when `start` is true; `undefined` when none runs and `start` is false. */
 async function daemon(start: boolean): Promise<DaemonState | undefined> {
   const dir = sessionDir();
-  const state = readState(dir);
-  if (state && (await alive(state))) return state;
+  // A state that names another place than this folder was not written by the background program.
+  const state = sessionFolderIsMine(dir) ? readState(dir) : undefined;
+  if (state && state.endpoint === endpointFor(dir) && (await alive(state))) return state;
   return start ? startDaemon(dir) : undefined;
 }
 
@@ -285,6 +328,17 @@ async function request(state: DaemonState, allowDir: string[], method: string, p
 function withSpilledResult(response: Record<string, unknown>): Record<string, unknown> {
   if (response.ok !== true || typeof response.resultPath !== 'string') return response;
   const file = response.resultPath;
+  // Only a file that the background program made: in its own private folder. Any other path is not read, and not deleted.
+  const isPlainFile = () => {
+    try {
+      return fs.lstatSync(file).isFile();
+    } catch {
+      return true; // a file that is gone is reported by the read below
+    }
+  };
+  if (!path.basename(path.dirname(file)).startsWith('astra-worker-') || !isPlainFile() || (process.platform !== 'win32' && !ownsPrivately(path.dirname(file)))) {
+    return { type: 'response', id: response.id, ok: false, error: { code: 'E_SANDBOX', message: 'the session answered with a file outside its own folder, which was not read', remedy: 'stop the session with `astra session stop` and open the document again' } };
+  }
   try {
     const result: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
     const { resultPath: _file, bytes: _bytes, ...rest } = response;
@@ -438,8 +492,11 @@ export async function cmdSession(out: GlobalOpts, args: string[]): Promise<numbe
           printJson(out, { ok: true, command: 'session', running: false });
           return EXIT_OK;
         }
-        print(out, `SESSION-DAEMON running pid=${state.pid} since ${state.startedAt} (version ${state.version})`);
-        printJson(out, { ok: true, command: 'session', running: true, pid: state.pid, startedAt: state.startedAt, version: state.version });
+        const listed = (await exchange(state, { list: true }, [], 5000)).find((l) => l.type === 'sessions');
+        const sessions = Array.isArray(listed?.ids) ? (listed.ids as string[]) : [];
+        print(out, `SESSION-DAEMON running pid=${state.pid} since ${state.startedAt} (version ${state.version}), ${sessions.length} open`);
+        for (const id of sessions) print(out, `  ${id}`);
+        printJson(out, { ok: true, command: 'session', running: true, pid: state.pid, startedAt: state.startedAt, version: state.version, sessions });
         return EXIT_OK;
       }
       case 'stop': {
@@ -469,7 +526,10 @@ export async function cmdSession(out: GlobalOpts, args: string[]): Promise<numbe
       const lost = lostMessage();
       return failWithCode(out, lost.message, 'E_NOT_FOUND', undefined, lost.remedy);
     }
-    return failWithCode(out, err instanceof Error ? err.message : String(err), 'E_IO', undefined, 'run `astra session status`; if it is not running, open the document again');
+    // A refusal that says what to do keeps its own code and advice.
+    const own = err as { code?: string; remedy?: string };
+    const coded = own.code === 'E_SANDBOX' || own.code === 'E_IO' ? own.code : 'E_IO';
+    return failWithCode(out, err instanceof Error ? err.message : String(err), coded, undefined, own.remedy ?? 'run `astra session status`; if it is not running, open the document again');
   }
 }
 

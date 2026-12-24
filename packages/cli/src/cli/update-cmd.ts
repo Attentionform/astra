@@ -158,7 +158,7 @@ export async function cmdUpdate(out: GlobalOpts, args: string[], env: Env = curr
   const stale = rows.filter((r) => r.target !== null && r.copy.version !== null && (wanted !== undefined ? r.copy.version !== r.target : compareVersions(r.copy.version, r.target) < 0));
   const todo = stale.filter((r) => updatable(r.copy));
   for (const { copy, target, problem } of rows) {
-    const note = problem !== undefined ? `the newest version could not be read: ${problem}` : stale.some((r) => r.copy === copy) ? (updatable(copy) ? `will change to ${target}` : `to get ${target}: ${howTo(copy, target!)}`) : copy.version === null ? howTo(copy, target!) : 'up to date';
+    const note = problem !== undefined ? `the newest version could not be read: ${problem}` : stale.some((r) => r.copy === copy) ? (updatable(copy) ? `will change to ${target}` : `to get ${target}: ${howTo(copy, target!)}`) : copy.version === null ? howTo(copy, target!) : copy.version === target ? `up to date (the newest version is ${target})` : `newer than the newest published version, ${target}`;
     print(out, `${copyLine(copy)}\n      ${note}`);
   }
   // A release address of one's own is said before anything is fetched from it and run.

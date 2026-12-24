@@ -175,7 +175,7 @@ export function setCommentResolved(zip: DocxZipAdapter, id: number, done: boolea
   const commentsXml = zip.readTextOrNull('word/comments.xml');
   const commentsDoc = commentsXml ? parseXml(commentsXml) : null;
   const commentEl = commentsDoc ? findCommentElement(commentsDoc, id) : null;
-  if (!commentsDoc || !commentEl) throw new Error(`E_VALIDATION: Comment ${id} was not found.`);
+  if (!commentsDoc || !commentEl) throw new Error(`E_VALIDATION: Comment ${id} was not found. Remedy: list the comments with inspect_document include: ["comments"].`);
   // Optional parts that a generator left out are created; nothing is written until the key exists.
   const key = ensureThreadKey(commentsDoc, commentEl, `comment:${id}:resolve`);
   bootstrapCommentParts(zip);
@@ -229,7 +229,7 @@ export function commentThreadsCoveredBy(threads: Map<number, number[]>, ids: rea
 export function deleteCommentThread(zip: DocxZipAdapter, document: Document, id: number): void {
   const records = listComments(zip);
   const root = records.find(c => c.id === id);
-  if (!root) throw new Error(`E_VALIDATION: Comment ${id} was not found.`);
+  if (!root) throw new Error(`E_VALIDATION: Comment ${id} was not found. Remedy: list the comments with inspect_document include: ["comments"].`);
   const thread = [root];
   for (let i = 0; i < thread.length; i++) {
     if (!thread[i].paraId) continue;

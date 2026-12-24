@@ -4205,7 +4205,7 @@ export class DocxParser {
       if (keys !== 1 || (selector.ids && !selector.ids.length)) throw new Error('E_VALIDATION: Select revisions by exactly one of ids, author or target.');
       if (selector.ids) for (const id of selector.ids) {
         const match = readRevision(parts, id);
-        if (!match.group.length) throw new Error(`E_VALIDATION: Revision id ${id} was not found.`);
+        if (!match.group.length) throw new Error(`E_VALIDATION: Revision id ${id} was not found. Remedy: list the tracked changes with inspect_document include: ["revisions"].`);
         if (match.ambiguous) throw new Error(`E_VALIDATION: Revision id ${id} is ambiguous in ${match.group.map(x => x.part).join(', ')}; select by author or node.`);
       }
       const target = selector.element ?? (selector.nodeId ? this.nodeMap.get(selector.nodeId) : undefined);

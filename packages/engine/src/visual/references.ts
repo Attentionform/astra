@@ -7,8 +7,13 @@
  * `host`, and a dead `http://` host stalls the render.
  *
  * By default a render works on a temporary copy in which these references are retargeted to an inert local
- * name (`neutraliseReferences`); the user's file is never changed. With `allowNetworkReferences` the copy is
- * left alone and a read-only scan only reports what it recognised.
+ * name (`neutraliseReferences`); the user's file is never changed. With `allowNetworkReferences` the network
+ * references of the copy are left as they are and reported.
+ *
+ * References to files of this computer (a `file:` address, a path, a relative path that leaves the package)
+ * are always neutralised, whatever was allowed: a document must not choose what a render reads from disk.
+ * That holds for relationships, for the file of an include field, and inside what the package carries: an SVG
+ * picture (however it is named or compressed), and a document or page imported as a chunk.
  *
  * What is covered, exactly (nothing else is inspected, so no claim of "no network traffic" is made):
  *   - every relationship (in every `.rels` part) other than a hyperlink whose target is not a plain local
@@ -37,6 +42,8 @@ import AdmZip from '../adm-zip-safe';
 import { checkZipBombCeilings } from '../zip-hardening';
 import { codedError } from './renderer-preference';
 import { assertNoXxe } from '../ooxml/xxe-guard';
+import { cleanSvgPart, textChunkReachesOut } from './embedded-references';
+import { resolvePartName } from '../ooxml/prune-unused-parts';
 
 export const NETWORK_REFERENCES_ENV = 'ASTRA_ALLOW_NETWORK_REFERENCES';
 export const INERT_TARGET = 'astra-reference-not-loaded';
@@ -249,9 +256,14 @@ interface FieldVerdict {
   type: string;
   /** New instruction text when the field must be neutralised. */
   rewritten?: string;
+  /** New instruction text that takes out only the files of this computer, for when network addresses may stay. */
+  localRewritten?: string;
   class: ReferenceClass;
   scheme?: ReferenceScheme;
 }
+
+/** An argument of an include field that can be a file: a path, an address, or a name with an extension. A converter or bookmark name is not. */
+const PATH_LIKE = /[\\/]|^file:|^[a-z]:|\.[A-Za-z0-9]{1,5}$/i;
 
 /** Decide what a field instruction needs. Returns null when it is not a field type of interest. */
 export function inspectFieldInstruction(instruction: string): FieldVerdict | null {
@@ -265,26 +277,38 @@ export function inspectFieldInstruction(instruction: string): FieldVerdict | nul
   // Every argument that is not a switch is judged, not only the one at the file position: a switch can take an
   // argument of its own (`INCLUDETEXT \c "HTML" "http://host/f"`), which shifts the position of the file name.
   // An argument that is a converter name or a bookmark is local and stays; anything else is retargeted.
-  const args = tokenizeInstruction(instruction, m[0].length).filter((t) => !isSwitch(t));
+  const tokens = tokenizeInstruction(instruction, m[0].length);
+  const args = tokens.filter((t) => !isSwitch(t));
   if (args.length === 0) return { type, class: 'local' };
   let best: TargetClassification = { class: 'local' };
   const retarget: FieldToken[] = [];
+  const local: FieldToken[] = [];
+  // The argument that names the file, whatever it looks like: the first, and the second of LINK, whose first names a program.
+  // What follows \c, \n, \t or \x belongs to that switch.
+  const named = args.filter((arg) => !/^\\[cntx]$/i.test(tokens[tokens.indexOf(arg) - 1]?.raw ?? ''))[type === 'LINK' ? 1 : 0];
   for (const arg of args) {
     // An unquoted token is classified both as written and with doubled backslashes collapsed.
     const classes = [classifyTarget(arg.value)];
     if (!arg.quoted) classes.push(classifyTarget(arg.raw.replace(/\\\\/g, '\\')));
     let worst = classes[0];
     for (const c of classes) if (SEVERITY[c.class] > SEVERITY[worst.class]) worst = c;
-    if (worst.class === 'local') continue;
+    if (worst.class === 'local') {
+      if (arg === named || (!(type === 'LINK' && arg === args[0]) && PATH_LIKE.test(arg.value))) local.push(arg);
+      continue;
+    }
     retarget.push(arg);
     if (SEVERITY[worst.class] > SEVERITY[best.class]) best = worst;
   }
-  if (retarget.length === 0) return { type, class: 'local' };
-  let rewritten = instruction;
-  for (const arg of retarget.sort((x, y) => y.start - x.start)) {
-    rewritten = `${rewritten.slice(0, arg.start)}"${INERT_TARGET}"${rewritten.slice(arg.end)}`;
-  }
-  return { type, rewritten, class: best.class, scheme: best.scheme };
+  const without = (tokens: readonly FieldToken[]) =>
+    [...tokens].sort((x, y) => y.start - x.start).reduce((text, arg) => `${text.slice(0, arg.start)}"${INERT_TARGET}"${text.slice(arg.end)}`, instruction);
+  if (retarget.length === 0 && local.length === 0) return { type, class: 'local' };
+  return {
+    type,
+    rewritten: without([...retarget, ...local]),
+    class: best.class,
+    ...(best.scheme ? { scheme: best.scheme } : {}),
+    ...(local.length > 0 ? { localRewritten: without(local) } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -366,7 +390,7 @@ function failClosed(message: string): Error {
   return codedError(
     'E_SECURITY',
     `E_SECURITY: references in the document could not be checked: ${message}`,
-    'Repair the document, or render it with --allow-network-references only if you trust it (the renderer may then contact network locations the document names).'
+    'Repair the document (open and save it in Word), then render it again. What cannot be checked could name files of this computer.'
   );
 }
 
@@ -486,7 +510,7 @@ function serialise(doc: Document): string {
   return new XMLSerializer().serializeToString(doc as never);
 }
 
-function processRels(name: string, data: Buffer, mutate: boolean, out: ReferenceAnalysis): Buffer | null {
+function processRels(name: string, data: Buffer, mode: Mode, out: ReferenceAnalysis, chunks: Set<string>): Buffer | null {
   const { text, enc } = decodePart(name, data);
   const doc = parseXml(name, text);
   const rels = (doc as unknown as { getElementsByTagNameNS(ns: string, ln: string): ArrayLike<Element> }).getElementsByTagNameNS('*', 'Relationship');
@@ -501,21 +525,35 @@ function processRels(name: string, data: Buffer, mutate: boolean, out: Reference
     const external = /^external$/i.test(rel.getAttribute('TargetMode') ?? '');
     const cls = classifyTarget(target);
     if (cls.class === 'local') {
-      if (external) {
+      // Without a mode a target is a part of the package, unless it is written as a file address.
+      // So is one that leads out of the package.
+      if (external || /^\s*file(?::|%3a)/i.test(target) || resolvePartName(target, name.replace(/(^|\/)_rels\//, '$1').replace(/\.rels$/i, '')) === null) {
         out.local.push({ part: name, id, kind: 'relationship', type: tail, class: 'local' });
-      } else if (/(?:aFChunk|oleObject|package)$/i.test(tail)) {
-        out.notInspected.push({ part: name, id, kind: 'relationship', type: tail, class: 'embedded-content' });
+      } else {
+        if (/aFChunk$/i.test(tail)) {
+          const part = resolvePartName(target, name.replace(/(^|\/)_rels\//, '$1').replace(/\.rels$/i, ''));
+          if (part !== null) chunks.add(part.toLowerCase());
+        } else if (/(?:oleObject|package)$/i.test(tail)) {
+          out.notInspected.push({ part: name, id, kind: 'relationship', type: tail, class: 'embedded-content' });
+        }
+        continue;
       }
-      continue;
+    } else {
+      out.found.push({ part: name, id, kind: 'relationship', type: tail, class: cls.class, ...(cls.scheme ? { scheme: cls.scheme } : {}) });
+      if (mode.keepNetwork) continue;
     }
-    out.found.push({ part: name, id, kind: 'relationship', type: tail, class: cls.class, ...(cls.scheme ? { scheme: cls.scheme } : {}) });
-    if (mutate) {
+    if (mode.mutate) {
       rel.setAttribute('Target', INERT_TARGET);
       rel.setAttribute('TargetMode', 'External');
       changed = true;
     }
   }
   return changed ? encodePart(serialise(doc), enc) : null;
+}
+
+interface Mode {
+  mutate: boolean;
+  keepNetwork: boolean;
 }
 
 interface FieldFrame {
@@ -555,7 +593,7 @@ function setFldSimpleInstruction(el: Element, text: string): void {
   }
 }
 
-function processFieldsPart(name: string, data: Buffer, mutate: boolean, out: ReferenceAnalysis, declaredXml: boolean): Buffer | null {
+function processFieldsPart(name: string, data: Buffer, mode: Mode, out: ReferenceAnalysis, declaredXml: boolean): Buffer | null {
   const isXml = declaredXml || /\.xml$/i.test(name);
   const utf16 = utf16Endianness(data) !== undefined;
   if (!utf16 && !looksLikeXml(data)) {
@@ -585,6 +623,11 @@ function processFieldsPart(name: string, data: Buffer, mutate: boolean, out: Ref
     if (v.class === 'local') out.local.push(entry);
     else out.found.push(entry);
   };
+  /** A network address stays when the caller allowed it; a file of this computer never does. */
+  const replacement = (v: FieldVerdict): string | undefined => {
+    if (!mode.mutate) return undefined;
+    return mode.keepNetwork && v.class !== 'local' && v.class !== 'dde' ? v.localRewritten : v.rewritten;
+  };
 
   const finalizeComplex = (nodes: Element[], frame?: FieldFrame): void => {
     if (frame?.nested) {
@@ -599,8 +642,10 @@ function processFieldsPart(name: string, data: Buffer, mutate: boolean, out: Ref
       if (DDE_FIELDS.has(type) || FILE_FIELDS.has(type)) {
         const own2 = inspectFieldInstruction(frame.prefix + ' ');
         const keep = own2 !== null && own2.class !== 'local' ? own2 : undefined;
-        record({ type, rewritten: ' QUOTE "" ', class: DDE_FIELDS.has(type) ? 'dde' : keep ? keep.class : 'unparseable', ...(keep?.scheme ? { scheme: keep.scheme } : {}) });
-        if (mutate && nodes.length > 0) {
+        const verdict: FieldVerdict = { type, rewritten: ' QUOTE "" ', class: DDE_FIELDS.has(type) ? 'dde' : keep ? keep.class : 'unparseable', ...(keep?.scheme ? { scheme: keep.scheme } : {}) };
+        record(verdict);
+        // A field built by another field cannot be judged part by part: it goes whole, whatever was allowed.
+        if (mode.mutate && nodes.length > 0) {
           setInstructionText(nodes[0], nodes.slice(1), ' QUOTE "" ');
           changed = true;
         }
@@ -612,8 +657,9 @@ function processFieldsPart(name: string, data: Buffer, mutate: boolean, out: Ref
     const v = inspectFieldInstruction(instruction);
     if (!v) return;
     record(v);
-    if (mutate && v.rewritten !== undefined) {
-      setInstructionText(nodes[0], nodes.slice(1), v.rewritten);
+    const next = replacement(v);
+    if (next !== undefined) {
+      setInstructionText(nodes[0], nodes.slice(1), next);
       changed = true;
     }
   };
@@ -657,8 +703,9 @@ function processFieldsPart(name: string, data: Buffer, mutate: boolean, out: Ref
             const v = inspectFieldInstruction(instr);
             if (v) {
               record(v);
-              if (mutate && v.rewritten !== undefined) {
-                setFldSimpleInstruction(el, v.rewritten);
+              const next = replacement(v);
+              if (next !== undefined) {
+                setFldSimpleInstruction(el, next);
                 changed = true;
               }
             }
@@ -680,7 +727,7 @@ function processFieldsPart(name: string, data: Buffer, mutate: boolean, out: Ref
  * Find (and, with `mutate`, retarget) network references. Returns the original buffer object when nothing
  * had to change. Throws E_SECURITY when the package cannot be checked (fail closed).
  */
-export function analyseReferences(docx: Buffer, opts: { mutate: boolean }): ReferenceAnalysis {
+export function analyseReferences(docx: Buffer, opts: { mutate: boolean; keepNetwork?: boolean }, depth = 0): ReferenceAnalysis {
   const out: ReferenceAnalysis = { docx, changed: false, found: [], local: [], notInspected: [] };
   let zip: InstanceType<typeof AdmZip>;
   try {
@@ -704,6 +751,8 @@ export function analyseReferences(docx: Buffer, opts: { mutate: boolean }): Refe
     seen.add(key);
   }
   const updates = new Map<string, Buffer>();
+  const mode: Mode = { mutate: opts.mutate, keepNetwork: opts.keepNetwork === true };
+  const chunks = new Set<string>();
   for (const e of entries) {
     if (e.isDirectory) continue;
     const name = e.entryName.replace(/\\/g, '/');
@@ -718,20 +767,45 @@ export function analyseReferences(docx: Buffer, opts: { mutate: boolean }): Refe
     if (isRelsName || isRelsType) {
       if (alsoFields && size > MAX_PART_BYTES) throw failClosed(`part "${name}" is larger than ${MAX_PART_BYTES >> 20} MB`);
       const data = e.getData();
-      const next = processRels(name, data, opts.mutate, out);
+      const next = processRels(name, data, mode, out, chunks);
       let bytes: Buffer | null = next;
       if (alsoFields) {
-        const more = processFieldsPart(name, next ?? data, opts.mutate, out, isXmlContentType(declared));
+        const more = processFieldsPart(name, next ?? data, mode, out, isXmlContentType(declared));
         if (more !== null) bytes = more;
       }
       if (bytes !== null) updates.set(e.entryName, bytes);
     } else {
-      if (isLargeMedia(lower, size, declared)) continue;
       if (isOversizedXml(lower, size, declared)) throw failClosed(`part "${name}" is larger than ${MAX_PART_BYTES >> 20} MB`);
       if (size > MAX_PART_BYTES) continue;
-      const next = processFieldsPart(name, e.getData(), opts.mutate, out, isXmlContentType(declared));
+      // A picture can be an SVG whatever its name and declared type say: it is told by its first element.
+      {
+        const picture = cleanSvgPart(e.getData());
+        if (picture !== null) {
+          out.local.push({ part: name, id: 'svg', kind: 'relationship', type: 'image', class: 'local' });
+          if (opts.mutate) updates.set(e.entryName, picture);
+          continue;
+        }
+      }
+      if (isLargeMedia(lower, size, declared)) continue;
+      const next = processFieldsPart(name, e.getData(), mode, out, isXmlContentType(declared));
       if (next !== null) updates.set(e.entryName, next);
     }
+  }
+  // A chunk is imported into the document when it is opened, with what it names.
+  for (const e of entries) {
+    if (e.isDirectory || !chunks.has(e.entryName.replace(/\\/g, '/').toLowerCase())) continue;
+    const data = updates.get(e.entryName) ?? e.getData();
+    const chunk: ReferenceEntry = { part: e.entryName, id: 'chunk', kind: 'relationship', type: 'aFChunk', class: 'local' };
+    if (data[0] === 0x50 && data[1] === 0x4b) {
+      if (depth >= 2) throw failClosed('documents are imported into one another too deeply');
+      const inner = analyseReferences(data, opts, depth + 1);
+      out.found.push(...inner.found);
+      out.local.push(...inner.local);
+      if (inner.changed) updates.set(e.entryName, inner.docx);
+    } else if (textChunkReachesOut(data)) {
+      out.local.push(chunk);
+      if (opts.mutate) updates.set(e.entryName, Buffer.from(' '));
+    } else out.notInspected.push({ ...chunk, class: 'embedded-content' });
   }
   if (opts.mutate && updates.size > 0) {
     for (const [entryName, bytes] of updates) zip.updateFile(entryName, bytes);
@@ -789,9 +863,9 @@ export function removeUpdateFields(docx: Buffer): Buffer {
   return zip.toBuffer();
 }
 
-/** Retarget every network reference on a copy. See the file header for the exact coverage. */
-export function neutraliseReferences(docx: Buffer): ReferenceAnalysis {
-  return analyseReferences(docx, { mutate: true });
+/** Retarget every reference outside the package on a copy; with `keepNetwork`, those to files of this computer only. */
+export function neutraliseReferences(docx: Buffer, opts: { keepNetwork?: boolean } = {}): ReferenceAnalysis {
+  return analyseReferences(docx, { mutate: true, keepNetwork: opts.keepNetwork });
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -814,12 +888,10 @@ export interface ReferenceReport {
    */
   recognisedCount?: number;
   recognisedReferences?: ReferenceEntry[];
-  /** Local-path links that were kept (they will not resolve on another machine). */
+  /** References to files of this computer that were neutralised: they are never read by a render. */
   localCount: number;
   /** Embedded or imported content that was not inspected. */
   notInspectedCount: number;
-  /** Allowed mode only: the reporting scan failed (the render went ahead). */
-  scanFailed?: boolean;
 }
 
 export function emptyReferenceReport(allowed: boolean): ReferenceReport {
@@ -850,8 +922,13 @@ export function buildReferenceReport(allowed: boolean, a: ReferenceAnalysis): Re
 
 /** One stderr/CLI line for a report, or null when there is nothing to say. */
 export function describeReferenceReport(r: ReferenceReport): string | null {
+  const local = r.localCount > 0 ? `${r.localCount} reference${r.localCount === 1 ? '' : 's'} to files of this computer ${r.localCount === 1 ? 'was' : 'were'} not loaded (render copy only)` : null;
+  const network = describeNetwork(r);
+  return local && network ? `${network}; ${local}` : (network ?? local);
+}
+
+function describeNetwork(r: ReferenceReport): string | null {
   if (r.networkReferencesAllowed) {
-    if (r.scanFailed) return 'network references allowed; the scan for them failed, so the renderer may contact locations the document names';
     if ((r.recognisedCount ?? 0) > 0) {
       return `network references allowed; the renderer may contact ${r.recognisedCount} location${r.recognisedCount === 1 ? '' : 's'} found in the document (the scan is not exhaustive)`;
     }

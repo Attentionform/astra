@@ -111,7 +111,12 @@ export function removeSkill(agent: string, home = os.homedir(), vars: NodeJS.Pro
   const dir = path.join(skillRoot(agent, 'user', process.cwd(), home, vars), SKILL_NAME);
   const skillMd = path.join(dir, 'SKILL.md');
   if (!fs.existsSync(skillMd) || !STAMP.test(fs.readFileSync(skillMd, 'utf8'))) return null;
-  fs.rmSync(dir, { recursive: true, force: true });
+  // Its own files only: what a person put into the folder stays, and the folder with it.
+  for (const rel of Object.keys(SKILL_FILES)) fs.rmSync(path.join(dir, ...rel.split('/')), { force: true });
+  const folders = [...new Set(Object.keys(SKILL_FILES).map((rel) => path.dirname(path.join(dir, ...rel.split('/')))))].concat(dir);
+  for (const folder of folders.sort((a, b) => b.length - a.length)) {
+    if (fs.existsSync(folder) && fs.readdirSync(folder).length === 0) fs.rmdirSync(folder);
+  }
   return dir;
 }
 

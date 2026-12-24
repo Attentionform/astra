@@ -1,5 +1,6 @@
 import { asUtf8XmlPart } from './ooxml/part-text';
 import { resolvePartName } from './ooxml/prune-unused-parts';
+import { removeLeftovers, stillHolds } from './sanitize-leftovers';
 import { resolveRevisions, type UnresolvedRevision } from './ooxml/revisions';
 import { commentThreadMap, commentThreadsCoveredBy, deleteCommentThread } from './ooxml/comments';
 import type { DocxZipAdapter } from './parser/types';
@@ -185,6 +186,8 @@ export interface SanitizeReport {
   strippedSvgActive: string[];
   /** The macro entries that `stripMacros` removed, sorted by name. It is empty unless the strip removed entries. Relationship files that only lost entries are listed in `filesTouched`. */
   strippedMacros: string[];
+  /** What the document still holds that can tell about its author or source (hidden text, field results, embedded files), in words. */
+  stillHolds: string[];
 }
 
 export function validateSanitizeOptionsStrict(op: unknown): {
@@ -1732,8 +1735,9 @@ function boundDataParts(files: ReadonlyMap<string, Buffer>): Set<string> {
   for (const [name, data] of files) {
     const rels = /^customXml\/_rels\/([^/]+)\.rels$/.exec(name);
     if (!rels) continue;
-    for (const match of data.toString('utf8').matchAll(/Target\s*=\s*["'](?:\/?customXml\/)?([^"'/]+)["']/g)) {
-      const id = /itemID\s*=\s*["']([^"']+)["']/.exec(files.get(`customXml/${match[1]}`)?.toString('utf8') ?? '')?.[1];
+    for (const match of data.toString('utf8').matchAll(/Target\s*=\s*["']([^"']+)["']/g)) {
+      const props = resolvePartName(match[1]!, `customXml/${rels[1]}`) ?? '';
+      const id = /itemID\s*=\s*["']([^"']+)["']/.exec(files.get(props)?.toString('utf8') ?? '')?.[1];
       if (id !== undefined && stores.has(id.toUpperCase())) bound.add(`customXml/${rels[1]}`);
     }
   }
@@ -2217,11 +2221,67 @@ export function stripPngTextChunks(buf: Buffer): { buf: Buffer; strippedBytes: n
   return { buf: Buffer.concat(out), strippedBytes };
 }
 
-export function stripImageExif(buf: Buffer, fileName: string): { buf: Buffer; strippedBytes: number } {
-  const lower = fileName.toLowerCase();
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return stripJpegExif(buf);
-  if (lower.endsWith('.png')) return stripPngTextChunks(buf);
+export function stripImageExif(buf: Buffer): { buf: Buffer; strippedBytes: number } {
+  // By what the file is: a photograph named .png is still a photograph.
+  if (buf[0] === 0xff && buf[1] === 0xd8) return stripJpegExif(buf);
+  if (buf[0] === 0x89 && buf[1] === 0x50) return stripPngTextChunks(buf);
+  if (buf.subarray(0, 4).toString('latin1') === 'GIF8') return stripGifComments(buf);
+  if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return stripWebpMetadata(buf);
   return { buf, strippedBytes: 0 };
+}
+
+/** A GIF without its comment blocks and application data; the block that says how often an animation repeats stays. */
+function stripGifComments(buf: Buffer): { buf: Buffer; strippedBytes: number } {
+  const none = { buf, strippedBytes: 0 };
+  if (buf.length < 13) return none;
+  const table = (flags: number) => (flags & 0x80 ? 3 * (1 << ((flags & 7) + 1)) : 0);
+  let pos = 13 + table(buf[10]!);
+  const kept = [buf.subarray(0, pos)];
+  /** Past the data sub-blocks that start at `at`; -1 when the file ends inside them. */
+  const past = (at: number): number => {
+    while (at < buf.length && buf[at] !== 0) at += buf[at]! + 1;
+    return at < buf.length ? at + 1 : -1;
+  };
+  let strippedBytes = 0;
+  while (pos < buf.length && buf[pos] !== 0x3b) {
+    const start = pos;
+    let drop = false;
+    if (buf[pos] === 0x21) {
+      const label = buf[pos + 1];
+      drop = label === 0xfe || (label === 0xff && !/^(?:NETSCAPE|ANIMEXTS)/.test(buf.subarray(pos + 3, pos + 11).toString('latin1')));
+      pos = past(pos + 2);
+    } else if (buf[pos] === 0x2c && pos + 10 < buf.length) {
+      pos = past(pos + 10 + table(buf[pos + 9]!) + 1);
+    } else return none;
+    if (pos < 0) return none;
+    if (drop) strippedBytes += pos - start;
+    else kept.push(buf.subarray(start, pos));
+  }
+  if (strippedBytes === 0) return none;
+  return { buf: Buffer.concat([...kept, buf.subarray(pos)]), strippedBytes };
+}
+
+/** A WebP picture without its EXIF and XMP chunks. */
+function stripWebpMetadata(buf: Buffer): { buf: Buffer; strippedBytes: number } {
+  const kept = [Buffer.from(buf.subarray(0, 12))];
+  let strippedBytes = 0;
+  for (let pos = 12; pos + 8 <= buf.length; ) {
+    const size = buf.readUInt32LE(pos + 4);
+    const total = 8 + size + (size % 2);
+    const chunk = Buffer.from(buf.subarray(pos, pos + total));
+    const name = chunk.subarray(0, 4).toString('latin1');
+    if (name === 'EXIF' || name === 'XMP ') strippedBytes += chunk.length;
+    else {
+      // The header says which chunks follow.
+      if (name === 'VP8X' && chunk.length > 8) chunk[8]! &= ~0x0c;
+      kept.push(chunk);
+    }
+    pos += total;
+  }
+  if (strippedBytes === 0) return { buf, strippedBytes: 0 };
+  const out = Buffer.concat(kept);
+  out.writeUInt32LE(out.length - 8, 4);
+  return { buf: out, strippedBytes };
 }
 
 /**
@@ -2581,7 +2641,7 @@ export function sanitizePackageEntries(
           out.set(name, Buffer.from(data));
         }
       } else {
-        const r = stripImageExif(Buffer.from(data), name);
+        const r = stripImageExif(Buffer.from(data));
         strippedExifBytes += r.strippedBytes;
         if (r.strippedBytes > 0) touched.add(name);
         out.set(name, r.buf);
@@ -2602,6 +2662,7 @@ export function sanitizePackageEntries(
   if (o.purgeBodyPII) bodyPII += scrubPiiLinks(out, touched, scanned);
   unbindProperties(out, touched, touched);
   if (o.purgeAuthors || o.purgeExif || o.purgeBodyPII) dropThumbnails(out, touched);
+  if (o.purgeAuthors) removeLeftovers(out, touched, shown);
 
   assertSanitizePostconditions(out, o, unresolvedRevisions);
   // What a reader would call a comment: the definitions that are gone, not the parts, markers and list entries that went with them.
@@ -2628,6 +2689,7 @@ export function sanitizePackageEntries(
       scannedCount: scanned.size,
       macroParts: [...macroParts].sort(),
       strippedMacros: [...strippedMacros].sort(),
+      stillHolds: stillHolds(out),
       strippedSvgActive: [...strippedSvg].sort(),
     },
   };

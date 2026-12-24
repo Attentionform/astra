@@ -47,7 +47,7 @@
     "@attentionform/astra-mcp-server": "0.6.0",
     "@attentionform/ooxml-validator": "0.6.0",
     "@xmldom/xmldom": "0.8.15",
-    "cross-spawn": "7.0.6",
+    "cross-spawn": "7.1.2",
     "jsonc-parser": "3.3.1",
     "smol-toml": "1.9.1"
   },

@@ -1671,6 +1671,18 @@ export async function checkoutCommit(
   return { xml, extra, complete };
 }
 
+/** Whether the newest recorded version holds exactly this document.xml and these tracked files. True when nothing is recorded yet. */
+export async function headHolds(docPath: string, xmlContent: string, extraFiles: Record<string, Buffer> = {}): Promise<boolean> {
+  const entries = await getHistory(docPath);
+  if (entries.length === 0) return true;
+  const head = await checkoutCommit(docPath, entries[0]!.commitId);
+  if (head.xml !== xmlContent) return false;
+  return [...new Set([...head.extra.keys(), ...Object.keys(extraFiles)])].every((name) => {
+    const [recorded, now] = [head.extra.get(name), extraFiles[name]];
+    return recorded !== undefined && now !== undefined && recorded.equals(now);
+  });
+}
+
 /**
  * Records the state a command is about to change, so one revert returns to it. Does nothing (returns
  * null) when the document has no usable history, or when the head of the history already holds exactly
@@ -1688,16 +1700,7 @@ export async function commitStateIfDiffersFromHead(
   try {
     const entries = await getHistory(docPath);
     if (entries.length === 0) return null;
-    const head = await checkoutCommit(docPath, entries[0].commitId);
-    const names = new Set([...head.extra.keys(), ...Object.keys(extraFiles)]);
-    let same = head.xml === xmlContent;
-    for (const name of names) {
-      if (!same) break;
-      const a = head.extra.get(name);
-      const b = extraFiles[name];
-      if (!a || !b || !a.equals(b)) same = false;
-    }
-    if (same) return null;
+    if (await headHolds(docPath, xmlContent, extraFiles)) return null;
     return await commitChange(docPath, xmlContent, message, extraFiles, undefined, author);
   } catch (err) {
     // `required`: the caller is about to destroy this state, so a version that cannot be recorded must stop it.

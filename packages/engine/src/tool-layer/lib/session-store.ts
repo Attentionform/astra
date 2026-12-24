@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomUUID, createHash } from 'crypto';
 import { type DocumentAST, type DocxParserMacroOptions, DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, type OriginalInfo, type StyleGuideConfig } from '../../internal';
-import { commitStateIfDiffersFromHead, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, chosenAuthor, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
+import { commitStateIfDiffersFromHead, headHolds, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, chosenAuthor, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
 import { abbreviateHome, expandHomePath, sentenceEnd } from '../../sandbox/paths';
 
 /**
@@ -701,7 +701,7 @@ export function validateDocPath(rawPath: unknown, extensions: readonly string[] 
   const containingRoot = findMcpContainingRoot(canonical);
   if (!containingRoot) {
     throw Object.assign(
-      new Error(`Document path is outside the allowed directories (${getMcpAllowedRoots().join(', ')})`),
+      new Error(`Document path is outside the allowed directories (${getMcpAllowedRoots().join(', ')})${path.isAbsolute(rawPath.trim()) || rawPath.trim().startsWith('~') ? '' : '. A relative path is read from the folder the server works in: give the full path'}`),
       {
         code: 'E_SANDBOX',
         remedy: folderRemedy('Place the file inside an allowed folder, or ask the person who set up ASTra to add that folder.'),
@@ -875,6 +875,19 @@ export function collectFileStateForGit(target: string): GitBaseline | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Refuses to replace a file that holds something no version of its history holds: another program wrote it, maybe before this session opened
+ * it, so that the bytes this session saw say nothing about that. A file that is gone or cannot be read as a document is not judged here.
+ */
+export async function assertHistoryHoldsFile(target: string, operation: string): Promise<void> {
+  const state = collectFileStateForGit(target);
+  if (!state || (await headHolds(target, state.xml, state.extras))) return;
+  throw Object.assign(
+    new Error(`E_CONFLICT: ${operation}: "${path.basename(target)}" holds changes that no saved version has. Writing would lose them, so nothing was written.`),
+    { code: 'E_CONFLICT', remedy: 'Pass overwrite: true to go on: the file as it is now is then saved as a version first, and can be brought back.' }
+  );
 }
 
 /**
@@ -1091,6 +1104,11 @@ export class McpSessionStore {
 
   public size(): number {
     return this.sessions.size;
+  }
+
+  /** The ids of the open sessions. */
+  public ids(): string[] {
+    return [...this.sessions.keys()];
   }
 
   public totalBytes(): number {

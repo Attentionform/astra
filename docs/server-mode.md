@@ -29,6 +29,7 @@ The server speaks plain HTTP and listens on `127.0.0.1`. To reach it from anothe
 | `--second-token-file <file>` | | A second token that is taken as well, for changing the token. |
 | `--work-dir <dir>` | a new private folder | Where the session folders go. |
 | `--max-upload-mb <n>` | `25` | The largest uploaded document or file. |
+| `--max-xml-mb <n>` | `32` | The most XML one document may unpack to; all open documents together may hold four times this. A larger upload gets 413, one that does not fit gets 429. Reading XML takes many times its size in memory. |
 | `--max-sessions <n>` | `32` | Open documents; the next upload gets 429. |
 | `--max-concurrent <n>` | `8` | Requests that run at once; the next gets 503 with `Retry-After`. |
 | `--timeout-ms <n>` | `120000` | The longest request. |

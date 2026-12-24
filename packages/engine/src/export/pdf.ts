@@ -18,10 +18,8 @@ import {
   type RenderPlan,
 } from '../visual/renderer-preference';
 import {
-  analyseReferences,
   buildReferenceReport,
   effectiveAllowNetworkReferences,
-  emptyReferenceReport,
   neutraliseReferences,
   removeUpdateFields,
   type ReferenceReport,
@@ -287,21 +285,11 @@ export async function convertDocxToPdfDetailed(
     throw new PreflightError(preflight.blockers);
   }
 
-  // Network references: retargeted on the render copy unless allowed. Failing to check fails the export
-  // (fail closed); in allowed mode the scan only reports, so its failure is not fatal.
-  let renderBytes = docxBuffer;
-  let references: ReferenceReport;
-  if (allowRefs) {
-    try {
-      references = buildReferenceReport(true, analyseReferences(docxBuffer, { mutate: false }));
-    } catch {
-      references = { ...emptyReferenceReport(true), scanFailed: true };
-    }
-  } else {
-    const neutralised = neutraliseReferences(docxBuffer);
-    renderBytes = neutralised.docx;
-    references = buildReferenceReport(false, neutralised);
-  }
+  // References outside the document are retargeted on the render copy; network ones stay when the caller allowed them.
+  // Files of this computer are never read, whatever was allowed, so a document that cannot be checked is not rendered.
+  const neutralised = neutraliseReferences(docxBuffer, { keepNetwork: allowRefs });
+  let renderBytes = neutralised.docx;
+  const references: ReferenceReport = buildReferenceReport(allowRefs, neutralised);
   renderBytes = removeUpdateFields(renderBytes);
   const hasToc = hasTableOfContents(renderBytes);
   const requireVerifiedToc = options?.requireVerifiedToc === true;

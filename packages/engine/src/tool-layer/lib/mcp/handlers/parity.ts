@@ -317,6 +317,7 @@ export async function handleSanitizeDocument(
         strippedMacros: [...report.strippedMacros],
         macroParts: [...report.macroParts],
         kept: report.kept,
+        stillHolds: report.stillHolds,
         bodyTextRedacted: report.bodyTextRedacted,
         historyRetained,
         ...(historyRetained ? { historyWarning: 'The history of this file still holds earlier versions, with what was removed now. It is in the .astra folder beside the file.' } : {}),

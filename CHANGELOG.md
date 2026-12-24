@@ -36,6 +36,10 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A report made from a template takes the title you fill in, not its first heading.
+- A revert or redo no longer drops content that another program wrote and history does not hold.
+- Commands that write a file keep its permissions.
+- Found by a first-use test: a delete of a missing id is said also beside a real delete; `setup --remove` keeps files you put into the skill folder; `help serve`, `session status` (lists open sessions), `update --check` (shows the newest version) and several error texts are clearer.
 - **Sanitize removes the document's preview picture.** The thumbnail showed the first page as it was, with what was removed still on it.
 - **A delete of an id that is not there changes nothing.** The file is not written again and history gets no entry; the answer names the id.
 - **Sanitize and hidden data.** Parts stored in UTF-16 are cleaned too; before, they were damaged and kept what they held. Text on the page that shows a document property (a title or author control) stays when the property is removed.
@@ -95,6 +99,14 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Security
 
+- An assistant cannot turn on `allowNetworkReferences` by itself: the person who runs the MCP server allows it with `ASTRA_ALLOW_NETWORK_REFERENCES=1`.
+- The worker protocol does not write through a symbolic link, and the install scripts refuse a plain-HTTP release address.
+- **A drawn document reads no file of your computer.** PDF export and page pictures no longer follow a document to a file on disk, whether it names it as a linked picture, inside an SVG picture, in an imported chunk or in an include field. A document whose references cannot be checked is not drawn.
+- **Sessions of the command line** are trusted only through a folder that is your own and closed to others.
+- **HTML and Markdown exports run nothing** that the document holds: colours must be colours, links must be web, mail, telephone or relative ones, and tags in text stay text.
+- **Sanitize removes more that is not on the pages** (stored data nothing shows, printer settings, mail-merge sources, XML comments, paths of pictures) and lists what is still there.
+- **The HTTP server refuses a document that would use up its memory** (`--max-xml-mb`).
+- `cross-spawn` 7.1.2, which closes command injection on Windows.
 - An agent can no longer read or write the history, the kept original or the file of a document that its host handed over from outside the agent's folders (`revert_document` could overwrite it).
 - `sanitize` also removes custom properties, the document title kept in the list of parts, the hyperlink base, content status, version and identifier, document variables, the attached template path, the author of an embedded workbook, and contact data in `customXml`.
 - Python `sanitized_copy()` no longer closes a document of the caller when the store is full, and a crash message no longer loses the program's last words.

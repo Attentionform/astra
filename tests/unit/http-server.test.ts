@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as http from 'node:http';
 import AdmZip from 'adm-zip';
+import { DocxParser } from '../../packages/engine/src/parser';
 import { Document } from '../../packages/engine/src/index';
 import { folderScrubber, startHttpServer, type RunningHttpServer } from '../../packages/mcp-server/src/http';
 
@@ -652,4 +653,35 @@ describe('changing the token', () => {
     }
     await expect(startHttpServer({ token: TOKEN, secondToken: 'short', port: 0 })).rejects.toThrow(/24 characters/);
   });
+});
+
+describe('a document that would use up the memory of the server', () => {
+  const sized = (megabytes: number): Buffer => {
+    const zip = new AdmZip(DocxParser.createNewDocument('blank').rezip());
+    const body = `<w:p><w:r><w:t>${'word '.repeat(20)}</w:t></w:r></w:p>`.repeat(Math.ceil((megabytes * 1024 * 1024) / 130));
+    zip.updateFile('word/document.xml', Buffer.from(zip.readAsText('word/document.xml').replace('<w:body>', `<w:body>${body}`)));
+    return zip.toBuffer();
+  };
+
+  it('is refused before it is read, one alone or many together, and the server goes on', async () => {
+    const own = await startHttpServer({ token: TOKEN, port: 0, maxXmlBytes: 1024 * 1024, maxTotalXmlBytes: 1536 * 1024 });
+    const send = (body: Buffer) => fetch(`http://127.0.0.1:${own.port}/v1/documents`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: new Uint8Array(body) });
+    try {
+      const big = await send(sized(2));
+      expect(big.status).toBe(413);
+      expect(await big.json()).toMatchObject({ ok: false, code: 'E_LIMIT' });
+      // A header that understates the size does not get past the limit.
+      const lying = sized(2);
+      for (let at = 0; (at = lying.indexOf('PK\x01\x02', at)) >= 0; at += 4) lying.writeUInt32LE(100, at + 24);
+      expect((await send(lying)).status).toBe(413);
+      const first = await send(sized(0.8));
+      expect(first.status).toBe(200);
+      expect((await send(sized(0.8))).status).toBe(429);
+      const { sessionId } = (await first.json()) as { sessionId: string };
+      await fetch(`http://127.0.0.1:${own.port}/v1/documents/${sessionId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${TOKEN}` } });
+      expect((await send(sized(0.8))).status).toBe(200);
+    } finally {
+      await own.close();
+    }
+  }, 60_000);
 });

@@ -294,6 +294,9 @@ export async function writeDocx(file: string, buf: Buffer): Promise<void> {
     const tmp = `${abs}.tmp.${process.pid}.${Date.now()}.${Math.floor(Math.random() * 1e6)}`;
     try {
       await fsp.writeFile(tmp, buf);
+      // The new file takes the place of the old one, and with it who may read it: a private document stays private.
+      const before = await fsp.stat(abs).catch(() => undefined);
+      if (before) await fsp.chmod(tmp, before.mode & 0o777);
       await fsp.rename(tmp, abs);
       readHashes.set(abs, sha256(buf));
     } catch (err: unknown) {

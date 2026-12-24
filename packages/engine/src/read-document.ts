@@ -164,7 +164,7 @@ export function readDocument(parser: DocxParser, ast: DocumentAST, options: Read
     const all = parser.listPackageComments();
     if (options.commentId !== undefined) {
       const comment = all.find((c) => c.id === options.commentId);
-      if (!comment) throw fail(`Comment ${options.commentId} was not found.`);
+      if (!comment) throw fail(`Comment ${options.commentId} was not found. Remedy: list the comments with inspect_document include: ["comments"].`);
       const thread = [comment];
       for (let i = 0; i < thread.length; i++) for (const child of all.filter((c) => c.paraIdParent === thread[i].paraId)) if (!thread.includes(child)) thread.push(child);
       review.comments = { thread };

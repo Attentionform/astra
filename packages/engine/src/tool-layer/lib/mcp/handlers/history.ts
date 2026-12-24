@@ -8,7 +8,7 @@ import * as fsp from 'fs/promises';
 import { assertFileUnchanged, getEngineErrorCode, type OriginalInfo } from '../../../../internal';
 import { assertWriteTargetNoSymlink, checkoutCommit, commitChange, assertHistoryReadyForWrite, getHistory, getSidecarHistoryWarning, INCOMPLETE_SNAPSHOT_WARNING, trackedPredicateFor, writeFileNoFollow } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
-import { collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, resolveSessionOriginal, assertSessionFileInReach } from '../../session-store';
+import { collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, assertHistoryHoldsFile, resolveSessionOriginal, assertSessionFileInReach } from '../../session-store';
 import {
   mcpError,
   mcpErrorFrom,
@@ -277,6 +277,7 @@ export async function handleRevertDocument(
           remedy: noHistoryRemedy(handle.filePath, 'revert_document'),
         });
       }
+      if (parsed.data.overwrite !== true) await assertHistoryHoldsFile(handle.filePath, 'revert_document');
       let full: Awaited<ReturnType<typeof getHistory>>;
       try {
         full = await getHistory(handle.filePath);
@@ -579,6 +580,7 @@ export async function handleRedoDocument(
       const authorName = sanitizeCommitAuthor(parsed.data.author ?? chosenAuthor(handle.ast.settings.defaultAuthor));
       await assertHistoryReadyForWrite(handle.filePath);
       if (parsed.data.overwrite === true) await keepReplacedVersion(handle.filePath, 'redo_document');
+      else await assertHistoryHoldsFile(handle.filePath, 'redo_document');
       const redoBefore = collectAstIdTexts(handle.ast);
       // Snapshots for atomic rollback: revision markers, stack depth, the
       // live package and the on-disk bytes.
