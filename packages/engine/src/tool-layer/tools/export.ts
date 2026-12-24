@@ -511,6 +511,8 @@ export async function handleExportDocument(
           assertWriteTargetNoSymlink(stagedFile);
           await writeFileNoFollow(stagedFile, md, 'utf-8');
           assertWriteTargetNoSymlink(targetPath);
+          const replaced = await fsp.stat(targetPath).catch(() => undefined);
+          if (replaced) await fsp.chmod(stagedFile, replaced.mode & 0o777);
           await fsp.rename(stagedFile, targetPath);
           published = true;
           return {
