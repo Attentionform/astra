@@ -62,7 +62,7 @@ Usage: astra [--json] [--verbose] [--office-version <version>] [--version] [--he
 Commands (exit 0 ok · 1 operational failure · 2 usage):
   inspect  <docx> [--fidelity outline|compact|standard|full | --outline] [--section <id>] [--max-text <n>] [--width <n>] [--wrap] [--offset <n> --limit <n> | --around <id> [--window <n>]] [--max-tokens <n>] [--include comments|revisions|placeholders[,...]] [--review-offset <n>] [--review-limit <n>] [--revision <id>] [--comment <id>] [--no-legend] [--visual] [--page <n>] [--format png|jpeg] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
   validate <docx> [--max-errors <n>] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--style-guide <name|path>]
-  sanitize <in.docx> <out.docx> [--profile recipient] [--revisions accept|keep] [--comments remove|keep] [--macros strip|keep] [--redact-pii] [--zero-retention] [--replacement-author <name>] [--force]
+  sanitize <in.docx> <out.docx> [--profile recipient] [--revisions accept|keep] [--comments remove|keep] [--macros strip|keep] [--redact-pii] [--replacement-author <name>] [--force]
   batch    <docx> [<ops.json|->] [--target-text <needle> --append <text>] [--append <text>] [--out <docx>] [--force] [--sequential|--no-sequential] [--no-validate] [--strict] [--no-history] [--schema [<action>]] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--dry-run] [--backup[=<path>]] [--matrix <vars.csv>] [--reproducible|--no-reproducible] [--author <name>] [--stream [--on-error abort|continue] [--max-errors <n>]] [--style-guide <name|path>]
   replace  <docx> "old text" "new text" [--all] [--track-changes] [--dry-run] [--out <docx>]
   append   <docx> "text" [--after "heading text"] [--track-changes] [--dry-run] [--out <docx>]
@@ -445,7 +445,6 @@ astra sanitize internal_draft.docx redline.docx --revisions keep --comments remo
 | `--comments remove\|keep` | Remove every comment, or keep them. Kept comments lose their authors and the commenters' account ids. |
 | `--macros strip\|keep` | Remove macros and active content, or keep them (the output must be named `.docm` or `.dotm`). |
 | `--redact-pii` | Replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with `[redacted]`, also in kept tracked text and comments. It does not look for names, postal addresses or other national ID numbers. |
-| `--zero-retention` | Leave authorship empty; the report never repeats a removed value. |
 | `--replacement-author <name>` | Write this name over tracked-change and comment authors. |
 | `--force` | Replace the output file when it exists. |
 

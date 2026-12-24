@@ -166,6 +166,7 @@ function keptNotes(report: SanitizeOutcome): string[] {
 /** Flags of earlier releases, and what to write now. */
 const RENAMED_FLAGS: Record<string, string> = {
   '--client-safe': '--profile recipient --redact-pii',
+  '--zero-retention': 'nothing (metadata is always removed)',
   '--accept-all-revisions': '--revisions accept',
   '--keep-revisions': '--revisions keep',
   '--strip-comments': '--comments remove',
@@ -205,7 +206,6 @@ export async function cmdSanitize(out: GlobalOpts, args: string[]): Promise<numb
       if (name === undefined || name.trim() === '') return usage(out, 'sanitize --replacement-author requires a non-empty value', true);
       choices['replacementAuthor'] = name;
     } else if (a === '--redact-pii') choices['redactPii'] = true;
-    else if (a === '--zero-retention') choices['zeroRetention'] = true;
     else if (a === '--force') force = true;
     else if (RENAMED_FLAGS[flag] !== undefined) return usage(out, `sanitize: ${flag} is no longer an option; write ${RENAMED_FLAGS[flag]}`, true);
     else if (a.startsWith('--')) return usage(out, `sanitize: unknown flag "${a}"`, true);

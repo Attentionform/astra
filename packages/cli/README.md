@@ -72,7 +72,7 @@ astra sanitize proposal.docx proposal_clean.docx
 | `update` | Updates every ASTra program in use, after listing them and asking | `astra update` |
 | `session` | Edits one document in many steps without a new process each time | `astra session open report.docx` |
 | `export` | Headless export to PDF, HTML, or Markdown | `astra export doc.docx --format pdf` |
-| `sanitize` | Scrubs metadata, comments, revision history, and PII | `astra sanitize doc.docx clean.docx` |
+| `sanitize` | Removes metadata; tracked changes, comments and macros as you say; personal data in the text with `--redact-pii` | `astra sanitize doc.docx clean.docx --profile recipient` |
 | `normalize` | Canonicalizes XML namespaces and fixes element ordering | `astra normalize doc.docx` |
 | `stats` | Reports word count, paragraph count, and estimated pages | `astra stats doc.docx` |
 | `visual` | Renders one saved-file page to PNG/JPEG via a headless renderer (Word on Windows when installed, else LibreOffice) | `astra visual doc.docx --out render.png` |
@@ -218,14 +218,18 @@ astra validate generated_report.docx --json | jq .ok
 ```
 
 ### 8. Privacy Sanitization for Public Distribution
-Scrub author names, editing history, and metadata:
+Remove author names, editing history, and metadata:
 
 ```bash
-# Default: scrubs metadata, revision tags, and hidden RSIDs while keeping body text
+# Removes metadata and hidden revision ids; the text stays. A document with tracked changes,
+# comments or macros is refused until you say what to do with them.
 astra sanitize draft.docx public.docx
 
-# Client-Safe: scrubs metadata, redacts body PII, and accepts all tracked changes
+# For a copy to send outside: also accepts tracked changes and removes comments and macros
 astra sanitize draft.docx client_final.docx --profile recipient
+
+# The same, and replaces email addresses, phone numbers and card numbers in the text
+astra sanitize draft.docx client_final.docx --profile recipient --redact-pii
 ```
 
 ### 9. Multi-Page Visual Telemetry

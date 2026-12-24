@@ -179,7 +179,7 @@ npx -y @attentionform/astra search report.docx "milestones"        # find text, 
 npx -y @attentionform/astra batch report.docx --append "Key milestones for Q4."
 npx -y @attentionform/astra validate report.docx                   # exit code 1 if invalid
 npx -y @attentionform/astra export report.docx --format markdown -o report.md
-npx -y @attentionform/astra sanitize report.docx clean.docx        # strip authors, comments, history
+npx -y @attentionform/astra sanitize report.docx clean.docx --profile recipient   # accept changes, remove comments and authors
 ```
 
 Add `--json` to any command for machine-readable output. The [CLI Guide](docs/cli-guide.md) covers every command and option.
