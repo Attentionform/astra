@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { allowedDirs, folderPath } from './entry-kept';
 import { ASSISTANTS, currentCommand, findProgram, type Env } from './mcp-register';
 import { SKILL_AGENTS, SKILL_NAME, skillRoot } from './skill-cmd';
 import { selfCommand } from './self-command';
@@ -88,6 +89,9 @@ export function assistantChecks(env: Env): DoctorCheck[] {
     const wrong: string[] = [];
     const gone = command === null ? null : missingProgram(command);
     if (gone !== null) wrong.push(`the server entry starts ${gone}, which is not there`);
+    for (const dir of allowedDirs(command)) {
+      if (!fs.existsSync(folderPath(dir))) wrong.push(`the folder ${dir} of the server entry is not there`);
+    }
     if (skill !== null && skill !== CLI_VERSION) wrong.push(`the skill is from version ${skill} (this is ${CLI_VERSION})`);
     checks.push(
       wrong.length > 0

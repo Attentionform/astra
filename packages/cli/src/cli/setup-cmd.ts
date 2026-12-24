@@ -15,6 +15,7 @@ import { looksLikeAstra, missingProgram, registrationCommand, startsThisProgram 
 import { allowedDirError } from './named-files';
 import { doctorChecks, printChecks } from './doctor-cmd';
 import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Env, documentsFolder } from './mcp-register';
+import { allowedDirs, folderPath } from './entry-kept';
 import { installInto, removeSkill, skillRoot, skillTargets } from './skill-cmd';
 
 /** Asks one question and gives the answer. */
@@ -87,17 +88,6 @@ async function askFolders(out: GlobalOpts, ask: Ask, env: Env): Promise<string[]
     }
   }
   return null;
-}
-
-/** The folders that an entry names with --allowed-dir. */
-function allowedDirs(command: string[] | null): string[] {
-  const dirs: string[] = [];
-  for (let i = 0; i < (command?.length ?? 0); i++) {
-    const part = command![i];
-    if (part === '--allowed-dir' && command![i + 1] !== undefined) dirs.push(command![++i]);
-    else if (part.startsWith('--allowed-dir=')) dirs.push(part.slice('--allowed-dir='.length));
-  }
-  return dirs;
 }
 
 function remove(out: GlobalOpts, env: Env): number {
@@ -280,6 +270,10 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
         try {
           const change = register(id, command, env);
           results.push({ assistant: id, what: 'mcp', ...change });
+          // Kept as it is, for a drive that is not mounted comes back; but the person is told.
+          for (const dir of allowedDirs(command).filter((folder) => !isFolder(folderPath(folder)))) {
+            print(out, `${ASSISTANTS[id].label}: the folder ${dir} is not there. The server opens nothing in it until it is; to change the folders, run \`${CLI_NAME} setup --allowed-dir <dir>\`.`);
+          }
           registered.push(id);
           print(out, `${ASSISTANTS[id].label}: server ${change.action} in ${change.file}${change.backup ? ` (before: ${change.backup})` : ''}`);
         } catch (err: unknown) {

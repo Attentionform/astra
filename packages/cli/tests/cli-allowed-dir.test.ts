@@ -39,7 +39,8 @@ const COMMANDS: Array<[string, string[]]> = [
 
 describe('--allowed-dir that is not a folder', () => {
   it.each(COMMANDS)('%s: exit 2, no line number, nothing written', (_name, argv) => {
-    for (const bad of ['nowhere', 'plain-file']) {
+    // The server starts without a folder that is gone (tests/unit/setup-keeps.test.ts); a file is still a mistake.
+    for (const bad of _name === 'mcp' ? ['plain-file'] : ['nowhere', 'plain-file']) {
       fs.rmSync(path.join(dir, 'new.docx'), { force: true });
       const before = fs.readFileSync(path.join(dir, 'a.docx'));
       const r = run([...argv, '--allowed-dir', bad]);

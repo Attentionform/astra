@@ -27,10 +27,14 @@ export async function runServe(argv: readonly string[]): Promise<number> {
     return EXIT_FAIL;
   }
   if (argv[0] === 'mcp') {
-    // A server that started anyway would serve other folders than the ones that were meant.
+    // A folder that is gone (deleted, or on a drive that is not mounted) must not take every tool away: the server starts, opens nothing
+    // there, and says so. What is there and is no folder is a mistake in the command.
     const flags = argv.slice(1);
     const given = flags.flatMap((a, i) => (a === '--allowed-dir' && flags[i + 1] && !flags[i + 1].startsWith('-') ? [flags[i + 1]] : a.startsWith('--allowed-dir=') && a.length > '--allowed-dir='.length ? [a.slice('--allowed-dir='.length)] : []));
-    const badFolder = flags.includes('--help') || flags.includes('-h') ? undefined : allowedDirError('mcp', given.map(expandHomePath));
+    const named = flags.includes('--help') || flags.includes('-h') ? [] : given.map(expandHomePath);
+    const missing = named.filter((dir) => !fs.existsSync(dir));
+    for (const dir of missing) printStderr(`${CLI_NAME}: warning: the folder "${dir}" is not there; nothing is opened in it until it is.`);
+    const badFolder = allowedDirError('mcp', named.filter((dir) => !missing.includes(dir)));
     if (badFolder !== undefined) {
       printStderr(`${CLI_NAME}: usage error: ${badFolder}. Remedy: name a folder that exists.`);
       return EXIT_USAGE;

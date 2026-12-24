@@ -499,9 +499,9 @@ export interface McpSessionStats {
 export function getMcpAllowedRoots(): string[] {
   // Folders the user named (--allowed-dir, ASTRA_EXTRA_DOC_ROOTS) are the
   // whole jail: the working folder and the system temp folder only apply when
-  // nothing was named.
+  // nothing was named. A named folder that is not there is not replaced by them.
   const named = getExistingExtraRoots();
-  if (named.length > 0 || onlyRootsScoped()) return [...new Set(named)];
+  if (extraRootsSetting().trim() !== '' || onlyRootsScoped()) return [...new Set(named)];
   const roots: string[] = [];
   try {
     roots.push(path.resolve(process.cwd(), 'documents'));
@@ -555,6 +555,7 @@ export function describeAllowedFolders(): string {
     // Written from ~ here too: this text also goes into answers that are not redacted afterwards.
     return `inside ${[...new Set(named)].map(abbreviateHome).join(' or ')}`;
   }
+  if (extraRootsSetting().trim() !== '') return 'inside a folder the server was given, and none of them is there now';
   return 'inside ./documents or the system temp folder, or start the server with --allowed-dir <folder> to allow another folder';
 }
 

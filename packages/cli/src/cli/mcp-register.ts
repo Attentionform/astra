@@ -10,6 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import spawn from 'cross-spawn';
 import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
+import { keepCodexSettings, withServerFlags } from './entry-kept';
 
 export const SERVER_KEY = 'astra';
 
@@ -312,16 +313,38 @@ function runProgram(assistant: CliAssistant, args: string[], env: Env): { status
 
 const same = (a: string[] | null, b: string[]) => a !== null && a.length === b.length && a.every((part, i) => part === b[i]);
 
-export function register(id: string, command: string[], env: Env): Change {
+/** Puts back into an entry that a program of the assistant wrote anew what a person had set in it. */
+function keepSettings(id: string, file: string, before: string): void {
+  const after = readText(file);
+  if (after === null) return;
+  if (id === 'codex') {
+    const kept = keepCodexSettings(before, after);
+    if (kept !== after) replaceFile(file, kept);
+    return;
+  }
+  const entryIn = (text: string) => ((parse(text) as { mcpServers?: Record<string, Record<string, unknown>> } | undefined)?.mcpServers?.[SERVER_KEY]);
+  const old = entryIn(before);
+  const now = entryIn(after);
+  if (!old || !now) return;
+  let text = after;
+  for (const [key, value] of Object.entries(old)) {
+    if (!['type', 'command', 'args', 'env'].includes(key) && !(key in now)) text = changed(text, ['mcpServers', SERVER_KEY, key], value);
+  }
+  if (text !== after) replaceFile(file, text);
+}
+
+export function register(id: string, wanted: string[], env: Env): Change {
   const assistant = ASSISTANTS[id];
   const file = assistant.file(env);
   const previous = currentCommand(id, env);
+  const command = withServerFlags(wanted, previous);
   const misplaced = assistant.kind === 'json' && assistant.earlierAt !== undefined && entryAt(readJson(file), assistant.earlierAt) !== null;
   if (same(previous, command) && !misplaced) return { file, action: 'unchanged' };
   const action: Change['action'] = previous ? 'updated' : 'added';
   const backup = backUp(file);
   if (assistant.kind === 'cli') {
     const vars = previous ? assistant.variables(env) : {};
+    const before = previous ? readText(file) : null;
     const steps = assistant.add(command, vars);
     for (const [index, args] of steps.entries()) {
       const { status, output } = runProgram(assistant, args, env);
@@ -331,6 +354,7 @@ export function register(id: string, command: string[], env: Env): Change {
         let restored = false;
         try {
           restored = previous !== null && runProgram(assistant, assistant.add(previous, vars).at(-1)!, env).status === 0;
+          if (restored && before !== null) keepSettings(id, file, before);
         } catch {
           restored = false; // the first failure is the one to report
         }
@@ -339,6 +363,7 @@ export function register(id: string, command: string[], env: Env): Change {
         });
       }
     }
+    if (before !== null) keepSettings(id, file, before);
   } else {
     let text = readText(file) ?? '';
     if (text.trim() === '') text = '{}\n';
@@ -353,7 +378,10 @@ export function register(id: string, command: string[], env: Env): Change {
     // Also from the place an earlier release wrote to, which the entry is moved out of.
     const kept = entryOf(assistant.at) ?? (assistant.earlierAt ? entryOf(assistant.earlierAt) : undefined);
     const own = Object.fromEntries(Object.entries((kept ?? {}) as Record<string, unknown>).filter(([key]) => key !== 'command' && key !== 'args'));
-    replaceFile(file, changed(text, [...assistant.at, SERVER_KEY], { ...own, ...assistant.entry(command) }));
+    const entry = assistant.entry(command);
+    // The tools a person left the assistant stay as they are: all of them are named only in an entry that names none.
+    if ('tools' in own) delete entry.tools;
+    replaceFile(file, changed(text, [...assistant.at, SERVER_KEY], { ...own, ...entry }));
   }
   return { file, action, ...(backup ? { backup } : {}), ...(previous ? { previous } : {}) };
 }
