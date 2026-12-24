@@ -66,7 +66,7 @@ export const ANGLE_LINK = /<(?:(?:https?:\/\/|mailto:)[^\s<>]*|[\w.+-]+@[\w-]+(?
 
 export function failOnImageOrHtml(source: string, line: number, what: string): void {
   // What stands between backticks is text, and so is a link's address written in angle brackets.
-  const text = source.replace(/(?<!\\)(`+)[\s\S]*?(?<!`)\1(?!`)/g, 'code').replace(/\]\(<[^<>\n]*>/g, '](link');
+  const text = source.replace(/\\\\/g, '  ').replace(/(?<!\\)(`+)[\s\S]*?(?<!`)\1(?!`)/g, 'code').replace(/\]\(<[^<>\n]*>/g, '](link');
   if (IMAGE_PATTERN.test(text)) {
     fail(line, `images are out of scope in ${what}`, 'attach images with the image insert op instead');
   }

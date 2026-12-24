@@ -30,8 +30,8 @@ function inside(address: string): boolean {
 }
 
 function textOfBytes(data: Buffer): string {
-  // UTF-32 read as UTF-16 has a NUL beside every letter.
-  return decodedText(data).replace(/\0/g, '');
+  // UTF-32 read as UTF-16 or UTF-8 has NULs beside every letter, and its mark reads as no character.
+  return decodedText(data).replace(/[\0\uFFFD]/g, '');
 }
 
 function decodedText(data: Buffer): string {
@@ -103,11 +103,12 @@ export function cleanSvgPart(data: Buffer): Buffer | null {
 export function textChunkReachesOut(data: Buffer): boolean {
   const text = textOfBytes(data);
   // Rich text with any field, and a web archive, are not read apart: they are left out. Words in the text are only words.
-  if (/^\s*\{\\rtf/.test(text)) return /\\fldinst|\\\*\\template|\\objautlink|\\objlink|pibName/.test(text);
+  if (/^\s*\{\\rtf/.test(text)) return /(?<!\\)\\(?:fldinst|template|objautlink|objlink)(?![a-z])|pibName/i.test(text);
   if (/Content-Location:/i.test(text)) return true;
   // Only markup and style sheets read anything.
-  const markup = (text.match(/<style\b[\s\S]*?(?:<\/style\s*>|$)|<[A-Za-z!/?][^>]*>?/gi) ?? []).join('\n');
-  if (/file:|@import|url\s*\(|<link\b|<base\b|\bsrcset\s*=/i.test(markup)) return true;
+  // A `>` inside a quoted value does not end a tag.
+  const markup = (text.match(/<style\b[\s\S]*?(?:<\/style\s*>|$)|<[A-Za-z!/?](?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^>"'])*>?/gi) ?? []).join('\n');
+  if (/file:|@import|url\s*\(|<link\b|<base\b|\bsrcset\s*=|<\?xml-stylesheet/i.test(markup)) return true;
   // A picture is read from the address itself only when it is a raster picture written into it.
   return [...text.matchAll(/\b(?:src|data|background)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)].some((match) => !inside((match[1] ?? match[2] ?? match[3] ?? '').trim()));
 }

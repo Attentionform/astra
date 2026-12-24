@@ -10,6 +10,7 @@ import { DocxParser } from '../../packages/engine/src/parser';
 import { neutraliseReferences } from '../../packages/engine/src/visual/references';
 import { sanitizeDocxBuffer } from '../../packages/engine/src/sanitizer';
 import { startHttpServer } from '../../packages/mcp-server/src/http';
+import { composeDocument } from '../../packages/engine/src/compose/markdown';
 import { escapeDocumentTags } from '../../packages/engine/src/export/safe-output';
 import { cleanSvgPart, textChunkReachesOut } from '../../packages/engine/src/visual/embedded-references';
 import { withSpilledResult } from '../../packages/cli/src/cli/session-cmd';
@@ -27,6 +28,7 @@ const docx = (change: { rel?: string; body?: string; types?: string; parts?: Rec
   for (const [name, data] of Object.entries(change.parts ?? {})) zip.addFile(name, Buffer.from(data));
   return zip.toBuffer();
 };
+const bibliography = (ns: string) => `<b:Sources xmlns:b="${ns}"><b:Source>SOURCE-book</b:Source></b:Sources>`;
 const readable = (buf: Buffer): string =>
   new AdmZip(buf)
     .getEntries()
@@ -63,7 +65,6 @@ describe('a file of this computer, named another way', () => {
 });
 
 describe('sanitize', () => {
-  const bibliography = (ns: string) => `<b:Sources xmlns:b="${ns}"><b:Source>SOURCE-book</b:Source></b:Sources>`;
   it('is not talked into keeping stored data by a comment, and removes data with no relationship', () => {
     const input = docx({ rel: rel('rX', 'customXml', '../customXml/item1.xml'), parts: { 'customXml/item1.xml': '<r><!-- officeDocument/2006/bibliography -->MARK-one</r>', 'customXml/item2.xml': '<r>MARK-two</r>' } });
     expect(readable(sanitizeDocxBuffer(input).buffer)).not.toContain('MARK-');
@@ -242,5 +243,58 @@ describe('ways found by the second review', () => {
     const zip = new AdmZip(clean.buffer);
     expect(zip.getEntries().map((e) => e.entryName).filter((n) => n.startsWith('customXml/'))).toEqual([]);
     expect(zip.readAsText('[Content_Types].xml')).not.toContain('item');
+  });
+});
+
+describe('ways found by the third review', () => {
+  it('removes only the properties of stored data, and only those nothing else uses', () => {
+    const clean = sanitizeDocxBuffer(
+      docx({
+        rel: rel('rX', 'customXml', '../customXml/item1.xml'),
+        parts: {
+          'customXml/item1.xml': bibliography('http://schemas.openxmlformats.org/officeDocument/2006/bibliography'),
+          'customXml/itemProps1.xml': '<b/>',
+          'customXml/_rels/item1.xml.rels': `<Relationships>${rel('r1', 'customXmlProps', 'itemProps1.xml')}</Relationships>`,
+          'customXml/item2.xml': '<a/>',
+          'customXml/_rels/item2.xml.rels': `<Relationships>${rel('r1', 'customXmlProps', 'itemProps1.xml')}${rel('r2', 'x', '../word/document.xml')}${rel('r3', 'x', 'item1.xml')}</Relationships>`,
+        },
+      }),
+      {}
+    );
+    const names = new AdmZip(clean.buffer).getEntries().map((e) => e.entryName);
+    expect(names).toEqual(expect.arrayContaining(['word/document.xml', 'customXml/item1.xml', 'customXml/itemProps1.xml']));
+    expect(names).not.toContain('customXml/item2.xml');
+  });
+
+  it.each([
+    '<p title="a>b" style="background:url(file:///etc/passwd)">hi</p>',
+    '<img title="a>b" srcset="http://e.example/x.png 1x">',
+    '<?xml-stylesheet href="http://e.example/x.xsl"?><html/>',
+    '{\\rtf1 {\\* \\template file:///etc/passwd}}',
+    '{\\rtf1 {\\*\n\\template file:///etc/passwd}}',
+    '{\\rtf1 {\\*\\FLDINST INCLUDEPICTURE "file:///etc/passwd"}}',
+    '{\\rtf1 {\\PibName file:///etc/passwd}}',
+  ])('leaves out embedded text that reads a file: %s', (text) => {
+    expect(textChunkReachesOut(Buffer.from(text))).toBe(true);
+  });
+
+  it('keeps rich text that only holds a written backslash', () => {
+    expect(textChunkReachesOut(Buffer.from('{\\rtf1 the folder C:\\\\template and file: x}'))).toBe(false);
+  });
+
+  it('reads an SVG written in UTF-32 with its mark, big end first', () => {
+    const wide = Buffer.concat([Buffer.from([0, 0, 0xfe, 0xff]), ...[...svg].map((c) => Buffer.from([0, 0, 0, c.charCodeAt(0)]))]);
+    expect(cleanSvgPart(wide)).not.toBeNull();
+  });
+
+  it.each(['> | `a | <img src=x onerror=alert(1)> | b` |', '| `a\\\\| <img src=x onerror=alert(1)>` |'])('writes no tag through %s', (markdown) => {
+    expect(escapeDocumentTags(markdown)).not.toContain('<img');
+  });
+
+  it('keeps code that follows a written backslash', async () => {
+    const own = 'a \\\\`<div>` b';
+    expect(escapeDocumentTags(own)).toBe(own);
+    const result = await composeDocument(DocxParser.createNewDocument('blank'), `${own}\n`);
+    expect(result.success, JSON.stringify(result)).toBe(true);
   });
 });

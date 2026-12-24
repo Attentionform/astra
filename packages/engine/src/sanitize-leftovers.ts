@@ -77,7 +77,13 @@ export function removeLeftovers(files: Parts, touched: Set<string>, shown: Reado
     if (/^customXml\/item\d*\.xml$/i.test(name) && !pointedTo.has(name) && !shown.has(name) && !isBibliography(data)) {
       // The part goes with its properties, their relationships and the lines that declare them.
       const rels = name.replace(/([^/]+)$/, '_rels/$1.rels');
-      const companions = [rels, ...(files.get(rels)?.toString('utf8').match(RELATIONSHIP) ?? []).map((element) => resolvePartName(attribute(element, 'Target'), name) ?? '')];
+      // Only its own properties go with it, and not when another part points at them too.
+      const usedElsewhere = (part: string) =>
+        [...files].some(([other, data]) => other !== rels && /\.rels$/i.test(other) && (data.toString('utf8').match(RELATIONSHIP) ?? []).some((element) => resolvePartName(attribute(element, 'Target'), sourceOf(other)) === part));
+      const properties = (files.get(rels)?.toString('utf8').match(RELATIONSHIP) ?? [])
+        .map((element) => resolvePartName(attribute(element, 'Target'), name) ?? '')
+        .filter((part) => /^customXml\/itemProps\d*\.xml$/i.test(part) && !usedElsewhere(part));
+      const companions = [rels, ...properties];
       for (const part of [name, ...companions.filter((part) => files.has(part))]) {
         files.delete(part);
         touched.add(part);
