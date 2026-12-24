@@ -35,6 +35,7 @@ import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 // ── Engine wiring: local lib imports ─────────
 import { isOfficeVersion, type OfficeVersion } from '@attentionform/astra-engine/internal';
 import { closeNativeValidator, expandHomePath, officeVersionChoices, setDuplicateParaIdPolicy } from '@attentionform/astra-engine/internal';
+import { shownResult } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
 import { configureOfficeVersion, serverOfficeVersion } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/validation-target';
 import { setOpenValidationTimeoutMs, setStrictValidationDefault, strictValidationDefault } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/baseline-gate';
 import {
@@ -118,7 +119,8 @@ export function setUpdateNotice(line: string | undefined): void {
   pendingNotice = line;
 }
 
-function toTextResult(result: unknown): TextResult {
+function toTextResult(raw: unknown): TextResult {
+  const result = shownResult(raw);
   const failed =
     typeof result === 'object' &&
     result !== null &&

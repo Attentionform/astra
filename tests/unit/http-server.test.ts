@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import * as http from 'node:http';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
-import { startHttpServer, type RunningHttpServer } from '../../packages/mcp-server/src/http';
+import { folderScrubber, startHttpServer, type RunningHttpServer } from '../../packages/mcp-server/src/http';
 
 const TOKEN = 'test-token-0123456789abcdef-0123456789';
 let work: string;
@@ -123,20 +123,26 @@ describe('a job over HTTP', () => {
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('names the file, and no folder, when the work folder is in the home folder', async () => {
     const before = process.env.HOME;
     process.env.HOME = work;
+    const sessions = path.join(work, 'at-home');
+    // A server of its own: it reads the home folder when it starts.
+    const own = await startHttpServer({ token: TOKEN, port: 0, workDir: sessions });
+    const usual = base;
+    base = `http://127.0.0.1:${own.port}`;
     try {
       const { sessionId } = await upload();
-      const folders = fs.readdirSync(path.join(work, 'sessions')).filter((n) => n.startsWith('s-'));
-      for (const folder of folders) fs.chmodSync(path.join(work, 'sessions', folder), 0o500);
+      const folders = fs.readdirSync(sessions).filter((n) => n.startsWith('s-'));
+      for (const folder of folders) fs.chmodSync(path.join(sessions, folder), 0o500);
       try {
         const failed = await tool('export_document', { sessionId, format: 'html', outPath: 'locked.html' });
         expect(failed.json.ok).toBe(false);
         expect(failed.json.message).toContain('locked.html');
-        expect(JSON.stringify(failed.json)).not.toMatch(/~|sessions|redacted/);
+        expect(JSON.stringify(failed.json)).not.toMatch(/~|at-home|redacted/);
       } finally {
-        for (const folder of folders) fs.chmodSync(path.join(work, 'sessions', folder), 0o700);
+        for (const folder of folders) fs.chmodSync(path.join(sessions, folder), 0o700);
       }
-      await call('DELETE', `/v1/documents/${sessionId}`);
     } finally {
+      base = usual;
+      await own.close();
       process.env.HOME = before;
     }
   });
@@ -612,3 +618,20 @@ describe('settings the operator did not give', () => {
     }
   }, 60_000);
 });
+
+describe.skipIf(process.platform === 'win32')('the folders of the server in a text', () => {
+  const before = process.env.HOME;
+  afterAll(() => void (process.env.HOME = before));
+
+  it('go with the session name, however a tool spelled them', () => {
+    process.env.HOME = '/home/op';
+    const scrub = folderScrubber('/home/op/work', '/srv/a-much-longer-link-to-the-work-folder');
+    for (const root of ['/home/op/work', '~/work', '/srv/a-much-longer-link-to-the-work-folder']) {
+      expect(scrub(`outside (${root}/s-Ab12Cd), inside ${root}/s-Ab12Cd.`), root).toBe('outside (.), inside ..');
+      expect(scrub(`cannot write ${root}/s-Ab12Cd/locked.html`), root).toBe('cannot write locked.html');
+    }
+    expect(scrub('see ~/working/file.docx')).toBe('see ~/working/file.docx');
+    expect(scrub('not in ~/work at all')).toBe('not in [redacted-path] at all');
+  });
+});
+

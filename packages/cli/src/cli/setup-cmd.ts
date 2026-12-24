@@ -57,6 +57,8 @@ async function askAssistants(out: GlobalOpts, ask: Ask, found: string[]): Promis
  */
 function folderTyped(answer: string, env: Env): string {
   const bare = answer.replace(/^(["'])(.*)\1$/, '$2');
+  // Empty quotes name no folder; resolved as a path they would name the working folder.
+  if (bare === '') return '';
   const dir = path.resolve(expandHome(bare, env));
   if (isFolder(dir) || env.platform === 'win32' || bare !== answer) return dir;
   const unescaped = path.resolve(expandHome(bare.replace(/\\(.)/g, '$1'), env));
@@ -69,7 +71,8 @@ async function askFolders(out: GlobalOpts, ask: Ask, env: Env): Promise<string[]
   const suggestion = isFolder(documents) ? documents : null;
   const folders: string[] = [];
   print(out, 'Which folders may the assistants read and write through ASTra? Give one at a time.');
-  for (let misses = 0; misses < 3; ) {
+  // With no folder yet, three mistakes end the questions; after that only an empty answer does, so that no folder is left out unsaid.
+  for (let misses = 0; folders.length > 0 || misses < 3; ) {
     const hint = folders.length > 0 ? ' (Enter to finish)' : suggestion ? ` [${suggestion}]` : '';
     const answer = (await ask(`Folder ${folders.length + 1}${hint}: `)).trim();
     if (answer === '' && folders.length > 0) return folders;
@@ -79,11 +82,11 @@ async function askFolders(out: GlobalOpts, ask: Ask, env: Env): Promise<string[]
       else folders.push(dir);
       misses = 0;
     } else {
-      print(out, dir === null ? 'Name a folder.' : `"${dir}" is not a folder.`);
+      print(out, dir === null || dir === '' ? 'Name a folder.' : `"${dir}" is not a folder.`);
       misses++;
     }
   }
-  return folders.length > 0 ? folders : null;
+  return null;
 }
 
 /** The folders that an entry names with --allowed-dir. */

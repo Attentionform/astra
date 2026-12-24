@@ -15,6 +15,7 @@ import {
 import { ExportDocumentSchema, handleExportDocument } from './tools/export';
 import { VisualInspectSchema, handleVisualInspect } from './tools/visual';
 import { NewDocumentSchema, handleNewDocument } from './tools/new-document';
+import { shownResult } from './lib/mcp/errors';
 import { DescribeOperationSchema, handleDescribeOperation } from './tools/describe-operation';
 import { ComposeDocumentSchema, handleComposeDocument } from './tools/compose-document';
 import { handleGetStats, handleImportDocument, handleNormalizeDocument, handleSanitizeDocument, handleValidateDocument } from './lib/mcp/handlers/parity';
@@ -26,7 +27,7 @@ const asSchema = (schema: unknown): z.ZodType => (schema instanceof z.ZodType ? 
 
 /** Every tool that the MCP server serves, by name. A test compares this list with the server's. */
 export function toolTable(): Record<string, Tool> {
-  const t = (schema: unknown, handler: Handler): Tool => ({ schema: asSchema(schema), handler });
+  const t = (schema: unknown, handler: Handler): Tool => ({ schema: asSchema(schema), handler: async (store, args) => shownResult(await handler(store, args)) });
   return {
     open_document: t(OpenDocumentSchema, (s, a) => LEAN6_HANDLERS.open_document(s, a)),
     inspect_document: t(InspectDocumentSchema, (s, a) => LEAN6_HANDLERS.inspect_document(s, a)),

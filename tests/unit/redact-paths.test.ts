@@ -42,3 +42,29 @@ describe('host paths with spaces', () => {
     expect(redactHostPaths(`remove ${root}/a.lock and /etc/passwd`, keep, [root])).toBe(`remove ${root}/a.lock and ${R}`);
   });
 });
+
+/** A folder that only starts like an allowed one is another folder. */
+describe('a name that starts like a known folder', () => {
+  const R = '[redacted-path]';
+  const root = '/srv/team/My';
+  const keep = (file: string) => file === root || file.startsWith(`${root}/`) || new RegExp(`^${root}[.,;:]+$`).test(file);
+  const hidden = (text: string) => redactHostPaths(text, keep, [root]);
+
+  it('is hidden whole', () => {
+    for (const other of [`${root} Secret Folder/payroll.docx`, `${root}.bak/payroll.docx`, `${root}-old/a.docx`, `${root} (old)/a.docx`, `${root}+/a.docx`]) {
+      expect(hidden(`cannot read ${other}`), other).toBe(`cannot read ${R}`);
+    }
+  });
+
+  it('leaves the known folder, its contents and the sentence around it', () => {
+    expect(hidden(`outside (${root}, ${root}/In It), sorry.`)).toBe(`outside (${root}, ${root}/In It), sorry.`);
+    expect(hidden(`inside ${root} or ${root}/x.`)).toBe(`inside ${root} or ${root}/x.`);
+    expect(hidden(`see ${root}: it is there`)).toBe(`see ${root}: it is there`);
+  });
+
+  it('hides a Windows path written with forward slashes, drive letter and all', () => {
+    expect(redactHostPaths('see C:/Work/Ann/Secret/a.docx and C:/Users/Ann/a.docx now')).toBe(`see ${R} and ${R} now`);
+    expect(redactHostPaths('see https://example.com/a')).toBe('see https://example.com/a');
+  });
+});
+

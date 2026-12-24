@@ -651,14 +651,7 @@ export async function handleImportDocument(
   try {
     markdown = readImportMarkdownFile(parsed.data.path);
   } catch (err: unknown) {
-    const code = (err as { code?: string })?.code;
-    const remedy = (err as { remedy?: string })?.remedy;
-    return {
-      ok: false as const,
-      code: code === 'E_SANDBOX' || code === 'E_IO' || code === 'E_LIMIT' || code === 'E_VALIDATION' ? code : 'E_IO',
-      message: err instanceof Error ? err.message : String(err),
-      remedy: typeof remedy === 'string' ? remedy : 'Check the Markdown path and retry import_document.',
-    };
+    return mcpErrorFrom(err, 'E_IO', 'Check the Markdown path and retry import_document.');
   }
   return handleComposeDocument(store, {
     sessionId: parsed.data.sessionId,

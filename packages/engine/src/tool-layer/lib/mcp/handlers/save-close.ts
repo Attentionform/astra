@@ -45,6 +45,7 @@ import {
 } from '../diff';
 import type { ChangedValue } from '../diff';
 import { SaveDocumentSchema, CloseDocumentSchema } from '../schemas';
+import { expandHomePath } from '../../../../sandbox/paths';
 
 /**
  * Validating save — throwing core.
@@ -147,7 +148,7 @@ export async function executeSaveDocument(
     };
     // Without outPath the file of the document is written: not the agent's when the host handed it over from elsewhere.
     if (parsed.data.outPath === undefined) assertSessionFileInReach(handle.filePath);
-    await refuseOutsideChange(path.resolve(parsed.data.outPath ?? handle.filePath));
+    await refuseOutsideChange(path.resolve(expandHomePath(parsed.data.outPath ?? handle.filePath)));
     if (saveMacroOpts) handle.parser.applyMacroChoice(saveMacroOpts, 'save');
     // M3: jail the save target BEFORE validation/write (covers both the
     // default session path and an explicit outPath, including symlink-parent

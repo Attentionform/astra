@@ -195,6 +195,23 @@ function checkName(name: string, what: string): string {
   return name;
 }
 
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const either = (folders: readonly string[]): string => `(?:${[...new Set(folders)].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')})`;
+
+/**
+ * Takes the folders of the server out of a text. A session's folder goes with its random name, a file in it keeps its name, and a
+ * session's folder named on its own is ".". A tool may write a folder in the home folder from `~`; that spelling counts only where a
+ * name ends, so that `~/work` is not found in `~/working`.
+ */
+export function folderScrubber(realRoot: string, workRoot: string): (text: string) => string {
+  const real = [realRoot, workRoot];
+  const short = real.map(abbreviateHome).filter((folder) => !real.includes(folder));
+  const session = new RegExp(`${either([...real, ...short])}${escapeRegExp(path.sep)}s-[A-Za-z0-9]+(${escapeRegExp(path.sep)}|(?![\\w-]))`, 'g');
+  const prefix = new RegExp(`${either([...real, ...short])}${escapeRegExp(path.sep)}`, 'g');
+  const bare = new RegExp(short.length === 0 ? either(real) : `${either(real)}|${either(short)}(?![\\w-])`, 'g');
+  return (text) => text.replace(session, (_all, after: string) => (after ? '' : '.')).replace(prefix, '').replace(bare, '[redacted-path]');
+}
+
 export async function startHttpServer(options: HttpServerOptions): Promise<RunningHttpServer> {
   const trimmedToken = typeof options.token === 'string' ? options.token.trim() : '';
   if (trimmedToken.length < 24 || new Set(trimmedToken).size < 4) {
@@ -395,20 +412,9 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   };
 
   /** The text of a result with the server's folders taken out: a client sees file names, never paths. */
-  const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  /** A session's own folder with its separator (`<root>/s-Ab12Cd/`): the random folder name is the server's, so it goes out with the root. */
-  const sessionFolder = new RegExp(`${escapeRegExp(realRoot + path.sep)}s-[A-Za-z0-9]+${escapeRegExp(path.sep)}`, 'g');
-  const rootPrefixes = [...new Set([realRoot + path.sep, workRoot + path.sep])];
-  const bareRoots = [...new Set([realRoot, workRoot])].sort((a, b) => b.length - a.length);
-  /** A session's folder named on its own (an output folder such as visual_inspect's outDir) is the session itself: ".". */
-  const sessionFolderValue = new RegExp(`${escapeRegExp(realRoot + path.sep)}s-[A-Za-z0-9]+$`, 'g');
+  const withoutFolders = folderScrubber(realRoot, workRoot);
   const scrubString = (text: string, redactAll: boolean): string => {
-    // A tool writes a folder in the home folder from ~; it is spelled out again, so that the server's folders are found.
-    let spelled = text;
-    for (const root of bareRoots) spelled = spelled.split(abbreviateHome(root)).join(root);
-    let out = spelled.replace(sessionFolder, '').replace(sessionFolderValue, '.');
-    for (const prefix of rootPrefixes) out = out.split(prefix).join('');
-    for (const root of bareRoots) out = out.split(root).join('[redacted-path]');
+    const out = withoutFolders(text);
     return redactAll ? redactHostPaths(out) : out;
   };
   const publish = (value: unknown, isError = false): string =>

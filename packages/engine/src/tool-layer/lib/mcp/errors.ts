@@ -24,6 +24,20 @@ export function showHostPathsInErrors(shown: boolean): void {
  */
 export const pathsForModel = (text: string): string => (hostPathsShown ? text : redactHostPaths(text, isInsideMcpAllowedRoots, getMcpAllowedRoots()));
 
+/**
+ * The last step of every failed result that leaves a tool, whatever code built it: every text in it goes through `pathsForModel`.
+ */
+export function shownResult<T>(result: T): T {
+  if (hostPathsShown || typeof result !== 'object' || result === null || (result as { ok?: unknown }).ok !== false) return result;
+  const walk = (value: unknown): unknown => {
+    if (typeof value === 'string') return pathsForModel(value);
+    if (Array.isArray(value)) return value.map(walk);
+    if (typeof value !== 'object' || value === null) return value;
+    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, walk(inner)]));
+  };
+  return walk(result) as T;
+}
+
 // ── Error contract ───────────────────────────────────────────────────────────
 // Q0b: full central engine set (previously the 7-code subset below;
 // previously-dropped E_LIMIT/E_SECURITY/E_STATE/E_DEPENDENCY/E_AUTH now pass

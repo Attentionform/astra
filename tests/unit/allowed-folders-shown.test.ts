@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createAstraMcpServer } from '../../packages/mcp-server/src/server';
 import { mcpError, mcpErrorFrom, showHostPathsInErrors } from '../../packages/engine/src/tool-layer/lib/mcp/errors';
 import { createMcpSessionStore, getMcpAllowedRoots, validateDocPath } from '../../packages/engine/src/tool-layer/lib/session-store';
 import { handleNewDocument } from '../../packages/engine/src/tool-layer/tools/new-document';
@@ -77,6 +80,40 @@ describe.skipIf(process.platform === 'win32')('allowed folders in messages', () 
       expect(JSON.stringify(said)).not.toContain(home);
     }
   });
+
+  // Every tool that takes a place, called as an assistant calls it: whichever code builds the refusal, it leaves the same way.
+  it('keeps the home folder out of the refusal of every tool', async () => {
+    const server = createAstraMcpServer(createMcpSessionStore());
+    const [near, far] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'test', version: '1' });
+    await Promise.all([server.connect(far), client.connect(near)]);
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: Array<{ text: string }> };
+      return { failed: result.isError === true, text: result.content[0]!.text };
+    };
+    const made = JSON.parse((await call('new_document', { outPath: '~/Desktop/a.docx', template: 'blank' })).text) as { sessionId: string };
+    const outside = path.join(home, 'Secret', 'x');
+    fs.writeFileSync(`${outside}.md`, '# x\n');
+    const { sessionId } = made;
+    const calls: Array<[string, Record<string, unknown>]> = [
+      ['open_document', { path: `${outside}.docx` }],
+      ['new_document', { outPath: `${outside}.docx`, template: 'blank' }],
+      ['import_document', { sessionId, path: `${outside}.md` }],
+      ['import_document', { sessionId, path: '~/Secret/x.md' }],
+      ['export_document', { sessionId, format: 'html', outPath: `${outside}.html` }],
+      ['export_document', { sessionId, format: 'markdown', outPath: `${outside}.md` }],
+      ['save_document', { sessionId, outPath: `${outside}.docx` }],
+      ['compose_document', { sessionId, markdown: '# T', allowedDir: path.join(home, 'Secret') }],
+      ['visual_inspect', { sessionId, withVisual: true, outputDir: path.join(home, 'Secret') }],
+    ];
+    for (const [name, args] of calls) {
+      const said = await call(name, args);
+      expect(said.failed, `${name}: ${said.text}`).toBe(true);
+      expect(said.text, name).not.toContain(home);
+      expect(said.text, name).not.toContain('~/Secret');
+    }
+    await client.close();
+  }, 60_000);
 
   // An assistant starts the server without a shell, so a ~ that a person wrote into its settings arrives as it is.
   it.each([

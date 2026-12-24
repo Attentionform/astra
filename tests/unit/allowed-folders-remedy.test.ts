@@ -53,7 +53,7 @@ describe('error remedies describe the folders that are really allowed, and nothi
     const backup = path.join(work, '.astra-restore-backup-1.docx');
     const shaped = mcpErrorFrom(Object.assign(new Error(`Not found: /srv/other/a.docx`), { remedy: `Restore ${backup}, not /srv/other/a.docx or C:\\Users\\me\\docs.` }), 'E_IO', 'x');
     expect(shaped.message).toBe('Not found: [redacted-path]');
-    expect(shaped.remedy).toBe(`Restore ${backup}, not [redacted-path] or [redacted-path]`);
+    expect(shaped.remedy).toBe(`Restore ${backup}, not [redacted-path] or [redacted-path].`);
     expect(mcpError('E_SANDBOX', 'm', 'see /home/someone/x').remedy).toBe('see [redacted-path]');
     // A word that only starts like a system folder is not a path.
     expect(mcpError('E_VALIDATION', 'm', 'Use /database names and /optional flags.').remedy).toBe('Use /database names and /optional flags.');

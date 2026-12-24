@@ -309,7 +309,8 @@ function realName(value: string): string {
 
 /** A path in the home folder written from `~`, so that it can be shown without the account name; any other path is returned as it is. */
 export function abbreviateHome(value: string): string {
-  const home = os.homedir();
+  // HOME may be set with a separator at its end.
+  const home = os.homedir().replace(/(?<=[^\\/:])[\\/]+$/, '');
   if (home.length <= path.parse(home).root.length) return value;
   const shape = (text: string): string => (process.platform === 'win32' ? text.replace(/\//g, '\\').toLowerCase() : text);
   const from = (text: string, folder: string): string | undefined => {
@@ -340,26 +341,38 @@ export function abbreviateHome(value: string): string {
 export function redactHostPaths(raw: string, keep?: (path: string) => boolean, known: readonly string[] = []): string {
   let text = String(raw ?? '');
   const kept: string[] = [];
-  // A kept path is set aside, so that no later pattern cuts into it.
-  const redact = (found: string): string => (keep?.(expandHomePath(found)) ? `\uE000${kept.push(abbreviateHome(found)) - 1}\uE000` : '[redacted-path]');
+  // A kept path is set aside, so that no later pattern cuts into it. The punctuation of the sentence stays where it is.
+  const redact = (match: string): string => {
+    const tail = /[.,;:]*$/.exec(match)![0];
+    const found = match.slice(0, match.length - tail.length);
+    return (keep?.(expandHomePath(found)) ? `\uE000${kept.push(abbreviateHome(found)) - 1}\uE000` : '[redacted-path]') + tail;
+  };
   const end = '"\'`()\\[\\]\\uE000';
   const name = `[^\\s\\\\/,:;${end}]+`;
   // One more character of a path: any but a space or a delimiter, or a space inside a folder name.
   const step = `(?:[^\\s${end}]|(?<!\\.[A-Za-z0-9]{2,5}) (?=${name}(?: ${name}){0,2}[\\\\/][^\\s${end}]))`;
-  const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const windows = process.platform === 'win32';
+  const escape = (value: string): string => {
+    const literal = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return windows ? literal.replace(/\\\\|\//g, '[\\\\/]') : literal;
+  };
+  // What follows a known folder when the name goes on, so that it names another folder: `My Secret`, `work.bak`, `work (old)`.
+  const word = `(?![~\\\\/])${name}`;
+  const longer = `(?=[^\\s\\\\/.,;:${end}]|[.,;:]+[^\\s.,;:${end}]| ${word}(?: ${word}){0,2}[\\\\/]| \\([^()\\n]*\\)[\\\\/])(?: \\([^()\\n]*\\))?${step}*`;
   const folders = [...new Set([...known, ...known.map(abbreviateHome), os.homedir(), os.tmpdir()])].filter((folder) => folder.length > 3).sort((a, b) => b.length - a.length);
   for (const folder of folders) {
     // Not in the middle of a relative path.
-    text = text.replace(new RegExp(`(?<![\\w.~-])${escape(folder)}(?![\\w-])(?:[\\\\/]${step}*)?`, 'g'), redact);
+    text = text.replace(new RegExp(`(?<![\\w.~-])${escape(folder)}(?:[\\\\/]${step}*|${longer})?`, windows ? 'gi' : 'g'), redact);
   }
   // A path from ~ goes first, so that no later pattern takes its middle out of it.
   text = text.replace(new RegExp(`(?<![\\w.~-])~(?=[\\\\/])${step}*`, 'g'), redact);
   const under = (prefix: string): RegExp => new RegExp(`${prefix}${step}*`, 'g');
+  // Drive letters and shares before the folder names below, which would otherwise take the middle out of C:/Users/….
+  text = text.replace(under('(?<![A-Za-z])[A-Za-z]:(?:\\\\|/(?!/))'), redact);
+  text = text.replace(under('\\\\\\\\'), redact);
   // Longest bases first, so /private/tmp/… is one unit.
   for (const base of ['private', 'home', 'tmp', 'var', 'Users']) text = text.replace(under(`\\/${base}\\/`), redact);
   // A system folder counts only as a whole name (/data, /data/x), never as the start of a word (/database).
   text = text.replace(new RegExp(`\\/(?:root|etc|opt|usr|srv|mnt|media|data|workspace|app)(?=[/\\s${end}]|$)(?:\\/${step}*)?`, 'g'), redact);
-  text = text.replace(under('[A-Za-z]:\\\\'), redact);
-  text = text.replace(under('\\\\\\\\'), redact);
   return text.replace(/\uE000(\d+)\uE000/g, (_all, index: string) => kept[Number(index)]!);
 }

@@ -12,6 +12,7 @@ import type { Document } from '../api/document';
 import { extraRootsSetting, withExtraRoots } from '../sandbox/extra-roots';
 import { createMcpSessionStore, type DocHandle, type McpSessionStore } from './lib/session-store';
 import { describeValidationFailure, toolErrorBody, toolTable } from './tool-table';
+import { expandHomePath } from '../sandbox/paths';
 
 interface Held {
   store: McpSessionStore;
@@ -38,7 +39,7 @@ function foldersOf(doc: Document, params: Record<string, unknown>): string[] {
   for (const key of ['outPath', 'outputDir', 'path', 'allowedDir']) {
     const value = params[key];
     if (typeof value !== 'string' || value === '') continue;
-    const absolute = path.resolve(value);
+    const absolute = path.resolve(expandHomePath(value));
     dirs.add(key === 'outputDir' || key === 'allowedDir' ? absolute : path.dirname(absolute));
   }
   return [...dirs];
