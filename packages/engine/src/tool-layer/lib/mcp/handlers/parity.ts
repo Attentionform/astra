@@ -516,7 +516,7 @@ export function readImportMarkdownFile(rawPath: unknown, roots: string[] = getMc
     throw toError(
       'E_SANDBOX',
       `import path is outside the allowed directories (${roots.join(', ')})`,
-      folderRemedy('Place the Markdown file inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.')
+      folderRemedy('Place the Markdown file inside an allowed folder, or ask the person who set up ASTra to add that folder.')
     );
   }
   const base = path.basename(canonical);

@@ -556,7 +556,7 @@ export function describeAllowedFolders(): string {
     return `inside ${[...new Set(named)].map(abbreviateHome).join(' or ')}`;
   }
   if (extraRootsSetting().trim() !== '') return 'inside a folder the server was given, and none of them is there now';
-  return 'inside ./documents or the system temp folder, or start the server with --allowed-dir <folder> to allow another folder';
+  return 'inside ./documents or the system temp folder, or ask the person who set up ASTra to add another folder';
 }
 
 // The symlink walk of every write stops at the folders the user allowed.
@@ -704,7 +704,7 @@ export function validateDocPath(rawPath: unknown, extensions: readonly string[] 
       new Error(`Document path is outside the allowed directories (${getMcpAllowedRoots().join(', ')})`),
       {
         code: 'E_SANDBOX',
-        remedy: folderRemedy('Place the file inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.'),
+        remedy: folderRemedy('Place the file inside an allowed folder, or ask the person who set up ASTra to add that folder.'),
       }
     );
   }

@@ -114,7 +114,7 @@ export function validateExportTarget(rawPath: unknown, expectedFormat: 'html' | 
       new Error(`Export path is outside allowed directories (${allowedRoots.join(', ')})`),
       {
         code: 'E_SANDBOX',
-        remedy: folderRemedy('Place output inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.'),
+        remedy: folderRemedy('Place output inside an allowed folder, or ask the person who set up ASTra to add that folder.'),
       }
     );
   }
@@ -187,7 +187,7 @@ export function validateAssetTarget(rawPath: unknown): string {
       new Error(`[E_SANDBOX] Asset export path is outside allowed directories (${allowedRoots.join(', ')})`),
       {
         code: 'E_SANDBOX',
-        remedy: folderRemedy('Place output inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.'),
+        remedy: folderRemedy('Place output inside an allowed folder, or ask the person who set up ASTra to add that folder.'),
       }
     );
   }
