@@ -92,6 +92,17 @@ describe.skipIf(!hasBun || !built)('the standalone program', () => {
     expect(status).toBe(0);
   }, 60_000);
 
+  const message = (body: object) => `${JSON.stringify({ jsonrpc: '2.0', ...body })}\n`;
+  const newDocument = (name: string) =>
+    message({ id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }) +
+    message({ method: 'notifications/initialized' }) +
+    message({ id: 2, method: 'tools/call', params: { name: 'new_document', arguments: { outPath: path.join(dir, name), template: 'blank' } } });
+
+  it('ends after a message too long to read', () => {
+    const r = run(['mcp', '--allowed-dir', dir], `${newDocument('long.docx')}${'x'.repeat(11 * 1024 * 1024)}\n`);
+    expect(r.signal).toBeNull();
+  }, 90_000);
+
   it('ends by itself after a command that validates', () => {
     writeFileSync(path.join(dir, 'x.txt'), '');
     const r = run(['validate', path.join(dir, 'a.docx')]);

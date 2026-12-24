@@ -1,5 +1,6 @@
 import type { Operation } from '../../operation-schema';
 import type { Recipe } from './run';
+import { DESIGN } from '../themes';
 
 const CONTROL = [
   [['Version', '[Version]', 'version'], ['Status', '[Draft, review or approved]', 'status']],
@@ -50,7 +51,8 @@ export const technicalSpec: Recipe = ({ theme, blank }) => {
     ...hint('authentication_text', '[How a client proves who it is, and what each credential may do.]', 'BodyText'),
     ...paragraph('endpoints', 'Endpoints', 'Heading1'),
     ...paragraph('endpoint', '[Method] [Path]', 'Heading2'),
-    cell('endpoint', { fill: theme.colors.wash }),
+    // The tint does not follow the look of a guide: a sample body reads the same with any guide, so that an edit to it can be told from the guide.
+    cell('endpoint', { fill: DESIGN.colors.wash }),
     cell('endpoint', {}, { match: '[Method]', placeholder: { name: 'method' } }),
     cell('endpoint', {}, { match: '[Path]', placeholder: { name: 'path' } }),
     ...hint('endpoint_text', '[What the endpoint does.]', 'BodyText'),

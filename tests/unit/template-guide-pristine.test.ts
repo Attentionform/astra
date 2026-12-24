@@ -85,6 +85,15 @@ describe('a guide of your own', () => {
     }
   });
 
+  it('keeps a sample body whose shading colour was changed', async () => {
+    const zip = new AdmZip(DocxParser.createNewDocument('technical-spec').rezip());
+    const xml = zip.readAsText('word/document.xml');
+    const changed = xml.replace(/w:fill="F2F4F7"/, 'w:fill="FF0000"');
+    expect(changed).not.toBe(xml);
+    zip.updateFile('word/document.xml', Buffer.from(changed));
+    expect((await composeDocument(new DocxParser(zip.toBuffer()), markdown, {})).sampleBody).not.toBe('replaced');
+  });
+
   it('keeps a sample body to which shading was added', async () => {
     const zip = new AdmZip(DocxParser.createNewDocument('memo').rezip());
     const xml = zip.readAsText('word/document.xml');

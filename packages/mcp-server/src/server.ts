@@ -29,6 +29,7 @@ import { serverUpdateCheck } from './update-check';
 import * as path from 'path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { whenInputEnds } from './input-end';
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 // ── Engine wiring: local lib imports ─────────
@@ -376,39 +377,6 @@ export function createAstraMcpServer(store: McpSessionStore = createMcpSessionSt
   return server;
 }
 
-/**
- * The assistant ends the server by closing its input. The requests already taken are answered first, then the validator process is stopped:
- * the single-file build would otherwise wait for it for ever.
- */
-function stopValidatorWhenInputEnds(transport: StdioServerTransport): void {
-  const open = new Set<string | number>();
-  let ended = false;
-  const stop = (): void => {
-    if (ended && open.size === 0) void closeNativeValidator().catch(() => {});
-  };
-  const deliver = transport.onmessage;
-  transport.onmessage = (message) => {
-    if ('method' in message) {
-      if ('id' in message) open.add(message.id);
-      // A request that was called off gets no answer.
-      else if (message.method === 'notifications/cancelled') open.delete((message.params as { requestId?: string | number } | undefined)?.requestId ?? '');
-    }
-    deliver?.(message);
-  };
-  const send = transport.send.bind(transport);
-  transport.send = async (message) => {
-    await send(message);
-    if (!('method' in message) && 'id' in message && message.id !== undefined) {
-      open.delete(message.id);
-      stop();
-    }
-  };
-  process.stdin.once('end', () => {
-    ended = true;
-    stop();
-  });
-}
-
 /** stdio entrypoint: handle --help/--version/unknown flags, else connect and serve until the transport closes. */
 export async function main(argv: string[] = process.argv): Promise<number> {
   const args = argv.slice(2);
@@ -526,7 +494,12 @@ export async function main(argv: string[] = process.argv): Promise<number> {
   );
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  stopValidatorWhenInputEnds(transport);
+  whenInputEnds(transport, process.stdin, () => {
+    // The single-file build would wait for the validator process for ever.
+    void closeNativeValidator().catch(() => {});
+    // A request that was called off still runs and may start the validator again: the program ends all the same.
+    setTimeout(() => process.exit(), 5_000).unref();
+  });
   console.error(`[${SERVER_NAME} v${SERVER_VERSION}] serving ${getServedToolNames().length} tools on stdio; validating against ${serverOfficeVersion()}; allowed roots: ${getMcpAllowedRoots().join(', ')}`);
   void serverUpdateCheck(SERVER_VERSION, (line) => {
     setUpdateNotice(line);
