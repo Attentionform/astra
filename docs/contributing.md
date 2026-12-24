@@ -108,15 +108,15 @@ packages/
 Producing valid documents is ASTra's core promise, so every change must pass the test suite before it is merged.
 
 ### Running Tests
-- **First run? Start with one fast file** (~8 seconds, 47 checks, verified on this checkout):
+- **First run? Start with one fast file** (a few seconds, 48 checks):
   ```bash
   npx vitest run packages/cli/tests/cli-smoke.test.ts
   ```
   Success looks like:
   ```text
   Test Files  1 passed (1)
-        Tests  47 passed (47)
-  Duration  ~8s
+        Tests  48 passed (48)
+  Duration  ~5s
   ```
   Use this for a quick single-file check. Only then run the full suite.
 - **Run all unit & integration tests** (several minutes; hundreds of files, thousands of checks; budget time and record your own counts):
