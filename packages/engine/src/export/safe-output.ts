@@ -4,9 +4,9 @@ const SCHEMES = new Set(['http', 'https', 'mailto', 'tel']);
 
 /** The link as it may be written, or null for one that a browser would run or that opens a file of the reader's computer. */
 export function safeHref(href: string): string | null {
-  // A browser drops tabs and line ends from an address before it reads the scheme.
-  // eslint-disable-next-line no-control-regex -- control characters are what is taken out
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/[\u0000-\u0020\u007f-\u009f]/g, ''))?.[1];
+  // A browser drops tabs and line ends from an address before it reads the scheme, and other code trims spaces of any kind.
+  // eslint-disable-next-line no-control-regex -- control and space characters are what is taken out
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/[\s\u0000-\u0020\u007f-\u009f\u200b-\u200f\u2028\u2029\u2060\ufeff]/g, ''))?.[1];
   return scheme === undefined || SCHEMES.has(scheme.toLowerCase()) ? href : null;
 }
 
@@ -18,3 +18,22 @@ export function safeColor(value: string | null | undefined): string | undefined 
 
 /** Text of the document in Markdown: a `<` that would open a tag or a comment is written so that it stays a character. */
 export const escapeTags = (text: string): string => text.replace(/<(?=[A-Za-z/!?])/g, '&lt;');
+
+/** The tags the Markdown export writes itself. */
+const OWN_TAG = /^<\/?(?:u|s|sub|sup|br)\s*\/?>$/;
+
+/**
+ * The finished Markdown, with no tag that the export did not write. Text reaches it from many places (headers, captions, chart and picture
+ * names, formulas), so the whole is looked at once. Code keeps its text; in a formula a space keeps a `<` from opening a tag.
+ */
+export function escapeDocumentTags(markdown: string): string {
+  const kept = /(^(`{3,}|~{3,})[\s\S]*?^\2)|((?<!\\)`+)[\s\S]*?(?<!`)\3(?!`)|\]\(<[^<>\n]*>\)|(\$\$[\s\S]*?\$\$|(?<!\\)\$[^$\n]*\$)/gm;
+  const outside = (text: string) => text.replace(/<[^<>\n]{0,40}>|<(?=[A-Za-z/!?])/g, (found) => (OWN_TAG.test(found) ? found : found.replace(/<(?=[A-Za-z/!?])/, '&lt;')));
+  let out = '';
+  let at = 0;
+  for (const match of markdown.matchAll(kept)) {
+    out += outside(markdown.slice(at, match.index)) + (match[4] !== undefined ? match[0].replace(/<(?=[A-Za-z/!?])/g, '< ') : match[0]);
+    at = match.index + match[0].length;
+  }
+  return out + outside(markdown.slice(at));
+}

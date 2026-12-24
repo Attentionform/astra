@@ -256,6 +256,8 @@ interface FieldVerdict {
   type: string;
   /** New instruction text when the field must be neutralised. */
   rewritten?: string;
+  /** New instruction text that takes out only the files of this computer, for when network addresses may stay. */
+  localRewritten?: string;
   class: ReferenceClass;
   scheme?: ReferenceScheme;
 }
@@ -275,10 +277,15 @@ export function inspectFieldInstruction(instruction: string): FieldVerdict | nul
   // Every argument that is not a switch is judged, not only the one at the file position: a switch can take an
   // argument of its own (`INCLUDETEXT \c "HTML" "http://host/f"`), which shifts the position of the file name.
   // An argument that is a converter name or a bookmark is local and stays; anything else is retargeted.
-  const args = tokenizeInstruction(instruction, m[0].length).filter((t) => !isSwitch(t));
+  const tokens = tokenizeInstruction(instruction, m[0].length);
+  const args = tokens.filter((t) => !isSwitch(t));
   if (args.length === 0) return { type, class: 'local' };
   let best: TargetClassification = { class: 'local' };
   const retarget: FieldToken[] = [];
+  const local: FieldToken[] = [];
+  // The argument that names the file, whatever it looks like: the first, and the second of LINK, whose first names a program.
+  // What follows \c, \n, \t or \x belongs to that switch.
+  const named = args.filter((arg) => !/^\\[cntx]$/i.test(tokens[tokens.indexOf(arg) - 1]?.raw ?? ''))[type === 'LINK' ? 1 : 0];
   for (const arg of args) {
     // An unquoted token is classified both as written and with doubled backslashes collapsed.
     const classes = [classifyTarget(arg.value)];
@@ -286,19 +293,22 @@ export function inspectFieldInstruction(instruction: string): FieldVerdict | nul
     let worst = classes[0];
     for (const c of classes) if (SEVERITY[c.class] > SEVERITY[worst.class]) worst = c;
     if (worst.class === 'local') {
-      // The first argument of LINK names the program that made the object.
-      if (!(type === 'LINK' && arg === args[0]) && PATH_LIKE.test(arg.value)) retarget.push(arg);
+      if (arg === named || (!(type === 'LINK' && arg === args[0]) && PATH_LIKE.test(arg.value))) local.push(arg);
       continue;
     }
     retarget.push(arg);
     if (SEVERITY[worst.class] > SEVERITY[best.class]) best = worst;
   }
-  if (retarget.length === 0) return { type, class: 'local' };
-  let rewritten = instruction;
-  for (const arg of retarget.sort((x, y) => y.start - x.start)) {
-    rewritten = `${rewritten.slice(0, arg.start)}"${INERT_TARGET}"${rewritten.slice(arg.end)}`;
-  }
-  return { type, rewritten, class: best.class, ...(best.scheme ? { scheme: best.scheme } : {}) };
+  const without = (tokens: readonly FieldToken[]) =>
+    [...tokens].sort((x, y) => y.start - x.start).reduce((text, arg) => `${text.slice(0, arg.start)}"${INERT_TARGET}"${text.slice(arg.end)}`, instruction);
+  if (retarget.length === 0 && local.length === 0) return { type, class: 'local' };
+  return {
+    type,
+    rewritten: without([...retarget, ...local]),
+    class: best.class,
+    ...(best.scheme ? { scheme: best.scheme } : {}),
+    ...(local.length > 0 ? { localRewritten: without(local) } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -516,7 +526,8 @@ function processRels(name: string, data: Buffer, mode: Mode, out: ReferenceAnaly
     const cls = classifyTarget(target);
     if (cls.class === 'local') {
       // Without a mode a target is a part of the package, unless it is written as a file address.
-      if (external || /^\s*file:/i.test(target)) {
+      // So is one that leads out of the package.
+      if (external || /^\s*file(?::|%3a)/i.test(target) || resolvePartName(target, name.replace(/(^|\/)_rels\//, '$1').replace(/\.rels$/i, '')) === null) {
         out.local.push({ part: name, id, kind: 'relationship', type: tail, class: 'local' });
       } else {
         if (/aFChunk$/i.test(tail)) {
@@ -613,7 +624,10 @@ function processFieldsPart(name: string, data: Buffer, mode: Mode, out: Referenc
     else out.found.push(entry);
   };
   /** A network address stays when the caller allowed it; a file of this computer never does. */
-  const rewrites = (v: FieldVerdict): boolean => mode.mutate && v.rewritten !== undefined && !(mode.keepNetwork && v.class !== 'local' && v.class !== 'dde');
+  const replacement = (v: FieldVerdict): string | undefined => {
+    if (!mode.mutate) return undefined;
+    return mode.keepNetwork && v.class !== 'local' && v.class !== 'dde' ? v.localRewritten : v.rewritten;
+  };
 
   const finalizeComplex = (nodes: Element[], frame?: FieldFrame): void => {
     if (frame?.nested) {
@@ -630,7 +644,8 @@ function processFieldsPart(name: string, data: Buffer, mode: Mode, out: Referenc
         const keep = own2 !== null && own2.class !== 'local' ? own2 : undefined;
         const verdict: FieldVerdict = { type, rewritten: ' QUOTE "" ', class: DDE_FIELDS.has(type) ? 'dde' : keep ? keep.class : 'unparseable', ...(keep?.scheme ? { scheme: keep.scheme } : {}) };
         record(verdict);
-        if (rewrites(verdict) && nodes.length > 0) {
+        // A field built by another field cannot be judged part by part: it goes whole, whatever was allowed.
+        if (mode.mutate && nodes.length > 0) {
           setInstructionText(nodes[0], nodes.slice(1), ' QUOTE "" ');
           changed = true;
         }
@@ -642,8 +657,9 @@ function processFieldsPart(name: string, data: Buffer, mode: Mode, out: Referenc
     const v = inspectFieldInstruction(instruction);
     if (!v) return;
     record(v);
-    if (rewrites(v)) {
-      setInstructionText(nodes[0], nodes.slice(1), v.rewritten!);
+    const next = replacement(v);
+    if (next !== undefined) {
+      setInstructionText(nodes[0], nodes.slice(1), next);
       changed = true;
     }
   };
@@ -687,8 +703,9 @@ function processFieldsPart(name: string, data: Buffer, mode: Mode, out: Referenc
             const v = inspectFieldInstruction(instr);
             if (v) {
               record(v);
-              if (rewrites(v)) {
-                setFldSimpleInstruction(el, v.rewritten!);
+              const next = replacement(v);
+              if (next !== undefined) {
+                setFldSimpleInstruction(el, next);
                 changed = true;
               }
             }
@@ -760,8 +777,8 @@ export function analyseReferences(docx: Buffer, opts: { mutate: boolean; keepNet
     } else {
       if (isOversizedXml(lower, size, declared)) throw failClosed(`part "${name}" is larger than ${MAX_PART_BYTES >> 20} MB`);
       if (size > MAX_PART_BYTES) continue;
-      // A picture can be an SVG whatever its name and declared type say.
-      if (!declared?.startsWith('application/vnd.openxmlformats')) {
+      // A picture can be an SVG whatever its name and declared type say: it is told by its first element.
+      {
         const picture = cleanSvgPart(e.getData());
         if (picture !== null) {
           out.local.push({ part: name, id: 'svg', kind: 'relationship', type: 'image', class: 'local' });

@@ -87,7 +87,8 @@ describe('inspectFieldInstruction', () => {
     expect(picture?.class).toBe('local');
     expect(picture?.rewritten).not.toContain('a.png');
     expect(inspectFieldInstruction(' LINK Excel.Sheet.12 "C:\\\\a.xlsx" "Sheet1!A1:B2"')?.rewritten).toContain('Excel.Sheet.12');
-    expect(inspectFieldInstruction(' INCLUDETEXT bm')?.rewritten).toBeUndefined();
+    // The first argument is the file, whatever it looks like.
+    expect(inspectFieldInstruction(' INCLUDETEXT notes')?.rewritten).not.toContain('notes');
   });
   it('handles quoted and unquoted UNC paths and doubled backslashes', () => {
     expect(inspectFieldInstruction(' INCLUDETEXT "\\\\\\\\host\\\\share\\\\a.docx" bm')?.class).toBe('network');
@@ -493,7 +494,7 @@ describe('fail closed', () => {
       neutraliseReferences(Buffer.from('nope'));
     } catch (e) {
       expect((e as { code: string }).code).toBe('E_SECURITY');
-      expect((e as { remedy: string }).remedy).toMatch(/allow-network-references/);
+      expect((e as { remedy: string }).remedy).toMatch(/Repair the document/);
     }
   });
   it('malformed XML in a rels part or a document part', () => {

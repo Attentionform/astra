@@ -329,7 +329,14 @@ function withSpilledResult(response: Record<string, unknown>): Record<string, un
   if (response.ok !== true || typeof response.resultPath !== 'string') return response;
   const file = response.resultPath;
   // Only a file that the background program made: in its own private folder. Any other path is not read, and not deleted.
-  if (!path.basename(path.dirname(file)).startsWith('astra-worker-') || (process.platform !== 'win32' && !ownsPrivately(path.dirname(file)))) {
+  const isPlainFile = () => {
+    try {
+      return fs.lstatSync(file).isFile();
+    } catch {
+      return true; // a file that is gone is reported by the read below
+    }
+  };
+  if (!path.basename(path.dirname(file)).startsWith('astra-worker-') || !isPlainFile() || (process.platform !== 'win32' && !ownsPrivately(path.dirname(file)))) {
     return { type: 'response', id: response.id, ok: false, error: { code: 'E_SANDBOX', message: 'the session answered with a file outside its own folder, which was not read', remedy: 'stop the session with `astra session stop` and open the document again' } };
   }
   try {

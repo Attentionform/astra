@@ -45,12 +45,18 @@ function dropRelated(files: Parts, touched: Set<string>, drop: (type: string, pa
   }
   const types = files.get('[Content_Types].xml')?.toString('utf8');
   if (types === undefined) return;
-  const next = types.replace(/<(?:[\w.-]+:)?Override\b[^>]*\/>/g, (element) => (removed.has(attribute(element, 'PartName').replace(/^\//, '').toLowerCase()) ? '' : element));
+  const next = types.replace(/<(?:[\w.-]+:)?Override\b[^>]*?(?:\/>|>\s*<\/(?:[\w.-]+:)?Override>)/g, (element) => (removed.has(attribute(element, 'PartName').replace(/^\//, '').toLowerCase()) ? '' : element));
   if (next !== types) write('[Content_Types].xml', next);
 }
 
+/** Whether a data part is the list of sources of a bibliography, by its first element and not by what a comment in it says. */
+const isBibliography = (data: Buffer | undefined): boolean => {
+  const xml = data?.toString('utf8').replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g, '').trim() ?? '';
+  return /^<(?:[\w.-]+:)?Sources\b[^>]*(?:schemas\.openxmlformats\.org|purl\.oclc\.org\/ooxml)\/officeDocument\/(?:2006\/)?bibliography["']/.test(xml);
+};
+
 /** A path of a computer, as a picture keeps it when it was inserted from a file. */
-const COMPUTER_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/(?:Users|home|private|var|tmp|mnt|media|Volumes|root)\/|file:)/i;
+const COMPUTER_PATH = /^\s*(?:[A-Za-z]:[\\/]|\\\\|\/(?:Users|home|private|var|tmp|mnt|media|Volumes|root|opt|srv|etc|data)\/|\.\.?[\\/]|~[\\/]|file:)/i;
 const PICTURE_ELEMENT = /<(?:wp:docPr|pic:cNvPr|v:imagedata|v:shape)\b(?:[^>"']|"[^"]*"|'[^']*')*>/g;
 
 /** Removes what the package keeps beside its pages. `shown` are the data parts that a content control shows on the page. */
@@ -59,18 +65,32 @@ export function removeLeftovers(files: Parts, touched: Set<string>, shown: Reado
     if (type === 'printerSettings' || /^mailMerge|^recipientData$/i.test(type)) return true;
     // Stored data that no control shows (server and add-in properties). The sources of a bibliography are what its fields are made from.
     if (type !== 'customXml' || part === null || shown.has(part)) return false;
-    return !files.get(part)?.toString('utf8').includes('officeDocument/2006/bibliography');
+    return !isBibliography(files.get(part));
   });
+  // Stored data that nothing points to shows nothing either.
+  const pointedTo = new Set<string>();
   for (const [name, data] of files) {
-    if (!/\.(?:xml|rels|vml)$/i.test(name)) continue;
+    if (!/\.rels$/i.test(name)) continue;
+    for (const element of data.toString('utf8').match(RELATIONSHIP) ?? []) pointedTo.add(resolvePartName(attribute(element, 'Target'), sourceOf(name)) ?? '');
+  }
+  for (const [name, data] of files) {
+    if (/^customXml\/item\d*\.xml$/i.test(name) && !pointedTo.has(name) && !shown.has(name) && !isBibliography(data)) {
+      files.delete(name);
+      touched.add(name);
+    }
+  }
+  for (const [name, data] of files) {
+    if (!/\.(?:xml|rels|vml|svg)$/i.test(name)) continue;
     const text = data.toString('utf8');
     let next = text.replace(/(<!\[CDATA\[[\s\S]*?\]\]>)|<!--[\s\S]*?-->/g, (_all, cdata: string | undefined) => cdata ?? '');
     if (/^word\//i.test(name)) {
       next = next
         .replace(/<w:mailMerge\b[^>]*?(?:\/>|>[\s\S]*?<\/w:mailMerge>)/g, '')
-        .replace(/<w:printerSettings\b[^>]*\/>/g, '')
+        .replace(/<w:printerSettings\b[^>]*?(?:\/>|>\s*<\/w:printerSettings>)/g, '')
         .replace(PICTURE_ELEMENT, (element) =>
-          element.replace(/\b(name|descr|title|alt|o:title)="([^"]*)"/g, (all, key: string, value: string) => (COMPUTER_PATH.test(value) ? `${key}="${key === 'name' ? 'Picture' : ''}"` : all))
+          element.replace(/\b(name|descr|title|alt|o:title)=(?:"([^"]*)"|'([^']*)')/g, (all, key: string, double?: string, single?: string) =>
+            COMPUTER_PATH.test(double ?? single ?? '') ? `${key}="${key === 'name' ? 'Picture' : ''}"` : all
+          )
         );
     }
     if (next === text) continue;
@@ -91,9 +111,13 @@ export function stillHolds(files: Parts): string[] {
     if (!/^word\/[^/]*\.xml$/i.test(name) || /styles|numbering|settings|fontTable|webSettings/i.test(name)) continue;
     const xml = data.toString('utf8');
     if (/<w:vanish\b(?![^>]*w:val="(?:0|false|off)")/.test(xml)) held.add('hidden text');
-    if (/<wp:docPr\b[^>]*\bdescr="[^"]+"/.test(xml)) held.add('descriptions of pictures (alternative text)');
-    for (const match of xml.matchAll(/(?:w:instr="|<w:instrText\b[^>]*>)\s*([A-Z]+)/g)) {
-      if (PERSON_FIELDS.test(match[1]!)) fields.add(match[1]!);
+    if (/<(?:wp:docPr|pic:cNvPr)\b[^>]*\bdescr=(?:"[^"]+"|'[^']+')/.test(xml)) held.add('descriptions of pictures (alternative text)');
+    // A field's instruction can be split over several runs, and written in any case.
+    const complex = xml.split(/<w:fldChar\b[^>]*>/).map((piece) => [...piece.matchAll(/<w:instrText\b[^>]*>([^<]*)<\/w:instrText>/g)].map((m) => m[1]).join(''));
+    const simple = [...xml.matchAll(/\bw:instr=(?:"([^"]*)"|'([^']*)')/g)].map((m) => m[1] ?? m[2] ?? '');
+    for (const instruction of [...complex, ...simple]) {
+      const field = /^\s*([A-Za-z]+)/.exec(instruction)?.[1]?.toUpperCase() ?? '';
+      if (PERSON_FIELDS.test(field)) fields.add(field);
     }
   }
   if (fields.size > 0) held.add(`what these fields last showed: ${[...fields].sort().join(', ')}`);

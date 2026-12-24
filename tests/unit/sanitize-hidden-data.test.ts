@@ -20,8 +20,8 @@ const utf16 = (text: string, order: 'le' | 'be') => {
 describe('a part in UTF-16', () => {
   it.each(['le', 'be'] as const)('is scrubbed and stays readable (%s)', (order) => {
     const item = '<?xml version="1.0" encoding="UTF-16"?><root><mail>jane@acme.com</mail></root>';
-    const out = sanitizeDocxBuffer(blank((zip) => put(zip, 'customXml/item1.xml', utf16(item, order))));
-    const kept = read(out.buffer, 'customXml/item1.xml').toString('utf8');
+    const out = sanitizeDocxBuffer(blank((zip) => put(zip, 'customXml/store.xml', utf16(item, order))));
+    const kept = read(out.buffer, 'customXml/store.xml').toString('utf8');
     expect(kept).not.toContain('\uFFFD');
     expect(kept).not.toContain('jane@acme.com');
     expect(kept).not.toContain('j\0a\0n\0e');

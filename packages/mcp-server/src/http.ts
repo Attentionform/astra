@@ -81,17 +81,24 @@ interface SessionInfo {
   xmlBytes: number;
 }
 
+/** The first bytes of a picture or recording, which no parser reads as XML. */
+// eslint-disable-next-line no-control-regex -- file signatures are bytes
+const MEDIA_BYTES = /^(?:\x89PNG|\xff\xd8\xff|GIF8|BM|II\*\x00|MM\x00\*|\x01\x00\x00\x00|\xd7\xcd\xc6\x9a|RIFF|OggS|ID3|\x00\x00\x00.ftyp)/s;
+
 /**
- * How many bytes the XML of an uploaded document unpacks to, or `limit + 1` once it passes the limit. The parts are unpacked here with a
- * ceiling, because the sizes that a package states about itself are its sender's word.
+ * How many bytes of a package a parser may read, unpacked, or `limit + 1` once they pass the limit. A part can hold XML under any name, so
+ * every part counts that is not a picture or recording, and those of packages inside it. They are unpacked here with a ceiling, because the
+ * sizes that a package states about itself are its sender's word.
  */
-function unpackedXmlBytes(docx: Buffer, limit: number): number {
+function unpackedXmlBytes(docx: Buffer, limit: number, depth = 0): number {
   let total = 0;
   try {
     for (const entry of new AdmZip(docx).getEntries()) {
-      if (entry.isDirectory || !/\.(?:xml|rels|vml)$/i.test(entry.entryName)) continue;
-      const data = entry.getCompressedData();
-      total += entry.header.method === 0 ? data.length : zlib.inflateRawSync(data, { maxOutputLength: Math.max(1, limit - total + 1) }).length;
+      if (entry.isDirectory) continue;
+      const packed = entry.getCompressedData();
+      const data = entry.header.method === 0 ? packed : zlib.inflateRawSync(packed, { maxOutputLength: Math.max(1, limit - total + 1) });
+      if (data.subarray(0, 2).toString('latin1') === 'PK' && depth < 2) total += unpackedXmlBytes(data, limit - total, depth + 1);
+      else if (!MEDIA_BYTES.test(data.subarray(0, 12).toString('latin1'))) total += data.length;
       if (total > limit) return limit + 1;
     }
   } catch (err) {
@@ -290,6 +297,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   const inflight = new Set<Promise<unknown>>();
   let active = 0;
   let pendingSessions = 0;
+  let openingXmlBytes = 0;
 
   const sessionOf = (id: unknown): SessionInfo => {
     const info = typeof id === 'string' ? sessions.get(id) : undefined;
@@ -614,13 +622,17 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
             };
           };
           let dir: string | undefined;
+          let held = 0;
           try {
             const bytes = await readBody(req, maxUpload);
             if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new HttpError(400, 'E_VALIDATION', 'The body is not a .docx file (a ZIP archive).', 'Send the bytes of the document.');
             const xmlBytes = unpackedXmlBytes(bytes, maxXml);
             if (xmlBytes > maxXml) throw new HttpError(413, 'E_LIMIT', `The XML of the document unpacks to more than ${maxXml} bytes, the limit of this server.`, 'Send a smaller document, or start the server with a higher --max-xml-mb and more memory.');
-            const open = [...sessions.values()].reduce((sum, info) => sum + info.xmlBytes, 0);
+            const open = [...sessions.values()].reduce((sum, info) => sum + info.xmlBytes, 0) + openingXmlBytes;
             if (open + xmlBytes > maxTotalXml) throw new HttpError(429, 'E_QUOTA', 'The open documents leave no room for this one in the memory of the server.', 'Close a session (DELETE /v1/documents/<sessionId>) or wait.');
+            // Held until the document is a session or is given up, so that uploads that arrive together are counted together.
+            openingXmlBytes += xmlBytes;
+            held = xmlBytes;
             dir = fs.mkdtempSync(path.join(realRoot, 's-'));
             fs.chmodSync(dir, 0o700);
             const file = path.join(dir, DOCUMENT_NAME);
@@ -640,6 +652,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
             if (dir && !deferred) fs.rmSync(dir, { recursive: true, force: true });
             throw err;
           } finally {
+            openingXmlBytes -= held;
             if (!sessionHeld) pendingSessions -= 1;
           }
         }

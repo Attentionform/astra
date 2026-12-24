@@ -210,7 +210,7 @@ function renderRun(r: Element, ast?: DocumentAST): string {
     if (rFonts) {
       const font = rFonts.getAttribute('w:ascii') || rFonts.getAttribute('w:hAnsi');
       if (font) {
-        const sanitizedFont = font.replace(/['"\\;{}]/g, '').trim();
+        const sanitizedFont = font.replace(/['"\\;{}<>]/g, '').trim();
         if (sanitizedFont) {
           styles.push(`font-family: '${sanitizedFont}', sans-serif;`);
         }

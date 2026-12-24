@@ -1735,8 +1735,9 @@ function boundDataParts(files: ReadonlyMap<string, Buffer>): Set<string> {
   for (const [name, data] of files) {
     const rels = /^customXml\/_rels\/([^/]+)\.rels$/.exec(name);
     if (!rels) continue;
-    for (const match of data.toString('utf8').matchAll(/Target\s*=\s*["'](?:\/?customXml\/)?([^"'/]+)["']/g)) {
-      const id = /itemID\s*=\s*["']([^"']+)["']/.exec(files.get(`customXml/${match[1]}`)?.toString('utf8') ?? '')?.[1];
+    for (const match of data.toString('utf8').matchAll(/Target\s*=\s*["']([^"']+)["']/g)) {
+      const props = resolvePartName(match[1]!, `customXml/${rels[1]}`) ?? '';
+      const id = /itemID\s*=\s*["']([^"']+)["']/.exec(files.get(props)?.toString('utf8') ?? '')?.[1];
       if (id !== undefined && stores.has(id.toUpperCase())) bound.add(`customXml/${rels[1]}`);
     }
   }

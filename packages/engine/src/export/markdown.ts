@@ -1,5 +1,5 @@
 import { blockText, exportBlockText, exportCharacter, hasFormulaAnchor } from '../ooxml/paragraph-text';
-import { escapeTags, safeHref } from './safe-output';
+import { escapeDocumentTags, escapeTags, safeHref } from './safe-output';
 import { hasTextBox, textBoxParagraphs } from '../ooxml/run-model';
 import { MarkdownLists } from './markdown-lists';
 import { DocumentAST, Node, NodeMetadata } from '../ast';
@@ -1558,5 +1558,5 @@ export function convertAstToMarkdown(
     }
   }
 
-  return lines.join('\n');
+  return escapeDocumentTags(lines.join('\n'));
 }

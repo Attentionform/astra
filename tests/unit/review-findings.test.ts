@@ -127,6 +127,9 @@ describe('what sanitize must not break, and variants it must still catch', () =>
     const props = `<?xml version="1.0"?><ds:datastoreItem ds:itemID="${GUID}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"><ds:schemaRefs/></ds:datastoreItem>`;
     put(zip, 'customXml/itemProps1.xml', props);
     put(zip, 'customXml/item1.xml', `<?xml version="1.0"?><meta id="${GUID}"><ref>${GUID}</ref></meta>`);
+    // Stored data that nothing shows is removed, so this one is shown by a control.
+    put(zip, 'customXml/_rels/item1.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>');
+    put(zip, 'word/document.xml', zip.readAsText('word/document.xml').replace('<w:body>', `<w:body><w:sdt><w:sdtPr><w:dataBinding w:xpath="/meta[1]/ref[1]" w:storeItemID="${GUID}"/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>x</w:t></w:r></w:p></w:sdtContent></w:sdt>`));
     const book = new AdmZip();
     book.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet xmlns:xr="urn:x" xr:uid="${GUID}"><sheetData/></worksheet>`));
     zip.addFile('word/embeddings/book.xlsx', book.toBuffer());
