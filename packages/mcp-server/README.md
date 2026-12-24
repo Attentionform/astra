@@ -180,7 +180,7 @@ Inspects document structure using Token-Optimized Outline Notation (TOON).
 | `aroundNode` | `string` | No | Node ID to center the inspection window around. |
 | `window` | `number` | No | Half-width of rows around `aroundNode` (default: 5). |
 | `maxTokens` | `number` | No | Token budget cutoff on clean row boundary (200–8000). |
-| `include` | `array` | No | Optional review records to include: `["comments"]`, `["revisions"]`, or both. |
+| `include` | `array` | No | Any of `"comments"`, `"revisions"` and `"placeholders"`. The first two add review records; `"placeholders"` lists every place that is left to fill. |
 | `reviewOffset` | `number` | No | Start record for the `include` lists (default: 0). Pages comments and revisions without moving the node window. |
 | `reviewLimit` | `number` | No | Records per `include` list (default: 50; values above 50 are clamped to 50). |
 | `commentId` | `number` | No | Specific comment ID to inspect. Needs `include:["comments"]`. |
@@ -223,7 +223,7 @@ Executes an atomic array of typed operations with schema validation and rollback
 | `allowedDir` | `string` | No | Jail directory for image `filePath` reads. |
 | `styleGuide` | `string` | No | Per-batch style guide override (name or `.md` path). |
 
-**Returns:** `{ ok: true, sessionId, appliedCount, revision, createdNodeIds, revisionsPending, revisionsUnresolved?, revisionsRemedy?, revisionResolution? }`. `revisionsPending` counts every revision element left (a move counts as each of its markers). After a `trackedChange` that left revisions it could not resolve, `revisionsUnresolved` counts them and `revisionsRemedy` lists kind, node and reason instead of repeating `acceptAll`. `revisionResolution` also lists `removedBookmarks`, `removedComments` and `staleLinks` when a removed paragraph carried them.
+**Returns:** `{ ok: true, sessionId, appliedCount, revision, createdNodeIds, revisionsPending, revisionsUnresolved?, revisionsRemedy?, revisionResolution? }`. `revisionsPending` is the number of tracked changes left, counted as Word lists them. After a `trackedChange` that left revisions it could not resolve, `revisionsUnresolved` counts them and `revisionsRemedy` lists kind, node and reason instead of repeating `acceptAll`. `revisionResolution` also lists `removedBookmarks`, `removedComments` and `staleLinks` when a removed paragraph carried them.
 
 ---
 
@@ -255,12 +255,12 @@ Closes the active session and releases all in-memory resources.
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 
-**Returns:** `{ ok: true, sessionId }`
+**Returns:** `{ ok: true, sessionId, dirty, discardedRevisions, warning? }`. `warning` is present when unsaved edits were dropped.
 
 ---
 
 ### `new_document`
-Creates a fresh `.docx` file from a template and opens it into a session. `blank` is one empty paragraph; the other nine templates are designed starting documents.
+Creates a fresh `.docx` file from a template and opens it into a session. `blank` is one empty paragraph; the other ten templates are designed starting documents.
 
 **Parameters:**
 | Parameter | Type | Required | Description |
@@ -443,7 +443,7 @@ Rolls back the document state to a previous commit, creating an append-only rest
 | `author` | `string` | No | Author identifier for revert commit (≤ 100 chars). |
 | `reason` | `string` | No | Audit reason string for revert log (≤ 500 chars). |
 
-**Returns:** `{ ok: true, sessionId, path, revertedToCommit, revision }`
+**Returns:** `{ ok: true, sessionId, path, revertedToCommit, commitId, revision }`
 
 ---
 
@@ -490,7 +490,7 @@ Token-cheap document census returning word, paragraph, table, image, and page co
 ---
 
 ### `sanitize_document`
-Remove what a document carries without showing. Author names, edit-session ids, document properties, dates, picture metadata, the preview picture and data kept beside the pages always go; `stillHolds` names what stays for you to judge. Tracked changes, comments and macros go or stay only as you say; without a choice the answer is `E_NEEDS_CHOICE` and nothing changes. The command line and both SDKs follow the same rule.
+Remove what a document carries without showing. Author names, edit-session ids, document properties, dates, picture metadata, the preview picture and data kept beside the pages always go; `stillHolds` names what stays for you to judge. Tracked changes, comments, macros and hidden text go or stay only as you say; without a choice the answer is `E_NEEDS_CHOICE` and nothing changes. The command line and both SDKs follow the same rule.
 
 **Parameters:**
 | Parameter | Type | Required | Description |
@@ -505,7 +505,7 @@ Remove what a document carries without showing. Author names, edit-session ids, 
 | `replacementAuthor` | `string` | No | Author replacement string (≤ 256 chars). |
 | `zeroRetention` | `boolean` | No | Default true. `false` keeps the descriptive properties and dates. |
 
-**Returns:** `{ ok: true, sessionId, revision, dirty, kept, bodyTextRedacted, historyRetained, removedRSIDs, purgedAuthors, strippedExifBytes, purgedPII, bodyPII, acceptedRevisions, strippedComments, strippedMacros, macroParts, filesTouched, droppedRogue }`
+**Returns:** `{ ok: true, sessionId, revision, dirty, kept, bodyTextRedacted, historyRetained, removedRSIDs, purgedAuthors, strippedExifBytes, purgedPII, bodyPII, acceptedRevisions, strippedComments, removedHiddenText, strippedMacros, macroParts, stillHolds, filesTouched, droppedRogue }`
 
 ---
 

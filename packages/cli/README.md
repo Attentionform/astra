@@ -80,7 +80,7 @@ astra sanitize proposal.docx proposal_clean.docx
 | `update` | Updates every ASTra program in use, after listing them and asking | `astra update` |
 | `session` | Edits one document in many steps without a new process each time | `astra session open report.docx` |
 | `export` | Headless export to PDF, HTML, or Markdown | `astra export doc.docx --format pdf` |
-| `sanitize` | Removes metadata; tracked changes, comments and macros as you say; personal data in the text with `--redact-pii` | `astra sanitize doc.docx clean.docx --profile recipient` |
+| `sanitize` | Removes metadata; tracked changes, comments, macros and hidden text as you say; personal data in the text with `--redact-pii` | `astra sanitize doc.docx clean.docx --profile recipient` |
 | `normalize` | Canonicalizes XML namespaces and fixes element ordering | `astra normalize doc.docx` |
 | `stats` | Reports word count, paragraph count, and estimated pages | `astra stats doc.docx` |
 | `visual` | Renders one saved-file page to PNG/JPEG via a headless renderer (Word on Windows when installed, else LibreOffice) | `astra visual doc.docx --out render.png` |
@@ -104,7 +104,7 @@ ECMA-376 schema conformance and package integrity; never writes.
 Removes author names, edit-session ids, document properties and picture metadata, and keeps the text. A document with tracked changes, comments, macros or hidden text also needs `--profile recipient` (accept tracked changes; remove comments, macros and hidden text) or `--revisions accept|keep`, `--comments remove|keep`, `--macros strip|keep`, `--hidden-text remove|keep`. `--redact-pii` also redacts emails, phone numbers and card and social security numbers. It lists what stays for you to check, such as picture descriptions and embedded files.
 
 ### 4. Atomic Batch Operations (`astra batch`)
-Applies an ops file with rollback; supports `--stream`, `--matrix`, and shortcut flags.
+Applies an ops file with rollback; supports `--stream`, `--matrix`, and shortcut flags. `--matrix` writes one copy per CSV row and fills `{{column}}` in the document, the operations and `--out`.
 
 ### 5. Replace Text (`astra replace`)
 Changes text in the body, tables, headers and footers; several matches are listed and refused without `--all`.
@@ -229,11 +229,11 @@ astra validate generated_report.docx --json | jq .ok
 Remove author names, editing history, and metadata:
 
 ```bash
-# Removes metadata and hidden revision ids; the text stays. A document with tracked changes,
-# comments or macros is refused until you say what to do with them.
+# Removes metadata and edit-session ids; the text stays. A document with tracked changes,
+# comments, macros or hidden text is refused until you say what to do with them.
 astra sanitize draft.docx public.docx
 
-# For a copy to send outside: also accepts tracked changes and removes comments and macros
+# For a copy to send outside: also accepts tracked changes and removes comments, macros and hidden text
 astra sanitize draft.docx client_final.docx --profile recipient
 
 # The same, and replaces email addresses, phone numbers and card numbers in the text

@@ -51,7 +51,7 @@ Reading and checking go through the same rules as the MCP tools:
 - `doc.toMarkdown()` and `doc.toHtml()` export the text.
 - `doc.validate()` says whether the document passes the Office schema, whether `save` would write it, and which errors the edits added, without throwing.
 - `doc.search(query)` answers `{ total, matches, nextOffset? }`. Each match has `id` (the node to use as an edit target; absent when no body node holds the text), `part`, `kind`, `headingPath`, `preview` and `match` (`{ start, end }`), and `cell` for a table cell. `total` counts every match, and `nextOffset` is the `offset` to ask for when there are more.
-- `doc.sanitize(choices)` cleans **this** document, and `doc.save()` writes the result. `doc.sanitizedCopy(choices)` returns `{ buffer, report }` and leaves the document as it is. A document with tracked changes, comments or macros is refused with `E_NEEDS_CHOICE` until the choices say what to do with them, for example `{ profile: 'recipient' }`. Versions that history recorded earlier still hold what was removed; the report says so in `historyRetained`.
+- `doc.sanitize(choices)` cleans **this** document, and `doc.save()` writes the result. `doc.sanitizedCopy(choices)` returns `{ buffer, report }` and leaves the document as it is. A document with tracked changes, comments, macros or hidden text is refused with `E_NEEDS_CHOICE` until the choices say what to do with them, for example `{ profile: 'recipient' }`. Versions that history recorded earlier still hold what was removed; the report says so in `historyRetained`.
 - `doc.isDirty` is true for a created document until it is saved.
 - `Document.create({ template: './quarterly.md', variables: { quarter: 'Q4' } })` fills a Markdown template: front matter names the base, the guide and variables with defaults; the body uses them as `{{name}}`.
 - `Document.create({ template, markdown })` keeps the result of the Markdown conversion in `doc.composeResult`. Its `placeholdersRemaining` lists what the Markdown did not fill (cover fields such as `[Date]`), each with a `text` and a `target`: fill one with `doc.replaceText(text, value, { target })`. `doc.compose(markdown)` returns the same field.
@@ -77,18 +77,19 @@ async function main() {
   console.log(`Document loaded with ${ast.sections.length} section(s).`);
 
   // 3. Apply a batch of operations. If one fails, none of them is applied
+  const first = ast.sections[0].nodes.find((node) => node.type === 'paragraph')!;
   const engine = new OperationEngine(ast, parser);
   const result = await engine.executeBatch({
     operations: [
       {
         action: 'replace',
-        target: ast.sections[0].nodes[0].id,
+        target: first.id,
         text: 'Executive Strategic Review (Q4)'
       },
       {
         action: 'insert',
         type: 'paragraph',
-        anchor: ast.sections[0].nodes[0].id,
+        anchor: first.id,
         position: 'after',
         text: 'Net revenue increased by 28% quarter-over-quarter.'
       }
@@ -222,13 +223,13 @@ The engine does not export its zip helper. To look inside a `.docx` yourself, us
 import Anthropic from '@anthropic-ai/sdk';
 import { createAgentToolkit } from '@attentionform/astra-engine/agent';
 
-// roots: the only folders the agent may read or write. profile: read (about 7 KB of tool text), edit (about 19 KB) or full (about 42 KB).
+// roots: the only folders the agent may read or write. profile: read (about 8 KB of tool text), edit (about 18 KB) or full (about 41 KB).
 const kit = createAgentToolkit({ roots: ['/srv/contracts'], profile: 'edit', author: 'Review bot' });
 const client = new Anthropic();
 const messages: Anthropic.MessageParam[] = [{ role: 'user', content: 'In nda.docx, change the governing law to Delaware and track the change.' }];
 
 for (;;) {
-  const reply = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 4096, tools: kit.asAnthropicTools(), messages });
+  const reply = await client.messages.create({ model: 'claude-sonnet-5-6', max_tokens: 4096, tools: kit.asAnthropicTools(), messages });
   messages.push({ role: 'assistant', content: reply.content });
   const calls = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
   if (calls.length === 0) break;
@@ -413,7 +414,7 @@ const { buffer: cleanBuffer, report } = sanitizeDocxBuffer(buffer, { profile: 'r
 console.log(`Removed ${report.removedRSIDs} session ids and ${report.strippedComments} comments.`);
 ```
 
-Names, ids, document properties and picture data are always removed. Tracked changes, comments and macros are removed or kept as `revisions`, `comments` and `macros` say (`profile: 'recipient'` accepts and removes); a document that has some and no choice throws `SanitizeChoiceError` (`E_NEEDS_CHOICE`) with the counts. The visible text changes only with `redactPii: true`. When accepting cannot resolve all revision markup, it throws `E_VALIDATION` and returns no buffer, because a partly cleaned file could still contain deleted text and author names. `Document.sanitize` applies the same rule to an open document, and `Document.sanitizedCopy` gives a cleaned copy.
+Names, ids, document properties and picture data are always removed. Tracked changes, comments, macros and hidden text are removed or kept as `revisions`, `comments`, `macros` and `hiddenText` say (`profile: 'recipient'` accepts tracked changes and removes the rest); a document that has some and no choice throws `SanitizeChoiceError` (`E_NEEDS_CHOICE`) with the counts. The visible text changes only with `redactPii: true`. When accepting cannot resolve all revision markup, it throws `E_VALIDATION` and returns no buffer, because a partly cleaned file could still contain deleted text and author names. `Document.sanitize` applies the same rule to an open document, and `Document.sanitizedCopy` gives a cleaned copy.
 
 ### Outline generator (`ToonGenerator`)
 ```typescript

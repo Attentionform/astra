@@ -217,6 +217,7 @@ astra validate contract.docx --json
 **Options:**
 | Flag | Type | Description |
 |---|---|---|
+| `--max-errors <n>` | `number` | Most errors listed by `--json` (1 to 5000, default 500). |
 | `--max-ratio <n>` | `number` | Zip-bomb compression ratio limit (default: `100`). |
 | `--max-uncompressed-bytes <n>` | `number` | Zip-bomb uncompressed size ceiling (default: `209715200`). |
 | `--style-guide <name\|path>` | `string` | House style for this run: bundled guide (`corporate\|default\|legal\|technical`) or path to a style-guide.md file (never blocks the save). |
@@ -226,7 +227,9 @@ astra validate contract.docx --json
 {
   "ok": true,
   "file": "contract.docx",
-  "errors": []
+  "errors": [],
+  "requestedOfficeVersion": "Office2019",
+  "office": "Office2019"
 }
 ```
 
@@ -349,7 +352,7 @@ The match runs across runs and keeps the formatting around it. Text that a track
 | `--out <docx>` | `string` | Output target file path (defaults to in-place edit). |
 | `--dry-run` | `flag` | Validates operations without modifying files on disk. |
 | `--backup[=<path>]` | `string` | Creates a `.bak` backup copy prior to mutation. |
-| `--stream` | `flag` | Enables line-delimited JSONL streaming mode. |
+| `--stream` | `flag` | Enables line-delimited JSONL streaming mode. The file is written only when something changed: an empty stream, or one that changes nothing, leaves the file, its backup and its history alone (`revision: 0` in the closing line). |
 | `--on-error` | `abort\|continue` | Error policy for streaming mode (default: `abort`). |
 | `--max-errors <n>` | `number` | Consecutive error ceiling before stream terminates (default: `10`). |
 | `--matrix <file.csv>` | `string` | Mail merge: one output per CSV row. `{{column}}` is filled in the document (body, tables, headers, footers, notes), in the operations and in `--out`. The ops file may be left out. Text styled as code is left as written, and a `{{name}}` in the document with no column refuses the run. A quoted value may span lines. |
@@ -434,7 +437,7 @@ astra sanitize internal_draft.docx redline.docx --revisions keep --comments remo
 
 **Always removed:** author names, edit-session ids, document properties (title, subject, keywords, description, category, status, company, manager, template name, editing time and all custom properties), dates, picture metadata, the preview picture, document variables, the path of an attached template, and the properties of embedded workbooks. Also printer settings, the mail-merge source, comments in the XML, computer paths in the names and descriptions of pictures, and data stored beside the document (`customXml`) that no content control shows (the sources of a bibliography stay; in the data that stays, email addresses, phone numbers and author fields are removed). The visible text is not changed.
 
-**Left for you to judge:** hidden text, descriptions of pictures, what fields such as `AUTHOR` or `FILENAME` last showed, embedded files, and data inside TIFF, EMF and WMF pictures. The command lists what it finds (`report.stillHolds` with `--json`).
+**Left for you to judge:** descriptions of pictures, what fields such as `AUTHOR` or `FILENAME` last showed, embedded files, and data inside TIFF, EMF and WMF pictures. The command lists what it finds (`report.stillHolds` with `--json`).
 
 **Removed only with `--redact-pii`:** personal data in the text, in the cells of embedded workbooks, and in the addresses of links and fields (a `mailto:` link keeps its address without this flag). Names inside ordinary text are never detected, so read a document before you send it.
 
@@ -549,7 +552,7 @@ astra import release_notes.md -o release_notes.docx --template blank
 | Flag | Type | Description |
 |---|---|---|
 | `-o <out.docx>` | `string` | Destination file path. |
-| `--template` | `report\|memo\|blank` | Base template styling (default: `blank`). |
+| `--template` | `<name\|file>` | Built-in template or Word file to compose onto, as for `create` (default: `blank`). |
 | `--page-size`, `--landscape`, `--portrait`, `--margins` | | The page of the document, as for `create`. |
 | `--force` | `flag` | Overwrite destination file if it exists. |
 | `--allowed-dir <dir>` | `string` | One more folder for block images and charts, besides the folder of the Markdown file. |
@@ -733,7 +736,13 @@ astra export doc.docx --format markdown -o doc.md
 | Flag | Type | Description |
 |---|---|---|
 | `--format` | `pdf\|html\|markdown\|md` | Output format. |
-| `-o <outPath>` | `string` | Output file path (defaults to stdout for markdown/html). |
+| `-o <outPath>` | `string` | Output file path (default: beside the input, with the extension of the format). |
+| `--force` | `flag` | Replace an output file that exists. |
+| `--view` | `final\|original` | HTML and Markdown: tracked changes accepted (default) or rejected. |
+| `--image-mode` | `embed\|file` | Markdown: put pictures in the text as data URIs (default) or write them to a folder. |
+| `--asset-prefix <dir>` | `string` | Markdown with `--image-mode file`: the image folder beside the output (default `media`). |
+| `--untagged` | `flag` | PDF only: untagged output (default: tagged). |
+| `--strict` | `flag` | PDF only: fail on a preflight blocker instead of warning. |
 | `--require-verified-toc` | `flag` | PDF only: write nothing unless the page numbers of the table of contents are verified (or the document has none). See [Page numbers of a table of contents](#page-numbers-of-a-table-of-contents). |
 
 **What HTML and Markdown keep:** colours only as hex values, links only to web, mail, telephone or relative addresses, and in Markdown a `<` that would open a tag as `&lt;`.
@@ -912,17 +921,22 @@ astra history report.docx --limit 10 --offset 10
 ```
 
 ```text
-commit 8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b (HEAD -> main)
-Author: ASTra <astra@attentionform.com>
-Date:   Sun Oct 25 12:00:00 2026 +0000
-
-    batch edit (revision 2)
+ORIGINAL available, sha256 da9bcb1c...
+HISTORY report.docx: 2 commits, head 2f2f8b6
+  2f2f8b6 2026-12-24T13:47:48.000Z ASTra Agent: batch: 1 operation(s) (insert)
+  0e4a47a 2026-12-24T13:47:47.000Z ASTra: Initial state
 ```
 
 **Options:**
 | Flag | Type | Description |
 |---|---|---|
 | `--init`, `--track` | `flag` | Initializes a sidecar history repository with the current file state as baseline if no sidecar exists yet. |
+| `--record` | `flag` | Add the file as it is now to its history, after another program changed it. |
+| `--where` | `flag` | Print the folder that holds the history, and nothing else. |
+| `--export-original <out>` | `string` | Write the captured original bytes to a new file. |
+| `--restore-original` | `flag` | Put the captured original bytes back in place. |
+| `--force` | `flag` | With `--export-original`: replace an existing file. |
+| `--limit <n>`, `--offset <n>` | `number` | List a window of the commits (limit 1 to 100; default: all). |
 
 History commands strictly refuse a history repository whose `.git` entry is a redirect file with error code `E_IO`.
 
@@ -983,8 +997,9 @@ astra preview-revert report.docx --steps 1
 ```
 
 ```text
-revert dry-run: 1 commit back
-target commit: 3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b
+PREVIEW-REVERT report.docx: steps=1 -> 0e4a47a "Initial state" (ASTra; 2 recorded commits)
+  affected package files (1): word/document.xml
+  working file: clean at head 2f2f8b6 — a real revert would proceed
 ```
 
 **Options:**
@@ -1049,8 +1064,8 @@ jobs:
 for client in "Acme" "Stark" "Wayne"; do
   echo "Generating report for ${client}..."
   astra create "report_${client}.docx" --template report --force
-  astra batch "report_${client}.docx" --target-text "Executive Summary" --append "Prepared specifically for ${client} Corp."
-  astra export "report_${client}.docx" --format pdf -o "report_${client}.pdf"
+  astra fill "report_${client}.docx" --set client="${client} Corp."
+  astra export "report_${client}.docx" --format pdf -o "report_${client}.pdf" --force
 done
 ```
 
