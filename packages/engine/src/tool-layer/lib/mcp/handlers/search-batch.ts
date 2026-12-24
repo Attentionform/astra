@@ -38,6 +38,9 @@ function queryLooksLikeRegexPattern(query: string): boolean {
   return false;
 }
 
+/** What is said when a delete named an id that the document does not have. */
+const nothingToDelete = (ids: readonly string[] | undefined): string[] => (ids?.length ? [`nothing to delete: there is no ${ids.join(', ')} in the document`] : []);
+
 export interface SearchMatch {
   /** The node to use as a target (or `comment:<id>` for a comment); absent for a header, footer or note that no body node holds. */
   id?: string;
@@ -376,7 +379,7 @@ export async function handleExecuteBatch(
           dirty: store.isDirty(handle),
           appliedCount: res.appliedCount,
           skippedIds: [...(res.skippedIds ?? [])],
-          warnings: res.warnings ?? [],
+          warnings: [...(res.warnings ?? []), ...nothingToDelete(res.skippedIds)],
           createdNodeIds: [],
           results: [],
           revisionsPending: res.revisionsPending ?? 0,
@@ -393,7 +396,7 @@ export async function handleExecuteBatch(
           appliedCount: 0,
           revision: handle.revision,
           skippedIds: res.skippedIds,
-          warnings: [...(res.warnings ?? []), `nothing to delete: there is no ${res.skippedIds!.join(', ')} in the document`],
+          warnings: [...(res.warnings ?? []), ...nothingToDelete(res.skippedIds)],
           createdNodeIds: [],
           results: [],
           revisionsPending: res.revisionsPending ?? 0,
@@ -454,6 +457,7 @@ export async function handleExecuteBatch(
         skippedIds: res.skippedIds,
         warnings: [
           ...guideParseNotes,
+          ...nothingToDelete(res.skippedIds),
           ...(Array.isArray((res as { warnings?: unknown }).warnings)
             ? ((res as { warnings: unknown[] }).warnings.filter((v): v is string => typeof v === 'string'))
             : []),

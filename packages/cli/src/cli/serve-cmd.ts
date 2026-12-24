@@ -142,6 +142,7 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
     const timeoutMs = wholeNumber('--timeout-ms');
     const sessionIdleMs = wholeNumber('--session-idle-ms');
     const fromFile = (file: string): string => {
+      if (!fs.existsSync(file)) throw new Error(`there is no token file "${file}". Remedy: make one (\`(umask 077 && openssl rand -hex 32 > token)\`) or name the right file`);
       // A warning only: a secret that a container or a cluster mounts is often readable by all inside it.
       if (process.platform !== 'win32' && (fs.statSync(file).mode & 0o077) !== 0) {
         printStderr(`${CLI_NAME}: serve: warning: other users of this computer can read the token file. Make it yours alone: chmod 600 "${file}"`);

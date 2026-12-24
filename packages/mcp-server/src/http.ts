@@ -647,7 +647,8 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
         if (method === 'POST' && parts[1] === 'tools' && parts.length === 3) {
           const name = parts[2];
           const tool = Object.prototype.hasOwnProperty.call(tools, name) ? tools[name] : undefined;
-          if (!tool || NOT_OVER_HTTP.has(name)) throw new HttpError(404, 'E_NOT_FOUND', `No such tool "${name}".`, 'GET /v1/tools lists the tools.');
+          if (NOT_OVER_HTTP.has(name)) throw new HttpError(404, 'E_NOT_FOUND', `"${name}" is not served over HTTP: a client has no file of the server to name.`, 'Upload the document with POST /v1/documents.');
+          if (!tool) throw new HttpError(404, 'E_NOT_FOUND', `No such tool "${name}".`, 'GET /v1/tools lists the tools.');
           const body = await readBody(req, maxJson);
           let params: unknown = {};
           if (body.length > 0) {

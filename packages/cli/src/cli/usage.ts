@@ -530,7 +530,7 @@ export function commandHelpText(cmd: string): string | undefined {
       `Usage: ${CLI_NAME} template list | preview <name> [--style-guide <name|path>] --out <page.png> [--force] | recipe <name> [--style-guide <name|path>] [--page-size <paper|WxH>] [--landscape] [--margins <length>]`,
       '',
       'The built-in templates, to look at before using one with create --template.',
-      '  list             each template, one sentence, the fields that `fill` takes and how many passages there are to write.',
+      '  list             each template, one sentence and the fields that `fill` takes.',
       '  preview <name>   a PNG of the first page (the cover, where there is one); blank shows a page of sample content.',
       '                   --style-guide shows the look that a guide gives. It needs LibreOffice or Word; see doctor.',
       '  recipe <name>    the operations that draw the template on a blank document, as JSON for `batch`. They depend on the page and the guide,',

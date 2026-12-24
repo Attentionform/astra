@@ -152,6 +152,7 @@ export async function run(argv: string[]): Promise<number> {
         if (['inspect', 'validate', 'sanitize', 'batch', 'replace', 'append', 'fill', 'normalize', 'export', 'search', 'create', 'import', 'compose', 'skill', 'mcp', 'setup', 'update', 'guide', 'template', 'config', 'doctor', 'session', 'stats', 'visual', 'history', 'preview-revert', 'revert', 'redo'].includes(cmdArgs[0])) {
           return printCommandHelp(out, cmdArgs[0]);
         }
+        if (cmdArgs[0] === 'serve') return runServe(['serve', '--help']);
         return usage(out, `unknown help topic "${cmdArgs[0]}"`);
       default:
         return usage(out, `unknown command "${cmd}". Expected inspect|validate|sanitize|batch|replace|append|fill|normalize|export|search|create|import|compose|skill|guide|template|config|doctor|session|stats|visual|history|preview-revert|revert|redo|help|mcp|setup|update|serve.`);

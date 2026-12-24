@@ -36,6 +36,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- A revert or redo no longer drops content that another program wrote and history does not hold.
+- Commands that write a file keep its permissions.
+- Found by a first-use test: a delete of a missing id is said also beside a real delete; `setup --remove` keeps files you put into the skill folder; `help serve`, `session status` (lists open sessions), `update --check` (shows the newest version) and several error texts are clearer.
 - **Sanitize removes the document's preview picture.** The thumbnail showed the first page as it was, with what was removed still on it.
 - **A delete of an id that is not there changes nothing.** The file is not written again and history gets no entry; the answer names the id.
 - **Sanitize and hidden data.** Parts stored in UTF-16 are cleaned too; before, they were damaged and kept what they held. Text on the page that shows a document property (a title or author control) stays when the property is removed.

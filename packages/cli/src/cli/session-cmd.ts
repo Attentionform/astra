@@ -72,7 +72,7 @@ function sessionFolderIsMine(dir: string): boolean {
     return false;
   }
   if (ownsPrivately(dir)) return true;
-  const why = st.isSymbolicLink() ? 'is a link' : typeof process.getuid === 'function' && st.uid !== process.getuid() ? 'belongs to another user' : 'can be entered by others';
+  const why = st.isSymbolicLink() ? 'is a link' : !st.isDirectory() ? 'is not a folder' : typeof process.getuid === 'function' && st.uid !== process.getuid() ? 'belongs to another user' : 'can be entered by others';
   throw Object.assign(new Error(`the session folder "${dir}" ${why}, so others can answer in place of ASTra`), {
     code: 'E_SANDBOX',
     remedy: `if it is yours, run \`chmod 700 "${dir}"\`; if not, delete it, or set ASTRA_SESSION_DIR to a folder of your own`,
@@ -155,6 +155,10 @@ export async function runSessionDaemon(dir: string, idleMs: number): Promise<num
       const given = typeof hello.token === 'string' ? Buffer.from(hello.token) : Buffer.alloc(0);
       if (given.length !== token.length || !crypto.timingSafeEqual(given, Buffer.from(token))) {
         conn.end(`${JSON.stringify({ type: 'error', code: 'E_SANDBOX', message: 'The token is wrong.' })}\n`);
+        return;
+      }
+      if ((hello as { list?: unknown }).list === true) {
+        conn.end(`${JSON.stringify({ type: 'sessions', ids: store.ids() })}\n`);
         return;
       }
       if (hello.stop === true) {
@@ -279,6 +283,10 @@ async function alive(state: DaemonState): Promise<boolean> {
 }
 
 async function startDaemon(dir: string): Promise<DaemonState> {
+  // A socket has a short limit on the length of its path, and past it the program cannot listen.
+  if (process.platform !== 'win32' && Buffer.byteLength(endpointFor(dir)) > 100) {
+    throw Object.assign(new Error(`the session folder "${dir}" has too long a path for a local socket`), { code: 'E_IO', remedy: 'set ASTRA_SESSION_DIR to a folder with a short path, such as ~/.astra-session' });
+  }
   ensureDir(dir);
   const stale = readState(dir);
   if (stale) {
@@ -477,8 +485,11 @@ export async function cmdSession(out: GlobalOpts, args: string[]): Promise<numbe
           printJson(out, { ok: true, command: 'session', running: false });
           return EXIT_OK;
         }
-        print(out, `SESSION-DAEMON running pid=${state.pid} since ${state.startedAt} (version ${state.version})`);
-        printJson(out, { ok: true, command: 'session', running: true, pid: state.pid, startedAt: state.startedAt, version: state.version });
+        const listed = (await exchange(state, { list: true }, [], 5000)).find((l) => l.type === 'sessions');
+        const sessions = Array.isArray(listed?.ids) ? (listed.ids as string[]) : [];
+        print(out, `SESSION-DAEMON running pid=${state.pid} since ${state.startedAt} (version ${state.version}), ${sessions.length} open`);
+        for (const id of sessions) print(out, `  ${id}`);
+        printJson(out, { ok: true, command: 'session', running: true, pid: state.pid, startedAt: state.startedAt, version: state.version, sessions });
         return EXIT_OK;
       }
       case 'stop': {
@@ -508,7 +519,10 @@ export async function cmdSession(out: GlobalOpts, args: string[]): Promise<numbe
       const lost = lostMessage();
       return failWithCode(out, lost.message, 'E_NOT_FOUND', undefined, lost.remedy);
     }
-    return failWithCode(out, err instanceof Error ? err.message : String(err), 'E_IO', undefined, 'run `astra session status`; if it is not running, open the document again');
+    // A refusal that says what to do keeps its own code and advice.
+    const own = err as { code?: string; remedy?: string };
+    const coded = own.code === 'E_SANDBOX' || own.code === 'E_IO' ? own.code : 'E_IO';
+    return failWithCode(out, err instanceof Error ? err.message : String(err), coded, undefined, own.remedy ?? 'run `astra session status`; if it is not running, open the document again');
   }
 }
 

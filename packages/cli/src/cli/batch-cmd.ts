@@ -1339,6 +1339,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     const batchWarnings: string[] = Array.isArray((res as { warnings?: unknown }).warnings)
       ? ((res as { warnings: unknown[] }).warnings.filter((v): v is string => typeof v === 'string'))
       : [];
+    if (res.skippedIds.length > 0) batchWarnings.push(`nothing to delete: there is no ${res.skippedIds.join(', ')} in the document`);
     // A signed package, or one whose namespace prefixes were rewritten at open, says so in the batch output as well.
     const pkgNotes = packageNotes(parser.getPackageReport());
     if (pkgNotes) batchWarnings.unshift(...pkgNotes.warnings);

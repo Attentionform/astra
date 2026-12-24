@@ -701,7 +701,7 @@ export function validateDocPath(rawPath: unknown, extensions: readonly string[] 
   const containingRoot = findMcpContainingRoot(canonical);
   if (!containingRoot) {
     throw Object.assign(
-      new Error(`Document path is outside the allowed directories (${getMcpAllowedRoots().join(', ')})`),
+      new Error(`Document path is outside the allowed directories (${getMcpAllowedRoots().join(', ')})${path.isAbsolute(rawPath.trim()) || rawPath.trim().startsWith('~') ? '' : '. A relative path is read from the folder the server works in: give the full path'}`),
       {
         code: 'E_SANDBOX',
         remedy: folderRemedy('Place the file inside an allowed folder, or ask the person who set up ASTra to add that folder.'),
@@ -1104,6 +1104,11 @@ export class McpSessionStore {
 
   public size(): number {
     return this.sessions.size;
+  }
+
+  /** The ids of the open sessions. */
+  public ids(): string[] {
+    return [...this.sessions.keys()];
   }
 
   public totalBytes(): number {
