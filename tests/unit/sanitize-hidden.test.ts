@@ -1,6 +1,10 @@
 /** Hidden text is text a reader does not see and anyone can switch on: sanitize removes or keeps it as told. */
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { createAgentToolkit } from '../../packages/engine/src/agent/toolkit';
 import { DocxParser } from '../../packages/engine/src/parser';
 import { sanitizeDocxBuffer, findReviewContent, SanitizeChoiceError } from '../../packages/engine/src/sanitizer';
 import { assertValidDocx } from '../../packages/engine/src/internal';
@@ -104,5 +108,21 @@ describe('sanitize and hidden text', () => {
       parts: { 'word/header1.xml': header },
     });
     expect(everything(remove(source).buffer)).not.toContain('MARK-HEAD');
+  });
+});
+
+describe('the sanitize tool', () => {
+  it('says how much hidden text it removed', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-hidden-'));
+    const file = path.join(dir, 'h.docx');
+    fs.writeFileSync(file, docx(p(run('Shown. ') + run('MARK-SECRET', '<w:vanish/>'))));
+    const tools = createAgentToolkit({ roots: [dir], profile: 'full' });
+    try {
+      const opened = (await tools.call('open_document', { path: file })) as { result: { sessionId: string } };
+      const reply = await tools.call('sanitize_document', { sessionId: opened.result.sessionId, hiddenText: 'remove' });
+      expect(reply).toMatchObject({ ok: true, result: { removedHiddenText: 1 } });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

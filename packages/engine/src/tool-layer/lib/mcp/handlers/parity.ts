@@ -314,6 +314,7 @@ export async function handleSanitizeDocument(
         unresolvedRevisions: report.unresolvedRevisions ?? [],
         revisionByKind: report.revisionByKind ?? {},
         strippedComments: report.strippedComments,
+        removedHiddenText: report.removedHiddenText,
         strippedMacros: [...report.strippedMacros],
         macroParts: [...report.macroParts],
         kept: report.kept,
