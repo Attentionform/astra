@@ -38,6 +38,9 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 - `sanitize` asks what to do with hidden text, as it does with comments: `--hidden-text remove|keep` (`hiddenText`, Python `hidden_text`). `--profile recipient` removes it.
 - `batch --matrix` fills `{{column}}` in the document itself, not only in the operations and `--out`; the ops file may be left out, a CSV value may span lines, and a `{{name}}` with no column refuses the run.
+- The built-in `newsletter` and `report` templates have no sample text outside a placeholder: `fill` lists their headlines, quote, table title and key point, and updates the contents entry of a heading it fills.
+- `batch --stream` writes only when something changed: an empty stream leaves the file, its backup and its history alone (`revision: 0`).
+- `preview_revert` returns the saved version as `commitId`, the name every other result uses (it was `targetOid`).
 
 ### Fixed
 

@@ -605,7 +605,7 @@ export async function cmdPreviewRevert(out: GlobalOpts, args: string[]): Promise
       ok: true,
       command: 'preview-revert',
       file,
-      targetOid,
+      commitId: targetOid,
       targetMessage: subject,
       targetAuthor: commits[steps].author,
       steps,

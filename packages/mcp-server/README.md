@@ -424,7 +424,7 @@ Simulates a rollback without applying changes.
 | `steps` | `number` | No | Number of commits to roll back. |
 | `commitId` | `string` | No | Specific commit hash target to preview reversion. |
 
-**Returns:** `{ ok: true, targetOid, affectedFiles, dirty }`
+**Returns:** `{ ok: true, commitId, affectedFiles, dirty }`
 
 ---
 

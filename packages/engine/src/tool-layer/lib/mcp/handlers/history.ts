@@ -766,7 +766,7 @@ export async function handlePreviewRevert(
   | {
       ok: true;
       sessionId: string;
-      targetOid: string;
+      commitId: string;
       targetMessage: string;
       targetAuthor: string;
       stepsBack: number;
@@ -924,7 +924,7 @@ export async function handlePreviewRevert(
       return {
         ok: true as const,
         sessionId: handle.sessionId,
-        targetOid,
+        commitId: targetOid,
         targetMessage:
           typeof targetEntry?.message === 'string'
             ? targetEntry.message.replace(/\s+$/, '')

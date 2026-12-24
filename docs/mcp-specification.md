@@ -715,7 +715,7 @@ Performs a read-only dry-run check of reverting to a previous commit without mod
 {
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
-  "targetOid": "1c0b9a8f7e6d5c4b8f3b2a1c9e8d7c6b5a4f3e2d",
+  "commitId": "1c0b9a8f7e6d5c4b8f3b2a1c9e8d7c6b5a4f3e2d",
   "stepsBack": 1,
   "changedValuesPositional": false,
   "snapshotComplete": true,

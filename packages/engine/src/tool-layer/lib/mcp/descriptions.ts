@@ -112,7 +112,7 @@ export const GIT_HISTORY_DESCRIPTIONS: Record<GitHistoryToolName, string> = {
   preview_revert: withSharedDocs(
     'Show what revert_document would restore, without changing anything. ' +
       'Target one commit with steps:N (N saved commits back from the head; 1 is the previous one) or commitId (40 hex characters), not both. ' +
-      'Returns {ok:true,targetOid,targetMessage,stepsBack,affectedFiles,changedValues:[{nodeId,before,after}],dirty,dirtyHandling,totalCommits} ' +
+      'Returns {ok:true,commitId,targetMessage,stepsBack,affectedFiles,changedValues:[{nodeId,before,after}],dirty,dirtyHandling,totalCommits} ' +
       '(changedValues are bounded and say when they pair by position, not identity). Preview first when unsaved edits would be discarded. ' +
       'Example {"sessionId":"sess_abc","steps":1}.'
   ),
