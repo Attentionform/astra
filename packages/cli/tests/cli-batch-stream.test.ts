@@ -344,11 +344,24 @@ describe('batch --stream session', () => {
     expect(await docContains(file, 'Blank Document')).toBe(false);
   });
 
-  it('empty stream saves once and exits 0', async () => {
+  it.each([
+    ['an empty stream', []],
+    ['a save with nothing to save', ['{"control":"save"}']],
+  ])('%s leaves the file untouched and exits 0', async (_what, lines) => {
     const file = writeBlankDocx('astra-stream-empty');
-    const { code, acks } = await runLines(file, []);
+    const long = new Date('2020-01-01T00:00:00Z');
+    fs.utimesSync(file, long, long);
+    const { code, acks } = await runLines(file, lines);
     expect(code).toBe(0);
-    expect(acks.length).toBe(1);
-    expect(acks[0]).toMatchObject({ ok: true, control: 'eof', batchesApplied: 0, batchesFailed: 0, revision: 1, exitCode: 0 });
+    expect(acks[acks.length - 1]).toMatchObject({ ok: true, control: 'eof', batchesFailed: 0, revision: 0, exitCode: 0 });
+    expect(fs.statSync(file).mtime.getTime()).toBe(long.getTime());
+  });
+
+  it('a save and then the end of the stream write once', async () => {
+    const file = writeBlankDocx('astra-stream-once');
+    const { code, acks } = await runLines(file, ['[{"action":"insert","type":"paragraph","anchor":"end","position":"after","text":"once"}]', '{"control":"save"}']);
+    expect(code).toBe(0);
+    expect(acks[acks.length - 1]).toMatchObject({ control: 'eof', revision: 1 });
+    expect(await docContains(file, 'once')).toBe(true);
   });
 });

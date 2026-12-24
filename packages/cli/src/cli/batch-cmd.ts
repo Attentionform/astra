@@ -1761,7 +1761,6 @@ export async function runStreamSession(
   let batchesApplied = 0;
   // Whether any line changed the document, and whether any line was only deletes of ids that are not there.
   let changedByLine = false;
-  let skippedOnly = false;
   let batchesFailed = 0;
   let consecutiveFailures = 0;
   let revision = 0;
@@ -1786,9 +1785,10 @@ export async function runStreamSession(
   const flushToDisk = async (): Promise<
     { ok: true } | { ok: false; code: KnownCliCode; message: string; remedy: string }
   > => {
-    // As a single batch: deletes of ids that are not there, and nothing else, leave the file and its history as they were.
+    // Nothing changed since the last write: the file, its backup and its history stay as they were. Another output than the input is
+    // still written once, because it was asked for, and so is the removal of macros.
     const stripping = opts.macroOpts !== undefined && 'stripMacros' in opts.macroOpts;
-    if (skippedOnly && !changedByLine && !stripping && path.resolve(target) === path.resolve(file)) return { ok: true };
+    if (!changedByLine && (lastWritten !== undefined || (!stripping && path.resolve(target) === path.resolve(file)))) return { ok: true };
     try {
       if (!skipValidate) {
         const validation = await withGatedEngineOutput(out, () => parser.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
@@ -1841,6 +1841,7 @@ export async function runStreamSession(
       }
       await writeDocx(target, finalBytes);
       lastWritten = finalBytes;
+      changedByLine = false;
       await recordBatchRevision({ file, target, parser, message: `batch (stream): ${batchesApplied} batch(es)`, noHistory: opts.noHistory === true });
       revision += 1;
       return { ok: true };
@@ -1944,7 +1945,7 @@ export async function runStreamSession(
         engine = new OperationEngine(freshAst, fresh, opts.styleGuide !== undefined ? { styleGuide: opts.styleGuide } : undefined);
       }
       if (engineOps.length === 0) {
-        changedByLine = true;
+        if (clearCount > 0) changedByLine = true;
         return { ok: true, appliedCount: clearCount };
       }
       const input = batchData as {
@@ -1961,8 +1962,7 @@ export async function runStreamSession(
         )
       );
       if (!res.success) return { ...describeStreamEngineFailure(res), rollbackTriggered: res.rollbackTriggered };
-      if (res.appliedCount + clearCount === 0 && res.skippedIds.length > 0) skippedOnly = true;
-      else changedByLine = true;
+      if (res.appliedCount + clearCount > 0) changedByLine = true;
       return { ok: true, appliedCount: res.appliedCount + clearCount };
     } catch (err: unknown) {
       const rawMsg = err instanceof Error ? err.message : String(err);
