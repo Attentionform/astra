@@ -1289,9 +1289,12 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       });
       return EXIT_OK;
     }
-    // Deletes of ids that are not there, and nothing else: the file is not written again and history gets no entry. With another output
-    // file, or an option about macros, something is still to be written, so the usual way goes on.
-    if (res.appliedCount === 0 && clearCount === 0 && res.skippedIds.length > 0 && path.resolve(target) === path.resolve(file) && ctx.macroOpts === undefined) {
+    // Deletes of ids that are not there, and nothing else: the file is not written again and history gets no entry. Another output file is
+    // a copy of it. Macros to strip are still to be taken out, and a copy of macro parts goes the usual way, which checks its name.
+    const elsewhere = path.resolve(target) !== path.resolve(file);
+    const macros = ctx.macroOpts !== undefined && 'stripMacros' in ctx.macroOpts ? true : elsewhere && parser.getMacroParts().length > 0;
+    if (res.appliedCount === 0 && clearCount === 0 && res.skippedIds.length > 0 && !macros) {
+      if (elsewhere) await writeDocx(target, docx);
       const warning = `nothing to delete: there is no ${res.skippedIds.join(', ')} in the document`;
       print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=0 skipped=${res.skippedIds.length})${rowSuffix}`);
       printStderr(`${CLI_NAME}: NOTE: ${warning}`);
@@ -1719,6 +1722,9 @@ export async function runStreamSession(
   const openAst = await withGatedEngineOutput(out, () => parser.getAST());
   let engine = new OperationEngine(openAst, parser, opts.styleGuide !== undefined ? { styleGuide: opts.styleGuide } : undefined);
   let batchesApplied = 0;
+  // Whether any line changed the document, and whether any line was only deletes of ids that are not there.
+  let changedByLine = false;
+  let skippedOnly = false;
   let batchesFailed = 0;
   let consecutiveFailures = 0;
   let revision = 0;
@@ -1743,6 +1749,9 @@ export async function runStreamSession(
   const flushToDisk = async (): Promise<
     { ok: true } | { ok: false; code: KnownCliCode; message: string; remedy: string }
   > => {
+    // As a single batch: deletes of ids that are not there, and nothing else, leave the file and its history as they were.
+    const stripping = opts.macroOpts !== undefined && 'stripMacros' in opts.macroOpts;
+    if (skippedOnly && !changedByLine && !stripping && path.resolve(target) === path.resolve(file)) return { ok: true };
     try {
       if (!skipValidate) {
         const validation = await withGatedEngineOutput(out, () => parser.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
@@ -1898,6 +1907,7 @@ export async function runStreamSession(
         engine = new OperationEngine(freshAst, fresh, opts.styleGuide !== undefined ? { styleGuide: opts.styleGuide } : undefined);
       }
       if (engineOps.length === 0) {
+        changedByLine = true;
         return { ok: true, appliedCount: clearCount };
       }
       const input = batchData as {
@@ -1914,6 +1924,8 @@ export async function runStreamSession(
         )
       );
       if (!res.success) return { ...describeStreamEngineFailure(res), rollbackTriggered: res.rollbackTriggered };
+      if (res.appliedCount + clearCount === 0 && res.skippedIds.length > 0) skippedOnly = true;
+      else changedByLine = true;
       return { ok: true, appliedCount: res.appliedCount + clearCount };
     } catch (err: unknown) {
       const rawMsg = err instanceof Error ? err.message : String(err);

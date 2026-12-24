@@ -1,4 +1,5 @@
 import { asUtf8XmlPart } from './ooxml/part-text';
+import { resolvePartName } from './ooxml/prune-unused-parts';
 import { resolveRevisions, type UnresolvedRevision } from './ooxml/revisions';
 import { commentThreadMap, commentThreadsCoveredBy, deleteCommentThread } from './ooxml/comments';
 import type { DocxZipAdapter } from './parser/types';
@@ -1776,16 +1777,20 @@ function unbindProperties(files: Map<string, Buffer>, changedParts: ReadonlySet<
 
 /**
  * Removes the preview picture of the document, with its relationship and content type. It shows the first page as it was when the file was
- * saved, with everything that sanitize takes out still on it.
+ * saved, with everything that sanitize takes out still on it. A picture that the body uses as well stays, without the preview relationship.
  */
 function dropThumbnails(files: Map<string, Buffer>, touched: Set<string>): void {
+  // Part names are not told apart by capitals.
+  const known = new Map([...files.keys()].map((name) => [name.toLowerCase(), name]));
   const names = new Set([...files.keys()].filter((name) => /^docProps\/thumbnail\.[^/]+$/i.test(name)));
   const rels = files.get('_rels/.rels')?.toString('utf8');
   if (rels !== undefined) {
     const next = removeElements(rels, 'Relationship', (element) => {
       if (!/\bType\s*=\s*(["'])[^"']*\/metadata\/thumbnail\1/.test(element)) return false;
       const target = /\bTarget\s*=\s*(["'])([^"']*)\1/.exec(element)?.[2];
-      if (target !== undefined) names.add(target.replace(/^\//, ''));
+      const part = target === undefined ? null : resolvePartName(decodeCharacterReferences(target), '');
+      const name = part === null ? undefined : known.get(part.toLowerCase());
+      if (name !== undefined) names.add(name);
       return true;
     }).xml;
     if (next !== rels) {
@@ -1793,10 +1798,21 @@ function dropThumbnails(files: Map<string, Buffer>, touched: Set<string>): void 
       touched.add('_rels/.rels');
     }
   }
+  if (names.size === 0) return;
+  for (const [relsName, data] of files) {
+    const source = /^(.*?)_rels\/([^/]*)\.rels$/i.exec(relsName);
+    if (!source || relsName === '_rels/.rels') continue;
+    for (const match of data.toString('utf8').matchAll(/\bTarget\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+      const part = resolvePartName(decodeCharacterReferences(match[1] ?? match[2] ?? ''), `${source[1]}${source[2]}`);
+      const used = part === null ? undefined : known.get(part.toLowerCase());
+      if (used !== undefined) names.delete(used);
+    }
+  }
   for (const name of names) if (files.delete(name)) touched.add(name);
   const types = files.get('[Content_Types].xml')?.toString('utf8');
   if (types === undefined) return;
-  const next = removeElements(types, 'Override', (element) => names.has(/\bPartName\s*=\s*(["'])\/?([^"']*)\1/.exec(element)?.[2] ?? '')).xml;
+  const gone = new Set([...names].map((name) => name.toLowerCase()));
+  const next = removeElements(types, 'Override', (element) => gone.has((/\bPartName\s*=\s*(["'])\/?([^"']*)\1/.exec(element)?.[2] ?? '').toLowerCase())).xml;
   if (next === types) return;
   files.set('[Content_Types].xml', Buffer.from(next, 'utf8'));
   touched.add('[Content_Types].xml');
@@ -2272,6 +2288,12 @@ export function sanitizeEmbeddedWorkbookBytes(
     if (next !== xml || utf8 !== data) {
       changed = true;
       inner.updateFile(innerName, Buffer.from(next, 'utf8'));
+    }
+  }
+  if (o.purgeAuthors || o.purgeExif || o.purgeBodyPII) {
+    for (const entry of inner.getEntries().filter((e) => /^docProps\/thumbnail\.[^/]+$/i.test(e.entryName))) {
+      inner.deleteFile(entry.entryName);
+      changed = true;
     }
   }
   if (!changed) return { buf, purgedPII };

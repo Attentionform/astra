@@ -92,3 +92,42 @@ describe('the preview picture of a document', () => {
     expect(out.report.filesTouched).toContain(name);
   });
 });
+
+describe('a preview picture written another way', () => {
+  const type = 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail';
+  const picture = Buffer.from('ffd8ffe000104a464946', 'hex');
+  const pointed = (name: string, target: string) =>
+    blank((zip) => {
+      put(zip, name, picture);
+      put(zip, '_rels/.rels', Buffer.from(read(zip.toBuffer(), '_rels/.rels').toString('utf8').replace('</Relationships>', `<Relationship Id="rIdT" Type="${type}" Target="${target}"/></Relationships>`)));
+      put(zip, '[Content_Types].xml', Buffer.from(read(zip.toBuffer(), '[Content_Types].xml').toString('utf8').replace('</Types>', '<Default Extension="jpeg" ContentType="image/jpeg"/></Types>')));
+    });
+
+  it.each([
+    ['docProps/preview.jpeg', './docProps/preview.jpeg'],
+    ['docProps/preview.jpeg', 'docProps/../docProps/preview.jpeg'],
+    ['docProps/preview.jpeg', '/DocProps/Preview.jpeg'],
+    ['docProps/pre view.jpeg', 'docProps/pre%20view.jpeg'],
+    ['docProps/preview.jpeg', 'docProps/preview&#46;jpeg'],
+  ])('is removed: %s named as %s', (name, target) => {
+    expect(new AdmZip(sanitizeDocxBuffer(pointed(name, target)).buffer).getEntry(name)).toBeNull();
+  });
+
+  it('stays when the body uses the same file, and only the preview relationship goes', () => {
+    const docx = pointed('word/media/image1.jpeg', 'word/media/image1.jpeg');
+    const zip = new AdmZip(docx);
+    zip.updateFile('word/_rels/document.xml.rels', Buffer.from(zip.readAsText('word/_rels/document.xml.rels').replace('</Relationships>', '<Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.jpeg"/></Relationships>')));
+    const out = new AdmZip(sanitizeDocxBuffer(zip.toBuffer()).buffer);
+    expect(out.getEntry('word/media/image1.jpeg')).not.toBeNull();
+    expect(out.readAsText('_rels/.rels')).not.toContain('thumbnail');
+  });
+
+  it('is removed from a workbook inside the document', () => {
+    const inner = new AdmZip();
+    inner.addFile('[Content_Types].xml', Buffer.from('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'));
+    inner.addFile('docProps/thumbnail.jpeg', picture);
+    const name = 'word/embeddings/Microsoft_Excel_Worksheet.xlsx';
+    const out = sanitizeDocxBuffer(blank((zip) => put(zip, name, inner.toBuffer()))).buffer;
+    expect(new AdmZip(read(out, name)).getEntry('docProps/thumbnail.jpeg')).toBeNull();
+  });
+});

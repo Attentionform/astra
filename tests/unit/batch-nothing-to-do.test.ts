@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { spawnSync } from 'child_process';
 import AdmZip from 'adm-zip';
 import { run } from '../../packages/cli/src/cli';
 import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
@@ -57,6 +58,23 @@ describe('a batch that finds nothing to delete', () => {
     zip.writeZip(at('m.docx'));
     expect(await run(['batch', at('m.docx'), at('ops.json'), '--strip-macros'])).toBe(0);
     expect(new AdmZip(at('m.docx')).getEntry('word/vbaProject.bin')).toBeNull();
+  });
+
+  it('writes nothing with --allow-macros either, which strips nothing', async () => {
+    const before = fs.readFileSync(at('a.docx'));
+    expect(await run(['batch', at('a.docx'), at('ops.json'), '--allow-macros'])).toBe(0);
+    expect(fs.readFileSync(at('a.docx')).equals(before)).toBe(true);
+  });
+
+  it('writes nothing from a stream either', async () => {
+    const before = fs.readFileSync(at('a.docx'));
+    const recorded = await commits();
+    // A stream is read from standard input, so this one runs the built program.
+    const input = `${JSON.stringify([{ action: 'delete', target: 'NOPE' }])}\n{"control":"save"}\n`;
+    const ran = spawnSync(process.execPath, [path.resolve('packages/cli/dist/cli.js'), 'batch', at('a.docx'), '-', '--stream'], { input, encoding: 'utf8', timeout: 60_000 });
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(fs.readFileSync(at('a.docx')).equals(before)).toBe(true);
+    expect(await commits()).toBe(recorded);
   });
 
   it('leaves a session as it was', async () => {
