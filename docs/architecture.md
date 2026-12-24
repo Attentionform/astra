@@ -85,22 +85,22 @@ When a document is parsed, ASTra walks the `w:body` container and indexes all no
 These IDs persist throughout the entire lifecycle of an editing session. An AI agent can inspect a document, retrieve a stable node ID, and target mutations with 100% precision without relying on fragile string offsets.
 
 ### 2.3 Optimistic Concurrency Control
-Every node in the `DocumentAST` maintains an internal `version` counter and SHA-256 content checksum. If multiple agent loops or automated scripts attempt to modify the same node concurrently, mutations fail closed with a version mismatch notification, preventing race-condition overwrites.
+Every node in the `DocumentAST` maintains a `version` counter and a SHA-256 content checksum. An operation that passes `expectedVersion` fails closed with a version mismatch when the node changed since it was read, so one edit does not silently overwrite another.
 
 ---
 
 ## 3. Token-Optimized Outline Notation (TOON)
 
 ### 3.1 The Context Window Challenge
-Standard OpenXML markup contains an extreme ratio of syntax noise to substantive text. A typical 100-page corporate filing requires over **63,000 raw XML tokens** for `word/document.xml`. Dumping raw XML into an LLM prompt degrades model attention and rapidly exhausts context budgets.
+Standard OpenXML markup contains far more syntax than text. Putting the raw XML of `word/document.xml` into an LLM prompt wastes the context window on markup.
 
 ### 3.2 Tiered Representation
 ASTra's TOON engine converts verbose XML trees into a compact, human- and LLM-readable tabular notation across three fidelity tiers:
 
-| Tier | Format & Characteristics | Relative Token Overhead | Use Case |
+| Tier | Format & Characteristics | Relative Size | Use Case |
 |---|---|:---:|---|
-| **`compact`** | Minimal pipe-delimited table containing node ID, version, type, and text. Table cells rendered as coordinate pairs (`r1c1 Metric \| r1c2 Value`). | **~10% of raw XML** | Global document scanning, outline generation, navigation. |
-| **`standard`** | Compact outline plus terse inline formatting tags (`[B]`, `[I]`, `[C:hex]`, `[SZ:n]`, `[HDR]`, `[ZEBRA]`). | **< 1.5x compact** | General agent editing turns, styling inspection. |
+| **`compact`** | Minimal pipe-delimited table containing node ID, version, type, and text. Table cells rendered as coordinate pairs (`r1c1 Metric \| r1c2 Value`). | Smallest of the three | Global document scanning, outline generation, navigation. |
+| **`standard`** | Compact outline plus terse inline formatting tags (`[B]`, `[I]`, `[C:hex]`, `[SZ:n]`, `[HDR]`, `[ZEBRA]`). | Somewhat larger than `compact` | General agent editing turns, styling inspection. |
 | **`full`** | Deep structural dump detailing margins, borders, run properties, and twip geometries. Scoped strictly to one section at a time. | **High (section-scoped)** | Surgical formatting audits and micro-layout adjustments. |
 
 ### 3.3 Dynamic Token Budgeting
@@ -110,7 +110,7 @@ When an agent is operating under strict context limits, the engine provides `gen
 
 ## 4. Transactional Operation Engine
 
-### 4.1 The 27-Operation Discriminated Union
+### 4.1 The 28-Operation Discriminated Union
 ASTra operations are modeled as a strongly-typed Zod discriminated union (`action`), guaranteeing complete schema validation before any DOM mutation occurs:
 
 ```typescript
@@ -141,7 +141,8 @@ type Operation =
   | BookmarkOperation     // Creates anchor bookmarks for cross-refs
   | CommentOperation      // Adds review comments with author metadata
   | TrackedChangeOperation// Records w:ins and w:del revisions
-  | MetadataOperation;    // Updates core/extended document properties
+  | MetadataOperation     // Updates core/extended document properties
+  | FillOperation;        // Gives the placeholders of the document their values
 ```
 
 ### 4.2 Atomic Snapshotting & Rollback
@@ -211,6 +212,7 @@ The `sanitizer` module provides an automated cleaning engine that removes identi
 - **Author Masking**: Replaces author and commenter names across revisions, comments, and core metadata (`dc:creator`, `cp:lastModifiedBy`) with empty strings or a generic identifier.
 - **Image Metadata Scrubbing**: Strips EXIF, XMP, and Photoshop metadata chunks from embedded PNG, JPEG, GIF and WebP pictures.
 - **Beside the Pages**: Removes the preview picture, printer settings, mail-merge source, XML comments and stored data no control shows, and lists what stays (`stillHolds`).
+- **Choices**: Tracked changes, comments, macros and hidden text are removed or kept only as the caller says; a document that has some and no choice is refused (`E_NEEDS_CHOICE`).
 - **PII Redaction (`--redact-pii`)**: Redacts telephone numbers, email addresses, SSNs, and credit cards from body text while preserving statutory contract and legal clause citations (e.g. `FAR 52.204-21` and `DFARS 252.204-7012`).
 
 ---

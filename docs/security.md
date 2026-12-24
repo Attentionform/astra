@@ -111,8 +111,9 @@ The ASTra `sanitizer` module removes identifying information from documents befo
 - **Picture Metadata**: Strips camera metadata, GPS locations, and editing timestamps from embedded PNG, JPEG, GIF and WebP pictures, also when the file name says another type.
 - **Preview Picture**: Removes the thumbnail, which shows the first page as it was.
 - **Beside the Pages**: Removes stored data that no content control shows (the sources of a bibliography stay), printer settings, the mail-merge source, comments in the XML, and computer paths in the names and descriptions of pictures.
+- **Hidden Text** (on your choice): Text set to Hidden in Word, by itself or by its style, and hidden table rows go or stay as you say (`--hidden-text remove|keep`, `hiddenText`, `hidden_text`; `--profile recipient` removes it). What only the removed text led to, such as its footnote or the address of its link, goes with it.
 
-Some content only you can judge, so it stays and is listed in `stillHolds` (the command line prints it): hidden text, descriptions of pictures, what fields such as `AUTHOR` or `FILENAME` last showed, embedded files with their contents, and data inside TIFF, EMF and WMF pictures.
+Some content only you can judge, so it stays and is listed in `stillHolds` (the command line prints it): descriptions of pictures, what fields such as `AUTHOR` or `FILENAME` last showed, embedded files with their contents, and data inside TIFF, EMF and WMF pictures.
 
 ### 5.2 Body PII Redaction (`--redact-pii`)
 Only on request (`--redact-pii`, `redactPii`, `redact_pii`) does sanitize change visible text:
@@ -120,7 +121,7 @@ Only on request (`--redact-pii`, `redactPii`, `redact_pii`) does sanitize change
 - **Clause Number Protection**: Clause references such as `FAR 52.204-21` and `DFARS 252.204-7012` are recognized and are not mistaken for telephone numbers.
 
 ### 5.3 Tracked Changes and Comments
-Sanitize removes or keeps tracked changes and comments only as told (`--profile recipient`, `--revisions`, `--comments`); a document that has them and no choice is refused unchanged. When you keep them, review the result before you send it:
+Sanitize removes or keeps tracked changes, comments, macros and hidden text only as told (`--profile recipient`, `--revisions`, `--comments`, `--macros`, `--hidden-text`); a document that has some of them and no choice for them is refused unchanged (`E_NEEDS_CHOICE`). When you keep them, review the result before you send it:
 - A kept tracked deletion still holds the deleted text, so a reader of the file can read what was removed. With redaction on, the detected personal data inside deleted and inserted text is redacted too.
 - The dates of kept revisions and comments stay in the file. Only the authors are emptied.
 - Comment text is kept as written, apart from the redaction above. Names and other personal data that the detector does not recognize stay in it.
@@ -169,4 +170,4 @@ A document can carry tracked changes and comments that a reader of the final tex
 - **For MCP clients.** The tool descriptions carry the same sentence. Set `showMarkup` when the user asked to see tracked changes or comments, and tell the user to check the output before it is shared.
 - **Word.** To draw the review view, ASTra changes the view settings of its own hidden Word (markup mode, comment display, whose changes are shown) and restores them before it closes the document. It never touches a Word the user has open. The result lists a setting that Word did not take in `markup.warnings`.
 
-ASTra does not remove author names or comments from the file. To share a document without them, accept or reject the changes and delete the comments in the document first.
+A render never changes the file. To share a document without author names, tracked changes or comments, make a clean copy with `astra sanitize` ([section 5](#5-data-privacy--sanitization)).

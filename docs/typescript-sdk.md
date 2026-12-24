@@ -118,7 +118,7 @@ const messages: Anthropic.MessageParam[] = [
 
 for (;;) {
   const reply = await client.messages.create({
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     max_tokens: 4096,
     tools: kit.asAnthropicTools(),
     messages,

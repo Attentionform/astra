@@ -19,7 +19,7 @@ Handle failures by `code`, not by message text. Every coded error carries a `cod
 | `E_SECURITY` | Blocked content (XXE, unsafe relationship, references that cannot be checked before a render). | Remove the blocked content or handle the file in a sandbox. |
 | `E_STATE` | Operation invalid in the current state (for example, saving an in-memory document without a path). | Check live vs saved state and retry. |
 | `E_DEPENDENCY` | Missing optional dependency (LibreOffice, Word on Windows, Poppler) or unsupported call environment. | Install the missing tool (`astra doctor` reports what is missing) and retry. |
-| `E_NEEDS_CHOICE` | Sanitize needs to know what to do with tracked changes, comments or macros. Nothing changed. | Say `profile: "recipient"`, or `revisions`, `comments`, `macros`. |
+| `E_NEEDS_CHOICE` | Sanitize needs to know what to do with tracked changes, comments, macros or hidden text. Nothing changed. | Say `profile: "recipient"`, or `revisions`, `comments`, `macros`, `hiddenText`. |
 | `E_RENDER` | LibreOffice or Word failed or did not finish while drawing. Nothing was written. | Retry, repair the document in Word, or export to HTML. |
 | `E_TIMEOUT` | A request did not finish in time; the work may still complete. | Read the document before you repeat an edit. |
 | `E_BUSY` | The HTTP server is at its limit of concurrent requests. | Try again in a moment. |

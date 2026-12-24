@@ -58,7 +58,7 @@ def run_tenant_edit(upload_bytes: bytes, run_model) -> bytes:
         return tools.document(session_id).to_bytes()
 ```
 
-**Important implementation note:** in Python, `open_bytes()` currently writes through a private temporary folder owned by that `Astra` instance (deleted when `Astra` closes). Create one `Astra` instance per tenant boundary (or recycle short-lived instances) rather than assuming zero disk touch, and never pass `path` parameters from end users.
+**Implementation note:** in Python, `open_bytes()` passes the bytes through a private temporary file that is deleted as soon as the program has read it, so the document is then in memory only, but it does touch the disk. Create one `Astra` instance per tenant boundary, and never pass `path` parameters from end users.
 
 ## Isolation, limits, and operational checklist
 
