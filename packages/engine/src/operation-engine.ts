@@ -1,5 +1,5 @@
 import { elementsNamed } from './ooxml/elements-named';
-import { contentsHeadings, renameContentsEntries } from './operations/contents-entries';
+import { contentsHeadings, staleContentsEntries } from './operations/contents-entries';
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
 import { fitAskedMedia, forgetMediaFit } from './operations/media-fit';
 import { withPalette } from './operations/colour';
@@ -2123,8 +2123,11 @@ export class OperationEngine {
       warnings.push(...collectRouteWarnings(out).filter((w) => !/^Replaced \d+ occurrences? of /.test(w)));
       revisionIds.push(...((out as { revisionIds?: number[] } | null | undefined)?.revisionIds ?? []));
     }
-    // A heading that was a placeholder reads anew on the contents page too.
-    renameContentsEntries(this.ast, headings);
+    // A heading that was a placeholder reads anew on the contents page too, tracked when the fill is.
+    for (const entry of staleContentsEntries(this.ast, headings)) {
+      const out = this.routeOperationCore({ action: 'replace', ...entry, ...stamp } as unknown as BaseOperation, allowedDir);
+      revisionIds.push(...((out as { revisionIds?: number[] } | null | undefined)?.revisionIds ?? []));
+    }
     return { ...(warnings.length > 0 ? { warnings: [...new Set(warnings)] } : {}), ...(revisionIds.length > 0 ? { revisionIds } : {}) };
   }
 

@@ -126,3 +126,77 @@ describe('the sanitize tool', () => {
     }
   });
 });
+
+const style = (type: string, id: string, inner: string) => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/>${inner}</w:style>`;
+const cell = (text: string, more = '') => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${more}</w:tcPr>${p(run(text))}</w:tc>`;
+const table = (tblPr: string, rows: string) => `<w:tbl><w:tblPr>${tblPr}<w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>${rows}</w:tbl><w:p/>`;
+const footnotes = (inner: string) => `<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${R}"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote><w:footnote w:id="1">${inner}</w:footnote></w:footnotes>`;
+const withNote = (bodyXml: string, note: string, extra: Record<string, string> = {}) =>
+  docx(bodyXml, {
+    rels: `<Relationship Id="rNotes" Type="${R}/footnotes" Target="footnotes.xml"/>`,
+    types: '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>',
+    parts: { 'word/footnotes.xml': footnotes(note), ...extra },
+  });
+const reference = (hidden: boolean) => `<w:r>${hidden ? '<w:rPr><w:vanish/></w:rPr>' : ''}<w:footnoteReference w:id="1"/></w:r>`;
+
+// What is hidden in each case is what Microsoft Word reports for it (Range.Font.Hidden).
+describe('hidden as Word decides it', () => {
+  it('hides what a document-wide default hides, whatever else hides it too', () => {
+    const zip = new AdmZip(docx(p(run('MARK-BOTH', '<w:rStyle w:val="HideC"/>'), '<w:pStyle w:val="HideP"/>') + p(run('Shown.'), '<w:pStyle w:val="ShowP"/>'), {
+      styles: style('paragraph', 'HideP', '<w:rPr><w:vanish/></w:rPr>') + style('paragraph', 'ShowP', '<w:rPr><w:vanish w:val="0"/></w:rPr>') + style('character', 'HideC', '<w:rPr><w:vanish/></w:rPr>'),
+    }));
+    zip.updateFile('word/styles.xml', Buffer.from(zip.readAsText('word/styles.xml').replace(/<w:rPrDefault>\s*<w:rPr>/, '<w:rPrDefault><w:rPr><w:vanish/>')));
+    const out = remove(zip.toBuffer()).buffer;
+    expect(body(out)).not.toContain('MARK-');
+    expect(body(out)).toContain('Shown.');
+  });
+
+  it('finds text that a table style hides in its first row only', () => {
+    const first = table('<w:tblStyle w:val="HideFirst"/>', `<w:tr>${cell('MARK-FIRST')}</w:tr><w:tr>${cell('Shown.')}</w:tr>`);
+    const out = remove(docx(first, { styles: style('table', 'HideFirst', '<w:tblStylePr w:type="firstRow"><w:rPr><w:vanish/></w:rPr></w:tblStylePr>') })).buffer;
+    expect(body(out)).not.toContain('MARK-');
+    expect(body(out)).toContain('Shown.');
+  });
+
+  it('does not give a text box the table style around its anchor', () => {
+    const box = `<w:r><w:rPr><w:vanish w:val="0"/></w:rPr><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape id="s" style="width:90pt;height:30pt"><v:textbox><w:txbxContent>${p(run('Shown in box.'))}</w:txbxContent></v:textbox></v:shape></w:pict></w:r>`;
+    const source = docx(table('<w:tblStyle w:val="HideTbl"/>', `<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p(box)}</w:tc></w:tr>`), { styles: style('table', 'HideTbl', '<w:rPr><w:vanish/></w:rPr>') });
+    expect(body(remove(source).buffer)).toContain('Shown in box.');
+  });
+});
+
+describe('what removal must not break or leave', () => {
+  it('keeps a footnote that shown text still points at', async () => {
+    const out = remove(withNote(p(run('Shown.') + reference(false) + reference(true)), p(run('Note stays.')))).buffer;
+    expect(new AdmZip(out).readAsText('word/footnotes.xml')).toContain('Note stays.');
+    await assertValidDocx(out, 'test');
+  });
+
+  it('takes the link address of a footnote that goes', () => {
+    const rels = `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rL" Type="${R}/hyperlink" Target="https://MARK-ADDRESS.example/" TargetMode="External"/></Relationships>`;
+    const out = remove(withNote(p(run('Shown.') + reference(true)), p(`<w:hyperlink r:id="rL">${run('site')}</w:hyperlink>`), { 'word/_rels/footnotes.xml.rels': rels })).buffer;
+    expect(everything(out)).not.toContain('MARK-');
+  });
+
+  it('takes the address of a hidden link that holds part of a field', () => {
+    const hide = '<w:rPr><w:vanish/></w:rPr>';
+    const link = `<w:hyperlink xmlns:r="${R}" r:id="rL"><w:r>${hide}<w:fldChar w:fldCharType="begin"/><w:t>MARK-TEXT</w:t></w:r></w:hyperlink><w:r><w:instrText> REF x </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+    const out = remove(docx(p(run('Shown.') + link), { rels: `<Relationship Id="rL" Type="${R}/hyperlink" Target="https://MARK-ADDRESS.example/" TargetMode="External"/>` })).buffer;
+    expect(everything(out)).not.toContain('MARK-');
+    expect(body(out).match(/w:fldCharType="/g)).toHaveLength(2);
+  });
+
+  it('keeps the two ends of a bookmark whose paragraph goes', () => {
+    const gone = p(`<w:bookmarkStart w:id="5" w:name="myRef"/>${run('MARK-GONE', '<w:vanish/>')}`, '<w:rPr><w:vanish/></w:rPr>');
+    const out = remove(docx(gone + p(`${run('Shown.')}<w:bookmarkEnd w:id="5"/>`))).buffer;
+    expect(body(out)).toContain('w:name="myRef"');
+    expect(body(out)).not.toContain('MARK-');
+  });
+
+  it('lets the next row start a merged cell whose first row goes', async () => {
+    const rows = `<w:tr><w:trPr><w:hidden/></w:trPr>${cell('MARK-ROW', '<w:vMerge w:val="restart"/>')}</w:tr><w:tr>${cell('Shown.', '<w:vMerge/>')}</w:tr>`;
+    const out = remove(docx(table('', rows))).buffer;
+    expect(body(out)).toContain('<w:vMerge w:val="restart"/>');
+    await assertValidDocx(out, 'test');
+  });
+});

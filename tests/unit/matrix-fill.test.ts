@@ -53,6 +53,20 @@ describe('batch --matrix on a letter', () => {
     expect(text(at('split-Acme.docx'))).toContain('Hi Acme now');
   });
 
+  it('fills paragraphs whose style name only happens to hold "code", and one that holds a box of code', async () => {
+    const base = await made('names', 'x\n');
+    const zip = new AdmZip(base);
+    const styled = (style: string, text: string) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+    const box = `<w:p><w:r><w:t>Hello {{client}}</w:t></w:r><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape id="s"><v:textbox><w:txbxContent>${styled('Code', '{{client}}')}</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`;
+    zip.updateFile('word/document.xml', Buffer.from(zip.readAsText('word/document.xml').replace('<w:body>', `<w:body>${styled('PostalCode', 'Zip {{client}}')}${box}`)));
+    zip.writeZip(base);
+    expect(await run(['batch', base, '--matrix', write('three.csv', 'client\nAcme\n'), '--out', at('names-{{client}}.docx')]), errors()).toBe(0);
+    const out = new AdmZip(at('names-Acme.docx')).readAsText('word/document.xml');
+    expect(out).toContain('Zip Acme');
+    expect(out).toContain('Hello Acme');
+    expect(out).toContain('{{client}}');
+  });
+
   it('writes nothing when the document asks for a column the file does not have', async () => {
     const letter = await made('typo', 'Dear {{clinet}}.\n');
     vi.mocked(console.error).mockClear();

@@ -25,39 +25,20 @@ export function contentsHeadings(ast: DocumentAST): Map<string, string> {
   return headings;
 }
 
-/** Writes the new words of a heading over the old ones in its contents entries. */
-export function renameContentsEntries(ast: DocumentAST, before: ReadonlyMap<string, string>): void {
+/** The contents entries that still read the old words of a rewritten heading: the node of each, and what to replace in it. */
+export function staleContentsEntries(ast: DocumentAST, before: ReadonlyMap<string, string>): Array<{ target: string; find: string; text: string }> {
   const changed = new Map<string, { from: string; to: string }>();
   for (const [name, to] of contentsHeadings(ast)) {
     const from = before.get(name);
     if (from && from !== to) changed.set(name, { from, to });
   }
-  if (changed.size === 0) return;
+  if (changed.size === 0) return [];
+  const stale: Array<{ target: string; find: string; text: string }> = [];
   for (const node of nodesOf(ast)) {
-    let renamed = false;
-    for (const paragraph of paragraphsOf(node)) {
-      for (const link of Array.from(paragraph.getElementsByTagName('w:hyperlink')) as Element[]) {
-        const entry = changed.get(link.getAttribute('w:anchor') ?? '');
-        if (!entry) continue;
-        const texts = Array.from(link.getElementsByTagName('w:t')) as Element[];
-        // The words may stand in several runs; a number or a page number beside them stays.
-        const at = texts.map((t) => t.textContent ?? '').join('').indexOf(entry.from);
-        if (at < 0) continue;
-        const end = at + entry.from.length;
-        let start = 0;
-        for (const text of texts) {
-          const own = text.textContent ?? '';
-          const from = start;
-          start += own.length;
-          if (start <= at || from >= end) continue;
-          text.textContent = own.slice(0, Math.max(0, at - from)) + (from <= at ? entry.to : '') + own.slice(Math.max(0, end - from));
-          text.setAttribute('xml:space', 'preserve');
-        }
-        renamed = true;
-      }
+    for (const link of paragraphsOf(node).flatMap((paragraph) => Array.from(paragraph.getElementsByTagName('w:hyperlink')) as Element[])) {
+      const entry = changed.get(link.getAttribute('w:anchor') ?? '');
+      if (entry && visibleText(link).includes(entry.from)) stale.push({ target: node.id, find: entry.from, text: entry.to });
     }
-    if (!renamed) continue;
-    node.version += 1;
-    if (node.metadata) node.metadata.text = visibleText(node.xml as Element);
   }
+  return stale;
 }

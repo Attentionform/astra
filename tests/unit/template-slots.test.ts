@@ -50,3 +50,10 @@ describe.each(Object.entries(SLOTS))('the %s template', (name, slots) => {
     }
   });
 });
+
+it('a tracked fill of a heading tracks its contents entry too', async () => {
+  expect(await run(['create', at('tracked.docx'), '--template', 'report', '--force'])).toBe(0);
+  expect(await run(['fill', at('tracked.docx'), '--set', 'finding_one=Tracked heading', '--track-changes'])).toBe(0);
+  const xml = new AdmZip(at('tracked.docx')).readAsText('word/document.xml');
+  expect([...xml.matchAll(/<w:delText[^>]*>\[Finding one\]</g)]).toHaveLength(2);
+});

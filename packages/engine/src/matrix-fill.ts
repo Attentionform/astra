@@ -6,13 +6,25 @@
 import { XMLSerializer } from '@xmldom/xmldom';
 import AdmZip from './adm-zip-safe';
 import { DOMParser } from './ooxml/dom-parser';
-import { isMonospaceRun } from './export/markdown';
+import { createWordElement } from './ooxml/ns';
 import { checkZipBombCeilings } from './zip-hardening';
 
 export const DATA_PLACEHOLDER = /\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g;
 
 const TEXT_PART = /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml$/i;
-const CODE_STYLE = /code|verbatim|source|macro/i;
+/** The styles that Word, Pandoc and ASTra give to code; a name that only holds the letters, such as PostalCode, is not one. */
+const CODE_STYLE = /^(?:code(?:block|text|char)?|inlinecode|sourcecode|sourcetext|verbatim(?:char)?|macrotext(?:char)?|macro|htmlcode|htmlpreformatted|codesnippet)\d*$/i;
+const CODE_FONT = /consolas|courier|\bmono|mono\b|menlo|monaco|fira code|source code|inconsolata|iosevka|lucida console/i;
+
+const property = (element: Element, properties: string, name: string): Element | undefined => {
+  const holder = Array.from(element.childNodes).find((n) => (n as Element).tagName === properties) as Element | undefined;
+  return Array.from(holder?.childNodes ?? []).find((n) => (n as Element).tagName === name) as Element | undefined;
+};
+
+const isCodeRun = (run: Element): boolean => {
+  const fonts = property(run, 'w:rPr', 'w:rFonts');
+  return CODE_STYLE.test(property(run, 'w:rPr', 'w:rStyle')?.getAttribute('w:val') ?? '') || CODE_FONT.test(fonts?.getAttribute('w:ascii') ?? '');
+};
 
 interface Piece {
   element: Element;
@@ -29,14 +41,14 @@ const paragraphOf = (element: Element): Element | null => {
 
 /** The text of a paragraph as its reader sees it, with what is code masked, and the elements that hold it. */
 function paragraphText(paragraph: Element): { text: string; pieces: Piece[] } {
-  const style = paragraph.getElementsByTagName('w:pStyle')[0]?.getAttribute('w:val') ?? '';
+  const style = property(paragraph, 'w:pPr', 'w:pStyle')?.getAttribute('w:val') ?? '';
   const pieces: Piece[] = [];
   let text = '';
   for (const element of Array.from(paragraph.getElementsByTagName('w:t')) as Element[]) {
     // A text box inside the paragraph has paragraphs of its own.
     if (paragraphOf(element) !== paragraph) continue;
     const own = element.textContent ?? '';
-    const code = CODE_STYLE.test(style) || isMonospaceRun(element.parentNode as Element);
+    const code = CODE_STYLE.test(style) || isCodeRun(element.parentNode as Element);
     pieces.push({ element, start: text.length, text: own });
     text += code ? '\u0000'.repeat(own.length) : own;
   }
@@ -49,10 +61,10 @@ function writeText(element: Element, text: string): void {
   const run = element.parentNode!;
   for (const part of text.split(/(\r\n|\n|\r|\t)/)) {
     if (part === '') continue;
-    if (part === '\t') run.insertBefore(doc.createElement('w:tab'), element);
-    else if (part === '\n' || part === '\r\n' || part === '\r') run.insertBefore(doc.createElement('w:br'), element);
+    if (part === '\t') run.insertBefore(createWordElement(doc, 'w:tab'), element);
+    else if (part === '\n' || part === '\r\n' || part === '\r') run.insertBefore(createWordElement(doc, 'w:br'), element);
     else {
-      const piece = doc.createElement('w:t');
+      const piece = createWordElement(doc, 'w:t');
       piece.setAttribute('xml:space', 'preserve');
       piece.appendChild(doc.createTextNode(part));
       run.insertBefore(piece, element);
