@@ -1289,9 +1289,9 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       });
       return EXIT_OK;
     }
-    // Deletes of ids that are not there, and nothing else: the file is not written again and history gets no entry.
-    if (res.appliedCount === 0 && clearCount === 0 && res.skippedIds.length > 0) {
-      if (path.resolve(target) !== path.resolve(file)) await writeDocx(target, docx);
+    // Deletes of ids that are not there, and nothing else: the file is not written again and history gets no entry. With another output
+    // file, or an option about macros, something is still to be written, so the usual way goes on.
+    if (res.appliedCount === 0 && clearCount === 0 && res.skippedIds.length > 0 && path.resolve(target) === path.resolve(file) && ctx.macroOpts === undefined) {
       const warning = `nothing to delete: there is no ${res.skippedIds.join(', ')} in the document`;
       print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=0 skipped=${res.skippedIds.length})${rowSuffix}`);
       printStderr(`${CLI_NAME}: NOTE: ${warning}`);

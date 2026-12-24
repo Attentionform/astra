@@ -36,6 +36,8 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Fixed
 
+- **Sanitize removes the document's preview picture.** The thumbnail showed the first page as it was, with what was removed still on it.
+- **A delete of an id that is not there changes nothing.** The file is not written again and history gets no entry; the answer names the id.
 - **Sanitize and hidden data.** Parts stored in UTF-16 are cleaned too; before, they were damaged and kept what they held. Text on the page that shows a document property (a title or author control) stays when the property is removed.
 - **Setup keeps your choices.** Running `astra setup` again keeps server options such as `--strict-validation`, a tool list you narrowed, and settings such as a disabled server, for every assistant. The skill goes to the folder that `CLAUDE_CONFIG_DIR` or `COPILOT_HOME` names, and is not installed twice.
 - **A missing allowed folder no longer stops the MCP server.** It starts, opens nothing in that folder, and `setup` and `doctor` name it.

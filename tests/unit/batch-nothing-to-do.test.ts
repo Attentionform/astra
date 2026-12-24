@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import AdmZip from 'adm-zip';
 import { run } from '../../packages/cli/src/cli';
 import { createMcpSessionStore } from '../../packages/engine/src/tool-layer/lib/session-store';
 import { toolTable } from '../../packages/engine/src/tool-layer/tool-table';
@@ -48,6 +49,14 @@ describe('a batch that finds nothing to delete', () => {
   it('still makes the file that --out names, as it was', async () => {
     expect(await run(['batch', at('a.docx'), at('ops.json'), '--out', at('b.docx')])).toBe(0);
     expect(fs.readFileSync(at('b.docx')).equals(fs.readFileSync(at('a.docx')))).toBe(true);
+  });
+
+  it('still strips macros when asked to', async () => {
+    const zip = new AdmZip(at('a.docx'));
+    zip.addFile('word/vbaProject.bin', Buffer.from('macro'));
+    zip.writeZip(at('m.docx'));
+    expect(await run(['batch', at('m.docx'), at('ops.json'), '--strip-macros'])).toBe(0);
+    expect(new AdmZip(at('m.docx')).getEntry('word/vbaProject.bin')).toBeNull();
   });
 
   it('leaves a session as it was', async () => {
