@@ -55,4 +55,20 @@ describe('text that is bound to a property that is removed', () => {
     expect(body).not.toContain('dataBinding');
     expect(read(out, 'docProps/core.xml').toString('utf8')).not.toContain('Quarterly plan');
   });
+
+  it.each([
+    ['with an end tag', `<w:dataBinding w:xpath="/ns1:coreProperties[1]/ns0:title[1]" w:storeItemID="${stores.core}"></w:dataBinding>`],
+    ['with an XPath that names a store', `<w:dataBinding w:xpath="/a[@storeItemID='x' and 1>0]" w:storeItemID="${stores.core}"/>`],
+  ])('is unbound when the binding is written %s', (_name, binding) => {
+    const docx = blank((zip) => {
+      const body = read(zip.toBuffer(), 'word/document.xml').toString('utf8');
+      const control = `<w:sdt><w:sdtPr>${binding}</w:sdtPr><w:sdtContent><w:p><w:r><w:t>Quarterly plan</w:t></w:r></w:p></w:sdtContent></w:sdt>`;
+      put(zip, 'word/document.xml', Buffer.from(body.replace('<w:body>', `<w:body>${control}`)));
+      const core = read(zip.toBuffer(), 'docProps/core.xml').toString('utf8').replace('</cp:coreProperties>', '<dc:title>Quarterly plan</dc:title></cp:coreProperties>');
+      put(zip, 'docProps/core.xml', Buffer.from(core));
+    });
+    const body = read(sanitizeDocxBuffer(docx).buffer, 'word/document.xml').toString('utf8');
+    expect(body).toContain('Quarterly plan');
+    expect(body).not.toContain('dataBinding');
+  });
 });

@@ -10,7 +10,8 @@ import * as os from 'os';
 import * as path from 'path';
 import spawn from 'cross-spawn';
 import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
-import { keepCodexSettings, withServerFlags, type CodexDescribed } from './entry-kept';
+import { setCodexCommand } from './codex-toml';
+import { withServerFlags } from './entry-kept';
 
 export const SERVER_KEY = 'astra';
 
@@ -100,7 +101,7 @@ const stringMap = (value: unknown): Record<string, string> =>
 type CodexTransport = { command?: string; args?: string[]; env?: unknown };
 
 /** Codex's `astra` entry. Null when Codex says it has none; a Codex that fails or answers something else is an error, not an empty answer. */
-function codexDescribed(env: Env): (CodexDescribed & { transport?: CodexTransport } & CodexTransport) | null {
+function codexEntry(env: Env): CodexTransport | null {
   // Without its settings file Codex holds no entry, and a Codex that was never used may not even start.
   if (!fs.existsSync(codexFile(env))) return null;
   const found = findProgram('codex', env);
@@ -113,15 +114,11 @@ function codexDescribed(env: Env): (CodexDescribed & { transport?: CodexTranspor
     throw Object.assign(new Error(`\`codex mcp get\` failed: ${said.slice(0, 300) || (result.signal ? `ended by ${result.signal}` : `exit status ${result.status}`)}`), { remedy: 'run `codex mcp get astra` to see why, then retry' });
   }
   try {
-    return JSON.parse(String(result.stdout));
+    const data = JSON.parse(String(result.stdout)) as CodexTransport & { transport?: CodexTransport };
+    return data.transport ?? data;
   } catch {
     throw Object.assign(new Error('`codex mcp get --json` did not answer with JSON'), { remedy: 'update Codex, or add the server with `codex mcp add`' });
   }
-}
-
-function codexEntry(env: Env): CodexTransport | null {
-  const data = codexDescribed(env);
-  return data?.transport ?? data;
 }
 
 export const ASSISTANTS: Record<string, Assistant> = {
@@ -319,16 +316,11 @@ function runProgram(assistant: CliAssistant, args: string[], env: Env): { status
 
 const same = (a: string[] | null, b: string[]) => a !== null && a.length === b.length && a.every((part, i) => part === b[i]);
 
-/** Puts back into an entry that a program of the assistant wrote anew what a person had set in it. */
-function keepSettings(id: string, file: string, before: string, described: CodexDescribed | null): void {
+/** Puts back into the entry that Claude Code wrote anew what a person had set in it. */
+function keepSettings(file: string, before: string): void {
   const after = readText(file);
   if (after === null) return;
-  if (id === 'codex') {
-    const kept = keepCodexSettings(before, after, described);
-    if (kept !== after) replaceFile(file, kept);
-    return;
-  }
-  const entryIn = (text: string) => ((parse(text) as { mcpServers?: Record<string, Record<string, unknown>> } | undefined)?.mcpServers?.[SERVER_KEY]);
+  const entryIn = (text: string) => (parse(text) as { mcpServers?: Record<string, Record<string, unknown>> } | undefined)?.mcpServers?.[SERVER_KEY];
   const old = entryIn(before);
   const now = entryIn(after);
   if (!old || !now) return;
@@ -337,6 +329,17 @@ function keepSettings(id: string, file: string, before: string, described: Codex
     if (!['type', 'command', 'args', 'env'].includes(key) && !(key in now)) text = changed(text, ['mcpServers', SERVER_KEY, key], value);
   }
   if (text !== after) replaceFile(file, text);
+}
+
+/** Codex's `mcp add` writes its entry anew and drops what a person set in it, so an entry that is there is changed in the file. */
+function changeCodexEntry(file: string, command: string[]): void {
+  try {
+    replaceFile(file, setCodexCommand(readText(file) ?? '', command));
+  } catch (err: unknown) {
+    throw Object.assign(new Error(`the astra entry in "${file}" was left as it is: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`), {
+      remedy: `in that file, set the entry mcp_servers.astra to command = ${JSON.stringify(command[0])} and args = ${JSON.stringify(command.slice(1))}`,
+    });
+  }
 }
 
 export function register(id: string, wanted: string[], env: Env): Change {
@@ -348,10 +351,10 @@ export function register(id: string, wanted: string[], env: Env): Change {
   if (same(previous, command) && !misplaced) return { file, action: 'unchanged' };
   const action: Change['action'] = previous ? 'updated' : 'added';
   const backup = backUp(file);
-  if (assistant.kind === 'cli') {
+  if (id === 'codex' && previous) changeCodexEntry(file, command);
+  else if (assistant.kind === 'cli') {
     const vars = previous ? assistant.variables(env) : {};
     const before = previous ? readText(file) : null;
-    const described = previous && id === 'codex' ? codexDescribed(env) : null;
     const steps = assistant.add(command, vars);
     for (const [index, args] of steps.entries()) {
       const { status, output } = runProgram(assistant, args, env);
@@ -361,7 +364,7 @@ export function register(id: string, wanted: string[], env: Env): Change {
         let restored = false;
         try {
           restored = previous !== null && runProgram(assistant, assistant.add(previous, vars).at(-1)!, env).status === 0;
-          if (restored && before !== null) keepSettings(id, file, before, described);
+          if (restored && before !== null) keepSettings(file, before);
         } catch {
           restored = false; // the first failure is the one to report
         }
@@ -370,7 +373,7 @@ export function register(id: string, wanted: string[], env: Env): Change {
         });
       }
     }
-    if (before !== null) keepSettings(id, file, before, described);
+    if (before !== null) keepSettings(file, before);
   } else {
     let text = readText(file) ?? '';
     if (text.trim() === '') text = '{}\n';

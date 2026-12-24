@@ -83,10 +83,11 @@ export async function runServe(argv: readonly string[]): Promise<number> {
 }
 
 const SERVE_USAGE = [
-  `Usage: ${CLI_NAME} serve --http [--host <addr>] [--port <n>] [--token-file <file>] [--work-dir <dir>] [--max-upload-mb <n>] [--max-sessions <n>] [--max-concurrent <n>] [--timeout-ms <n>] [--session-idle-ms <n>] [--cors-origin <origin>] [--allow-network-references]`,
+  `Usage: ${CLI_NAME} serve --http [--host <addr>] [--port <n>] [--token-file <file>] [--second-token-file <file>] [--work-dir <dir>] [--max-upload-mb <n>] [--max-sessions <n>] [--max-concurrent <n>] [--timeout-ms <n>] [--session-idle-ms <n>] [--cors-origin <origin>] [--allow-network-references]`,
   '',
   'Serve the MCP tools over HTTP for a web or mobile client. Documents are uploaded (POST /v1/documents), edited with the tools (POST /v1/tools/<tool>), and downloaded (GET /v1/documents/<sessionId>/file).',
   '  The token comes from --token-file, or from the environment variable ASTRA_SERVER_TOKEN (at least 24 characters, for example `(umask 077 && openssl rand -hex 32 > token)`). It is never taken from an option, so it stays out of process lists. A request without it gets 401.',
+  '  --second-token-file <file> (or ASTRA_SERVER_SECOND_TOKEN)  a second token that is taken as well, to change the token with no request refused.',
   '  --host <addr>          address to listen on (default 127.0.0.1). Any other address needs a TLS proxy in front: the server speaks plain HTTP.',
   '  --port <n>             port (default: ASTRA_PORT, else 8787).  --work-dir <dir>  where the session folders go (default: a new private folder in the temporary folder).',
   '  --max-upload-mb <n> 25 · --max-sessions <n> 32 · --max-concurrent <n> 8 · --timeout-ms <n> 120000 · --session-idle-ms <n> 900000: the limits.',
@@ -148,6 +149,10 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
     };
     if (opts['--token-file']) token = fromFile(opts['--token-file']);
     const second = opts['--second-token-file'] ? fromFile(opts['--second-token-file']) : (process.env.ASTRA_SERVER_SECOND_TOKEN ?? '').trim();
+    if (opts['--second-token-file'] && second === '') {
+      printStderr(`${CLI_NAME}: serve: the second token file "${opts['--second-token-file']}" is empty. Remedy: put the token in it, or leave the option out.`);
+      return 2;
+    }
     if (token.length < 24 || new Set(token).size < 4) {
       printStderr(`${CLI_NAME}: serve: a token of at least 24 characters (not blank or one repeated character) is required. Remedy: put one in a file (\`(umask 077 && openssl rand -hex 32 > token)\`) and pass --token-file, or set ASTRA_SERVER_TOKEN.`);
       return 2;

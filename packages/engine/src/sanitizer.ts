@@ -1755,8 +1755,12 @@ function unbindProperties(files: Map<string, Buffer>, changedParts: ReadonlySet<
   for (const [name, data] of files) {
     if (!name.startsWith('word/') || !name.endsWith('.xml')) continue;
     const xml = data.toString('utf8');
-    const next = xml.replace(/<(?:[\w.-]+:)?dataBinding\b[^>]*\/>/g, (element) => {
-      const store = /storeItemID\s*=\s*["']([^"']+)["']/.exec(element)?.[1];
+    // The element, empty or with an end tag, a `>` inside a value of an attribute included.
+    const next = xml.replace(/<((?:[\w.-]+:)?dataBinding)\b(?:[^>"']|"[^"]*"|'[^']*')*?(?:\/>|>\s*<\/\1\s*>)/g, (element) => {
+      // Attribute by attribute: an XPath may itself name a storeItemID.
+      const attributes = [...element.matchAll(/([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)];
+      const found = attributes.find(([, name]) => /(^|:)storeItemID$/.test(name!));
+      const store = found?.[2] ?? found?.[3];
       return store !== undefined && stores.has(store.toUpperCase()) ? '' : element;
     });
     if (next === xml) continue;

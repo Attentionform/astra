@@ -29,11 +29,11 @@ export const SKILL_AGENTS: Record<string, { label: string; user: string[]; proje
 const ALSO_READS: Record<string, string[]> = { cursor: ['claude', 'codex'], vscode: ['codex'] };
 
 /** The other agents whose skill folder an agent reads. It looks in the usual place, so a folder that a variable moved is not seen by it. */
-const alsoReads = (agent: string, vars: NodeJS.ProcessEnv): string[] => (ALSO_READS[agent] ?? []).filter((other) => movedFolder(other, vars) === undefined);
+const alsoReads = (agent: string, vars: NodeJS.ProcessEnv, home: string): string[] => (ALSO_READS[agent] ?? []).filter((other) => movedFolder(other, vars, home) === undefined);
 
 /** The agents of a list that need a copy of their own. `present` are those that have one already. */
-export function skillTargets(agents: readonly string[], present: readonly string[] = [], vars: NodeJS.ProcessEnv = {}): string[] {
-  return agents.filter((agent) => !alsoReads(agent, vars).some((other) => agents.includes(other) || present.includes(other)));
+export function skillTargets(agents: readonly string[], present: readonly string[] = [], vars: NodeJS.ProcessEnv = {}, home = os.homedir()): string[] {
+  return agents.filter((agent) => !alsoReads(agent, vars, home).some((other) => agents.includes(other) || present.includes(other)));
 }
 
 /** The text of a skill file, with the version of this program in the stamp. */
@@ -42,15 +42,19 @@ export function skillFileText(rel: string): string {
 }
 
 /** The settings folder of an agent, when a variable moves it. The agent reads its skills from there too. */
-function movedFolder(agent: string, vars: NodeJS.ProcessEnv): string | undefined {
-  if (agent === 'claude') return vars.CLAUDE_CONFIG_DIR || undefined;
-  if (agent === 'vscode') return vars.COPILOT_HOME || undefined;
-  return agent === 'opencode' && vars.XDG_CONFIG_HOME ? path.join(vars.XDG_CONFIG_HOME, 'opencode') : undefined;
+function movedFolder(agent: string, vars: NodeJS.ProcessEnv, home: string): string | undefined {
+  const [named, usual] =
+    agent === 'claude' ? [vars.CLAUDE_CONFIG_DIR, '.claude']
+    : agent === 'vscode' ? [vars.COPILOT_HOME, '.copilot']
+    : agent === 'opencode' && vars.XDG_CONFIG_HOME ? [path.join(vars.XDG_CONFIG_HOME, 'opencode'), path.join('.config', 'opencode')]
+    : [undefined, ''];
+  // A variable that names the usual folder moves nothing.
+  return named && path.resolve(named) !== path.resolve(home, usual!) ? named : undefined;
 }
 
 export function skillRoot(agent: string, scope: 'user' | 'project', cwd = process.cwd(), home = os.homedir(), vars: NodeJS.ProcessEnv = process.env): string {
   const spec = SKILL_AGENTS[agent];
-  const moved = movedFolder(agent, vars);
+  const moved = movedFolder(agent, vars, home);
   if (scope === 'user' && moved) return path.join(moved, 'skills');
   return path.join(scope === 'user' ? home : cwd, ...(scope === 'user' ? spec.user : spec.project));
 }
@@ -96,7 +100,7 @@ export function hasSkill(agent: string, home = os.homedir(), vars: NodeJS.Proces
 /** Takes out the copies that are a second listing of the skill, now that the agents also read another copy. */
 export function removeSecondCopies(home: string, vars: NodeJS.ProcessEnv): string[] {
   return Object.keys(ALSO_READS).flatMap((agent) => {
-    if (!alsoReads(agent, vars).some((other) => hasSkill(other, home, vars))) return [];
+    if (!alsoReads(agent, vars, home).some((other) => hasSkill(other, home, vars))) return [];
     const dir = removeSkill(agent, home, vars);
     return dir ? [dir] : [];
   });

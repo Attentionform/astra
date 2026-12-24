@@ -641,7 +641,7 @@ describe('changing the token', () => {
   const NEXT = 'next-token-0123456789abcdef-0123456789';
 
   it('takes a second token beside the first, and refuses a weak one', async () => {
-    const own = await startHttpServer({ token: TOKEN, secondToken: NEXT, port: 0 });
+    const own = await startHttpServer({ token: TOKEN, secondToken: `${NEXT}\n`, port: 0 });
     try {
       for (const [token, status] of [[TOKEN, 200], [NEXT, 200], ['wrong-token-wrong-token-wrong-token', 401]] as const) {
         const r = await fetch(`http://127.0.0.1:${own.port}/v1/tools`, { headers: { Authorization: `Bearer ${token}` } });

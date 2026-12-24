@@ -221,8 +221,9 @@ export function folderScrubber(realRoot: string, workRoot: string): (text: strin
 }
 
 export async function startHttpServer(options: HttpServerOptions): Promise<RunningHttpServer> {
-  const tokens = [options.token, ...(options.secondToken === undefined ? [] : [options.secondToken])];
-  if (tokens.some((token) => typeof token !== 'string' || token.trim().length < 24 || new Set(token.trim()).size < 4)) {
+  // The line end that a file or a variable leaves on a token is not part of it: a header cannot carry it.
+  const tokens = [options.token, ...(options.secondToken === undefined ? [] : [options.secondToken])].map((token) => (typeof token === 'string' ? token.trim() : ''));
+  if (tokens.some((token) => token.length < 24 || new Set(token).size < 4)) {
     throw new Error('The server needs a token of at least 24 characters (not blank or one repeated character). Make one with: (umask 077 && openssl rand -hex 32 > token)');
   }
   const corsOrigin = validateCorsOrigin(options.corsOrigin);

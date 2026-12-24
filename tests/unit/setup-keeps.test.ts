@@ -6,7 +6,8 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { parse } from 'jsonc-parser';
 import { cmdSetup } from '../../packages/cli/src/cli/setup-cmd';
-import { keepCodexSettings } from '../../packages/cli/src/cli/entry-kept';
+import { setCodexCommand } from '../../packages/cli/src/cli/codex-toml';
+import { allowedDirs, withServerFlags } from '../../packages/cli/src/cli/entry-kept';
 import { assistantChecks } from '../../packages/cli/src/cli/entries';
 import { ASSISTANTS, currentCommand, register, type Env } from '../../packages/cli/src/cli/mcp-register';
 import { getMcpAllowedRoots } from '../../packages/engine/src/tool-layer/lib/session-store';
@@ -103,26 +104,51 @@ fs.writeFileSync(file, rest + '[mcp_servers.astra]\\ncommand = ' + JSON.stringif
   });
 });
 
-describe('a Codex entry in another spelling', () => {
-  const after = '[mcp_servers.astra]\ncommand = "new"\nargs = ["mcp"]\n';
-  const said = { enabled: false, enabled_tools: null, disabled_tools: ['a'], startup_timeout_sec: 40, tool_timeout_sec: null, transport: { cwd: null, env_vars: [] } };
-  const same = 'enabled = false\ndisabled_tools = ["a"]\nstartup_timeout_sec = 40\n';
+describe('the command of a Codex entry is changed where it stands', () => {
+  const command = ['new', 'mcp', '--x'];
+  const change = (before: string) => setCodexCommand(before, command);
+  // The old values are written "old" and ["mcp"]: what comes out is the same text with these two replaced, and nothing else.
+  const expected = (before: string) => before.replace('"old"', '"new"').replace('["mcp"]', '["mcp", "--x"]');
+  const table = (rest: string) => `[mcp_servers.astra]\ncommand = "old"\nargs = ["mcp"]\n${rest}`;
+  const lines = 'note = """\n[other]\ncommand = "fake"\n"""\nenabled = false\n';
 
   it.each([
-    ['an indented table', `  [mcp_servers.astra]\n  command = "old"\n${same.replace(/^(?=.)/gm, '  ')}`],
-    ['a quoted name and Windows line ends', `[mcp_servers."astra"]\ncommand = "old"\n${same}`.replace(/\n/g, '\r\n')],
-    ['a list with a bracket on a line of its own', `[mcp_servers.astra]\nargs = [\n["mcp"]\n]\n${same}`],
-    ['dotted keys', '[mcp_servers]\nastra.command = "old"\nastra.enabled = false\n'],
+    ['fields, comments and tool tables', table('enabled = false # off\n# why\ndisabled_tools = [\n  "a",\n]\n\n[mcp_servers.astra.tools."ns:save"]\napproval_mode = "approve"\n')],
+    ['an indented table under it', table('\n  [mcp_servers.astra.tools.foo]\n  approval_mode = "approve"\n')],
+    ['a text of several lines that looks like settings', table(lines)],
+    ['quoted keys of any kind', '[mcp_servers.astra]\n"custom key" = 1\n\'vendor:flag\' = true\n"a\\"b" = 2\ncommand = "old"\nargs = ["mcp"]\n'],
+    ['two tool names that differ by their quoting', table('[mcp_servers.astra.tools."a.b"]\nx = 1\n[mcp_servers.astra.tools.a.b]\nx = 2\n')],
+    ['Windows line ends', table('enabled = false\n').replace(/\n/g, '\r\n')],
+    ['one line', '[mcp_servers]\nastra = { command = "old", args = ["mcp"], enabled = false }\n'],
+    ['one line with a dotted name', 'mcp_servers.astra = { command = "old", args = ["mcp"], startup_timeout_sec = 40 }\n'],
+    ['dotted keys', '[mcp_servers]\nastra.command = "old"\nastra.args = ["mcp"]\nastra.enabled = false\n'],
+    ['an indented table with a quoted name', '  [mcp_servers."astra"]\n  command = "old"\n  args = ["mcp"]\n  enabled = false\n'],
+    ['a list of tables before it', `[[profiles]]\ncommand = "keep"\n\n${table('')}`],
   ])('%s', (_name, before) => {
-    const text = keepCodexSettings(before, after, said);
-    for (const kept of ['enabled = false', 'disabled_tools = ["a"]', 'startup_timeout_sec = 40', 'command = "new"']) expect(text).toContain(kept);
-    expect(text).not.toContain('old');
-    expect(text.match(/^\s*enabled =/gm)).toHaveLength(1);
+    expect(change(before)).toBe(expected(before));
   });
 
-  it('one line', () => {
-    const text = keepCodexSettings('[mcp_servers]\nastra = { command = "old", enabled = false }\n', '[mcp_servers]\nastra = { command = "new", args = ["mcp"]}\n', said);
-    expect(text).toBe('[mcp_servers]\nastra = { command = "new", args = ["mcp"], enabled = false, disabled_tools = ["a"], startup_timeout_sec = 40 }\n');
+  it.each([
+    ['[mcp_servers.astra]\ncommand = "old"\nenabled = false\n', '[mcp_servers.astra]\ncommand = "new"\nargs = ["mcp", "--x"]\nenabled = false\n'],
+    ['[mcp_servers.astra]\r\n  command = "old" # mine\r\n', '[mcp_servers.astra]\r\n  command = "new" # mine\r\n  args = ["mcp", "--x"]\r\n'],
+    ['[mcp_servers]\nastra = { command = "old" }\n', '[mcp_servers]\nastra = { command = "new", args = ["mcp", "--x"] }\n'],
+    ['[mcp_servers]\nastra.command = "old"\n', '[mcp_servers]\nastra.command = "new"\nastra.args = ["mcp", "--x"]\n'],
+  ])('adds the arguments where there are none: %j', (before, after) => {
+    expect(change(before)).toBe(after);
+  });
+
+  it('refuses a file it cannot change safely', () => {
+    expect(() => change('[mcp_servers.other]\ncommand = "o"\n')).toThrow(/no command/);
+    expect(() => change('[mcp_servers.astra]\ncommand = "old"\nbroken = "\n')).toThrow();
+  });
+});
+
+describe('server options', () => {
+  it('keeps the last of a setting given twice, and takes no option for a value', () => {
+    const now = ['astra', 'mcp', '--allowed-dir', '/b'];
+    expect(withServerFlags(now, ['astra', 'mcp', '--office-version', 'Office2016', '--office-version=Office2021'])).toEqual(['astra', 'mcp', '--office-version=Office2021', '--allowed-dir', '/b']);
+    expect(withServerFlags(now, ['astra', 'mcp', '--office-version', '--strict-validation'])).toEqual(['astra', 'mcp', '--strict-validation', '--allowed-dir', '/b']);
+    expect(allowedDirs(['astra', 'mcp', '--allowed-dir', '--strict-validation'])).toEqual([]);
   });
 });
 

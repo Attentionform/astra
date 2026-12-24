@@ -255,7 +255,7 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
       print(out, `${what}: failed. ${said}`);
     };
     const present = Object.keys(SKILL_AGENTS).filter((id) => hasSkill(id, env.home, env.vars));
-    for (const id of skill ? skillTargets(ids, present, env.vars) : []) {
+    for (const id of skill ? skillTargets(ids, present, env.vars, env.home) : []) {
       try {
         const r = installInto(id, skillRoot(id, 'user', process.cwd(), env.home, env.vars), false);
         if ('error' in r) throw new Error(`${r.error}. ${r.remedy}`);

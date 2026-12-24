@@ -43,6 +43,12 @@ describe('the skill', () => {
     expect([has('claude-conf', 'skills'), has('.cursor', 'skills')]).toEqual([true, true]);
   });
 
+  it('is listed once when a variable names the usual folder', async () => {
+    env.vars.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+    expect(await skill('claude,cursor')).toBe(0);
+    expect([has('.claude', 'skills'), has('.cursor', 'skills')]).toEqual([true, false]);
+  });
+
   it('is listed once, whichever assistant was set up first', async () => {
     expect(await skill('cursor')).toBe(0);
     expect(has('.cursor', 'skills')).toBe(true);
