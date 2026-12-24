@@ -305,6 +305,9 @@ if (isWin) {
       send({ id: 2, method: 'tools/call', params: { name: 'new_document', arguments: { outPath: path.join(folder, `running-${Date.now()}.docx`), template: 'blank' } } });
     });
   const running = await start();
+  // An assistant leaves the server running between calls.
+  await new Promise((resolve) => setTimeout(resolve, 5_000));
+  if (running.exitCode !== null) fail(`the server of the entry ended by itself with status ${running.exitCode}`);
 
   mustRun('npm install -g again, with the server running', 'npm', ['install', '-g', '--prefix', prefix, '--no-audit', '--no-fund', ...tarballs, ...extra], { env: own });
   mustRun('astra setup again', 'astra', ['setup', '--assistants', 'cursor', '--yes'], { env: own });
