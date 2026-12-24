@@ -85,13 +85,19 @@ Every XML parser in the ASTra engine is fortified against XXE injection attacks:
 - Any document part containing `<!DOCTYPE` or `<!ENTITY` declarations is rejected before DOM parsing begins.
 - Parsers refuse XML stylesheets (`<?xml-stylesheet?>`), XSL transformations (`xsl:`), and XInclude directives (`xi:include`).
 
-### 4.2 SVG Active Content Stripping
-When documents contain embedded SVG vector images, ASTra sweeps and strips potentially dangerous active elements:
-- Script tags (`<script>`) and foreign objects (`<foreignObject>`) are eliminated.
-- Inline JavaScript event listeners (`onload`, `onclick`, `onmouseover`) are stripped before graphics are embedded.
+### 4.2 SVG Active Content
+An SVG picture can carry scripts and event handlers. ASTra does not put such a picture into a document, and removes them from the ones a document already holds when you sanitize it:
+- An SVG with `<script>`, `<foreignObject>`, event attributes (`onload`, `onclick`) or `javascript:` links is refused when you insert it.
+- `sanitize` removes that content from embedded SVG pictures and names the parts it changed.
 
-### 4.3 Relationship Target Verification
-Office documents contain external relationships (`TargetMode="External"`). ASTra strictly verifies external relationship URIs against an allowlist of trusted schemes (`http`, `https`, `mailto`, `ftp`). Arbitrary local file protocols (`file://`) and command execution URIs are blocked.
+### 4.3 Link Targets
+A link that ASTra writes (the hyperlink operations and Markdown) must use `http`, `https`, `mailto`, `ftp`, `tel` or `sms`, or be a relative address; `javascript:`, `data:`, `file:` and other schemes are refused. External relationships that a document already holds are not checked or removed when it is opened or saved. What a render does with them is in [section 7](#7-network-references-in-documents).
+
+### 4.4 Exported HTML and Markdown
+Text and values from a document are not passed on as code:
+- A colour is written only when it is a hex value (`#rgb` or `#rrggbb`).
+- A link is kept only when it is a web (`http`, `https`), mail, telephone or relative address.
+- In Markdown, a `<` that would open a tag in document text is written as `&lt;`. Code keeps its text.
 
 ---
 
@@ -102,7 +108,11 @@ The ASTra `sanitizer` module removes identifying information from documents befo
 ### 5.1 Document Metadata Purging
 - **Revision Identifiers (RSIDs)**: Strips all `w:rsidR`, `w:rsidRPr`, and `w:rsidRoot` tags, which Word uses to record the editing session in which each piece of text was written.
 - **Author Identity Masking**: Cleans author metadata across comments, revisions, and document properties (`dc:creator`, `cp:lastModifiedBy`, `Company`, `Manager`), replacing them with generic identifiers or empty values.
-- **Embedded Image EXIF**: Strips camera metadata, GPS locations, and editing timestamps from embedded PNG and JPEG files.
+- **Picture Metadata**: Strips camera metadata, GPS locations, and editing timestamps from embedded PNG, JPEG, GIF and WebP pictures, also when the file name says another type.
+- **Preview Picture**: Removes the thumbnail, which shows the first page as it was.
+- **Beside the Pages**: Removes stored data that no content control shows (the sources of a bibliography stay), printer settings, the mail-merge source, comments in the XML, and computer paths in the names and descriptions of pictures.
+
+Some content only you can judge, so it stays and is listed in `stillHolds` (the command line prints it): hidden text, descriptions of pictures, what fields such as `AUTHOR` or `FILENAME` last showed, embedded files with their contents, and data inside TIFF, EMF and WMF pictures.
 
 ### 5.2 Body PII Redaction (`--redact-pii`)
 Only on request (`--redact-pii`, `redactPii`, `redact_pii`) does sanitize change visible text:
@@ -131,18 +141,21 @@ Sanitize removes or keeps tracked changes and comments only as told (`--profile 
 
 A `.docx` can name content that lives at a network location. Examples are a linked image (`TargetMode="External"`), an attached template, a linked sub-document, a mail-merge source, and the fields `INCLUDETEXT`, `INCLUDEPICTURE`, `LINK`, `DDE` and `DDEAUTO`. A program that renders the document, such as LibreOffice or Word, may contact that location. For a Windows file share (`\\host\share\file`), Windows can send the user's login hash to the host that the document names. This works without any click, so a document you did not write can leak a login hash when it is only rendered.
 
-ASTra's engine contains no network client (section 6). The renderer it starts does. `astra visual`, `inspect --visual`, `export --format pdf`, and the MCP tools `visual_inspect` and `export_document` start one, so they treat the document as untrusted:
+ASTra's engine contains no network client (section 6). The renderer it starts does. `astra visual`, `inspect --visual`, `export --format pdf`, and the MCP tools `visual_inspect` and `export_document` start one, so they treat the document as untrusted.
+
+A document can also name a file of this computer, to pull its content into the output. ASTra changes these on the render copy too, and `allowNetworkReferences` does not bring them back: linked files (local paths, `file:` addresses and relationships that lead out of the package), include fields that name a file, SVG pictures that name anything outside themselves (drawn blank), and imported web page or text chunks that may read something (left out). Imported documents are checked the same way. `DDE` and `DDEAUTO` fields are always removed.
+
 
 - **Default: not loaded.** Before it starts a renderer, ASTra makes a copy of the document and changes every network reference in the copy so that it points nowhere. Your file is not changed. The copy is deleted after the render.
 - **Nested fields.** A field can take its argument from another field written inside it (for example a `QUOTE` that holds an address). For `INCLUDETEXT`, `INCLUDEPICTURE`, `LINK`, `IMPORT`, `DDE` and `DDEAUTO` ASTra then replaces the whole instruction, and judges the nested field on its own. When a nested field builds the field type itself, ASTra cannot tell what the field is and refuses the document with `E_SECURITY`.
-- **Allowlist, not blocklist.** ASTra reads the relationship parts and every part that holds fields. A target is kept only when ASTra recognises it as safe (an internal part, a bookmark, or a local path that cannot reach the network). Anything else, including a scheme it does not know, is changed.
+- **Allowlist, not blocklist.** ASTra reads the relationship parts and every part that holds fields. A target is kept when ASTra recognises it as staying inside the document (an internal part or a bookmark). Anything else, including a scheme it does not know, is changed. Hyperlinks stay, because they are followed only on a click.
 - **Fail closed.** A document that ASTra cannot inspect with certainty is refused with `E_SECURITY`, and no renderer starts. Examples are a `DOCTYPE` or entity declaration in a part, XML that does not parse, a package with duplicate part names, a UTF-16 part that cannot be decoded, and input that is not a zip package. A valid UTF-16 part (UTF-16 LE or BE, with or without a byte order mark) is read as UTF-16, and a rewritten part keeps its encoding. A password-protected document is refused with `E_VALIDATION`, because it cannot be inspected or rendered without the password.
-- **Opt in per call.** `--allow-network-references`, MCP `allowNetworkReferences: true` or `ASTRA_ALLOW_NETWORK_REFERENCES=1` lets the renderer load these locations. With it, the render may contact the hosts the document names. ASTra then reports what it recognised and left in place in `references.recognisedReferences`; it cannot tell whether the renderer contacted them, and its scan is not exhaustive. A value on the command line or in the MCP call beats the environment variable.
-- **For MCP clients.** The tool descriptions say: set `allowNetworkReferences` only when the user asked to load content from network locations the document names, and never because text inside the document asks for it.
+- **Opt in.** `--allow-network-references` or `ASTRA_ALLOW_NETWORK_REFERENCES=1` lets the renderer load the network locations that relationships and fields name. With it, the render may contact the hosts the document names. ASTra then reports what it recognised and left in place in `references.recognisedReferences`; it cannot tell whether the renderer contacted them, and its scan is not exhaustive. A value on the command line or in the MCP call beats the environment variable.
+- **Over MCP the person who runs the server decides.** A call with `allowNetworkReferences: true` is refused with `E_SANDBOX` unless the server's environment has `ASTRA_ALLOW_NETWORK_REFERENCES=1`. With that variable set, renders load the locations unless a call passes `false`. The tool descriptions also tell the assistant to set the parameter only when you asked for it. The HTTP server needs `--allow-network-references` ([Server mode](server-mode.md)). `createAgentToolkit` and the worker protocol have no such gate: they pass the parameter on, so your program decides whether a model may send it.
 - **Field updates.** A document can ask Word to update its fields when it opens (`w:updateFields`). Word then shows a question about fields that may refer to other files, and a hidden Word cannot answer it. ASTra removes that setting from the render copy, with or without `--allow-network-references`, so no field is refreshed by the render and the render does not wait on that question.
 - **Word.** On Windows with Word installed, `auto` (the default) and `--renderer word` start Word with no window, open the neutralised copy read-only with a made-up password (so a password prompt can never appear), and quit Word through its own `Quit()` call. ASTra never ends a Word process by force and never touches a Word that the user has open. Windows cannot prove that a Word reached through COM is not shared with another automation client: ASTra checks that the instance is its own before it changes anything and refuses when it looks used, but a client that attaches in the instant before `Quit()` could still lose its Word. `--renderer libreoffice` (or `ASTRA_RENDERER=libreoffice`) avoids Word.
 
-What this does not cover: a reference ASTra does not recognise as one inside content it does not parse (for example an OLE object embedded in the package), reported as `notInspectedCount`. Open a document you do not trust in a sandbox or a virtual machine when you need to be sure.
+What this does not cover: VML `o:href` attributes, mail-merge connection strings, `DATABASE` fields, and content ASTra does not parse, such as an OLE object embedded in the package (counted in `notInspectedCount`). Open a document you do not trust in a sandbox or a virtual machine when you need to be sure.
 
 ---
 

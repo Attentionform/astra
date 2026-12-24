@@ -107,6 +107,11 @@ You can now connect ASTra to installed AI assistants with `astra setup` or manag
 - **VS Code:** writes to `~/.copilot/mcp-config.json` (or `$COPILOT_HOME`).
 - **npx:** `astra setup` refuses to register a temporary `npx` copy; install the standalone program or `npm install -g @attentionform/astra` first.
 
+### Renders and network references
+
+- Over MCP, `allowNetworkReferences: true` is refused unless the server has `ASTRA_ALLOW_NETWORK_REFERENCES=1`.
+- Renders never load files of the computer that a document names, and a document whose references cannot be checked is not drawn (`E_SECURITY`).
+
 ### Server mode hardening
 
 `astra serve --http` now:

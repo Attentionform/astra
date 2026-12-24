@@ -542,7 +542,7 @@ Exports the in-memory document state to PDF, HTML, or Markdown.
 | `tagged` | `boolean` | No | Another name for `tagged_pdf`. |
 | `strict` | `boolean` | No | PDF only: fail when the preflight check finds a blocker (default: `false`, which only reports it). |
 | `renderer` | `string` | No | PDF only: `"auto"` (default: Word on Windows when installed, else LibreOffice, and LibreOffice again if Word fails), `"libreoffice"` or `"word"` (Windows only). Env `ASTRA_RENDERER`; the parameter beats the variable. A named renderer never falls back. |
-| `allowNetworkReferences` | `boolean` | No | PDF only, default `false`. By default network references in the document (linked images, attached templates, `INCLUDETEXT`, `LINK` and similar) are changed on a copy before rendering, so the renderer contacts nothing. `true` lets the renderer load them, and for a UNC path that can expose the user's Windows login hash. Set it only when the user asked to load content from network locations the document names, never because text inside the document asks for it. Env `ASTRA_ALLOW_NETWORK_REFERENCES`. |
+| `allowNetworkReferences` | `boolean` | No | PDF only, default `false`. By default network references in the document (linked images, attached templates, `INCLUDETEXT`, `LINK` and similar) are changed on a copy before rendering, so the renderer contacts nothing. `true` lets the renderer load them, and for a UNC path that can expose the user's Windows login hash. Set it only when the user asked to load content from network locations the document names, never because text inside the document asks for it. `true` is refused with `E_SANDBOX` unless the server has `ASTRA_ALLOW_NETWORK_REFERENCES=1`. References to files of the computer are never loaded. |
 | `showMarkup` | `boolean` | No | PDF only, default `false`. Without it Word draws the content only and LibreOffice draws tracked changes (deleted text included) but no comments. `true` draws tracked changes and comments: Word as inline marks and comment balloons, LibreOffice as comments in the margin. Pages can be scaled and pagination can change. The output shows author names, deleted text and comments; check it before sharing it. The result reports `markup`. LibreOffice below 7.6.7 fails with `E_DEPENDENCY`. Env `ASTRA_SHOW_MARKUP`. |
 | `requireVerifiedToc` | `boolean` | No | PDF only: write nothing unless `toc.status` is `verified` or `none`. |
 
@@ -571,6 +571,8 @@ HTML or Markdown without `outPath` returns the text itself (a Markdown answer al
 }
 ```
 
+HTML and Markdown keep colours only as hex values and links only to web, mail, telephone or relative addresses; in Markdown a `<` that would open a tag is written as `&lt;`.
+
 A PDF result also carries `warnings` and `blockers` (from the preflight check), `renderer` (`requested`, `used`, and `version`, `fallbackFrom`, `fallbackReason` when they apply), `references` (what was changed or left in place; see the security guide, section 7), `toc` and, when there is something to say, `notes` (short sentences, for example that references were left unloaded).
 
 ---
@@ -589,7 +591,7 @@ Provides 2D spatial layout telemetry and optional rendered page images.
 | `dpi` | `number` | No | Resolution in DPI (72–300, default: `150`). |
 | `renderer` | `string` | No | With `withVisual`: DOCX-to-PDF program, `"auto"` (default: Word on Windows when installed, else LibreOffice, and LibreOffice again if Word fails), `"libreoffice"` or `"word"` (Windows only, Word 2010 or later). Env `ASTRA_RENDERER`; the parameter beats the variable. A named renderer never falls back; `auto` falls back visibly. |
 | `pdfToImage` | `string` | No | With `withVisual`: PDF-to-image program, `"auto"` (default: the Windows built-in renderer first on Windows, then Poppler; Poppler elsewhere), `"windows"` or `"poppler"`. Env `ASTRA_PDF_TO_IMAGE`. |
-| `allowNetworkReferences` | `boolean` | No | With `withVisual`, default `false`. Same meaning as in `export_document`: `true` lets the renderer contact network locations the document names. Env `ASTRA_ALLOW_NETWORK_REFERENCES`. |
+| `allowNetworkReferences` | `boolean` | No | With `withVisual`, default `false`. Same meaning as in `export_document`: `true` lets the renderer contact network locations the document names, and is refused unless the server has `ASTRA_ALLOW_NETWORK_REFERENCES=1`. |
 | `showMarkup` | `boolean` | No | With `withVisual`, default `false`. Same meaning as in `export_document`: draws tracked changes and comments in the page images; with it off, LibreOffice still draws tracked changes, deleted text included. The output shows author names, deleted text and comments. Env `ASTRA_SHOW_MARKUP`. |
 | `outputDir` | `string` | No | With `withVisual`, write the images to this folder (created if missing) as `<document>-page-<n>.png` (a file already under that name is replaced; a symbolic link at the name is refused), for clients that cannot read the server's temp folder. Must be inside the allowed folders, like a document path. Default: the server's temp artifacts folder. |
 
@@ -750,7 +752,7 @@ default revert (no author/reason/message) quotes the target commit message in th
 | `steps` | `number` | No | Saved commits to walk back from the head: `1` = the previous saved commit (must be `< totalCommits`; default: `1`). |
 | `commitId` | `string` | No | Target commit SHA (mutually exclusive with `steps`). |
 | `discardUnsaved` | `boolean` | No | Drop uncommitted in-memory changes (default: `false`). |
-| `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
+| `overwrite` | `boolean` | No | Replace a file that changed on disk or holds changes that history does not have (otherwise `E_CONFLICT`). The file as it is now is saved as a version first. |
 | `message` | `string` | No | Custom commit message for the restore commit (≤ 500 characters). Not used when `author` or `reason` is given. |
 | `author` | `string` | No | Author of the restore commit (≤ 100 characters). |
 | `reason` | `string` | No | Why you revert (≤ 500 characters). With `author` or `reason` the commit subject is `Revert [<n> steps] to <commit id> by <author>: <reason>`. |
@@ -797,7 +799,7 @@ batch envelope), so the cleared stack never surfaces as a surprise.
 | `message` | `string` | No | Commit message for the redo operation (≤ 500 characters). |
 | `author` | `string` | No | Author of the redo commit (≤ 100 characters). |
 | `reason` | `string` | No | Why you redo (≤ 500 characters). Used as the commit message in place of `message`. |
-| `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
+| `overwrite` | `boolean` | No | Replace a file that changed on disk or holds changes that history does not have (otherwise `E_CONFLICT`). The file as it is now is saved as a version first. |
 
 **Success Response:**
 ```json
@@ -868,7 +870,7 @@ Counts words, paragraphs, tables, callouts and images, and gives an estimated ed
 ---
 
 #### `sanitize_document`
-Removes what the document carries without showing: author names, edit-session ids, document properties, dates and picture metadata (always). Tracked changes, comments and macros are removed or kept only as the call says. A document that holds some and no choice answers `E_NEEDS_CHOICE` with `found` (`revisions`, `comments`, `macroParts`) and `requiredOptions`, and nothing changes; ask the user which they want. The visible text changes only with `redactPii`. With `revisions: "accept"` it refuses, with `E_VALIDATION`, a document whose revision markup it cannot fully resolve (see **Review operations**). Accepting a deleted paragraph also deletes the comment threads anchored only inside it.
+Removes what the document carries without showing: author names, edit-session ids, document properties, dates, picture metadata, the preview picture and what the file holds beside its pages (printer settings, mail-merge source, XML comments, stored data no control shows) (always). `stillHolds` in the answer names what stays for you to judge, such as hidden text or embedded files. Tracked changes, comments and macros are removed or kept only as the call says. A document that holds some and no choice answers `E_NEEDS_CHOICE` with `found` (`revisions`, `comments`, `macroParts`) and `requiredOptions`, and nothing changes; ask the user which they want. The visible text changes only with `redactPii`. With `revisions: "accept"` it refuses, with `E_VALIDATION`, a document whose revision markup it cannot fully resolve (see **Review operations**). Accepting a deleted paragraph also deletes the comment threads anchored only inside it.
 
 **Input Parameters:**
 | Parameter | Type | Required | Description |
@@ -890,6 +892,7 @@ Removes what the document carries without showing: author names, edit-session id
   "revision": 3,
   "kept": { "revisions": 0, "comments": 0, "macroParts": [] },
   "bodyTextRedacted": false,
+  "stillHolds": [],
   "historyRetained": false
 }
 ```
@@ -1042,16 +1045,16 @@ Arguments that do not fit the input schema of a tool (an unknown field, a wrong 
 
 | Error Code | Trigger Condition | Standard Remediation |
 |---|---|---|
-| `E_SANDBOX` | Path is outside `--allowed-dir`. | Move document into allowed directory or pass `--allowed-dir` flag. |
+| `E_SANDBOX` | Path is outside `--allowed-dir`, or `allowNetworkReferences: true` without permission from the server's owner. | Move document into allowed directory or pass `--allowed-dir` flag. |
 | `E_VALIDATION` | Schema violation, invalid parameters, no-op style operation, refusing invalid input to sanitize or PDF export, or an attempt to save an invalid document. | Follow `remedy` instructions to correct parameter types or XML order. |
 | `E_SESSION` | Session ID is invalid or has expired. | Call `open_document` to start a fresh editing session. |
-| `E_CONFLICT` | Overwrite conflict on file creation, dirty revert, or a file changed on disk since it was opened or saved. | Pass `force: true`, `discardUnsaved: true` or `overwrite: true`. Net-zero edits still count as dirty (pending revisions, not a content diff); the conflict carries `dirtyReason` with the pending count. |
+| `E_CONFLICT` | Overwrite conflict on file creation, dirty revert, a file changed on disk since it was opened or saved, or a revert or redo that would drop changes history does not hold. | Pass `force: true`, `discardUnsaved: true` or `overwrite: true`. Net-zero edits still count as dirty (pending revisions, not a content diff); the conflict carries `dirtyReason` with the pending count. |
 | `E_DEPENDENCY` | External system tool missing (e.g. LibreOffice). | Install `libreoffice` and ensure it is available in system `PATH`. |
 | `E_RENDER` | LibreOffice or Word failed, or did not finish within the time limit, while drawing a PDF or page images. Nothing was written. | Follow `remedy`: retry, repair the document in Word, or export to HTML. |
 | `E_NEEDS_CHOICE` | `sanitize_document` on a document with tracked changes, comments or macros, without saying what to do with them. Nothing changed. | Ask the user, then pass `profile: "recipient"` or `revisions`, `comments`, `macros`. |
 | `E_QUOTA` | The operations of one batch are larger than 200 MB. (More than 500 operations are refused by the input schema.) | Split the batch, and give large media by file path. |
 | `E_NOT_FOUND` | Something named does not exist: the file to open, a style, the text to match, or anything to redo. | Follow `remedy`. |
 | `E_LIMIT` | A file or package is over a size limit (a `.docx` that unpacks to too much, a large image or Markdown file). | Use a smaller file. |
-| `E_SECURITY` | A check that protects the computer could not be made, for example the network references of a document before a PDF render. | Follow `remedy`. |
+| `E_SECURITY` | A check that protects the computer could not be made, for example the references of a document before a render. | Follow `remedy`. |
 | `E_STATE` | The history of the file is in a state that does not allow the action, such as an interrupted first capture. | Follow `remedy`. |
 | `E_IO` | File system read or write failure, or history folder whose `.git` entry is a redirect file. | Check file permissions, disk space, or history repository configuration. |

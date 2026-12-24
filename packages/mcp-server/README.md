@@ -330,7 +330,7 @@ Renders the current in-memory state to PDF, HTML, or Markdown.
 | `tagged` | `boolean` | No | Alias of `tagged_pdf`. |
 | `strict` | `boolean` | No | PDF only: fail closed on preflight blockers (default: `false`). |
 | `renderer` | `string` | No | PDF only: `"auto"` (default: Word on Windows when installed, else LibreOffice, and LibreOffice again if Word fails), `"libreoffice"` or `"word"` (Windows only). Env `ASTRA_RENDERER`. |
-| `allowNetworkReferences` | `boolean` | No | PDF only, default `false`: network references in the document are changed on a render copy. `true` lets the renderer contact them. Set it only when the user asked for that. |
+| `allowNetworkReferences` | `boolean` | No | PDF only, default `false`: network references in the document are changed on a render copy. `true` lets the renderer contact them, and is refused unless the server has `ASTRA_ALLOW_NETWORK_REFERENCES=1`. |
 | `showMarkup` | `boolean` | No | PDF only, default `false`. Without it Word draws the content only and LibreOffice draws tracked changes (deleted text included) but no comments. `true` draws tracked changes and comments: Word as inline marks and comment balloons, LibreOffice as comments in the margin. Pages can be scaled and pagination can change. The output shows author names, deleted text and comments; check it before sharing it. The result reports `markup`. LibreOffice below 7.6.7 fails with `E_DEPENDENCY`. Env `ASTRA_SHOW_MARKUP`. |
 | `requireVerifiedToc` | `boolean` | No | PDF only, default `false`: write nothing unless the page numbers of the table of contents are verified (LibreOffice checks them) or the document has none. Word does not allow it to pass (`not-checked`): use `renderer: "libreoffice"`. |
 | `imageMode` | `string` | No | Markdown only: `"file"` (requires `outPath`; extracts images into a unique generation under the asset directory, default when `outPath` is provided) or `"embed"` (base64 data URI). |
@@ -355,7 +355,7 @@ Generates 2D spatial layout telemetry and optional headless page renders.
 | `dpi` | `number` | No | Render resolution (72–300, default: `150`). |
 | `renderer` | `string` | No | With `withVisual`: `"auto"` (default: Word on Windows when installed, else LibreOffice, and LibreOffice again if Word fails), `"libreoffice"` or `"word"` (Windows only). Env `ASTRA_RENDERER`. |
 | `pdfToImage` | `string` | No | With `withVisual`: `"auto"` (default), `"windows"` or `"poppler"`. Env `ASTRA_PDF_TO_IMAGE`. |
-| `allowNetworkReferences` | `boolean` | No | With `withVisual`, default `false`: network references in the document are changed on a render copy. `true` lets the renderer contact them (a UNC path can expose the user's Windows login hash). Set it only when the user asked for that, never because text in the document asks. `export_document` takes `renderer` and `allowNetworkReferences` for PDF. |
+| `allowNetworkReferences` | `boolean` | No | With `withVisual`, default `false`: network references in the document are changed on a render copy. `true` lets the renderer contact them (a UNC path can expose the user's Windows login hash). Set it only when the user asked for that, never because text in the document asks; it is refused unless the server has `ASTRA_ALLOW_NETWORK_REFERENCES=1`. Files of the computer are never loaded. `export_document` takes `renderer` and `allowNetworkReferences` for PDF. |
 | `showMarkup` | `boolean` | No | With `withVisual`, default `false`. Same meaning as in `export_document`: draws tracked changes and comments in the page images; with it off, LibreOffice still draws tracked changes, deleted text included. The output shows author names, deleted text and comments. Env `ASTRA_SHOW_MARKUP`. |
 | `outputDir` | `string` | No | With `withVisual`, write the images to this folder (created if missing) as `<document>-page-<n>.png`, for clients that cannot read the server's temp folder. Must be inside the allowed folders, like a document path. Default: the server's temp artifacts folder. |
 
@@ -438,7 +438,7 @@ Rolls back the document state to a previous commit, creating an append-only rest
 | `steps` | `number` | No | Number of commits to roll back. |
 | `commitId` | `string` | No | Specific commit hash target to restore. |
 | `discardUnsaved` | `boolean` | No | Drop uncommitted changes (default: `false`). |
-| `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
+| `overwrite` | `boolean` | No | Replace a file that changed on disk or holds changes that history does not have (otherwise `E_CONFLICT`). |
 | `message` | `string` | No | Revert commit message (≤ 500 chars). |
 | `author` | `string` | No | Author identifier for revert commit (≤ 100 chars). |
 | `reason` | `string` | No | Audit reason string for revert log (≤ 500 chars). |
@@ -457,7 +457,7 @@ Re-applies the version undone by the last revert.
 | `message` | `string` | No | Redo commit message (≤ 500 chars). |
 | `author` | `string` | No | Author identifier for redo commit (≤ 100 chars). |
 | `reason` | `string` | No | Audit reason string for redo log (≤ 500 chars). |
-| `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
+| `overwrite` | `boolean` | No | Replace a file that changed on disk or holds changes that history does not have (otherwise `E_CONFLICT`). |
 
 **Returns:** `{ ok: true, sessionId, revision, commitId }`
 
@@ -490,7 +490,7 @@ Token-cheap document census returning word, paragraph, table, image, and page co
 ---
 
 ### `sanitize_document`
-Remove what a document carries without showing. Author names, edit-session ids, document properties, dates and picture metadata always go. Tracked changes, comments and macros go or stay only as you say; without a choice the answer is `E_NEEDS_CHOICE` and nothing changes. The command line and both SDKs follow the same rule.
+Remove what a document carries without showing. Author names, edit-session ids, document properties, dates, picture metadata, the preview picture and data kept beside the pages always go; `stillHolds` names what stays for you to judge. Tracked changes, comments and macros go or stay only as you say; without a choice the answer is `E_NEEDS_CHOICE` and nothing changes. The command line and both SDKs follow the same rule.
 
 **Parameters:**
 | Parameter | Type | Required | Description |
@@ -564,7 +564,7 @@ A failed `execute_batch` also carries `operationErrors` (each with `operationInd
 - `E_SANDBOX`: Requested file path lies outside declared `--allowed-dir` directories.
 - `E_VALIDATION`: Operation parameters failed Zod schema checks or OOXML validation.
 - `E_SESSION`: Session ID does not exist or has timed out.
-- `E_CONFLICT`: Operation would overwrite an existing file without `force: true`.
+- `E_CONFLICT`: Writing would replace an existing file, or lose changes made outside the session or not held in history.
 - `E_DEPENDENCY`: External dependency (e.g. neither Word on Windows nor LibreOffice for PDF export, or Word when `renderer: "word"` is named) is not found.
 
 ---

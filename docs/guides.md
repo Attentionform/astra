@@ -187,6 +187,7 @@ astra sanitize report.docx keep.docx --revisions keep --comments keep
 Important notes:
 
 - **You choose what happens to review marks.** Names, ids, document properties and picture data are always removed. A document with tracked changes, comments or macros is refused (`E_NEEDS_CHOICE`) until you say what to do with them. The command line, the MCP tool and both SDKs follow this rule.
+- **Check what stays.** Hidden text, picture descriptions, some field results and embedded files remain; the command lists what it finds.
 - **Text changes only on request.** Without `--redact-pii` the visible text is left as it is.
 - **What PII detection covers:** email addresses, phone numbers, US Social Security numbers, and 13 to 19 digit runs (card numbers). It does not detect names, postal addresses, or other national ID numbers — review the file yourself.
 - **History keeps earlier text:** sanitizing writes a clean file, not a clean `.astra` history folder. Delete or protect the `.astra` folder separately if earlier text must not stay on disk.

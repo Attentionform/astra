@@ -12,11 +12,11 @@ Handle failures by `code`, not by message text. Every coded error carries a `cod
 | `E_SESSION` | Unknown, closed, or expired session ID. | Open the document first to get an active session. |
 | `E_QUOTA` | Batch, history, session, or regex time limit reached. | Split batches (max 500 operations), close unused sessions, or simplify regexes. |
 | `E_IO` | File missing, unreadable, or unwritable. | Check the path and permissions and retry. |
-| `E_CONFLICT` | File changed on disk outside the session, existing destination without `force`, or busy/locked history. | Reopen the file, save to another path, or pass `overwrite: true` / `force: true`. |
+| `E_CONFLICT` | File changed on disk outside the session, existing destination without `force`, a revert or redo that would drop changes history does not hold, or busy/locked history. | Reopen the file, save to another path, or pass `overwrite: true` / `force: true`. |
 | `E_NOT_FOUND` | Missing node ID, comment ID, path, or empty redo stack. | Verify the ID or path exists and retry. |
-| `E_SANDBOX` | Path is outside allowed folders (or crosses a symlink boundary). | Keep the path inside `--allowed-dir` / `roots`. |
-| `E_LIMIT` | Archive uncompressed size or compression ratio limit exceeded. | Raise `ASTRA_MAX_RATIO` / `ASTRA_MAX_UNCOMPRESSED_BYTES` or use a smaller file. |
-| `E_SECURITY` | Blocked content (XXE, unsafe relationship, uninspectable network reference). | Remove the blocked content or handle the file in a sandbox. |
+| `E_SANDBOX` | Path is outside allowed folders (or crosses a symlink boundary), network loading was asked for and not allowed, or the session folder is not yours alone. | Keep the path inside `--allowed-dir` / `roots`. |
+| `E_LIMIT` | Archive uncompressed size or compression ratio limit exceeded, or a size limit of the HTTP server (such as `--max-xml-mb`). | Raise `ASTRA_MAX_RATIO` / `ASTRA_MAX_UNCOMPRESSED_BYTES` or use a smaller file. |
+| `E_SECURITY` | Blocked content (XXE, unsafe relationship, references that cannot be checked before a render). | Remove the blocked content or handle the file in a sandbox. |
 | `E_STATE` | Operation invalid in the current state (for example, saving an in-memory document without a path). | Check live vs saved state and retry. |
 | `E_DEPENDENCY` | Missing optional dependency (LibreOffice, Word on Windows, Poppler) or unsupported call environment. | Install the missing tool (`astra doctor` reports what is missing) and retry. |
 | `E_NEEDS_CHOICE` | Sanitize needs to know what to do with tracked changes, comments or macros. Nothing changed. | Say `profile: "recipient"`, or `revisions`, `comments`, `macros`. |
@@ -82,7 +82,7 @@ Command-line flags and explicit API options override these environment variables
 | `ASTRA_MAX_UNCOMPRESSED_BYTES` | Max total uncompressed archive bytes (default `200 MB`). |
 | `ASTRA_RENDERER` | PDF renderer choice: `auto`, `word` (Windows only), or `libreoffice`. |
 | `ASTRA_PDF_TO_IMAGE` | Rasterizer choice: `auto`, `windows`, or `poppler`. |
-| `ASTRA_ALLOW_NETWORK_REFERENCES` | Set to `1` to let renderers load network references (ignored by HTTP server unless `--allow-network-references` is set). |
+| `ASTRA_ALLOW_NETWORK_REFERENCES` | Set to `1` to let renderers load network references. The MCP server refuses `allowNetworkReferences: true` without it. Ignored by the HTTP server unless `--allow-network-references` is set. |
 | `ASTRA_SHOW_MARKUP` | Set to `1` to draw tracked changes and comments in renders. |
 | `ASTRA_REPRODUCIBLE` / `SOURCE_DATE_EPOCH` | Pin timestamps, IDs, and properties for byte-identical output. |
 | `ASTRA_NO_REPRODUCIBLE` | Set to `1` to force real dates and IDs even when reproducible variables are set. |
