@@ -1,4 +1,5 @@
 import { elementsNamed } from './ooxml/elements-named';
+import { contentsHeadings, renameContentsEntries } from './operations/contents-entries';
 import type { RevisionResolution, UnresolvedRevision } from './ooxml/revisions';
 import { fitAskedMedia, forgetMediaFit } from './operations/media-fit';
 import { withPalette } from './operations/colour';
@@ -2111,6 +2112,7 @@ export class OperationEngine {
     const stamp = { ...(fields.trackChanges !== undefined ? { trackChanges: fields.trackChanges } : {}), ...(fields.author !== undefined ? { author: fields.author } : {}), ...(fields.date !== undefined ? { date: fields.date } : {}) };
     const warnings: string[] = [];
     const revisionIds: number[] = [];
+    const headings = contentsHeadings(this.ast);
     for (const step of steps) {
       if ('mark' in step) {
         revisionIds.push(...fillPicturePlace(step.mark, step.picture, { action: 'image', ...stamp } as unknown as BaseOperation, this.ast, this.parser, allowedDir));
@@ -2121,6 +2123,8 @@ export class OperationEngine {
       warnings.push(...collectRouteWarnings(out).filter((w) => !/^Replaced \d+ occurrences? of /.test(w)));
       revisionIds.push(...((out as { revisionIds?: number[] } | null | undefined)?.revisionIds ?? []));
     }
+    // A heading that was a placeholder reads anew on the contents page too.
+    renameContentsEntries(this.ast, headings);
     return { ...(warnings.length > 0 ? { warnings: [...new Set(warnings)] } : {}), ...(revisionIds.length > 0 ? { revisionIds } : {}) };
   }
 
