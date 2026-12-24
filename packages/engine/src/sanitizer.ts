@@ -1,3 +1,5 @@
+import { asUtf8XmlPart } from './ooxml/part-text';
+import { resolvePartName } from './ooxml/prune-unused-parts';
 import { resolveRevisions, type UnresolvedRevision } from './ooxml/revisions';
 import { commentThreadMap, commentThreadsCoveredBy, deleteCommentThread } from './ooxml/comments';
 import type { DocxZipAdapter } from './parser/types';
@@ -125,6 +127,8 @@ export const SanitizeOptionsSchema = z
     purgeAuthors: z.boolean().optional(),
     purgeExif: z.boolean().optional(),
     purgePII: z.boolean().optional(),
+    /** Personal data in the text a reader sees. Follows `purgePII` when left out; the document properties and people list follow `purgePII` alone. */
+    purgeBodyPII: z.boolean().optional(),
     acceptAllRevisions: z.boolean().optional(),
     stripComments: z.boolean().optional(),
     replacementAuthor: z.string().max(256).optional(),
@@ -134,12 +138,12 @@ export const SanitizeOptionsSchema = z
   .strict();
 
 /**
- * What `sanitizeDocxBuffer` removes: `purgeAuthors`, `purgeRSIDs`, `purgeExif`, `purgePII`, `acceptAllRevisions`, `stripComments` and `stripMacros`. `zeroRetention` makes sure that the report never repeats a removed value and that no original bytes stay in memory after the purge. `allowMacros` keeps macros, and `replacementAuthor` is the name that authors become.
+ * What `scrubDocxBuffer` removes: `purgeAuthors`, `purgeRSIDs`, `purgeExif`, `purgePII`, `acceptAllRevisions`, `stripComments` and `stripMacros`. `zeroRetention` makes sure that the report never repeats a removed value and that no original bytes stay in memory after the purge. `allowMacros` keeps macros, and `replacementAuthor` is the name that authors become.
  */
 export type SanitizeOptions = z.infer<typeof SanitizeOptionsSchema>;
 
 /**
- * What `sanitizeDocxBuffer` did, as counts and part names, never as the removed values. Each field says what it counts.
+ * What `scrubDocxBuffer` did, as counts and part names, never as the removed values. Each field says what it counts.
  */
 export interface SanitizeReport {
   ok: true;
@@ -207,6 +211,7 @@ export function validateSanitizeOptionsStrict(op: unknown): {
       purgeAuthors: d.purgeAuthors ?? true,
       purgeExif: d.purgeExif ?? true,
       purgePII: d.purgePII ?? true,
+      purgeBodyPII: d.purgeBodyPII ?? d.purgePII ?? true,
       acceptAllRevisions: d.acceptAllRevisions ?? false,
       stripComments: d.stripComments ?? false,
       replacementAuthor: d.replacementAuthor ?? SANITIZER_DEFAULT_AUTHOR,
@@ -1074,6 +1079,14 @@ function isDecimalNumberValue(value: string): boolean {
  * redaction twice when only counting and would redact twice otherwise.
  */
 export function redactTextNodePii(xml: string, redact: boolean): { xml: string; count: number } {
+  const r = withoutGuids(xml, (text) => {
+    const done = redactTextNodes(text, redact);
+    return { text: done.xml, count: done.count };
+  });
+  return { xml: r.text, count: r.count };
+}
+
+function redactTextNodes(xml: string, redact: boolean): { xml: string; count: number } {
   if (!xml.includes('>') || !xml.includes('<')) return { xml, count: 0 };
   const WT_SKIP_RE = /<w:t\b[^>]*>[\s\S]*?<\/w:t>/g;
   const scanGap = (gap: string): { text: string; count: number } => {
@@ -1114,6 +1127,14 @@ export function redactTextNodePii(xml: string, redact: boolean): { xml: string; 
  * label stay intact. Body `w:t` prose never takes this path.
  */
 export function redactAttributePii(xml: string, redact: boolean): { xml: string; count: number } {
+  const r = withoutGuids(xml, (text) => {
+    const done = redactAttributeValues(text, redact);
+    return { text: done.xml, count: done.count };
+  });
+  return { xml: r.text, count: r.count };
+}
+
+function redactAttributeValues(xml: string, redact: boolean): { xml: string; count: number } {
   if (!/=\s*["']/.test(xml)) return { xml, count: 0 };
   let totalCount = 0;
   const out = xml.replace(/(=\s*)(?:"([^"]*)"|'([^']*)')/g, (_match, eq: string, dq: string | undefined, sq: string | undefined) => {
@@ -1400,6 +1421,7 @@ export function sanitizeDocumentXml(
   revisionByKind: Record<string, number>;
   strippedCommentRefs: number;
   bodyPII: number;
+  peoplePII: number;
   removedComments?: number[];
 } {
   assertNoForbiddenMarkup(xml, partName);
@@ -1467,7 +1489,38 @@ export function sanitizeDocumentXml(
     strippedCommentRefs = r.strippedCommentRefs;
   }
   let bodyPII = 0;
-  if (o.purgePII) {
+  // The list of commenters (names and account ids such as an email or a Windows SID) is metadata, not text: it goes with the other metadata.
+  let peoplePII = 0;
+  if (o.purgePII && partName === 'word/people.xml') {
+    // The account behind a person (an email, a SID, a Windows Live id, ...) identifies them whatever it looks like. A person with no
+    // provider keeps the name there, which the author pass has already replaced.
+    out = out.replace(PRESENCE_INFO_TAG_RE, (tag: string) =>
+      PRESENCE_PROVIDER_NONE_RE.test(tag)
+        ? tag
+        : tag.replace(PRESENCE_USERID_RE, (whole: string, open: string) => {
+            if (/\[redacted\]/.test(whole)) return whole;
+            peoplePII += 1;
+            return `${open}"[redacted]"`;
+          })
+    );
+    const text = redactTextNodePii(out, true);
+    const attributes = redactAttributePii(text.xml, true);
+    out = attributes.xml;
+    peoplePII += text.count + attributes.count;
+  }
+  // Data stored beside the document (content-control values, server metadata) is never on the page: it is cleaned with the metadata.
+  if (o.purgePII && partName.startsWith('customXml/') && !/\/itemProps\d*\.xml$|\.rels$/.test(partName) && !(hooks?.shown?.has(partName) && !o.purgeBodyPII)) {
+    const text = redactTextNodePii(out, true);
+    const attributes = redactAttributePii(text.xml, true);
+    out = attributes.xml;
+    peoplePII += text.count + attributes.count;
+    if (o.zeroRetention) out = out.replace(/(<([\w.-]*:)?(?:owner|author|editor|createdBy|modifiedBy)\b[^>]*>)[^<]*(?=<\/)/gi, '$1');
+  }
+  // Variables a macro or add-in stored, and the path of the attached template (which names the user's folder), are never on the page.
+  if (o.purgeAuthors && partName === 'word/settings.xml') {
+    out = removeElements(removeElements(out, 'docVars').xml, 'attachedTemplate').xml;
+  }
+  if (o.purgeBodyPII && partName !== 'word/people.xml') {
     if (isBodyPartName(partName) || isCommentFamilyPartName(partName)) {
       // w:t prose (split-run aware) first; markers are PII-inert so the
       // follow-up passes never double-count.
@@ -1513,7 +1566,7 @@ export function sanitizeDocumentXml(
       }
     }
   }
-  return { xml: out, removedRSIDs, purgedAuthors, acceptedRevisions, unresolvedRevisions, revisionByKind, strippedCommentRefs, bodyPII, ...(removedComments?.length ? { removedComments } : {}) };
+  return { xml: out, removedRSIDs, purgedAuthors, acceptedRevisions, unresolvedRevisions, revisionByKind, strippedCommentRefs, bodyPII, peoplePII, ...(removedComments?.length ? { removedComments } : {}) };
 }
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -1663,6 +1716,106 @@ function residualRevisionMarkup(doc: Document): string[] {
 interface RevisionCommentHooks {
   /** Whether comment threads anchored wholly inside removed text may go with it (see resolveRevisions). */
   commentsOk?: (ids: number[]) => boolean;
+  /** Data parts whose values a content control shows on the page: they are part of the text, and Word copies them back onto it. */
+  shown?: ReadonlySet<string>;
+}
+
+/** The `customXml` items that a content control of the document, a header or a footer is bound to. */
+function boundDataParts(files: ReadonlyMap<string, Buffer>): Set<string> {
+  const bound = new Set<string>();
+  const stores = new Set<string>();
+  for (const [name, data] of files) {
+    if (!name.startsWith('word/') || !name.endsWith('.xml')) continue;
+    for (const match of data.toString('utf8').matchAll(/storeItemID\s*=\s*["']([^"']+)["']/g)) stores.add(match[1].toUpperCase());
+  }
+  if (stores.size === 0) return bound;
+  for (const [name, data] of files) {
+    const rels = /^customXml\/_rels\/([^/]+)\.rels$/.exec(name);
+    if (!rels) continue;
+    for (const match of data.toString('utf8').matchAll(/Target\s*=\s*["'](?:\/?customXml\/)?([^"'/]+)["']/g)) {
+      const id = /itemID\s*=\s*["']([^"']+)["']/.exec(files.get(`customXml/${match[1]}`)?.toString('utf8') ?? '')?.[1];
+      if (id !== undefined && stores.has(id.toUpperCase())) bound.add(`customXml/${rels[1]}`);
+    }
+  }
+  return bound;
+}
+
+const decodeCharacterReferences = (value: string): string =>
+  value.replace(/&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});/g, (all, code: string) => {
+    const point = code[0] === 'x' ? parseInt(code.slice(1), 16) : Number(code);
+    return point <= 0x10ffff ? String.fromCodePoint(point) : all;
+  });
+
+/** The data stores through which a content control shows a document property. */
+const PROPERTY_STORES: Record<string, string> = {
+  'docProps/core.xml': '{6C3C8BC8-F283-45AE-878A-BAB7291924A1}',
+  'docProps/app.xml': '{6668398D-A668-4E3E-A5EB-62B293D839F1}',
+};
+
+/**
+ * Unbinds the content controls that show a property of a part that was changed. The control keeps its text, which is text of the page;
+ * left bound, Word would copy the emptied property over it.
+ */
+function unbindProperties(files: Map<string, Buffer>, changedParts: ReadonlySet<string>, touched: Set<string>): void {
+  const stores = new Set(Object.entries(PROPERTY_STORES).flatMap(([part, store]) => (changedParts.has(part) ? [store] : [])));
+  if (stores.size === 0) return;
+  for (const [name, data] of files) {
+    if (!name.startsWith('word/') || !name.endsWith('.xml')) continue;
+    const xml = data.toString('utf8');
+    // The element, empty or with an end tag (comments between them), a `>` inside a value of an attribute included.
+    const next = xml.replace(/<((?:[\w.-]+:)?dataBinding)\b(?:[^>"']|"[^"]*"|'[^']*')*?(?:\/>|>(?:\s|<!--[\s\S]*?-->)*<\/\1\s*>)/g, (element) => {
+      // Attribute by attribute: an XPath may itself name a storeItemID. A value may be written with character references.
+      const attributes = [...element.matchAll(/([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)];
+      const bound = attributes.some(([, name, double, single]) => /(^|:)storeItemID$/.test(name!) && stores.has(decodeCharacterReferences(double ?? single ?? '').toUpperCase()));
+      return bound ? '' : element;
+    });
+    if (next === xml) continue;
+    files.set(name, Buffer.from(next, 'utf8'));
+    touched.add(name);
+  }
+}
+
+/**
+ * Removes the preview picture of the document, with its relationship and content type. It shows the first page as it was when the file was
+ * saved, with everything that sanitize takes out still on it. A picture that the body uses as well stays, without the preview relationship.
+ */
+function dropThumbnails(files: Map<string, Buffer>, touched: Set<string>): void {
+  // Part names are not told apart by capitals.
+  const known = new Map([...files.keys()].map((name) => [name.toLowerCase(), name]));
+  const names = new Set([...files.keys()].filter((name) => /^docProps\/thumbnail\.[^/]+$/i.test(name)));
+  const rels = files.get('_rels/.rels')?.toString('utf8');
+  if (rels !== undefined) {
+    const next = removeElements(rels, 'Relationship', (element) => {
+      if (!/\bType\s*=\s*(["'])[^"']*\/metadata\/thumbnail\1/.test(element)) return false;
+      const target = /\bTarget\s*=\s*(["'])([^"']*)\1/.exec(element)?.[2];
+      const part = target === undefined ? null : resolvePartName(decodeCharacterReferences(target), '');
+      const name = part === null ? undefined : known.get(part.toLowerCase());
+      if (name !== undefined) names.add(name);
+      return true;
+    }).xml;
+    if (next !== rels) {
+      files.set('_rels/.rels', Buffer.from(next, 'utf8'));
+      touched.add('_rels/.rels');
+    }
+  }
+  if (names.size === 0) return;
+  for (const [relsName, data] of files) {
+    const source = /^(.*?)_rels\/([^/]*)\.rels$/i.exec(relsName);
+    if (!source || relsName === '_rels/.rels') continue;
+    for (const match of data.toString('utf8').matchAll(/\bTarget\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+      const part = resolvePartName(decodeCharacterReferences(match[1] ?? match[2] ?? ''), `${source[1]}${source[2]}`);
+      const used = part === null ? undefined : known.get(part.toLowerCase());
+      if (used !== undefined) names.delete(used);
+    }
+  }
+  for (const name of names) if (files.delete(name)) touched.add(name);
+  const types = files.get('[Content_Types].xml')?.toString('utf8');
+  if (types === undefined) return;
+  const gone = new Set([...names].map((name) => name.toLowerCase()));
+  const next = removeElements(types, 'Override', (element) => gone.has((/\bPartName\s*=\s*(["'])\/?([^"']*)\1/.exec(element)?.[2] ?? '').toLowerCase())).xml;
+  if (next === types) return;
+  files.set('[Content_Types].xml', Buffer.from(next, 'utf8'));
+  touched.add('[Content_Types].xml');
 }
 
 function applyRevisionAndCommentPass(
@@ -1777,14 +1930,57 @@ function stripCommentRelationships(
   return { xml: serializeWithProlog(head, doc), removed: doomed.length };
 }
 
-function replaceTagText(xml: string, tag: string, replacement: string): { xml: string; count: number } {
-  const re = new RegExp(`(<${tag}[^>]*>)([\\s\\S]*?)(</${tag}>)`, 'g');
+/** An element by its local name: with any prefix, any attributes, and written with content or as an empty tag. */
+const elementRe = (local: string): RegExp =>
+  new RegExp(`(<((?:[\\w.-]+:)?${local})(?=[\\s/>])(?:[^>"'/]|"[^"]*"|'[^']*'|/(?!>))*)(?:/>|>([\\s\\S]*?)(</\\2\\s*>))`, 'g');
+
+/** Sets the content of every element of this local name; an empty tag has none and stays. */
+function replaceTagText(xml: string, local: string, replacement: string): { xml: string; count: number } {
   let count = 0;
-  const out = xml.replace(re, (_m, open: string, _inner: string, close: string) => {
-    count++;
-    return `${open}${replacement}${close}`;
+  const out = xml.replace(elementRe(local), (whole, open: string, _name, inner: string | undefined, close: string | undefined) => {
+    if (inner === undefined) return whole;
+    count += 1;
+    return `${open}>${replacement}${close}`;
   });
   return { xml: out, count };
+}
+
+function removeElements(xml: string, local: string, only: (element: string) => boolean = () => true): { xml: string; count: number } {
+  let count = 0;
+  const out = xml.replace(elementRe(local), (whole) => {
+    if (!only(whole)) return whole;
+    count += 1;
+    return '';
+  });
+  return { xml: out, count };
+}
+
+const GUID_RE = /\{?[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}?/g;
+
+/** Runs a redaction with every GUID set aside: its digit groups look like phone and card numbers, and a changed GUID breaks the file. */
+function withoutGuids<T extends { text: string }>(input: string, redact: (text: string) => T): T {
+  const held: string[] = [];
+  const result = redact(input.replace(GUID_RE, (guid) => `\uE000${held.push(guid) - 1}\uE001`));
+  return { ...result, text: result.text.replace(/\uE000(\d+)\uE001/g, (_mark, n: string) => held[Number(n)]) };
+}
+
+/** Personal data anywhere in a property part, identifiers left alone. */
+function redactPropertyText(xml: string): { text: string; count: number } {
+  return withoutGuids(xml, (input) => {
+    let text = input;
+    let count = 0;
+    const swap = (re: RegExp) => {
+      count += text.match(re)?.length ?? 0;
+      text = text.replace(re, '[redacted]');
+    };
+    swap(new RegExp(EMAIL_RE.source, 'g'));
+    const phones = redactPhonesWithClauseGuard(text, true);
+    count += phones.count;
+    text = phones.text;
+    swap(new RegExp(SSN_RE.source, 'g'));
+    swap(new RegExp(CREDIT_CARD_RE.source, 'g'));
+    return { text, count };
+  });
 }
 
 export function sanitizeCorePropertiesXml(
@@ -1799,34 +1995,22 @@ export function sanitizeCorePropertiesXml(
   // PII first (on the original values) so emails/phones inside author fields
   // are counted before the author replacement overwrites them; then authors.
   if (o.purgePII) {
-    const emailRe = new RegExp(EMAIL_RE.source, 'g');
-    const emails = out.match(emailRe);
-    purgedPII += emails ? emails.length : 0;
-    out = out.replace(emailRe, '[redacted]');
-    const guardedPhones = redactPhonesWithClauseGuard(out, true);
-    purgedPII += guardedPhones.count;
-    out = guardedPhones.text;
-    const ssnRe = new RegExp(SSN_RE.source, 'g');
-    const ssns = out.match(ssnRe);
-    purgedPII += ssns ? ssns.length : 0;
-    out = out.replace(ssnRe, '[redacted]');
-    const cardRe = new RegExp(CREDIT_CARD_RE.source, 'g');
-    const ccs = out.match(cardRe);
-    purgedPII += ccs ? ccs.length : 0;
-    out = out.replace(cardRe, '[redacted]');
+    const r = redactPropertyText(out);
+    out = r.text;
+    purgedPII += r.count;
   }
   if (o.purgeAuthors) {
     const replacement = escapeXmlAttr(o.replacementAuthor);
     if (o.zeroRetention) {
       // Zero-retention: empty authorship instead of stamping a replacement
       // author — no attribution string survives. Counts stay honest.
-      for (const tag of ['dc:creator', 'cp:lastModifiedBy']) {
+      for (const tag of ['creator', 'lastModifiedBy']) {
         const r = replaceTagText(out, tag, '');
         out = r.xml;
         purgedAuthors += r.count;
       }
     } else {
-      for (const tag of ['dc:creator', 'cp:lastModifiedBy']) {
+      for (const tag of ['creator', 'lastModifiedBy']) {
         const r = replaceTagText(out, tag, replacement);
         out = r.xml;
         purgedAuthors += r.count;
@@ -1838,14 +2022,7 @@ export function sanitizeCorePropertiesXml(
   // dcterms:modified, cp:revision) — timestamps and revision counts identify
   // editing sessions and must not survive a zero-retention export.
   if (o.zeroRetention) {
-    for (const tag of [
-      'dc:title',
-      'dc:subject',
-      'cp:keywords',
-      'dc:description',
-      'cp:category',
-      'cp:revision',
-    ]) {
+    for (const tag of ['title', 'subject', 'keywords', 'description', 'category', 'revision']) {
       const r = replaceTagText(out, tag, '');
       out = r.xml;
       purgedAuthors += r.count;
@@ -1853,13 +2030,10 @@ export function sanitizeCorePropertiesXml(
     // An empty dcterms:created / dcterms:modified is not a valid W3CDTF date and
     // Word refuses to open the file ("The file appears to be corrupted"). Both
     // elements are optional in core properties, so remove them instead.
-    for (const tag of ['dcterms:created', 'dcterms:modified']) {
-      const re = new RegExp(`<${tag}\\b[^>]*?(?:/>|>[\\s\\S]*?</${tag}\\s*>)`, 'g');
-      const found = out.match(re);
-      if (found) {
-        purgedAuthors += found.length;
-        out = out.replace(re, '');
-      }
+    for (const tag of ['created', 'modified', 'lastPrinted', 'contentStatus', 'identifier', 'version']) {
+      const r = removeElements(out, tag);
+      out = r.xml;
+      purgedAuthors += r.count;
     }
   }
   return { xml: out, purgedAuthors, purgedPII };
@@ -1876,29 +2050,25 @@ export function sanitizeAppPropertiesXml(
   let purgedPII = 0;
   // Same ordering as core props: PII on originals first, then authors.
   if (o.purgePII) {
-    const emailRe = new RegExp(EMAIL_RE.source, 'g');
-    const emails = out.match(emailRe);
-    purgedPII += emails ? emails.length : 0;
-    out = out.replace(emailRe, '[redacted]');
-    const guardedPhones = redactPhonesWithClauseGuard(out, true);
-    purgedPII += guardedPhones.count;
-    out = guardedPhones.text;
-    const ssnRe = new RegExp(SSN_RE.source, 'g');
-    const ssns = out.match(ssnRe);
-    purgedPII += ssns ? ssns.length : 0;
-    out = out.replace(ssnRe, '[redacted]');
-    const cardRe = new RegExp(CREDIT_CARD_RE.source, 'g');
-    const ccs = out.match(cardRe);
-    purgedPII += ccs ? ccs.length : 0;
-    out = out.replace(cardRe, '[redacted]');
+    const r = redactPropertyText(out);
+    out = r.text;
+    purgedPII += r.count;
   }
   if (o.purgeAuthors) {
+    // The name of the program that made the file marks it as one whose title and creator ASTra may fill in at a later
+    // save. A file whose identity was removed must not be filled again.
+    out = removeElements(out, 'Application', (element) => />\s*ASTra\s*</i.test(element)).xml;
     const replacement = escapeXmlAttr(o.replacementAuthor);
     for (const tag of ['Company', 'Manager']) {
-      const r = replaceTagText(out, tag, replacement);
+      const r = replaceTagText(out, tag, o.zeroRetention ? '' : replacement);
       out = r.xml;
       purgedAuthors += r.count;
     }
+  }
+  // The template a file was made from and the minutes spent editing it say who worked on it and how.
+  if (o.zeroRetention) {
+    // The last two lists repeat the title that core.xml no longer has, and belong together.
+    for (const tag of ['Template', 'TotalTime', 'HyperlinkBase', 'HeadingPairs', 'TitlesOfParts']) out = removeElements(out, tag).xml;
   }
   return { xml: out, purgedAuthors, purgedPII };
 }
@@ -1918,23 +2088,14 @@ export function sanitizeCustomPropertiesXml(
   assertNoForbiddenMarkup(xml, 'docProps/custom.xml');
   const o = resolveOptions(opts);
   let out = xml;
+  if (o.purgeAuthors) out = removeElements(out, 'property', (element) => /\bname\s*=\s*(["'])AstraTemplate\1/.test(element)).xml;
+  // Custom properties are whatever somebody typed (a client, a matter, a person): document properties all go.
+  if (o.zeroRetention) out = removeElements(out, 'property').xml;
   let purgedPII = 0;
   if (o.purgePII) {
-    const emailRe = new RegExp(EMAIL_RE.source, 'g');
-    const emails = out.match(emailRe);
-    purgedPII += emails ? emails.length : 0;
-    out = out.replace(emailRe, '[redacted]');
-    const guardedPhones = redactPhonesWithClauseGuard(out, true);
-    purgedPII += guardedPhones.count;
-    out = guardedPhones.text;
-    const ssnRe = new RegExp(SSN_RE.source, 'g');
-    const ssns = out.match(ssnRe);
-    purgedPII += ssns ? ssns.length : 0;
-    out = out.replace(ssnRe, '[redacted]');
-    const cardRe = new RegExp(CREDIT_CARD_RE.source, 'g');
-    const ccs = out.match(cardRe);
-    purgedPII += ccs ? ccs.length : 0;
-    out = out.replace(cardRe, '[redacted]');
+    const r = redactPropertyText(out);
+    out = r.text;
+    purgedPII += r.count;
   }
   return { xml: out, purgedAuthors: 0, purgedPII };
 }
@@ -2074,8 +2235,10 @@ export function stripImageExif(buf: Buffer, fileName: string): { buf: Buffer; st
  */
 export function sanitizeEmbeddedWorkbookBytes(
   buf: Buffer,
-  outerName: string
+  outerName: string,
+  options?: SanitizeOptions
 ): { buf: Buffer; purgedPII: number } {
+  const o = resolveOptions(options);
   const none = { buf, purgedPII: 0 };
   if (!buf || buf.length < 4) return none;
   let inner: AdmZip;
@@ -2107,14 +2270,30 @@ export function sanitizeEmbeddedWorkbookBytes(
     } catch {
       continue;
     }
-    const xml = data.toString('utf8');
+    const utf8 = asUtf8XmlPart(data);
+    const xml = utf8.toString('utf8');
     assertNoForbiddenMarkup(xml, `${outerName}!${innerName}`);
-    const textRes = redactTextNodePii(xml, true);
-    const attrRes = redactAttributePii(textRes.xml, true);
-    purgedPII += textRes.count + attrRes.count;
-    if (attrRes.xml !== xml) {
+    let next = xml;
+    // The workbook's own properties name who made it: metadata, as the document's are.
+    if (o.purgeAuthors && innerName === 'docProps/core.xml') next = sanitizeCorePropertiesXml(next, o).xml;
+    else if (o.purgeAuthors && innerName === 'docProps/app.xml') next = sanitizeAppPropertiesXml(next, o).xml;
+    else if (o.purgeAuthors && innerName === 'docProps/custom.xml') next = sanitizeCustomPropertiesXml(next, o).xml;
+    // The cells are what the chart shows: changed only when the visible text is to be redacted.
+    if (o.purgeBodyPII) {
+      const textRes = redactTextNodePii(next, true);
+      const attrRes = redactAttributePii(textRes.xml, true);
+      purgedPII += textRes.count + attrRes.count;
+      next = attrRes.xml;
+    }
+    if (next !== xml || utf8 !== data) {
       changed = true;
-      inner.updateFile(innerName, Buffer.from(attrRes.xml, 'utf8'));
+      inner.updateFile(innerName, Buffer.from(next, 'utf8'));
+    }
+  }
+  if (o.purgeAuthors || o.purgeExif || o.purgeBodyPII) {
+    for (const entry of inner.getEntries().filter((e) => /^docProps\/thumbnail\.[^/]+$/i.test(e.entryName))) {
+      inner.deleteFile(entry.entryName);
+      changed = true;
     }
   }
   if (!changed) return { buf, purgedPII };
@@ -2123,7 +2302,7 @@ export function sanitizeEmbeddedWorkbookBytes(
 }
 
 const XML_PART_RE =
-  /^(word\/document\.xml|word\/styles\.xml|word\/stylesWithEffects\.xml|word\/numbering\.xml|word\/comments\.xml|word\/commentsExtended\.xml|word\/footnotes\.xml|word\/endnotes\.xml|word\/settings\.xml|word\/header.*\.xml|word\/footer.*\.xml|word\/people\.xml|word\/glossary\/.*\.xml|word\/customXml\/.*\.xml|word\/charts\/.*\.xml|word\/embeddings\/.*\.xml)$/i;
+  /^(word\/document\.xml|word\/styles\.xml|word\/stylesWithEffects\.xml|word\/numbering\.xml|word\/comments\.xml|word\/commentsExtended\.xml|word\/footnotes\.xml|word\/endnotes\.xml|word\/settings\.xml|word\/header.*\.xml|word\/footer.*\.xml|word\/people\.xml|word\/glossary\/.*\.xml|word\/customXml\/.*\.xml|word\/charts\/.*\.xml|word\/embeddings\/.*\.xml|customXml\/.*\.xml)$/i;
 
 /** A read/write view of a package map, so the comment helpers that work on a parser's zip can work on it. */
 function bufferZipAdapter(files: Map<string, Buffer>, touched?: Set<string>): DocxZipAdapter {
@@ -2307,6 +2486,7 @@ export function sanitizePackageEntries(
   // their text, authors and dates do not outlive the text they were written about. The resolver asks
   // first (commentsOk): a thread that is also anchored outside the removed text keeps the paragraph.
   const removedCommentIds = new Set<number>();
+  const shown = boundDataParts(current);
   const commentHooks: RevisionCommentHooks | undefined =
     o.acceptAllRevisions && !o.stripComments && current.has('word/comments.xml')
       ? (() => {
@@ -2324,7 +2504,7 @@ export function sanitizePackageEntries(
     if (XML_PART_RE.test(name)) {
       scanned.add(name);
       const xml = data.toString('utf8');
-      const r = sanitizeDocumentXml(xml, o, name, commentHooks);
+      const r = sanitizeDocumentXml(xml, o, name, { ...commentHooks, shown });
       for (const id of r.removedComments ?? []) removedCommentIds.add(id);
       removedRSIDs += r.removedRSIDs;
       purgedAuthors += r.purgedAuthors;
@@ -2333,6 +2513,7 @@ export function sanitizePackageEntries(
       for (const [kind, count] of Object.entries(r.revisionByKind)) revisionByKind[kind] = (revisionByKind[kind] ?? 0) + count;
       strippedComments += r.strippedCommentRefs;
       bodyPII += r.bodyPII;
+      propsPII += r.peoplePII;
       if (r.xml !== xml) touched.add(name);
       out.set(name, Buffer.from(r.xml, 'utf8'));
     } else if (name === '[Content_Types].xml' && droppedCommentParts.size > 0) {
@@ -2373,9 +2554,14 @@ export function sanitizePackageEntries(
       propsPII += r.purgedPII;
       if (r.xml !== xml) touched.add(name);
       out.set(name, Buffer.from(r.xml, 'utf8'));
-    } else if (isEmbeddingWorkbookPartName(name) && o.purgePII) {
+    } else if (name === 'word/_rels/settings.xml.rels' && o.purgeAuthors) {
+      const xml = data.toString('utf8');
+      const next = removeElements(xml, 'Relationship', (element) => /\bType\s*=\s*(["'])[^"']*\/attachedTemplate\1/.test(element)).xml;
+      if (next !== xml) touched.add(name);
+      out.set(name, Buffer.from(next, 'utf8'));
+    } else if (isEmbeddingWorkbookPartName(name) && (o.purgeBodyPII || o.purgeAuthors)) {
       scanned.add(name);
-      const r = sanitizeEmbeddedWorkbookBytes(Buffer.from(data), name);
+      const r = sanitizeEmbeddedWorkbookBytes(Buffer.from(data), name, o);
       bodyPII += r.purgedPII;
       if (!r.buf.equals(Buffer.from(data))) touched.add(name);
       out.set(name, r.buf);
@@ -2413,9 +2599,13 @@ export function sanitizePackageEntries(
     strippedComments += deleteRemovedComments(out, removedCommentIds, touched);
   }
 
-  if (o.purgePII) bodyPII += scrubPiiLinks(out, touched, scanned);
+  if (o.purgeBodyPII) bodyPII += scrubPiiLinks(out, touched, scanned);
+  unbindProperties(out, touched, touched);
+  if (o.purgeAuthors || o.purgeExif || o.purgeBodyPII) dropThumbnails(out, touched);
 
   assertSanitizePostconditions(out, o, unresolvedRevisions);
+  // What a reader would call a comment: the definitions that are gone, not the parts, markers and list entries that went with them.
+  strippedComments = Math.max(0, countComments(files) - countComments(out));
 
   return {
     files: out,
@@ -2564,7 +2754,7 @@ function assertSanitizePostconditions(out: Map<string, Buffer>, o: Required<Pick
  * Removes personal and hidden data from a .docx file and returns the new bytes with a report. The options choose what to remove: author names, revision ids, image metadata,
  * personal data such as email addresses, comments and tracked changes. The report holds counts and part names only, never the values that were removed.
  */
-export function sanitizeDocxBuffer(
+export function scrubDocxBuffer(
   docx: Buffer,
   opts?: SanitizeOptions
 ): { buffer: Buffer; report: SanitizeReport } {
@@ -2580,8 +2770,10 @@ export function sanitizeDocxBuffer(
       if (!preDropped.includes(entry.entryName)) preDropped.push(entry.entryName);
       continue;
     }
-    const data = Buffer.from(entry.getData());
+    let data: Buffer = Buffer.from(entry.getData());
     if (isXmlPart(entry.entryName)) {
+      // Every pass below reads and writes UTF-8: a part left in UTF-16 would be damaged, and what it holds would stay.
+      data = asUtf8XmlPart(data);
       assertNoForbiddenMarkup(data.toString('utf8'), entry.entryName);
     }
     files.set(entry.entryName, data);
@@ -2641,4 +2833,130 @@ export function stripMacroPartsFromBuffer(docx: Buffer): {
   for (const [name, data] of files) next.addFile(name, data);
   clampZipEntryTimes(next);
   return { buffer: next.toBuffer(), removed, edited };
+}
+
+/** The comments of a package: the definitions in `word/comments.xml`. */
+function countComments(files: ReadonlyMap<string, Buffer>): number {
+  return files.get('word/comments.xml')?.toString('utf8').replace(/<!--[\s\S]*?-->/g, '').match(/<w:comment[\s/>]/g)?.length ?? 0;
+}
+
+/**
+ * What a person or program chooses when it sanitizes a document. Names, ids, metadata and picture data are always removed.
+ * The text a reader sees changes only with `redactPii`. Tracked changes, comments and macros are removed or kept only as said here.
+ */
+export const SanitizeChoicesSchema = z.strictObject({
+  /** `recipient`: a copy to send outside. Tracked changes are accepted, comments and macros removed. A choice given beside it wins. */
+  profile: z.enum(['recipient']).optional(),
+  revisions: z.enum(['accept', 'keep']).optional(),
+  comments: z.enum(['remove', 'keep']).optional(),
+  macros: z.enum(['strip', 'keep']).optional(),
+  /** Also replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with `[redacted]`. */
+  redactPii: z.boolean().optional(),
+  replacementAuthor: z.string().max(256).optional(),
+  /** Default true: title, subject, keywords, description, category and dates are removed and authorship is left empty. `false` keeps those properties. */
+  zeroRetention: z.boolean().optional(),
+});
+export type SanitizeChoices = z.infer<typeof SanitizeChoicesSchema>;
+
+/** The tracked changes, comments and macro parts a document holds: what a choice is needed for. */
+export interface ReviewContent {
+  revisions: number;
+  comments: number;
+  macroParts: string[];
+}
+
+/** What a run kept, and whether it changed visible text. */
+export interface SanitizeOutcome extends SanitizeReport {
+  kept: ReviewContent;
+  bodyTextRedacted: boolean;
+  /** Set where the file is known: the history beside it (`.astra`) still holds earlier versions, with what was removed now. */
+  historyRetained?: boolean;
+}
+
+/** `sanitize` was asked to choose for a document that has something to choose about. Nothing was changed. */
+export class SanitizeChoiceError extends Error {
+  readonly code = 'E_NEEDS_CHOICE';
+  readonly remedy: string;
+  readonly details: { found: ReviewContent; requiredOptions: string[] };
+
+  constructor(found: ReviewContent, requiredOptions: string[]) {
+    const has = [
+      found.revisions > 0 ? `${found.revisions} tracked change mark${found.revisions === 1 ? '' : 's'}` : '',
+      found.comments > 0 ? `${found.comments} comment${found.comments === 1 ? '' : 's'}` : '',
+      found.macroParts.length > 0 ? `${found.macroParts.length} macro or active-content part${found.macroParts.length === 1 ? '' : 's'} (${found.macroParts.join(', ')})` : '',
+    ].filter((part) => part !== '');
+    super(`The document holds ${has.join(', ')}. Say what to do with ${requiredOptions.join(' and ')}; nothing was changed.`);
+    this.name = 'SanitizeChoiceError';
+    const values: Record<string, string> = { revisions: 'revisions "accept" or "keep"', comments: 'comments "remove" or "keep"', macros: 'macros "strip" or "keep"' };
+    this.remedy = `Choose ${requiredOptions.map((o) => values[o] ?? o).join(', ')}, or profile "recipient" to accept tracked changes and remove comments and macros.`;
+    this.details = { found, requiredOptions };
+  }
+}
+
+const REVISION_MARK_RE = /<w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|[A-Za-z0-9]+Change)[\s/>]/g;
+
+function reviewContentOf(files: ReadonlyMap<string, Buffer>): ReviewContent {
+  let parts: ReadonlyMap<string, Buffer>;
+  try {
+    parts = canonicaliseBufferMap(new Map(files), (name) => isDroppedEntry(name)).files;
+  } catch (err) {
+    if (err instanceof PrefixRefusal) throw new Error(err.message);
+    throw err;
+  }
+  let revisions = 0;
+  for (const [name, data] of parts) {
+    if (!name.startsWith('word/') || !name.endsWith('.xml')) continue;
+    revisions += data.toString('utf8').replace(/<!--[\s\S]*?-->/g, '').match(REVISION_MARK_RE)?.length ?? 0;
+  }
+  const macroParts = findMacroPartNames(parts.keys(), (name) => parts.get(name)?.toString('utf8') ?? null).sort();
+  return { revisions, comments: countComments(parts), macroParts };
+}
+
+/** What `sanitizeDocxBuffer` would have to be told about this document. */
+export function findReviewContent(docx: Buffer): ReviewContent {
+  const zip = new AdmZip(docx);
+  checkZipBombCeilings(zip, { sourceCompressedBytes: docx.length });
+  const files = new Map<string, Buffer>();
+  for (const entry of zip.getEntries()) {
+    if (entry.isDirectory || isDroppedEntry(entry.entryName)) continue;
+    const data = Buffer.from(entry.getData());
+    files.set(entry.entryName, isXmlPart(entry.entryName) ? asUtf8XmlPart(data) : data);
+  }
+  return reviewContentOf(files);
+}
+
+/**
+ * `sanitize` as every way in offers it (command line, tools, TypeScript and Python): removes what a document carries without showing,
+ * and removes tracked changes, comments or macros only when told to. A document that holds some, with no choice made, is refused with
+ * `SanitizeChoiceError`, which lists all of them at once. A document with none needs no choice.
+ */
+export function sanitizeDocxBuffer(docx: Buffer, choices?: SanitizeChoices): { buffer: Buffer; report: SanitizeOutcome } {
+  const parsed = SanitizeChoicesSchema.safeParse(choices ?? {});
+  if (!parsed.success) {
+    const detail = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
+    throw new Error(`E_VALIDATION: invalid sanitize options. ${detail}. Remedy: the options are ${Object.keys(SanitizeChoicesSchema.shape).join(', ')}.`);
+  }
+  const c = parsed.data;
+  const recipient = c.profile === 'recipient';
+  const revisions = c.revisions ?? (recipient ? 'accept' : undefined);
+  const comments = c.comments ?? (recipient ? 'remove' : undefined);
+  const macros = c.macros ?? (recipient ? 'strip' : undefined);
+  const found = findReviewContent(docx);
+  const required = [
+    ...(found.revisions > 0 && revisions === undefined ? ['revisions'] : []),
+    ...(found.comments > 0 && comments === undefined ? ['comments'] : []),
+    ...(found.macroParts.length > 0 && macros === undefined ? ['macros'] : []),
+  ];
+  if (required.length > 0) throw new SanitizeChoiceError(found, required);
+  const { buffer, report } = scrubDocxBuffer(docx, {
+    purgePII: true,
+    purgeBodyPII: c.redactPii === true,
+    acceptAllRevisions: revisions === 'accept',
+    stripComments: comments === 'remove',
+    ...(macros === 'strip' ? { stripMacros: true } : macros === 'keep' ? { allowMacros: true } : {}),
+    ...(c.replacementAuthor !== undefined ? { replacementAuthor: c.replacementAuthor } : {}),
+    // Metadata is always removed (title, subject, keywords, dates, authorship). `zeroRetention: false` keeps the descriptive properties.
+    zeroRetention: c.zeroRetention ?? true,
+  });
+  return { buffer, report: { ...report, kept: findReviewContent(buffer), bodyTextRedacted: report.bodyPII > 0 } };
 }

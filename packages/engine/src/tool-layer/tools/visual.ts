@@ -28,7 +28,7 @@ import { assertPathAllowed } from './compose-document';
 import { DocxParser, getEngineErrorCode, getVisualArtifactsDir, renderDocxToImages, type DocumentAST, type EngineErrorCode, type RasterizerReport, type MarkupReport, type ReferenceReport, type RendererReport, type TocReport, type VisualImageFormat } from '../../internal';
 import { AdmZip, buildVisualTelemetry, estimateTokenCount, hasVisualPdfBackend as hasPdfBackend, VISUAL_PROMPT_LAW, VISUAL_TELEMETRY_TOKEN_BUDGET, VISUAL_VERIFY_RULE, writeFileNoFollowSync, type VisualPageMap, type VisualTelemetry } from '../../internal';
 import { NETWORK_REFERENCES_PARAM_NOTE, SHOW_MARKUP_PARAM_NOTE, mcpFlagNames, renderNotes } from '../lib/mcp/render-notes';
-import { redactHostPaths } from '../../sandbox/paths';
+import { pathsForModel } from '../lib/mcp/errors';
 
 /** Legacy argv helper; opt-in renders use the withVisual tool param (startup rejects unknown flags). */
 export const MCP_VISUAL_FLAG = '--with-visual';
@@ -103,7 +103,7 @@ export interface VisualInspectOk {
 }
 
 function visualError(code: McpVisualErrorCode, message: string, remedy: string): McpVisualError {
-  return { ok: false, code, message, remedy };
+  return { ok: false, code, message: pathsForModel(message), remedy: pathsForModel(remedy) };
 }
 
 /**
@@ -119,7 +119,7 @@ export function mapVisualRenderError(err: unknown): McpVisualError {
         ? String((err as { remedy?: unknown }).remedy)
         : 'Install LibreOffice and poppler-utils (on Windows Word or the built-in page renderer also work), or inspect without withVisual.';
     const msg = err instanceof Error ? err.message : String(err);
-    return visualError('E_DEPENDENCY', mcpFlagNames(redactHostPaths(msg)), mcpFlagNames(redactHostPaths(remedy)));
+    return visualError('E_DEPENDENCY', mcpFlagNames(pathsForModel(msg)), mcpFlagNames(pathsForModel(remedy)));
   }
   const msg = err instanceof Error ? err.message : String(err);
   if (preserved !== undefined) {
@@ -127,9 +127,9 @@ export function mapVisualRenderError(err: unknown): McpVisualError {
       (err as { remedy?: unknown })?.remedy && typeof (err as { remedy?: unknown }).remedy === 'string'
         ? String((err as { remedy?: unknown }).remedy)
         : 'Retry telemetry-only (withVisual:false) or fix the document and retry.';
-    return visualError(preserved, mcpFlagNames(`visual_inspect: render failed: ${redactHostPaths(msg.slice(0, 1000))}`), mcpFlagNames(redactHostPaths(remedy)));
+    return visualError(preserved, mcpFlagNames(`visual_inspect: render failed: ${pathsForModel(msg.slice(0, 1000))}`), mcpFlagNames(pathsForModel(remedy)));
   }
-  return visualError('E_IO', `visual_inspect: render failed: ${redactHostPaths(msg.slice(0, 1000))}`, 'Retry telemetry-only (withVisual:false) or fix the document and retry.');
+  return visualError('E_IO', `visual_inspect: render failed: ${pathsForModel(msg.slice(0, 1000))}`, 'Retry telemetry-only (withVisual:false) or fix the document and retry.');
 }
 
 /**
@@ -190,7 +190,7 @@ export const VisualInspectSchema = z
 export type VisualInspectInput = z.infer<typeof VisualInspectSchema>;
 
 export const VISUAL_INSPECT_DESCRIPTION =
-  'See the layout of the document: a 2D telemetry (ASCII wireframe, page breakdown, margins, defects) and, with withVisual:true, rendered page images (outputDir writes them to a folder inside the allowed directories instead of the temporary folder). ' +
+  'See the layout of the document: a 2D telemetry (ASCII wireframe, page breakdown, defects) and, with withVisual:true, rendered page images (outputDir writes them to a folder inside the allowed directories instead of the temporary folder). ' +
   'Use a renderer to check the pages you changed for overflow or a blank last page. It shows the live state, including unsaved edits. ' +
   'Returns {ok:true,sessionId,revision,dirty,telemetry,...}; renders also report renderer, rasterizer, references (what was used, any fallback, network references not loaded) and toc. ' +
   'renderer (auto|word|libreoffice; word is Windows only) and pdfToImage (auto|windows|poppler) choose the programs; auto falls back visibly. ' +

@@ -66,7 +66,7 @@ describe('Document: open, create, save, close (row 37)', () => {
     const doc = await Document.open(file, { history: true });
     await doc.addParagraph('v2');
     const first = await doc.save();
-    expect(first.historyId).toBeTruthy();
+    expect(first.commitId).toBeTruthy();
     await doc.addParagraph('v3');
     await doc.save();
     const entries = await getHistory(file);
@@ -88,7 +88,7 @@ describe('Document: open, create, save, close (row 37)', () => {
     const second = await Document.open(file, { history: true });
     await second.addParagraph('v3');
     const saved = await second.save();
-    expect(saved.historyId).toBeTruthy();
+    expect(saved.commitId).toBeTruthy();
     await second.close();
     const entries = await getHistory(file);
     expect(entries.length).toBe(before + 2);
@@ -98,8 +98,8 @@ describe('Document: open, create, save, close (row 37)', () => {
   // Blind evaluation ISS-19: the author option was not part of DocumentOpenOptions, and tracked changes said "ASTra".
   it('the author option names tracked changes that do not name their own, before and after a rollback', async () => {
     const doc = await Document.create({ markdown: 'First paragraph.\n\nSecond paragraph.\n', author: 'Reviewer A' });
-    const first = (await doc.search('First paragraph')).hits[0]!.nodeId!;
-    const second = (await doc.search('Second paragraph')).hits[0]!.nodeId!;
+    const first = (await doc.search('First paragraph')).matches[0]!.id!;
+    const second = (await doc.search('Second paragraph')).matches[0]!.id!;
     await doc.replace(first, 'Changed by the default.', { trackChanges: true });
     await expect(doc.transaction(async (tx) => { await tx.replace('no-such-id', 'x'); })).rejects.toBeInstanceOf(AstraError);
     await doc.replace(second, 'Changed by B.', { trackChanges: true, author: 'Reviewer B' });
@@ -114,7 +114,7 @@ describe('Document: open, create, save, close (row 37)', () => {
   it('reads windows, tracked changes and comments, exports Markdown and HTML, and validates without throwing', async () => {
     const doc = await Document.create({ markdown: '# Title\n\nAlpha one.\n\nBeta two.\n\nGamma three.\n', author: 'Reviewer' });
     expect(doc.isDirty).toBe(true); // created, never saved
-    const beta = (await doc.search('Beta two')).hits[0]!.nodeId!;
+    const beta = (await doc.search('Beta two')).matches[0]!.id!;
     await doc.replace(beta, 'Beta changed.', { trackChanges: true });
     const window = await doc.read({ fidelity: 'compact', aroundNode: beta, window: 1 });
     expect(window.toonText).toContain('Beta');
@@ -268,7 +268,7 @@ describe('Document: edit methods and transactions (row 38)', () => {
   it('the ids from before an aborted transaction still work after it', async () => {
     const doc = await Document.create({ markdown: '# Original\n\nKeep me unchanged.\n' });
     const before = await doc.inspect({ fidelity: 'compact' });
-    const id = (await doc.search('Keep me unchanged')).hits[0]!.nodeId!;
+    const id = (await doc.search('Keep me unchanged')).matches[0]!.id!;
     await expect(
       doc.transaction(async (tx) => {
         await tx.addParagraph('Rolled back');
@@ -304,9 +304,9 @@ describe('Document: edit methods and transactions (row 38)', () => {
     await expect((leaked as unknown as { addParagraph(t: string): Promise<unknown> }).addParagraph('late')).rejects.toMatchObject({ code: 'E_STATE' });
   });
 
-  it('sanitize returns a copy and leaves the document alone', async () => {
+  it('sanitizedCopy returns a copy and leaves the document alone', async () => {
     const doc = await Document.open(await (await Document.create({ markdown: 'Text\n' })).toBuffer());
-    const { buffer, report } = await doc.sanitize();
+    const { buffer, report } = await doc.sanitizedCopy();
     expect(buffer.length).toBeGreaterThan(0);
     expect(report).toBeTruthy();
     expect(doc.isDirty).toBe(false);
@@ -322,12 +322,12 @@ describe('Document: search (row 39)', () => {
   it('finds text in the body, a table cell and a header, and follows edits', async () => {
     const doc = await Document.create({ markdown: 'Alpha paragraph\n\n| H1 | H2 |\n|---|---|\n| beta cell | x |\n' });
     const body = await doc.search('Alpha');
-    expect(body.hits.length).toBe(1);
+    expect(body.matches.length).toBe(1);
     const cell = await doc.search('beta');
-    expect(cell.hits.length).toBe(1);
+    expect(cell.matches.length).toBe(1);
     await doc.replaceText('Alpha', 'Omega');
-    expect((await doc.search('Alpha')).hits.length).toBe(0);
-    expect((await doc.search('Omega')).hits.length).toBe(1);
+    expect((await doc.search('Alpha')).matches.length).toBe(0);
+    expect((await doc.search('Omega')).matches.length).toBe(1);
     await expect(doc.search('')).rejects.toBeTruthy();
   });
 
@@ -335,7 +335,7 @@ describe('Document: search (row 39)', () => {
     const doc = await Document.create();
     await doc.transaction(async (tx) => {
       await tx.addParagraph('inside needle');
-      expect((await tx.search('needle')).hits.length).toBe(1);
+      expect((await tx.search('needle')).matches.length).toBe(1);
     });
   });
 });

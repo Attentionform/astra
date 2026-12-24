@@ -16,7 +16,7 @@ import {
   isBlockedExecutableEntry,
   sanitizeAppPropertiesXml,
   sanitizeCorePropertiesXml,
-  sanitizeDocxBuffer,
+  scrubDocxBuffer,
   sanitizeDocumentXml,
   sanitizePackageEntries,
   resolveDeterministicZipDate,
@@ -256,8 +256,8 @@ describe('1A hardening: image path jail, sanitize ingress, body PII, hyperlink s
     expect(sanitizePackageEntries(ok, {}).report.droppedRogue).toEqual([]);
   });
 
-  it('sanitizeDocxBuffer drops rogue+exe entries, keeps legit parts, placeholder core stays valid OOXML', async () => {
-    // Buffer-level drop path (sanitizer.ts sanitizeDocxBuffer): rogue and
+  it('scrubDocxBuffer drops rogue+exe entries, keeps legit parts, placeholder core stays valid OOXML', async () => {
+    // Buffer-level drop path (sanitizer.ts scrubDocxBuffer): rogue and
     // denied-executable entries never reach the package map, legit parts
     // survive, and the zero-retention '' placeholders keep schema validity.
     // Note: adm-zip normalizes ../ and leading / on write, so the hostile
@@ -267,7 +267,7 @@ describe('1A hardening: image path jail, sanitize ingress, body PII, hyperlink s
     const zip = new AdmZip(createBlankDocxBuffer('blank'));
     zip.addFile('D:/evil.txt', Buffer.from('rogue', 'utf8'));
     zip.addFile('evil/malware.exe', Buffer.from('MZ', 'utf8'));
-    const { buffer, report } = sanitizeDocxBuffer(zip.toBuffer(), { zeroRetention: true });
+    const { buffer, report } = scrubDocxBuffer(zip.toBuffer(), { zeroRetention: true });
     expect(report.ok).toBe(true);
     expect(report.droppedRogue).toContain('D:/evil.txt');
     expect(report.droppedRogue).toContain('evil/malware.exe');
@@ -367,13 +367,13 @@ describe('1A hardening: image path jail, sanitize ingress, body PII, hyperlink s
     expect(ast.sections[0].nodes[0].xml.getElementsByTagName('w:hyperlink').length).toBe(1);
   });
 
-  it('sanitizeDocxBuffer is deterministic: double sanitize byte-identical with clamped entry times', async () => {
-    // sanitizer.ts sanitizeDocxBuffer clamps via zip-hardening clampZipEntryTimes
+  it('scrubDocxBuffer is deterministic: double sanitize byte-identical with clamped entry times', async () => {
+    // sanitizer.ts scrubDocxBuffer clamps via zip-hardening clampZipEntryTimes
     // (same default epoch as parser rezip/create paths), so identical inputs
     // hash-identically instead of diverging on adm-zip wall-clock mtimes.
     const src = createBlankDocxBuffer('blank');
-    const a = sanitizeDocxBuffer(src, {});
-    const b = sanitizeDocxBuffer(src, {});
+    const a = scrubDocxBuffer(src, {});
+    const b = scrubDocxBuffer(src, {});
     expect(a.buffer.equals(b.buffer)).toBe(true);
     const ha = createHash('sha256').update(a.buffer).digest('hex');
     const hb = createHash('sha256').update(b.buffer).digest('hex');
@@ -397,7 +397,7 @@ describe('R-10 batch/save ingress drops rogue entries with droppedRogue accounti
 
   function rogueDocxBuffer(): Buffer {
     // Drive-letter (rogue shape) + exe (deny-list) survive the zip layer
-    // (same precedent as the sanitizeDocxBuffer test above); ../ and /abs
+    // (same precedent as the scrubDocxBuffer test above); ../ and /abs
     // shapes are pinned at the package-map level there.
     const zip = new AdmZip(createBlankDocxBuffer('blank'));
     // M4: embeddings bins refuse by default — the legit-opaque control lives
@@ -555,7 +555,7 @@ describe('sanitized properties carry no vendor fingerprint', () => {
         'utf8'
       )
     );
-    const { buffer, report } = sanitizeDocxBuffer(zip.toBuffer(), {});
+    const { buffer, report } = scrubDocxBuffer(zip.toBuffer(), {});
     expect(report.purgedAuthors).toBeGreaterThanOrEqual(4);
     const out = new AdmZip(buffer);
     for (const name of ['docProps/core.xml', 'docProps/app.xml', 'word/document.xml']) {

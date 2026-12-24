@@ -89,8 +89,8 @@ async function saveExpectOk(
 ): Promise<string> {
   const saved = await LEAN6_HANDLERS.save_document(store, { sessionId, message });
   expect(saved.ok).toBe(true);
-  if (!saved.ok || saved.commitOid === undefined) throw new Error('save failed in test setup');
-  return saved.commitOid;
+  if (!saved.ok || saved.commitId === undefined) throw new Error('save failed in test setup');
+  return saved.commitId;
 }
 
 function revisionMarkers(store: ReturnType<typeof createMcpSessionStore>, sessionId: string) {
@@ -305,7 +305,7 @@ describe('document history commit atomicity', () => {
 
     const malformed = await GIT_HISTORY_HANDLERS.revert_document(store, {
       sessionId,
-      commitOid: 'not-an-oid',
+      commitId: 'not-an-oid',
     });
     expect(malformed.ok).toBe(false);
     if (malformed.ok) throw new Error('malformed oid should have failed');
@@ -313,7 +313,7 @@ describe('document history commit atomicity', () => {
 
     const absent = await GIT_HISTORY_HANDLERS.revert_document(store, {
       sessionId,
-      commitOid: 'f'.repeat(40),
+      commitId: 'f'.repeat(40),
     });
     expect(absent.ok).toBe(false);
     if (absent.ok) throw new Error('absent oid should have failed');
@@ -351,12 +351,12 @@ describe('history reads under contention', () => {
     expect(res.history.length).toBeLessThanOrEqual(res.totalCommits);
     if (res.totalCommits > 0) {
       expect(res.history.length).toBeGreaterThan(0);
-      expect(res.currentCommit).toBe(res.history[0].oid);
+      expect(res.currentCommit).toBe(res.history[0].commitId);
     } else {
       expect(res.currentCommit).toBeNull();
     }
     for (const entry of res.history) {
-      expect(entry.oid).toMatch(/^[0-9a-f]{40}$/);
+      expect(entry.commitId).toMatch(/^[0-9a-f]{40}$/);
     }
     // Read-only: the read changed no revision state.
     expect(revisionMarkers(store, sessionId)).toEqual(markersBefore);

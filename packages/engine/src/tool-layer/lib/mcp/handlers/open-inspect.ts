@@ -32,7 +32,7 @@ export async function handleOpenDocument(
         : parsed.data.stripMacros === true
           ? { stripMacros: true as const }
           : undefined;
-    const handle = await store.openDocument(parsed.data.path, parsed.data.sessionId, macroOpts);
+    const handle = await store.openDocument(parsed.data.path, parsed.data.sessionId, macroOpts, true, parsed.data.author);
     if (parsed.data.author !== undefined) handle.ast.settings.defaultAuthor = parsed.data.author;
     // R-6: re-run the sidecar tombstone check on the open path. The store's
     // ensureGitRepo short-circuits when .git/ exists, so a post-restart open
@@ -72,8 +72,8 @@ export async function handleOpenDocument(
     try {
       const hist = await getHistory(handle.filePath);
       const head = hist[0];
-      if (head && !store.getCommitMeta(head.oid)) {
-        store.recordCommitMeta(head.oid, {
+      if (head && !store.getCommitMeta(head.commitId)) {
+        store.recordCommitMeta(head.commitId, {
           author: typeof head.author === 'string' ? head.author : String(head.author ?? ''),
           timestampMs: Date.now(),
           opCount: 0,
@@ -95,6 +95,25 @@ export async function handleOpenDocument(
     return { ok: true, sessionId: handle.sessionId, revision: handle.revision, summary, evicted, pendingNormalizations, validation, original: handle.originalInfo, ...(handle.originalWarning ? { originalWarning: handle.originalWarning } : {}), ...(notes ? { packageNotes: notes } : {}) };
   } catch (err: unknown) {
     return mcpErrorFrom(err, 'E_IO', 'Check the .docx path is readable and retry open_document.');
+  }
+}
+
+/**
+ * Opens the bytes of a `.docx` into a session that has no file: no history, no kept original, no path. For the worker's `open_bytes` (the Python
+ * SDK), which deletes the file the bytes came through right after. Not a tool: an agent names files, not bytes.
+ */
+export async function handleOpenBytes(
+  store: McpSessionStore,
+  input: { bytes: Buffer; author?: string; stripMacros?: boolean }
+): Promise<{ ok: true; sessionId: string; revision: number; validation: OpenValidationField } | McpErrorShape> {
+  try {
+    const handle = await store.openBuffer(input.bytes, 'memory.docx', undefined, input.stripMacros === true ? { stripMacros: true } : undefined);
+    if (input.author !== undefined) handle.ast.settings.defaultAuthor = input.author;
+    // The same check as at the open of a file, so a later save can tell errors the document had from new ones.
+    const validation = await validateAtOpen(handle, openValidationTimeoutMs());
+    return { ok: true, sessionId: handle.sessionId, revision: handle.revision, validation };
+  } catch (err: unknown) {
+    return mcpErrorFrom(err, 'E_VALIDATION', 'Pass the bytes of a .docx file.');
   }
 }
 

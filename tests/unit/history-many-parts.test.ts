@@ -19,7 +19,7 @@ describe('history of a package with many parts', () => {
     const file = doc();
     const parts = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`word/media/image${i}.png`, Buffer.from(`picture ${i}`)]));
     await initAstraRepo(file, '<w:document/>', parts);
-    const head = await checkoutCommit(file, (await getHistory(file))[0]!.oid);
+    const head = await checkoutCommit(file, (await getHistory(file))[0]!.commitId);
     for (const [name, bytes] of Object.entries(parts)) expect(head.extra.get(name)?.equals(bytes)).toBe(true);
   });
 

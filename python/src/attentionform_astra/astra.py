@@ -9,7 +9,7 @@ import threading
 from typing import Any, Dict, List, Optional, Sequence
 
 from .document import Document
-from .errors import AstraError, error_from_body
+from .errors import AstraError, error_from_body, SandboxError, SessionError, ValidationError, snake_keys
 from .worker import DEFAULT_TIMEOUT, WorkerClient
 
 
@@ -79,7 +79,7 @@ document closes the oldest one that has no unsaved edits (its session id then gi
     def _next_worker(self) -> WorkerClient:
         with self._lock:
             if self._closed:
-                raise AstraError("E_STATE", "Astra is closed.", "Create a new Astra.")
+                raise SessionError("E_STATE", "Astra is closed.", "Create a new Astra.")
             return self._workers[next(self._turn) % len(self._workers)]
 
     def _scratch(self) -> str:
@@ -87,7 +87,7 @@ document closes the oldest one that has no unsaved edits (its session id then gi
 
     def _resolve(self, path: str) -> str:
         if not self.roots:
-            raise AstraError("E_SANDBOX", "This Astra has no folders (roots=[]), so a document cannot be read from or written to a path.", "Use open_bytes(data) and doc.to_bytes(), or give Astra(roots=[...]).")
+            raise SandboxError("E_SANDBOX", "This Astra has no folders (roots=[]), so a document cannot be read from or written to a path.", "Use open_bytes(data) and doc.to_bytes(), or give Astra(roots=[...]).")
         return os.path.abspath(os.fspath(path))
 
     def open(self, path: "str | os.PathLike[str]", *, author: Optional[str] = None, allow_macros: bool = False, strip_macros: bool = False) -> Document:
@@ -108,11 +108,10 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         needs a path (when there are roots) and ``to_bytes()`` gives it back. Needs no ``roots``."""
         raw = bytes(data)
         if not raw:
-            raise AstraError("E_VALIDATION", "The bytes are empty.", "Pass the bytes of a .docx file.")
-        # The bytes pass through a private file in the scratch folder, which is deleted when this Astra closes; no other folder is touched.
+            raise ValidationError("E_VALIDATION", "The bytes are empty.", "Pass the bytes of a .docx file.")
+        # The bytes pass through a private file in the scratch folder, deleted as soon as the program has read it: the document then lives in
+        # memory only, with no history, and no other folder is touched.
         staged = os.path.join(self._scratch_dir, f"open-{next(self._files)}.docx")
-        with open(staged, "wb") as handle:
-            handle.write(raw)
         worker = self._next_worker()
         params: Dict[str, Any] = {"path": staged}
         if author or self.author:
@@ -120,15 +119,15 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         if strip_macros:
             params["stripMacros"] = True
         try:
-            result = worker.call("open_document", params, timeout=self.timeout)
-        except AstraError:
+            with open(staged, "wb") as handle:
+                handle.write(raw)
+            result = worker.call("open_bytes", params, timeout=self.timeout)
+        finally:
             try:
                 os.unlink(staged)
             except OSError:
                 pass
-            raise
-        document = Document(self, worker, str(result["sessionId"]), None, worker.generation)
-        return document
+        return Document(self, worker, str(result["sessionId"]), None, worker.generation)
 
     def create(
         self,
@@ -149,7 +148,7 @@ document closes the oldest one that has no unsaved edits (its session id then gi
 
         ``template`` may also be a Markdown template (``.md``): its front matter names what it is built on and the defaults of its variables, its body
         uses them as ``{{name}}``, and ``variables`` gives their values. A variable without a value is left as a placeholder; ``compose_result`` lists
-        what is left in ``placeholdersRemaining``. Such a template brings its own Markdown, so ``markdown`` is not given with it.
+        what is left in ``placeholders_remaining``. Such a template brings its own Markdown, so ``markdown`` is not given with it.
 
         ``page`` is ``{"size": "A4", "orientation": "landscape", "margins": "20mm"}``. ``style_guide`` is a bundled guide name
         (``corporate``, ``legal``, ``technical`` or ``default``) or the path of a guide ``.md`` file: the document takes the fonts, widow
@@ -181,7 +180,8 @@ document closes the oldest one that has no unsaved edits (its session id then gi
         result = worker.call("new_document", params, timeout=self.timeout)
         document = Document(self, worker, str(result["sessionId"]), target, worker.generation)
         if outline:
-            document.compose_result = {key: result[key] for key in ("placeholdersRemaining", "warnings") if key in result}
+            made = snake_keys(result)
+            document.compose_result = {key: made[key] for key in ("placeholders_remaining", "warnings") if key in made}
         if markdown:
             try:
                 document.compose_result = document.compose(markdown)

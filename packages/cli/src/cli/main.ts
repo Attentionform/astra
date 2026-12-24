@@ -4,6 +4,7 @@
  */
 import { closeNativeValidator } from '@attentionform/astra-engine/internal';
 import { run } from './run';
+import { isServeRequest } from './serve-cmd';
 import { CLI_NAME, EXIT_FAIL, printStderr } from './output';
 
 /**
@@ -25,7 +26,11 @@ async function finish(code: number): Promise<void> {
 /** Runs the command line `argv` (without the program name) and ends the program with its exit code. */
 export async function runMain(argv: string[]): Promise<void> {
   try {
-    await finish(await run(argv));
+    const code = await run(argv);
+    // `astra mcp` returns as soon as it listens. The server then runs until its input ends, as `astra-mcp-server` does: ending the program
+    // here would stop the server a few seconds after it started.
+    if (code === 0 && argv[0] === 'mcp' && isServeRequest(argv)) process.exitCode = code;
+    else await finish(code);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     printStderr(`${CLI_NAME}: fatal: ${msg}`);

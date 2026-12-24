@@ -26,7 +26,7 @@ ASTra is designed to process documents it does not control, such as files receiv
 ### Core Assumptions & Behavior
 - **Untrusted Input**: Documents provided to ASTra may contain malicious XML payloads, path traversal archives, or deceptive markup designed to exploit parsers or leak server environment data.
 - **Fail-Closed Execution**: If an operation breaks a safety rule or tries to reach a file outside the allowed folders, ASTra stops with a structured error code (`E_SANDBOX`, `E_SECURITY` or `E_VALIDATION`) and writes nothing to disk.
-- **No Remote Leakage**: The engine, CLI and MCP server run entirely on your machine. They send no document contents and no telemetry anywhere.
+- **No Remote Leakage**: The engine, CLI and MCP server run entirely on your machine. They send no document contents and no telemetry anywhere. The only request they make is the check for a newer version (section 6).
 
 For HTTP server security controls, see [Server mode](server-mode.md). For conflict detection (`E_CONFLICT`), history retention, and organizational evaluation details, see [Saving, checking, and history](saving-and-history.md) and [For companies](companies.md).
 
@@ -39,6 +39,7 @@ ASTra enforces a strict directory jail to isolate file operations:
 ### 2.1 The `--allowed-dir` Boundary
 - **Explicit Allowlist**: Use `--allowed-dir <path>` or the `ASTRA_EXTRA_DOC_ROOTS` environment variable to name allowed roots.
 - **Path Canonicalization**: Before any read, write, or export operation, paths are resolved using strict canonicalization (`fs.realpathSync` for existing paths, or verified ancestor walks for newly created files).
+- **Agent toolkits**: `createAgentToolkit` and the Python `AgentTools` use the `roots` given to them and nothing else. They ignore `ASTRA_EXTRA_DOC_ROOTS` and the default folders, and with `roots: []` they reach no file at all. The Python SDK ignores the variable as well.
 - **The Named Folders Are the Whole Boundary**: With `--allowed-dir` or `ASTRA_EXTRA_DOC_ROOTS`, only those folders are allowed. The system temp folder and the `documents/` folder under the working folder are not added. Without either, the server keeps its default folders.
 - **Default roots**: With no named roots, MCP allows `./documents`, `./documents/Drafts`, the system temporary directory and its `ASTra` subdirectory. The startup line reports the active roots.
 - **Symlink Jail Traversal Defenses**: A symbolic link at or above a declared folder is the user's choice and is followed. A symbolic link below a declared folder that points outside it is refused with an `E_SANDBOX` error.
@@ -103,23 +104,24 @@ The ASTra `sanitizer` module removes identifying information from documents befo
 - **Author Identity Masking**: Cleans author metadata across comments, revisions, and document properties (`dc:creator`, `cp:lastModifiedBy`, `Company`, `Manager`), replacing them with generic identifiers or empty values.
 - **Embedded Image EXIF**: Strips camera metadata, GPS locations, and editing timestamps from embedded PNG and JPEG files.
 
-### 5.2 Body PII Redaction (`--client-safe`)
-When configured in client-safe mode, ASTra redacts sensitive Personally Identifiable Information (PII) from document text:
-- Detects and redacts telephone numbers, email addresses, US social security numbers and credit card numbers. Other kinds of personal data (names, street addresses and so on) are not detected, so review the result.
+### 5.2 Body PII Redaction (`--redact-pii`)
+Only on request (`--redact-pii`, `redactPii`, `redact_pii`) does sanitize change visible text:
+- It detects and redacts telephone numbers, email addresses, US social security numbers and credit card numbers. Other kinds of personal data (names, street addresses and so on) are not detected, so review the result.
 - **Clause Number Protection**: Clause references such as `FAR 52.204-21` and `DFARS 252.204-7012` are recognized and are not mistaken for telephone numbers.
 
-### 5.3 Kept Review History
-The CLI presets accept tracked changes and remove comments. `--keep-revisions` and `--keep-comments` turn off one of those steps each. When you use them, review the result before you send it:
-- A kept tracked deletion still holds the deleted text, so a reader of the file can read what was removed. With `--client-safe` or `--redact-pii`, the emails, phone numbers and other detected personal data inside deleted and inserted text are redacted too.
+### 5.3 Tracked Changes and Comments
+Sanitize removes or keeps tracked changes and comments only as told (`--profile recipient`, `--revisions`, `--comments`); a document that has them and no choice is refused unchanged. When you keep them, review the result before you send it:
+- A kept tracked deletion still holds the deleted text, so a reader of the file can read what was removed. With redaction on, the detected personal data inside deleted and inserted text is redacted too.
 - The dates of kept revisions and comments stay in the file. Only the authors are emptied.
 - Comment text is kept as written, apart from the redaction above. Names and other personal data that the detector does not recognize stay in it.
-- The MCP tool `sanitize_document` keeps both revisions and comments unless you pass `acceptAllRevisions` or `stripComments`, which is the opposite of the CLI default.
+- The rule is the same for the command line, the MCP tool `sanitize_document` and both SDKs.
 
 ---
 
 ## 6. Network & Credentials
 
-- **No Network Access**: The engine, CLI and MCP server contain no network client. They never open a connection to send document text, and they need no API keys.
+- **No Document Leaves the Machine**: ASTra never sends document text, names or paths, and it needs no API keys. The engine and the SDKs open no connection at all.
+- **Version Check**: The command line and the MCP server started by an assistant ask, at most once a day, for the newest version number: from GitHub for the installed program, from your npm registry for an npm install. The request carries nothing about you or a document. `astra update --notice off` or `ASTRA_UPDATE_CHECK=off` turns it off, and it never runs under `CI`, in the HTTP server or in the worker. `astra update` connects only when you run it.
 - **No Telemetry**: ASTra contains no analytics, phone-home mechanisms, or telemetry beacons.
 - **Your AI Client Is Separate**: When an AI assistant (an MCP client) calls the MCP server, what that assistant sends to its own model provider is governed by that assistant, not by ASTra. Restrict what it can reach with `--allowed-dir`.
 

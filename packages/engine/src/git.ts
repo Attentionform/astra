@@ -429,10 +429,14 @@ async function migrateExistingTree0700(repoDir: string): Promise<void> {
  */
 export const DEFAULT_COMMIT_AUTHOR = 'ASTra Agent';
 
-function resolveCommitAuthor(author?: string): string {
-  const name = typeof author === 'string' ? author.replace(/[\r\n]+/g, ' ').trim() : '';
-  return name ? name.slice(0, 100) : DEFAULT_COMMIT_AUTHOR;
+function resolveCommitAuthor(author?: string, fallback: string = DEFAULT_COMMIT_AUTHOR): string {
+  const clean = (value: unknown): string => (typeof value === 'string' ? value.replace(/[\r\n]+/g, ' ').trim().slice(0, 100) : '');
+  // The one given for this version, else ASTRA_AUTHOR (which --author sets), else the default.
+  return clean(author) || clean(process.env['ASTRA_AUTHOR']) || fallback;
 }
+
+/** The author of a session when somebody chose one: "ASTra" is what a session has when nobody did. */
+export const chosenAuthor = (session: string | undefined): string | undefined => (session !== undefined && session.trim() !== '' && session !== 'ASTra' ? session : undefined);
 
 /**
  * History quotas (per document sidecar). High defaults so normal documents
@@ -1111,7 +1115,8 @@ export async function initAstraRepo(
   docPath: string,
   initialXml: string,
   extraFiles?: Record<string, string | Buffer>,
-  originalBytes?: Buffer
+  originalBytes?: Buffer,
+  author?: string
 ): Promise<string> {
   const repoDir = await ensureAstraGitRepo(docPath);
   await withGitInitializationLock(repoDir, async () => {
@@ -1162,7 +1167,7 @@ export async function initAstraRepo(
     await git.commit({
       fs,
       dir: repoDir,
-      author: { name: 'ASTra', email: 'astra@attentionform.com' },
+      author: { name: resolveCommitAuthor(author, 'ASTra'), email: 'astra@attentionform.com' },
       message: 'Initial state'
     });
   });
@@ -1368,7 +1373,7 @@ export async function getHistoryInitializationState(docPath: string): Promise<Hi
 }
 
 /**
- * Lists the versions in the history of a document, newest first, as `{ oid, message, author, timestamp }`. It throws when the document has no history yet.
+ * Lists the versions in the history of a document, newest first, as `{ commitId, message, author, timestamp }`. It throws when the document has no history yet.
  */
 export async function getHistory(docPath: string) {
   const repoDir = getRepoDir(docPath);
@@ -1385,7 +1390,7 @@ export async function getHistory(docPath: string) {
   }
 
   const entries = commits.map(c => ({
-    oid: c.oid,
+    commitId: c.oid,
     message: c.commit.message,
     author: c.commit.author.name,
     timestamp: new Date(c.commit.author.timestamp * 1000)
@@ -1560,15 +1565,15 @@ export async function undo(docPath: string): Promise<string> {
 }
 
 /**
- * Reads one version from the history and changes nothing: not the history, not the file. `commitOid` is the id of a version, as `getHistory` returns it.
+ * Reads one version from the history and changes nothing: not the history, not the file. `commitId` is the id of a version, as `getHistory` returns it.
  * The result holds the document XML, the other parts of the package, and whether the version is a complete snapshot. Several reads can run at the same time.
  */
 export async function checkoutCommit(
   docPath: string,
-  commitOid: string
+  commitId: string
 ): Promise<CommitPackage> {
-  if (typeof commitOid !== 'string' || commitOid.length === 0) {
-    throw new Error(`Cannot checkout: commit ${commitOid} not found in history.`);
+  if (typeof commitId !== 'string' || commitId.length === 0) {
+    throw new Error(`Cannot checkout: commit ${commitId} not found in history.`);
   }
   const repoDir = getRepoDir(docPath);
   await assertUsableSidecarGit(repoDir);
@@ -1580,9 +1585,9 @@ export async function checkoutCommit(
       `Cannot read history for '${docPath}': no history exists yet (open or save the document first).`
     );
   }
-  const found = commits.some(c => c.oid === commitOid);
+  const found = commits.some(c => c.oid === commitId);
   if (!found) {
-    throw new Error(`Cannot checkout: commit ${commitOid} not found in history.`);
+    throw new Error(`Cannot checkout: commit ${commitId} not found in history.`);
   }
 
   // Walk the commit tree recursively, collecting blob paths.
@@ -1594,7 +1599,7 @@ export async function checkoutCommit(
     } catch (err) {
       const cause = err instanceof Error ? err.message : String(err);
       throw new Error(
-        `Checkout failed: cannot read tree '${treeOid}' at commit ${commitOid}: ${cause}`
+        `Checkout failed: cannot read tree '${treeOid}' at commit ${commitId}: ${cause}`
       );
     }
     for (const entry of result.tree) {
@@ -1609,19 +1614,19 @@ export async function checkoutCommit(
 
   let rootTreeOid: string;
   try {
-    const { commit } = await git.readCommit({ fs, dir: repoDir, oid: commitOid });
+    const { commit } = await git.readCommit({ fs, dir: repoDir, oid: commitId });
     rootTreeOid = (commit as { tree: string }).tree;
   } catch (err) {
     const cause = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `Checkout failed: cannot read commit ${commitOid}: ${cause}`
+      `Checkout failed: cannot read commit ${commitId}: ${cause}`
     );
   }
   await walkTree(rootTreeOid, '');
 
   const docBlobOid = blobs.get('document.xml');
   if (!docBlobOid) {
-    throw new Error(`Checkout failed: document.xml missing at commit ${commitOid}.`);
+    throw new Error(`Checkout failed: document.xml missing at commit ${commitId}.`);
   }
   let docBlob: { blob: Uint8Array };
   try {
@@ -1629,7 +1634,7 @@ export async function checkoutCommit(
   } catch (err) {
     const cause = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `Checkout failed: cannot read blob 'document.xml' (${docBlobOid}) at commit ${commitOid}: ${cause}`
+      `Checkout failed: cannot read blob 'document.xml' (${docBlobOid}) at commit ${commitId}: ${cause}`
     );
   }
   const xml = Buffer.from(docBlob.blob).toString('utf8');
@@ -1656,7 +1661,7 @@ export async function checkoutCommit(
       } catch (err) {
         const cause = err instanceof Error ? err.message : String(err);
         throw new Error(
-          `Checkout failed: cannot read blob '${rel}' (${blobOid}) at commit ${commitOid}: ${cause}`
+          `Checkout failed: cannot read blob '${rel}' (${blobOid}) at commit ${commitId}: ${cause}`
         );
       }
       return [entryNameFor(rel), Buffer.from(blobResult.blob)] as const;
@@ -1683,7 +1688,7 @@ export async function commitStateIfDiffersFromHead(
   try {
     const entries = await getHistory(docPath);
     if (entries.length === 0) return null;
-    const head = await checkoutCommit(docPath, entries[0].oid);
+    const head = await checkoutCommit(docPath, entries[0].commitId);
     const names = new Set([...head.extra.keys(), ...Object.keys(extraFiles)]);
     let same = head.xml === xmlContent;
     for (const name of names) {

@@ -165,8 +165,8 @@ describe("engine git revert end-to-end (real gallery docs)", () => {
         "harness edit 1",
         "Initial state",
       ]);
-      expect(history[1].oid).toBe(oid2);
-      expect(history[2].oid).toBe(oid1);
+      expect(history[1].commitId).toBe(oid2);
+      expect(history[2].commitId).toBe(oid1);
 
       // Read-only checkout of the middle commit reproduces its bytes exactly.
       const middle = await checkoutCommit(docPath, oid2);
@@ -175,7 +175,7 @@ describe("engine git revert end-to-end (real gallery docs)", () => {
 
       // Checkout is read-only: history depth and working-tree bytes are untouched.
       const historyAfterCheckout = await getHistory(docPath);
-      expect(historyAfterCheckout.map((c) => c.oid)).toEqual(history.map((c) => c.oid));
+      expect(historyAfterCheckout.map((c) => c.commitId)).toEqual(history.map((c) => c.commitId));
       const worktreeHead = fs.readFileSync(path.join(getRepoDir(docPath), "document.xml"), "utf8");
       expect(worktreeHead).toBe(xmlAfter3);
       expect(sha256Hex(worktreeHead)).toBe(hashAfter3);
@@ -405,8 +405,8 @@ describe("mcp git revert end-to-end (live stdio server)", () => {
     expect(hist.envelope.history[0].message).toBe("mcp e2e second save");
     expect(hist.envelope.history[1].message).toBe("mcp e2e first save");
     expect(hist.envelope.history[2].message).toBe("Initial state");
-    const oidFirst = hist.envelope.history[1].oid as string;
-    const oidSecond = hist.envelope.history[0].oid as string;
+    const oidFirst = hist.envelope.history[1].commitId as string;
+    const oidSecond = hist.envelope.history[0].commitId as string;
 
     // Expected bytes come from the on-disk sidecar, independent of the server session.
     const expectedFirst = (await checkoutCommit(docPath, oidFirst)).xml;
@@ -426,7 +426,7 @@ describe("mcp git revert end-to-end (live stdio server)", () => {
     expect(sha256Hex(documentXmlOfDocx(docPath))).toBe(sha256Hex(expectedSecond));
 
     // Malformed OID fails closed with an E_VALIDATION envelope.
-    const malformed = await c.callTool("revert_document", { sessionId, commitOid: "not-an-oid" });
+    const malformed = await c.callTool("revert_document", { sessionId, commitId: "not-an-oid" });
     expect(malformed.envelope.ok).toBe(false);
     expect(malformed.envelope.code).toBe("E_VALIDATION");
 

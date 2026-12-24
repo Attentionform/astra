@@ -5,7 +5,6 @@ import {
   DocxParser,
   ENGINE_MAX_BYTES,
   ENGINE_MAX_OPS,
-  ENGINE_MAX_STEPS,
   OperationEngine,
   validateNode,
   validateOperationsStrict,
@@ -19,10 +18,7 @@ import {
  *   (trackedChange), plus rotating list/footnote/field coverage.
  * - Mixed execution modes: sequential true/false alternate (document order vs
  *   legacy sort-order path), single + multi-op batches.
- * - Bounded: ops <= 500, JSON bytes <= 200MB; maxSteps is an optional positive
- *   integer (unbounded when omitted; ENGINE_MAX_STEPS=25 is a documented hint
- *   only, not a ceiling — asserted per batch via assertEngineQuotas; maxima
- *   reported at the end).
+ * - Bounded: ops <= 500, JSON bytes <= 200MB.
  * - Deterministic: seeded PRNG (mulberry32). Override with CHAOS_SEED=<int>
  *   to replay an exact sequence; the seed is logged on every run.
  * - Asserts: 0 OOM, 0 unhandled rejections/exceptions, 100% validator
@@ -99,7 +95,7 @@ function createSoakDocBuffer(paragraphs = 8): Buffer {
 
 describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
   it(
-    'completes 50 iterations with 0 OOM, 0 unhandled, 100% validator ok:true (bounded 500/200MB, maxSteps unbounded)',
+    'completes 50 iterations with 0 OOM, 0 unhandled, 100% validator ok:true (bounded 500/200MB)',
     async () => {
       const seed = resolveSeed();
       // eslint-disable-next-line no-console
@@ -128,7 +124,6 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
         let redlineOps = 0;
         let maxOpsSeen = 0;
         let maxBytesSeen = 0;
-        let maxStepsSeen = 0;
         let failedSequential = 0;
         let failedSorted = 0;
 
@@ -149,9 +144,6 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
           const documentXmlBefore = new AdmZip(parser.rezip()).readAsText('word/document.xml');
 
           const sequential = iter % 2 === 0;
-          // ENGINE_MAX_STEPS is a hint only (not a ceiling): most iterations draw
-          // 1..hint, every 10th probes freedom (200/1000 must also pass).
-          const maxSteps = iter % 10 === 9 ? (iter % 20 === 9 ? 200 : 1000) : 1 + Math.floor(rng() * ENGINE_MAX_STEPS);
           const ops: Record<string, unknown>[] = [];
           const usedTargets = new Set<string>();
           const takePara = (): string => {
@@ -286,10 +278,8 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
           const bytes = Buffer.byteLength(JSON.stringify(ops), 'utf8');
           maxOpsSeen = Math.max(maxOpsSeen, ops.length);
           maxBytesSeen = Math.max(maxBytesSeen, bytes);
-          maxStepsSeen = Math.max(maxStepsSeen, maxSteps);
           expect(ops.length).toBeLessThanOrEqual(ENGINE_MAX_OPS);
           expect(bytes).toBeLessThanOrEqual(ENGINE_MAX_BYTES);
-          expect(Number.isInteger(maxSteps) && maxSteps >= 1).toBe(true);
 
           // Strict schema validators — every op and the batch must be ok:true.
           for (const op of ops) {
@@ -301,7 +291,7 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
           expect(() => validateOperationsStrict(ops)).not.toThrow();
           validatorOk += 1;
           validatorTotal += 1;
-          expect(() => assertEngineQuotas(ops as never, maxSteps)).not.toThrow();
+          expect(() => assertEngineQuotas(ops as never)).not.toThrow();
           validatorOk += 1;
 
           let res;
@@ -310,7 +300,6 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
             res = await engine.executeBatch({
               operations: ops as never,
               sequential,
-              maxSteps,
             });
           } catch (err: unknown) {
             const msg = err instanceof Error ? err.message + (err.stack || '') : String(err);
@@ -398,12 +387,11 @@ describe('Sprint-3 chaos soak: 50x randomized generation+mutation', () => {
         expect(validatorOk).toBe(validatorTotal);
         expect(maxOpsSeen).toBeLessThanOrEqual(ENGINE_MAX_OPS);
         expect(maxBytesSeen).toBeLessThanOrEqual(ENGINE_MAX_BYTES);
-        expect(maxStepsSeen).toBeGreaterThanOrEqual(1);
         // eslint-disable-next-line no-console
         console.log(
           `[chaos-soak] done seed=${seed} batches=${batchCount} ` +
             `table=${tableOps} style=${styleOps} redline=${redlineOps} ` +
-            `validator=${validatorOk}/${validatorTotal} maxOps=${maxOpsSeen} maxBytes=${maxBytesSeen} maxSteps=${maxStepsSeen}`
+            `validator=${validatorOk}/${validatorTotal} maxOps=${maxOpsSeen} maxBytes=${maxBytesSeen}`
         );
       } finally {
         process.off('unhandledRejection', onUnhandled);

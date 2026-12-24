@@ -3,7 +3,8 @@ import { assertChartData } from '../manipulators/chart3d';
 import path from 'path';
 import { SUPPORTED_CHART_2D_AND_3D_TYPES } from '../chart-types';
 import { parseChartSize } from '../operations/chart-size';
-import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
+import { canonicalizeForAsset, hasUriScheme, isPathInsideDir, expandHomePath } from '../sandbox/paths';
+import { toError } from '../errors';
 import { assertNoXxe, containsSvgActiveContent, containsXxeAdjacent } from '../ooxml/xxe-guard';
 import {
   ALLOWED_IMAGE_EXTS,
@@ -19,19 +20,18 @@ export function resolveAllowedDir(allowedDir: string | undefined, line: number):
   if (typeof allowedDir !== 'string' || allowedDir.trim().length === 0) {
     fail(line, 'image or chart reference needs an allowed directory', 'pass allowedDir pointing at the folder that holds referenced files');
   }
-  const trimmed = (allowedDir as string).trim();
+  const trimmed = expandHomePath((allowedDir as string).trim());
   if (trimmed.includes('\0') || /%00/i.test(trimmed) || trimmed.includes('\n') || trimmed.includes('\r')) {
-    fail(1, 'allowed directory path is not usable', 'pass a plain local directory path without null bytes or line breaks');
+    throw toError('E_VALIDATION', 'allowed directory path is not usable', 'pass a plain local directory path without null bytes or line breaks');
   }
   let resolved = path.resolve(trimmed);
+  let stat: fs.Stats;
   try {
-    const stat = fs.statSync(resolved);
-    if (!stat.isDirectory()) {
-      fail(1, 'allowed directory is not a directory', 'pass an existing local directory that holds referenced files');
-    }
+    stat = fs.statSync(resolved);
   } catch {
-    fail(1, 'allowed directory does not exist', 'pass an existing local directory that holds referenced files');
+    throw toError('E_VALIDATION', 'allowed directory does not exist', 'pass an existing local directory that holds referenced files');
   }
+  if (!stat.isDirectory()) throw toError('E_VALIDATION', 'allowed directory is not a directory', 'pass an existing local directory that holds referenced files');
   try {
     resolved = fs.realpathSync(resolved);
   } catch { /* keep lexical form */ }
@@ -43,7 +43,7 @@ export function resolveAllowedDir(allowedDir: string | undefined, line: number):
  * reference against it.
  */
 export function folderOfReference(dirs: readonly string[], refPath: string): string {
-  const trimmed = refPath.trim();
+  const trimmed = expandHomePath(refPath.trim());
   const holds = (dir: string): boolean => {
     const candidate = path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(dir, trimmed);
     return isPathInsideDir(canonicalizeForAsset(candidate), canonicalizeForAsset(dir)) && fs.existsSync(candidate);
@@ -55,7 +55,7 @@ export function resolveAssetPath(allowedDir: string, refPath: string, line: numb
   if (typeof refPath !== 'string' || refPath.trim().length === 0) {
     fail(line, `${what} reference has an empty path`, 'point the reference at a file inside the allowed directory');
   }
-  const trimmed = refPath.trim();
+  const trimmed = expandHomePath(refPath.trim());
   if (trimmed.includes('\0') || /%00/i.test(trimmed) || trimmed.includes('\n') || trimmed.includes('\r')) {
     fail(line, `${what} reference path is not usable`, 'use a plain relative file path inside the allowed directory');
   }

@@ -78,7 +78,7 @@ Both were built from the same bundle and passed the same exit checks (`packages/
 | Other systems | one host builds all of them with `--target` | each system needs its own build host and Node binary |
 | Runtime | Bun, not the Node that the npm package runs on | the same Node as the npm package |
 
-The standalone build uses Bun for the size and the single build host. The runtime difference is the risk: the platform jobs run `commands-exit.test.ts` with the Windows and macOS builds, and a hang or a difference there moves the build to Node SEA, which needs only a change in `scripts/build-standalone.mjs`.
+The standalone build uses Bun for the size and the single build host. `packaging/BUN-NOTICES.md` names the Bun release, `.github/workflows/standalone.yml` installs that one, and `scripts/build-standalone.mjs` refuses any other: change them together. The runtime difference is the risk: the platform jobs run `commands-exit.test.ts` with the Windows and macOS builds, and a hang or a difference there moves the build to Node SEA, which needs only a change in `scripts/build-standalone.mjs`.
 
 ### Archives, installers and package manifests
 

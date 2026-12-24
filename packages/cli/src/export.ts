@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, type MarkupReport, type ReferenceReport, type TocReport, type RendererReport, type OfficeVersion } from '@attentionform/astra-engine';
+import { convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, type MarkupReport, type ReferenceReport, type TocReport, type RendererReport, type OfficeVersion } from '@attentionform/astra-engine/internal';
 import { exportView, htmlDocumentTitle, collectMarkdownImageAssets, prepareDocxForPdfExport } from '@attentionform/astra-engine/internal';
 import { canonicalizeForAsset, isPathInsideDir } from '@attentionform/astra-engine/internal';
 

@@ -77,9 +77,10 @@ astra sanitize proposal.docx proposal_clean.docx
 | `template` | Lists the built-in templates and renders the first page of one | `astra template preview report --out report.png` |
 | `config` | Shows the defaults that `astra.json` gives here | `astra config show` |
 | `doctor` | Says what works on this machine and how to get what is missing | `astra doctor` |
+| `update` | Updates every ASTra program in use, after listing them and asking | `astra update` |
 | `session` | Edits one document in many steps without a new process each time | `astra session open report.docx` |
 | `export` | Headless export to PDF, HTML, or Markdown | `astra export doc.docx --format pdf` |
-| `sanitize` | Scrubs metadata, comments, revision history, and PII | `astra sanitize doc.docx clean.docx` |
+| `sanitize` | Removes metadata; tracked changes, comments and macros as you say; personal data in the text with `--redact-pii` | `astra sanitize doc.docx clean.docx --profile recipient` |
 | `normalize` | Canonicalizes XML namespaces and fixes element ordering | `astra normalize doc.docx` |
 | `stats` | Reports word count, paragraph count, and estimated pages | `astra stats doc.docx` |
 | `visual` | Renders one saved-file page to PNG/JPEG via a headless renderer (Word on Windows when installed, else LibreOffice) | `astra visual doc.docx --out render.png` |
@@ -100,7 +101,7 @@ Structure, node IDs, and document stats; `--visual` adds spatial telemetry plus 
 ECMA-376 schema conformance and package integrity; never writes.
 
 ### 3. Sanitize Document (`astra sanitize`)
-Scrubs metadata, comments, revision history, and RSIDs; `--redact-pii` also redacts body PII. Add `--keep-revisions` or `--keep-comments` to keep tracked changes or comments while the metadata, authors and edit-session tags are still scrubbed. Kept deleted text and the dates of kept changes stay readable in the file; see the guide in `docs/cli-guide.md`.
+Removes author names, edit-session ids, document properties and picture metadata, and keeps the text. A document with tracked changes, comments or macros also needs `--profile recipient` (accept, remove, strip) or `--revisions accept|keep`, `--comments remove|keep`, `--macros strip|keep`. `--redact-pii` also redacts emails, phone numbers and card and social security numbers.
 
 ### 4. Atomic Batch Operations (`astra batch`)
 Applies an ops file with rollback; supports `--stream`, `--matrix`, and shortcut flags.
@@ -179,6 +180,9 @@ Restores the package state `--steps <n>` commits back (every package part, comme
 ### 26. Redo Reverted State (`astra redo`)
 Re-applies the state replaced by the most recent revert (one redo per revert head).
 
+### 27. Update (`astra update`)
+Lists every ASTra program that the terminal or an assistant starts, asks, and updates each the way it was installed: the installed program by the installer of the release, a global npm package by its npm. The skill is refreshed and each assistant keeps its folders. `--check` changes nothing, `--yes` does not ask, `--this-only` updates only the copy that runs, and `--notice off` (or `ASTRA_UPDATE_CHECK=off`) stops the daily line about new versions.
+
 ---
 
 ## Global Flags
@@ -222,14 +226,18 @@ astra validate generated_report.docx --json | jq .ok
 ```
 
 ### 8. Privacy Sanitization for Public Distribution
-Scrub author names, editing history, and metadata:
+Remove author names, editing history, and metadata:
 
 ```bash
-# Default: scrubs metadata, revision tags, and hidden RSIDs while keeping body text
+# Removes metadata and hidden revision ids; the text stays. A document with tracked changes,
+# comments or macros is refused until you say what to do with them.
 astra sanitize draft.docx public.docx
 
-# Client-Safe: scrubs metadata, redacts body PII, and accepts all tracked changes
-astra sanitize draft.docx client_final.docx --client-safe
+# For a copy to send outside: also accepts tracked changes and removes comments and macros
+astra sanitize draft.docx client_final.docx --profile recipient
+
+# The same, and replaces email addresses, phone numbers and card numbers in the text
+astra sanitize draft.docx client_final.docx --profile recipient --redact-pii
 ```
 
 ### 9. Multi-Page Visual Telemetry

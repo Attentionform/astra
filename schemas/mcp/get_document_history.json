@@ -1,6 +1,6 @@
 {
   "name": "get_document_history",
-  "description": "List the saved history of a session, newest first (read-only). Paginate with limit (1-100, default 20) and offset. Returns {ok:true,sessionId,currentCommit,totalCommits,history:[{oid,message,author,timestampMs,opCount,affectedNodeIds}]}. Use an oid with preview_revert or revert_document to go back to that saved state. Example {\"sessionId\":\"sess_abc\",\"limit\":10}.",
+  "description": "List the saved history of a session, newest first (read-only). Paginate with limit (1-100, default 20) and offset. Returns {ok:true,sessionId,currentCommit,totalCommits,history:[{commitId,message,author,timestampMs,opCount,affectedNodeIds}]}. Use a commitId with preview_revert or revert_document to go back to that saved state. Example {\"sessionId\":\"sess_abc\",\"limit\":10}.",
   "parameters": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",

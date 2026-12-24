@@ -10,16 +10,20 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Breaking
 
+- `maxSteps` is gone from batches, ops files and `execute_batch`: it limited nothing.
+- **One meaning of sanitize, in every way in.** Names, ids, document properties and picture data always go; tracked changes, comments and macros go or stay only as you say (`profile: "recipient"`, or `revisions`, `comments`, `macros`). A document that has some and no choice is refused with the new code `E_NEEDS_CHOICE` and left unchanged. The visible text changes only with `redactPii` (before, the tool and the libraries redacted it by default). The command line takes `--profile`, `--revisions`, `--comments`, `--macros` and `--redact-pii` in place of `--client-safe`, `--accept-all-revisions`, `--strip-comments`, `--keep-revisions`, `--keep-comments` and `--metadata-only`. TypeScript `Document.sanitize` now changes the document (`scrub` is gone); `sanitizedCopy` gives a copy. Python options are `redact_pii`, `replacement_author`, `zero_retention`.
+- **One error shape on the command line.** With `--json` a failure is `{ ok:false, code, error, remedy }`: `error` holds neither the code nor the remedy, and nothing is printed on stderr unless `--verbose` is given. An error names the path you typed; other paths of the machine stay hidden.
 - **Stable ids for tables and sections.** Table ids are `t_` plus the first cell's paragraph id (no longer `t_1` or `t_01`; use `table:1` to refer to a table by number). Section ids are `sec_` plus the break paragraph's id (`sec_root` stays for the first section). After a batch, changed blocks hold the saved file's state with a new `version`.
 - **No invented data or dropped extras.** `chart` inserts require `categories` and `series` (and no longer add placeholder figures or a default title). `table` inserts with `rows` and no `headers` no longer add `Column 1 | Column 2`, and mismatched row widths are refused. `addRow` refuses more cells than the row it copies.
 - **Explicit units and cleaner options.** Lengths require a unit (zero does not); strings without a unit (`"1440"`), fractional numbers (`720.5`), and page margins from `1` to `30` without a unit are refused. `rollbackOnError` is removed because failed batches always roll back. Choose `template` only when creating a document, not in `compose_document` or `import_document`.
 - **Headers, footers, styles, and cover pages.** `headerFooter` refuses `{NUMPAGES}` (use `{pages}`) and writes words like `Page` literally. A `Heading 1` or `Heading 2` guide key without a weight no longer removes bold (write `not bold`). Old `coverPage` designs (`modern_minimalist`, `corporate_navy`, `academic`, `executive`) and their sizing keys are removed; `coverPage` now draws the `report` or `proposal` cover.
 - **Agent toolkit and metadata.** `createAgentToolkit` replaces `PathSandbox` with MCP folder roots, removes batch-level `trackChanges`/`author` and `new_document`'s `markdown`, and drops `createMcpAgentToolkit`. Unsaved-only keys (`headers`, `rows`, `listLevel`, and others) are removed from `node.metadata`, and `Section.checksum` is removed.
 - **Other strict checks.** Invalid bookmark names, `target` on picture/chart inserts, invalid `breakType`, `indent` on `setTableAlignment`, and paragraph styles applied with `match` are refused. Table `columns` and `index` count grid columns, not cells. Inserting `after` a paragraph that carries a section break now stays in that section.
+- `astra sanitize --zero-retention` is no longer an option: metadata is always removed.
 
 ### New
 
-- **One-step assistant setup (`astra setup`).** Finds the AI assistants on your computer, asks which to connect and which folder they may read and write, installs the skill and the MCP server, and runs `astra doctor`. Flags answer the questions for scripts; `--remove` takes out only the skill folders ASTra made and server entries that start the same program. Refuses to register a temporary `npx` copy before installing anything.
+- **One-step assistant setup (`astra setup`).** Finds the AI assistants on your computer, asks which to connect and which folders they may read and write (one at a time), installs the skill and the MCP server, and runs `astra doctor`. Flags answer the questions for scripts; `--remove` takes out only the skill folders ASTra made and server entries that start the same program. Refuses to register a temporary `npx` copy before installing anything.
 - **Manage MCP entries (`astra mcp add | remove | list`).** Adds, removes, or lists the `astra` MCP server for Claude Code, OpenAI Codex, Gemini CLI, Antigravity, opencode, Cursor, and VS Code. Writes only the `astra` entry after saving `<file>.astra-backup`, and keeps comments and other settings.
   - **VS Code and opencode locations.** VS Code writes to `~/.copilot/mcp-config.json` (or `$COPILOT_HOME`), where Copilot reads it. opencode writes to `~/.config/opencode/opencode.json` or `.jsonc` (under `$XDG_CONFIG_HOME` when set) under `mcp.servers` (opencode 2) and moves an entry from the older `mcp` location; its skill folder also follows `$XDG_CONFIG_HOME`.
 - **Standalone program and install scripts.** Single-file downloads need no Node.js. `install.sh` and `install.ps1` verify SHA-256 checksums, upgrade in place, uninstall, and run `astra setup` (skip with `--no-setup` / `-NoSetup`). Both keep licence files in `astra-licenses/` beside the program and remove them on uninstall. `install.sh` handles `file://` URLs with `wget` and refuses empty `--assistants` or `--allowed-dir` values. `install.ps1` continues uninstalling even if `astra.exe` cannot run, and uses a unique `.old` name so repeated upgrades work while old binaries are still in use.
@@ -28,9 +32,61 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 - **CLI, sessions, HTTP server, and skills.** New commands include `astra doctor`, `astra config show`, `astra.json` defaults, `astra template list|preview|recipe`, `astra guide list|show|init`, `astra replace`, `astra append`, `astra fill`, `astra compose`, `astra session`, `astra serve --http` (with Docker image), and `astra skill install`.
 - **Document features and toolkit parity.** `createAgentToolkit` and the TypeScript and Python `Document` classes cover all 22 MCP tools. Added `fill` and named placeholders, logo places, headers/footers and tables/pictures inside them, numbered equations and cross-references, `namedStyle` create/modify and table styles, `pageSetup` `bleed` and per-section page numbering, Word files as templates, redrawn templates, style guide palette/fonts/brand logos, unified `searchDocument`, and tracked changes matching Word's Reviewing Pane more closely.
 - **Faster editing and validation.** Precompiled validator, faster XML tree copying, single-pass search, one-call history commits, and single-request Python `inspect()`.
+- `astra serve --http` takes a second token (`--second-token-file` or `ASTRA_SERVER_SECOND_TOKEN`), so a token can be changed with no request refused. It warns at the start when `--cors-origin` lets web pages call it.
 
 ### Fixed
 
+- **Sanitize removes the document's preview picture.** The thumbnail showed the first page as it was, with what was removed still on it.
+- **A delete of an id that is not there changes nothing.** The file is not written again and history gets no entry; the answer names the id.
+- **Sanitize and hidden data.** Parts stored in UTF-16 are cleaned too; before, they were damaged and kept what they held. Text on the page that shows a document property (a title or author control) stays when the property is removed.
+- **Setup keeps your choices.** Running `astra setup` again keeps server options such as `--strict-validation`, a tool list you narrowed, and settings such as a disabled server, for every assistant. The skill goes to the folder that `CLAUDE_CONFIG_DIR` or `COPILOT_HOME` names, and is not installed twice.
+- **A missing allowed folder no longer stops the MCP server.** It starts, opens nothing in that folder, and `setup` and `doctor` name it.
+- Tool messages tell an assistant to ask you for a folder, and no longer name command-line options that it cannot use.
+- **OneDrive and other moved Documents folders.** On Windows, `astra setup` and `astra mcp add` now ask Windows where your Documents folder is, instead of assuming it is in your home folder.
+- A refusal for a path outside the allowed folders names those folders, the same way from every tool, with your home folder written as `~`. Before, some tools hid them and others showed the full path. A tool accepts `~/…` as a path.
+- A path with spaces is hidden whole in errors: no part of a folder or user name stays behind.
+- `astra replace` reports the count of what it replaced as a note, not as a warning.
+- `astra serve --http` refuses `visual_inspect`'s `outputDir` with its own message, also when it is a path.
+- A Codex that is installed and was never set up no longer makes `astra setup --remove` or `astra doctor` report a failure.
+- The report cover no longer warns about its own header contrast: a cell with no text has none to read. Style findings are now said by every way of writing: `Document.save` (`styleWarnings`), and `create`, `import`, `compose` and `batch` with `--style-guide` (`STYLE` lines, and `styleWarnings` as `{ nodeId, rule, message }` in `--json`, the guide's own notes included as `guide-parse`).
+- `astra setup --remove` takes out its own entries whose program is gone (after a Node.js upgrade), and names the entries it leaves. `astra doctor` reports an entry that points at a missing program and a skill from another version. Setup writes the `node` on PATH when it is the one running, which survives upgrades of installs such as Homebrew's.
+- The npm command line now depends on the MCP server package, which depends on the engine, each at the exact version of the release; before, the command line held its own copy of both and downloaded an engine it never loaded.
+- A new `technical-spec` with a style guide had its sample body kept, as if edited; the first compose now replaces it.
+- Text after a table of contents is no longer listed under its title "Contents".
+- `trackedChange` accept and reject take a cell address, so the changes of one cell can be resolved.
+- Revert, redo, a restore of the original, and the states recorded before a repair carry the chosen author too.
+- Tool names inside quotation marks, such as searched text, are no longer rewritten in errors.
+- A document opened from bytes is told to save to a path when history is asked of it.
+- The stdio worker refuses an `--allowed-dir` that does not exist.
+- One set of result names everywhere. A search returns `matches[].id` (the library and `astra search --json` returned `hits`); a saved version is `commitId` (before: `oid`, `commitOid` or `historyId`), also over MCP and HTTP; Python results use `snake_case` keys (`commit_id`), while `doc.call()` and agent tools keep the protocol names.
+- Python keyword options are snake_case (`track_changes`, `dry_run`, `case_sensitive`); a camelCase keyword is refused with the name to write. Raw operations and `doc.call` keep the protocol names.
+- History names only node ids that the document has; after a compose it listed working names such as `md_0001`.
+- With history off, a library `revert`, `previewRevert` or `redo` says that the document keeps no history and to open it with `history: true`; before, it said to save first. The original's reason is `no-history` when there is none (`predates-feature` is only for an old history).
+- History entries, the first one too, carry the author chosen for the session (`author`, `--author`, `ASTRA_AUTHOR`) unless a save names another. Before, they said `ASTra Agent`.
+- A removed empty paragraph, such as the one of a new blank document that compose replaced, is no longer reported as a changed value.
+- A removed page field (`pageSize`, `marginTop` and the like) is refused with the name that replaces it, also over MCP.
+- Three tool descriptions now match the tools (cell-address actions, where a PDF goes without `outPath`, no margins in the layout view), and `headerFooter` says that `alignment` does not go with a tab.
+- The note about pending tracked changes and the refusal of a git revision no longer name a removed option or an MCP tool.
+- A small mistake in a command prints the mistake and `Run `astra <command> --help``, not the list of every command. `setup` names folders only for the assistants it set up, and a toolkit with no folders says why it has no file tools.
+- An error keeps the text it quotes, also when that text holds `Remedy:` or the name of a tool.
+- The help of `batch` and `describe_operation` names a header table `header:table:1`; `help create` lists the same Markdown as `help import`; `replace` gives one count that says it holds footnotes, headers and the like.
+- `sanitize` no longer changes identifiers (GUIDs) or data a content control shows, and also catches properties written with other prefixes or forms, custom properties of embedded workbooks and an attached template written as a pair of tags.
+- Tools that work on the file of a document (`normalize_document`, `sanitize_document`, `save_document`) keep to an agent's folders for a document handed over from elsewhere.
+- A failed tool call has its remedy in `remedy` only. A Claude Code entry that could not be put back is reported as gone, with the backup.
+- `--style-guide default` gives what no guide gives, as its description says. Before, it turned every alert slate.
+- An `--allowed-dir` that is not a folder exits 2 with `E_USAGE` in every command that takes it. Before, `create`, `import` and `compose` exited 1 and named "line 1", and `astra mcp` started anyway and served the default folders instead.
+- `astra inspect --fidelity full` no longer warns that the view is lossy.
+- A heading with a line under it is exported as a heading to Markdown and HTML. Before, it became plain text followed by a rule.
+- **A PDF that cannot be made fails in time and says why.** LibreOffice has one time limit for all its attempts (30 seconds; 60 for page images) and is ended together with its helper processes, on Windows too. Before, a stalled export took three minutes and answered `E_IO` with two remedies. The code is `E_RENDER` in every way in (command line, HTTP status 502, TypeScript, Python `RenderError`); a page image that LibreOffice cannot draw was `E_VALIDATION`.
+- An error from the TypeScript or Python library names the library's methods (`doc.inspect()`, `roots=[...]`), not MCP tools or command-line flags.
+- A failed batch carries its remedy in `remedy` (before, Python and agent tools said "Batch failed") and no longer repeats it in the message. Python raises `SandboxError`, `ValidationError` and `SessionError` where it raised the plain `AstraError`.
+- Fixes found in review: an agent's call reads no style guide beside a document from another folder; `sanitize` asks for a choice also when a file uses another prefix for the Word namespace, removes commenter account ids of every provider, and the template name and editing time; `opencode` entries keep added fields when moved; a failing Codex is reported as itself.
+- `astra history <file> --record` adds a change made by another program to the history, and a refused revert or redo names it.
+- `astra setup` fails when its own check says ASTra cannot work, in both output modes, and asks to restart the assistants only after it succeeded.
+- Running `astra setup` again, which the install scripts do on every upgrade, keeps the folders each assistant had and the fields you added to its entry. Before, it could widen an assistant to your whole Documents folder. Folders change only with `--allowed-dir`.
+- The first copy of an assistant's settings file (`.astra-backup`) is never written over. A Codex that fails or answers something unreadable is an error, not "not added".
+- `install.ps1` piped into `iex` no longer closes the PowerShell window on an error, and uninstall works while an assistant still runs the program. `install.sh` refuses values with a line break.
+- Sanitize then save no longer writes the session author back into the file, also after closing and reopening. The count of removed comments counts comments, not their markers and parts.
 - **Files changed outside a session are no longer overwritten.** When another program, person, or agent modifies an open `.docx`, `save_document`, `revert_document`, `redo_document`, `Document.save`, and CLI commands (`batch`, `compose`, `normalize`, and others) now fail with `E_CONFLICT` instead of overwriting the change. Pass `overwrite: true` on save/revert/redo to replace the file after recording the replaced version in history (in the SDK, only with `history: true`).
 - **Setup and MCP safety fixes.** If `claude mcp add` fails, the previous entry is restored. Non-executable files are no longer treated as `claude` or `codex` on non-Windows systems (and quoted Windows `PATH` folders are handled). In Python, a bare `ASTRA_BIN` name resolved via `PATH` now receives `OOXML_VALIDATOR_CLI` for the bundled validator.
 - **Track Changes, tables, and fields.** Failed batches roll back even with `sequential: false`. Tracked moves, table rows/columns, merges/splits, and Accept/Reject follow Word's rules much more closely. Table operations work with merged cells and content controls. `replace` with `find` preserves surrounding formatting, and `PAGE`/`NUMWORDS`/TOC fields show real or estimated numbers instead of blank text.
@@ -39,6 +95,13 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Security
 
+- An agent can no longer read or write the history, the kept original or the file of a document that its host handed over from outside the agent's folders (`revert_document` could overwrite it).
+- `sanitize` also removes custom properties, the document title kept in the list of parts, the hyperlink base, content status, version and identifier, document variables, the attached template path, the author of an embedded workbook, and contact data in `customXml`.
+- Python `sanitized_copy()` no longer closes a document of the caller when the store is full, and a crash message no longer loses the program's last words.
+- A failed PDF export or page render no longer leaves copies of the document in the temporary folder. Set `ASTRA_KEEP_FAILED_TEMP=1` (or use `--verbose`) to keep them for a bug report.
+- HTTP server: a request with the right token is served even when the same address has sent wrong ones, so one caller behind a shared proxy cannot lock out the others.
+- Python `open_bytes()` keeps the document in memory: the staged file is deleted as soon as it is read, and there is no history of it. Before, each upload and its history stayed in the temporary folder until the `Astra` closed, and `history()` showed the path.
+- An agent toolkit (`createAgentToolkit`, Python `AgentTools`) reaches the folders named as `roots` and nothing else. Before this release a `template` or a `.md` style guide could be read from the temporary folder, and `ASTRA_EXTRA_DOC_ROOTS` widened the toolkit and the Python SDK. Python's small profiles no longer describe the operations they refuse.
 - Server mode (`astra serve --http`): `new_document` takes a built-in template name only, never a file of the server. Work that outlives its time limit stays counted and leaves no session behind. The session and size limits hold when requests arrive together. The network and folder settings of the environment are ignored. Error answers hide server paths.
 - The server refuses weak tokens, limits of zero, and a CORS origin that is not one exact origin.
 - Documents: at most 20,000 parts in a package; active content in SVG images is refused from batches too; XML parts named in capitals are checked; a PDF renderer that runs too long is stopped with its child processes.
@@ -53,6 +116,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 #### Added
 
+- `astra update` updates every ASTra program in use (installed program and global npm installs), each the way it was installed, and refreshes the skill. A terminal is told once a day, and an assistant once in a session, with a reply, when a newer version exists; `astra update --notice off` or `ASTRA_UPDATE_CHECK=off` turns that off. `astra setup` offers to remove other copies, and `astra doctor` lists them.
 - **The install scripts set up your AI assistants.** After installing the program, `install.sh` and `install.ps1` run
   `astra setup`: it asks which of the assistants on the computer to connect and which folder they may read and write,
   installs the skill (now also for Cursor and VS Code) and the MCP server, and says what `astra doctor` finds. Flags

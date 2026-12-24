@@ -1,4 +1,5 @@
 /** Reads a Markdown template from a file, and resolves what its front matter names against the folder that the file is in. */
+import { folderRemedy } from '../sandbox/extra-roots';
 import * as fs from 'fs';
 import * as path from 'path';
 import { toError } from '../errors';
@@ -35,7 +36,7 @@ function namedFile(file: string, folder: string, named: string, roots: readonly 
     return rest !== '' && !rest.startsWith(`..${path.sep}`) && rest !== '..' && !path.isAbsolute(rest);
   });
   if (!inside) {
-    throw toError('E_SANDBOX', `the Markdown template "${path.basename(file)}" names "${named}", which is outside its folder`, 'keep the file next to the template, or allow its folder (--allowed-dir).');
+    throw toError('E_SANDBOX', `the Markdown template "${path.basename(file)}" names "${named}", which is outside its folder`, folderRemedy('keep the file next to the template, or allow its folder (--allowed-dir).'));
   }
   return at;
 }

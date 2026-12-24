@@ -50,7 +50,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'It also returns `metadata` {title,creator,subject,...} and `headersAndFooters`, whose paragraph ids replace, style, insert and delete take. ' +
       'Node ids are used as they are shown: paragraphs 8-hex (3F2A9C1B), tables t_ and the paragraph id of their first cell (t_3F2A9C1B; renamedIds in a batch result lists those that a removed first row or column renamed), sections sec_root (the first), then sec_ and the paragraph id of the break that starts them (sec_3F2A9C1B); with more than one section, a `> sections:` line at the top gives each sectionIndex and id. A paragraph id that ends in _dup shares an id with another: saving is refused until the repeat is deleted and its text inserted again. ' +
       'A table prints one row per table, its cells as rNcM (r1c1 value | r1c2 value; merged spans marked (spanN)); all row and column numbers are 1-based (r3c2 and {rowIndex:3,colIndex:2} are the same cell). A chart prints as [Chart column] Title | cats: Q1,Q2 | series: values. ' +
-      'A cell is addressed "<tableId>:r<row>c<col>" (add ":p<n>" for one paragraph of a cell) by replace, style, namedStyle, clearFormat, hyperlink, bookmark and comment; other table actions take the table id. A merged cover marked hidden-cover is not editable: address the cell that starts the merge. ' +
+      'A cell is addressed "<tableId>:r<row>c<col>" (add ":p<n>" for one paragraph of a cell) by replace, style, namedStyle, clearFormat, hyperlink, bookmark, comment, insert, footnote and endnote; other table actions take the table id. A merged cover marked hidden-cover is not editable: address the cell that starts the merge. ' +
       'Flags: [TBL] table [IMG] image [EQ] equation [CITE] citation [CMT] comment [TRK] tracked [LNK] link [BKMK] bookmark [+ADDED]/[~MODIFIED] diff; standard adds [B] [I] [C:hex] [SZ:half-points] [J:just] [N:num] [HDR]/[ZEBRA] [CH:type]. ' +
       'Tabs and breaks print as \\t, \\n, \\f: keep them in the text of an operation, or the edit removes them. ' +
       'Example {"sessionId":"sess_abc","fidelity":"compact"}.'
@@ -69,7 +69,7 @@ export const LEAN6_DESCRIPTIONS: Record<Lean6ToolName, string> = {
       'Returns {ok:true,appliedCount,revision,skippedIds,createdNodeIds,results:[{index,action,createdNodeIds}],revisionsPending}; createdNodeIds are the new node ids in document order, usable as anchors in the next batch without inspecting again. ' +
       'On failure {ok:false,code,message,remedy} with operationErrors (the index of the failing operation). ' +
       'Tracked edits return revisionIds; what Word cannot track (comment, bookmark, style, properties) returns notTracked. ' +
-      'An edit clears the redo stack (redoCleared:true with redoClearedWarning). maxSteps limits the steps. ' +
+      'An edit clears the redo stack (redoCleared:true with redoClearedWarning). ' +
       'styleGuide (bundled name or .md path) skins this batch only; compose_document with styleGuide changes the session guide, which cannot be removed. ' +
       'Example {"sessionId":"s1","operations":[{"action":"replace","target":"p_001","text":"Hi"}]} -> {"ok":true,"appliedCount":1,"revision":2}.',
     { workflow: true, ecma: true }
@@ -105,26 +105,26 @@ export const GIT_HISTORY_DESCRIPTIONS: Record<GitHistoryToolName, string> = {
 
   get_document_history: withSharedDocs(
     'List the saved history of a session, newest first (read-only). Paginate with limit (1-100, default 20) and offset. ' +
-      'Returns {ok:true,sessionId,currentCommit,totalCommits,history:[{oid,message,author,timestampMs,opCount,affectedNodeIds}]}. ' +
-      'Use an oid with preview_revert or revert_document to go back to that saved state. ' +
+      'Returns {ok:true,sessionId,currentCommit,totalCommits,history:[{commitId,message,author,timestampMs,opCount,affectedNodeIds}]}. ' +
+      'Use a commitId with preview_revert or revert_document to go back to that saved state. ' +
       'Example {"sessionId":"sess_abc","limit":10}.'
   ),
   preview_revert: withSharedDocs(
     'Show what revert_document would restore, without changing anything. ' +
-      'Target one commit with steps:N (N saved commits back from the head; 1 is the previous one) or commitOid (40 hex characters), not both. ' +
+      'Target one commit with steps:N (N saved commits back from the head; 1 is the previous one) or commitId (40 hex characters), not both. ' +
       'Returns {ok:true,targetOid,targetMessage,stepsBack,affectedFiles,changedValues:[{nodeId,before,after}],dirty,dirtyHandling,totalCommits} ' +
       '(changedValues are bounded and say when they pair by position, not identity). Preview first when unsaved edits would be discarded. ' +
       'Example {"sessionId":"sess_abc","steps":1}.'
   ),
   revert_document: withSharedDocs(
     'Restore an earlier SAVED state as a new head commit (history only grows). ' +
-      'Target one commit with steps:N (N saved commits back; 1 is the previous one) or commitOid, not both. ' +
+      'Target one commit with steps:N (N saved commits back; 1 is the previous one) or commitId, not both. ' +
       'Unsaved edits refuse with E_CONFLICT unless discardUnsaved:true; what was discarded is returned as {wasDirty,discardedNodeCount,discardedNodeIds}. ' +
       'A file changed on disk since it was opened or saved also refuses, unless overwrite:true. ' +
       'author and reason (or message) go into the commit subject. The state before is kept for redo_document. ' +
       'Node ids die on a revert: inspect or search again before editing. ' +
       'To undo one edit in the middle: preview_revert, revert to the older state, find the new ids, apply the later edits again with execute_batch, save_document. ' +
-      'Returns {ok:true,revertedToCommit,revision,dirty:false,discardedUnsaved,commitOid,commitMessage}. Example {"sessionId":"sess_abc","steps":1}.'
+      'Returns {ok:true,revertedToCommit,revision,dirty:false,discardedUnsaved,commitId,commitMessage}. Example {"sessionId":"sess_abc","steps":1}.'
   ),
   redo_document: withSharedDocs(
     'Re-apply the state that the last revert_document undid, as a new head commit. ' +
@@ -141,7 +141,7 @@ export const EXPORT_AUDIT_TRAIL_DESCRIPTION: string = withSharedDocs(
   'Export the full audit trail for a session: every saved commit (newest first) with author, ms-precision ' +
     'timestamps, op counts, affected node ids, and a sha256 packageHash over the committed document.xml per ' +
     'revision (each hash recomputed via read-only checkout, so verifiers can reproduce it). ' +
-    'Returns {ok:true,sessionId,documentPath,totalCommits,currentCommit,trail:[{oid,message,author,timestampMs,opCount,affectedNodeIds,resultingHeadOid,packageHash}],retentionNote}. ' +
+    'Returns {ok:true,sessionId,documentPath,totalCommits,currentCommit,trail:[{commitId,message,author,timestampMs,opCount,affectedNodeIds,resultingCommitId,packageHash}],retentionNote}. ' +
     AUDIT_RETENTION_NOTE
 );
 
@@ -165,12 +165,12 @@ export const PARITY_DESCRIPTIONS: Record<ParityToolName, string> = {
       'Example {"sessionId":"sess_abc"} -> {"ok":true,"words":42,"paragraphs":5}.'
   ),
   sanitize_document: withSharedDocs(
-    'Scrub the open document. By default it removes revision ids, authorship, embedded EXIF and hidden personal data, and keeps tracked changes (with the text of tracked deletions) and comments. ' +
-      'acceptAllRevisions:true accepts all tracked changes (deleted text is removed; E_VALIDATION when the markup cannot be resolved) and stripComments:true removes comments; the CLI presets turn both on, this tool does not. ' +
-      'Options: zeroRetention, purgeRSIDs, purgeAuthors, purgeExif, purgePII, acceptAllRevisions, stripComments, replacementAuthor, allowMacros, stripMacros (not both). Omitted options take the defaults; body text is kept. ' +
-      'The PII check looks for email addresses, phone numbers, US Social Security numbers and 13 to 19 digit runs (card numbers). It does not look for names, postal addresses, other national ID numbers or unlabelled digit runs; piiCoverage in the result lists both. ' +
-      'Returns {ok:true,sessionId,revision,dirty,removedRSIDs,purgedAuthors,strippedExifBytes,purgedPII,bodyPII,piiCoverage,acceptedRevisions,strippedComments,strippedMacros,filesTouched,...} and redoCleared when a redo chain is dropped. Save after. ' +
-      'Example {"sessionId":"sess_abc","stripMacros":true}.'
+    'Remove what the open document carries without showing: revision ids, author names, document properties and picture data (always). ' +
+      'Tracked changes, comments and macros: say revisions "accept" or "keep", comments "remove" or "keep", macros "strip" or "keep", or profile "recipient" (accept, remove, strip) for a copy to send outside. ' +
+      'When the document holds some and you did not say, the answer is E_NEEDS_CHOICE with found and requiredOptions and nothing changes: ask the user which they want. ' +
+      'The visible text changes only with redactPii:true, which replaces email addresses, phone numbers, US Social Security numbers and card numbers with [redacted]; it does not look for names or postal addresses. ' +
+      'Returns {ok:true,sessionId,revision,dirty,kept,bodyTextRedacted,historyRetained,purgedAuthors,acceptedRevisions,strippedComments,...}. Save after. ' +
+      'Example {"sessionId":"sess_abc","profile":"recipient"}.'
   ),
   normalize_document: withSharedDocs(
     'Repair the open document as CLI normalize does: verified tag renames, allowed default values and schema-order sorts, then known validator error kinds one rule at a time (a rule that adds an error or changes the visible text is dropped and listed in rolledBack). ' +

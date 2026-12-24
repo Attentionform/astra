@@ -1,4 +1,5 @@
 import type { Token } from 'marked';
+import { folderRemedy } from '../sandbox/extra-roots';
 import { barsAsCommands, lexMarkdown, MAX_BLOCK_MATH, lexInlineMarkdown } from './math-extensions';
 import type { Operation } from '../operation-schema';
 import { toError } from '../errors';
@@ -644,7 +645,7 @@ export function compileMarkdownDetailed(
       fail(line, 'the image is given as an address, and pictures are not fetched', 'save the picture in the allowed directory and write its relative path');
     }
     if (assetDirs.length === 0) {
-      fail(line, 'image needs the folder holding the picture file', 'pass allowedDir pointing at the folder with the picture (CLI --allowed-dir), or move the picture into that folder');
+      fail(line, 'image needs the folder holding the picture file', folderRemedy('pass allowedDir pointing at the folder with the picture (CLI --allowed-dir), or move the picture into that folder'));
     }
     const isChart = target.toLowerCase().endsWith(CHART_JSON_SUFFIX);
     const allowedDir = folderOfReference(assetDirs, target);

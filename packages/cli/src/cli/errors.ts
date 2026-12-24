@@ -1,11 +1,14 @@
-import { ENGINE_ERROR_CODES, getEngineErrorCode, isEngineErrorCode, type EngineErrorCode } from '@attentionform/astra-engine';
+import * as path from 'path';
+import { remedyAt, outsideQuotations } from '@attentionform/astra-engine/internal';
+import { ENGINE_ERROR_CODES, getEngineErrorCode, getEngineRemedy, isEngineErrorCode, type EngineErrorCode } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, type GlobalOpts, printStderr, stringifyJsonPayload, stripAnsi } from './output';
 
 // ── Error hygiene (CLI DX): default human stderr is exactly one line ────────
 //   `astra: error: [CODE] message. Remedy: ...`
-// with no V8 stack frames, no absolute paths, no emoji. Full stacks appear
-// only under `--verbose` (stderr, after the one-liner). `--json` errors carry
-// the same clean one-line string plus a machine `code` field (never frames).
+// with no V8 stack frames, no emoji, and no absolute path that the user did not
+// type. Full stacks appear only under `--verbose` (stderr, after the one-liner).
+// `--json` errors are `{ ok:false, code, error, remedy }`: the message carries
+// neither the code nor the remedy, and stderr stays empty without `--verbose`.
 // MCP-surface remedy names leaking out of engine errors (`get_document_toon()`,
 // `inspect_document`, `search_content`, `toon({...})`) are rewritten to their
 // CLI equivalents (`astra inspect` / `astra search`). The field preflight hint
@@ -17,7 +20,18 @@ import { CLI_NAME, EXIT_FAIL, type GlobalOpts, printStderr, stringifyJsonPayload
 export const KNOWN_CLI_CODES: readonly EngineErrorCode[] = ENGINE_ERROR_CODES;
 export type KnownCliCode = EngineErrorCode;
 
-/** Collapse to one line and strip V8 frames / absolute paths. */
+/** The paths named on the command line. A message may repeat them: the user wrote them, and needs them to see what failed. */
+let typedPaths: string[] = [];
+
+/** Takes the paths of one run from its arguments (`/x/a.docx`, `--out=/x/b.docx`), longest first so that a folder never cuts a file in it. */
+export function rememberTypedPaths(argv: readonly string[]): void {
+  typedPaths = argv
+    .map((a) => (a.startsWith('--') && a.includes('=') ? a.slice(a.indexOf('=') + 1) : a))
+    .filter((a) => path.isAbsolute(a) && path.parse(a).root !== a && !a.includes('\n'))
+    .sort((a, b) => b.length - a.length);
+}
+
+/** Collapse to one line and strip V8 frames / absolute paths that were not typed. */
 export function cleanCliMessage(raw: string): string {
   const first = String(raw ?? '')
     .split('\n')
@@ -31,26 +45,31 @@ export function cleanCliMessage(raw: string): string {
   const noClass = noStack
     .replace(/^(Error|TypeError|RangeError):\s*/, '')
     .replace(/:\s*(Error|TypeError|RangeError):\s*/g, ': ');
+  // Set the typed paths aside, so that nothing below shortens or hides them.
+  const held = typedPaths.reduce((text, p, i) => text.split(p).join(`\u0001${i}\u0001`), noClass);
   // Neutralize parenthesized absolute paths: `at X (/abs/y.js:1:2)` remnants,
   // `( /abs/path )` hints — keep only the basename.
-  const noParenPaths = noClass.replace(/\((\/[^()\s]*\/[^()\s]*)\)/g, (_m, p: string) => `(${String(p).split('/').pop()})`);
+  const noParenPaths = held.replace(/\((\/[^()\s]*\/[^()\s]*)\)/g, (_m, p: string) => `(${String(p).split('/').pop()})`);
   // Neutralize a leading cwd (relative display) then any other absolute path.
   const cwd = process.cwd();
   const noCwd = cwd && cwd.length > 1 ? noParenPaths.split(cwd).join('.') : noParenPaths;
   const noAbs = noCwd.replace(/(^|[\s"'`(=])\/(?:[\w.@~+-]+\/)+[\w.@~+-]*/g, '$1<path>');
-  return noAbs.replace(/\s+/g, ' ').trim().slice(0, 2000) || 'unknown error';
+  // eslint-disable-next-line no-control-regex -- the marks set above
+  const shown = noAbs.replace(/\u0001(\d+)\u0001/g, (mark, i: string) => typedPaths[Number(i)] ?? mark);
+  return shown.replace(/\s+/g, ' ').trim().slice(0, 2000) || 'unknown error';
 }
 
 /** Rewrite engine/MCP-surface remedy names to CLI-correct ones. */
 export function rewriteMcpRemedies(message: string): string {
-  return message
+  // A tool name inside quotation marks is the caller's own text.
+  return outsideQuotations(message, (words) => words
     .replace(/get_document_toon\(\)/g, 'astra inspect')
     .replace(/\bget_document_toon\b/g, 'astra inspect')
     .replace(/\binspect_document\b/g, 'astra inspect')
     .replace(/\bsearch_content\b/g, 'astra search')
     .replace(/then retry save_document\./g, 'then retry astra batch.')
     .replace(/toon\(\{[^}]*\}\)/g, 'astra inspect')
-    .replace(/\btoon\(\{\}\)/g, 'astra inspect');
+    .replace(/\btoon\(\{\}\)/g, 'astra inspect'));
 }
 
 /**
@@ -111,7 +130,7 @@ export function toCliError(
     return {
       code: 'E_DEPENDENCY',
       message: `the validator for this computer is not installed (${validator})`,
-      remedy: `install it with "npm install ${validator}" (optional packages must not be skipped), or set OOXML_VALIDATOR_CLI to a validator program`,
+      remedy: `install it with "npm install ${validator}" (add -g when ASTra is installed with -g; optional packages must not be skipped), or set OOXML_VALIDATOR_CLI to a validator program`,
       verboseDetail,
     };
   }
@@ -141,7 +160,7 @@ export function toCliError(
       // overwriting it with the generic inspect hint. The `.remedy` prop is
       // the fallback source: tmp/sandbox throws (e.g. $ASTRA_TMPDIR symlink
       // refusals) carry it ONLY on the prop, with no `Remedy:` in the message.
-      const remIdx = msg.indexOf('Remedy:');
+      const remIdx = remedyAt(msg);
       const msgRemedy =
         remIdx >= 0 ? normalizeRemedyText(msg.slice(remIdx + 'Remedy:'.length)) : undefined;
       const engineRemedy =
@@ -156,17 +175,7 @@ export function toCliError(
           remedy += '. To allow larger inputs, raise ASTRA_MAX_RATIO / --max-ratio or ASTRA_MAX_UNCOMPRESSED_BYTES / --max-uncompressed-bytes';
         }
       } else {
-        remedy =
-          opts?.fallbackRemedy ??
-          (code === 'E_QUOTA'
-            ? 'split into batches of <= 500 operations (sequential:true) and retry'
-            : code === 'E_LIMIT'
-              ? 'raise ASTRA_MAX_RATIO / --max-ratio or ASTRA_MAX_UNCOMPRESSED_BYTES / --max-uncompressed-bytes above the observed value, or use a smaller document'
-              : code === 'E_DEPENDENCY'
-                ? 'install the missing backend (LibreOffice, or Word on Windows, for PDF/visual) and retry'
-                : code === 'E_AUTH'
-                  ? 'provide a valid key via --key and retry'
-                  : 're-inspect ids via `astra inspect` and retry');
+        remedy = opts?.fallbackRemedy ?? remedyForCode(code);
       }
       return { code, message: bare || body || msg, remedy, verboseDetail };
   }
@@ -178,6 +187,43 @@ export function toCliError(
   };
 }
 
+/**
+ * The one way a failure leaves the command line: a line for a person on stderr, or with `--json` the reply `{ ok:false, code, error, remedy }`
+ * on stdout and nothing else. `--verbose` adds the line, and the stack when there is one, to either.
+ */
+export function emitFailure(out: GlobalOpts, failure: { code: string; message: string; remedy: string; extra?: Record<string, unknown>; detail?: unknown }): void {
+  const trim = (text: string): string => text.replace(/[.]+$/, '').trim() || text;
+  const message = trim(failure.message);
+  const remedy = trim(failure.remedy);
+  if (!out.json || out.verbose) {
+    printStderr(`${CLI_NAME}: error: [${failure.code}] ${message}. Remedy: ${remedy}`);
+    const detail = failure.detail instanceof Error ? (failure.detail.stack ?? failure.detail.message) : failure.detail === undefined ? '' : String(failure.detail);
+    if (out.verbose && detail.trim().length > 0) printStderr(sanitizeVerboseDetail(detail));
+  }
+  if (out.json) console.log(stringifyJsonPayload({ ok: false, code: failure.code, error: message, remedy, ...(failure.extra ?? {}) }));
+}
+
+/** A message that carries its own `Remedy:` in two parts: what failed, and what to do. */
+export function splitRemedy(message: string): { error: string; remedy?: string } {
+  // The code has its own field, so it is not repeated in the words.
+  const words = message.replace(/\[?\bE_[A-Z_]+\b\]?:\s*|\[E_[A-Z_]+\]\s*/g, '');
+  const at = remedyAt(words);
+  if (at < 0) return { error: words.trim() };
+  // What the engine adds after its remedy about the rollback is not part of what to do.
+  const remedy = normalizeRemedyText(words.slice(at + 'Remedy:'.length).split(/\s+Rollback triggered\b/)[0]);
+  return { error: words.slice(0, at).trim(), ...(remedy ? { remedy: remedy.replace(/[.]+$/, '') } : {}) };
+}
+
+/** The remedy of a code, for a failure that brought none. */
+function remedyForCode(code: KnownCliCode): string {
+  if (code === 'E_QUOTA') return 'split into batches of <= 500 operations (sequential:true) and retry';
+  if (code === 'E_LIMIT') return 'raise ASTRA_MAX_RATIO / --max-ratio or ASTRA_MAX_UNCOMPRESSED_BYTES / --max-uncompressed-bytes above the observed value, or use a smaller document';
+  if (code === 'E_DEPENDENCY') return 'install the missing backend (LibreOffice, or Word on Windows, for PDF/visual) and retry';
+  if (code === 'E_AUTH') return 'provide a valid key via --key and retry';
+  if (code === 'E_RENDER') return getEngineRemedy(code);
+  return 're-inspect ids via `astra inspect` and retry';
+}
+
 /** Emit the canonical one-line human error (+ optional --json) and return EXIT_FAIL. */
 export function failHuman(
   out: GlobalOpts,
@@ -185,22 +231,7 @@ export function failHuman(
   opts?: { file?: string; fallbackCode?: KnownCliCode; fallbackRemedy?: string; extra?: Record<string, unknown> }
 ): number {
   const classified = toCliError(err, opts);
-  const msgSingle = classified.message.replace(/[.]+$/, '').trim() || classified.message;
-  const remedySingle = classified.remedy.replace(/[.]+$/, '').trim() || classified.remedy;
-  printStderr(`${CLI_NAME}: error: [${classified.code}] ${msgSingle}. Remedy: ${remedySingle}`);
-  if (out.verbose && classified.verboseDetail) {
-    printStderr(sanitizeVerboseDetail(classified.verboseDetail));
-  }
-  if (out.json) {
-    console.log(
-      stringifyJsonPayload({
-        ok: false,
-        error: `[${classified.code}] ${msgSingle}. Remedy: ${remedySingle}`,
-        code: classified.code,
-        ...(opts?.extra ?? {}),
-      })
-    );
-  }
+  emitFailure(out, { code: classified.code, message: classified.message, remedy: classified.remedy, extra: opts?.extra, detail: classified.verboseDetail });
   return EXIT_FAIL;
 }
 
@@ -272,7 +303,7 @@ export function failWithCode(
   // and one Remedy (explicit caller remedy wins, else the engine's — message
   // text first, then the `.remedy` prop for tmp/sandbox throws that carry it
   // prop-only).
-  const remIdx = cleaned.indexOf('Remedy:');
+  const remIdx = remedyAt(cleaned);
   const msgRemedy =
     remIdx >= 0 ? normalizeRemedyText(cleaned.slice(remIdx + 'Remedy:'.length)) : undefined;
   const propRemedy = verboseDetail instanceof Error ? readErrRemedyProp(verboseDetail) : undefined;
@@ -288,29 +319,13 @@ export function failWithCode(
     .trim()
     .replace(/^[:\-.]+/, '')
     .trim();
-  const text = bare || body || cleaned;
-  const finalRemedy = normalizeRemedyText(remedy) ?? engineRemedy;
-  // Single join: engine bodies end with '.', so strip trailing dots before
-  // adding the join dot (else "(...). . Remedy:").
-  const textSingle = text.replace(/[.]+$/, '').trim() || text;
-  const remedySingle = finalRemedy ? (finalRemedy.replace(/[.]+$/, '').trim() || finalRemedy) : undefined;
-  const line = remedySingle
-    ? `${CLI_NAME}: error: [${code}] ${textSingle}. Remedy: ${remedySingle}`
-    : `${CLI_NAME}: error: [${code}] ${textSingle}`;
-  printStderr(line);
-  if (out.verbose && verboseDetail !== undefined) {
-    const raw =
-      verboseDetail instanceof Error
-        ? (verboseDetail.stack ?? verboseDetail.message)
-        : typeof verboseDetail === 'string'
-          ? verboseDetail
-          : String(verboseDetail ?? '');
-    if (raw.trim().length > 0) printStderr(sanitizeVerboseDetail(raw));
-  }
-  if (out.json) {
-    const errStr = remedySingle ? `[${code}] ${textSingle}. Remedy: ${remedySingle}` : `[${code}] ${textSingle}`;
-    console.log(stringifyJsonPayload({ ok: false, error: errStr, code, ...(extra ?? {}) }));
-  }
+  emitFailure(out, {
+    code,
+    message: bare || body || cleaned,
+    remedy: normalizeRemedyText(remedy) ?? engineRemedy ?? remedyForCode(code),
+    extra,
+    detail: verboseDetail,
+  });
   return EXIT_FAIL;
 }
 
@@ -477,7 +492,7 @@ export function normalizeRemedyText(raw: unknown): string | undefined {
 
 /** Pull an engine `Remedy: ...` out of a raw error message, if present. */
 export function extractEngineRemedy(rawMsg: string): string | undefined {
-  const idx = rawMsg.indexOf('Remedy:');
+  const idx = remedyAt(rawMsg);
   if (idx < 0) return undefined;
   return normalizeRemedyText(rawMsg.slice(idx + 'Remedy:'.length));
 }

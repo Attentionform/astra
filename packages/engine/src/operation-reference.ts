@@ -331,7 +331,7 @@ const ADDRESSES = [
   '  <tableId>:r2c3      the cell in row 2, column 3 (rows and columns count from 1)',
   '  <tableId>:r2c3:p2   the second paragraph of that cell',
   '  <tableId>:r2  :c3  :r2c1-r5c3   a row, a column or a block of cells (style, and the cell look operations of table)',
-  '  table:2             the second table of the body; header.table:1 and footer.table:1 in a header or footer',
+  '  table:2             the second table of the body; header:table:1 and footer:table:1 in a header or footer',
   '  sectionIndex        sections count from 1',
 ];
 

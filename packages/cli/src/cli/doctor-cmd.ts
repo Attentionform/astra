@@ -1,7 +1,10 @@
 /** `astra doctor`: says what works on this machine and, for each missing piece, how to get it. */
+import { assistantChecks } from './entries';
+import { copyChecks } from './copies';
+import { currentEnv, type Env } from './mcp-register';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DocxParser, getVisualBackendStatus, type VisualBackendStatus } from '@attentionform/astra-engine';
+import { DocxParser, getVisualBackendStatus, type VisualBackendStatus } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } from './output';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { findConfigFile, readConfig } from './project-config';
@@ -89,16 +92,26 @@ function configCheck(): DoctorCheck {
   }
 }
 
-export async function cmdDoctor(out: GlobalOpts, args: string[]): Promise<number> {
-  if (hasHelpFlag(args)) return printCommandHelp(out, 'doctor');
-  if (args.length > 0) return usage(out, `doctor takes no arguments (got "${args[0]}")`);
-  const checks: DoctorCheck[] = [await validatorCheck(), previewCheck(getVisualBackendStatus()), historyCheck(), configCheck()];
-  const broken = checks.some((check) => check.state === 'broken');
+/** What works on this machine. */
+export async function doctorChecks(env: Env = currentEnv()): Promise<DoctorCheck[]> {
+  return [await validatorCheck(), previewCheck(getVisualBackendStatus()), historyCheck(), configCheck(), ...assistantChecks(env), ...copyChecks(env)];
+}
+
+/** The checks as a person reads them (nothing under --json). */
+export function printChecks(out: GlobalOpts, checks: readonly DoctorCheck[]): void {
   print(out, `${CLI_NAME} ${CLI_VERSION} on ${process.platform} ${process.arch}, Node ${process.versions.node}`);
   for (const check of checks) {
     print(out, `${check.state.toUpperCase().padEnd(8)}${check.name}: ${check.detail}`);
     if (check.remedy) print(out, `        ${check.remedy}`);
   }
+}
+
+export async function cmdDoctor(out: GlobalOpts, args: string[]): Promise<number> {
+  if (hasHelpFlag(args)) return printCommandHelp(out, 'doctor');
+  if (args.length > 0) return usage(out, `doctor takes no arguments (got "${args[0]}")`);
+  const checks = await doctorChecks();
+  const broken = checks.some((check) => check.state === 'broken');
+  printChecks(out, checks);
   printJson(out, { ok: !broken, version: CLI_VERSION, platform: process.platform, arch: process.arch, node: process.versions.node, checks });
   return broken ? EXIT_BROKEN : EXIT_OK;
 }

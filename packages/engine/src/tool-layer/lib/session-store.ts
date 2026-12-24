@@ -1,10 +1,12 @@
 import * as fs from 'fs';
+import { onlyRootsScoped, folderRemedy } from '../../sandbox/extra-roots';
 import * as fsp from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { randomUUID, createHash } from 'crypto';
 import { type DocumentAST, type DocxParserMacroOptions, DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, type OriginalInfo, type StyleGuideConfig } from '../../internal';
-import { commitStateIfDiffersFromHead, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
+import { commitStateIfDiffersFromHead, canonicalizeForAsset as canonicalizeForMcp, getRepoDir, assertGitHistoryReady, chosenAuthor, initAstraRepo, getHistoryInitializationState, getHistory, checkoutCommit, isPathInsideDir as isMcpPathInsideDir, isTrackedPackageFile, setTrustedWriteRootsProvider, extraRootsSetting, readDocxFileBuffer, type ValidationBaseline } from '../../internal';
+import { abbreviateHome, expandHomePath, sentenceEnd } from '../../sandbox/paths';
 
 /**
  * Sprint-2 Muse session store (MCP Lean-6 backing).
@@ -497,9 +499,9 @@ export interface McpSessionStats {
 export function getMcpAllowedRoots(): string[] {
   // Folders the user named (--allowed-dir, ASTRA_EXTRA_DOC_ROOTS) are the
   // whole jail: the working folder and the system temp folder only apply when
-  // nothing was named.
+  // nothing was named. A named folder that is not there is not replaced by them.
   const named = getExistingExtraRoots();
-  if (named.length > 0) return [...new Set(named)];
+  if (extraRootsSetting().trim() !== '' || onlyRootsScoped()) return [...new Set(named)];
   const roots: string[] = [];
   try {
     roots.push(path.resolve(process.cwd(), 'documents'));
@@ -525,17 +527,36 @@ export function getMcpAllowedRoots(): string[] {
 }
 
 /**
+ * A document that a host handed to its agent may live outside the agent's folders. The agent may work on the document, but not on its file:
+ * not read or write its history, its kept original, or the file itself.
+ */
+export function sessionFileInReach(filePath: string): boolean {
+  return !onlyRootsScoped() || !path.isAbsolute(filePath) || isInsideMcpAllowedRoots(filePath);
+}
+
+/** Refuses a tool whose work is the file of the document, when that file is out of reach. */
+export function assertSessionFileInReach(filePath: string): void {
+  if (sessionFileInReach(filePath)) return;
+  throw Object.assign(new Error('The file of this document is outside the folders you were given.'), {
+    code: 'E_SANDBOX' as const,
+    remedy: 'Edit the document and leave its file to the program that handed it over.',
+  });
+}
+
+/**
  * Plain-words description of where files may go right now, for error remedies. When the user
  * named folders (--allowed-dir, ASTRA_EXTRA_DOC_ROOTS) those folders are the whole boundary, so
  * the text names them; otherwise it names the defaults and how to widen them.
  */
 export function describeAllowedFolders(): string {
   const named = getExistingExtraRoots();
+  if (onlyRootsScoped()) return 'inside the folders you were given';
   if (named.length > 0) {
-    // The folders are not named: an answer goes to a model, which must not learn where files live on the host.
-    return `inside the folder${named.length > 1 ? 's' : ''} this server allows (--allowed-dir)`;
+    // Written from ~ here too: this text also goes into answers that are not redacted afterwards.
+    return `inside ${[...new Set(named)].map(abbreviateHome).join(' or ')}`;
   }
-  return 'inside ./documents or the system temp folder, or start the server with --allowed-dir <folder> to allow another folder';
+  if (extraRootsSetting().trim() !== '') return 'inside a folder the server was given, and none of them is there now';
+  return 'inside ./documents or the system temp folder, or ask the person who set up ASTra to add another folder';
 }
 
 // The symlink walk of every write stops at the folders the user allowed.
@@ -563,7 +584,7 @@ function getExistingExtraRoots(): string[] {
     const p = part.trim();
     if (!p) continue;
     try {
-      const resolved = path.resolve(p);
+      const resolved = path.resolve(expandHomePath(p));
       const stat = fs.statSync(resolved);
       if (!stat.isDirectory()) continue;
       out.push(resolved);
@@ -587,7 +608,7 @@ export { canonicalizeForMcp };
  */
 export function isInsideMcpAllowedRoots(p: string): boolean {
   if (!path.isAbsolute(p)) return false;
-  const resolved = path.resolve(p.replace(/[.,;:]+$/, ''));
+  const resolved = path.resolve(p.slice(0, sentenceEnd(p)));
   return findMcpContainingRoot(resolved) !== undefined;
 }
 
@@ -652,7 +673,7 @@ export function validateDocPath(rawPath: unknown, extensions: readonly string[] 
       remedy: 'Remove line breaks from the path and retry.',
     });
   }
-  const trimmed = rawPath.trim();
+  const trimmed = expandHomePath(rawPath.trim());
   if (trimmed.includes('\0') || /%00/i.test(trimmed)) {
     throw Object.assign(new Error('Document path contains a null byte'), {
       code: 'E_SANDBOX',
@@ -683,7 +704,7 @@ export function validateDocPath(rawPath: unknown, extensions: readonly string[] 
       new Error(`Document path is outside the allowed directories (${getMcpAllowedRoots().join(', ')})`),
       {
         code: 'E_SANDBOX',
-        remedy: 'Place the file inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.',
+        remedy: folderRemedy('Place the file inside an allowed folder, or ask the person who set up ASTra to add that folder.'),
       }
     );
   }
@@ -774,9 +795,10 @@ export async function ensureGitRepo(
   docPath: string,
   xml: string,
   extras: Record<string, Buffer>,
-  originalBytes?: Buffer
+  originalBytes?: Buffer,
+  author?: string
 ): Promise<boolean> {
-  return (await ensureGitRepoWith(docPath, () => ({ xml, extras }), originalBytes)).existed;
+  return (await ensureGitRepoWith(docPath, () => ({ xml, extras }), originalBytes, { author })).existed;
 }
 
 /** What a first history commit records for a document: its serialization and its tracked package parts. */
@@ -794,7 +816,7 @@ async function ensureGitRepoWith(
   docPath: string,
   baseline: () => GitBaseline,
   originalBytes?: Buffer,
-  options?: { alreadyReady?: boolean }
+  options?: { alreadyReady?: boolean; author?: string }
 ): Promise<{ existed: boolean; baseline?: GitBaseline }> {
   const repoDir = getRepoDir(docPath);
   let hasGit = false;
@@ -811,7 +833,7 @@ async function ensureGitRepoWith(
   }
   try {
     const initial = baseline();
-    await initAstraRepo(docPath, initial.xml, initial.extras, originalBytes);
+    await initAstraRepo(docPath, initial.xml, initial.extras, originalBytes, options?.author);
     return { existed: false, baseline: initial };
   } catch (error) {
     // Another process may have completed the first commit after our initial
@@ -936,7 +958,7 @@ async function initGitForHandleBestEffort(handle: DocHandle, originalBytes?: Buf
       }
     }
     const availabilityAtOpen = await getOriginalInfo(handle.filePath);
-    const ensured = await ensureGitRepoWith(handle.filePath, () => collectBaselineForGit(handle.parser), originalBytes, { alreadyReady: completeBeforeRead });
+    const ensured = await ensureGitRepoWith(handle.filePath, () => collectBaselineForGit(handle.parser), originalBytes, { alreadyReady: completeBeforeRead, author: chosenAuthor(handle.ast.settings.defaultAuthor) });
     if (ensured.existed) {
       // A pre-existing complete history owns its original; pin the verified original's hash. When the status
       // read at open said "nothing yet", or the history was not yet complete when it was read, a competing
@@ -961,7 +983,7 @@ async function initGitForHandleBestEffort(handle: DocHandle, originalBytes?: Buf
       // serialized again). A baseline whose parts could not be collected is never verified.
       const recorded = ensured.baseline!;
       const history = await getHistory(handle.filePath);
-      const head = history[0] ? await checkoutCommit(handle.filePath, history[0].oid) : undefined;
+      const head = history[0] ? await checkoutCommit(handle.filePath, history[0].commitId) : undefined;
       const names = Object.keys(recorded.extras).sort();
       const headNames = head ? [...head.extra.keys()].sort() : [];
       const initialStateMatches = !!head?.complete && recorded.xml === head.xml && JSON.stringify(names) === JSON.stringify(headNames) && names.every(name => recorded.extras[name].equals(head.extra.get(name)!));
@@ -973,7 +995,7 @@ async function initGitForHandleBestEffort(handle: DocHandle, originalBytes?: Buf
       }
       if (handle.originalInfo.available) handle.originalPin = { kind: 'retained', sha256: handle.originalInfo.sha256 };
     }
-    if (!handle.originalInfo.available && !['predates-feature', 'not-applicable'].includes(handle.originalInfo.reason)) {
+    if (!handle.originalInfo.available && !['no-history', 'predates-feature', 'not-applicable'].includes(handle.originalInfo.reason)) {
       handle.originalWarning = handle.originalInfo.reason === 'initializing'
         ? INITIALIZING_WARNING
         : `Exact-original recovery is unavailable: ${handle.originalInfo.reason}. Keep a separate copy of the input file.`;
@@ -1345,7 +1367,9 @@ export class McpSessionStore {
     filePath: string,
     sessionId?: string,
     macroOpts?: DocxParserMacroOptions,
-    captureInput = true
+    captureInput = true,
+    /** The author of the session, set before the history of the file is started. */
+    author?: string
   ): Promise<DocHandle> {
     const cleanPath = validateDocPath(filePath);
     const expiredEvicted = this.evictExpired();
@@ -1397,6 +1421,7 @@ export class McpSessionStore {
       lastWrittenSha256: createHash('sha256').update(buf).digest('hex'),
       macroPolicy: macroOpts,
     };
+    if (author !== undefined) handle.ast.settings.defaultAuthor = author;
     this.sessions.set(id, handle);
     // Git backing: initial baseline commit for history/revert/redo tools.
     await initGitForHandleBestEffort(handle, captureInput ? buf : undefined);

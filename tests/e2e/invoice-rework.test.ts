@@ -48,7 +48,7 @@ beforeAll(async () => {
   ws.write('invoice.md', INVOICE);
   await ws.ok(['import', 'invoice.md', '-o', 'invoice.docx']);
   const { json } = await ws.ok(['search', 'invoice.docx', 'Dashboard licence']);
-  table = String(json.hits[0].id).split(':')[0];
+  table = String(json.matches[0].id).split(':')[0];
 });
 
 afterAll(() => ws.dispose());
@@ -95,7 +95,7 @@ describe('reworking an invoice', () => {
   it('a column added to a table that arrived from Word with a heading band stays aligned', async () => {
     ws.write('band.docx', makeDocx({ body: BANDED + '<w:p/>' }));
     const { json } = await ws.ok(['search', 'band.docx', 'Analyst days']);
-    const banded = String(json.hits[0].id).split(':')[0];
+    const banded = String(json.matches[0].id).split(':')[0];
     await ws.batch('band.docx', [{ action: 'table', operation: 'addColumn', target: banded, afterIndex: 2 }], ['--out', 'band-col.docx']);
     // The band grows over the new column; it does not get a stray cell at the right edge.
     expect(tableOf('band-col.docx').rows.map((row) => row.map((c) => c.span))).toEqual([[5], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]);

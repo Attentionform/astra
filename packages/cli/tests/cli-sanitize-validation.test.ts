@@ -39,8 +39,8 @@ afterEach(() => {
 });
 
 const MODES: Array<[string, string[]]> = [
-  ['metadata-only (default)', []],
-  ['body redaction', ['--client-safe']],
+  ['metadata only', ['--profile', 'recipient']],
+  ['body redaction', ['--profile', 'recipient', '--redact-pii']],
 ];
 
 describe('sanitize validates what it writes', () => {
@@ -69,7 +69,7 @@ describe('sanitize validates what it writes', () => {
         expect(await run(['sanitize', '--json', ...flags, input, output])).toBe(1);
         const envelope = JSON.parse(logs.find((l) => l.trim().startsWith('{')) ?? '{}');
         expect(envelope.ok).toBe(false);
-        expect(String(envelope.error)).toContain('E_VALIDATION');
+        expect(envelope.code).toBe('E_VALIDATION');
         expect(fs.existsSync(output)).toBe(false);
       });
 

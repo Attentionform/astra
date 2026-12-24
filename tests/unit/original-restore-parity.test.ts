@@ -82,7 +82,7 @@ async function setup() {
   if (!saved.ok) throw new Error(JSON.stringify(saved));
   const bytes = await fsp.readFile(file);
   expect(bytes.equals(original)).toBe(false);
-  const history = (await engine.getHistory(file)).map(entry => entry.oid);
+  const history = (await engine.getHistory(file)).map(entry => entry.commitId);
   expect(history.length).toBe(2);
   fault.replaceCalls = 0;
   return { dir, file, original, edited: bytes, history, store, sessionId: opened.sessionId };
@@ -107,7 +107,7 @@ async function restore(surface: Surface, s: Setup): Promise<{ failed: boolean; t
 }
 
 const backups = (dir: string) => fs.readdirSync(dir).filter(name => name.includes('astra-restore-backup'));
-const historyOids = async (file: string) => (await engine.getHistory(file)).map(entry => entry.oid);
+const historyOids = async (file: string) => (await engine.getHistory(file)).map(entry => entry.commitId);
 
 describe.each(SURFACES)('original restore failure injection: %s', (surface) => {
   it('restores the exact original and appends one commit', async () => {

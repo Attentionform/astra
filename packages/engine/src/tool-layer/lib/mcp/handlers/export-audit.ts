@@ -1,5 +1,6 @@
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 3031-3156).
 // Zero logic edits.
+import { assertSessionFileInReach } from '../../session-store';
 import { checkoutCommit, getHistory } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
 import {
@@ -16,14 +17,14 @@ import {
 import { ExportAuditTrailSchema } from '../schemas';
 
 export interface AuditTrailRow {
-  oid: string;
+  commitId: string;
   message: string;
   author: string;
   /** Ms-precision epoch millis (audit-bridge meta when tracked, else git seconds). */
   timestampMs: number;
   opCount?: number;
   affectedNodeIds?: string[];
-  resultingHeadOid: string;
+  resultingCommitId: string;
   /** sha256 hex over the committed document.xml at this revision (reproducible). */
   packageHash: string;
 }
@@ -63,6 +64,7 @@ export async function handleExportAuditTrail(
   const offset = parsed.data.offset ?? 0;
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
+      assertSessionFileInReach(handle.filePath);
       const filePath = handle.filePath;
       const sessionId = handle.sessionId;
       if (!sidecarRepoExists(filePath)) {
@@ -87,17 +89,17 @@ export async function handleExportAuditTrail(
         // Read-only per-revision read + hash (reproduces independently).
         let target: Awaited<ReturnType<typeof checkoutCommit>>;
         try {
-          target = await checkoutCommit(filePath, c.oid);
+          target = await checkoutCommit(filePath, c.commitId);
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
-          throw Object.assign(new Error(`export_audit_trail: cannot read commit "${c.oid}": ${msg}`), {
+          throw Object.assign(new Error(`export_audit_trail: cannot read commit "${c.commitId}": ${msg}`), {
             code: 'E_IO',
             remedy: 'Retry export_audit_trail; re-open the document if the session expired.',
           });
         }
-        const meta = store.getCommitMeta(c.oid);
+        const meta = store.getCommitMeta(c.commitId);
         const row: AuditTrailRow = {
-          oid: c.oid,
+          commitId: c.commitId,
           message: typeof c.message === 'string' ? c.message.replace(/\s+$/, '') : String(c.message ?? ''),
           author: typeof c.author === 'string' ? c.author : String(c.author ?? ''),
           timestampMs: meta ? meta.timestampMs : c.timestamp.getTime(),
@@ -105,7 +107,7 @@ export async function handleExportAuditTrail(
           // saves (opCount folds operations, not normalizer rewrites).
           opCount: meta ? meta.opCount : 0,
           affectedNodeIds: meta ? [...meta.affectedNodeIds] : [],
-          resultingHeadOid: c.oid,
+          resultingCommitId: c.commitId,
           packageHash: hashDocumentXml(target.xml),
         };
         trail.push(row);
@@ -115,7 +117,7 @@ export async function handleExportAuditTrail(
         sessionId,
         documentPath: filePath,
         totalCommits: full.length,
-        currentCommit: full.length > 0 ? full[0].oid : null,
+        currentCommit: full.length > 0 ? full[0].commitId : null,
         returnedCount: trail.length,
         truncated: offset + trail.length < full.length,
         trail,

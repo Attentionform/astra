@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import functools
-from typing import Any, Callable, Dict, List, Optional, Sequence, TypeVar
+from typing import Any, Callable, Dict, List, Optional, Sequence, TypeVar, Tuple
 
 from .astra import Astra
-from .document import Document, Operation, _deletes, _heading, _paragraph, _replace, _replace_text, _table
+from .document import Document, Operation, _deletes, _heading, _paragraph, _replace, _replace_text, _table, _wire
 
 T = TypeVar("T")
 
@@ -17,6 +17,7 @@ class AsyncTransaction:
     def __init__(self, document: "AsyncDocument", options: Dict[str, Any]) -> None:
         self._document = document
         self._options = options
+        _wire(options)
         self.operations: List[Operation] = []
         self.result: Optional[Dict[str, Any]] = None
 
@@ -25,19 +26,19 @@ class AsyncTransaction:
         return self
 
     def replace(self, target: str, text: str, **options: Any) -> "AsyncTransaction":
-        return self.add(_replace(target, text, options))
+        return self.add(_replace(target, text, _wire(options)))
 
     def replace_text(self, find: str, text: str, *, target: str = "document", **options: Any) -> "AsyncTransaction":
-        return self.add(_replace_text(find, text, target, options))
+        return self.add(_replace_text(find, text, target, _wire(options)))
 
     def add_paragraph(self, text: str, **options: Any) -> "AsyncTransaction":
-        return self.add(_paragraph(text, options))
+        return self.add(_paragraph(text, _wire(options)))
 
     def add_heading(self, text: str, *, level: int = 1, **options: Any) -> "AsyncTransaction":
-        return self.add(_heading(text, level, options))
+        return self.add(_heading(text, level, _wire(options)))
 
     def table(self, rows: Sequence[Sequence[str]], **options: Any) -> "AsyncTransaction":
-        return self.add(_table(rows, options))
+        return self.add(_table(rows, _wire(options)))
 
     def delete(self, *targets: str) -> "AsyncTransaction":
         return self.add(*_deletes(targets))
@@ -142,6 +143,9 @@ class AsyncDocument:
     async def sanitize(self, **options: Any) -> Dict[str, Any]:
         return await self._run(self._document.sanitize, **options)
 
+    async def sanitized_copy(self, **options: Any) -> Tuple[bytes, Dict[str, Any]]:
+        return await self._run(self._document.sanitized_copy, **options)
+
     async def normalize(self) -> Dict[str, Any]:
         return await self._run(self._document.normalize)
 
@@ -160,8 +164,8 @@ class AsyncDocument:
     async def history(self, *, limit: Optional[int] = None, offset: Optional[int] = None) -> Dict[str, Any]:
         return await self._run(self._document.history, limit=limit, offset=offset)
 
-    async def preview_revert(self, *, steps: Optional[int] = None, commit_oid: Optional[str] = None) -> Dict[str, Any]:
-        return await self._run(self._document.preview_revert, steps=steps, commit_oid=commit_oid)
+    async def preview_revert(self, *, steps: Optional[int] = None, commit_id: Optional[str] = None) -> Dict[str, Any]:
+        return await self._run(self._document.preview_revert, steps=steps, commit_id=commit_id)
 
     async def revert(self, **options: Any) -> Dict[str, Any]:
         return await self._run(self._document.revert, **options)

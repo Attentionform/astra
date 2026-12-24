@@ -24,7 +24,7 @@ No installation required. Pass your document directory via `--allowed-dir`:
 npx -y @attentionform/astra-mcp-server --allowed-dir /path/to/your/documents
 ```
 
-> **Security Note:** ASTra enforces strict directory sandboxing. The server will only read and write files within directories explicitly declared via `--allowed-dir` (or the `ASTRA_EXTRA_DOC_ROOTS` environment variable). The path must be absolute and exist on disk. The named folders are the whole boundary: the system temp folder is not added. A symbolic link at or above a named folder is followed; a link below it that points outside it is refused.
+> **Security Note:** ASTra enforces strict directory sandboxing. The server will only read and write files within directories explicitly declared via `--allowed-dir` (or the `ASTRA_EXTRA_DOC_ROOTS` environment variable). The path must exist on disk; give it in full or from `~`, and repeat `--allowed-dir` for more than one. A refusal names these folders, with your home folder written as `~`. The named folders are the whole boundary: the system temp folder is not added. A symbolic link at or above a named folder is followed; a link below it that points outside it is refused.
 
 **Validation.** `open_document` checks the file and reports `valid`, `invalid`, `timed-out` or `skipped`; it never refuses the open. A save is allowed when it adds no validator error beyond the ones the file had. Server flags: `--strict-validation` (also `ASTRA_STRICT_VALIDATION=1`) refuses every error; `--open-validation-timeout <ms>` (also `ASTRA_OPEN_VALIDATION_TIMEOUT_MS`) sets the wait at open, default 5000.
 
@@ -227,7 +227,6 @@ Executes an atomic array of typed operations with schema validation and rollback
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `operations` | `array` | Yes | Array of 1 to 500 typed operation objects. |
 | `sequential` | `boolean` | No | Apply in the order given (default: `true`). With `false` the operations run in a fixed order by kind, and every failure is reported. Either way, a batch with a failure changes nothing. |
-| `maxSteps` | `number` | No | Maximum execution steps before aborting. |
 | `dryRun` | `boolean` | No | Check the batch and return `{dryRun:true,preview}` (the nodes it would change) without changing the document or its revision. |
 | `allowedDir` | `string` | No | Jail directory for image `filePath` reads. |
 | `styleGuide` | `string` | No | Per-batch style guide override (name or `.md` path). |
@@ -252,7 +251,7 @@ Validates all modified XML parts against ECMA-376 schema and commits changes to 
 | `copy` | `boolean` | No | Write a copy to `outPath` (Word's Save a Copy): the session keeps its own file, unsaved changes and history; nothing is committed. Needs an `outPath` other than the document's own file. |
 | `overwrite` | `boolean` | No | Write even when the file changed on disk after it was opened or last saved. Without it that save fails with `E_CONFLICT` and writes nothing. |
 
-**Returns:** `{ ok: true, sessionId, path, revision, commitOid, validation }`. When the file already had validator errors and the edit added none, `validation` is `{ ok: false, tolerated: true, preExistingErrors, introducedErrors: 0, messages }`; otherwise `{ ok: true }`.
+**Returns:** `{ ok: true, sessionId, path, revision, commitId, validation }`. When the file already had validator errors and the edit added none, `validation` is `{ ok: false, tolerated: true, preExistingErrors, introducedErrors: 0, messages }`; otherwise `{ ok: true }`.
 
 ---
 
@@ -419,7 +418,7 @@ Retrieves past committed versions of the document.
 | `limit` | `number` | No | Max commit entries to retrieve (default: `20`, max: `100`). |
 | `offset` | `number` | No | Pagination offset for commit log. |
 
-**Returns:** `{ ok: true, history: [{ oid, message, author, timestamp }] }`
+**Returns:** `{ ok: true, history: [{ commitId, message, author, timestamp }] }`
 
 ---
 
@@ -431,7 +430,7 @@ Simulates a rollback without applying changes.
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `steps` | `number` | No | Number of commits to roll back. |
-| `commitOid` | `string` | No | Specific commit hash target to preview reversion. |
+| `commitId` | `string` | No | Specific commit hash target to preview reversion. |
 
 **Returns:** `{ ok: true, targetOid, affectedFiles, dirty }`
 
@@ -445,7 +444,7 @@ Rolls back the document state to a previous commit, creating an append-only rest
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `steps` | `number` | No | Number of commits to roll back. |
-| `commitOid` | `string` | No | Specific commit hash target to restore. |
+| `commitId` | `string` | No | Specific commit hash target to restore. |
 | `discardUnsaved` | `boolean` | No | Drop uncommitted changes (default: `false`). |
 | `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
 | `message` | `string` | No | Revert commit message (≤ 500 chars). |
@@ -468,7 +467,7 @@ Re-applies the version undone by the last revert.
 | `reason` | `string` | No | Audit reason string for redo log (≤ 500 chars). |
 | `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
 
-**Returns:** `{ ok: true, sessionId, revision, commitOid }`
+**Returns:** `{ ok: true, sessionId, revision, commitId }`
 
 ---
 
@@ -499,24 +498,21 @@ Token-cheap document census returning word, paragraph, table, image, and page co
 ---
 
 ### `sanitize_document`
-Scrub metadata, revision IDs, authors, and PII from a document session. Tracked changes and comments are kept, with the text of every tracked deletion, unless you pass `acceptAllRevisions` or `stripComments`. The CLI presets (bare `sanitize`, `--client-safe`, `--metadata-only`, `--redact-pii`) turn both on; this tool does not. The CLI flags `--keep-revisions` and `--keep-comments` give a CLI run the same keep behaviour as this tool's default.
+Remove what a document carries without showing. Author names, edit-session ids, document properties, dates and picture metadata always go. Tracked changes, comments and macros go or stay only as you say; without a choice the answer is `E_NEEDS_CHOICE` and nothing changes. The command line and both SDKs follow the same rule.
 
 **Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
-| `zeroRetention` | `boolean` | No | Purge all tracking metadata, revision IDs, authors, and EXIF. |
-| `purgeRSIDs` | `boolean` | No | Strip revision save IDs (`w:rsidR`, `w:rsidRPr`, etc.). |
-| `purgeAuthors` | `boolean` | No | Strip author identity metadata. |
-| `purgeExif` | `boolean` | No | Strip metadata and EXIF profiles from embedded images. |
-| `purgePII` | `boolean` | No | Redact potential PII patterns from text and comments. |
-| `acceptAllRevisions` | `boolean` | No | Accept all tracked changes before scrubbing. Refuses with `E_VALIDATION` (no file) when revision markup remains that cannot be resolved, or when a comment thread of a deleted paragraph is also anchored outside it (add `stripComments`). Comments of accepted deleted paragraphs are removed. |
-| `stripComments` | `boolean` | No | Remove all comments, comment references and every comment part (including comment IDs and timestamps). |
+| `profile` | `"recipient"` | No | Accept tracked changes, remove comments and macros. A choice given beside it wins. |
+| `revisions` | `"accept"` \| `"keep"` | When there are tracked changes | What to do with them. |
+| `comments` | `"remove"` \| `"keep"` | When there are comments | What to do with them. |
+| `macros` | `"strip"` \| `"keep"` | When there are macros | What to do with them. |
+| `redactPii` | `boolean` | No | Also redact detected personal data in the visible text. |
 | `replacementAuthor` | `string` | No | Author replacement string (≤ 256 chars). |
-| `allowMacros` | `boolean` | No | Preserve macro parts byte-for-byte during scrub. |
-| `stripMacros` | `boolean` | No | Strip macro parts during scrub. |
+| `zeroRetention` | `boolean` | No | Default true. `false` keeps the descriptive properties and dates. |
 
-**Returns:** `{ ok: true, sessionId, revision, dirty, removedRSIDs, purgedAuthors, strippedExifBytes, purgedPII, bodyPII, acceptedRevisions, strippedComments, strippedMacros, macroParts, filesTouched, droppedRogue }`
+**Returns:** `{ ok: true, sessionId, revision, dirty, kept, bodyTextRedacted, historyRetained, removedRSIDs, purgedAuthors, strippedExifBytes, purgedPII, bodyPII, acceptedRevisions, strippedComments, strippedMacros, macroParts, filesTouched, droppedRogue }`
 
 ---
 

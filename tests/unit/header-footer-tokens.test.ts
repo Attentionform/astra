@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
 import { inEveryLayer } from '../helpers/layers';
+import { told } from '../helpers/advice';
 
 const set = (text: string, more: Record<string, unknown> = {}): Record<string, unknown> => ({ action: 'headerFooter', operation: 'set', targetType: 'footer', text, ...more });
 const part = async (operations: unknown[], name = 'footer'): Promise<{ xml: string; body: string; errors: string }> => {
@@ -11,7 +12,7 @@ const part = async (operations: unknown[], name = 'footer'): Promise<{ xml: stri
   try {
     await doc.batch(operations as never);
   } catch (err) {
-    errors = (err as Error).message;
+    errors = told(err);
   }
   const zip = new AdmZip(await doc.toBuffer());
   const entry = zip.getEntries().find((e) => new RegExp(`^word/${name}\\d*\\.xml$`).test(e.entryName));

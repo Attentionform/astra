@@ -11,7 +11,7 @@ describe('revision ids', () => {
       { action: 'insert', type: 'paragraph', anchor: 'end', text: 'Body words', id: 'b' },
       { action: 'insert', type: 'table', anchor: 'end', rows: [['a', 'b']], id: 't' },
     ] as never);
-    const header = ((await doc.search('Head')).hits[0] as { paragraphId: string }).paragraphId;
+    const header = ((await doc.search('Head')).matches[0] as { paragraphId: string }).paragraphId;
     for (const operation of [
       { action: 'replace', target: header, find: 'Head', text: 'Top' },
       { action: 'insert', type: 'paragraph', anchor: 't:r1c1', text: 'in cell' },

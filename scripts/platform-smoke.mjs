@@ -253,6 +253,86 @@ if (isWin) {
   }
 }
 
+// 10. The life of an install with an assistant: setup, an upgrade and a removal while the server runs, and `astra update` through npm.
+// A home of its own, so that no settings of the machine that runs this are touched.
+{
+  const home = path.join(work, 'home');
+  const folder = path.join(home, 'My Documents');
+  fs.mkdirSync(path.join(home, '.cursor'), { recursive: true });
+  fs.mkdirSync(folder, { recursive: true });
+  const cache = mustRun('npm config get cache', 'npm', ['config', 'get', 'cache']).stdout.trim();
+  const own = envWithBin({
+    HOME: home,
+    USERPROFILE: home,
+    APPDATA: path.join(home, 'AppData', 'Roaming'),
+    LOCALAPPDATA: path.join(home, 'AppData', 'Local'),
+    XDG_CONFIG_HOME: path.join(home, '.config'),
+    CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
+    CODEX_HOME: path.join(home, '.codex'),
+    COPILOT_HOME: path.join(home, '.copilot'),
+    ASTRA_INSTALL_DIR: path.join(home, 'installed'),
+    npm_config_cache: cache,
+  });
+  const settings = path.join(home, '.cursor', 'mcp.json');
+  const entry = () => (fs.existsSync(settings) ? JSON.parse(fs.readFileSync(settings, 'utf8')).mcpServers?.astra : undefined);
+
+  mustRun('astra setup', 'astra', ['setup', '--assistants', 'cursor', '--allowed-dir', folder], { env: own });
+  if (!entry() || !fs.existsSync(entry().command) || !fs.existsSync(entry().args[0])) fail(`setup wrote no usable entry: ${JSON.stringify(entry())}`);
+  log(`setup wrote an entry that names Node and the script: ${path.basename(entry().command)} ${path.basename(entry().args[0])}`);
+
+  /** Starts the server exactly as the assistant would, and has it make a checked document, so that its validator runs too. It stays running. */
+  const start = () =>
+    new Promise((resolve, reject) => {
+      const { command, args } = entry();
+      const child = spawn(command, args, { env: own, stdio: ['pipe', 'pipe', 'pipe'] });
+      let said = '';
+      let replies = '';
+      const gave = (why) => reject(new Error(`the server of the entry ${why}: ${said}${replies}`));
+      const timer = setTimeout(() => gave('did not answer'), 90_000);
+      const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+      child.stderr.on('data', (d) => (said += d));
+      child.stdout.on('data', (d) => {
+        replies += d;
+        if (!/"id":2\b.*\n/.test(replies)) return;
+        clearTimeout(timer);
+        if (/"isError":true/.test(replies)) gave('could not make a document');
+        else resolve(child);
+      });
+      child.on('error', reject);
+      child.on('exit', (status) => gave(`ended with status ${status}`));
+      send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } } });
+      send({ method: 'notifications/initialized' });
+      send({ id: 2, method: 'tools/call', params: { name: 'new_document', arguments: { outPath: path.join(folder, `running-${Date.now()}.docx`), template: 'blank' } } });
+    });
+  const running = await start();
+  // An assistant leaves the server running between calls.
+  await new Promise((resolve) => setTimeout(resolve, 5_000));
+  if (running.exitCode !== null) fail(`the server of the entry ended by itself with status ${running.exitCode}`);
+
+  mustRun('npm install -g again, with the server running', 'npm', ['install', '-g', '--prefix', prefix, '--no-audit', '--no-fund', ...tarballs, ...extra], { env: own });
+  mustRun('astra setup again', 'astra', ['setup', '--assistants', 'cursor', '--yes'], { env: own });
+  if (entry().args.at(-1) !== folder) fail(`an upgrade changed the folder of the entry: ${JSON.stringify(entry())}`);
+  (await start()).kill();
+  log('an upgrade with the server running keeps the entry and its folder, and the server starts again');
+
+  const listed = mustRun('astra update --check', 'astra', ['update', '--check'], { env: own }).stdout;
+  if (!/global npm package: .*(used by: .*Cursor)/.test(listed)) fail(`update --check did not find the global install: ${listed}`);
+  log('update --check finds the global npm install and who uses it');
+
+  mustRun('astra setup --remove, with the server running', 'astra', ['setup', '--remove'], { env: own });
+  if (entry() !== undefined || fs.existsSync(path.join(home, '.cursor', 'skills', 'astra'))) fail('setup --remove left the server or the skill');
+  log('setup --remove takes out the server and the skill');
+  running.kill();
+
+  // A real update through npm, to a version that is published: the way every system replaces the files of a global install.
+  const published = '0.5.4';
+  const updated = mustRun('astra update --version', 'astra', ['update', '--version', published, '--this-only', '--yes'], { env: own });
+  const now = run('astra', ['--version'], { env: own }).stdout;
+  if (!now.includes(published)) fail(`after the update astra says ${JSON.stringify(now)}\n${updated.stdout}\n${updated.stderr}`);
+  log(`update replaced the global install through npm: ${now.trim()}`);
+  mustRun('npm uninstall -g', 'npm', ['uninstall', '-g', '--prefix', prefix, '@attentionform/astra', '@attentionform/astra-mcp-server'], { env: own });
+}
+
 log('all steps passed');
 // The validator program can still be shutting down when the MCP servers stop, and Windows will not
 // delete a running .exe. The checks are done, so a folder that will not go is only reported.

@@ -30,7 +30,7 @@ afterEach(async () => {
 
 async function head(): Promise<{ commits: number; parts: string[]; complete: boolean }> {
   const entries = await getHistory(file);
-  const state = await checkoutCommit(file, entries[0].oid);
+  const state = await checkoutCommit(file, entries[0].commitId);
   return { commits: entries.length, parts: [...state.extra.keys()].sort(), complete: state.complete };
 }
 function addPeople(dm: DocumentManager): void {

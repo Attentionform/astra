@@ -17,6 +17,8 @@ export const ENGINE_ERROR_CODES = [
   'E_STATE',
   'E_DEPENDENCY',
   'E_AUTH',
+  'E_NEEDS_CHOICE',
+  'E_RENDER',
 ] as const;
 
 /**
@@ -27,6 +29,36 @@ export type EngineErrorCode = (typeof ENGINE_ERROR_CODES)[number];
 const ENGINE_ERROR_CODES_SET: ReadonlySet<string> = new Set<string>([
   ...ENGINE_ERROR_CODES,
 ]);
+
+/**
+ * A quotation inside a message: the caller's own text, such as the words that were searched for. A quote opens after a space, a bracket or
+ * a colon, and closes before one of those or a mark, so an apostrophe inside a word opens nothing.
+ */
+const QUOTATION = /(?<=^|[\s(:[])(["'])(?:(?!\1(?=[\s.,;:!?)\]]|$))[\s\S])*\1(?=[\s.,;:!?)\]]|$)/g;
+
+/** Where a message's own `Remedy:` starts, or -1. The same word inside a quotation is the caller's text, not advice. */
+export function remedyAt(message: string): number {
+  return message.replace(QUOTATION, (quoted) => `${quoted[0]}${'_'.repeat(quoted.length - 2)}${quoted[0]}`).indexOf('Remedy:');
+}
+
+/** A message in two parts: its words, and the remedy it carries, if any. */
+export function splitAtRemedy(message: string): { words: string; remedy?: string } {
+  const at = remedyAt(message);
+  if (at < 0) return { words: message };
+  const remedy = message.slice(at + 'Remedy:'.length).trim();
+  return { words: message.slice(0, at).trim(), ...(remedy ? { remedy } : {}) };
+}
+
+/** Changes the words of a message and leaves what it quotes as it is. */
+export function outsideQuotations(message: string, change: (words: string) => string): string {
+  let out = '';
+  let last = 0;
+  for (const match of message.matchAll(QUOTATION)) {
+    out += change(message.slice(last, match.index)) + match[0];
+    last = match.index + match[0].length;
+  }
+  return out + change(message.slice(last));
+}
 
 /** The default advice for each code. An error may carry its own `remedy` that is more specific. */
 export const ENGINE_ERROR_REMEDIES: Record<EngineErrorCode, string> = {
@@ -47,6 +79,8 @@ export const ENGINE_ERROR_REMEDIES: Record<EngineErrorCode, string> = {
   E_STATE: 're-inspect live vs saved state, then retry the operation',
   E_DEPENDENCY: 'install the missing backend (LibreOffice, or Word on Windows, for PDF/visual) and retry',
   E_AUTH: 'provide a valid key via --key and retry',
+  E_NEEDS_CHOICE: 'say what to do with the tracked changes, comments or macros, and retry',
+  E_RENDER: 'repair the document in Word (accept revisions, fix charts and notes) and retry, or export to HTML instead',
 };
 
 /**

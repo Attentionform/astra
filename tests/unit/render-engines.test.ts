@@ -12,6 +12,9 @@ import { buildDocx, complexField, documentXml, readPart } from '../helpers/docx-
 import { fakePsHooks, withFakePsEnv } from '../helpers/fake-ps';
 import { makeFakePdftoppm, makeFakeSoffice } from '../helpers/fake-bins';
 
+// These tests are about the copies that are kept, which now happens only when asked for.
+process.env.ASTRA_KEEP_FAILED_TEMP = '1';
+
 const POSIX = process.platform !== 'win32';
 /** Does this package still name the evil location, in its relationships or its body? (Parts are deflated: read them.) */
 const leaks = (b: Buffer) => ['word/_rels/document.xml.rels', 'word/document.xml'].some((p) => readPart(b, p).includes('evil.example'));
@@ -171,7 +174,7 @@ describe.skipIf(!POSIX)('renderer choice through renderDocxToImages', () => {
     process.env.FAKE_SOFFICE_FAIL = '1';
     const hooks = { ...winHooks, autoPrefersWord: true, windowsRenderer: false };
     const err = await renderDocxToImages(blank(), { sofficeBin: bins.soffice, pdftoppmBin: bins.pdftoppm, testHooks: hooks }).catch((e) => e);
-    expect(err.code).toBe('E_VALIDATION');
+    expect(err.code).toBe('E_RENDER');
     expect(err.message).toMatch(/libreoffice PDF conversion failed/);
     expect(err.message).toMatch(/word failed first: .*Word could not be started/);
   });

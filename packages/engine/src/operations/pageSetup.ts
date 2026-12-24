@@ -1,4 +1,5 @@
 import { DocumentAST } from '../ast';
+import { REPLACED_PAGE_SETUP_FIELDS } from '../removed-fields';
 import { BaseOperation } from './base';
 import { DocxParser, upsertSectPrChild } from '../parser';
 import { sectionPosition } from './section-number';
@@ -72,19 +73,6 @@ interface SectionPlan {
 /** The names of the fields a page setup takes. */
 const FIELD_NAMES = ['paperSize', 'orientation', 'margins', 'gutterPosition', 'mirrorMargins', 'hyphenation', 'columns', 'pageNumberStart', 'sectionIndex', 'target', 'fitMedia', 'bleed'] as const;
 
-/** Names that an earlier version took, and what replaces each. They are refused, never ignored. */
-const REPLACED: Record<string, string> = {
-  marginTop: 'margins.top',
-  marginBottom: 'margins.bottom',
-  marginLeft: 'margins.left',
-  marginRight: 'margins.right',
-  headerDistance: 'margins.header',
-  footerDistance: 'margins.footer',
-  header: 'margins.header',
-  footer: 'margins.footer',
-  margin: 'margins',
-  pageSize: 'paperSize (a paper name, a size such as "148x210mm", or { width, height })',
-};
 
 /**
  * Refuses a field that an earlier version took, and a field that is not a page setup field, before anything is read. An unknown name must
@@ -92,14 +80,14 @@ const REPLACED: Record<string, string> = {
  */
 function assertKnownFields(op: PageSetupOperation): void {
   const refuse = (where: string, key: string, known: boolean): never => {
-    const replacement = REPLACED[key];
+    const replacement = REPLACED_PAGE_SETUP_FIELDS[key];
     if (replacement) {
       throw toError('E_VALIDATION', `pageSetup${where}: '${key}' is no longer a field`, `use ${replacement} instead, for example { "margins": { "top": "20mm", "left": "1in" } }`);
     }
     throw toError('E_VALIDATION', `pageSetup${where}: '${key}' is not a page setup field`, `use ${FIELD_NAMES.join(', ')}${known ? '' : ''}`);
   };
   for (const key of Object.keys(op)) {
-    if (key in REPLACED && !FIELD_NAMES.includes(key as never)) refuse('', key, true);
+    if (key in REPLACED_PAGE_SETUP_FIELDS && !FIELD_NAMES.includes(key as never)) refuse('', key, true);
   }
   if (op.params !== undefined && op.params !== null) {
     if (typeof op.params !== 'object' || Array.isArray(op.params)) {

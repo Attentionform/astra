@@ -9,12 +9,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { Readable, Writable } from 'stream';
-import { latexToOmml } from '@attentionform/astra-engine';
-import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots } from '@attentionform/astra-engine/internal';
+import { z } from 'zod';
+import { latexToOmml } from '@attentionform/astra-engine/internal';
+import { canonicalizeForAsset, isPathInsideDir, extraRootsSetting, withExtraRoots, withOnlyRoots, sanitizeDocxBuffer, SanitizeChoicesSchema, type SanitizeChoices } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, getMcpAllowedRoots, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
-import { handleInspectDocument } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/handlers/open-inspect';
-import { showHostPathsInErrors } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
-import { toolTable, describeValidationFailure, toolErrorBody, type ToolErrorBody } from '@attentionform/astra-engine/internal/tool-layer/tool-table';
+import { handleInspectDocument, handleOpenBytes } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/handlers/open-inspect';
+import { showHostPathsInErrors, mcpErrorFrom } from '@attentionform/astra-engine/internal/tool-layer/lib/mcp/errors';
+import { toolTable, describeValidationFailure, toolErrorBody, type Tool, type ToolErrorBody } from '@attentionform/astra-engine/internal/tool-layer/tool-table';
 import packageJson from '../package.json';
 
 /** The version of the line protocol. It rises only when a message changes in a way that an older client cannot read. */
@@ -80,6 +81,35 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       limitHint: 'start the worker with a higher --max-documents or --max-memory-mb (Python: Astra(max_documents=..., max_memory_mb=...))',
     });
   const tools = toolTable();
+  // Methods of the protocol that are not tools: they are not listed, and no agent sees them.
+  const openBytes: Tool = {
+    schema: z.strictObject({ path: z.string().min(1), author: z.string().max(100).optional(), stripMacros: z.boolean().optional() }),
+    handler: async (s, input) => {
+      const { path: file, author, stripMacros } = input as { path: string; author?: string; stripMacros?: boolean };
+      // The bytes of the upload, staged by the client in one of its folders (the same check as for a result file).
+      const staged = allowedResultPath(file);
+      if (!staged) return { ok: false, code: 'E_SANDBOX', message: 'The staged file is not inside an allowed folder.', remedy: 'Write it inside a folder named with --allowed-dir.' };
+      return handleOpenBytes(s, { bytes: await fs.promises.readFile(staged), ...(author !== undefined ? { author } : {}), ...(stripMacros !== undefined ? { stripMacros } : {}) });
+    },
+  };
+  // A cleaned copy of a staged file, written beside it: no session is opened, so no document of the client is pushed out by it.
+  const sanitizeCopy: Tool = {
+    schema: z.strictObject({ path: z.string().min(1), outPath: z.string().min(1), ...SanitizeChoicesSchema.shape }),
+    handler: async (_s, input) => {
+      const { path: file, outPath, ...choices } = input as { path: string; outPath: string } & SanitizeChoices;
+      const staged = allowedResultPath(file);
+      const target = allowedResultPath(outPath);
+      if (!staged || !target) return { ok: false, code: 'E_SANDBOX', message: 'The staged file is not inside an allowed folder.', remedy: 'Write it inside a folder named with --allowed-dir.' };
+      try {
+        const { buffer, report } = sanitizeDocxBuffer(await fs.promises.readFile(staged), choices);
+        await fs.promises.writeFile(target, buffer, { mode: 0o600 });
+        return { ok: true, report };
+      } catch (err) {
+        return mcpErrorFrom(err, 'E_VALIDATION', 'Pass the bytes of a .docx file.');
+      }
+    },
+  };
+  const privateMethods: Record<string, Tool> = { open_bytes: openBytes, sanitize_copy: sanitizeCopy };
   const maxLineBytes = options.maxLineBytes ?? WORKER_DEFAULT_LIMITS.maxLineBytes;
   const defaultTimeoutMs = options.defaultTimeoutMs ?? WORKER_DEFAULT_LIMITS.defaultTimeoutMs;
   const maxInlineBytes = options.maxInlineBytes ?? WORKER_DEFAULT_LIMITS.maxInlineBytes;
@@ -150,8 +180,8 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     return { type: 'response', id, ok: true, resultPath: target, bytes };
   };
 
-  const execute = (id: string | number, method: string, params: Record<string, unknown>, timeoutMs: number, resultPath: unknown, everyRow: boolean): Promise<void> => {
-    const listed = tools[method];
+  const execute = (id: string | number, method: string, params: Record<string, unknown>, timeoutMs: number, resultPath: unknown, everyRow: boolean, onlyRoots?: readonly string[]): Promise<void> => {
+    const listed = privateMethods[method] ?? tools[method];
     const tool = everyRow ? { ...listed!, handler: (s: McpSessionStore, input: unknown) => handleInspectDocument(s, input, true) } : listed;
     const sessionKey = typeof params['sessionId'] === 'string' ? params['sessionId'] : null;
     return new Promise<void>((finish) => {
@@ -177,11 +207,19 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
         try {
           const asked = sessionKey ?? undefined;
           const scoped = options.extraRoots ? [...options.extraRoots, ...((asked !== undefined && options.sessionRoots?.get(asked)) || [])] : null;
-          const raw = await (scoped
-            ? withExtraRoots([...extraRootsSetting().split(path.delimiter).filter(Boolean), ...scoped], path.delimiter, () => tool.handler(store, params))
-            : tool.handler(store, params));
+          const run = () =>
+            scoped
+              ? withExtraRoots([...extraRootsSetting().split(path.delimiter).filter(Boolean), ...scoped], path.delimiter, () => tool.handler(store, params))
+              : tool.handler(store, params);
+          // `onlyRoots` narrows one request: an agent's call reaches these folders and no other. It never widens what the worker was started with.
+          let raw: unknown;
+          if (onlyRoots) {
+            const served = scoped ? withExtraRoots(scoped, path.delimiter, getMcpAllowedRoots) : getMcpAllowedRoots();
+            const narrowed = onlyRoots.filter((dir) => served.some((root) => isPathInsideDir(canonicalizeForAsset(path.resolve(dir)), canonicalizeForAsset(path.resolve(root)))));
+            raw = await withOnlyRoots(narrowed, path.delimiter, () => tool.handler(store, params));
+          } else raw = await run();
           if (options.extraRoots && options.sessionRoots && isRecord(raw)) {
-            if (typeof raw['sessionId'] === 'string' && (method === 'open_document' || method === 'new_document')) options.sessionRoots.set(raw['sessionId'], options.extraRoots);
+            if (typeof raw['sessionId'] === 'string' && (method === 'open_document' || method === 'new_document' || method === 'open_bytes')) options.sessionRoots.set(raw['sessionId'], options.extraRoots);
             if (method === 'close_document' && asked !== undefined) options.sessionRoots.delete(asked);
           }
           if (isRecord(raw) && raw['ok'] === false) settle({ type: 'response', id, ok: false, error: toolErrorBody(raw) });
@@ -280,7 +318,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       }
       default:
     }
-    const tool = tools[method];
+    const tool = privateMethods[method] ?? tools[method];
     if (!tool) {
       fail(id, { code: 'E_METHOD', message: `Unknown method '${method}'.`, remedy: `Use one of: hello, ping, tools, cancel, shutdown, ${Object.keys(tools).join(', ')}.` });
       return;
@@ -301,7 +339,12 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     }
     const requested = message['timeoutMs'];
     const timeoutMs = typeof requested === 'number' && requested > 0 ? Math.min(requested, 24 * 3600 * 1000) : defaultTimeoutMs;
-    const job = execute(id, method, parsed.data as Record<string, unknown>, timeoutMs, message['resultPath'], everyRow).finally(() => done.delete(job));
+    const only = message['onlyRoots'];
+    if (only !== undefined && !(Array.isArray(only) && only.every((dir) => typeof dir === 'string'))) {
+      fail(id, { code: 'E_PROTOCOL', message: "'onlyRoots' must be a list of folders." });
+      return;
+    }
+    const job = execute(id, method, parsed.data as Record<string, unknown>, timeoutMs, message['resultPath'], everyRow, only as string[] | undefined).finally(() => done.delete(job));
     done.add(job);
   };
 

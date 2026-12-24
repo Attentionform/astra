@@ -130,15 +130,9 @@ describe('validate command on damaged containers', () => {
     const err = stderrText();
     expect(err).toContain('[E_VALIDATION]');
     expect(err).toContain('not a valid .docx package (unreadable container)');
-    // Error-hygiene contract (decided, not drift): absolute input paths
-    // redact to "<path>" in the one-liner so machine layout (tmp dir, user
-    // home) never leaves the box, while relative names echo literally so
-    // the file is still named. This probe feeds an absolute tmp path, so
-    // it pins the redacted shape; the relative-echo half is pinned by the
-    // CLI exit-contract suite.
-    expect(err).toContain('"<path>" is not a valid .docx package (unreadable container)');
-    expect(err).not.toContain(damaged);
-    expect(err).not.toContain(path.basename(damaged));
+    // The message names the file as the user typed it, so that a log says which file failed. Paths nobody typed stay hidden
+    // (see the CLI's error-shape tests), and nothing of the allocation internals shows.
+    expect(err).toContain(`"${damaged}" is not a valid .docx package (unreadable container)`);
     expect(err).not.toContain('Buffer');
     expect(err).toContain('restore the file from source');
     expect(err).not.toContain('astra inspect');

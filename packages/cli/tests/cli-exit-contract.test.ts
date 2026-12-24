@@ -116,11 +116,12 @@ describe('--json usage envelope', () => {
     expect(JSON.parse(stdoutText()).code).toBe('E_USAGE');
     expect(stderrText()).toMatch(/usage error/i);
   });
-  it('human usage output is unchanged (one-liner plus dump)', async () => {
+  it('human usage output is the mistake and where to look', async () => {
     vi.mocked(console.error).mockClear();
     await expect(run(['batch'])).resolves.toBe(2);
     expect(stderrText()).toMatch(/usage error: batch requires/);
-    expect(stderrText()).toContain('Usage: astra');
+    expect(stderrText()).toContain('astra batch --help');
+    expect(stderrText()).not.toContain('Usage: astra');
   });
 });
 
@@ -187,7 +188,7 @@ describe('single-shape read failures', () => {
       expect(line).not.toContain('re-inspect');
     }
   });
-  it('absolute missing paths redact to <path> on every command, never the real path', async () => {
+  it('a missing path that the user typed is named on every command', async () => {
     const ghost = tmpPath('astra-exit-abs-ghost');
     const ops = writeOps({ operations: [] });
     for (const args of [['validate', ghost], ['batch', ghost, ops], ['export', ghost], ['normalize', ghost]] as string[][]) {
@@ -196,8 +197,7 @@ describe('single-shape read failures', () => {
       expect(code).toBe(1);
       const line = stderrText().trim();
       expect(line).toContain('[E_IO]');
-      expect(line).toContain('cannot read "<path>": no such file or directory');
-      expect(line).not.toContain(ghost);
+      expect(line).toContain(`cannot read "${ghost}": no such file or directory`);
       expect(line).toContain('Remedy: check the path exists and is readable, then retry');
       expect(line.trim().split('\n')).toHaveLength(1);
     }

@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
 import { inEveryLayer } from '../helpers/layers';
+import { withAdvice } from '../helpers/advice';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const picture = (more: object = {}): object => ({ action: 'image', operation: 'insert', anchor: 'end', fileData: PNG, width: 914400, height: 914400, ...more });
@@ -44,7 +45,7 @@ describe('picture position', () => {
     await expect(made([picture({ x: '3 miles' })])).rejects.toThrow(/E_VALIDATION/);
     const doc = await made([picture()]);
     const target = await idOfPicture(doc);
-    await expect(doc.batch([{ action: 'image', operation: 'resize', target, width: 500000, x: 'left' }] as never)).rejects.toThrow(/E_VALIDATION.*reposition/s);
+    await expect(withAdvice(doc.batch([{ action: 'image', operation: 'resize', target, width: 500000, x: 'left' }] as never))).rejects.toThrow(/E_VALIDATION.*reposition/s);
   });
 
   it('is the same through every layer', async () => {

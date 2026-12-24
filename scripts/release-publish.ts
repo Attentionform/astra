@@ -6,7 +6,7 @@
  *   npx tsx scripts/release-publish.ts [--platforms] [--wrapper] [--engine] [--cli] [--mcp-server]
  *       [--dry-run] [--provenance] [--require-all-platforms] [--tag] [--platform-dir platform-out]
  *
- * Order: the six platform packages, the wrapper, the engine, the CLI and the MCP server.
+ * Order: the six platform packages, the wrapper, the engine, the MCP server and the CLI (each needs the one before it).
  *  - A platform whose package was not built, or whose publish failed, does not stop the others.
  *  - Before the wrapper goes out, every platform must have a binary inside the wrapper's range on npm
  *    (the one just published, or an older one). Otherwise the wrapper is not published.
@@ -95,7 +95,7 @@ export const defaultDeps: PublishDeps = {
   log: (message) => console.log(message),
 };
 
-const SINGLE_UNITS = ['validator-wrapper', 'engine', 'cli', 'mcp-server'] as const;
+const SINGLE_UNITS = ['validator-wrapper', 'engine', 'mcp-server', 'cli'] as const;
 
 export function runRelease(options: PublishOptions, deps: PublishDeps = defaultDeps): PublishReport {
   const { units, dryRun, provenance, root } = options;

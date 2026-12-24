@@ -50,10 +50,12 @@ Reading and checking go through the same rules as the MCP tools:
 - `doc.listRevisions()` and `doc.listComments()` page through the tracked changes and comment threads (`{ id }` gives one in full).
 - `doc.toMarkdown()` and `doc.toHtml()` export the text.
 - `doc.validate()` says whether the document passes the Office schema, whether `save` would write it, and which errors the edits added, without throwing.
+- `doc.search(query)` answers `{ total, matches, nextOffset? }`. Each match has `id` (the node to use as an edit target; absent when no body node holds the text), `part`, `kind`, `headingPath`, `preview` and `match` (`{ start, end }`), and `cell` for a table cell. `total` counts every match, and `nextOffset` is the `offset` to ask for when there are more.
+- `doc.sanitize(choices)` cleans **this** document, and `doc.save()` writes the result. `doc.sanitizedCopy(choices)` returns `{ buffer, report }` and leaves the document as it is. A document with tracked changes, comments or macros is refused with `E_NEEDS_CHOICE` until the choices say what to do with them, for example `{ profile: 'recipient' }`. Versions that history recorded earlier still hold what was removed; the report says so in `historyRetained`.
 - `doc.isDirty` is true for a created document until it is saved.
 - `Document.create({ template: './quarterly.md', variables: { quarter: 'Q4' } })` fills a Markdown template: front matter names the base, the guide and variables with defaults; the body uses them as `{{name}}`.
 - `Document.create({ template, markdown })` keeps the result of the Markdown conversion in `doc.composeResult`. Its `placeholdersRemaining` lists what the Markdown did not fill (cover fields such as `[Date]`), each with a `text` and a `target`: fill one with `doc.replaceText(text, value, { target })`. `doc.compose(markdown)` returns the same field.
-- Every tool of the MCP server has a method, so the SDK is as complete as the tools: `doc.history()`, `doc.previewRevert()`, `doc.revert()` and `doc.redo()` (the saved versions of the file; open it with `{ history: true }` so that each save is recorded), `doc.exportOriginal(outPath)` and `doc.restoreOriginal()` (the file as it was when ASTra first saw it), `doc.export({ format, outPath, ... })` (every option of `export_document`), `doc.visualInspect({ withVisual: true })` (the layout and page images), `doc.importFile(path)` (a Markdown file), `doc.compose(markdown)`, `doc.stats()`, `doc.scrub()` (mutates the document in place), `doc.sanitize()` (returns a clean `{ buffer, report }` copy without mutating), `doc.normalize()` and `Document.describeOperation(action)`. A method runs the handler of its tool, so it answers as the tool does, and a failure is an `AstraError` with the code and remedy of the tool. The paths are your program's own: they are not held to a folder.
+- Every tool of the MCP server has a method, so the SDK is as complete as the tools: `doc.history()`, `doc.previewRevert()`, `doc.revert()` and `doc.redo()` (the saved versions of the file; open it with `{ history: true }` so that each save is recorded), `doc.exportOriginal(outPath)` and `doc.restoreOriginal()` (the file as it was when ASTra first saw it), `doc.export({ format, outPath, ... })` (every option of `export_document`), `doc.visualInspect({ withVisual: true })` (the layout and page images), `doc.importFile(path)` (a Markdown file), `doc.compose(markdown)`, `doc.stats()`, `doc.sanitize(choices)`, `doc.sanitizedCopy(choices)`, `doc.normalize()` and `Document.describeOperation(action)`. A method runs the handler of its tool, so it answers as the tool does, and a failure is an `AstraError` with the code and remedy of the tool. The paths are your program's own: they are not held to a folder.
 
 `Document.open(file, { author: 'Review bot' })` (or `Document.create`) names the tracked changes and comments that an edit does not name itself; without it they say "ASTra".
 
@@ -163,7 +165,7 @@ The package has five supported entry points and one internal entry point.
 
 | Import | What it holds | Promise |
 |--------|---------------|---------|
-| `@attentionform/astra-engine` | 67 functions, classes and constants, and 187 types: create and open documents, edit with operations, compose Markdown, export and render, validate, sanitize, history and original recovery, style guides, read a document, errors | Documented, semantic versioning |
+| `@attentionform/astra-engine` | 69 functions, classes and constants, and 189 types: create and open documents, edit with operations, compose Markdown, export and render, validate, sanitize, history and original recovery, style guides, read a document, errors | Documented, semantic versioning |
 | `@attentionform/astra-engine/agent` | `createAgentToolkit`: tools for an AI agent that edits Word files, with no transport. Three profiles (`read`, `edit`, `full`), JSON Schema for each tool, one `call(name, args)` that never throws, and a folder sandbox for paths (3 functions and classes, 4 types) | Documented, semantic versioning |
 | `@attentionform/astra-engine/history` | The recorded history of a document: start it, record a state, list states, read a state back (14 functions and constants, 3 types) | Documented, semantic versioning |
 | `@attentionform/astra-engine/ooxml` | `normalizePackage` and `previewNormalizations`: fix the structure of a package that another producer wrote | Documented, semantic versioning |
@@ -325,7 +327,7 @@ const engine = new OperationEngine(ast, parser, { styleGuide });
 - **Composing from Markdown:** Markdown has no syntax for a table or alert theme, so the guide's `tables.headerFill` and `callouts.defaultTheme` apply to composed tables and `> [!TAG]` alerts.
   Without a guide, the built-in `default` guide applies. Pass `styleGuide: 'legacy'` for the older look with grey table headers.
 - **Checking:** `lintDocumentStyle(ast, guide)` returns warnings (`{ nodeId, rule, message }`) for header contrast, repeated chart colours and tables that can split across pages. A warning never fails a save.
-  `DocumentManager` returns them as `styleWarnings`.
+  `Document.save` (for a document opened with a style guide) and `DocumentManager` return them as `styleWarnings`.
 - **Finding a guide:** `resolveStyleGuide(ref, { allowedDir })` reads a bundled guide by name (`corporate`, `default`, `legal` or `technical`) or a `.md` file. An unknown name or a missing file throws `E_VALIDATION`.
 - **What a guide can set:** `listStyleGuides()` gives the bundled guides, and `describeStyleGuide(ref)` gives every key with what it changes and the value the guide has for it.
 - **What the built-in templates hold:** `listTemplates()` gives each template with what it is for and what there is to fill, and `previewTemplate(name, { styleGuide })` returns a PNG of its first page.
@@ -406,17 +408,12 @@ Privacy and metadata scrubbing:
 ```typescript
 import { sanitizeDocxBuffer } from '@attentionform/astra-engine';
 
-const { buffer: cleanBuffer, report } = sanitizeDocxBuffer(buffer, {
-  zeroRetention: true,
-  purgePII: true,
-  acceptAllRevisions: true,
-  stripComments: true
-});
+const { buffer: cleanBuffer, report } = sanitizeDocxBuffer(buffer, { profile: 'recipient' });
 
-console.log(`Scrubbed ${report.removedRSIDs} RSIDs and ${report.strippedComments} comments.`);
+console.log(`Removed ${report.removedRSIDs} session ids and ${report.strippedComments} comments.`);
 ```
 
-With `acceptAllRevisions`, `sanitizeDocxBuffer` throws `E_VALIDATION` (naming the part and the revision kinds) and returns no buffer when revision markup remains that cannot be resolved safely, because a partly cleaned file could still contain deleted text and author names.
+Names, ids, document properties and picture data are always removed. Tracked changes, comments and macros are removed or kept as `revisions`, `comments` and `macros` say (`profile: 'recipient'` accepts and removes); a document that has some and no choice throws `SanitizeChoiceError` (`E_NEEDS_CHOICE`) with the counts. The visible text changes only with `redactPii: true`. When accepting cannot resolve all revision markup, it throws `E_VALIDATION` and returns no buffer, because a partly cleaned file could still contain deleted text and author names. `Document.sanitize` applies the same rule to an open document, and `Document.sanitizedCopy` gives a cleaned copy.
 
 ### Outline generator (`ToonGenerator`)
 ```typescript

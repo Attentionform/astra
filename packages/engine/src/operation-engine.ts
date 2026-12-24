@@ -66,18 +66,9 @@ import { textWithMath } from './ooxml/math-text';
  * Track-B engine quotas (single source of truth).
  * - maxOps: hard cap per batch (stall/OOM guard, mirrors S1B_MAX_OPERATIONS).
  * - maxBytes: hard cap on the JSON-serialized batch payload (OOM guard).
- * - maxSteps: optional per-request step budget (positive integer, NO ceiling;
- *   omitted = unbounded, loops end by natural completion/abort). Only an
- *   explicitly-passed maxSteps is validated (>= 1 integer, E_QUOTA otherwise).
- *   ENGINE_MAX_STEPS (25) remains as a DOCUMENTED DEFAULT HINT ONLY for
- *   callers that want a suggestion — it enforces nothing. Violations throw
- *   EngineQuotaError ([E_QUOTA] with remedy) — never a silent partial apply,
- *   never null.
  */
 export const ENGINE_MAX_OPS = 500;
 export const ENGINE_MAX_BYTES = 200 * 1024 * 1024;
-/** Documented default hint only (25) — NOT an enforced ceiling. Omit maxSteps for unbounded. */
-export const ENGINE_MAX_STEPS = 25;
 
 /**
  * Thrown when a request is over a limit that the engine enforces, such as the number of operations in a batch or the size of a document.
@@ -147,10 +138,9 @@ export function measureBatchBytes(operations: readonly BaseOperation[]): number 
   }
 }
 
-/** Enforces maxOps/maxBytes/maxSteps. Returns ok:true or throws E_QUOTA/E_VALIDATION with remedy. */
+/** Enforces maxOps/maxBytes. Returns ok:true or throws E_QUOTA/E_VALIDATION with remedy. */
 export function assertEngineQuotas(
-  operations: readonly BaseOperation[],
-  maxSteps?: number
+  operations: readonly BaseOperation[]
 ): { ok: true } {
   if (!Array.isArray(operations) || operations.length === 0) {
     throw new EngineValidationError(
@@ -170,14 +160,6 @@ export function assertEngineQuotas(
       `Batch payload ${bytes} bytes exceeds cap ${ENGINE_MAX_BYTES} bytes.`,
       'split the batch (fewer ops, smaller text/fileData per op), or attach large media by file path instead of inline base64, and retry.'
     );
-  }
-  if (maxSteps !== undefined) {
-    if (!Number.isInteger(maxSteps) || maxSteps < 1) {
-      throw new EngineQuotaError(
-        `maxSteps ${String(maxSteps)} must be a positive integer.`,
-        'pass maxSteps as a positive integer (>= 1) or omit it for unbounded; loops end by natural completion/abort.'
-      );
-    }
   }
   return { ok: true };
 }
@@ -202,7 +184,6 @@ export interface BatchPayload {
    */
   allowedDir?: string;
   /** The most steps that one request may take, as a positive integer. There is no limit when it is omitted. */
-  maxSteps?: number;
   /**
    * Try the batch and change nothing. The batch is validated and applied in memory, and then everything is put back: the package, the AST and the history. `success` and `appliedCount` describe that attempt,
    * `preview` lists the nodes it would change, and `dryRunBytes` holds the resulting package so that you can validate it yourself (when a parser is attached).
@@ -304,7 +285,7 @@ export function revisionsRemedy(count: number, unresolved?: readonly UnresolvedR
     return (
       `Document has ${n} pending tracked change(s) — exports/PDFs will show redline markup. ` +
       `Remedy: run { action: 'trackedChange', operation: 'acceptAll' } to accept, ` +
-      `or sanitize --accept-all-revisions before shipping a redline-free file.`
+      `or sanitize the document with revisions "accept" before a copy goes out.`
     );
   }
   const shown = list.slice(0, 5).map(item =>
@@ -711,7 +692,7 @@ export class OperationEngine {
     };
 
     // Track-B quotas first (fail-closed before any mutation or snapshot work).
-    assertEngineQuotas(batch.operations, batch.maxSteps);
+    assertEngineQuotas(batch.operations);
     // `table:N` is resolved against the document as it is now, so an earlier operation of this batch does not renumber what a later one names.
     const resolved: BatchPayload['operations'] = [];
     for (let i = 0; i < batch.operations.length; i++) {

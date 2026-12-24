@@ -3,11 +3,12 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
 import { inEveryLayer } from '../helpers/layers';
+import { told } from '../helpers/advice';
 
 const xml = async (doc: Document, part = 'word/document.xml'): Promise<string> => new AdmZip(await doc.toBuffer()).getEntry(part)!.getData().toString('utf8');
 const text = (body: string): string => [...body.matchAll(/<w:t(?: [^>]*)?>([^<]*)</g)].map((m) => m[1]).join('');
 const paragraph = (id: string, words: string): object => ({ action: 'insert', type: 'paragraph', anchor: 'end', text: words, id });
-const refused = async (operations: object[]): Promise<string> => (await Document.create()).batch(operations as never).then(() => '', (e: Error) => e.message);
+const refused = async (operations: object[]): Promise<string> => (await Document.create()).batch(operations as never).then(() => '', (e: Error) => told(e));
 
 describe('making placeholders', () => {
   it('marks the words of match and gives them a name that fill takes', async () => {

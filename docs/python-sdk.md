@@ -45,13 +45,15 @@ with doc.transaction() as tx:          # one batch, sent when the block ends; no
 
 In Python the transaction is **deferred**: `tx` collects the edits and `doc` does not change until the block ends, so a read inside the block shows the old text. In TypeScript, `doc.transaction(async (tx) => ...)` is **live**: each edit applies at once, and the document is restored if the callback throws. Both leave the document unchanged when the transaction fails.
 
-The operations that `doc.batch()` takes are the 28 actions of `docs/mcp-specification.md` (`execute_batch`), and `astra batch --schema <action>` prints the fields of one. `dryRun=True` checks a batch without applying it: `doc.batch(ops, dryRun=True)`.
+The operations that `doc.batch()` takes are the 28 actions of `docs/mcp-specification.md` (`execute_batch`), and `astra batch --schema <action>` prints the fields of one. `dry_run=True` checks a batch without applying it: `doc.batch(ops, dry_run=True)`.
+
+Keyword options and result keys are snake_case (`track_changes`, `case_sensitive`; `session_id`, `commit_id`, `total_commits`), in error `details` too. The dictionaries of raw operations, `doc.call(tool, ...)` and the agent tools keep the names of the protocol (`trackChanges`, `commitId`). `doc.search()` returns `matches`, each with an `id` to edit.
 
 ## When the process ends
 
 If the ASTra process ends (it is killed, or it runs out of memory), a call that waits raises `WorkerCrashed`. The next call starts a new process. A document that was open in the old process raises `SessionError` ("its unsaved edits are gone"); open it again and repeat what was not saved. Save at the points that matter. A call can have a time limit (`timeout=`); `WorkerTimeout` says `maybe_applied` because the process may have finished the call after the limit.
 
-Errors all derive from `AstraError` (`code`, `message`, `remedy`): `ValidationError`, `BatchError`, `SandboxError` (a path outside the roots), `NotFoundError`, `SessionError`, `WorkerCrashed`, `WorkerStartError`, `WorkerTimeout`.
+Errors all derive from `AstraError` (`code`, `message`, `remedy`): `ValidationError`, `BatchError`, `SandboxError` (a path outside the roots), `NeedsChoiceError` (`sanitize` on a document with tracked changes, comments or macros, without saying what to do), `NotFoundError`, `SessionError`, `WorkerCrashed`, `WorkerStartError`, `WorkerTimeout`.
 
 ## For an AI agent
 
@@ -75,7 +77,7 @@ The `operations` of `execute_batch` are published in the short form with `additi
 
 ## No folders
 
-A backend that serves many users should not give a document a place on disk that another user could name. `Astra(roots=[])` uses no host folder: `astra.create(...)` makes a document in memory, `astra.open_bytes(data)` opens the bytes of a `.docx` (an upload, a database row), and `doc.to_bytes()` gives the result back. `astra.open(path)` and `doc.save(path)` raise `E_SANDBOX`. The bytes pass through a private temporary folder that is deleted when the `Astra` closes (so create one `Astra` instance per tenant boundary if you need strict isolation). `astra.agent_tools(...)` then offers no tool that names a file (`open_document`, `save_document`, `import_document` and `export_original_document` are left out, `new_document` and `export_document` lose `outPath`, and there is no PDF); the program hands the model a document with `tools.adopt(doc)` and reads the result with `tools.document(session_id).to_bytes()`.
+A backend that serves many users should not give a document a place on disk that another user could name. `Astra(roots=[])` uses no host folder: `astra.create(...)` makes a document in memory, `astra.open_bytes(data)` opens the bytes of a `.docx` (an upload, a database row), and `doc.to_bytes()` gives the result back. `astra.open(path)` and `doc.save(path)` raise `E_SANDBOX`. The bytes pass through a private temporary file that is deleted as soon as the program has read it; the document then lives in memory only, with no file and no history. `astra.agent_tools(...)` then offers no tool that names a file (`open_document`, `save_document` and `import_document` are left out, `new_document` and `export_document` lose `outPath`, and there is no PDF); the program hands the model a document with `tools.adopt(doc)` and reads the result with `tools.document(session_id).to_bytes()`.
 
 ## Async
 

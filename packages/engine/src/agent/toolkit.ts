@@ -12,7 +12,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { AstraError, Document } from '../api/document';
 import { redactHostPaths } from '../sandbox/paths';
-import { extraRootsSetting, withExtraRoots } from '../sandbox/extra-roots';
+import { withOnlyRoots } from '../sandbox/extra-roots';
+import { isFileGuideRef } from '../style-guide/parser';
+import { isTemplateFileRef } from '../templates/custom-template';
+import { isMarkdownTemplateRef } from '../compose/markdown-template-file';
 import { createMcpSessionStore, type McpSessionStore } from '../tool-layer/lib/session-store';
 import { getToolDefinitions, publishedToolSchema } from '../tool-layer/lib/mcp/schema-dump';
 import { toolTable, describeValidationFailure, toolErrorBody, type Tool } from '../tool-layer/tool-table';
@@ -68,7 +71,7 @@ const NO_PATH_DESCRIPTIONS: Record<string, string> = {
 };
 const NO_PATH_DESCRIPTIONS_MORE: Record<string, string> = {
   visual_inspect:
-    'See the layout of the document: a 2D telemetry (ASCII wireframe, page breakdown, margins, defects). It shows the live state, including unsaved edits. Returns {ok:true,sessionId,revision,dirty,telemetry}. Page images are files, so they are not offered here.',
+    'See the layout of the document: a 2D telemetry (ASCII wireframe, page breakdown, defects). It shows the live state, including unsaved edits. Returns {ok:true,sessionId,revision,dirty,telemetry}. Page images are files, so they are not offered here.',
 };
 /** Fields that name a folder or write a file, for the tools that otherwise stay: dropped from what the model sees when there are no folders. */
 const NO_PATH_FIELDS_BY_TOOL: Record<string, readonly string[]> = {
@@ -192,7 +195,8 @@ export class AgentToolkit {
   /** Runs one tool call. It does not throw: a failure is `{ ok: false, error }` with a code and a remedy that the model can act on. */
   async call(name: string, rawArgs?: unknown): Promise<ToolOutcome> {
     if (!this.offered.some((d) => d.name === name)) {
-      return fail('E_VALIDATION', `The tool "${name}" is not available in the ${this.profile} profile.`, `Use one of: ${this.offered.map((d) => d.name).join(', ')}.`);
+      const why = this.roots.length === 0 && PATH_TOOLS.includes(name) ? 'in a toolkit with no folders (roots=[]): it works on files' : `in the ${this.profile} profile`;
+      return fail('E_VALIDATION', `The tool "${name}" is not available ${why}.`, `Use one of: ${this.offered.map((d) => d.name).join(', ')}.`);
     }
     if (rawArgs !== undefined && rawArgs !== null && !isRecord(rawArgs)) return fail('E_VALIDATION', 'The arguments must be an object.', 'Send a JSON object.');
     const args: Record<string, unknown> = { ...((rawArgs as Record<string, unknown> | undefined | null) ?? {}) };
@@ -225,10 +229,8 @@ export class AgentToolkit {
     const sessionKey = typeof params['sessionId'] === 'string' ? params['sessionId'] : null;
     const run = async (): Promise<ToolOutcome> => {
       try {
-        const scoped = this.roots.length > 0;
-        const raw = await (scoped
-          ? withExtraRoots([...extraRootsSetting().split(path.delimiter).filter(Boolean), ...this.roots], path.delimiter, () => tool.handler(this.store, params))
-          : tool.handler(this.store, params));
+        // The host's folders and no other: with none named, no file of the host is within reach.
+        const raw = await withOnlyRoots(this.roots, path.delimiter, () => tool.handler(this.store, params));
         this.syncView(sessionKey);
         if (isRecord(raw) && raw['ok'] === false) return { ok: false, error: toolErrorBody(raw) };
         if (name === 'close_document' && sessionKey !== null) this.views.delete(sessionKey);
@@ -258,7 +260,13 @@ export class AgentToolkit {
 
   /** Puts the path parameters in `args` inside the roots. Returns the refusal when one is not usable or outside them. */
   private resolvePaths(args: Record<string, unknown>): ToolOutcome | null {
-    for (const key of PATH_KEYS) {
+    const keys: string[] = [...PATH_KEYS];
+    // `template` and `styleGuide` are a built-in name or a file; only a file is a path.
+    const template = args['template'];
+    if (typeof template === 'string' && (isTemplateFileRef(template) || isMarkdownTemplateRef(template))) keys.push('template');
+    const guide = args['styleGuide'];
+    if (typeof guide === 'string' && isFileGuideRef(guide.trim())) keys.push('styleGuide');
+    for (const key of keys) {
       const value = args[key];
       if (typeof value !== 'string' || value === '') continue;
       if (this.roots.length === 0) return fail('E_SANDBOX', 'This toolkit has no folders to read or write files in.', 'The host gives the agent documents with adopt(), and reads them back with document().');
@@ -278,6 +286,8 @@ export class AgentToolkit {
       for (const root of roots) {
         if (shown === root) shown = '.';
         shown = shown.split(root + path.sep).join('');
+        // Also where a warning names the folder itself, in brackets or at the end of a sentence.
+        shown = shown.replace(new RegExp(`${root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`, 'g'), '.');
       }
       return outcome.ok ? shown : redactHostPaths(shown);
     };

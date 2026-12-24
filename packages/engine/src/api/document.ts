@@ -2,9 +2,9 @@
 // One object for a Word document: open or create it, edit it with methods or batches, read and search it, and write it out checked against the Office schema.
 // Every edit still goes through `OperationEngine`; this class adds the bookkeeping that a caller would otherwise write by hand.
 
+import { secureMkdtemp } from '../tmp';
 import * as fsp from 'node:fs/promises';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { DocxParser, readDocxFileBuffer } from '../parser';
@@ -37,21 +37,21 @@ import { convertAstToMarkdown } from '../export/markdown';
 import type { ToonRequest } from '../toon';
 import { searchDocument } from '../search';
 import type { SearchOptions, SearchResult } from '../search';
-import { lintDocumentStyle } from '../style-guide/lint';
+import { lintDocumentStyle, chartXmlGetterForAst } from '../style-guide/lint';
 import type { StyleWarning } from '../style-guide/lint';
 import { sanitizeDocxBuffer } from '../sanitizer';
 import AdmZip from '../adm-zip-safe';
 import { computeDocStats, roundedPageTerms } from '../stats';
 import type { DocStats } from '../stats';
 import { repairDocxBuffer } from '../ooxml/repair';
-import type { SanitizeOptions, SanitizeReport } from '../sanitizer';
+import type { SanitizeChoices, SanitizeOutcome } from '../sanitizer';
 import { convertDocxToPdfDetailed } from '../export/pdf';
 import type { PdfConversionResult, PdfExportOptions } from '../export/pdf';
 import { atomicWriteFile } from '../document-manager';
 import { refreshAstInPlace } from '../ast-refresh';
 import { cloneAST } from '../ast';
-import { assertGitHistoryReady, commitChange, commitStateIfDiffersFromHead, getRepoDir, initAstraRepo, isTrackedPackageFile } from '../git';
-import { getEngineErrorCode, getEngineRemedy, isEngineErrorCode } from '../errors';
+import { assertGitHistoryReady, commitChange, commitStateIfDiffersFromHead, getHistory, getRepoDir, initAstraRepo, isTrackedPackageFile, chosenAuthor } from '../git';
+import { getEngineErrorCode, getEngineRemedy, isEngineErrorCode, outsideQuotations, splitAtRemedy } from '../errors';
 import type { EngineErrorCode } from '../errors';
 import type { DocumentAST } from '../ast';
 
@@ -59,15 +59,32 @@ import type { DocumentAST } from '../ast';
  * The error that `Document` throws. Handle a failure by its `code` (one of `ENGINE_ERROR_CODES`); `remedy` says what to do about it.
  * A failed batch is a `BatchError`, a file that fails the Office schema is an `OoxmlValidationError`, and a document that is closed or has no file path is an `AstraError` with code `E_STATE`.
  */
+/** The engine is shared with the MCP server and the command line, and its advice names their tools and flags: a library caller has methods. */
+const LIBRARY_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/; MCP execute_batch allowedDir; CLI batch --allowed-dir/g, ''],
+  [/\s*\(CLI --allowed-dir\)/g, ''],
+  [/--allowed-dir\b/g, 'allowedDir'],
+  [/`astra search [^`]*`|\bastra search <docx> <text>|\bastra search\b/g, 'doc.search()'],
+  [/`astra inspect`|\bastra inspect\b|\bget_document_toon(\(\))?|\binspect_document\b/g, 'doc.inspect()'],
+  [/\bsearch_content\b/g, 'doc.search()'],
+  [/\bopen_document\b/g, 'Document.open()'],
+  [/\bnew_document\b/g, 'Document.create()'],
+  [/\bsave_document\b/g, 'doc.save()'],
+  [/\bclose_document\b/g, 'doc.close()'],
+  [/\bexecute_batch\b/g, 'doc.batch()'],
+  [/\bcompose_document\b/g, 'doc.compose()'],
+];
+const inLibraryWords = (text: string): string => outsideQuotations(text, (words) => LIBRARY_WORDS.reduce((said, [from, to]) => said.replace(from, to), words));
+
 export class AstraError extends Error {
   public readonly code: EngineErrorCode;
   public readonly remedy: string;
 
   constructor(code: EngineErrorCode, message: string, remedy?: string, options?: { cause?: unknown }) {
-    super(message, options);
+    super(inLibraryWords(message), options);
     this.name = 'AstraError';
     this.code = code;
-    this.remedy = remedy ?? getEngineRemedy(code);
+    this.remedy = inLibraryWords(remedy ?? getEngineRemedy(code));
   }
 }
 
@@ -81,13 +98,18 @@ export class BatchError extends AstraError {
     const line = raw.split('\n')[0].slice(0, 2000);
     // The operation's own remedy first, then one written into its error text ("... Remedy: ..."), then the hint. The engine's generic remedy
     // names command-line steps, so an SDK caller gets one in its own terms instead.
-    const embedded = /Remedy:\s*(.+)$/.exec(line)?.[1]?.trim();
+    const said = splitAtRemedy(line);
+    const embedded = said.remedy;
     const remedy = first?.remedy ?? first?.libraryRemedy ?? embedded ?? first?.hint ?? 'Read current node ids with doc.search() or doc.inspect(), fix the operation and retry.';
-    super(getEngineErrorCode(raw) ?? 'E_VALIDATION', `Batch failed at operation ${first ? first.operationIndex : 0}: ${line}`, remedy);
+    // The remedy is in `remedy` and only there.
+    super(getEngineErrorCode(raw) ?? 'E_VALIDATION', `Batch failed at operation ${first ? first.operationIndex : 0}: ${said.words.trim()}`, remedy);
     this.name = 'BatchError';
     this.result = result;
   }
 }
+
+/** The tools whose work is a recorded version. */
+const NEEDS_VERSIONS: ReadonlySet<string> = new Set(['preview_revert', 'revert_document', 'redo_document', 'export_audit_trail']);
 
 /** How to open a document. */
 export interface DocumentOpenOptions {
@@ -143,7 +165,9 @@ export interface SaveResult {
   /** The schema errors that the file already had when it was opened and that were left alone. 0 for a clean file. */
   toleratedErrors: number;
   /** The id of the history entry, when history is on. */
-  historyId?: string;
+  commitId?: string;
+  /** With a style guide given at open: what in the saved document does not follow it. Advice; the file is saved. */
+  styleWarnings?: StyleWarning[];
 }
 
 /** What `Document.read` takes: the options of `inspect_document` (window, zoom, revisions and comments). */
@@ -677,19 +701,22 @@ export class Document extends Editor {
   }
 
   /**
-   * Removes what a document carries without showing: edit-session ids, author names, picture metadata, personal data, and (on request) tracked
-   * changes and comments. It changes this document, as the MCP tool `sanitize_document` does, and returns the report. `sanitize` gives a cleaned copy
-   * and leaves the document alone.
+   * Removes what a document carries without showing: edit-session ids, author names, metadata and picture data. Tracked changes, comments
+   * and macros are removed or kept as `choices` says (`profile: 'recipient'` accepts the changes and removes the rest); a document that
+   * holds some and no choice is refused with `E_NEEDS_CHOICE`, unchanged. The text a reader sees changes only with `redactPii`.
+   * It changes this document, as the tool `sanitize_document` does. `sanitizedCopy` gives a cleaned copy and leaves it alone.
    */
-  scrub(options?: SanitizeOptions): Promise<SanitizeReport> {
+  sanitize(choices?: SanitizeChoices): Promise<SanitizeOutcome> {
     return this.enqueue(async () => {
-      const { buffer, report } = sanitizeDocxBuffer(this._parser.rezip(), options);
+      const { buffer, report } = sanitizeDocxBuffer(this._parser.rezip(), choices);
       const parts = new Map<string, Buffer>();
       for (const entry of new AdmZip(buffer).getEntries()) if (!entry.isDirectory) parts.set(entry.entryName, Buffer.from(entry.getData()));
       this._parser.restorePackageSnapshot(parts);
       await refreshAstInPlace(this._ast, this._parser);
       this.revision += 1;
-      return report;
+      // The versions that history keeps were made before this run.
+      const historyRetained = this.filePath !== null && (await getHistory(this.filePath).then((entries) => entries.length > 0, () => false));
+      return { ...report, historyRetained };
     });
   }
 
@@ -766,12 +793,26 @@ export class Document extends Editor {
 
   /** The style problems of the document against a style guide (the guide given at open, or `guide`). */
   lintStyle(guide?: Parameters<typeof lintDocumentStyle>[1]): Promise<StyleWarning[]> {
-    return this.enqueue(async () => lintDocumentStyle(this._ast, guide ?? this.options.engine?.styleGuide));
+    return this.enqueue(async () => this.styleFindings(guide ?? this.options.engine?.styleGuide));
   }
 
-  /** A copy of the document with the personal data and tracked history removed, as `sanitizeDocxBuffer` does. The document itself is not changed. */
-  sanitize(options?: SanitizeOptions): Promise<{ buffer: Buffer; report: SanitizeReport }> {
-    return this.enqueue(async () => sanitizeDocxBuffer(this._parser.rezip(), options));
+  private styleFindings(guide: Parameters<typeof lintDocumentStyle>[1]): StyleWarning[] {
+    return lintDocumentStyle(
+      this._ast,
+      guide,
+      chartXmlGetterForAst(this._ast, (part) => {
+        try {
+          return this._parser.getZipAdapter().readTextOrNull(part);
+        } catch {
+          return undefined;
+        }
+      }),
+    );
+  }
+
+  /** A cleaned copy of the document, by the same rule as `sanitize`. The document itself is not changed. */
+  sanitizedCopy(choices?: SanitizeChoices): Promise<{ buffer: Buffer; report: SanitizeOutcome }> {
+    return this.enqueue(async () => sanitizeDocxBuffer(this._parser.rezip(), choices));
   }
 
   /** The schema errors that the original file had, taken once and only when an output needs the comparison. */
@@ -841,19 +882,21 @@ export class Document extends Editor {
           throw asAstraError(err, 'E_IO');
         }
       }
-      let historyId: string | undefined;
+      let commitId: string | undefined;
       try {
         await fsp.mkdir(path.dirname(dest), { recursive: true });
         await atomicWriteFile(dest, bytes);
         // A tool of the session (`restoreOriginal`) refuses a file that it did not write itself: tell it what this save wrote.
         this.state.lastWrittenSha256 = createHash('sha256').update(bytes).digest('hex');
-        if (this.options.history) historyId = await this.record(dest);
+        if (this.options.history) commitId = await this.record(dest);
       } catch (err) {
         throw asAstraError(err, 'E_IO');
       }
       this.filePath = dest;
       this.savedRevision = this.revision;
-      return { path: dest, bytes: bytes.length, toleratedErrors: tolerated, ...(historyId ? { historyId } : {}) };
+      // Advice only, as the save tool gives it: with a style guide, what does not follow it.
+      const styleWarnings = this.options.engine?.styleGuide !== undefined ? this.styleFindings(this.options.engine.styleGuide) : undefined;
+      return { path: dest, bytes: bytes.length, toleratedErrors: tolerated, ...(commitId ? { commitId } : {}), ...(styleWarnings?.length ? { styleWarnings } : {}) };
     });
   }
 
@@ -866,7 +909,7 @@ export class Document extends Editor {
   /** Records the saved state in the history of `dest`: the first save also records the state the document was opened in. */
   private async record(dest: string): Promise<string> {
     await this.prepareHistory(dest);
-    const oid = await commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras());
+    const oid = await commitChange(dest, this._parser.readDocumentXml(), 'Saved with the SDK', this.trackedExtras(), undefined, this.historyAuthor());
     this.historyDest = dest;
     return oid;
   }
@@ -885,9 +928,9 @@ export class Document extends Editor {
         // record the state the document was opened in when it differs, so a change made outside ASTra is a step of
         // its own.
         await assertGitHistoryReady(repoDir);
-        await commitStateIfDiffersFromHead(dest, this.historyOpen.xml, 'Opened with the SDK', this.historyOpen.extras);
+        await commitStateIfDiffersFromHead(dest, this.historyOpen.xml, 'Opened with the SDK', this.historyOpen.extras, this.historyAuthor());
       } else {
-        await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.historyOpenWithoutSource ? undefined : (this.sourceBytes ?? undefined));
+        await initAstraRepo(dest, this.historyOpen.xml, this.historyOpen.extras, this.historyOpenWithoutSource ? undefined : (this.sourceBytes ?? undefined), this.historyAuthor());
       }
       this.historyOpen = null;
       this.historyOpenWithoutSource = false;
@@ -896,12 +939,12 @@ export class Document extends Editor {
 
   /**
    * The document as a PDF, made by Word (Windows) or LibreOffice, from the checked bytes. Throws `AstraError` with code `E_DEPENDENCY` when
-   * neither is installed.
+   * neither is installed, and `E_RENDER` when the one that runs fails or does not finish within `timeoutMs`.
    */
   toPdf(options?: PdfExportOptions): Promise<{ pdf: Buffer; conversion: PdfConversionResult }> {
     return this.enqueue(async () => {
       const { bytes } = await this.checkedBytes();
-      const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'astra-pdf-'));
+      const dir = secureMkdtemp('astra-pdf-');
       try {
         const out = path.join(dir, 'document.pdf');
         const conversion = await convertDocxToPdfDetailed(bytes, out, options);
@@ -937,28 +980,43 @@ export class Document extends Editor {
   }
 
   /** Runs a tool of the MCP server on this document and returns its result: the same code that `astra mcp`, the agent toolkit and the Python SDK run. */
+  /** The author of the versions this object records: the `author` option, else the one the session was given. */
+  private historyAuthor(): string | undefined {
+    return this.options.author || chosenAuthor(this._ast.settings.defaultAuthor);
+  }
+
   private tool(name: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-    return this.enqueue(async () => (await import('../tool-layer/document-tools.js')).runDocumentTool(this, name, params));
+    return this.enqueue(async () => {
+      this.refuseWithoutHistory(name);
+      return (await import('../tool-layer/document-tools.js')).runDocumentTool(this, name, params);
+    });
+  }
+
+  /** Going back needs versions to go back to. Without `history: true` this class records none, so "save first" would never help. */
+  private refuseWithoutHistory(name: string): void {
+    if (this.options.history === true || !NEEDS_VERSIONS.has(name)) return;
+    if (this.filePath !== null && fs.existsSync(path.join(getRepoDir(this.filePath), '.git'))) return;
+    throw new AstraError('E_NOT_FOUND', 'This document keeps no history.', 'Open or create it with history: true. From then on each save is a version you can go back to.');
   }
 
   /**
-   * The saved versions of the file, newest first: each with its id (`oid`), message, author, time, and the nodes it touched. The history of a file is kept
+   * The saved versions of the file, newest first: each with its id (`commitId`), message, author, time, and the nodes it touched. The history of a file is kept
    * next to it (`.astra/`), so the document needs a path and a first save; open it with `history: true` to have every save of this class recorded.
    */
   history(options: { limit?: number; offset?: number } = {}): Promise<Record<string, unknown>> {
     return this.tool('get_document_history', options);
   }
 
-  /** What `revert` would change, with nothing changed: `steps` back from now, or to the version `commitOid`. */
-  previewRevert(options: { steps?: number; commitOid?: string } = {}): Promise<Record<string, unknown>> {
+  /** What `revert` would change, with nothing changed: `steps` back from now, or to the version `commitId`. */
+  previewRevert(options: { steps?: number; commitId?: string } = {}): Promise<Record<string, unknown>> {
     return this.tool('preview_revert', options);
   }
 
   /**
-   * Returns the document to an earlier saved version (`steps` back, or the version `commitOid`) and records the return as a new version, so the
+   * Returns the document to an earlier saved version (`steps` back, or the version `commitId`) and records the return as a new version, so the
    * revert can be undone with `redo`. A document with unsaved edits is refused unless `discardUnsaved` is true.
    */
-  revert(options: { steps?: number; commitOid?: string; discardUnsaved?: boolean; overwrite?: boolean; message?: string; author?: string; reason?: string } = {}): Promise<Record<string, unknown>> {
+  revert(options: { steps?: number; commitId?: string; discardUnsaved?: boolean; overwrite?: boolean; message?: string; author?: string; reason?: string } = {}): Promise<Record<string, unknown>> {
     return this.tool('revert_document', options);
   }
 

@@ -27,8 +27,8 @@ describe('review: equations in search', () => {
     for (const [query, part] of [['E=mc2', 'word/document.xml'], ['x2y3', 'word/document.xml'], ['hdrEq1', 'word/header1.xml'], ['ftrEq1', 'word/footer1.xml'], ['noteEq1', 'word/footnotes.xml']] as const) {
       const result = await searchDocument(parser, ast, query);
       expect(result.total, query).toBe(1);
-      expect(result.hits[0].part).toBe(part);
-      expect(result.hits[0].kind).toBe('equation');
+      expect(result.matches[0].part).toBe(part);
+      expect(result.matches[0].kind).toBe('equation');
     }
   });
 
@@ -40,7 +40,7 @@ describe('review: equations in search', () => {
       expect((await searchDocument(parser, ast, query)).total, query).toBe(0);
       const withDeleted = await searchDocument(parser, ast, query, { includeDeleted: true });
       expect(withDeleted.total, query).toBe(1);
-      expect(withDeleted.hits[0].revision).toBe('deleted');
+      expect(withDeleted.matches[0].revision).toBe('deleted');
     }
     expect((await searchDocument(parser, ast, 'liveEq')).total).toBe(1);
   });

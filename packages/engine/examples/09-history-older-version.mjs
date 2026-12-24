@@ -14,7 +14,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwA
  * `added`: the revert would put the part back. `removed`: the revert would delete it. `modified`: it would change it.
  */
 async function previewRevert(file, commit) {
-  const target = await checkoutCommit(file, commit.oid);
+  const target = await checkoutCommit(file, commit.commitId);
   const live = new DocxParser(readFileSync(file)).capturePackageSnapshot();
   const isTracked = trackedPredicateFor(target);
   const targetParts = new Map(target.extra);

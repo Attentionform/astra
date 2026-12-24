@@ -1,4 +1,4 @@
-import { DocxParser } from '@attentionform/astra-engine';
+import { DocxParser } from '@attentionform/astra-engine/internal';
 import { listPicturePlaces, listPlaceholders, type PlaceholderHit } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, printStderr } from './output';
 

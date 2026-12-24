@@ -103,8 +103,8 @@ describe('batch engine-remedy hygiene', () => {
     await expect(run(['--json', 'batch', file, ops])).resolves.toBe(1);
     const payload = JSON.parse(stdoutText());
     expect(payload.code).toBe('E_NOT_FOUND');
-    expect(String(payload.error)).toContain('astra inspect');
-    expect(String(payload.error)).not.toContain('inspect_document');
+    expect(String(payload.remedy)).toContain('astra inspect');
+    expect(`${payload.error} ${payload.remedy}`).not.toContain('inspect_document');
     expect(stderrText()).not.toContain('inspect_document');
   });
 });
@@ -239,15 +239,15 @@ describe('batch chart refusal remedy', () => {
     const payload = JSON.parse(stdoutText()) as {
       error: string;
       code: string;
-      errors: Array<{ operationIndex: number; error: string }>;
+      remedy: string;
+      errors: Array<{ operationIndex: number; error: string; remedy?: string }>;
     };
     expect(payload.code).toBe('E_VALIDATION');
-    expect(payload.error).toContain('Remedy: re-read the chart via astra inspect');
-    expect(payload.error.match(/Remedy:/g)).toHaveLength(1);
-    expect(payload.error).not.toContain('Remedy: Remedy:');
-    expect(payload.errors.every((e) => !e.error.includes('Remedy: Remedy:'))).toBe(true);
+    expect(payload.remedy).toContain('re-read the chart via astra inspect');
+    expect(payload.error).not.toContain('Remedy:');
+    expect(payload.errors.every((e) => !e.error.includes('Remedy:'))).toBe(true);
     const rollback = payload.errors.find((e) => e.operationIndex === -1);
-    expect(rollback?.error).toContain('Remedy: re-read the chart via astra inspect');
+    expect(rollback?.remedy).toContain('re-read the chart via astra inspect');
     expect(fs.readFileSync(file).equals(before)).toBe(true);
   });
 });

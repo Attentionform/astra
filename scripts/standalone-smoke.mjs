@@ -9,7 +9,7 @@
  * checksum and unpack code runs; only the host name is replaced by a file:// URL.
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { readFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -120,6 +120,32 @@ try {
   const entry = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')).mcpServers?.astra : undefined;
   check(entry?.args?.at(-1) === folder && existsSync(entry.command), `setup adds the server with the folder to the assistant (${(r.stdout || r.stderr).trim().split('\n').slice(-6).join(' | ')})`);
   check(existsSync(path.join(home, '.cursor', 'skills', 'astra', 'SKILL.md')), 'setup installs the skill');
+  // `astra update`: an older copy on PATH is brought to the release by the release's own installer, and the skill follows. The older copy is
+  // a one-line program compiled here; the assistants and settings are those of the home of this smoke.
+  for (const script of ['install.sh', 'install.ps1']) copyFileSync(path.join(root, 'install', script), path.join(tagged, script));
+  const older = path.join(work, 'older');
+  mkdirSync(older);
+  writeFileSync(path.join(work, 'older.js'), 'console.log("astra 0.0.1");\n');
+  const compiled = spawnSync('bun', ['build', '--compile', path.join(work, 'older.js'), '--outfile', path.join(older, exe('astra'))], { encoding: 'utf8', shell: windows });
+  if (compiled.status === 0 && existsSync(path.join(release, 'latest', 'download'))) {
+    copyFileSync(path.join(bin, exe('ooxml-validator')), path.join(older, exe('ooxml-validator')));
+    const skill = path.join(home, '.cursor', 'skills', 'astra', 'SKILL.md');
+    writeFileSync(skill, readFileSync(skill, 'utf8').replace(/astra-version: "[^"]*"/, 'astra-version: "0.0.1"'));
+    Object.assign(env, { HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData'), LOCALAPPDATA: path.join(home, 'Local'), XDG_CONFIG_HOME: path.join(home, '.config'), ASTRA_INSTALL_DIR: bin, ASTRA_DOWNLOAD_BASE: base });
+    env.PATH = [older, ...systemPath].join(path.delimiter);
+    delete env.Path;
+    r = run(['update', '--check']);
+    check(r.status === 0 && r.stdout.includes(`will change to ${version}`), `update --check names the older copy (${(r.stdout || r.stderr).trim().split('\n').join(' | ')})`);
+    check((r.stdout.match(/installed program:/g) ?? []).length === 2, 'each program is listed once');
+    check(spawnSync(path.join(older, exe('astra')), ['--version'], { encoding: 'utf8' }).stdout.trim() === 'astra 0.0.1', 'update --check changes nothing');
+    r = run(['update', '--yes']);
+    check(r.status === 0, `update --yes succeeds (${(r.stderr || r.stdout).trim().split('\n').slice(-4).join(' | ')})`);
+    check(spawnSync(path.join(older, exe('astra')), ['--version'], { encoding: 'utf8' }).stdout.trim() === `astra ${version}`, 'the older copy is now this release');
+    check(readFileSync(skill, 'utf8').includes(`astra-version: "${version}"`), 'the skill is refreshed');
+  } else {
+    console.log('skip update: needs bun and a latest/download folder');
+  }
+
   r = windows
     ? spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'install', 'install.ps1'), '-Uninstall', '-Dir', bin, '-NoPath'], { encoding: 'utf8' })
     : spawnSync('sh', [path.join(root, 'install', 'install.sh'), '--uninstall', '--dir', bin], { encoding: 'utf8' });

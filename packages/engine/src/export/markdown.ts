@@ -763,6 +763,10 @@ function isDivider(node: MarkdownNodeLike, text?: string): boolean {
   if (metaRecordOf(node)?.['isDivider']) {
     return true;
   }
+  // A heading with words is never a divider: the line under it is how the heading looks.
+  if (trimmed && node.xml && headingOfNode({ xml: node.xml as Element })) {
+    return false;
+  }
   const dividerXml = node.xml as Element | undefined;
   if (dividerXml && typeof (dividerXml as unknown as Element).getElementsByTagName === 'function') {
     const pBdrs = (dividerXml as Element).getElementsByTagName('w:pBdr');

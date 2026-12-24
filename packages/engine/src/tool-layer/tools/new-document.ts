@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { namingReplacements, REPLACED_NEW_DOCUMENT_FIELDS } from '../../removed-fields';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
@@ -14,6 +15,7 @@ import { composeDocument } from '../../compose/markdown';
 import { isMarkdownTemplateRef, loadMarkdownTemplate, type LoadedMarkdownTemplate } from '../../compose/markdown-template-file';
 import type { ExecutionResult } from '../../operation-engine';
 import type { PlaceholderHit } from '../../placeholders';
+import { pathsForModel } from '../lib/mcp/errors';
 
 /** Templates mirrored from the CLI `create` command: the engine's built-in set. */
 export const NEW_DOCUMENT_TEMPLATES = TEMPLATE_NAMES;
@@ -50,7 +52,7 @@ export const NewDocumentSchema = z
       .describe(
         'Do not send: session ids are server-minted (sess_<uuid>); a client-supplied value is refused (E_VALIDATION).'
       ),
-  })
+  }, { error: namingReplacements(REPLACED_NEW_DOCUMENT_FIELDS) })
   .strict();
 
 export type NewDocumentInput = z.infer<typeof NewDocumentSchema>;
@@ -60,7 +62,7 @@ export const NEW_DOCUMENT_DESCRIPTION =
   'template may also be the path of a Word file (.docx, .dotx, .docm, .dotm) in an allowed folder: the new document keeps its styles, margins and headers, Markdown composed onto it is appended, and a file with macros is refused unless stripMacros removes them (these tools write .docx only; astra create --allow-macros keeps macros in a .docm). ' +
   'template may also be a Markdown template (.md) in an allowed folder: front matter names the base (template:), the guide (style-guide:) and variables with defaults, the body uses them as {{name}}, and variables gives their values; one without a value is left as a placeholder [name] and listed in placeholdersRemaining. ' +
   'A template brings styles, page setup, header, footer and placeholders such as [Client name], all editable. ' +
-  'outPath names a file inside an allowed folder (the folders named with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS; only when none are named, ./documents and the system temp folder) and writes the file at once; leave it out to work in memory (save_document then needs an outPath). An existing file is not overwritten without force:true (E_CONFLICT). ' +
+  'outPath names a file inside an allowed folder (a folder that ASTra was given; only when it was given none, ./documents and the system temp folder) and writes the file at once; leave it out to work in memory (save_document then needs an outPath). An existing file is not overwritten without force:true (E_CONFLICT). ' +
   'page {size,orientation,margins} sets the paper as in pageSetup (size a name or "148x210mm", 1 to 22 inches a side). ' +
   'styleGuide (bundled name corporate|legal|technical|default, or an .md path in the document folder) attaches a house style: the new document takes the fonts, widow control and margin that the guide sets (a page.margins you give wins), later batches inherit its table, chart and callout defaults, and save_document reports styleWarnings; it cannot be removed. ' +
   'Returns {ok:true,path?,sessionId,revision,template,bytes}. Example {"outPath":"new-report.docx","template":"report"}';
@@ -97,7 +99,7 @@ function newDocError(
   message: string,
   remedy: string
 ): NewDocumentErr {
-  return { ok: false, code, message, remedy };
+  return { ok: false, code, message: pathsForModel(message), remedy: pathsForModel(remedy) };
 }
 
 /**
@@ -108,6 +110,16 @@ function newDocError(
  */
 export function resolveNewDocumentCode(err: unknown, fallback: EngineErrorCode): EngineErrorCode {
   return getEngineErrorCode(err) ?? fallback;
+}
+
+/** As `validateDocPath`, with a refusal that says it is the template and not the new document. */
+function validateTemplatePath(value: string, extensions: Parameters<typeof validateDocPath>[1]): string {
+  try {
+    return validateDocPath(value, extensions);
+  } catch (err: unknown) {
+    if (err instanceof Error) err.message = err.message.replace('Document path', 'Template path');
+    throw err;
+  }
 }
 
 /**
@@ -137,7 +149,7 @@ export async function handleNewDocument(
   const requested = parsed.data.template;
   if (requested !== undefined && isMarkdownTemplateRef(requested)) {
     try {
-      const templatePath = validateDocPath(requested, ['.md', '.markdown']);
+      const templatePath = validateTemplatePath(requested, ['.md', '.markdown']);
       fromTemplate = { ...loadMarkdownTemplate(templatePath, parsed.data.variables, getMcpAllowedRoots()), path: templatePath };
     } catch (err: unknown) {
       const missing = (err as NodeJS.ErrnoException | null)?.code === 'ENOENT';
@@ -236,7 +248,7 @@ export async function handleNewDocument(
     // A Word file as the template: read inside the allowed folders like open_document, and only read.
     let bytes: Buffer;
     try {
-      const templatePath = validateDocPath(template, TEMPLATE_FILE_EXTENSIONS);
+      const templatePath = validateTemplatePath(template, TEMPLATE_FILE_EXTENSIONS);
       if (target !== undefined && path.resolve(target) === path.resolve(templatePath)) {
         return newDocError('E_VALIDATION', `new_document: outPath "${path.basename(target)}" is the template file itself, and a template is only read.`, 'Choose another outPath for the new document.');
       }
@@ -357,7 +369,7 @@ export async function handleNewDocument(
   }
 
   try {
-    const handle = target !== undefined ? await store.openDocument(target, parsed.data.sessionId, undefined, false) : await store.openBuffer(buf, 'new-document.docx', parsed.data.sessionId);
+    const handle = target !== undefined ? await store.openDocument(target, parsed.data.sessionId, undefined, false, parsed.data.author) : await store.openBuffer(buf, 'new-document.docx', parsed.data.sessionId);
     if (parsed.data.author !== undefined) handle.ast.settings.defaultAuthor = parsed.data.author;
     let bytes = buf.length;
     try {

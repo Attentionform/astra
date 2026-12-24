@@ -16,8 +16,9 @@ import { lintDocumentStyle, chartXmlGetterForAst, type StyleWarning } from './st
 import {
   canonicalizeForAsset as canonicalizeForSandbox,
   isPathInsideDir,
+  expandHomePath,
 } from './sandbox/paths';
-import { extraRootsSetting } from './sandbox/extra-roots';
+import { extraRootsSetting, onlyRootsScoped } from './sandbox/extra-roots';
 
 // ── UX-B autosave + atomic-write (UX-01 P0-1; OX-08 torn-zip) ─────────────────
 // Autosave data path (no rerouting anywhere): renderer idle timer (UX-B,
@@ -1110,6 +1111,7 @@ function getAppManagedDraftRoots(): string[] {
 }
 
 export function getSandboxAllowedRoots(): string[] {
+  if (onlyRootsScoped()) return [...new Set(getSandboxExtraRoots())];
   const roots: string[] = [];
   // NOTE: bare process.cwd() deliberately NOT included (S1b follow-up item 2:
   // the whole repo tree must not be IPC-writable). The workspace documents
@@ -1313,7 +1315,7 @@ export function validateSandboxDocumentPath(rawPath: unknown): string {
   if (rawPath.includes('\n') || rawPath.includes('\r')) {
     throw new Error('Document path contains forbidden line break');
   }
-  const trimmed = rawPath.trim();
+  const trimmed = expandHomePath(rawPath.trim());
   if (trimmed.includes('\0') || /%00/i.test(trimmed)) {
     throw new Error('Document path contains a null byte');
   }

@@ -63,7 +63,7 @@ describe('sanitize and an existing output', () => {
   it('--force replaces it on the redaction path', async () => {
     const out = path.join(dir, 'out.docx');
     fs.writeFileSync(out, 'replace me');
-    expect(await run(['sanitize', input, out, '--client-safe', '--force'])).toBe(0);
+    expect(await run(['sanitize', input, out, '--redact-pii', '--force'])).toBe(0);
     expect(fs.readFileSync(out).subarray(0, 2).toString()).toBe('PK');
   });
 });

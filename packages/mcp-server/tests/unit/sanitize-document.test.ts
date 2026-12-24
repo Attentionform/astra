@@ -30,7 +30,7 @@ describe('sanitize_document handler', () => {
   it('strips macro parts while keeping body text', async () => {
     const { store, sessionId } = await openMacroSession();
     expect(listMacroPartsInBuffer(sessionBytes(store, sessionId))).toEqual(['word/vbaProject.bin']);
-    const res = await handleSanitizeDocument(store, { sessionId, stripMacros: true });
+    const res = await handleSanitizeDocument(store, { sessionId, macros: 'strip' });
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error(`sanitize failed: ${JSON.stringify(res)}`);
     expect(res.strippedMacros).toContain('word/vbaProject.bin');

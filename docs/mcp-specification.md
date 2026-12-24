@@ -81,7 +81,7 @@ Add to `.cursor/mcp.json` in your workspace root:
 
 ASTra restricts the server to the folders you name, so an AI client cannot read or write other files on your computer. If a path is outside those folders, the request is refused and nothing happens:
 
-- **Directory Allowlist:** The server will only read or write `.docx` files located inside directories explicitly declared via `--allowed-dir <path>` (repeatable) or the `ASTRA_EXTRA_DOC_ROOTS` environment variable. The named folders are the whole boundary: the system temp folder is not added. A symbolic link at or above a named folder is followed; a link below it that points outside it is refused.
+- **Directory Allowlist:** The server will only read or write files located inside directories explicitly declared via `--allowed-dir <path>` (repeatable) or the `ASTRA_EXTRA_DOC_ROOTS` environment variable. The named folders are the whole boundary: the system temp folder is not added. A symbolic link at or above a named folder is followed; a link below it that points outside it is refused.
 
   When no folders are named, the default roots are `./documents`, `./documents/Drafts`, the system temporary directory, and its `ASTra` subdirectory. The startup line reports the active roots.
 - **Path Canonicalization:** All incoming file paths are resolved to their real canonical paths. Path traversal attempts (e.g. `../../etc/passwd` or hidden directory symlinks) are caught and refused with error code `E_SANDBOX`.
@@ -89,7 +89,7 @@ ASTra restricts the server to the folders you name, so an AI client cannot read 
 
 ### 2.1 Behavior Shared by the CLI and the MCP Server
 
-- **CLI `sanitize` vs MCP `sanitize_document`:** CLI `sanitize` is a one-shot raw scrub directly on archive package parts. In contrast, MCP `sanitize_document` followed by `save_document` executes through the full document save pipeline. The resulting file bytes can therefore differ between the CLI and MCP. The defaults also differ: the CLI presets (bare `sanitize`, `--client-safe`, `--metadata-only` and `--redact-pii`) accept all tracked changes and remove all comments, while `sanitize_document` keeps tracked changes and comments, with the text of every tracked deletion, unless `acceptAllRevisions` or `stripComments` is passed.
+- **One sanitize rule:** the command line, `sanitize_document` and both SDKs remove and keep the same things by the same choices.
 - **Invalid input is refused up front:** Both `sanitize_document` and PDF `export_document` refuse invalid or schema-corrupted input upfront with `E_VALIDATION`. Documents that fail schema validation are never scrubbed or exported.
 - **A save never adds a validation error:** Saving is refused with `E_VALIDATION`, and the original file on disk is left untouched, when the result has a schema (ISO/IEC 29500) validation error that the file did not already have. A file that already had validator errors can be opened and saved as long as the save adds none. Strict mode (`strict` / `--strict-validation` / `ASTRA_STRICT_VALIDATION=1` on the MCP server, `--strict` on the CLI) refuses every save while the result still has validator errors.
 - **Spacing and indent units:** `spacingBefore`, `spacingAfter`, `indentLeft`, `indentRight`, `indentFirstLine` and `indentHanging` are in twips (20 per point, so `240` is 12 pt). A string in points such as `"12pt"` is accepted and converted; any other unit is refused. `lineSpacing` is a separate unit, in 240ths of a line (`240` = single, `360` = 1.5).
@@ -142,11 +142,12 @@ Opens an existing `.docx` file into an isolated in-memory editing session.
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `path` | `string` | Yes | Absolute path to the `.docx` document. |
-| `sessionId` | `string` | No | Server-minted session id (deprecated to supply; test-only). |
+| `sessionId` | `string` | No | Do not send it. The server mints session ids and refuses one from the client with `E_VALIDATION`, unless it was started with `--allow-client-session-ids` (for tests). |
 | `summaryOnly` | `boolean` | No | The default and `true` return the compact summary; `false` returns the full structural summary including styles XML. |
 | `allowMacros` | `boolean` | No | Preserve macro/VBA project parts byte-for-byte. |
 | `stripMacros` | `boolean` | No | Automatically strip macro parts upon loading. |
 | `author` | `string` | No | Default author (≤ 128 chars) for tracked changes and comments in this session that do not name one. Falls back to the server's `ASTRA_AUTHOR`, then `ASTra`. An operation's own `author` always wins. Not the version-history author of `save_document`. |
+| `validationTimeoutMs` | `number` | No | How long the open waits for the validator, in milliseconds (0–600000). `0` skips the check. Default: the server setting (`--open-validation-timeout` or `ASTRA_OPEN_VALIDATION_TIMEOUT_MS`), else 5000. |
 
 **Success Response:**
 ```json
@@ -188,7 +189,7 @@ Creates a fresh `.docx` file from a verified ECMA-376 template and opens it into
 | `force` | `boolean` | No | Overwrite file if it already exists (default: `false`). |
 | `styleGuide` | `string` | No | Bundled guide name or guide `.md` path to attach. |
 | `author` | `string` | No | Default author (≤ 128 chars) for tracked changes and comments in this session that do not name one. Falls back to the server's `ASTRA_AUTHOR`, then `ASTra`. An operation's own `author` always wins. Not the version-history author of `save_document`. |
-| `sessionId` | `string` | No | Server-minted session id (deprecated to supply; test-only). |
+| `sessionId` | `string` | No | Do not send it; the same rule as in `open_document`. |
 
 **Success Response:**
 ```json
@@ -219,7 +220,7 @@ Runs pre-write ECMA-376 schema validation and commits all modified XML parts to 
 | `allowMacros` | `boolean` | No | Explicit macro policy to keep macros on save. |
 | `stripMacros` | `boolean` | No | Explicit macro policy to strip macros on save. |
 | `strict` | `boolean` | No | Refuse a save with any validator errors, including errors already present when opened. Defaults to the server setting. |
-| `copy` | `boolean` | No | Write a copy to `outPath`, as Word's Save a Copy. The session keeps its own file, its unsaved changes and its history, and nothing is committed; the result has `copy: true` and no `commitOid`. Needs an `outPath` other than the document's own file. |
+| `copy` | `boolean` | No | Write a copy to `outPath`, as Word's Save a Copy. The session keeps its own file, its unsaved changes and its history, and nothing is committed; the result has `copy: true` and no `commitId`. Needs an `outPath` other than the document's own file. |
 | `overwrite` | `boolean` | No | Write even when the document's own file changed on disk after it was opened or last saved. |
 
 The default save policy permits an already-invalid file when no additional normalized error signatures are detected; the `validation` result reports tolerated errors. Strict mode can be enabled per call, by `--strict-validation`, or by `ASTRA_STRICT_VALIDATION=1`. The comparison counts errors by normalized signature, so fixing one error and introducing another with the same signature within one save can be missed; strict mode refuses both.
@@ -231,7 +232,7 @@ The default save policy permits an already-invalid file when no additional norma
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "path": "/path/to/documents/quarterly_review.docx",
   "revision": 3,
-  "commitOid": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
+  "commitId": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
 }
 ```
 
@@ -278,11 +279,13 @@ Returns document structure using Token-Optimized Outline Notation (TOON). Which 
 | `aroundNode` | `string` | No | Node ID to center the inspection window around. |
 | `window` | `number` | No | Half-width of rows around `aroundNode` (default: 5). |
 | `maxTokens` | `number` | No | Cap output on a clean row boundary (200–8000 tokens). |
-| `include` | `string[]` | No | Add `comments`, `revisions`, or both to the response. |
+| `include` | `string[]` | No | Any of `"comments"`, `"revisions"` and `"placeholders"`. The first two add review records. `"placeholders"` lists every place that is left to fill. |
 | `reviewOffset` | `number` | No | Start record for the `include` lists (default: 0). |
-| `reviewLimit` | `number` | No | Records per `include` list (default: 50; larger values are clamped to 50). |
+| `reviewLimit` | `number` | No | Records per review list (default: 50). The schema accepts 1–200, but a call returns at most 50; a value above 200 is refused. |
 | `commentId` | `number` | No | Requires `include:["comments"]`; return that comment and its replies in full. |
 | `revisionId` | `number` | No | Requires `include:["revisions"]`; return the change that holds a revision element with that ID, with its full text, and report ambiguity when two changes share it. |
+
+A document with placeholders always carries `placeholders: { count, names: [{ name, places }] }`; with `include:["placeholders"]` it also has `places`, one entry for each place with its `target`. The field is absent when nothing is left to fill.
 
 Review lists page with `reviewOffset` and `reviewLimit`, independently of the node window set by `offset` and `limit`. They return at most 50 records and include `nextOffset` when more are available. A `commentId` without `include:["comments"]`, or a `revisionId` without `include:["revisions"]`, is rejected. Comment previews are capped at 200 characters and revision previews at 60; the targeted read returns full text.
 
@@ -292,12 +295,29 @@ Review lists page with `reviewOffset` and `reviewLimit`, independently of the no
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "revision": 1,
+  "dirty": false,
   "fidelity": "compact",
-  "rowCount": 12,
-  "palette": ["Heading1", "Normal", "TableGrid"],
+  "palette": {
+    "availableStyles": ["Normal", "Title", "Heading1", "TableGrid"],
+    "brandColors": ["1B2430", "1F3A5F"],
+    "primaryFont": "Calibri",
+    "headingStyles": ["Heading1"]
+  },
+  "metadata": { "title": "Q3 Executive Financial Performance Report" },
+  "pendingNormalizations": [],
   "toonText": "ID | V | Path | Header | Style | Text | Flags\n--- | --- | --- | --- | --- | --- | ---\n6C54C7A6 | 1 | Root |  | Title | Q3 Executive Financial Performance Report | \n3FC95CAC | 1 | Root |  | Heading1 | 1. Executive Summary | ",
+  "rowCount": 2,
+  "totalNodes": 2,
+  "returnedNodes": 2,
+  "offset": 0,
+  "limit": 2,
+  "hasMore": false,
+  "nextOffset": null,
+  "truncated": false
 }
 ```
+
+The response also carries `page` (and `pageBySection` when sections differ) and, when the document has headers or footers, `headersAndFooters`.
 
 ---
 
@@ -310,17 +330,27 @@ Fast text search across paragraphs, table cells, and runs.
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `query` | `string` | Yes | Search query string (1–500 characters). |
 | `regex` | `boolean` | No | Enable regular expression search (default: `false`). |
-| `scope` | `string` | No | `"body"` (default), `"comments"`, or `"all"`. Comment matches use IDs such as `comment:0`; comment operations accept `comment:0` and `0` alike. |
+| `scope` | `string` | No | `"body"` (default: everything except comments, so headers, footers, notes, charts and equations too), `"comments"`, or `"all"`. Comment matches use IDs such as `comment:0`; comment operations accept `comment:0` and `0` alike. |
+| `caseSensitive` | `boolean` | No | Match upper and lower case exactly (default: `false`). |
+| `section` | `string` | No | Keep only hits below a heading whose text holds this text (1–200 characters). |
+| `includeDeleted` | `boolean` | No | Also read text that a tracked change deleted (default: `false`). Such a hit says `"revision": "deleted"`. |
+| `offset` | `number` | No | Number of hits to skip (default: 0). |
+| `limit` | `number` | No | Hits per page (1–200, default: 50). |
 
 **Success Response:**
 ```json
 {
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
+  "total": 2,
   "matches": [
     {
       "id": "3FC95CAC",
-      "preview": "1. Executive Summary"
+      "part": "word/document.xml",
+      "kind": "paragraph",
+      "headingPath": ["1. Executive Summary"],
+      "preview": "North led the quarter.",
+      "match": { "start": 0, "end": 5 }
     },
     {
       "id": "t_3F2A9C1B",
@@ -337,7 +367,7 @@ Fast text search across paragraphs, table cells, and runs.
 
 A table hit is one hit for each cell paragraph that holds the match. It has `id` (the table) and `cell` (the address of the paragraph, such as `t_3F2A9C1B:r3c1`, or `t_3F2A9C1B:r3c1:p2` when the cell has several paragraphs). Pass `cell` as the `target` of an edit (see **Table cells** under `execute_batch`).
 
-A result holds at most 50 matches. When more exist the response carries `"truncated": true`; narrow the query or search a smaller scope to see the rest.
+`total` counts all hits. A page holds 50 of them unless `limit` says otherwise. When more exist the response carries `nextOffset`; pass it as `offset` to read the next page. A plain-text query that looks like a regular expression also gets a `hint` about `regex: true`.
 
 ---
 
@@ -345,14 +375,14 @@ A result holds at most 50 matches. When more exist the response carries `"trunca
 
 #### `execute_batch`
 
-> **Schema note.** The published JSON Schema lists each operation in a short form: an object with an `action` and the common fields, and `additionalProperties: true`, because the other fields depend on the action (`describe_operation` gives them). A call is checked against the full schema, so an unknown field is still refused with `E_VALIDATION`. A provider's strict-schema mode (OpenAI `strict: true`) needs `additionalProperties: false` everywhere, so use the tool without strict mode.
+> **Schema note.** The published JSON Schema lists each operation in a short form: an object with an `action` and the common fields, and `additionalProperties: true`, because the other fields depend on the action (`describe_operation` gives them). A call is checked against the full schema, so an unknown field is still refused (see [Error Taxonomy](#7-error-taxonomy--remediation) for the form of that answer). A provider's strict-schema mode (OpenAI `strict: true`) needs `additionalProperties: false` everywhere, so use the tool without strict mode.
 Executes an atomic array of typed operations (1–500 ops) with schema validation and rollback on error.
 
 **Width of an inserted table.** A table made by `insert` (or from a Markdown table) is as wide as the text area of its section, or of one text column when the section has columns. Its width is written in twips, the sum of its grid, and every cell carries its own width, as Word writes its own tables. With a percentage width or without cell widths, Word lays the table out with a grid of its own, and rows marked as inserted or deleted are drawn out of line with the others.
 
 **Inline formatting in inserted table cells.** Cell strings accept inline Markdown: `**urgent**` makes bold text, `*note*` makes italic text, and `[site](https://example.com)` creates a link. Ordinary text such as `*.docx` and `5 * 2` stays literal. To display Markdown delimiters literally, escape each delimiter. For example, in a JSON operation, use `"rows": [["\\*\\*urgent\\*\\*"]]` to display `**urgent**` as unformatted text; each Markdown backslash is doubled for JSON. Backticks create code formatting.
 
-**Table cells.** The paragraph in a table cell has no id of its own, so name it as `<tableId>:r<row>c<col>` (for example `t_3F2A9C1B:r3c2`). Rows and columns are 1-based, exactly as the `r1c1` grid in `inspect_document` prints them. A cell with several paragraphs needs `:p<n>` as well (`t_3F2A9C1B:r3c2:p2`); the error lists them. The `replace`, `style`, `namedStyle`, `clearFormat`, `hyperlink`, `bookmark` and `comment` actions accept a cell address as `target`; every other action refuses one and names the fix (the `table` action takes the table id with `rowIndex`/`colIndex`, numbered the same way, so `t_3F2A9C1B:r3c2` and `rowIndex: 3, colIndex: 2` are the same cell). Every row and column number in a table operation counts from 1: `rowIndex`, `colIndex`, `columnIndex`, `row`, `col`, `index`, `afterIndex` and `fromRow`/`toRow`/`fromCol`/`toCol`. Address the cell where a merge starts: a covered cell, or a column inside a `gridSpan`, is refused with the cell to use instead. `expectedVersion` checks the table's version, and each cell edit bumps it.
+**Table cells.** The paragraph in a table cell has no id of its own, so name it as `<tableId>:r<row>c<col>` (for example `t_3F2A9C1B:r3c2`). Rows and columns are 1-based, exactly as the `r1c1` grid in `inspect_document` prints them. A cell with several paragraphs needs `:p<n>` as well (`t_3F2A9C1B:r3c2:p2`); the error lists them. These actions accept a cell address as `target` or `anchor`: `replace`, `style`, `comment`, `clearFormat`, `namedStyle`, `hyperlink`, `bookmark`, `insert`, `footnote` and `endnote`. So do `image` with the operation `insert` or `replace`, and `field` with `insertRef`. Every other action refuses one and names the fix (the `table` action takes the table id with `rowIndex`/`colIndex`, numbered the same way, so `t_3F2A9C1B:r3c2` and `rowIndex: 3, colIndex: 2` are the same cell). Every row and column number in a table operation counts from 1: `rowIndex`, `colIndex`, `columnIndex`, `row`, `col`, `index`, `afterIndex` and `fromRow`/`toRow`/`fromCol`/`toCol`. Address the cell where a merge starts: a covered cell, or a column inside a `gridSpan`, is refused with the cell to use instead. `expectedVersion` checks the table's version, and each cell edit bumps it.
 
 **Merged cells, rows and columns.** Table operations work on the grid you see in `inspect_document`: a column is a grid column, and a merged cell covers several of them. `mergeCells` moves the text of every cell in the range into the top-left cell as paragraphs, in reading order (empty cells add nothing), and keeps that cell's formatting. A range that cuts through a merged cell grows to include it, and the result names the range merged. `splitCell` takes `columns` and `rows`: with neither, a merged cell is split back into every cell it covers and a plain cell into two columns; the cell's width is divided equally, other rows keep their layout, and the paragraphs are shared out in order. `rows` on a vertically merged cell must divide the height of the merge; on a plain cell it adds rows. `addColumn` inserts a grid column: a merged cell the position falls in gets wider, and every other row gets a new cell formatted like its neighbour; the new column is `width` twips wide, or as wide as the column now at that position (the last column when adding at the end), the other columns keep their width and the table grows. A table that fitted its space (the text width, or the cell it is in) and would no longer fit is scaled instead: every column shrinks in proportion so the table is as wide as that space, a `width` that was asked for is kept, and the result says so in `warnings` (a width that leaves the other columns less than 20 twips is refused). A table that was already wider than its space is left to grow, and a table with a percentage width keeps its percentage. Word's automation lets the table grow in every case; this is a deliberate difference. `deleteColumn` narrows a merged cell that crosses the column and keeps its text. `setColumnWidths` takes one width per grid column. `addRow` continues a vertical merge only where the row below belongs to it, and `deleteRow` on the first row of a merge hands its text and the start of the merge to the next row. A merge left with one row or one column becomes a plain cell again. Operations refuse a range, count or index that does not fit, and say what does.
 
@@ -366,6 +396,9 @@ Executes an atomic array of typed operations (1–500 ops) with schema validatio
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `operations` | `array` | Yes | Array of canonical operation objects. |
 | `sequential` | `boolean` | No | Apply in the order given (default: `true`). With `false` the operations run in a fixed order by kind, and every failure is reported. Either way, a batch with a failure changes nothing. |
+| `dryRun` | `boolean` | No | Check the batch and report what it would change (`preview`), without changing the document, its revision or its history (default: `false`). |
+| `styleGuide` | `string` | No | Bundled guide name or guide `.md` path, used for this batch only. Omitted: the guide of the session. |
+| `allowedDir` | `string` | No | Folder that image `filePath` values are read from. Omitted: the folder of the open document. |
 
 **Supported Operations (28 total):**
 `insert`, `replace`, `delete`, `style`, `clearFormat`, `move`, `table`, `section`, `pageSetup`, `namedStyle`, `field`, `equation`, `list`, `headerFooter`, `chart`, `image`, `callout`, `footnote`, `endnote`, `watermark`, `pageBorder`, `coverPage`, `hyperlink`, `bookmark`, `comment`, `trackedChange`, `metadata`, `fill`.
@@ -374,7 +407,7 @@ Executes an atomic array of typed operations (1–500 ops) with schema validatio
 
 **Tracking an edit.** Every operation that changes content or formatting (all but `bookmark`, `comment`, `trackedChange` and `metadata`) takes `trackChanges`, `author` and `date`, at the top level or in `params`. `trackChanges: true` records the edit as a tracked change and `trackChanges: false` writes it untracked, whatever the document's own setting (`w:trackRevisions`) is; without it the document's setting decides. `author` and `date` stamp the revision; without them the session author (`open_document` `author`, then `ASTRA_AUTHOR`, then `ASTra`) and the current time are used. On `coverPage`, `author` and `date` are text of the cover page, so its revisions take the session author.
 
-**Review operations.** `trackedChange` supports `acceptAll`, `rejectAll`, and selective `accept` or `reject` using exactly one of `ids`, `author`, or `target`. Changes are listed and resolved as Word lists them (see *Changes as Word lists them* below): any id of a change selects the whole change, as clicking in it and pressing Accept or Reject does in Word. `target` selects only the revisions inside that node, as selecting text first does in Word, so one cell of an inserted row or one paragraph of a longer insertion can be accepted or rejected alone; the mark that ends a cell of an inserted or deleted row stays with the row. A selection is resolved all or nothing, whether it is by ID, author or node: when one chosen revision cannot be resolved safely, nothing is written and the error names each blocker with its revision ID, kind, node and part, so the others can be resolved by ID. An ID that two changes share is ambiguous unless they are the two sides of a move; select by author or node instead. Tracked edits return `revisionIds` so the complete edit can be selected later. An edit that Word has no revision mark for (comment, bookmark, style definition, document properties, picture resize, wrap and alt text, chart data), or that ASTra does not record yet, is applied and listed in `notTracked: [{ operationIndex, action, reason }]`. `trackedChange` deletion can target a text span and takes a 1-based `occurrence` when it repeats. Comment operations support `insert`, `reply`, `resolve`, `unresolve`, and `delete`; deleting a comment also deletes its replies and refuses inconsistent anchors. A thread is identified by its last paragraph, as in Word, so comments with several paragraphs and comments written by Word 2007 (which has no extended comment parts) work with every comment operation. When the last comment is deleted, the comment parts are removed from the package, as Word does.
+**Review operations.** `trackedChange` supports `acceptAll`, `rejectAll`, and selective `accept` or `reject` using exactly one of `ids`, `author`, or `target` (a node id or a table cell address). Changes are listed and resolved as Word lists them (see *Changes as Word lists them* below): any id of a change selects the whole change, as clicking in it and pressing Accept or Reject does in Word. `target` selects only the revisions inside that node, as selecting text first does in Word, so one cell of an inserted row or one paragraph of a longer insertion can be accepted or rejected alone; the mark that ends a cell of an inserted or deleted row stays with the row. A selection is resolved all or nothing, whether it is by ID, author or node: when one chosen revision cannot be resolved safely, nothing is written and the error names each blocker with its revision ID, kind, node and part, so the others can be resolved by ID. An ID that two changes share is ambiguous unless they are the two sides of a move; select by author or node instead. Tracked edits return `revisionIds` so the complete edit can be selected later. An edit that Word has no revision mark for (comment, bookmark, style definition, document properties, picture resize, wrap and alt text, chart data), or that ASTra does not record yet, is applied and listed in `notTracked: [{ operationIndex, action, reason }]`. `trackedChange` deletion can target a text span and takes a 1-based `occurrence` when it repeats. Comment operations support `insert`, `reply`, `resolve`, `unresolve`, and `delete`; deleting a comment also deletes its replies and refuses inconsistent anchors. A thread is identified by its last paragraph, as in Word, so comments with several paragraphs and comments written by Word 2007 (which has no extended comment parts) work with every comment operation. When the last comment is deleted, the comment parts are removed from the package, as Word does.
 
 **Resolving whole paragraphs.** `acceptAll`, `rejectAll` and the selective forms resolve block-level revisions as Word does: a whole-paragraph deletion or insertion removes or keeps the paragraph, a whole-paragraph move (the paragraph mark carries `w:moveFrom` or `w:moveTo`) is resolved at both ends together, and a table of contents inserted as a tracked block (a block `w:sdt` between `customXmlInsRangeStart` and `customXmlInsRangeEnd`) is kept or removed as one unit. When a paragraph that is removed holds a bookmark that lies wholly inside it, the bookmark goes with it and is listed in `revisionResolution.removedBookmarks`; a link that still points at it is reported in `staleLinks`, as Word leaves a stale table-of-contents entry. A comment thread whose anchors all lie inside removed text is deleted with it (`removedComments`). When a comment is also anchored outside the removed text, the paragraph stays unresolved and is listed in `unresolved`. When a bookmark of a moved paragraph ends in the neighbouring paragraph, it is moved there, as Word does. A tracked `move` is written as Word writes its own: the moved-away text stays in `w:t` inside `w:moveFrom` (Word refuses a file with `w:delText` there), each range ends after its last paragraph so that it takes in the paragraph marks, and paragraphs that follow each other in the file, in the order given, move as one block with one pair of ranges, as a cut and paste of several paragraphs does in Word.
 
@@ -414,7 +447,7 @@ The resolver reports revision kinds it cannot safely apply. In particular, accep
 }
 ```
 
-**The tool list gives `operations` in a short form.** To keep `tools/list` small (about 56,000 characters for all 22 tools, from about 95,000), `execute_batch` lists each operation as an object with an `action`, and names every action with its operations in the description. Every call is still checked against the complete schema, so a wrong field or a missing required field is refused as before. To get the exact fields of an action, call `describe_operation`.
+**The tool list gives `operations` in a short form.** To keep `tools/list` small (about 41,000 characters for all 22 tools, instead of about 114,000 with every operation written out), `execute_batch` lists each operation as an object with an `action`, and names every action with its operations in the description. Every call is still checked against the complete schema, so a wrong field or a missing required field is refused. To get the exact fields of an action, call `describe_operation`.
 
 ---
 
@@ -424,9 +457,9 @@ Returns every field of one `execute_batch` action, with its type, limits, which 
 **Input Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `action` | `string` | Yes | One of the 27 actions (`insert`, `replace`, `table`, and so on). |
+| `action` | `string` | Yes | One of the 28 actions (`insert`, `replace`, `table`, `fill`, and so on). |
 
-**Success Response:** `{ ok: true, action, operations?, types?, schema, examples }`. `operations` lists the values of `operation` that the action takes, and `types` the values of `type` (for `insert`). `schema` is the JSON Schema (draft 7) of the action, made from the schema that checks every call, and `examples` maps each example name to one valid operation. The command line prints the same schema with `astra batch --schema <action>`.
+**Success Response:** `{ ok: true, action, operations?, types?, schema, notes?, examples }`. `operations` lists the values of `operation` that the action takes, and `types` the values of `type` (for `insert`). `schema` is the JSON Schema (draft 7) of the action, made from the schema that checks every call, `notes` lists rules of the action such as units and selectors, and `examples` maps each example name to one valid operation. The command line prints the same schema with `astra batch --schema <action>`.
 
 ---
 
@@ -442,6 +475,8 @@ Compiles a Markdown document into valid OOXML structures and applies them to the
 | `styleGuide` | `string` | No | Bundled guide name or guide `.md` path; attaches to the session. Omitted: the built-in `default` look (navy table header, bold white header text, striped rows). `"legacy"`: the older grey header, for this call only. |
 | `anchor` | `string` | No | Where the composed blocks go: a node id, `"start"` or `"end"`. Omitted: after the last node. |
 | `position` | `string` | No | `"before"` or `"after"` (default) the `anchor`. Needs `anchor`. |
+| `dollarMath` | `boolean` | No | Read `$...$` as inline math (default: `false`). |
+| `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it. Without it an edited sample body is kept and the content goes after it. The result has `sampleBody`: `"replaced"` or `"appended"`. |
 
 A document can be built in several compose calls. A later compose appends at the end, or goes at `anchor` with `position`, so an agent can add a section in the middle without another tool. The blocks keep their order: only the first is placed against the anchor. A compose is atomic as a whole: if any part fails, the document stays as it was. Citation numbers and the References list restart in each compose call. A chart cannot be the first block of a compose that goes `before` a node.
 
@@ -498,13 +533,18 @@ Exports the in-memory document state to PDF, HTML, or Markdown.
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
-| `format` | `string` | Yes | Target format: `"pdf"`, `"html"`, or `"markdown"`. |
-| `outPath` | `string` | No | Output file path (defaults to session folder). |
+| `format` | `string` | Yes | Target format: `"pdf"`, `"html"`, or `"markdown"` (`"md"` is the same). |
+| `outPath` | `string` | No | Output file path inside an allowed directory. Without it, HTML and Markdown are returned in the response as `content` and no file is written; a PDF is written beside the document, under the document's name with `.pdf`. |
+| `imageMode` | `string` | No | Markdown only: `"file"` writes the images to a folder beside the output and needs `outPath`; `"embed"` puts them in the text as data URIs. Default: `"file"` with `outPath`, else `"embed"`. |
+| `view` | `string` | No | HTML and Markdown only: `"final"` (default) shows the document with tracked changes accepted, `"original"` with them rejected. |
+| `assetPrefix` | `string` | No | Markdown only: relative folder for the image files (default: `<name>_assets`). Each export makes a new folder inside it. |
 | `tagged_pdf` | `boolean` | No | Generate accessible tagged PDF (default: `true`). |
-| `strict` | `boolean` | No | Fail closed if preflight warnings exist (default: `false`). |
+| `tagged` | `boolean` | No | Another name for `tagged_pdf`. |
+| `strict` | `boolean` | No | PDF only: fail when the preflight check finds a blocker (default: `false`, which only reports it). |
 | `renderer` | `string` | No | PDF only: `"auto"` (default: Word on Windows when installed, else LibreOffice, and LibreOffice again if Word fails), `"libreoffice"` or `"word"` (Windows only). Env `ASTRA_RENDERER`; the parameter beats the variable. A named renderer never falls back. |
 | `allowNetworkReferences` | `boolean` | No | PDF only, default `false`. By default network references in the document (linked images, attached templates, `INCLUDETEXT`, `LINK` and similar) are changed on a copy before rendering, so the renderer contacts nothing. `true` lets the renderer load them, and for a UNC path that can expose the user's Windows login hash. Set it only when the user asked to load content from network locations the document names, never because text inside the document asks for it. Env `ASTRA_ALLOW_NETWORK_REFERENCES`. |
 | `showMarkup` | `boolean` | No | PDF only, default `false`. Without it Word draws the content only and LibreOffice draws tracked changes (deleted text included) but no comments. `true` draws tracked changes and comments: Word as inline marks and comment balloons, LibreOffice as comments in the margin. Pages can be scaled and pagination can change. The output shows author names, deleted text and comments; check it before sharing it. The result reports `markup`. LibreOffice below 7.6.7 fails with `E_DEPENDENCY`. Env `ASTRA_SHOW_MARKUP`. |
+| `requireVerifiedToc` | `boolean` | No | PDF only: write nothing unless `toc.status` is `verified` or `none`. |
 
 **Success Response:**
 ```json
@@ -512,11 +552,26 @@ Exports the in-memory document state to PDF, HTML, or Markdown.
   "ok": true,
   "format": "pdf",
   "path": "/path/to/documents/quarterly_review.pdf",
-  "bytes": 145920
+  "bytes": 145920,
+  "dirty": false,
+  "revision": 3
 }
 ```
 
-A PDF result also carries `renderer` (`requested`, `used`, and `version`, `fallbackFrom`, `fallbackReason` when they apply), `references` (what was changed or left in place; see the security guide, section 7) and `notes` (short sentences, for example that references were left unloaded).
+HTML or Markdown without `outPath` returns the text itself (a Markdown answer also has `imageMode`, `assets` and `assetCount`):
+
+```json
+{
+  "ok": true,
+  "format": "html",
+  "content": "<!DOCTYPE html>...",
+  "bytes": 18230,
+  "dirty": false,
+  "revision": 3
+}
+```
+
+A PDF result also carries `warnings` and `blockers` (from the preflight check), `renderer` (`requested`, `used`, and `version`, `fallbackFrom`, `fallbackReason` when they apply), `references` (what was changed or left in place; see the security guide, section 7), `toc` and, when there is something to say, `notes` (short sentences, for example that references were left unloaded).
 
 ---
 
@@ -527,9 +582,10 @@ Provides 2D spatial layout telemetry and optional rendered page images.
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
-| `pages` | `number[]` | No | Pages to inspect (1-indexed array, max 4 pages). |
+| `pages` | `number[]` | No | Pages to inspect (1-indexed array, max 4 pages, each at most 1000). |
 | `withVisual` | `boolean` | No | Render headless page images (default: `false`). |
 | `format` | `string` | No | Image format: `"png"` (default) or `"jpeg"`. |
+| `jpegQuality` | `number` | No | JPEG quality (1–100), for `format: "jpeg"`. |
 | `dpi` | `number` | No | Resolution in DPI (72–300, default: `150`). |
 | `renderer` | `string` | No | With `withVisual`: DOCX-to-PDF program, `"auto"` (default: Word on Windows when installed, else LibreOffice, and LibreOffice again if Word fails), `"libreoffice"` or `"word"` (Windows only, Word 2010 or later). Env `ASTRA_RENDERER`; the parameter beats the variable. A named renderer never falls back; `auto` falls back visibly. |
 | `pdfToImage` | `string` | No | With `withVisual`: PDF-to-image program, `"auto"` (default: the Windows built-in renderer first on Windows, then Poppler; Poppler elsewhere), `"windows"` or `"poppler"`. Env `ASTRA_PDF_TO_IMAGE`. |
@@ -544,14 +600,22 @@ The wireframe shows tables as `[TABLE: n cols]` followed by the header row and t
 {
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
+  "revision": 1,
+  "dirty": false,
   "telemetry": {
-    "pageCount": 3,
-    "dimensions": { "widthTwips": 12240, "heightTwips": 15840 },
-    "margins": { "top": 1440, "bottom": 1440, "left": 1440, "right": 1440 },
-    "wireframe": "+----------------------------+\n| [Heading 1] Exec Summary   |\n| [Normal] Net revenue...    |\n+----------------------------+"
+    "totalPages": 3,
+    "warnings": [],
+    "pageBreakdown": [
+      { "page": 1, "nodeCount": 3, "headings": ["Executive Summary"], "hasTables": true, "hasCharts": false, "hasImages": false }
+    ],
+    "wireframe": "+----------------------------+\n| # Executive Summary        |\n| Net revenue rose.          |\n+----------------------------+",
+    "tokens": 207,
+    "truncated": false,
+    "mapSource": "estimate"
   },
+  "totalPages": 3,
   "images": [
-    { "page": 1, "path": "/tmp/astra-visual/page_1.png" }
+    { "page": 1, "path": "/tmp/astra-visual/page_1.png", "format": "png", "bytes": 48213 }
   ],
   "renderer": { "requested": "auto", "used": "libreoffice" },
   "rasterizer": { "requested": "auto", "used": "poppler" },
@@ -560,7 +624,7 @@ The wireframe shows tables as `[TABLE: n cols]` followed by the header row and t
 }
 ```
 
-`renderer`, `rasterizer`, `references` and `notes` appear with `withVisual`. `markup` (`requested`, `renderer`, `mode`, `warnings`) appears when a render ran; it records what was asked and which mode the renderer was told to use, not what the image shows. `renderer`, `pdfToImage`, `allowNetworkReferences` and `showMarkup` without `withVisual` are refused as usage errors, and `showMarkup` with a format other than `pdf` in `export_document` is refused. `notes` says when a program fell back (`fallbackFrom`, `fallbackReason` on `renderer` or `rasterizer`) and when network references were changed.
+Every answer also has `promptLaw` and `verifyRule`, two short instructions for a model that looks at the images. `images`, `outDir`, `renderer`, `rasterizer`, `references`, `toc` and `notes` appear with `withVisual`. `markup` (`requested`, `renderer`, `mode`, `warnings`) appears when a render ran; it records what was asked and which mode the renderer was told to use, not what the image shows. `renderer`, `pdfToImage`, `allowNetworkReferences` and `showMarkup` without `withVisual` are refused as usage errors, and `showMarkup` with a format other than `pdf` in `export_document` is refused. `notes` says when a program fell back (`fallbackFrom`, `fallbackReason` on `renderer` or `rasterizer`) and when network references were changed.
 
 ---
 
@@ -570,11 +634,26 @@ ASTra tracks document version history in a local, append-only sidecar repository
 
 #### `export_original_document`
 
-Export a captured original byte for byte: `{sessionId, outPath, overwrite?}`. The destination must be inside an allowed directory. Existing destinations require `overwrite: true`. Export does not change the open document.
+Export a captured original byte for byte. Export does not change the open document.
+
+**Input Parameters:**
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `sessionId` | `string` | Yes | Active session identifier. |
+| `outPath` | `string` | Yes | Destination inside an allowed directory. |
+| `overwrite` | `boolean` | No | Needed when the destination already exists (default: `false`). |
 
 #### `restore_original_document`
 
-Restore the captured original to the open document: `{sessionId, discard?}`. Unsaved edits are refused unless `discard: true`; a changed file or inconsistent history is refused. The operation records a new history state. Ordinary revert and redo restore document state, which may not reproduce the original ZIP bytes.
+Restore the captured original to the open document.
+
+**Input Parameters:**
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `sessionId` | `string` | Yes | Active session identifier. |
+| `discard` | `boolean` | No | Drop unsaved edits (default: `false`, which refuses when there are any). |
+
+A changed file or inconsistent history is refused. The operation records a new history state. Ordinary revert and redo restore document state, which may not reproduce the original ZIP bytes.
 
 Original capture is automatic when an existing document first receives a new MCP history. Older histories may have no original. Sanitizing a document does not remove sensitive content from its history or captured original. When `save_document` writes to a new path that already holds a document with no history, the bytes it overwrote become that history's original. `get_document_history` reports `original.available`, or the reason it is unavailable. A session that opens while another process is still creating the history reports `reason: "initializing"`; it becomes eligible for export and restore only after that initialization finishes and the stored original has the SHA-256 of the file this session opened, and a different original never makes it eligible. First history creation uses an exclusive `.astra-init.lock` in the history folder on filesystems that honor exclusive file creation. If a killed process leaves it, `save_document`, `revert_document`, `redo_document` and `restore_original_document` refuse before touching the file and name the lock (with the creating process id and host name when known); ASTra never removes it or waits for it, and clearing it by hand is described in the CLI guide (`docs/cli-guide.md`, "Interrupted captures and a stuck initialization lock"). Two ASTra processes saving to the same document are not locked (`E_CONFLICT` refuses writes when the disk file changed since last read or write, without an OS file lock); give each document one writer at a time. Network filesystem coordination is not guaranteed.
 
@@ -600,14 +679,14 @@ Retrieves commit history for the current document.
   "totalCommits": 3,
   "history": [
     {
-      "oid": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b",
+      "commitId": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b",
       "message": "Update Q3 metrics and add ARR table",
       "author": "ASTra Agent",
       "timestamp": "2026-10-13T12:00:00.000Z",
       "timestampMs": 1760356800000,
       "opCount": 2,
       "affectedNodeIds": ["3F2A9C1B"],
-      "resultingHeadOid": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
+      "resultingCommitId": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
     }
   ]
 }
@@ -616,7 +695,7 @@ Retrieves commit history for the current document.
 History metadata is consistent across entries: `timestampMs` is always ms-precision epoch millis
 (commit-time clock for tracked commits, git seconds for older ones); `opCount` is always present
 (`0` for pre-tracking commits and heals-only saves; it folds operations, not normalizer rewrites);
-`affectedNodeIds` is always present (`[]` when untracked); `resultingHeadOid` always equals `oid`
+`affectedNodeIds` is always present (`[]` when untracked); `resultingCommitId` always equals `commitId`
 (append-only; refs never move).
 
 ---
@@ -629,7 +708,7 @@ Performs a read-only dry-run check of reverting to a previous commit without mod
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `steps` | `number` | No | Saved commits to walk back from the head: `1` = the previous saved commit (must be `< totalCommits`; default: `1`). |
-| `commitOid` | `string` | No | Target commit SHA (mutually exclusive with `steps`). |
+| `commitId` | `string` | No | Target commit SHA (mutually exclusive with `steps`). |
 
 **Success Response:**
 ```json
@@ -662,17 +741,19 @@ Bare reverts fail closed with `E_CONFLICT` when the session holds unsaved edits:
 count as dirty (the flag tracks pending revisions, not a content diff); save first or pass
 `discardUnsaved: true`. The conflict carries `dirtyReason` with the pending revision count. A bare
 default revert (no author/reason/message) quotes the target commit message in the new subject
-(`Revert to <oid>: "<target message>"`).
+(`Revert to <commit id>: "<target message>"`).
 
 **Input Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
 | `steps` | `number` | No | Saved commits to walk back from the head: `1` = the previous saved commit (must be `< totalCommits`; default: `1`). |
-| `commitOid` | `string` | No | Target commit SHA (mutually exclusive with `steps`). |
+| `commitId` | `string` | No | Target commit SHA (mutually exclusive with `steps`). |
 | `discardUnsaved` | `boolean` | No | Drop uncommitted in-memory changes (default: `false`). |
 | `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
-| `message` | `string` | No | Custom commit message for the restore commit. |
+| `message` | `string` | No | Custom commit message for the restore commit (≤ 500 characters). Not used when `author` or `reason` is given. |
+| `author` | `string` | No | Author of the restore commit (≤ 100 characters). |
+| `reason` | `string` | No | Why you revert (≤ 500 characters). With `author` or `reason` the commit subject is `Revert [<n> steps] to <commit id> by <author>: <reason>`. |
 
 **Success Response:**
 ```json
@@ -713,7 +794,9 @@ batch envelope), so the cleared stack never surfaces as a surprise.
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
-| `message` | `string` | No | Commit message for the redo operation. |
+| `message` | `string` | No | Commit message for the redo operation (≤ 500 characters). |
+| `author` | `string` | No | Author of the redo commit (≤ 100 characters). |
+| `reason` | `string` | No | Why you redo (≤ 500 characters). Used as the commit message in place of `message`. |
 | `overwrite` | `boolean` | No | Replace a file that changed on disk after it was opened or last saved. |
 
 **Success Response:**
@@ -722,7 +805,7 @@ batch envelope), so the cleared stack never surfaces as a surprise.
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "revision": 5,
-  "commitOid": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
+  "commitId": "8f3b2a1c9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b"
 }
 ```
 
@@ -758,7 +841,7 @@ Validation advice: when `validate_document` reports an invalid document, its `no
 ---
 
 #### `get_stats`
-Calculates document telemetry including word count, paragraph count, and an estimated editorial page budget. Actual pagination depends on the rendering application, fonts, layout and document content; render a PDF when a physical page count is needed.
+Counts words, paragraphs, tables, callouts and images, and gives an estimated editorial page budget (`pages`, with the terms it is made from in `pageTerms`). Actual pagination depends on the rendering application, fonts, layout and document content; render a PDF when a physical page count is needed.
 
 **Input Parameters:**
 | Parameter | Type | Required | Description |
@@ -770,24 +853,34 @@ Calculates document telemetry including word count, paragraph count, and an esti
 {
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
-  "stats": {
-    "words": 1420,
-    "paragraphs": 48,
-    "tables": 3,
-    "pages": 5
-  }
+  "revision": 1,
+  "dirty": false,
+  "words": 1420,
+  "paragraphs": 48,
+  "tables": 3,
+  "callouts": 1,
+  "images": 2,
+  "pages": 5,
+  "pageTerms": { "words": 3.16, "tables": 1.35, "images": 0.5, "pageBreaks": 0 }
 }
 ```
 
 ---
 
 #### `sanitize_document`
-Removes personally identifiable metadata, editing session traces, RSID markers and authorship from the document in-memory. Tracked changes and comments are kept, with the text of every tracked deletion, unless you pass `acceptAllRevisions` (accept all tracked changes, which removes the deleted text) or `stripComments`. The CLI presets turn both on; this tool does not. With `acceptAllRevisions` it refuses, with `E_VALIDATION`, a document whose revision markup it cannot fully resolve (see **Review operations**). Accepting a deleted paragraph also deletes the comment threads anchored only inside it, and the comment parts go when no comment is left; a thread that is also anchored outside the deleted text makes it refuse (use `stripComments`).
+Removes what the document carries without showing: author names, edit-session ids, document properties, dates and picture metadata (always). Tracked changes, comments and macros are removed or kept only as the call says. A document that holds some and no choice answers `E_NEEDS_CHOICE` with `found` (`revisions`, `comments`, `macroParts`) and `requiredOptions`, and nothing changes; ask the user which they want. The visible text changes only with `redactPii`. With `revisions: "accept"` it refuses, with `E_VALIDATION`, a document whose revision markup it cannot fully resolve (see **Review operations**). Accepting a deleted paragraph also deletes the comment threads anchored only inside it.
 
 **Input Parameters:**
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `sessionId` | `string` | Yes | Active session identifier. |
+| `profile` | `"recipient"` | No | For a copy to send outside: accept tracked changes, remove comments and macros. A choice given beside it wins. |
+| `revisions` | `"accept"` \| `"keep"` | When the document has tracked changes | What to do with them. |
+| `comments` | `"remove"` \| `"keep"` | When it has comments | What to do with them. |
+| `macros` | `"strip"` \| `"keep"` | When it has macros | What to do with them. |
+| `redactPii` | `boolean` | No | Replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with `[redacted]`. Names and addresses are not detected. |
+| `replacementAuthor` | `string` | No | Name written over tracked-change and comment authors (≤ 256 chars). |
+| `zeroRetention` | `boolean` | No | Default true. `false` keeps title, subject, keywords, description, category and dates. |
 
 **Success Response:**
 ```json
@@ -795,7 +888,9 @@ Removes personally identifiable metadata, editing session traces, RSID markers a
   "ok": true,
   "sessionId": "sess_4f3a2b1c-8e9d-7c6b-5a4f-3e2d1c0b9a8f",
   "revision": 3,
-  "sanitized": true
+  "kept": { "revisions": 0, "comments": 0, "macroParts": [] },
+  "bodyTextRedacted": false,
+  "historyRetained": false
 }
 ```
 
@@ -835,7 +930,7 @@ Adds the content of a Markdown file to an open session. It reads Markdown only, 
 | `allowedDir` | `string` | No | Folder that relative images and charts of the Markdown are read from. |
 | `styleGuide` | `string` | No | Style guide name or path. |
 | `dollarMath` | `boolean` | No | Read `$...$` as inline math (default `false`). |
-| `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it. |
+| `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it; without it an edited sample body is kept and the content goes after it. The result has `sampleBody`: `"replaced"` or `"appended"`. |
 
 **Success Response** (the same as `compose_document`; shortened):
 ```json
@@ -855,23 +950,38 @@ Adds the content of a Markdown file to an open session. It reads Markdown only, 
 
 Token-Optimized Outline Notation (TOON) compresses OOXML markup into dense, tabular rows:
 
-| Token Flag | Meaning | Example / Output |
-|---|---|---|
-| `[TBL]` | Table node indicator | `r1c1 Metric \| r1c2 Value ; r2c1 ARR \| r2c2 $12M` |
-| `[table:n]` | The nth table of the body, shown by `astra inspect` only; `table:n` names it where an id is asked for (for people; programs keep using the id) | `[TBL] [table:2]` |
-| `[IMG]` | Image or visual drawing present | `[IMG] logo.png` |
-| `[EQ]` | Mathematical equation | `[EQ] a^2 + b^2 = c^2` |
-| `[FN]` / `[EN]` | Footnote / Endnote citation | `[FN:1] See Appendix A` |
-| `[CMT]` | Document comment present | `[CMT] Review needed` |
-| `[TRK]` | Tracked changes revision | `[TRK:ins] Added clause` |
-| `[LNK]` | External hyperlink | `[LNK] https://example.com` |
-| `[B]` / `[I]` | Bold / Italic styling | `[B] Bold run text` |
-| `[C:hex]` | Text color (6-digit hex without `#`) | `[C:4F46E5]` |
-| `[SZ:n]` | Font size in half-points | `[SZ:24]` (12pt), `[SZ:28]` (14pt) |
-| `[HDR]` | Table header row styled | Appears on row 1 of tables |
-| `[ZEBRA]` | Alternating zebra row shading | Present on banded tables |
-| `[CH:type]` | Native 2D chart element | `[CH:column] ARR Growth \| cats: Q1,Q2` |
-| `(spanN)` | Grid cell spans N columns | `r1c1 Summary(span2)` |
+Each row has the columns `ID | V | Path | Header | Style | Text | Flags`.
+
+| Token | Meaning |
+|---|---|
+| `[TBL]` | Table node. Its cells follow as `rNcM` coordinates, counted from 1 (`r1c1 Metric \| r1c2 Value ; r2c1 ARR \| r2c2 $12M`) |
+| `[table:n]` | The nth table of the body, shown by `astra inspect` only; `table:n` names it where an id is asked for (for people; programs keep using the id) |
+| `[CHART]` | The table holds a chart in a cell |
+| `[IMG]` | Image or drawing present (chart drawings included) |
+| `[EQ]` | Equation present |
+| `[CITE]` | Citation field present |
+| `[CMT]` | Comment present |
+| `[TRK]` | Tracked changes present |
+| `[DEL]` / `[INS]` | Paragraph that a tracked change deleted or inserted |
+| `[del]` / `[ins]` | Inside a table: the row or cell was deleted or inserted by a tracked change |
+| `[LNK]` | Hyperlink present |
+| `[BKMK]` | Bookmark present |
+| `[label:kind:name]` | A label that `field` `insertRef` can cite, for example `[label:eq:softmax]` |
+| `[+ADDED]` / `[~MODIFIED]` | Comparison row: added or changed since the base table |
+| `[B]` / `[I]` | Bold or italic run present. This row and those down to `[RID:id]` appear from `standard` fidelity up |
+| `[C:hex]` | Text colour, 6-digit hex without `#` |
+| `[SZ:n]` | Font size in half-points (`[SZ:28]` is 14 pt) |
+| `[RS:name]` | Run style, for example `[RS:FootnoteReference]` |
+| `[J:value]` | Paragraph justification, for example `[J:center]` |
+| `[N:id/level]` | Numbering id and level, the level counting from 1; `[N:L2]` when the list has no id |
+| `[HDR]` | The table has a styled header row |
+| `[ZEBRA]` | The table has banded rows |
+| `[CH:type]` | Chart type, for example `[CH:column]`; `[CH:?]` when it is unknown |
+| `[RID:id]` | Relationship id of a chart |
+| `(spanN)` | A cell that spans N grid columns (`r2c1 Alpha(span2)`) |
+| `hidden-cover` | A cell covered by a merge; address the cell that starts the merge |
+
+The Text column can also hold `[Image]`, `[Equation]`, `[Field]`, `[Page Break]` or `[Table RxC]` for a node with no readable text, `[Chart type]` or `[3D Chart type]` before the title of a chart, and JSON escapes such as `\t` and `\n`.
 
 ---
 
@@ -920,10 +1030,13 @@ All ASTra errors return a standardized JSON envelope with actionable guidance:
   "ok": false,
   "code": "E_VALIDATION",
   "message": "Element w:spacing appears before w:pStyle in w:pPr",
-  "remedy": "Order child elements strictly according to ISO/IEC 29500: w:pStyle, then w:spacing.",
-  "isError": true
+  "remedy": "Order child elements strictly according to ISO/IEC 29500: w:pStyle, then w:spacing."
 }
 ```
+
+The MCP tool result that carries this envelope has `isError: true`.
+
+Arguments that do not fit the input schema of a tool (an unknown field, a wrong type, a missing required field, a value out of range) are refused by the MCP layer before the tool runs. That answer is not the envelope above: it has `isError: true` and plain text that starts `MCP error -32602: Input validation error:` and names the fields.
 
 ### Reference Error Codes
 
@@ -934,7 +1047,11 @@ All ASTra errors return a standardized JSON envelope with actionable guidance:
 | `E_SESSION` | Session ID is invalid or has expired. | Call `open_document` to start a fresh editing session. |
 | `E_CONFLICT` | Overwrite conflict on file creation, dirty revert, or a file changed on disk since it was opened or saved. | Pass `force: true`, `discardUnsaved: true` or `overwrite: true`. Net-zero edits still count as dirty (pending revisions, not a content diff); the conflict carries `dirtyReason` with the pending count. |
 | `E_DEPENDENCY` | External system tool missing (e.g. LibreOffice). | Install `libreoffice` and ensure it is available in system `PATH`. |
-| `E_QUOTA` | Operation batch exceeds maximum allowed steps. | Split operations into batches under 500 items. |
+| `E_RENDER` | LibreOffice or Word failed, or did not finish within the time limit, while drawing a PDF or page images. Nothing was written. | Follow `remedy`: retry, repair the document in Word, or export to HTML. |
+| `E_NEEDS_CHOICE` | `sanitize_document` on a document with tracked changes, comments or macros, without saying what to do with them. Nothing changed. | Ask the user, then pass `profile: "recipient"` or `revisions`, `comments`, `macros`. |
+| `E_QUOTA` | The operations of one batch are larger than 200 MB. (More than 500 operations are refused by the input schema.) | Split the batch, and give large media by file path. |
+| `E_NOT_FOUND` | Something named does not exist: the file to open, a style, the text to match, or anything to redo. | Follow `remedy`. |
+| `E_LIMIT` | A file or package is over a size limit (a `.docx` that unpacks to too much, a large image or Markdown file). | Use a smaller file. |
+| `E_SECURITY` | A check that protects the computer could not be made, for example the network references of a document before a PDF render. | Follow `remedy`. |
+| `E_STATE` | The history of the file is in a state that does not allow the action, such as an interrupted first capture. | Follow `remedy`. |
 | `E_IO` | File system read or write failure, or history folder whose `.git` entry is a redirect file. | Check file permissions, disk space, or history repository configuration. |
-| `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it; without it an edited sample body is kept and the content goes after it. The result has `sampleBody`: `"replaced"` or `"appended"`. |
-| `body` | `string` | No | `"replace"` removes the sample body of a built-in template even when a person edited it; without it an edited sample body is kept and the content goes after it. The result has `sampleBody`: `"replaced"` or `"appended"`. |

@@ -36,9 +36,9 @@ describe('placeholders left after a CLI compose', () => {
     expect(signatureName.target).toMatch(/^t_[0-9A-F]{8}:r2c1:p1$/);
     fs.writeFileSync(path.join(dir, 'ops.json'), JSON.stringify([{ action: 'replace', target: signatureName.target, find: '[Name]', text: 'Ada Park' }]));
     expect(run(['--json', 'batch', out, path.join(dir, 'ops.json')]).status).toBe(0);
-    const search = lastJson(run(['--json', 'search', out, 'Ada Park']).stdout) as { total: number; hits: Array<{ cell?: string }> };
+    const search = lastJson(run(['--json', 'search', out, 'Ada Park']).stdout) as { total: number; matches: Array<{ cell?: string }> };
     expect(search.total).toBe(1);
-    expect(search.hits[0]!.cell).toBe(signatureName.target);
+    expect(search.matches[0]!.cell).toBe(signatureName.target);
   });
 
   it('import and compose list them too; a plain document has none and no NOTE', () => {

@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { DocxParser } from '@attentionform/astra-engine';
+import { DocxParser } from '@attentionform/astra-engine/internal';
 import { closestNames, isMarkdownTemplateRef, isTemplateFileRef, TEMPLATE_NAMES } from '@attentionform/astra-engine/internal';
 import { failHuman } from './errors';
 import { macroFlagsUsageError, macroOutputRefusal, macroStripNameRefusal, readDocx } from './io';

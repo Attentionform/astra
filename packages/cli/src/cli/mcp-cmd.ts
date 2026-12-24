@@ -5,7 +5,9 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { selfCommand } from './self-command';
-import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Change, type Env } from './mcp-register';
+import { registrationCommand } from './entries';
+import { allowedDirError } from './named-files';
+import { ASSISTANTS, currentCommand, currentEnv, documentsFolder, isDetected, register, unregister, type Change, type Env } from './mcp-register';
 
 export const MCP_SUBCOMMANDS = ['add', 'remove', 'list'];
 
@@ -22,13 +24,12 @@ const failure = (assistant: string, err: unknown): Result => ({
 /** The folders the server may read and write: those given, else the Documents folder. */
 function folders(given: string[], env: Env): string[] | string {
   if (given.length === 0) {
-    const documents = path.join(env.home, 'Documents');
+    const documents = documentsFolder(env);
     if (!fs.existsSync(documents)) return 'mcp add: say which folder the assistant may read and write with --allowed-dir <dir> (there is no Documents folder to use)';
     return [documents];
   }
   const resolved = given.map((dir) => path.resolve(dir));
-  const missing = resolved.find((dir) => !fs.existsSync(dir) || !fs.statSync(dir).isDirectory());
-  return missing === undefined ? resolved : `mcp add: --allowed-dir "${missing}" is not a folder`;
+  return allowedDirError('mcp add', resolved) ?? resolved;
 }
 
 export async function cmdMcp(out: GlobalOpts, args: string[], env: Env = currentEnv()): Promise<number> {
@@ -80,7 +81,7 @@ export async function cmdMcp(out: GlobalOpts, args: string[], env: Env = current
     if (self.some((part) => part.split(path.sep).includes('_npx'))) {
       return usage(out, 'mcp add: this program runs from a temporary npx folder that can be deleted. Install it first: npm install -g @attentionform/astra');
     }
-    command = [...self, 'mcp', ...dirs.flatMap((dir) => ['--allowed-dir', dir])];
+    command = [...registrationCommand(env), 'mcp', ...dirs.flatMap((dir) => ['--allowed-dir', dir])];
   }
 
   const results: Result[] = ids.map((id) => {

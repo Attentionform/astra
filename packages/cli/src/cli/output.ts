@@ -1,4 +1,4 @@
-import { DocxParser, type OfficeVersion } from '@attentionform/astra-engine';
+import { DocxParser, type OfficeVersion } from '@attentionform/astra-engine/internal';
 import packageJson from '../../package.json';
 
 export const CLI_NAME = 'astra';

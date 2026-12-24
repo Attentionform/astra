@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
-import { sanitizeDocxBuffer } from '../../packages/engine/src/sanitizer';
+import { scrubDocxBuffer } from '../../packages/engine/src/sanitizer';
 import { validateDocxBuffer } from '../../packages/engine/src/ooxml/validator-gate';
 
 const everyPart = (buf: Buffer): string =>
@@ -25,7 +25,7 @@ describe('a PII scrub removes links that carry personal data', () => {
     const doc = await Document.create({ markdown: 'Contact john@example.com or [Jane](mailto:jane.doe@example.org) today.\n\nSee [the site](https://example.com/docs).\n' });
     const source = await doc.toBuffer();
     expect(everyPart(source)).toContain('mailto:');
-    const { buffer, report } = sanitizeDocxBuffer(source, { purgePII: true });
+    const { buffer, report } = scrubDocxBuffer(source, { purgePII: true });
     const text = everyPart(buffer);
     expect(text).not.toContain('john@example.com');
     expect(text).not.toContain('jane.doe@example.org');
@@ -46,7 +46,7 @@ describe('a PII scrub removes links that carry personal data', () => {
       const body = files.get('word/document.xml')!;
       files.set('word/document.xml', body.replace('<w:sectPr', '<w:p><w:hyperlink r:id="rIdMail9"><w:r><w:t>Boss</w:t></w:r></w:hyperlink></w:p><w:sectPr'));
     });
-    const { buffer } = sanitizeDocxBuffer(source, { purgePII: true });
+    const { buffer } = scrubDocxBuffer(source, { purgePII: true });
     const text = everyPart(buffer);
     for (const secret of ['5551234567', 'pat%40example.net', 'pat@example.net', 'boss@example.com', 'tel:', 'rIdMail9']) expect(text, secret).not.toContain(secret);
     expect(text).toContain('Boss');
@@ -55,7 +55,7 @@ describe('a PII scrub removes links that carry personal data', () => {
 
   it('leaves the links alone when PII is not purged', async () => {
     const doc = await Document.create({ markdown: 'Write to [Jane](mailto:jane@example.org).\n' });
-    const { buffer } = sanitizeDocxBuffer(await doc.toBuffer(), { purgePII: false });
+    const { buffer } = scrubDocxBuffer(await doc.toBuffer(), { purgePII: false });
     expect(everyPart(buffer)).toContain('mailto:jane@example.org');
   });
 });

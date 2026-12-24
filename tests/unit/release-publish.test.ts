@@ -91,7 +91,7 @@ describe('a full release', () => {
   it('publishes the platforms, then the wrapper, the engine, the CLI and the MCP server', () => {
     const f = fake();
     const report = runRelease(options(), f.deps);
-    expect(f.published).toEqual([...platformKeys, 'packages/ooxml-validator', 'packages/engine', 'packages/cli', 'packages/mcp-server']);
+    expect(f.published).toEqual([...platformKeys, 'packages/ooxml-validator', 'packages/engine', 'packages/mcp-server', 'packages/cli']);
     expect(report.failures).toEqual([]);
     expect(f.injected()).toBe(1);
   });

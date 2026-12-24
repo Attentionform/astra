@@ -147,13 +147,13 @@ describe('exact-original recovery through MCP',()=>{
  it('rolls back disk and leaves session and history unchanged when the restore commit fails',async()=>{
   const s=await setup();await edit(s);await save(s);const before=await fsp.readFile(s.file);const h=s.store.get(s.sessionId);const parser=h.parser;const rev=h.revision;const hist=await engine.getHistory(s.file);
   vi.spyOn(engine,'commitChange').mockRejectedValueOnce(new Error('injected commit failure'));
-  const result=await handleRestoreOriginalDocument(s.store,{sessionId:s.sessionId});expect(result.ok).toBe(false);expect((await fsp.readFile(s.file)).equals(before)).toBe(true);expect(h.parser).toBe(parser);expect(h.revision).toBe(rev);expect((await engine.getHistory(s.file)).map(x=>x.oid)).toEqual(hist.map(x=>x.oid));
+  const result=await handleRestoreOriginalDocument(s.store,{sessionId:s.sessionId});expect(result.ok).toBe(false);expect((await fsp.readFile(s.file)).equals(before)).toBe(true);expect(h.parser).toBe(parser);expect(h.revision).toBe(rev);expect((await engine.getHistory(s.file)).map(x=>x.commitId)).toEqual(hist.map(x=>x.commitId));
  });
  it('leaves disk, session and history unchanged when backup creation fails',async()=>{
-  const s=await setup();await edit(s);await save(s);const before=await fsp.readFile(s.file);const h=s.store.get(s.sessionId);const parser=h.parser;const revision=h.revision;const history=(await engine.getHistory(s.file)).map(x=>x.oid);
+  const s=await setup();await edit(s);await save(s);const before=await fsp.readFile(s.file);const h=s.store.get(s.sessionId);const parser=h.parser;const revision=h.revision;const history=(await engine.getHistory(s.file)).map(x=>x.commitId);
   vi.spyOn(engine,'createVerifiedBackup').mockRejectedValueOnce(Object.assign(new Error('injected backup creation failure'),{code:'EACCES'}));
   const result=await handleRestoreOriginalDocument(s.store,{sessionId:s.sessionId});expect(result.ok).toBe(false);
-  expect(await fsp.readFile(s.file)).toEqual(before);expect(h.parser).toBe(parser);expect(h.revision).toBe(revision);expect((await engine.getHistory(s.file)).map(x=>x.oid)).toEqual(history);
+  expect(await fsp.readFile(s.file)).toEqual(before);expect(h.parser).toBe(parser);expect(h.revision).toBe(revision);expect((await engine.getHistory(s.file)).map(x=>x.commitId)).toEqual(history);
   expect((await fsp.readdir(s.dir)).some(name=>name.includes('astra-restore-backup'))).toBe(false);
  });
  it('memory-label sessions have no original and cannot restore',async()=>{
@@ -168,10 +168,10 @@ describe('exact-original recovery through MCP',()=>{
   expect(s.store.get(s.sessionId).parser.readDocumentXml()).not.toContain('Changed after opening');
  });
  it('a failed replacement leaves dirty session, original file and history untouched',async()=>{
-  const s=await setup();await save(s);await edit(s);const h=s.store.get(s.sessionId);const parser=h.parser;const before=await fsp.readFile(s.file);const head=(await engine.getHistory(s.file))[0].oid;
+  const s=await setup();await save(s);await edit(s);const h=s.store.get(s.sessionId);const parser=h.parser;const before=await fsp.readFile(s.file);const head=(await engine.getHistory(s.file))[0].commitId;
   vi.spyOn(engine,'replaceFileAtomic').mockRejectedValueOnce(Object.assign(new Error('injected partial temporary write'),{outcome:'not-replaced'}));
   const restored=await handleRestoreOriginalDocument(s.store,{sessionId:s.sessionId,discard:true});expect(restored.ok).toBe(false);
-  expect(h.parser).toBe(parser);expect(h.revision).not.toBe(h.savedRevision);expect(h.parser.readDocumentXml()).toContain('Changed after opening');expect((await fsp.readFile(s.file)).equals(before)).toBe(true);expect((await engine.getHistory(s.file))[0].oid).toBe(head);
+  expect(h.parser).toBe(parser);expect(h.revision).not.toBe(h.savedRevision);expect(h.parser.readDocumentXml()).toContain('Changed after opening');expect((await fsp.readFile(s.file)).equals(before)).toBe(true);expect((await engine.getHistory(s.file))[0].commitId).toBe(head);
  });
  it('failed rollback retains a verified recovery backup and names it',async()=>{
   const s=await setup();await edit(s);await save(s);const before=await fsp.readFile(s.file);const h=s.store.get(s.sessionId);const parser=h.parser;
@@ -313,7 +313,7 @@ describe('exact-original recovery through MCP',()=>{
  });
  it('a save whose package parts cannot be collected changes nothing: not the file, the history or the session',async()=>{
   const s=await setup();await edit(s);const h=s.store.get(s.sessionId);
-  const diskBefore=await fsp.readFile(s.file);const historyBefore=(await engine.getHistory(s.file)).map(e=>e.oid);
+  const diskBefore=await fsp.readFile(s.file);const historyBefore=(await engine.getHistory(s.file)).map(e=>e.commitId);
   const marks={revision:h.revision,savedRevision:h.savedRevision,byteSize:h.byteSize,filePath:h.filePath,lastWritten:h.lastWrittenSha256};
   expect(h.revision).not.toBe(h.savedRevision);
   const snapshot=vi.spyOn(engine.DocxParser.prototype,'capturePackageSnapshot');
@@ -321,7 +321,7 @@ describe('exact-original recovery through MCP',()=>{
   const saved=await LEAN6_HANDLERS.save_document(s.store,{sessionId:s.sessionId});
   expect(saved.ok).toBe(false);
   expect((await fsp.readFile(s.file)).equals(diskBefore)).toBe(true);
-  expect((await engine.getHistory(s.file)).map(e=>e.oid)).toEqual(historyBefore);
+  expect((await engine.getHistory(s.file)).map(e=>e.commitId)).toEqual(historyBefore);
   expect({revision:h.revision,savedRevision:h.savedRevision,byteSize:h.byteSize,filePath:h.filePath,lastWritten:h.lastWrittenSha256}).toEqual(marks);
   // Save As to a new path: nothing is created either.
   const copy=path.join(s.dir,'copy.docx');

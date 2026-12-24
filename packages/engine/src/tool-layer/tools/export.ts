@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { folderRemedy } from '../../sandbox/extra-roots';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import { adoptForkNumbering } from '../lib/fork-numbering';
 import * as fs from 'fs';
@@ -8,7 +9,8 @@ import { McpSessionStore, canonicalizeForMcp, getMcpAllowedRoots } from '../lib/
 import { assertValidDocx, convertAstToHtml, convertAstToMarkdown, convertDocxToPdfDetailed, DocxParser, getEngineErrorCode, type DocumentAST, type PreflightIssue, type MarkupReport, type ReferenceReport, type RendererReport, type TocReport } from '../../internal';
 import { AdmZip, exportView, assertWriteTargetNoSymlink, collectMarkdownImageAssets, htmlDocumentTitle, effectiveRendererPreference, planPdfRenderers, runPreflightChecks, writeFileNoFollow } from '../../internal';
 import { NETWORK_REFERENCES_PARAM_NOTE, SHOW_MARKUP_PARAM_NOTE, mcpFlagNames, renderNotes } from '../lib/mcp/render-notes';
-import { redactHostPaths } from '../../sandbox/paths';
+import { pathsForModel } from '../lib/mcp/errors';
+import { expandHomePath } from '../../sandbox/paths';
 
 export const ExportDocumentSchema = z.object({
   sessionId: z.string().describe('Active document session ID returned by open_document'),
@@ -30,7 +32,7 @@ export type ExportDocumentArgs = z.infer<typeof ExportDocumentSchema>;
 
 export const EXPORT_DOCUMENT_DESCRIPTION =
   'Export the open document to HTML, Markdown or PDF. It exports the live state, including unsaved edits, not the last saved file. ' +
-  'Returns {ok:true,format,path|content,bytes,dirty,revision,imageMode,assetPrefix,assets,assetCount}: content when outPath is left out, else the file at outPath (inside an allowed folder). ' +
+  'Returns {ok:true,format,path|content,bytes,dirty,revision,imageMode,assetPrefix,assets,assetCount}: content when outPath is left out, else the file at outPath (inside an allowed folder); a PDF without outPath is written beside the document, so a document with no file needs outPath. ' +
   'Markdown images go to files in a unique generation of a sibling <doc_basename>_assets/ folder when outPath is given, and are embedded as base64 data URIs in an in-memory export (imageMode file|embed). ' +
   'PDF renders with Word on Windows when installed, else with headless LibreOffice (and with LibreOffice again if Word fails); renderer:"word" or "libreoffice" names one and never falls back. The result says which ran and gives toc:{status,reason?,entries?} (verified|unverified|not-checked|none) for table of contents page numbers. ' +
   'Read allowNetworkReferences and showMarkup before sharing a PDF. Failures return {ok:false,code,message,remedy}.';
@@ -57,8 +59,8 @@ export function mapExportError(err: unknown): { code: string; message: string; r
   }
   return {
     code,
-    message: mcpFlagNames(`Export failed: ${redactHostPaths(msg)}`),
-    remedy: mcpFlagNames(redactHostPaths((err as { remedy?: string })?.remedy || 'Check disk space, file permissions, and backend availability.')),
+    message: mcpFlagNames(`Export failed: ${pathsForModel(msg)}`),
+    remedy: mcpFlagNames(pathsForModel((err as { remedy?: string })?.remedy || 'Check disk space, file permissions, and backend availability.')),
   };
 }
 
@@ -82,7 +84,7 @@ export function validateExportTarget(rawPath: unknown, expectedFormat: 'html' | 
       remedy: 'Remove line breaks from the path and retry.',
     });
   }
-  const trimmed = rawPath.trim();
+  const trimmed = expandHomePath(rawPath.trim());
   const segments = trimmed.split(/[\\/]/);
   if (segments.includes('..')) {
     throw Object.assign(new Error('Export path contains forbidden ".." traversal'), {
@@ -112,7 +114,7 @@ export function validateExportTarget(rawPath: unknown, expectedFormat: 'html' | 
       new Error(`Export path is outside allowed directories (${allowedRoots.join(', ')})`),
       {
         code: 'E_SANDBOX',
-        remedy: 'Place output inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.',
+        remedy: folderRemedy('Place output inside an allowed folder, or ask the person who set up ASTra to add that folder.'),
       }
     );
   }
@@ -155,7 +157,7 @@ export function validateAssetTarget(rawPath: unknown): string {
       remedy: 'Remove line breaks from the path and retry.',
     });
   }
-  const trimmed = rawPath.trim();
+  const trimmed = expandHomePath(rawPath.trim());
   const segments = trimmed.split(/[\\/]/);
   if (segments.includes('..')) {
     throw Object.assign(new Error('[E_SANDBOX] Asset export path contains forbidden ".." traversal'), {
@@ -185,7 +187,7 @@ export function validateAssetTarget(rawPath: unknown): string {
       new Error(`[E_SANDBOX] Asset export path is outside allowed directories (${allowedRoots.join(', ')})`),
       {
         code: 'E_SANDBOX',
-        remedy: 'Place output inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.',
+        remedy: folderRemedy('Place output inside an allowed folder, or ask the person who set up ASTra to add that folder.'),
       }
     );
   }

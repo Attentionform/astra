@@ -12,18 +12,20 @@
 // Engine reuse (no second implementations):
 // - stats counters: computeDocStats from @attentionform/astra-engine (the same definition
 //   CLI stats prints).
-// - scrub: validateSanitizeOptionsStrict + sanitizeDocxBuffer from
-//   @attentionform/astra-engine (the exact validator + buffer scrub CLI sanitize calls).
+// - scrub: sanitizeDocxBuffer from
+//   the engine (the same rule and buffer scrub that CLI sanitize and Document.sanitize use).
 // - repair: the core rezip hook (the same hook CLI normalize drives through
 //   applyNormalizerForDisplay).
 // - ingest: handleComposeDocument (the compose tool itself), so an imported
 //   file composes byte-equal to the same Markdown passed inline.
+import { chosenAuthor } from '../../../../git';
+import { folderRemedy } from '../../../../sandbox/extra-roots';
 import { serverOfficeVersion } from '../validation-target';
 import { adoptForkNumbering } from '../../fork-numbering';
 import * as fs from 'fs';
 import * as path from 'path';
 import { DocxParser, type DocumentAST, computeDocStats, sanitizeDocxBuffer, type ValidationResult } from '../../../../internal';
-import { AdmZip, PII_COVERAGE, roundedPageTerms, piiCoverageSentence, refreshAstInPlace, cloneAST, revisionsRemedy, toError, validateSanitizeOptionsStrict, BASELINE_MAX_ERRORS, judgeAgainstBaseline, repairDocxBuffer, commitStateIfDiffersFromHead, type BaselineVerdict } from '../../../../internal';
+import { AdmZip, PII_COVERAGE, roundedPageTerms, piiCoverageSentence, refreshAstInPlace, cloneAST, revisionsRemedy, toError, BASELINE_MAX_ERRORS, judgeAgainstBaseline, repairDocxBuffer, commitStateIfDiffersFromHead, getHistory, type BaselineVerdict } from '../../../../internal';
 import { introducedError, resolveBaseline, strictValidationDefault, toAuditValidation, type AuditValidation } from '../baseline-gate';
 import {
   canonicalizeForMcp,
@@ -31,8 +33,7 @@ import {
   describeAllowedFolders,
   getMcpAllowedRoots,
   type DocHandle,
-  type McpSessionStore,
-} from '../../session-store';
+  type McpSessionStore, sessionFileInReach } from '../../session-store';
 import { handleComposeDocument, COMPOSE_MARKDOWN_MAX } from '../../../tools/compose-document';
 import { readParserNormalizations } from '../normalize-read';
 import { readPendingNormalizations } from '../../../../internal';
@@ -46,6 +47,7 @@ import {
   SanitizeDocumentSchema,
   ValidateDocumentSchema,
 } from '../schemas';
+import { expandHomePath } from '../../../../sandbox/paths';
 
 /** Import file cap (bytes): single source is the compose Markdown cap. */
 const IMPORT_FILE_MAX_BYTES = COMPOSE_MARKDOWN_MAX;
@@ -238,6 +240,10 @@ export interface SanitizeDocumentOk {
   strippedComments: number;
   strippedMacros: string[];
   macroParts: string[];
+  kept: { revisions: number; comments: number; macroParts: string[] };
+  bodyTextRedacted: boolean;
+  historyRetained: boolean;
+  historyWarning?: string;
   filesTouched: string[];
   droppedRogue: string[];
   revisionsPending: number;
@@ -247,9 +253,8 @@ export interface SanitizeDocumentOk {
 }
 
 /**
- * sanitize_document: scrub the open session through the engine scrub path
- * (validateSanitizeOptionsStrict + sanitizeDocxBuffer — the exact validator
- * and buffer scrub CLI sanitize calls). The sanitized bytes replace the live
+ * sanitize_document: scrub the open session through `sanitizeDocxBuffer`
+ * (the same rule CLI sanitize and Document.sanitize use). The sanitized bytes replace the live
  * package (snapshot restore on the same parser, AST refreshed in place), the
  * revision bumps, and the redo chain clears (a fresh edit invalidates redo).
  * Never throws.
@@ -263,19 +268,22 @@ export async function handleSanitizeDocument(
     const detail = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
     return invalidInput(`sanitize_document: invalid input. ${detail}`);
   }
-  const { sessionId, ...scrubInput } = parsed.data;
-  let options: ReturnType<typeof validateSanitizeOptionsStrict>['options'];
-  try {
-    options = validateSanitizeOptionsStrict(scrubInput).options;
-  } catch (err: unknown) {
-    return mcpErrorFrom(err, 'E_VALIDATION', 'Retry sanitize_document with a strict subset of the documented scrub options.');
-  }
+  const { sessionId, ...choices } = parsed.data;
   try {
     return await store.withSession(sessionId, async (handle) => {
       // Flush live edits through the core hook first (same bytes a save
       // would persist), then scrub the buffer through the engine path.
       const live = handle.parser.rezip();
-      const { buffer, report } = sanitizeDocxBuffer(live, options);
+      const { buffer, report } = sanitizeDocxBuffer(live, choices);
+      // The versions that history keeps were made before this run.
+      let historyRetained = false;
+      if (path.isAbsolute(handle.filePath) && sessionFileInReach(handle.filePath)) {
+        try {
+          historyRetained = (await getHistory(handle.filePath)).length > 0;
+        } catch {
+          historyRetained = false;
+        }
+      }
       const restored = new Map<string, Buffer>();
       const snap = new AdmZip(buffer);
       for (const entry of snap.getEntries()) {
@@ -308,6 +316,10 @@ export async function handleSanitizeDocument(
         strippedComments: report.strippedComments,
         strippedMacros: [...report.strippedMacros],
         macroParts: [...report.macroParts],
+        kept: report.kept,
+        bodyTextRedacted: report.bodyTextRedacted,
+        historyRetained,
+        ...(historyRetained ? { historyWarning: 'The history of this file still holds earlier versions, with what was removed now. It is in the .astra folder beside the file.' } : {}),
         filesTouched: [...report.filesTouched],
         droppedRogue: [...report.droppedRogue],
         revisionsPending,
@@ -425,8 +437,8 @@ export async function handleNormalizeDocument(
       // With a history repository and a change made, record the state before it (when it differs from the head).
       // The next save_document records the result, so one revert_document returns to this state.
       const preStateCommit =
-        normalized.length > 0
-          ? await commitStateIfDiffersFromHead(handle.filePath, preXml, 'normalize_document: state before repairs', preExtras)
+        normalized.length > 0 && sessionFileInReach(handle.filePath)
+          ? await commitStateIfDiffersFromHead(handle.filePath, preXml, 'normalize_document: state before repairs', preExtras, chosenAuthor(handle.ast.settings.defaultAuthor))
           : null;
       const revision = store.bumpRevision(handle);
       store.refreshByteSize(handle);
@@ -482,7 +494,7 @@ export function readImportMarkdownFile(rawPath: unknown, roots: string[] = getMc
   if (rawPath.includes('\n') || rawPath.includes('\r')) {
     throw toError('E_SANDBOX', 'import path contains forbidden line break', 'Remove line breaks from the path and retry.');
   }
-  const trimmed = rawPath.trim();
+  const trimmed = expandHomePath(rawPath.trim());
   const segments = trimmed.split(/[\\/]/);
   if (segments.includes('..')) {
     throw toError('E_SANDBOX', 'import path contains forbidden ".." traversal', 'Use a path inside the workspace documents directory.');
@@ -504,7 +516,7 @@ export function readImportMarkdownFile(rawPath: unknown, roots: string[] = getMc
     throw toError(
       'E_SANDBOX',
       `import path is outside the allowed directories (${roots.join(', ')})`,
-      'Place the Markdown file inside one of the allowed directories, or name its folder with --allowed-dir or ASTRA_EXTRA_DOC_ROOTS.'
+      folderRemedy('Place the Markdown file inside an allowed folder, or ask the person who set up ASTra to add that folder.')
     );
   }
   const base = path.basename(canonical);
@@ -639,14 +651,7 @@ export async function handleImportDocument(
   try {
     markdown = readImportMarkdownFile(parsed.data.path);
   } catch (err: unknown) {
-    const code = (err as { code?: string })?.code;
-    const remedy = (err as { remedy?: string })?.remedy;
-    return {
-      ok: false as const,
-      code: code === 'E_SANDBOX' || code === 'E_IO' || code === 'E_LIMIT' || code === 'E_VALIDATION' ? code : 'E_IO',
-      message: err instanceof Error ? err.message : String(err),
-      remedy: typeof remedy === 'string' ? remedy : 'Check the Markdown path and retry import_document.',
-    };
+    return mcpErrorFrom(err, 'E_IO', 'Check the Markdown path and retry import_document.');
   }
   return handleComposeDocument(store, {
     sessionId: parsed.data.sessionId,

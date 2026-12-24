@@ -87,7 +87,8 @@ describe('sanitize does not keep the account id of a commenter when it keeps com
     expect(new AdmZip(input).readAsText('word/people.xml')).toContain(ACCOUNT_ID);
   });
 
-  for (const flags of [['--zero-retention'], ['--replacement-author', 'X'], ['--zero-retention', '--replacement-author', 'X']]) {
+  for (const extra of [[], ['--replacement-author', 'X']]) {
+    const flags = ['--revisions', 'keep', '--comments', 'keep', ...extra];
     it(`${flags.join(' ')}: comments are kept, the author and the account id are gone, the file is valid`, async () => {
       const { status, file, zip } = await sanitize(...flags);
       expect(status).toBe(0);
@@ -104,7 +105,7 @@ describe('sanitize does not keep the account id of a commenter when it keeps com
   }
 
   it('the runs that remove comments drop the part, as before', async () => {
-    for (const flags of [[], ['--metadata-only'], ['--client-safe'], ['--zero-retention', '--strip-comments']]) {
+    for (const flags of [['--profile', 'recipient'], ['--profile', 'recipient', '--redact-pii'], ['--comments', 'remove', '--revisions', 'keep']]) {
       const { status, zip } = await sanitize(...flags);
       expect(status, flags.join(' ')).toBe(0);
       expect(zip.getEntry('word/people.xml'), flags.join(' ')).toBeNull();
@@ -115,7 +116,7 @@ describe('sanitize does not keep the account id of a commenter when it keeps com
     const file = path.join(dir, 'json.docx');
     const logs: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((m: unknown) => void logs.push(String(m)));
-    const status = await run(['--json', 'sanitize', input, file, '--zero-retention']);
+    const status = await run(['--json', 'sanitize', input, file, '--revisions', 'keep', '--comments', 'keep']);
     expect(status).toBe(0);
     const payload = JSON.parse(logs.join('\n'));
     expect(payload.report.filesTouched).toContain('word/people.xml');

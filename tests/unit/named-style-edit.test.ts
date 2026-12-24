@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document, validateDocxBuffer } from '../../packages/engine/src/index';
 import { inEveryLayer } from '../helpers/layers';
+import { told } from '../helpers/advice';
 
 /** The message of the error that a batch throws, or '' when it runs. */
 const refusal = async (doc: Document, operations: unknown[]): Promise<string> => {
@@ -13,7 +14,7 @@ const refusal = async (doc: Document, operations: unknown[]): Promise<string> =>
     await doc.batch(operations as never);
     return '';
   } catch (error) {
-    return (error as Error).message;
+    return told(error);
   }
 };
 const stylesOf = async (doc: Document): Promise<string> => new AdmZip(await doc.toBuffer()).readAsText('word/styles.xml');

@@ -13,6 +13,7 @@
  * fail closed. Parse diagnostics ride along — a resolved guide still
  * builds documents when it parsed with warnings.
  */
+import { folderRemedy } from '../sandbox/extra-roots';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -22,7 +23,7 @@ import {
 } from './parser';
 import type { StyleGuideConfig } from './types';
 import { createDefaultStyleGuide } from './defaults';
-import { canonicalizeForAsset, hasUriScheme, isPathInsideDir } from '../sandbox/paths';
+import { canonicalizeForAsset, hasUriScheme, isPathInsideDir, expandHomePath } from '../sandbox/paths';
 import { toError } from '../errors';
 import { readImageFileBytes } from '../operations/image-file';
 import { decodeImageBytes } from '../operations/image-file';
@@ -202,14 +203,14 @@ function readLogo(config: StyleGuideConfig, folder: string, warnings: string[]):
 }
 
 function resolveFileGuide(ref: string, opts?: ResolveStyleGuideOptions): ResolvedStyleGuide {
-  const trimmed = String(ref ?? '').trim();
+  const trimmed = expandHomePath(String(ref ?? '').trim());
   if (hasScheme(trimmed)) {
     failValidation(
       `style guide '${trimmed}' is a remote URL; guides must be local files or bundled names`,
       'download the guide markdown into the workspace and pass its file path instead',
     );
   }
-  const allowed = opts?.allowedDir?.trim() ? opts.allowedDir.trim() : undefined;
+  const allowed = opts?.allowedDir?.trim() ? expandHomePath(opts.allowedDir.trim()) : undefined;
   const base = allowed ?? process.cwd();
   const candidate = path.isAbsolute(trimmed)
     ? path.resolve(trimmed)
@@ -224,7 +225,7 @@ function resolveFileGuide(ref: string, opts?: ResolveStyleGuideOptions): Resolve
       throw toError(
         'E_SANDBOX',
         `style guide '${trimmed}' resolves outside the allowed directory`,
-        `keep guide files inside the allowed directory (${canonicalAllowed}) and use a relative path. The command line takes another folder with --allowed-dir <dir>; an MCP client grants a folder as a root`,
+        folderRemedy(`keep guide files inside the allowed directory (${canonicalAllowed}) and use a relative path. The command line takes another folder with --allowed-dir <dir>; an MCP client grants a folder as a root`),
       );
     }
   }
@@ -262,7 +263,10 @@ export function resolveStyleGuide(
   }
   // The guide that a document gets when none is given can also be asked for by name.
   if (isBuiltInGuideName(trimmed)) {
-    return { config: createDefaultStyleGuide(), warnings: [], defaultsUsed: [], filePath: BUILT_IN_GUIDE_PATH };
+    const config = createDefaultStyleGuide();
+    // Asked for by name it must give what giving no guide gives: alerts and callouts keep their own colours, so it names no single theme.
+    delete config.callouts?.defaultTheme;
+    return { config, warnings: [], defaultsUsed: [], filePath: BUILT_IN_GUIDE_PATH };
   }
   return resolveBundledGuide(trimmed);
 }

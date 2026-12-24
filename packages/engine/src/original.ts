@@ -7,9 +7,9 @@ import { getRepoDir, getSidecarBytes, resolveHistoryMaxSidecarBytes } from './gi
 import { assertWriteTargetNoSymlink } from './sandbox/paths';
 
 /**
- * Why the original is not available: the history began before originals were kept (`predates-feature`), the capture failed or the original was too large for the history limit (`capture-failed`, `too-large`), the capture was never finished (`incomplete`), the stored copy fails its hash (`corrupt`), the path is not absolute or no bytes were given (`not-applicable`), or the history is still being set up (`initializing`).
+ * Why the original is not available: there is no history (`no-history`), the history began before originals were kept (`predates-feature`), the capture failed or the original was too large for the history limit (`capture-failed`, `too-large`), the capture was never finished (`incomplete`), the stored copy fails its hash (`corrupt`), the path is not absolute or no bytes were given (`not-applicable`), or the history is still being set up (`initializing`).
  */
-export type OriginalUnavailableReason = 'predates-feature' | 'capture-failed' | 'incomplete' | 'corrupt' | 'too-large' | 'not-applicable' | 'initializing';
+export type OriginalUnavailableReason = 'no-history' | 'predates-feature' | 'capture-failed' | 'incomplete' | 'corrupt' | 'too-large' | 'not-applicable' | 'initializing';
 /**
  * Whether the original bytes of a document are available. When they are, `sha256`, `bytes` and `capturedAt` describe them. When they are not, `reason` says why.
  */
@@ -274,7 +274,8 @@ export async function getOriginalInfo(docPath: string): Promise<OriginalInfo> {
   if (!path.isAbsolute(docPath)) return { available: false, reason: 'not-applicable' };
   const dir = originalDir(docPath);
   try {
-    if (!(await exists(dir))) return { available: false, reason: 'predates-feature' };
+    // No history at all is a different thing from a history that began before originals were kept.
+    if (!(await exists(dir))) return { available: false, reason: (await exists(path.join(getRepoDir(docPath), '.git'))) ? 'predates-feature' : 'no-history' };
     const snapshot = path.join(dir, SNAPSHOT_NAME);
     assertWriteTargetNoSymlink(snapshot);
     if (await exists(snapshot)) {

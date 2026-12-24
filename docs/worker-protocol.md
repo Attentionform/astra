@@ -39,6 +39,7 @@ One field of `inspect_document` belongs to this protocol and is not part of the 
 | `params` | An object: the parameters of the tool, as for the MCP tool of that name. Omitted means `{}`. |
 | `timeoutMs` | Optional time limit for this request, from the moment the worker has read it, including any wait for its turn. Default `defaultTimeoutMs`. |
 | `resultPath` | Optional absolute path inside an allowed folder. Symbolic links are resolved first: a link inside an allowed folder that leads out of it is refused with `E_SANDBOX`. The result is written there and the response names the file. |
+| `onlyRoots` | Optional list of folders. The request then reaches these folders and no other (only those inside what the worker allows; an empty list: no file at all). The Python SDK sends it for an agent's calls. |
 
 A response always has `"type":"response"` and the request's `id` (`null` when the line could not be read), and one of two forms:
 
@@ -59,6 +60,8 @@ Responses may arrive in a different order from the requests. Requests that name 
 | `ping` | none | `{"pong":true}` |
 | `tools` | none | `{"tools":[...]}` |
 | `cancel` | `{"id":"<id of the request>"}` | `{"cancelled":true}` when the request was still running or waiting, else `false` |
+| `open_bytes` | `{"path":"<staged .docx inside an allowed folder>","author":"...","stripMacros":false}` | `{"ok":true,"sessionId":"...","revision":1,"validation":{...}}`: the file is read once into a session with no path and no history, and the client may delete it. Not a tool |
+| `sanitize_copy` | `{"path":"<staged .docx>","outPath":"<file to write>", ...the choices of sanitize_document}` | `{"ok":true,"report":{...}}`: a cleaned copy of a file, written without opening a session. Not a tool |
 | `shutdown` | none | `{"closing":true}`; requests already accepted finish, then the worker closes the documents and exits |
 
 ## Errors

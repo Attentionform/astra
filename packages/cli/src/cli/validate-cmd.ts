@@ -1,7 +1,8 @@
-import { DocxParser, lintDocumentStyle, type StyleGuideConfig } from '@attentionform/astra-engine';
-import { chartXmlGetterForAst, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
+import { DocxParser, type StyleGuideConfig } from '@attentionform/astra-engine/internal';
+import { styleReport } from './style-report';
+import { summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
-import { failHuman, failWithCode, inferBatchCode } from './errors';
+import { cleanCliMessage, failHuman, failWithCode, inferBatchCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { macroFlagsUsageError, macroOptsFromFlags, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, withZipCeilingEnv, type ZipCeilingOverrides } from './io';
 import { resolveNamedGuide } from './named-files';
@@ -155,28 +156,7 @@ export async function cmdValidate(out: GlobalOpts, args: string[]): Promise<numb
         // Advisory style pass (read-only, best-effort): findings ride the
         // envelope but never flip the verdict — style is advisory, schema
         // is law.
-        let styleWarnings: Array<{ nodeId: string; rule: string; message: string }> = [];
-        try {
-          const guideParser = new DocxParser(buf, macroOpts);
-          const ast = await guideParser.getAST();
-          const zip = guideParser.getZipAdapter();
-          styleWarnings = lintDocumentStyle(
-            ast,
-            styleGuide,
-            chartXmlGetterForAst(ast, (part) => zip.readTextOrNull(part)),
-          );
-        } catch {
-          styleWarnings = [];
-        }
-        for (const w of styleWarnings) {
-          print(out, `STYLE ${w.rule} ${w.nodeId}: ${w.message.slice(0, 500)}`);
-        }
-        // Guide parse notes ride the same machine channel as lint findings
-        // (human STYLE-NOTE lines stay too): one entry per note so --json
-        // consumers never have to scrape stderr.
-        for (const note of guideParseNotes) {
-          styleWarnings.push({ nodeId: '(guide)', rule: 'guide-parse', message: note.slice(0, 500) });
-        }
+        const styleWarnings = await styleReport(out, buf, styleGuide, guideParseNotes, macroOpts);
         printJson(out, {
           ok: true,
           file,
@@ -214,8 +194,9 @@ export async function cmdValidate(out: GlobalOpts, args: string[]): Promise<numb
     printJson(out, {
       ok: false,
       file,
-      error: `[E_VALIDATION] "${file}" failed OOXML validation`,
       code: 'E_VALIDATION',
+      error: cleanCliMessage(`"${file}" failed OOXML validation`),
+      remedy: hint ? `${hint} Repair by hand what remains, for example in Word` : 'repair the document in Word and retry',
       errorCount: errors.length,
       ...target,
       ...(truncated ? { truncated: true, maxErrors } : {}),

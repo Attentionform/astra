@@ -13,7 +13,8 @@ import { BUILT_IN_GUIDE_PATH, DEFAULT_STYLE_GUIDE, resolveStyleGuide } from '@at
 describe('resolveStyleGuide with the built-in names', () => {
   it.each(['default', 'Default Corporate', 'DEFAULT', '  default corporate ', 'default-corporate', 'Default_Corporate'])('%j gives the built-in guide', (ref) => {
     const resolved = resolveStyleGuide(ref);
-    expect(resolved.config).toEqual(DEFAULT_STYLE_GUIDE);
+    // Asked for by name it names no single callout theme, so that alerts keep their own colours as they do with no guide.
+    expect(resolved.config).toEqual({ ...DEFAULT_STYLE_GUIDE, callouts: { ...DEFAULT_STYLE_GUIDE.callouts, defaultTheme: undefined } });
     expect(resolved.warnings).toEqual([]);
     expect(resolved.filePath).toBe(BUILT_IN_GUIDE_PATH);
   });

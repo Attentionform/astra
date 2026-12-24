@@ -8,7 +8,6 @@ describe('parseBatch: valid input', () => {
     const res = parseBatch({
       operations: [replace],
       sequential: true,
-      maxSteps: 5,
       maxRatio: 100,
       maxUncompressedBytes: 1_000_000,
       allowedDir: '/tmp/images',

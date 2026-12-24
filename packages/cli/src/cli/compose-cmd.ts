@@ -1,5 +1,6 @@
 import * as path from 'path';
-import { composeDocument, DocxParser, type StyleGuideConfig } from '@attentionform/astra-engine';
+import { styleReport } from './style-report';
+import { composeDocument, DocxParser, type StyleGuideConfig } from '@attentionform/astra-engine/internal';
 import { BASELINE_MAX_ERRORS, commitStateIfDiffersFromHead, summarizeStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { notePlaceholders, placeholdersOfWritten } from './placeholder-report';
@@ -11,7 +12,7 @@ import { extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistory
 import { type BackupState, ensureBackupCopy, resolveBackupPath } from './batch-cmd';
 import * as fsp from 'fs/promises';
 import * as fs from 'fs';
-import { markdownFolders, resolveNamedGuide } from './named-files';
+import { allowedDirError, markdownFolders, resolveNamedGuide } from './named-files';
 import { projectDefaults } from './config-cmd';
 
 const VALUE_FLAGS = ['--anchor', '--position', '--out', '--allowed-dir', '--style-guide'] as const;
@@ -73,6 +74,8 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
   if (positional.length !== 2) return usage(out, 'compose takes exactly two arguments: <docx> and <file.md|->');
   const [file, mdPath] = positional;
   if (allowMacros && stripMacros) return usage(out, macroFlagsUsageError());
+  const badFolder = allowedDirError('compose', [values['--allowed-dir']]);
+  if (badFolder !== undefined) return usage(out, badFolder);
   const anchor = values['--anchor'];
   const position = values['--position'];
   if (position !== undefined && position !== 'before' && position !== 'after') {
@@ -213,6 +216,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     composed.sampleBody === 'replaced' ? ', replaced the sample body' : composed.sampleBody === 'appended' ? ', appended after the sample body' : anchor !== undefined ? `, ${position ?? 'after'} ${anchor}` : ', at the end';
   print(out, `COMPOSED ${mdPath === '-' ? 'stdin' : mdPath} -> ${target} (applied=${composed.appliedCount}, new nodes=${createdNodeIds.length}${place})`);
   if (createdNodeIds.length > 0) print(out, `new node ids: ${createdNodeIds.slice(0, 40).join(', ')}${createdNodeIds.length > 40 ? `, ... (${createdNodeIds.length - 40} more)` : ''}`);
+  const styleFindings = await styleReport(out, buffer, styleGuide, styleWarnings, macroOpts);
   printJson(out, {
     ok: true,
     command: 'compose',
@@ -226,7 +230,7 @@ export async function cmdCompose(out: GlobalOpts, args: string[]): Promise<numbe
     ...(composed.warnings.length > 0 ? { composeWarnings: composed.warnings } : {}),
     ...(placeholdersRemaining.length > 0 ? { placeholdersRemaining } : {}),
     ...(styleGuide === 'legacy' ? { styleGuide: 'legacy' } : styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(styleGuide) } : {}),
-    ...(styleWarnings.length > 0 ? { styleWarnings } : {}),
+    ...(styleFindings.length > 0 ? { styleWarnings: styleFindings } : {}),
     ...(styleDefaultsUsed.length > 0 ? { styleDefaultsUsed } : {}),
     ...(history ? { history } : {}),
     ...toleratedFields(tolerated),

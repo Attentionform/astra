@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readdirSync } from 'node:fs';
 import AdmZip from 'adm-zip';
-import { DocxParser, OperationEngine, sanitizeDocxBuffer, validateDocxBuffer } from '@attentionform/astra-engine';
+import { DocxParser, OperationEngine, scrubDocxBuffer, validateDocxBuffer } from '@attentionform/astra-engine';
 import oracle from '../fixtures/word-tracked-sections-toc.json';
 
 interface Shape { paragraphs: { style: string | null; text: string; sectionBreak: boolean }[]; sections: number; fieldBegin: number; fieldEnd: number; fieldSeparate: number }
@@ -61,7 +61,7 @@ describe('sanitize with acceptAllRevisions on every file Word wrote with tracked
     for (const file of readdirSync(new URL(`../fixtures/${dir}/`, import.meta.url)).filter((f) => f.endsWith('.docx'))) {
       it(`${dir}/${file} leaves no revision and stays valid`, async () => {
         const input = readFileSync(new URL(`../fixtures/${dir}/${file}`, import.meta.url));
-        const result = sanitizeDocxBuffer(input, { acceptAllRevisions: true } as never) as unknown as { buffer?: Buffer };
+        const result = scrubDocxBuffer(input, { acceptAllRevisions: true } as never) as unknown as { buffer?: Buffer };
         const buffer = Buffer.isBuffer(result) ? result : result.buffer!;
         const xml = new AdmZip(buffer).readAsText('word/document.xml');
         expect(xml).not.toMatch(/<w:(?:ins|del|cellIns|cellDel|cellMerge|tblGridChange|trPrChange|tcPrChange|sectPrChange)[ >/]/);

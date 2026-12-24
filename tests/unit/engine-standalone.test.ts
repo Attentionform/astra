@@ -6,7 +6,7 @@ import {
   lintAndFixTypography,
   extractStylePalette,
   ToonGenerator,
-  sanitizeDocxBuffer,
+  scrubDocxBuffer,
   validateDocxBuffer,
 } from '@attentionform/astra-engine';
 import { seededBlank } from '../helpers/seeded-blank';
@@ -161,7 +161,7 @@ describe('@attentionform/astra-engine Headless Standalone Engine Suite', () => {
 
     // 9. Sanitize document metadata
     const rawDocxBuf = parser.rezip();
-    const { buffer: sanitizedBuffer, report } = sanitizeDocxBuffer(rawDocxBuf);
+    const { buffer: sanitizedBuffer, report } = scrubDocxBuffer(rawDocxBuf);
     expect(sanitizedBuffer).toBeDefined();
     expect(sanitizedBuffer.length).toBeGreaterThan(1000);
     expect(report.ok).toBe(true);

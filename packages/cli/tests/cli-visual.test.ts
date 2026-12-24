@@ -413,8 +413,8 @@ describe('visual LO-absent degrades fail-closed with a remedy', () => {
       const payload = JSON.parse(machined.stdout);
       expect(payload.ok).toBe(false);
       expect(payload.code).toBe('E_DEPENDENCY');
-      expect(String(payload.error)).toMatch(/LibreOffice/i);
-      expect(machined.stderr).toContain('[E_DEPENDENCY]');
+      expect(`${payload.error} ${payload.remedy}`).toMatch(/LibreOffice/i);
+      expect(machined.stderr).toBe('');
       expect(fs.existsSync(png2)).toBe(false);
     } finally {
       if (prevPath === undefined) delete process.env.PATH;

@@ -5,7 +5,7 @@ import git from 'isomorphic-git';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { AdmZip, DocxParser, createBlankDocxBuffer, initAstraRepo, commitChange, getHistory, isTrackedPackageFile, restoreOriginal, sanitizeDocxBuffer, captureHistoryState, historyChangedSince } from '@attentionform/astra-engine';
+import { AdmZip, DocxParser, createBlankDocxBuffer, initAstraRepo, commitChange, getHistory, isTrackedPackageFile, restoreOriginal, scrubDocxBuffer, captureHistoryState, historyChangedSince } from '@attentionform/astra-engine';
 const fault = vi.hoisted(() => ({ commit: false, afterCommit: false, stageThenFail: false, failRollback: false, backupCreate: false, replaceCalls: 0 }));
 vi.mock('../../packages/engine/src/git', async (importOriginal) => {
  const actual = await importOriginal<typeof import('../../packages/engine/src/git')>();
@@ -59,16 +59,16 @@ describe('engine exact-original restore',()=>{
   await fsp.writeFile(file,current);
   const currentExtras=Object.fromEntries([...currentParser.capturePackageSnapshot()].filter(([name])=>isTrackedPackageFile(name)));
   await commitChange(file,currentParser.readDocumentXml(),'remove macro package part',currentExtras);
-  const before=await fsp.readFile(file);const history=(await getHistory(file)).map(x=>x.oid);
+  const before=await fsp.readFile(file);const history=(await getHistory(file)).map(x=>x.commitId);
   await expect(restoreOriginal(file,{macroPolicy:{allowMacros:false}})).rejects.toThrow();
-  expect(await fsp.readFile(file)).toEqual(before);expect((await getHistory(file)).map(x=>x.oid)).toEqual(history);
+  expect(await fsp.readFile(file)).toEqual(before);expect((await getHistory(file)).map(x=>x.commitId)).toEqual(history);
   expect((await fsp.readdir(dir)).some(name=>name.includes('astra-restore-backup'))).toBe(false);
  });
  it('sanitizes the working file and later restores the exact original with removed review data',async()=>{
   const file=path.join(dir,'sanitize-restore.docx');const original=await fsp.readFile(path.join(__dirname,'../fixtures/word-revisions/delete-paragraph-comment-thread.docx'));
   const originalParser=new DocxParser(original);await originalParser.getAST();const originalExtras=Object.fromEntries([...originalParser.capturePackageSnapshot()].filter(([name])=>isTrackedPackageFile(name)));
   await initAstraRepo(file,originalParser.readDocumentXml(),originalExtras,original);
-  const sanitized=sanitizeDocxBuffer(original,{acceptAllRevisions:true}).buffer;const cleanZip=new AdmZip(sanitized);const cleanText=cleanZip.getEntries().map(entry=>entry.getData().toString('utf8')).join('\n');
+  const sanitized=scrubDocxBuffer(original,{acceptAllRevisions:true}).buffer;const cleanZip=new AdmZip(sanitized);const cleanText=cleanZip.getEntries().map(entry=>entry.getData().toString('utf8')).join('\n');
   expect(cleanZip.getEntries().some(entry=>/comments/i.test(entry.entryName))).toBe(false);
   const originalComments=new AdmZip(original).readAsText('word/comments.xml');const firstComment=originalComments.match(/<w:t[^>]*>([^<]+)<\/w:t>/)?.[1];
   expect(firstComment).toBeTruthy();expect(cleanText).not.toContain(firstComment!);
@@ -80,26 +80,26 @@ describe('engine exact-original restore',()=>{
   expect(new AdmZip(await fsp.readFile(file)).readAsText('word/comments.xml')).toContain(firstComment!);
  });
  it('refuses before replacement when the recovery backup cannot be created',async()=>{
-  const s=await setup();const before=await fsp.readFile(s.file);const hist=(await getHistory(s.file)).map(x=>x.oid);fault.backupCreate=true;
+  const s=await setup();const before=await fsp.readFile(s.file);const hist=(await getHistory(s.file)).map(x=>x.commitId);fault.backupCreate=true;
   await expect(restoreOriginal(s.file)).rejects.toThrow('injected backup creation failure');
-  expect(await fsp.readFile(s.file)).toEqual(before);expect((await getHistory(s.file)).map(x=>x.oid)).toEqual(hist);
+  expect(await fsp.readFile(s.file)).toEqual(before);expect((await getHistory(s.file)).map(x=>x.commitId)).toEqual(hist);
   expect((await fsp.readdir(dir)).some(x=>x.includes('astra-restore-backup'))).toBe(false);
  });
  it('rolls back disk and preserves history when the commit fails',async()=>{
-  const s=await setup();const hist=(await getHistory(s.file)).map(x=>x.oid);fault.commit=true;
+  const s=await setup();const hist=(await getHistory(s.file)).map(x=>x.commitId);fault.commit=true;
   await expect(restoreOriginal(s.file)).rejects.toThrow('injected commit failure');
-  expect(await fsp.readFile(s.file)).toEqual(s.edited);expect((await getHistory(s.file)).map(x=>x.oid)).toEqual(hist);
+  expect(await fsp.readFile(s.file)).toEqual(s.edited);expect((await getHistory(s.file)).map(x=>x.commitId)).toEqual(hist);
   expect((await fsp.readdir(dir)).filter(x=>x.includes('astra-restore-backup'))).toEqual([]);
  });
  it('reports that history changed if a commit fails after advancing head',async()=>{
-  const s=await setup();const hist=(await getHistory(s.file)).map(x=>x.oid);fault.afterCommit=true;
+  const s=await setup();const hist=(await getHistory(s.file)).map(x=>x.commitId);fault.afterCommit=true;
   await expect(restoreOriginal(s.file)).rejects.toThrow('History changed despite failure');
   expect(await fsp.readFile(s.file)).toEqual(s.edited);expect((await getHistory(s.file)).length).toBe(hist.length+1);
  });
  it('detects a changed Git index even if the branch head did not advance',async()=>{
-  const s=await setup();const hist=(await getHistory(s.file)).map(x=>x.oid);fault.stageThenFail=true;
+  const s=await setup();const hist=(await getHistory(s.file)).map(x=>x.commitId);fault.stageThenFail=true;
   await expect(restoreOriginal(s.file)).rejects.toThrow('History changed despite failure');
-  expect(await fsp.readFile(s.file)).toEqual(s.edited);expect((await getHistory(s.file)).map(x=>x.oid)).toEqual(hist);
+  expect(await fsp.readFile(s.file)).toEqual(s.edited);expect((await getHistory(s.file)).map(x=>x.commitId)).toEqual(hist);
  });
  it('retains and reports the recovery backup when rollback fails',async()=>{
   const s=await setup();fault.commit=true;fault.failRollback=true;

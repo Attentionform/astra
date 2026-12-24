@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
 import { DocxParser, OperationEngine, createBlankDocxBuffer } from '@attentionform/astra-engine';
-import { sanitizeDocxBuffer } from '../../packages/engine/src/sanitizer';
+import { scrubDocxBuffer } from '../../packages/engine/src/sanitizer';
 
 function documentWithRevisions(overrideBody?: string): Buffer {
   const zip = new AdmZip(createBlankDocxBuffer('blank'));
@@ -300,7 +300,7 @@ describe('revision resolution', () => {
     const zip = new AdmZip(createBlankDocxBuffer('blank'));
     const xml = zip.readAsText('word/document.xml').replace(/<w:body>[\s\S]*?(<w:sectPr)/, `<w:body>${body}$1`);
     zip.updateFile('word/document.xml', Buffer.from(xml));
-    const { buffer } = sanitizeDocxBuffer(zip.toBuffer(), { acceptAllRevisions: true });
+    const { buffer } = scrubDocxBuffer(zip.toBuffer(), { acceptAllRevisions: true });
     const cleanZip = new AdmZip(buffer);
     const cleanDoc = cleanZip.readAsText('word/document.xml');
     expect(cleanDoc).not.toContain('SecretAuthor');

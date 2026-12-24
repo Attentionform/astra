@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
 import { inEveryLayer } from '../helpers/layers';
+import { withAdvice } from '../helpers/advice';
 
 const para = (text: string): object => ({ action: 'insert', type: 'paragraph', anchor: 'end', text, id: text });
 const newSection: object = { action: 'insert', type: 'sectionBreak', anchor: 'end' };
@@ -76,7 +77,7 @@ describe('page numbering per section', () => {
   });
 
   it('refuses a start number without a section when there are several', async () => {
-    await expect(made([...two, { action: 'pageSetup', pageNumberStart: 1 }])).rejects.toThrow(/E_VALIDATION.*sectionIndex/s);
+    await expect(withAdvice(made([...two, { action: 'pageSetup', pageNumberStart: 1 }]))).rejects.toThrow(/E_VALIDATION.*sectionIndex/s);
   });
 
   it('is the same through every layer', async () => {

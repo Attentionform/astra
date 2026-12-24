@@ -39,9 +39,9 @@ describe('Validator version sync (Milestone M5)', () => {
     }
   });
 
-  it('consuming packages declare semver range matching wrapper version', () => {
+  it('consuming packages name the exact wrapper version of the release', () => {
     const pkg = JSON.parse(fs.readFileSync(wrapperPkgPath, 'utf8'));
-    const expectedRange = `^${pkg.version}`;
+    const expectedRange = `${pkg.version}`;
     const consumers = ['engine', 'cli', 'mcp-server'];
 
     for (const name of consumers) {

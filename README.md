@@ -31,7 +31,7 @@ ASTra is built for companies automating Word documents or building document edit
 
 1. **Changes you can trust:** every batch applies all or none, edits can be written as Word tracked changes, history lets you revert saved states, and each save is checked against the Office Open XML schema.
 2. **One behavior everywhere:** assistant (MCP), terminal, Python, and TypeScript run the same engine, and HTTP server mode serves the same tools.
-3. **Runs where you run it:** on your machine or your own server, with no Word required, no telemetry, and no document sent to Attentionform.
+3. **Runs where you run it:** on your machine or your own server, with no Word required, no telemetry, and no document sent to Attentionform. The one request ASTra makes on its own is a daily check for a newer version; it carries nothing about you or a document, and `astra update --notice off` or `ASTRA_UPDATE_CHECK=off` turns it off.
 
 ## Complete example
 

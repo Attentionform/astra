@@ -62,7 +62,7 @@ Usage: astra [--json] [--verbose] [--office-version <version>] [--version] [--he
 Commands (exit 0 ok · 1 operational failure · 2 usage):
   inspect  <docx> [--fidelity outline|compact|standard|full | --outline] [--section <id>] [--max-text <n>] [--width <n>] [--wrap] [--offset <n> --limit <n> | --around <id> [--window <n>]] [--max-tokens <n>] [--include comments|revisions|placeholders[,...]] [--review-offset <n>] [--review-limit <n>] [--revision <id>] [--comment <id>] [--no-legend] [--visual] [--page <n>] [--format png|jpeg] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
   validate <docx> [--max-errors <n>] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--style-guide <name|path>]
-  sanitize <in.docx> <out.docx> [--client-safe] [--redact-pii] [--zero-retention] [--replacement-author <name>] [--accept-all-revisions] [--strip-comments] [--metadata-only] [--keep-revisions] [--keep-comments] [--force]
+  sanitize <in.docx> <out.docx> [--profile recipient] [--revisions accept|keep] [--comments remove|keep] [--macros strip|keep] [--redact-pii] [--replacement-author <name>] [--force]
   batch    <docx> [<ops.json|->] [--target-text <needle> --append <text>] [--append <text>] [--out <docx>] [--force] [--sequential|--no-sequential] [--no-validate] [--strict] [--no-history] [--schema [<action>]] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--dry-run] [--backup[=<path>]] [--matrix <vars.csv>] [--reproducible|--no-reproducible] [--author <name>] [--stream [--on-error abort|continue] [--max-errors <n>]] [--style-guide <name|path>]
   replace  <docx> "old text" "new text" [--all] [--track-changes] [--dry-run] [--out <docx>]
   append   <docx> "text" [--after "heading text"] [--track-changes] [--dry-run] [--out <docx>]
@@ -81,14 +81,15 @@ Commands (exit 0 ok · 1 operational failure · 2 usage):
   session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]
   stats    <docx>
   visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]
-  history  <docx> [--init|--track|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]
+  history  <docx> [--init|--track|--record|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]
   preview-revert <docx> [--steps <n>]
   revert   <docx> [--steps <n>]
   redo     <docx>
   help     <command>, or help <operation> for the keys and an example of a batch operation (insert, table, style, pageSetup and so on)
   mcp      [--allowed-dir <dir>] [options of astra-mcp-server]  (serve the tools to an agent on standard input and output)
-  setup    [--assistants <names|all|none>] [--allowed-dir <dir>] [--no-skill] [--no-mcp] [--yes] | --remove  (connect ASTra to your AI assistants; asks when run in a terminal)
   mcp      add <assistant|all> [--allowed-dir <dir>] | remove <assistant|all> | list  (put that server into the settings of an AI assistant)
+  setup    [--assistants <names|all|none>] [--allowed-dir <dir>] [--no-skill] [--no-mcp] [--yes] | --remove  (connect ASTra to your AI assistants; asks when run in a terminal)
+  update   [--check] [--version <x.y.z>] [--yes] [--this-only] | --notice on|off  (update every ASTra program on this computer; asks first)
   serve    --http [--host <addr>] [--port <n>] [--token-file <file>] [limits]  (the tools over HTTP for a web or mobile client; see docs/server-mode.md)
   --stdio-worker [--allowed-dir <dir>] [--max-documents <n>] [--max-memory-mb <n>] [--show-paths]  (a JSON-lines worker on standard input and output; see docs/worker-protocol.md)
 
@@ -99,9 +100,7 @@ Ops file for batch: { "operations": [ ... ], "sequential": true } or a bare [ ..
 Batch shortcuts (no ops file, no ids): `--target-text <needle> --append <text>` replaces one text-matched node;
   lone `--append <text>` inserts a final paragraph. Both share the ops-file validation/rollback/exit codes.
 Single edit = 1-item batch. Failed batches roll back and never write.
-Sanitize is fail-closed: bare `sanitize in out` keeps body text (metadata/rsids/authors/comments/revisions still stripped);
-  add --redact-pii (or --client-safe bundle) for body PII redaction. Lone --redact-pii carries the metadata preset.
-Sanitize --json carries survivors as warnings:[...] (bare and --metadata-only always warn; absent only when fully redacted and clean).
+Sanitize removes metadata and keeps the text; a document with tracked changes, comments or macros also needs --profile recipient, or --revisions/--comments/--macros.
 Create/import refuse to overwrite without --force; batch/compose/normalize/export/visual --out targets do too (exit 2 naming the file).
 Inspect --visual adds spatial telemetry (<500 tok) + one headless page render (--page, PNG default, JPEG opt-in); missing renderer or Poppler degrades with E_DEPENDENCY hint.
 Rendering: --renderer auto|word|libreoffice picks the DOCX-to-PDF program (auto is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; word is Windows only and never falls back), --pdf-to-image auto|windows|poppler picks the page-image program (Windows: auto tries the built-in renderer, then Poppler); env ASTRA_RENDERER, ASTRA_PDF_TO_IMAGE. Network references in a document are not loaded unless --allow-network-references (env ASTRA_ALLOW_NETWORK_REFERENCES=1). Without --show-markup, Word draws the content only (tracked changes as if accepted, no comments) and LibreOffice draws tracked changes, deleted text included, but no comments; --show-markup (env ASTRA_SHOW_MARKUP=1) draws tracked changes and comments in both. That view scales pages, and the output shows author names, deleted text and comments.
@@ -114,7 +113,7 @@ The following flags apply to every subcommand:
 
 | Flag | Description |
 |---|---|
-| `--json` | Outputs machine-readable JSON on `stdout`. Human text and banners are suppressed. Diagnostics are routed to `stderr`. |
+| `--json` | Outputs machine-readable JSON on `stdout`. Human text and banners are suppressed. A failure is `{"ok":false,"code":"E_...","error":"...","remedy":"..."}`, with nothing on `stderr` unless `--verbose` is also given. |
 | `--verbose` | Emits detailed timing, parse phases, and debug information on `stderr`. |
 | `--version` | Displays current ASTra CLI version and exits with `0`. |
 | `--help`, `-h` | Displays detailed usage and flag explanations for any subcommand. |
@@ -145,7 +144,7 @@ Every command uses the same exit codes, so scripts and CI jobs can rely on them:
 
 - **A save never adds a validation error:** Saving is refused with `E_VALIDATION`, and the original file is left untouched, when the result has a schema (ISO/IEC 29500) validation error that the file did not already have. A file that already had validator errors can still be saved when the save adds none; the CLI prints a note with the count. `--strict` refuses every save while the result still has validator errors.
 - **Fail-closed operations:** Operations that mutate or export files (`batch`, `sanitize`, `export`) validate document integrity before writing to disk. Both `sanitize` and PDF `export` refuse invalid or schema-corrupted input upfront with exit code 1 (`E_VALIDATION`).
-- **CLI `sanitize` vs MCP `sanitize_document`:** CLI `sanitize` is a one-shot raw scrub operating directly on archive parts. In contrast, MCP `sanitize_document` followed by `save_document` runs through the full document save pipeline, so the resulting file bytes can differ. Both remove the same categories of information.
+- **One sanitize rule:** the command line, `sanitize_document` and both SDKs remove and keep the same things by the same choices.
 - **Paragraph borders:** `style` takes `borderTop`, `borderBottom`, `borderLeft`, `borderRight` and `borderBox` (all four sides; a single side given beside it wins). Each is `{ "style", "sz", "color", "space" }`, all optional: the line (`single`, `thick`, `double`, `dotted`, `dashed`, `dotDash`, `dotDotDash`, `triple`, `wave`, `dashSmallGap`, or `none` to remove it), its width in eighths of a point (default 12, which is 1.5 pt), its colour (default `CBD5E1`) and the distance to the text in points, 0 to 31 (default 1). A key you leave out takes its default, also when the paragraph already has that border. A rule under a title: `{ "action": "style", "target": "…", "borderBottom": { "sz": 24, "color": "1F4E79", "space": 8 } }`.
 - **Fill, capitals, letter spacing and tab stops:** `style` takes `fill` (the paragraph's background, a colour, or `"none"`), `caps` and `smallCaps` (`false` turns them off over the style too), `letterSpacing` (twips or `"1pt"`; negative is tighter) and `tabStops` (`[{ "position": "432pt", "align": "right", "leader": "dot" }]`, measured from the left margin; the list replaces the paragraph's own, `[]` removes it). A label: `{ "action": "style", "target": "…", "fill": "1F3A5F", "color": "FFFFFF", "caps": true, "letterSpacing": "1pt" }`.
 - **Spacing and indent units:** `spacingBefore`, `spacingAfter`, `indentLeft`, `indentRight`, `indentFirstLine` and `indentHanging` are in twips (20 per point, so `240` is 12 pt). A string in points such as `"12pt"` is accepted and converted; any other unit is refused. `lineSpacing` is a separate unit, in 240ths of a line (`240` = single, `360` = 1.5).
@@ -420,56 +419,44 @@ A table of a header or footer is named `header:table:1` or `footer:table:1` (`he
 
 ### 4.4 Privacy & Sanitization (`astra sanitize`)
 
-Scrubs sensitive metadata, edit history, comments, and PII from `.docx` documents prior to public distribution or legal submission.
+Writes a copy of a document without what it carries unseen, before you send it to someone.
 
 ```bash
-# Standard sanitization: strips author names, RSIDs, comments, and core metadata
-astra sanitize internal_draft.docx public_version.docx
+# For a recipient: accept tracked changes, remove comments and macros
+astra sanitize internal_draft.docx for_client.docx --profile recipient
 
-# Client-Safe: strips metadata AND redacts body PII (emails, phone numbers)
-astra sanitize internal_draft.docx client_ready.docx --client-safe
+# The same, and replace emails and phone numbers in the text with [redacted]
+astra sanitize internal_draft.docx for_client.docx --profile recipient --redact-pii
 
-# Metadata-only: scrubs file properties and keeps the body text. It is the same as bare `sanitize`,
-# so it also accepts tracked changes and removes comments (see the table below)
-astra sanitize internal_draft.docx legal_submittal.docx --metadata-only
-
-# Scrub the metadata but keep the review history (tracked changes and comments), authors emptied
-astra sanitize internal_draft.docx for_counsel.docx --keep-revisions --keep-comments
+# A redline for the other side: keep the tracked changes, remove the comments
+astra sanitize internal_draft.docx redline.docx --revisions keep --comments remove
 ```
 
-**Cross-surface note (CLI vs MCP):** CLI `sanitize` is a one-shot raw scrub operating directly on document archive parts. In contrast, MCP `sanitize_document` followed by `save_document` runs through the full document save pipeline, so the resulting file bytes can differ. Both remove the same categories of information; neither replaces a human review of the final file.
+**Always removed:** author names, edit-session ids, document properties (title, subject, keywords, description, category, status, company, manager, template name, editing time and all custom properties), dates, picture metadata, document variables, the path of an attached template, and the properties of embedded workbooks. In data stored beside the document (`customXml`), email addresses, phone numbers and author fields are removed. The visible text is not changed.
 
-**Input validation:** `sanitize` refuses invalid or schema-corrupted input upfront with exit code 1 (`E_VALIDATION`). It will never scrub or write out an invalid document.
+**Removed only with `--redact-pii`:** personal data in the text, in the cells of embedded workbooks, and in the addresses of links and fields (a `mailto:` link keeps its address without this flag). Names inside ordinary text are never detected, so read a document before you send it.
 
-**Sanitization Modes:**
-| Mode / Flag | Core Properties | RSID / Edit Session Tags | Comments | Tracked Changes | Body PII (Emails/Phones) |
-|---|:---:|:---:|:---:|:---:|:---:|
-| Bare `sanitize` | Scrubbed | Scrubbed | Scrubbed | Accepted | **Preserved** |
-| `--client-safe` | Scrubbed | Scrubbed | Scrubbed | Accepted | **Redacted** |
-| `--metadata-only` | Scrubbed | Scrubbed | Scrubbed | Accepted | **Preserved** |
-| `--keep-revisions` | Scrubbed | Scrubbed | Scrubbed | **Kept** | **Preserved** |
-| `--keep-comments` | Scrubbed | Scrubbed | **Kept** | Accepted | **Preserved** |
-| `--keep-revisions --keep-comments` | Scrubbed | Scrubbed | **Kept** | **Kept** | **Preserved** |
+**Said by you:** a document that holds tracked changes, comments or macros is refused until you say what to do with each. Nothing is written, the exit code is 1, and the error (`E_NEEDS_CHOICE`) counts what was found. With `--json` it also has `found` and `requiredOptions`.
 
-`--metadata-only` is the same as bare `sanitize`: comments are scrubbed and tracked changes are accepted, so deleted text is removed and the body text that remains is kept. It does not preserve review history. If a tracked change cannot be accepted safely, the command fails with `E_VALIDATION` and writes no file. To keep tracked changes or comments, add `--keep-revisions` or `--keep-comments` (or both). They turn off one step of the preset and change nothing else, so the properties, the authors and the edit-session tags are still scrubbed. They combine with `--metadata-only`, `--client-safe` and `--redact-pii`; with `--client-safe` or `--redact-pii` the personal data inside deleted and inserted text and inside comments is redacted too. Bare, `--metadata-only`, `--client-safe` and `--redact-pii` accept tracked changes and remove comments unless a keep flag is given.
-
-**Links that carry personal data go.** When the body PII is redacted, a link to a mail address or a phone number (`mailto:`, `tel:`, `sms:`, `callto:`, `fax:`), or a web link with an email address in it, is removed with its target; the link text stays, redacted like the rest of the body. Web links without personal data are kept.
-
-**Kept review history is still readable.** A kept tracked deletion still holds the deleted text, so a file made with `--keep-revisions` shows what was removed. The dates of kept revisions and comments stay in the file; only the authors are emptied. The command prints a warning that says so whenever it keeps something. With `--keep-comments` alone, a comment that is anchored on text that accepting a tracked deletion removes is removed with that text, as it is in Word; comments on text that stays are kept.
-
-**CLI and MCP have opposite defaults.** The CLI presets accept tracked changes and remove comments unless you keep them. The MCP tool `sanitize_document` keeps both unless you pass `acceptAllRevisions` or `stripComments`.
-
-**Additional Options:**
-| Flag | Description |
+| Flag | What it does |
 |---|---|
-| `--zero-retention` | Cleans document properties and sets empty creator tags. When comments are kept, the account ids of the commenters in `word/people.xml` are redacted too. |
-| `--replacement-author <name>` | Replaces revision author tags with a generic moniker (e.g. `"Reviewer"`). When comments are kept, the account ids of the commenters in `word/people.xml` are redacted too. |
-| `--accept-all-revisions` | Force-accepts all tracked insertions and deletions. If revision markup remains that cannot be resolved safely, the command fails with `E_VALIDATION` (exit code 1), names the part and the kinds, and writes no output file. Bare `sanitize`, `--client-safe` and `--metadata-only` accept revisions as well and fail the same way. |
-| `--strip-comments` | Strips all comments and every comment part (comments, extended, IDs, extensible and people), with their relationships and content types. |
-| `--keep-revisions` | Keeps tracked changes instead of accepting them. With the bare command, `--client-safe`, `--metadata-only` or `--redact-pii` the rest of the preset still applies. With `--accept-all-revisions` it is a usage error (exit code 2) and no file is written. |
-| `--keep-comments` | Keeps comments instead of removing them. The author names are emptied and the commenters' account ids in `word/people.xml` are redacted. With `--strip-comments` it is a usage error (exit code 2) and no file is written. |
+| `--profile recipient` | `--revisions accept --comments remove --macros strip`. A flag given beside it wins. |
+| `--revisions accept\|keep` | Accept all tracked changes (deleted text goes), or leave them. A kept deletion is still readable in the file. |
+| `--comments remove\|keep` | Remove every comment, or keep them. Kept comments lose their authors and the commenters' account ids. |
+| `--macros strip\|keep` | Remove macros and active content, or keep them (the output must be named `.docm` or `.dotm`). |
+| `--redact-pii` | Replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with `[redacted]`, also in kept tracked text and comments. It does not look for names, postal addresses or other national ID numbers. |
+| `--replacement-author <name>` | Write this name over tracked-change and comment authors. |
+| `--force` | Replace the output file when it exists. |
 
-The result line names `metadataOnly` only when `--metadata-only` was given. With `--json` the result carries `keptRevisions` and `keptComments` (true when the run left tracked changes or comments in the file, whether or not the file had any) and, only for a run that used the flag, `metadataOnly: true`. A run with `--metadata-only` that accepted tracked changes or removed comments also prints one note on stderr that names `--keep-revisions` and `--keep-comments`.
+**Links that carry personal data go.** With `--redact-pii`, a link to a mail address or a phone number (`mailto:`, `tel:`, `sms:`, `callto:`, `fax:`), or a web link with an email address in it, is removed with its target; the link text stays, redacted like the rest.
+
+Accepting can fail: when tracked-change markup cannot be resolved safely, the command exits 1 with `E_VALIDATION`, names the part, and writes nothing. A comment anchored on text that accepting removes goes with that text, as in Word.
+
+**The same rule everywhere.** `sanitize_document` (MCP), `Document.sanitize` (TypeScript) and `doc.sanitize` (Python) remove and keep the same things by the same choices.
+
+**Input validation:** `sanitize` refuses invalid input with exit code 1 (`E_VALIDATION`) and writes nothing.
+
+**History:** the `.astra` folder beside a file keeps earlier versions. Sanitizing does not remove them; do not ship that folder.
 
 ---
 
@@ -643,24 +630,60 @@ astra mcp remove all
 | `cursor` | Cursor | `~/.cursor/mcp.json` |
 | `vscode` | VS Code (Copilot) and Copilot CLI | `~/.copilot/mcp-config.json` (or in `$COPILOT_HOME`) |
 
-Only the `astra` entry is written. The file is first copied to `<file>.astra-backup`, comments and other settings stay, and a file that is not valid JSON is left as it is. `--allowed-dir` (repeatable) names the folders the assistant may read and write through ASTra; without it that is your Documents folder. Restart the assistant afterwards.
+Only the `astra` entry is written. The file is first copied to `<file>.astra-backup`, comments and other settings stay, and a file that is not valid JSON is left as it is. `--allowed-dir` (repeatable) names the folders the assistant may read and write through ASTra; without it that is your Documents folder (on Windows, the one Windows names, also when OneDrive has moved it). Restart the assistant afterwards.
 
 ---
 
 ### 4.6.3a Connect your assistants in one step (`astra setup`)
 
-`astra setup` does the two things above for every assistant at once. In a terminal it lists the assistants it found, asks which to set up and which folder they may read and write, installs the skill, adds the MCP server and ends with what `astra doctor` says. The install scripts of the program run it after installing.
+`astra setup` does the two things above for every assistant at once. In a terminal it lists the assistants it found, asks which to set up and which folders they may read and write (one at a time, Enter on an empty line to finish), installs the skill, adds the MCP server and ends with what `astra doctor` says. The install scripts of the program run it after installing.
 
 ```bash
 astra setup                                                        # asks
 astra setup --yes                                                  # every assistant found, the Documents folder
 astra setup --assistants claude,cursor --allowed-dir ~/contracts   # asks nothing
+astra setup --allowed-dir ~/Documents --allowed-dir ~/Desktop      # two folders: repeat the flag
 astra setup --remove                                               # takes out what it put in
 ```
 
-`--no-skill` and `--no-mcp` leave one half out. Where two assistants read the same skill folder, the skill is copied once. `--remove` takes out the skill folders that ASTra made and only those `astra` entries that start this same program.
+`--allowed-dir` names all the folders of the assistants you set up: it replaces the list they had, and without it they keep theirs. When the server refuses a path, it names the allowed folders, writing your home folder as `~` so that your account name does not go into the chat; `~/…` (on Windows `~\…` too) is read the same way in a tool call.
+
+`--no-skill` and `--no-mcp` leave one half out. Where two assistants read the same skill folder, the skill is copied once. `--remove` takes out the skill folders that ASTra made, the `astra` entries that start this same program, and ASTra entries whose program is gone (after a Node.js upgrade, say). It names the entries it leaves.
+
+If there is more than one copy of ASTra on the computer (the installed program and a global npm package, say), setup lists them and asks whether to remove the others. Nothing is removed without a yes. If you keep them, it does not ask again.
+
+### Update (`astra update`)
+
+```bash
+astra update                  # lists the copies, asks, updates
+astra update --check          # lists the copies and the newest version; changes nothing
+astra update --yes            # no question (required without a terminal)
+astra update --this-only      # only the copy that runs this command
+astra update --version 0.6.0  # a named version, also an older one
+astra update --notice off     # no notice about new versions
+```
+
+It updates every ASTra program in use: those on `PATH` and those that the settings of your assistants start. The installed program is updated by the install script of the new release, fetched over HTTPS from the releases; that script checks the program archive against `SHA256SUMS`. `ASTRA_DOWNLOAD_BASE` names another release address, which the command prints first and from which it reads releases only over HTTPS, from a `file://` folder of this computer, or over plain HTTP from this computer itself. A global npm package is updated by the npm that installed it, with its registry and proxy settings. Then the skill is refreshed; each assistant keeps its folders. Restart the assistants afterwards.
+
+It does not touch packages that a project depends on (npm, pip) or Docker images: update those in their project. For an entry that runs a pinned version through `npx`, and for Homebrew or WinGet, it says what to run.
+
+**Notice about new versions.** At most once a day, ASTra asks GitHub (installed program) or your npm registry (npm) for the newest version number. The request carries nothing about you or your documents. At a terminal you see one line a day. The MCP server adds one line to the first reply of a session, so that the assistant can tell you. There is no check with `--json`, in scripts without a terminal, under `CI`, in the HTTP server, in the worker or in the SDKs. `astra update --notice off` or `ASTRA_UPDATE_CHECK=off` turns it off.
 
 ---
+
+### Update and uninstall, for each way of installing
+
+| Installed with | Update | Uninstall |
+|---|---|---|
+| The install script, Linux and macOS | `astra update` | `curl -fsSL https://github.com/Attentionform/astra/releases/latest/download/install.sh \| sh -s -- --uninstall` |
+| The install script, Windows | `astra update` | `& ([scriptblock]::Create((irm https://github.com/Attentionform/astra/releases/latest/download/install.ps1))) -Uninstall` |
+| `npm install -g` | `astra update` | `astra setup --remove`, then `npm uninstall -g @attentionform/astra` |
+| `pip install attentionform-astra` | `pip install --upgrade attentionform-astra` | `pip uninstall attentionform-astra` |
+| The engine package in a project | `npm install @attentionform/astra-engine@latest` in that project | `npm uninstall @attentionform/astra-engine` |
+| The container image | build the image from the newer release archive and start a new container ([Server mode](server-mode.md)) | `docker rm` and `docker image rm` |
+| Homebrew or WinGet | with that tool | `astra setup --remove`, then with that tool |
+
+The install script takes out what `astra setup` put into your assistants before it removes the program. `npm` does not, so run `astra setup --remove` first; after `npm uninstall` there is no program left to do it. Your documents and their `.astra` history folders are never removed. Close your assistants before an update, or restart them after it: a server that is running keeps the old version until it starts again.
 
 ### 4.6.4 Edit session (`astra session`)
 
@@ -709,6 +732,8 @@ astra export doc.docx --format markdown -o doc.md
 | `--format` | `pdf\|html\|markdown\|md` | Output format. |
 | `-o <outPath>` | `string` | Output file path (defaults to stdout for markdown/html). |
 | `--require-verified-toc` | `flag` | PDF only: write nothing unless the page numbers of the table of contents are verified (or the document has none). See [Page numbers of a table of contents](#page-numbers-of-a-table-of-contents). |
+
+**Render failures:** LibreOffice has 30 seconds to make a PDF, all attempts together (a document with a table of contents is made up to three times, each with that limit; page images of `visual` and `inspect --visual` have 60). When it fails or does not finish, ASTra ends it with its helper processes, writes nothing and reports `E_RENDER`.
 
 **Input validation:** PDF `export` (and other format exports) refuses invalid or corrupted input upfront with exit code 1 (`E_VALIDATION`). Validation occurs before invoking conversion pipelines.
 
@@ -874,6 +899,9 @@ astra history report.docx
 # Initialize history tracking baseline on an untracked document
 astra history report.docx --init
 
+# Another program changed the file: add it to the history before you revert or redo
+astra history report.docx --record
+
 # List a window of the commits (the reply gives nextOffset when more follow)
 astra history report.docx --limit 10 --offset 10
 ```
@@ -919,7 +947,7 @@ When a document first receives a history, ASTra reads its bytes from disk before
 
 The original is the file at that path when its history is created. If a save writes to a different path that already holds a document with no history (Save As onto an existing file), the bytes that were overwritten become the retained original of the new history, and a later restore returns them. `--restore-original --allow-macros` is needed when the original carries macro parts, as for any command that opens such a file; export never opens the file and needs no flag.
 
-If any check fails, ASTra reports why (`original.reason`, for example `predates-feature`, `capture-failed`, `incomplete` or `initializing`) and never substitutes another file. The stored original is a plain copy of the input, so it can hold text, names and metadata that you later removed from the working document; sanitizing the working file does not change it. It also counts toward the history quota. Where the filesystem cannot confirm that a directory update reached storage, restore reports `durabilityUnconfirmed`. ASTra does not test power-loss durability. Storing and exporting an original uses a hard link to publish the finished file exactly once, so a location whose filesystem does not support hard links (some network shares and FAT or exFAT volumes) cannot hold an original; capture then fails with an explicit reason, or export asks for another directory. A history folder copied with a tool that skips hidden folders loses the original.
+If any check fails, ASTra reports why (`original.reason`, for example `no-history`, `predates-feature`, `capture-failed`, `incomplete` or `initializing`) and never substitutes another file. The stored original is a plain copy of the input, so it can hold text, names and metadata that you later removed from the working document; sanitizing the working file does not change it. It also counts toward the history quota. Where the filesystem cannot confirm that a directory update reached storage, restore reports `durabilityUnconfirmed`. ASTra does not test power-loss durability. Storing and exporting an original uses a hard link to publish the finished file exactly once, so a location whose filesystem does not support hard links (some network shares and FAT or exFAT volumes) cannot hold an original; capture then fails with an explicit reason, or export asks for another directory. A history folder copied with a tool that skips hidden folders loses the original.
 
 #### One writer per document
 
@@ -951,7 +979,7 @@ astra preview-revert report.docx --steps 1
 
 ```text
 revert dry-run: 1 commit back
-target oid: 3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b
+target commit: 3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b
 ```
 
 **Options:**
@@ -1029,7 +1057,7 @@ done
 astra doctor
 ```
 
-Reading and editing need nothing but ASTra. Page images and PDF need LibreOffice with Poppler, or Microsoft Word on Windows. `doctor` checks the validator, those programs, the history folder and `astra.json`, and prints the command that installs what is missing. It exits 1 only when something that ASTra needs is broken.
+Reading and editing need nothing but ASTra. Page images and PDF need LibreOffice with Poppler, or Microsoft Word on Windows. `doctor` checks the validator, those programs, the history folder and `astra.json`, and prints the command that installs what is missing. It also reports assistant entries whose program is gone, a skill from another version, and more than one copy of ASTra. It exits 1 only when something that ASTra needs is broken.
 
 ## Project defaults (`astra.json`)
 
@@ -1209,7 +1237,7 @@ A `> [!TAG]` alert composes to a callout and keeps bold, italic, code and links 
 
 ### Diagnostics contract (`styleWarnings` vs stderr)
 
-Guide-parse notes (bad hex, unknown theme/version, duplicate keys, unknown keys) ride BOTH channels: human `WARNING:`/`STYLE-NOTE` stderr (or stdout `STYLE` lines for validate) AND machine JSON: `styleWarnings` on `create`/`import`/`batch` (string notes, present only when non-empty), `guide-parse` entries on `validate`, and the client-visible `warnings` array on MCP `execute_batch` (plus `styleGuideWarnings` on `new_document`/`compose_document`). Lint findings (`table-header-contrast`, `chart-duplicate-colors`, `table-orphan`) ride the same JSON keys as objects. Programmatic consumers never need to scrape stderr.
+Guide-parse notes (bad hex, unknown theme/version, duplicate keys, unknown keys) ride BOTH channels: human `WARNING:`/`STYLE-NOTE` stderr (or stdout `STYLE` lines for validate) AND machine JSON: `styleWarnings` on `create`/`import`/`compose`/`batch`/`validate` (`{ nodeId, rule, message }`, a note on the guide having the rule `guide-parse`; present only when non-empty, except that `validate` with a guide always has it), and the client-visible `warnings` array on MCP `execute_batch` (plus `styleGuideWarnings` on `new_document`/`compose_document`). Findings in the document (`table-header-contrast`, `chart-duplicate-colors`, `table-orphan`) are in the same list, in every way of writing: these commands with `--style-guide` (also as `STYLE` lines), `save_document`, and `Document.save` of the SDKs. Programmatic consumers never need to scrape stderr.
 
 A guide that leaves a section out is normal, so it prints nothing. The sections that took the built-in defaults are listed in the JSON only: `styleDefaultsUsed` on `create`, `import` and `compose`, and `styleGuideDefaultsUsed` on MCP `new_document` and `compose_document`.
 

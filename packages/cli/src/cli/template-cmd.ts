@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { TEMPLATE_NAMES } from '@attentionform/astra-engine';
+import { TEMPLATE_NAMES } from '@attentionform/astra-engine/internal';
 import { closestNames, isFileGuideRef, listTemplates, previewTemplate, recipeOf } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson, printStderr } from './output';
 import { pageOptionsFrom, readPageFlag, type PageFlags } from './page-flags';

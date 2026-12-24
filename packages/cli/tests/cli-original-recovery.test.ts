@@ -131,23 +131,23 @@ describe('CLI exact original recovery', () => {
       [...parser.capturePackageSnapshot()].filter(([name]) => engine.isTrackedPackageFile(name)),
     );
     await engine.commitChange(file, parser.readDocumentXml(), 'Remove malformed auxiliary XML', extras);
-    const historyBefore = (await getHistory(file)).map(entry => entry.oid);
+    const historyBefore = (await getHistory(file)).map(entry => entry.commitId);
 
     const restored = await cli(['history', file, '--restore-original']);
     expect(restored.status).toBe(1);
     expect(fs.readFileSync(file)).toEqual(working);
-    expect((await getHistory(file)).map(entry => entry.oid)).toEqual(historyBefore);
+    expect((await getHistory(file)).map(entry => entry.commitId)).toEqual(historyBefore);
   });
   it('leaves bytes and history unchanged when backup creation fails', async () => {
     expect((await cli(['history', file, '--init'])).status).toBe(0);
     expect((await cli(['batch', file, '--append', 'Saved change'])).status).toBe(0);
     const before = fs.readFileSync(file);
-    const beforeHistory = (await getHistory(file)).map((entry) => entry.oid);
+    const beforeHistory = (await getHistory(file)).map((entry) => entry.commitId);
     fault.backupCreate = true;
     const result = await cli(['history', file, '--restore-original']);
     expect(result.status).toBe(1);
     expect(fs.readFileSync(file)).toEqual(before);
-    expect((await getHistory(file)).map((entry) => entry.oid)).toEqual(beforeHistory);
+    expect((await getHistory(file)).map((entry) => entry.commitId)).toEqual(beforeHistory);
     expect(fs.readdirSync(dir).some((name) => name.includes('astra-restore-backup'))).toBe(false);
   });
   it('refuses an unrecorded disk edit without overwriting it', async () => {

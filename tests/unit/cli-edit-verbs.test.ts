@@ -37,7 +37,7 @@ const load = async (file: string) => {
 };
 const texts = async (file: string): Promise<string[]> => {
   const { parser, ast } = await load(file);
-  return (await searchDocument(parser, ast, '.', { regex: true, limit: 500 })).hits.map((h) => h.preview);
+  return (await searchDocument(parser, ast, '.', { regex: true, limit: 500 })).matches.map((h) => h.preview);
 };
 const all = () => [...out, ...err].join('\n');
 
@@ -64,6 +64,8 @@ describe('astra replace', () => {
     const lines = err.filter((line) => /Replaced \d+ occurrences? of /.test(line));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/Replaced 3 occurrences of 'Acme'/);
+    // What was done is not a warning.
+    expect(lines[0]).not.toContain('WARNING');
   });
 
   it('says so when the text is not there', async () => {

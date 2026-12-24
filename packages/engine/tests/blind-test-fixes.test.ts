@@ -2,12 +2,13 @@
 import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document } from '../src/index';
+import { withAdvice } from '../../../tests/helpers/advice';
 
 async function withNote(): Promise<{ doc: Document; body: string; note: string }> {
   const doc = await Document.create();
   await doc.compose('Body text here.[^1]\n\n[^1]: Note words.');
   const body = (await doc.inspect()).split('\n').find((l) => l.includes('Body text'))!.split('|')[0].trim().replaceAll('"', '');
-  const note = (await doc.search('Note words')).hits[0].paragraphId!;
+  const note = (await doc.search('Note words')).matches[0].paragraphId!;
   return { doc, body, note };
 }
 
@@ -148,13 +149,13 @@ describe('a box or a background on some words', () => {
 describe('remedies that name the way through', () => {
   it('a table made in the same batch has no number yet', async () => {
     const doc = await Document.create();
-    await expect(doc.batch([table as never, { action: 'style', target: 'table:1', bold: true } as never])).rejects.toThrow(/made in the same batch/);
+    await expect(withAdvice(doc.batch([table as never, { action: 'style', target: 'table:1', bold: true } as never]))).rejects.toThrow(/made in the same batch/);
   });
 
   it('a pattern that finds nothing says which signs are its own', async () => {
     const doc = await Document.create();
     await doc.batch([added('In row (E).') as never]);
-    await expect(doc.batch([{ action: 'style', target: 'p', match: 'row (E)', regex: true, bold: true } as never])).rejects.toThrow(/signs of the pattern/);
+    await expect(withAdvice(doc.batch([{ action: 'style', target: 'p', match: 'row (E)', regex: true, bold: true } as never]))).rejects.toThrow(/signs of the pattern/);
   });
 });
 

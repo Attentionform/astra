@@ -23,13 +23,15 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { TEMPLATE_NAMES, redactHostPaths, withExtraRoots } from '@attentionform/astra-engine/internal';
+import { TEMPLATE_NAMES, abbreviateHome, redactHostPaths, withExtraRoots } from '@attentionform/astra-engine/internal';
 import { createMcpSessionStore, type McpSessionStore } from '@attentionform/astra-engine/internal/tool-layer/lib/session-store';
 import { toolTable, describeValidationFailure, type Tool } from '@attentionform/astra-engine/internal/tool-layer/tool-table';
 
 export interface HttpServerOptions {
   /** The bearer token that every request (but `/healthz`) must carry. At least 24 characters. */
   token: string;
+  /** A second token that is taken as well, so that the token can be changed with no request refused. */
+  secondToken?: string;
   /** The address to listen on. The default is `127.0.0.1`: other hosts need a choice, and a TLS proxy in front. */
   host?: string;
   /** The port. `0` picks a free one. The default is 8787. */
@@ -87,8 +89,11 @@ const STATUS_BY_CODE: Record<string, number> = {
   E_SESSION: 404,
   E_STATE: 409,
   E_CONFLICT: 409,
+  E_NEEDS_CHOICE: 409,
   E_LIMIT: 413,
   E_QUOTA: 429,
+  // The renderer this server runs (LibreOffice, Word) failed or did not finish.
+  E_RENDER: 502,
   E_BUSY: 503,
   E_TIMEOUT: 504,
 };
@@ -192,9 +197,33 @@ function checkName(name: string, what: string): string {
   return name;
 }
 
+const windowsPaths = process.platform === 'win32';
+/** A folder as a pattern; on Windows either separator counts, as every spelling of a name does. */
+const folderPattern = (folder: string): string => {
+  const literal = folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return windowsPaths ? literal.replace(/\\\\|\//g, '[\\\\/]') : literal;
+};
+const either = (folders: readonly string[]): string => `(?:${[...new Set(folders)].sort((a, b) => b.length - a.length).map(folderPattern).join('|')})`;
+
+/**
+ * Takes the folders of the server out of a text. A session's folder goes with its random name, a file in it keeps its name, and a
+ * session's folder named on its own is ".". A tool may write a folder in the home folder from `~`. A folder counts only as a whole
+ * name, so that `~/work` is not found in `~/working`.
+ */
+export function folderScrubber(realRoot: string, workRoot: string): (text: string) => string {
+  const folders = either([realRoot, workRoot, abbreviateHome(realRoot), abbreviateHome(workRoot)]);
+  const separator = windowsPaths ? '[\\\\/]' : '/';
+  const flags = windowsPaths ? 'gi' : 'g';
+  const session = new RegExp(`${folders}${separator}s-[A-Za-z0-9]+(${separator}|(?![\\w-]))`, flags);
+  const prefix = new RegExp(`${folders}${separator}`, flags);
+  const bare = new RegExp(`${folders}(?![\\w-])`, flags);
+  return (text) => text.replace(session, (_all, after: string) => (after ? '' : '.')).replace(prefix, '').replace(bare, '[redacted-path]');
+}
+
 export async function startHttpServer(options: HttpServerOptions): Promise<RunningHttpServer> {
-  const trimmedToken = typeof options.token === 'string' ? options.token.trim() : '';
-  if (trimmedToken.length < 24 || new Set(trimmedToken).size < 4) {
+  // The line end that a file or a variable leaves on a token is not part of it: a header cannot carry it.
+  const tokens = [options.token, ...(options.secondToken === undefined ? [] : [options.secondToken])].map((token) => (typeof token === 'string' ? token.trim() : ''));
+  if (tokens.some((token) => token.length < 24 || new Set(token).size < 4)) {
     throw new Error('The server needs a token of at least 24 characters (not blank or one repeated character). Make one with: (umask 077 && openssl rand -hex 32 > token)');
   }
   const corsOrigin = validateCorsOrigin(options.corsOrigin);
@@ -367,6 +396,12 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     if (guide !== undefined && !(typeof guide === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(guide))) {
       throw new HttpError(400, 'E_VALIDATION', 'styleGuide must be the name of a built-in guide over HTTP.', 'Use a name such as "legal".');
     }
+    // Before the file names are read: a folder for page images is not taken at all, whatever it says.
+    if (name === 'visual_inspect') {
+      if (params['outputDir'] !== undefined) {
+        throw new HttpError(400, 'E_VALIDATION', 'outputDir is not taken over HTTP: the page images are written to the session.', 'Leave outputDir out; download each image named in the result with GET /v1/documents/<sessionId>/files/<name>.');
+      }
+    }
     const dir = info?.dir ?? workRoot;
     for (const key of OUTPUT_NAME_KEYS) {
       const value = out[key];
@@ -380,26 +415,15 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
     // The page images go into the session's own folder, named flat, so each one downloads with GET .../files/<name>
     // and the result names no folder of the server.
     if (name === 'visual_inspect' && info) {
-      if (params['outputDir'] !== undefined) {
-        throw new HttpError(400, 'E_VALIDATION', 'outputDir is not taken over HTTP: the page images are written to the session.', 'Leave outputDir out; download each image named in the result with GET /v1/documents/<sessionId>/files/<name>.');
-      }
       out['outputDir'] = info.dir;
     }
     return out;
   };
 
   /** The text of a result with the server's folders taken out: a client sees file names, never paths. */
-  const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  /** A session's own folder with its separator (`<root>/s-Ab12Cd/`): the random folder name is the server's, so it goes out with the root. */
-  const sessionFolder = new RegExp(`${escapeRegExp(realRoot + path.sep)}s-[A-Za-z0-9]+${escapeRegExp(path.sep)}`, 'g');
-  const rootPrefixes = [...new Set([realRoot + path.sep, workRoot + path.sep])];
-  const bareRoots = [...new Set([realRoot, workRoot])].sort((a, b) => b.length - a.length);
-  /** A session's folder named on its own (an output folder such as visual_inspect's outDir) is the session itself: ".". */
-  const sessionFolderValue = new RegExp(`${escapeRegExp(realRoot + path.sep)}s-[A-Za-z0-9]+$`, 'g');
+  const withoutFolders = folderScrubber(realRoot, workRoot);
   const scrubString = (text: string, redactAll: boolean): string => {
-    let out = text.replace(sessionFolder, '').replace(sessionFolderValue, '.');
-    for (const prefix of rootPrefixes) out = out.split(prefix).join('');
-    for (const root of bareRoots) out = out.split(root).join('[redacted-path]');
+    const out = withoutFolders(text);
     return redactAll ? redactHostPaths(out) : out;
   };
   const publish = (value: unknown, isError = false): string =>
@@ -516,13 +540,15 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
 
     const header = req.headers['authorization'];
     const given = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : '';
-    const address = req.socket.remoteAddress ?? 'unknown';
-    const failed = failures.get(address);
-    if (failed && Date.now() - failed.since < AUTH_WINDOW_MS && failed.count >= 10) {
-      const wait = Math.max(1, Math.ceil((failed.since + AUTH_WINDOW_MS - Date.now()) / 1000));
-      throw new HttpError(429, 'E_QUOTA', 'Too many requests with a wrong token.', `Wait ${wait} seconds.`, undefined, { 'Retry-After': String(wait) });
-    }
-    if (!given || !sameToken(given, options.token)) {
+    // The right token is always served: callers behind one proxy share an address, and one of them must not lock out the others. The limit on an
+    // address only quiets a caller that keeps sending wrong ones; the defence against guessing is the strength the token must have.
+    if (!given || !tokens.some((token) => sameToken(given, token))) {
+      const address = req.socket.remoteAddress ?? 'unknown';
+      const failed = failures.get(address);
+      if (failed && Date.now() - failed.since < AUTH_WINDOW_MS && failed.count >= 10) {
+        const wait = Math.max(1, Math.ceil((failed.since + AUTH_WINDOW_MS - Date.now()) / 1000));
+        throw new HttpError(429, 'E_QUOTA', 'Too many requests with a wrong token.', `Wait ${wait} seconds.`, undefined, { 'Retry-After': String(wait) });
+      }
       recordAuthFailure(address, failed);
       res.setHeader('WWW-Authenticate', 'Bearer');
       throw new HttpError(401, 'E_AUTH', 'A valid bearer token is required.', 'Send the header "Authorization: Bearer <token>".');

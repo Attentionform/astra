@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { describeStyleGuide, listStyleGuides, type StyleGuideDescription } from '@attentionform/astra-engine';
+import { describeStyleGuide, listStyleGuides, type StyleGuideDescription } from '@attentionform/astra-engine/internal';
 import { isFileGuideRef, starterStyleGuide } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type GlobalOpts, print, printJson } from './output';
 import { failHuman } from './errors';

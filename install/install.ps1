@@ -29,9 +29,13 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 function Stop-Install([string]$Message) {
-  [Console]::Error.WriteLine("install.ps1: $Message")
-  exit 1
+  throw "$Message"
 }
+# Under `irm ... | iex` the script runs in the user's own window, where `exit` would close it before the message can be read.
+# So the window is only left with an exit code when the script runs as a file.
+$asFile = [bool]$PSCommandPath
+
+try {
 
 $Base = $env:ASTRA_DOWNLOAD_BASE
 if (-not $Base) { $Base = 'https://github.com/Attentionform/astra/releases' }
@@ -68,13 +72,23 @@ if ($Uninstall) {
   }
   foreach ($f in @('astra.exe', 'ooxml-validator.exe')) {
     $p = Join-Path $Dir $f
-    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force; Write-Output "removed $p" }
+    if (-not (Test-Path -LiteralPath $p)) { continue }
+    try {
+      Remove-Item -LiteralPath $p -Force
+      Write-Output "removed $p"
+    } catch {
+      # An assistant that is open runs the program. A running program cannot be deleted on Windows, but it can be renamed.
+      $old = "$p.$([Guid]::NewGuid().ToString('N')).old"
+      Move-Item -LiteralPath $p -Destination $old -Force
+      Write-Output "removed $p (it is still running: close your assistants, then delete $old)"
+    }
   }
   $licences = Join-Path $Dir 'astra-licenses'
   foreach ($f in $notices) { Remove-Item -LiteralPath (Join-Path $licences $f) -Force -ErrorAction SilentlyContinue }
   if ((Test-Path -LiteralPath $licences) -and -not (Get-ChildItem -LiteralPath $licences -Force)) { Remove-Item -LiteralPath $licences -Force }
   if (-not $NoPath) { Remove-FromUserPath $Dir }
-  exit 0
+  if ($asFile) { exit 0 }
+  return
 }
 
 $arch = $env:PROCESSOR_ARCHITEW6432
@@ -101,7 +115,7 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
   try { Invoke-WebRequest -UseBasicParsing -Uri "$url/SHA256SUMS" -OutFile (Join-Path $tmp 'SHA256SUMS') }
   catch { Stop-Install "cannot download $url/SHA256SUMS. Remedy: check the network and the version." }
-  $line = Get-Content -LiteralPath (Join-Path $tmp 'SHA256SUMS') | Where-Object { $_ -match "^[0-9a-fA-F]{64}  astra-\d[^ ]*-$target\.zip$" } | Select-Object -First 1
+  $line = Get-Content -LiteralPath (Join-Path $tmp 'SHA256SUMS') | Where-Object { $_ -match "^[0-9a-fA-F]{64}  astra-\d[^ /\\]*-$target\.zip$" } | Select-Object -First 1
   if (-not $line) { Stop-Install "this release has no build for $target." }
   $want = $line.Substring(0, 64).ToLowerInvariant()
   $archive = $line.Substring(66)
@@ -171,4 +185,8 @@ try {
 }
 finally {
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+}
+} catch {
+  [Console]::Error.WriteLine("install.ps1: $($_.Exception.Message)")
+  if ($asFile) { exit 1 }
 }

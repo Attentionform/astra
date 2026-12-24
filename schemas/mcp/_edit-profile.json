@@ -61,11 +61,6 @@
         "sequential": {
           "type": "boolean"
         },
-        "maxSteps": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
         "dryRun": {
           "type": "boolean",
           "description": "Check the batch and report what it would do (preview of the nodes it changes), without changing the document."

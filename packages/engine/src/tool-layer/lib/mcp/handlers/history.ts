@@ -1,4 +1,6 @@
 import { handleExportOriginalDocument, handleRestoreOriginalDocument } from './original';
+import * as path from 'path';
+import { chosenAuthor } from '../../../../git';
 import { createHash } from 'crypto';
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 2275-2290 + 2300-3029).
 // Zero logic edits (sidecar/COMMIT_OID_RE/refresh/restore helpers live in ../diff and ../errors).
@@ -6,7 +8,7 @@ import * as fsp from 'fs/promises';
 import { assertFileUnchanged, getEngineErrorCode, type OriginalInfo } from '../../../../internal';
 import { assertWriteTargetNoSymlink, checkoutCommit, commitChange, assertHistoryReadyForWrite, getHistory, getSidecarHistoryWarning, INCOMPLETE_SNAPSHOT_WARNING, trackedPredicateFor, writeFileNoFollow } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
-import { collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, resolveSessionOriginal } from '../../session-store';
+import { collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, resolveSessionOriginal, assertSessionFileInReach } from '../../session-store';
 import {
   mcpError,
   mcpErrorFrom,
@@ -46,8 +48,15 @@ import {
 } from '../schemas';
 
 // ── Git-history handlers (history browsing + preview + revert + redo) ────────
+/** A document that was opened from bytes has no file, and history is kept beside a file. */
+function noHistoryRemedy(filePath: string, tool: string): string {
+  return path.isAbsolute(filePath)
+    ? `Call save_document first to record a history baseline, then retry ${tool}.`
+    : `This document has no file yet, so it has no history. Call save_document with outPath to give it one; later saves are versions to go back to.`;
+}
+
 export interface HistoryEntry {
-  oid: string;
+  commitId: string;
   message: string;
   author: string;
   timestamp: Date;
@@ -58,7 +67,7 @@ export interface HistoryEntry {
   /** Node ids touched by this commit, bounded ([] for pre-tracking commits). */
   affectedNodeIds?: string[];
   /** Head oid resulting from this commit (== oid; append-only, refs never move). */
-  resultingHeadOid: string;
+  resultingCommitId: string;
 }
 
 
@@ -88,6 +97,7 @@ export async function handleGetDocumentHistory(
   const offset = parsed.data.offset ?? 0;
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
+      assertSessionFileInReach(handle.filePath);
       // Serialized with save/revert/redo commits on this session: the path is
       // snapshotted inside the per-handle mutex so readers never observe a
       // half-moved file target. Read-only: revision markers, dirty state and
@@ -142,9 +152,9 @@ export async function handleGetDocumentHistory(
         warning = null;
       }
       const slice = full.slice(offset, offset + limit).map((c) => {
-        const meta = store.getCommitMeta(c.oid);
+        const meta = store.getCommitMeta(c.commitId);
         const entry: HistoryEntry = {
-          oid: c.oid,
+          commitId: c.commitId,
           message: typeof c.message === 'string' ? c.message.replace(/\s+$/, '') : String(c.message ?? ''),
           author: typeof c.author === 'string' ? c.author : String(c.author ?? ''),
           timestamp: meta ? new Date(meta.timestampMs) : c.timestamp,
@@ -153,7 +163,7 @@ export async function handleGetDocumentHistory(
           // saves (opCount folds operations, not normalizer rewrites).
           opCount: meta ? meta.opCount : 0,
           affectedNodeIds: meta ? [...meta.affectedNodeIds] : [],
-          resultingHeadOid: c.oid,
+          resultingCommitId: c.commitId,
         };
         return entry;
       });
@@ -161,7 +171,7 @@ export async function handleGetDocumentHistory(
         ok: true as const,
         sessionId,
         documentPath: filePath,
-        currentCommit: full.length > 0 ? full[0].oid : null,
+        currentCommit: full.length > 0 ? full[0].commitId : null,
         totalCommits: full.length,
         history: slice,
         warning,
@@ -197,7 +207,7 @@ export async function handleRevertDocument(
       dirty: false;
       /** Bounded echo of the unsaved edits discarded by this revert (zero summary when clean). */
       discardedUnsaved: DiscardedUnsavedSummary;
-      commitOid: string;
+      commitId: string;
       commitMessage: string;
       /** True when the target commit recorded every package part, so the restore is exact. */
       snapshotComplete: boolean;
@@ -213,16 +223,16 @@ export async function handleRevertDocument(
   }
   const rawObj = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   const stepsProvided = 'steps' in rawObj && rawObj['steps'] !== undefined;
-  const oidProvided = parsed.data.commitOid !== undefined;
+  const oidProvided = parsed.data.commitId !== undefined;
   if (stepsProvided && oidProvided) {
     return invalidInput(
-      'revert_document: steps and commitOid are mutually exclusive. Pass {steps:N} to walk back OR {commitOid:"<40-hex>"} to jump, not both.'
+      'revert_document: steps and commitId are mutually exclusive. Pass {steps:N} to walk back OR {commitId:"<40-hex>"} to jump, not both.'
     );
   }
-  if (oidProvided && !COMMIT_OID_RE.test(parsed.data.commitOid as string)) {
+  if (oidProvided && !COMMIT_OID_RE.test(parsed.data.commitId as string)) {
     return mcpError(
       'E_VALIDATION',
-      `revert_document: commit "${parsed.data.commitOid}" is not a valid 40-hex-char object id`,
+      `revert_document: commit "${parsed.data.commitId}" is not a valid 40-hex-char object id`,
       'Call get_document_history to list valid commit oids, then retry revert_document with one of them.'
     );
   }
@@ -232,12 +242,13 @@ export async function handleRevertDocument(
   // capped; blank author falls back to the default). Presence (not value)
   // selects the T-5 subject shape so legacy message-only callers keep the
   // legacy `Revert to <oid>` subject byte-identical.
-  const authorName = sanitizeCommitAuthor(parsed.data.author);
   const authorProvided = 'author' in rawObj && rawObj['author'] !== undefined;
   const reasonProvided = 'reason' in rawObj && parsed.data.reason !== undefined;
   const reasonText = reasonProvided ? sanitizeCommitMessage(parsed.data.reason, '') : '';
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
+      assertSessionFileInReach(handle.filePath);
+      const authorName = sanitizeCommitAuthor(parsed.data.author ?? chosenAuthor(handle.ast.settings.defaultAuthor));
       if (handle.revision !== handle.savedRevision && discardUnsaved === false) {
         const pending = handle.revision - handle.savedRevision;
         throw Object.assign(
@@ -263,7 +274,7 @@ export async function handleRevertDocument(
       if (!sidecarRepoExists(handle.filePath)) {
         throw Object.assign(new Error('revert_document: no saved history for this session yet'), {
           code: 'E_NOT_FOUND',
-          remedy: 'Call save_document first to record a history baseline, then retry revert_document.',
+          remedy: noHistoryRemedy(handle.filePath, 'revert_document'),
         });
       }
       let full: Awaited<ReturnType<typeof getHistory>>;
@@ -278,8 +289,8 @@ export async function handleRevertDocument(
       }
       let targetOid: string;
       if (oidProvided) {
-        const wanted = parsed.data.commitOid as string;
-        if (!full.some((c) => c.oid === wanted)) {
+        const wanted = parsed.data.commitId as string;
+        if (!full.some((c) => c.commitId === wanted)) {
           throw Object.assign(new Error(`revert_document: commit "${wanted}" not found in history`), {
             code: 'E_NOT_FOUND',
             remedy: 'Call get_document_history to list valid commit oids, then retry revert_document with one of them.',
@@ -292,14 +303,14 @@ export async function handleRevertDocument(
             new Error(`revert_document: steps ${steps} exceeds saved history depth ${full.length}`),
             {
               code: 'E_NOT_FOUND',
-              remedy: `The session has ${full.length} saved commit(s). Retry with steps < ${full.length} or pick a commitOid from get_document_history.`,
+              remedy: `The session has ${full.length} saved commit(s). Retry with steps < ${full.length} or pick a commitId from get_document_history.`,
             }
           );
         }
-        targetOid = full[steps].oid;
+        targetOid = full[steps].commitId;
       }
       // Steps-back from the pre-revert head (drives the T-5 subject + op count).
-      const stepsBack = oidProvided ? full.findIndex((c) => c.oid === targetOid) : steps;
+      const stepsBack = oidProvided ? full.findIndex((c) => c.commitId === targetOid) : steps;
       // Snapshot the live package BEFORE touching it (redo source), plus the
       // revision markers, redo-stack depth and on-disk bytes, so any failure
       // below can leave no trace behind.
@@ -402,7 +413,7 @@ export async function handleRevertDocument(
         } else {
           const customMessage =
             parsed.data.message !== undefined ? sanitizeCommitMessage(parsed.data.message, '') : '';
-          const targetEntry = full.find((c) => c.oid === targetOid);
+          const targetEntry = full.find((c) => c.commitId === targetOid);
           const targetMsg =
             typeof targetEntry?.message === 'string'
               ? targetEntry.message.replace(/\s+$/, '')
@@ -416,11 +427,11 @@ export async function handleRevertDocument(
           ).slice(0, COMMIT_MESSAGE_MAX);
         }
         commitPhase = true;
-        await ensureGitRepo(handle.filePath, restoredXml, extras);
-        const commitOid = await commitChange(handle.filePath, restoredXml, commitMessage, extras, undefined, authorName);
+        await ensureGitRepo(handle.filePath, restoredXml, extras, undefined, chosenAuthor(handle.ast.settings.defaultAuthor));
+        const commitId = await commitChange(handle.filePath, restoredXml, commitMessage, extras, undefined, authorName);
         // Affected-node footprint: pre vs post restore diff (honest footprint).
         const liveAfter = collectAstIdTexts(handle.ast);
-        store.recordCommitMeta(commitOid, {
+        store.recordCommitMeta(commitId, {
           author: authorName,
           timestampMs: Date.now(),
           opCount: Math.max(0, stepsBack),
@@ -438,7 +449,7 @@ export async function handleRevertDocument(
           revision,
           dirty: false as const,
           discardedUnsaved,
-          commitOid,
+          commitId,
           commitMessage,
           snapshotComplete: target.complete,
           ...(target.complete ? {} : { restoreWarning: INCOMPLETE_SNAPSHOT_WARNING }),
@@ -526,7 +537,7 @@ export async function handleRedoDocument(
       path: string;
       revision: number;
       dirty: false;
-      commitOid: string;
+      commitId: string;
       commitMessage: string;
       /** Advisory old→new value summaries (pre-redo live -> restored redo text; bounded). */
       changedValues: ChangedValue[];
@@ -544,6 +555,7 @@ export async function handleRedoDocument(
   }
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
+      assertSessionFileInReach(handle.filePath);
       const peeked = handle.redoStack[handle.redoStack.length - 1];
       if (!peeked) {
         throw Object.assign(new Error('redo_document: nothing to redo (already at the latest state)'), {
@@ -564,7 +576,7 @@ export async function handleRedoDocument(
       const rawRedo = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
       const redoReasonProvided = 'reason' in rawRedo && parsed.data.reason !== undefined;
       const redoReasonText = redoReasonProvided ? sanitizeCommitMessage(parsed.data.reason, '') : '';
-      const authorName = sanitizeCommitAuthor(parsed.data.author);
+      const authorName = sanitizeCommitAuthor(parsed.data.author ?? chosenAuthor(handle.ast.settings.defaultAuthor));
       await assertHistoryReadyForWrite(handle.filePath);
       if (parsed.data.overwrite === true) await keepReplacedVersion(handle.filePath, 'redo_document');
       const redoBefore = collectAstIdTexts(handle.ast);
@@ -620,8 +632,8 @@ export async function handleRedoDocument(
           customMessage ? `Redo: ${customMessage}` : `redo_document: rev ${revision}`
         ).slice(0, COMMIT_MESSAGE_MAX);
         commitPhase = true;
-        await ensureGitRepo(handle.filePath, restoredXml, extras);
-        const commitOid = await commitChange(handle.filePath, restoredXml, commitMessage, extras, undefined, authorName);
+        await ensureGitRepo(handle.filePath, restoredXml, extras, undefined, chosenAuthor(handle.ast.settings.defaultAuthor));
+        const commitId = await commitChange(handle.filePath, restoredXml, commitMessage, extras, undefined, authorName);
         const redoAfter = collectAstIdTexts(handle.ast);
         // Advisory value diff (pre-redo live -> restored text): best-effort,
         // bounded, never fails the redo. Both sides share one session lineage,
@@ -638,7 +650,7 @@ export async function handleRedoDocument(
           redoChangedValuesTruncated = false;
           redoChangedValuesReason = 'Value diff failed; treated as not computable.';
         }
-        store.recordCommitMeta(commitOid, {
+        store.recordCommitMeta(commitId, {
           author: authorName,
           timestampMs: Date.now(),
           opCount: 1,
@@ -654,7 +666,7 @@ export async function handleRedoDocument(
           path: handle.filePath,
           revision,
           dirty: false as const,
-          commitOid,
+          commitId,
           commitMessage,
           changedValues: redoChangedValues,
           changedValuesTruncated: redoChangedValuesTruncated,
@@ -740,7 +752,7 @@ export async function handleRedoDocument(
 
 /**
  * Read-only WOULD-restore preview for revert_document. Resolves the same
- * target (steps XOR commitOid, same E_ codes), reads the target package via
+ * target (steps XOR commitId, same E_ codes), reads the target package via
  * the ref-safe checkoutCommit, and diffs package bytes — but performs zero
  * writes: no revision bump, no markSaved, no redo-stack touch, no disk write.
  * Dirty sessions are reported (dirty + dirtyHandling), never discarded here.
@@ -771,7 +783,7 @@ export async function handlePreviewRevert(
       restoreWarning?: string;
       dirty: boolean;
       dirtyHandling: string;
-      currentHeadOid: string;
+      currentCommitId: string;
       totalCommits: number;
     }
   | McpErrorShape
@@ -783,26 +795,27 @@ export async function handlePreviewRevert(
   }
   const rawObj = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   const stepsProvided = 'steps' in rawObj && rawObj['steps'] !== undefined;
-  const oidProvided = parsed.data.commitOid !== undefined;
+  const oidProvided = parsed.data.commitId !== undefined;
   if (stepsProvided && oidProvided) {
     return invalidInput(
-      'preview_revert: steps and commitOid are mutually exclusive. Pass {steps:N} to walk back OR {commitOid:"<40-hex>"} to jump, not both.'
+      'preview_revert: steps and commitId are mutually exclusive. Pass {steps:N} to walk back OR {commitId:"<40-hex>"} to jump, not both.'
     );
   }
-  if (oidProvided && !COMMIT_OID_RE.test(parsed.data.commitOid as string)) {
+  if (oidProvided && !COMMIT_OID_RE.test(parsed.data.commitId as string)) {
     return mcpError(
       'E_VALIDATION',
-      `preview_revert: commit "${parsed.data.commitOid}" is not a valid 40-hex-char object id`,
+      `preview_revert: commit "${parsed.data.commitId}" is not a valid 40-hex-char object id`,
       'Call get_document_history to list valid commit oids, then retry preview_revert with one of them.'
     );
   }
   const steps = parsed.data.steps ?? 1;
   try {
     return await store.withSession(parsed.data.sessionId, async (handle) => {
+      assertSessionFileInReach(handle.filePath);
       if (!sidecarRepoExists(handle.filePath)) {
         throw Object.assign(new Error('preview_revert: no saved history for this session yet'), {
           code: 'E_NOT_FOUND',
-          remedy: 'Call save_document first to record a history baseline, then retry preview_revert.',
+          remedy: noHistoryRemedy(handle.filePath, 'preview_revert'),
         });
       }
       let full: Awaited<ReturnType<typeof getHistory>>;
@@ -818,8 +831,8 @@ export async function handlePreviewRevert(
       let targetOid: string;
       let stepsBack: number;
       if (oidProvided) {
-        const wanted = parsed.data.commitOid as string;
-        const at = full.findIndex((c) => c.oid === wanted);
+        const wanted = parsed.data.commitId as string;
+        const at = full.findIndex((c) => c.commitId === wanted);
         if (at < 0) {
           throw Object.assign(new Error(`preview_revert: commit "${wanted}" not found in history`), {
             code: 'E_NOT_FOUND',
@@ -834,14 +847,14 @@ export async function handlePreviewRevert(
             new Error(`preview_revert: steps ${steps} exceeds saved history depth ${full.length}`),
             {
               code: 'E_NOT_FOUND',
-              remedy: `The session has ${full.length} saved commit(s). Retry with steps < ${full.length} or pick a commitOid from get_document_history.`,
+              remedy: `The session has ${full.length} saved commit(s). Retry with steps < ${full.length} or pick a commitId from get_document_history.`,
             }
           );
         }
-        targetOid = full[steps].oid;
+        targetOid = full[steps].commitId;
         stepsBack = steps;
       }
-      const targetEntry = full.find((c) => c.oid === targetOid);
+      const targetEntry = full.find((c) => c.commitId === targetOid);
       // Read-only target read (never moves refs, never touches the worktree).
       let target: Awaited<ReturnType<typeof checkoutCommit>>;
       try {
@@ -927,7 +940,7 @@ export async function handlePreviewRevert(
         dirtyHandling: dirty
           ? `Session holds ${unsavedOps} revision(s) of unsaved edits: a bare real revert would fail closed with E_CONFLICT; a real revert with discardUnsaved:true WOULD discard them (echoed back bounded). Net-zero edits still count as dirty (revisions pending, not a content diff). This preview discarded nothing.`
           : 'Session is clean: a real revert would discard nothing.',
-        currentHeadOid: full[0].oid,
+        currentCommitId: full[0].commitId,
         totalCommits: full.length,
       };
     });

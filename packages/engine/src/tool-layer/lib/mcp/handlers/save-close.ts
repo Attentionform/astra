@@ -1,13 +1,14 @@
 import { createHash } from 'crypto';
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 1926-2196 + 2203-2273).
 // Zero logic edits (pathDirname + restore helpers live in ../diff and are imported).
+import { chosenAuthor } from '../../../../git';
 import { serverOfficeVersion } from '../validation-target';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { assertFileUnchanged, isSameFile, getOriginalInfo, getEngineErrorCode, lintDocumentStyle, type StyleWarning } from '../../../../internal';
 import { BASELINE_MAX_ERRORS, cloneAST, applyDocumentIdentity, holdDocumentIdentity, judgeAgainstBaseline, assertWriteTargetNoSymlink, chartXmlGetterForAst, commitChange, assertHistoryReadyForWrite, commitStateIfDiffersFromHead, refreshAstInPlace, macroChoiceError, revisionsRemedy, writeFileNoFollow, type DocumentIdentityResult } from '../../../../internal';
 import type { McpSessionStore } from '../../session-store';
-import { collectFileStateForGit, collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, validateSaveTarget } from '../../session-store';
+import { collectFileStateForGit, collectTrackedExtrasForGit, ensureGitRepo, keepReplacedVersion, validateSaveTarget, assertSessionFileInReach, sessionFileInReach } from '../../session-store';
 import { readParserNormalizations, mergeNormalized } from '../normalize-read';
 import {
   mcpError,
@@ -44,6 +45,7 @@ import {
 } from '../diff';
 import type { ChangedValue } from '../diff';
 import { SaveDocumentSchema, CloseDocumentSchema } from '../schemas';
+import { expandHomePath } from '../../../../sandbox/paths';
 
 /**
  * Validating save — throwing core.
@@ -66,7 +68,7 @@ export async function executeSaveDocument(
   path: string;
   revision: number;
   /** Absent for a copy (copy: true): a copy records no history. */
-  commitOid?: string;
+  commitId?: string;
   commitMessage?: string;
   /** True when this wrote a copy and left the session's file, state and history as they were. */
   copy?: true;
@@ -140,11 +142,13 @@ export async function executeSaveDocument(
     // keeps the session disposition; the gates below still refuse by default.
     // Refused here, before anything changes the open document (stripMacros purges parts), and again just before the write.
     const refuseOutsideChange = async (file: string): Promise<void> => {
-      if (parsed.data.overwrite === true || parsed.data.copy === true || !path.isAbsolute(handle.filePath) || !(await isSameFile(file, handle.filePath))) return;
+      if (parsed.data.overwrite === true || parsed.data.copy === true || !path.isAbsolute(handle.filePath) || !sessionFileInReach(handle.filePath) || !(await isSameFile(file, handle.filePath))) return;
       await assertFileUnchanged(file, handle.lastWrittenSha256, 'save_document',
         'Close and open the file again to work on the new content (unsaved edits here are lost), save to another file with outPath, or pass overwrite: true to replace it with this document.');
     };
-    await refuseOutsideChange(path.resolve(parsed.data.outPath ?? handle.filePath));
+    // Without outPath the file of the document is written: not the agent's when the host handed it over from elsewhere.
+    if (parsed.data.outPath === undefined) assertSessionFileInReach(handle.filePath);
+    await refuseOutsideChange(path.resolve(expandHomePath((parsed.data.outPath ?? handle.filePath).trim())));
     if (saveMacroOpts) handle.parser.applyMacroChoice(saveMacroOpts, 'save');
     // M3: jail the save target BEFORE validation/write (covers both the
     // default session path and an explicit outPath, including symlink-parent
@@ -270,8 +274,8 @@ export async function executeSaveDocument(
       if (parsed.data.overwrite === true && ownFile && !copy) await keepReplacedVersion(target, 'save_document');
       if (dupPreState && !copy) {
         try {
-          await ensureGitRepo(target, dupPreState.xml, dupPreState.extras);
-          await commitStateIfDiffersFromHead(target, dupPreState.xml, 'save_document: the file before a save that renumbered its repeated paragraph ids', dupPreState.extras);
+          await ensureGitRepo(target, dupPreState.xml, dupPreState.extras, undefined, chosenAuthor(handle.ast.settings.defaultAuthor));
+          await commitStateIfDiffersFromHead(target, dupPreState.xml, 'save_document: the file before a save that renumbered its repeated paragraph ids', dupPreState.extras, chosenAuthor(handle.ast.settings.defaultAuthor));
         } catch {
           /* history is best effort here; the save below records its own commit */
         }
@@ -376,11 +380,12 @@ export async function executeSaveDocument(
           : `save_document: rev ${handle.revision} (${opsSinceSave} ops since last save)`;
       const baseMessage = sanitizeCommitMessage(parsed.data.message, fallbackMessage);
       const commitMessage = verdict.kind === 'tolerated' ? withToleratedNote(baseMessage, verdict.preExisting) : baseMessage;
-      const authorName = sanitizeCommitAuthor(parsed.data.author);
-      let commitOid: string;
+      const session = chosenAuthor(handle.ast.settings.defaultAuthor);
+      const authorName = sanitizeCommitAuthor(parsed.data.author ?? session);
+      let commitId: string;
       try {
-        await ensureGitRepo(target, savedXml, extras, prevBytes ?? undefined);
-        commitOid = await commitChange(target, savedXml, commitMessage, extras, undefined, authorName);
+        await ensureGitRepo(target, savedXml, extras, prevBytes ?? undefined, session);
+        commitId = await commitChange(target, savedXml, commitMessage, extras, undefined, authorName);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
         // The write already landed but history did not: restore the prior disk
@@ -429,7 +434,7 @@ export async function executeSaveDocument(
           handle.originalPin = handle.originalInfo.available ? { kind: 'retained', sha256: handle.originalInfo.sha256 } : undefined;
         }
         if (prevFilePath !== target) handle.originalWarning = undefined;
-        if (!handle.originalInfo.available && !['predates-feature', 'not-applicable'].includes(handle.originalInfo.reason)) {
+        if (!handle.originalInfo.available && !['no-history', 'predates-feature', 'not-applicable'].includes(handle.originalInfo.reason)) {
           handle.originalWarning = `Exact-original recovery is unavailable: ${handle.originalInfo.reason}. Keep a separate copy of the input file.`;
         }
         handle.byteSize = buf.length;
@@ -441,7 +446,7 @@ export async function executeSaveDocument(
         store.markSaved(handle);
         // The saved state is the new baseline: later saves are compared with what was just written.
         adoptBaseline(handle, validation);
-        store.recordCommitMeta(commitOid, {
+        store.recordCommitMeta(commitId, {
           author: authorName,
           timestampMs: Date.now(),
           opCount: Math.max(auditOps, opsSinceSave),
@@ -486,7 +491,7 @@ export async function executeSaveDocument(
         path: target,
         ...(handle.originalWarning ? { originalWarning: handle.originalWarning } : {}),
         revision: handle.revision,
-        commitOid,
+        commitId,
         commitMessage,
         revisionsPending: saveRevisionsPending,
         validation: validationField(validation, verdict),
@@ -538,7 +543,7 @@ export async function handleSaveDocument(
   sessionId: string;
   path: string;
   revision: number;
-  commitOid?: string;
+  commitId?: string;
   commitMessage?: string;
   copy?: true;
   /** Result of the validator gate: clean, or tolerated with the number of errors the file already had. */

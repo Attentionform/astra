@@ -21,8 +21,8 @@ describe('Document has a method for every tool that it lacked', () => {
     const doc = await Document.open(file, { history: true });
     await doc.compose('# Plan\n\nFirst version.\n');
     await doc.save();
-    const hit = (await doc.search('First version')).hits[0];
-    await doc.replace(hit.nodeId ?? (hit as unknown as { id: string }).id, 'Second version.');
+    const hit = (await doc.search('First version')).matches[0];
+    await doc.replace(hit.id!, 'Second version.');
     await doc.save();
 
     const history = await doc.history();
@@ -133,8 +133,8 @@ describe('the methods keep the document and its session in step (self-review)', 
     const doc = await Document.open(file, { history: true });
     await doc.compose('# Plan\n\nFirst version.\n');
     await doc.save();
-    const hit = (await doc.search('First version')).hits[0];
-    await doc.replace(hit.nodeId as string, 'Second version.');
+    const hit = (await doc.search('First version')).matches[0];
+    await doc.replace(hit.id as string, 'Second version.');
     await doc.save();
     return { doc, file, original };
   }

@@ -1,4 +1,6 @@
 import * as fs from 'fs';
+import { splitAtRemedy } from '../../errors';
+import { onlyRootsScoped } from '../../sandbox/extra-roots';
 import { serverOfficeVersion } from '../lib/mcp/validation-target';
 import * as path from 'path';
 import { z } from 'zod';
@@ -23,6 +25,8 @@ import {
   sanitizeMcpClientMessage,
   type BatchOpCreatedIds,
 } from '../lib/mcp-tool-adapter';
+import { expandHomePath } from '../../sandbox/paths';
+import { pathsForModel } from '../lib/mcp/errors';
 
 /** Upper bound on the Markdown source per call (chars). Larger sources should be split by the caller. */
 export const COMPOSE_MARKDOWN_MAX = 500000;
@@ -67,7 +71,10 @@ export function resolveMcpStyleGuide(ref: string, jail?: McpGuideJail): Resolved
   if (jail?.allowedDir !== undefined) {
     anchor = jail.allowedDir;
   } else if (jail?.sessionFilePath !== undefined && path.isAbsolute(jail.sessionFilePath)) {
-    anchor = canonicalizeForMcp(path.resolve(path.dirname(jail.sessionFilePath)));
+    // An agent's document may have been handed over by its host from another folder: a guide beside it is not the agent's to read.
+    anchor = onlyRootsScoped() && !hasGuideScheme(trimmed) && isFileGuideRef(trimmed)
+      ? assertPathAllowed(path.dirname(jail.sessionFilePath), getMcpAllowedRoots())
+      : canonicalizeForMcp(path.resolve(path.dirname(jail.sessionFilePath)));
   }
   if (anchor === undefined && !hasGuideScheme(trimmed) && isFileGuideRef(trimmed)) {
     throw guideSandboxError(
@@ -196,8 +203,8 @@ function composeError(
   return {
     ok: false,
     code,
-    message: rewritePhantomMcpToolNames(message),
-    remedy: rewritePhantomMcpToolNames(remedy),
+    message: rewritePhantomMcpToolNames(pathsForModel(message)),
+    remedy: rewritePhantomMcpToolNames(pathsForModel(remedy)),
   };
 }
 
@@ -215,10 +222,10 @@ export function composeErrorFrom(
   const resolved: EngineErrorCode = getEngineErrorCode(err) ?? 'E_VALIDATION';
   const rawMessage = err instanceof Error ? err.message : String(err);
   // A remedy written into the message, as the formula converter and the compiler do, says more than any other.
-  const written = /\s*Remedy: (.+)$/s.exec(rawMessage);
+  const written = splitAtRemedy(rawMessage);
   const own = (err as { remedy?: unknown } | null)?.remedy;
-  const remedy = written?.[1] ?? (typeof own === 'string' && own !== '' ? own : fallbackRemedy);
-  return composeError(resolved, sanitizeMcpClientMessage(written ? rawMessage.slice(0, written.index) : rawMessage), remedy);
+  const remedy = written.remedy ?? (typeof own === 'string' && own !== '' ? own : fallbackRemedy);
+  return composeError(resolved, sanitizeMcpClientMessage(written.words), remedy);
 }
 
 /** Live node ids in document order (single AST walk; same shape the batch path diffs). */
@@ -262,7 +269,7 @@ export function assertPathAllowed(allowedDir: string, roots: string[]): string {
       remedy: 'Remove line breaks from the path and retry.',
     });
   }
-  const trimmed = allowedDir.trim();
+  const trimmed = expandHomePath(allowedDir.trim());
   const segments = trimmed.split(/[\\/]/);
   if (segments.includes('..')) {
     throw Object.assign(new Error('allowedDir contains forbidden ".." traversal'), {
@@ -540,7 +547,9 @@ export async function handleComposeDocument(
       const afterOrder = liveNodeIdsInOrder(handle.ast);
       const createdNodeIds = afterOrder.filter((id) => !beforeIds.has(id));
       const results = attributeCreatedIds(opActions, aggregate.createdByOperation, createdNodeIds);
-      store.accumulatePendingAudit(handle, appliedCount, [...opTargets, ...createdNodeIds]);
+      // A compose addresses its own new blocks by working names (md_0001): history names only nodes that the document had or has.
+      const realTargets = opTargets.filter((id) => beforeIds.has(id) || afterOrder.includes(id));
+      store.accumulatePendingAudit(handle, appliedCount, [...realTargets, ...createdNodeIds]);
       const pendingRemedy = revisionsRemedyText ?? revisionsRemedy(revisionsPending);
 
       // Validation proof: read-only OOXML verdict over the composed package

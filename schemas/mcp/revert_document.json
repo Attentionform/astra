@@ -1,6 +1,6 @@
 {
   "name": "revert_document",
-  "description": "Restore an earlier SAVED state as a new head commit (history only grows). Target one commit with steps:N (N saved commits back; 1 is the previous one) or commitOid, not both. Unsaved edits refuse with E_CONFLICT unless discardUnsaved:true; what was discarded is returned as {wasDirty,discardedNodeCount,discardedNodeIds}. A file changed on disk since it was opened or saved also refuses, unless overwrite:true. author and reason (or message) go into the commit subject. The state before is kept for redo_document. Node ids die on a revert: inspect or search again before editing. To undo one edit in the middle: preview_revert, revert to the older state, find the new ids, apply the later edits again with execute_batch, save_document. Returns {ok:true,revertedToCommit,revision,dirty:false,discardedUnsaved,commitOid,commitMessage}. Example {\"sessionId\":\"sess_abc\",\"steps\":1}.",
+  "description": "Restore an earlier SAVED state as a new head commit (history only grows). Target one commit with steps:N (N saved commits back; 1 is the previous one) or commitId, not both. Unsaved edits refuse with E_CONFLICT unless discardUnsaved:true; what was discarded is returned as {wasDirty,discardedNodeCount,discardedNodeIds}. A file changed on disk since it was opened or saved also refuses, unless overwrite:true. author and reason (or message) go into the commit subject. The state before is kept for redo_document. Node ids die on a revert: inspect or search again before editing. To undo one edit in the middle: preview_revert, revert to the older state, find the new ids, apply the later edits again with execute_batch, save_document. Returns {ok:true,revertedToCommit,revision,dirty:false,discardedUnsaved,commitId,commitMessage}. Example {\"sessionId\":\"sess_abc\",\"steps\":1}.",
   "parameters": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
@@ -15,7 +15,7 @@
         "minimum": 1,
         "maximum": 9007199254740991
       },
-      "commitOid": {
+      "commitId": {
         "type": "string",
         "minLength": 1,
         "maxLength": 128

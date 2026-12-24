@@ -11,7 +11,7 @@ import threading
 from typing import Any, Dict, List, Optional, Sequence
 
 from ._binary import bundled_validator_env, find_command
-from .errors import AstraError, WorkerCrashed, WorkerStartError, WorkerTimeout, error_from_body
+from .errors import AstraError, WorkerCrashed, WorkerStartError, WorkerTimeout, error_from_body, SessionError, in_library_words
 
 PROTOCOL = 1
 DEFAULT_TIMEOUT = 120.0
@@ -78,14 +78,17 @@ class WorkerClient:
         argv = [*self._command, "--stdio-worker", "--show-paths", *self._limits]
         for root in self._roots:
             argv += ["--allowed-dir", root]
-        env = bundled_validator_env(argv[0], {**os.environ, **(self._env or {})})
+        # The folders are the ones the program passes as roots. The variable that widens a server does not widen the SDK (or what its agent tools reach).
+        inherited = {name: value for name, value in os.environ.items() if name != "ASTRA_EXTRA_DOC_ROOTS"}
+        env = bundled_validator_env(argv[0], {**inherited, **(self._env or {})})
         self._stderr_tail.clear()
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, bufsize=0)
         except OSError as err:
             raise WorkerStartError("E_IO", f"Cannot start {argv[0]}: {err}", "Check that the astra program exists and can run.") from err
         assert proc.stdout is not None and proc.stderr is not None
-        threading.Thread(target=self._drain_stderr, args=(proc.stderr,), name="astra-worker-stderr", daemon=True).start()
+        errors = threading.Thread(target=self._drain_stderr, args=(proc.stderr,), name="astra-worker-stderr", daemon=True)
+        errors.start()
         # A process that never says ready must not hold this client for ever: kill it when the start time is up, which ends the read below.
         watchdog = threading.Timer(self._start_timeout, proc.kill)
         watchdog.daemon = True
@@ -110,7 +113,7 @@ class WorkerClient:
         self.version = ready.get("version")
         self._proc = proc
         self._generation += 1
-        thread = threading.Thread(target=self._read_loop, args=(proc, self._generation), name="astra-worker-reader", daemon=True)
+        thread = threading.Thread(target=self._read_loop, args=(proc, self._generation, errors), name="astra-worker-reader", daemon=True)
         thread.start()
 
     def _drain_stderr(self, stream: Any) -> None:
@@ -125,7 +128,7 @@ class WorkerClient:
         tail = [line for line in self._stderr_tail if line]
         return f" It printed: {' | '.join(tail[-5:])[:600]}" if tail else ""
 
-    def _read_loop(self, proc: subprocess.Popen, generation: int) -> None:
+    def _read_loop(self, proc: subprocess.Popen, generation: int, errors: threading.Thread) -> None:
         assert proc.stdout is not None
         try:
             for raw in iter(proc.stdout.readline, b""):
@@ -137,6 +140,8 @@ class WorkerClient:
                     self._deliver(message)
         finally:
             code = proc.wait()
+            # What the process last wrote says why it ended: let the thread that reads it finish before the message is built.
+            errors.join(timeout=2.0)
             with self._lock:
                 if self._proc is proc:
                     self._proc = None
@@ -178,12 +183,14 @@ class WorkerClient:
 
     # -- requests --------------------------------------------------------------------------------
 
-    def submit(self, method: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = DEFAULT_TIMEOUT) -> "concurrent.futures.Future[Any]":
+    def submit(
+        self, method: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = DEFAULT_TIMEOUT, only_roots: Optional[Sequence[str]] = None
+    ) -> "concurrent.futures.Future[Any]":
         """Sends a request and returns a future for its result. The worker also gets the time limit, and answers ``E_TIMEOUT`` itself."""
         future: concurrent.futures.Future = concurrent.futures.Future()
         with self._lock:
             if self._closed:
-                raise AstraError("E_STATE", "The client is closed.", "Create a new Astra.")
+                raise SessionError("E_STATE", "The client is closed.", "Create a new Astra.")
             # A process can be gone before the reader has seen it go; a request must not be written to it.
             if self._proc is None or self._proc.poll() is not None:
                 if self._generation > 0 and not self._restart:
@@ -196,6 +203,8 @@ class WorkerClient:
         line: Dict[str, Any] = {"id": request_id, "method": method, "params": params or {}}
         if timeout is not None:
             line["timeoutMs"] = int(timeout * 1000)
+        if only_roots is not None:
+            line["onlyRoots"] = list(only_roots)
         data = (json.dumps(line, separators=(",", ":")) + "\n").encode("utf-8")
         try:
             assert proc is not None and proc.stdin is not None
@@ -209,11 +218,16 @@ class WorkerClient:
         future._astra_id = request_id  # type: ignore[attr-defined]
         return future
 
-    def call(self, method: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = DEFAULT_TIMEOUT) -> Any:
+    def call(self, method: str, params: Optional[Dict[str, Any]] = None, *, timeout: Optional[float] = DEFAULT_TIMEOUT, only_roots: Optional[Sequence[str]] = None) -> Any:
         """Sends a request and waits for its result, or raises the error. The wait has a small margin over ``timeout`` so the worker's own answer arrives first."""
-        future = self.submit(method, params, timeout=timeout)
+        future = self.submit(method, params, timeout=timeout, only_roots=only_roots)
         try:
             return future.result(None if timeout is None else timeout + self.margin)
+        except AstraError as err:
+            # `only_roots` marks an agent's call, which keeps the tool names; the program's own calls speak of its methods.
+            if only_roots is None:
+                raise in_library_words(err) from None
+            raise
         except concurrent.futures.TimeoutError:
             self.cancel(future)
             with self._lock:

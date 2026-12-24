@@ -128,3 +128,30 @@ describe('astra serve', () => {
     }
   }, 30_000);
 });
+
+describe('astra serve --http, what it says at the start', () => {
+  it('warns about a page that may call it, and takes a second token file', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-serve-second-'));
+    const [first, second] = ['first', 'second'].map((name) => path.join(dir, name));
+    fs.writeFileSync(first, 'first-token-0123456789abcdef-0123456789', { mode: 0o600 });
+    fs.writeFileSync(second, 'second-token-0123456789abcdef-012345678', { mode: 0o600 });
+    const child = spawn(process.execPath, [CLI_JS, 'serve', '--http', '--port', '0', '--token-file', first, '--second-token-file', second, '--cors-origin', 'https://app.example'], { stdio: ['ignore', 'ignore', 'pipe'], env: process.env });
+    try {
+      let said = '';
+      const port = await new Promise<string>((resolve, reject) => {
+        child.stderr!.on('data', (chunk) => {
+          said += String(chunk);
+          const found = /serving http:\/\/127\.0\.0\.1:(\d+)/.exec(said);
+          if (found) resolve(found[1]!);
+        });
+        child.once('exit', () => reject(new Error(said)));
+      });
+      expect(said).toMatch(/warning: pages of https:\/\/app\.example/);
+      const r = await fetch(`http://127.0.0.1:${port}/v1/tools`, { headers: { Authorization: 'Bearer second-token-0123456789abcdef-012345678' } });
+      expect(r.status).toBe(200);
+    } finally {
+      child.kill();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

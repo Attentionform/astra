@@ -16,6 +16,16 @@ export function decodeXmlPart(data: Buffer): string {
   return data.toString('utf8');
 }
 
+/**
+ * A stored XML part as UTF-8, for code that changes parts as UTF-8 text. A part in UTF-16 is converted and its XML declaration says so;
+ * any other part comes back as the same bytes.
+ */
+export function asUtf8XmlPart(data: Buffer): Buffer {
+  const text = decodeXmlPart(data);
+  if (text === data.toString('utf8')) return data;
+  return Buffer.from(text.replace(/^(<\?xml\b[^>]*?\sencoding\s*=\s*)(["'])utf-16(?:le|be)?\2/i, '$1$2UTF-8$2'), 'utf8');
+}
+
 function isXmlNameStart(byte: number): boolean {
   return (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a) || byte === 0x5f || byte === 0x3f || byte === 0x21;
 }

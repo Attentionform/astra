@@ -7,7 +7,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { printStderr } from './output';
-import { CLI_NAME, EXIT_FAIL } from './output';
+import { CLI_NAME, EXIT_FAIL, EXIT_USAGE } from './output';
+import { expandHomePath } from '@attentionform/astra-engine/internal';
+import { allowedDirError } from './named-files';
 
 /** True when the arguments ask for the MCP server or the worker, which take over standard input and output. */
 export function isServeRequest(argv: readonly string[]): boolean {
@@ -24,7 +26,21 @@ export async function runServe(argv: readonly string[]): Promise<number> {
     printStderr(`${CLI_NAME}: the server module is not installed (${err instanceof Error ? err.message.split('\n')[0] : String(err)}). Remedy: install @attentionform/astra-mcp-server next to this program, or use the standalone build.`);
     return EXIT_FAIL;
   }
-  if (argv[0] === 'mcp') return server.main(['node', 'astra-mcp-server', ...argv.slice(1)]);
+  if (argv[0] === 'mcp') {
+    // A folder that is gone (deleted, or on a drive that is not mounted) must not take every tool away: the server starts, opens nothing
+    // there, and says so. What is there and is no folder is a mistake in the command.
+    const flags = argv.slice(1);
+    const given = flags.flatMap((a, i) => (a === '--allowed-dir' && flags[i + 1] && !flags[i + 1].startsWith('-') ? [flags[i + 1]] : a.startsWith('--allowed-dir=') && a.length > '--allowed-dir='.length ? [a.slice('--allowed-dir='.length)] : []));
+    const named = flags.includes('--help') || flags.includes('-h') ? [] : given.map(expandHomePath);
+    const missing = named.filter((dir) => !fs.existsSync(dir));
+    for (const dir of missing) printStderr(`${CLI_NAME}: warning: the folder "${dir}" is not there; nothing is opened in it until it is.`);
+    const badFolder = allowedDirError('mcp', named.filter((dir) => !missing.includes(dir)));
+    if (badFolder !== undefined) {
+      printStderr(`${CLI_NAME}: usage error: ${badFolder}. Remedy: name a folder that exists.`);
+      return EXIT_USAGE;
+    }
+    return server.main(['node', 'astra-mcp-server', ...flags]);
+  }
   if (argv[0] === 'serve') return runHttpServe(server, argv.slice(1));
 
   const args = argv.filter((a) => a !== '--stdio-worker');
@@ -47,12 +63,17 @@ export async function runServe(argv: readonly string[]): Promise<number> {
       if (a === '--max-documents') limits.maxDocuments = n;
       else limits.maxMemoryBytes = n * 1024 * 1024;
     }
-    else if (a === '--allowed-dir' && args[i + 1] && !args[i + 1].startsWith('-')) roots.push(path.resolve(args[++i]));
-    else if (a.startsWith('--allowed-dir=') && a.length > '--allowed-dir='.length) roots.push(path.resolve(a.slice('--allowed-dir='.length)));
+    else if (a === '--allowed-dir' && args[i + 1] && !args[i + 1].startsWith('-')) roots.push(path.resolve(expandHomePath(args[++i])));
+    else if (a.startsWith('--allowed-dir=') && a.length > '--allowed-dir='.length) roots.push(path.resolve(expandHomePath(a.slice('--allowed-dir='.length))));
     else {
       printStderr(`${CLI_NAME}: --stdio-worker takes only --allowed-dir <dir> (repeatable), --max-documents <n>, --max-memory-mb <n> and --show-paths. Remedy: remove '${a}'.`);
       return 2;
     }
+  }
+  const badRoot = allowedDirError('--stdio-worker', roots);
+  if (badRoot !== undefined) {
+    printStderr(`${CLI_NAME}: ${badRoot}. Remedy: name a folder that exists.`);
+    return EXIT_USAGE;
   }
   if (roots.length > 0) {
     const current = (process.env.ASTRA_EXTRA_DOC_ROOTS || '').split(path.delimiter).filter(Boolean);
@@ -62,10 +83,11 @@ export async function runServe(argv: readonly string[]): Promise<number> {
 }
 
 const SERVE_USAGE = [
-  `Usage: ${CLI_NAME} serve --http [--host <addr>] [--port <n>] [--token-file <file>] [--work-dir <dir>] [--max-upload-mb <n>] [--max-sessions <n>] [--max-concurrent <n>] [--timeout-ms <n>] [--session-idle-ms <n>] [--cors-origin <origin>] [--allow-network-references]`,
+  `Usage: ${CLI_NAME} serve --http [--host <addr>] [--port <n>] [--token-file <file>] [--second-token-file <file>] [--work-dir <dir>] [--max-upload-mb <n>] [--max-sessions <n>] [--max-concurrent <n>] [--timeout-ms <n>] [--session-idle-ms <n>] [--cors-origin <origin>] [--allow-network-references]`,
   '',
   'Serve the MCP tools over HTTP for a web or mobile client. Documents are uploaded (POST /v1/documents), edited with the tools (POST /v1/tools/<tool>), and downloaded (GET /v1/documents/<sessionId>/file).',
   '  The token comes from --token-file, or from the environment variable ASTRA_SERVER_TOKEN (at least 24 characters, for example `(umask 077 && openssl rand -hex 32 > token)`). It is never taken from an option, so it stays out of process lists. A request without it gets 401.',
+  '  --second-token-file <file> (or ASTRA_SERVER_SECOND_TOKEN)  a second token that is taken as well, to change the token with no request refused.',
   '  --host <addr>          address to listen on (default 127.0.0.1). Any other address needs a TLS proxy in front: the server speaks plain HTTP.',
   '  --port <n>             port (default: ASTRA_PORT, else 8787).  --work-dir <dir>  where the session folders go (default: a new private folder in the temporary folder).',
   '  --max-upload-mb <n> 25 · --max-sessions <n> 32 · --max-concurrent <n> 8 · --timeout-ms <n> 120000 · --session-idle-ms <n> 900000: the limits.',
@@ -82,7 +104,7 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
   const opts: Record<string, string> = {};
   let http = false;
   let allowNetwork = false;
-  const valued = new Set(['--host', '--port', '--token-file', '--work-dir', '--max-upload-mb', '--max-sessions', '--max-concurrent', '--timeout-ms', '--session-idle-ms', '--cors-origin']);
+  const valued = new Set(['--host', '--port', '--token-file', '--second-token-file', '--work-dir', '--max-upload-mb', '--max-sessions', '--max-concurrent', '--timeout-ms', '--session-idle-ms', '--cors-origin']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--http') http = true;
@@ -118,13 +140,18 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
     const maxConcurrent = wholeNumber('--max-concurrent');
     const timeoutMs = wholeNumber('--timeout-ms');
     const sessionIdleMs = wholeNumber('--session-idle-ms');
-    if (opts['--token-file']) {
-      const tokenFile = opts['--token-file'];
+    const fromFile = (file: string): string => {
       // A warning only: a secret that a container or a cluster mounts is often readable by all inside it.
-      if (process.platform !== 'win32' && (fs.statSync(tokenFile).mode & 0o077) !== 0) {
-        printStderr(`${CLI_NAME}: serve: warning: other users of this computer can read the token file. Make it yours alone: chmod 600 "${tokenFile}"`);
+      if (process.platform !== 'win32' && (fs.statSync(file).mode & 0o077) !== 0) {
+        printStderr(`${CLI_NAME}: serve: warning: other users of this computer can read the token file. Make it yours alone: chmod 600 "${file}"`);
       }
-      token = fs.readFileSync(tokenFile, 'utf8').trim();
+      return fs.readFileSync(file, 'utf8').trim();
+    };
+    if (opts['--token-file']) token = fromFile(opts['--token-file']);
+    const second = opts['--second-token-file'] !== undefined ? fromFile(opts['--second-token-file']) : (process.env.ASTRA_SERVER_SECOND_TOKEN ?? '').trim();
+    if (opts['--second-token-file'] !== undefined && second === '') {
+      printStderr(`${CLI_NAME}: serve: the second token file "${opts['--second-token-file']}" is empty. Remedy: put the token in it, or leave the option out.`);
+      return 2;
     }
     if (token.length < 24 || new Set(token).size < 4) {
       printStderr(`${CLI_NAME}: serve: a token of at least 24 characters (not blank or one repeated character) is required. Remedy: put one in a file (\`(umask 077 && openssl rand -hex 32 > token)\`) and pass --token-file, or set ASTRA_SERVER_TOKEN.`);
@@ -132,6 +159,7 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
     }
     const running = await server.startHttpServer({
       token,
+      ...(second ? { secondToken: second } : {}),
       ...(opts['--host'] ? { host: opts['--host'] } : {}),
       ...(port !== undefined ? { port } : {}),
       ...(opts['--work-dir'] ? { workDir: opts['--work-dir'] } : {}),
@@ -143,6 +171,9 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
       ...(opts['--cors-origin'] ? { corsOrigin: opts['--cors-origin'] } : {}),
       ...(allowNetwork ? { allowNetworkReferences: true } : {}),
     });
+    if (opts['--cors-origin']) {
+      printStderr(`${CLI_NAME}: serve: warning: pages of ${opts['--cors-origin']} may call this server from a browser, and whoever opens such a page can read a token that is in it. The token is for your server, not for a page.`);
+    }
     printStderr(`${CLI_NAME}: serving http://${running.host}:${running.port} (token required; plain HTTP, put TLS in front for any address but 127.0.0.1)`);
     await new Promise<void>((resolve) => {
       const stop = (): void => resolve();

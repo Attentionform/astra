@@ -10,6 +10,21 @@ export interface PristineHashes {
   slots: Record<string, string>;
 }
 
+/** The hashes of the placeholder body and the title slots of a main document part; null when it has no placeholder body. */
+function hashesOfDocument(xml: string): PristineHashes | null {
+  const body = new DOMParser().parseFromString(xml, 'text/xml').getElementsByTagName('w:body')[0];
+  const region = body ? findRegion(body) : null;
+  if (!region || region.nodes.length === 0) return null;
+  const slots: Record<string, string> = {};
+  const title = findSlot(body, 'title');
+  if (title) slots.title = hashNodes(title.nodes);
+  const subtitle = findSlot(body, 'subtitle');
+  if (subtitle) slots.subtitle = hashNodes(subtitle.nodes);
+  return { region: hashNodes(region.nodes), slots };
+}
+
+/** A server meets many page setups over its life, so only the last measurements are kept. */
+const CACHE_LIMIT = 64;
 const cache = new Map<string, PristineHashes | null>();
 
 /**
@@ -21,18 +36,8 @@ export function pristineHashes(template: string, page: PageSetup): PristineHashe
   const key = `${template}|${page.width}|${page.height}|${page.top}|${page.bottom}|${page.left}|${page.right}|${page.header}|${page.footer}|${page.gutter ?? 0}|${page.gutterAtTop ? 1 : 0}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
-  const xml = new AdmZip(buildTemplate(template, page)).readAsText('word/document.xml');
-  const body = new DOMParser().parseFromString(xml, 'text/xml').getElementsByTagName('w:body')[0];
-  const region = body ? findRegion(body) : null;
-  let result: PristineHashes | null = null;
-  if (region && region.nodes.length > 0) {
-    const slots: Record<string, string> = {};
-    const title = findSlot(body, 'title');
-    if (title) slots.title = hashNodes(title.nodes);
-    const subtitle = findSlot(body, 'subtitle');
-    if (subtitle) slots.subtitle = hashNodes(subtitle.nodes);
-    result = { region: hashNodes(region.nodes), slots };
-  }
+  const result = hashesOfDocument(new AdmZip(buildTemplate(template, page)).readAsText('word/document.xml'));
   cache.set(key, result);
+  if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
   return result;
 }

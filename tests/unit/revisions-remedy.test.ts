@@ -20,11 +20,11 @@ async function open(body: string) {
 const run = (engine: OperationEngine, operation: string) => engine.executeBatch({ operations: [{ action: 'trackedChange', operation }] } as never);
 
 describe('revisionsRemedy without a resolution (legacy wording)', () => {
-  it('still names acceptAll, trackedChange and --accept-all-revisions', () => {
+  it('still names acceptAll, trackedChange and sanitize with revisions', () => {
     const text = revisionsRemedy(3);
     expect(text).toContain('acceptAll');
     expect(text).toContain('trackedChange');
-    expect(text).toContain('--accept-all-revisions');
+    expect(text).toContain('revisions "accept"');
     expect(revisionsRemedy(0)).toBeUndefined();
   });
 });

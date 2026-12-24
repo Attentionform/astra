@@ -101,7 +101,7 @@ describe('filling in a new-starter form', () => {
 
   it('uses the font of an empty cell for the text typed into it', async () => {
     const { json } = await ws.ok(['search', 'form.docx', 'Department']);
-    const table = String(json.hits[0].id).split(':')[0];
+    const table = String(json.matches[0].id).split(':')[0];
     await ws.batch('form.docx', [{ action: 'table', operation: 'updateCell', target: table, rowIndex: 1, columnIndex: 2, text: 'Finance' }], ['--out', 'dept.docx']);
     const run = xml('dept.docx').match(/<w:r>(?:(?!<\/w:r>).)*Finance<\/w:t>/s)?.[0] ?? '';
     expect(run).toContain('Courier New');

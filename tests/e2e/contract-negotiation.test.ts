@@ -128,10 +128,10 @@ describe('a contract negotiation between two reviewers', () => {
 
   it('a search of the redline does not offer the deleted clause as if it were still there, and finds it on request', async () => {
     const { json } = await ws.ok(['search', 'redline-2.docx', 'during the first year']);
-    expect(json.hits).toHaveLength(0);
+    expect(json.matches).toHaveLength(0);
     const withDeleted = await ws.ok(['search', 'redline-2.docx', 'during the first year', '--include-deleted']);
-    expect(withDeleted.json.hits.length).toBeGreaterThan(0);
-    for (const hit of withDeleted.json.hits) expect(['deleted', 'changed']).toContain(hit.revision);
+    expect(withDeleted.json.matches.length).toBeGreaterThan(0);
+    for (const hit of withDeleted.json.matches) expect(['deleted', 'changed']).toContain(hit.revision);
   });
 
   it('we accept our own changes and reject theirs, one author at a time', async () => {
@@ -155,7 +155,7 @@ describe('a contract negotiation between two reviewers', () => {
   });
 
   it('the copy for the client carries no revisions, comments or reviewer names', async () => {
-    await ws.ok(['sanitize', 'agreed.docx', 'client.docx', '--client-safe']);
+    await ws.ok(['sanitize', 'agreed.docx', 'client.docx', '--profile', 'recipient', '--redact-pii']);
     const { default: AdmZip } = await import('adm-zip');
     const everything = new AdmZip(ws.read('client.docx'))
       .getEntries()

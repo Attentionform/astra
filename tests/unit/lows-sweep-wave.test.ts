@@ -330,7 +330,7 @@ describe('Hostile-review sweep: perms, pt, parser path, NO_COLOR', () => {
 describe('R-6: sidecar-removal tombstone warning', () => {
   const R6_XML = '<w:document><w:body><w:p>Hi</w:p></w:body></w:document>';
   type HistoryWithWarning = Array<{
-    oid: string;
+    commitId: string;
     message: string;
     author: string;
     timestamp: Date;

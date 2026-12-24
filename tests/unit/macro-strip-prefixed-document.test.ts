@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import AdmZip from 'adm-zip';
-import { DocxParser, sanitizeDocxBuffer, stripMacroPartsFromBuffer } from '@attentionform/astra-engine';
+import { DocxParser, scrubDocxBuffer, stripMacroPartsFromBuffer } from '@attentionform/astra-engine';
 
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const renameW = (xml: string): string =>
@@ -43,8 +43,8 @@ describe('macro strip, prefixed document', () => {
   it('stripMacroPartsFromBuffer: a prefixed document gives the same result', () => {
     expect(view(stripMacroPartsFromBuffer(build(true)).buffer)).toEqual(usual);
   });
-  it('sanitizeDocxBuffer with stripMacros: a prefixed document gives the same result', () => {
-    expect(view(sanitizeDocxBuffer(build(true), { stripMacros: true }).buffer)).toEqual(view(sanitizeDocxBuffer(build(false), { stripMacros: true }).buffer));
+  it('scrubDocxBuffer with stripMacros: a prefixed document gives the same result', () => {
+    expect(view(scrubDocxBuffer(build(true), { stripMacros: true }).buffer)).toEqual(view(scrubDocxBuffer(build(false), { stripMacros: true }).buffer));
   });
   it('DocxParser with stripMacros opens the prefixed package and drops the control', () => {
     const parser = new DocxParser(build(true), { stripMacros: true });

@@ -210,7 +210,7 @@ The `sanitizer` module provides an automated cleaning engine that removes identi
 - **RSID Stripping**: Cleans all `w:rsidR`, `w:rsidRPr`, and `w:rsidRoot` tracking tags to eliminate document edit lineage.
 - **Author Masking**: Replaces author and commenter names across revisions, comments, and core metadata (`dc:creator`, `cp:lastModifiedBy`) with empty strings or a generic identifier.
 - **Image Metadata Scrubbing**: Strips EXIF, XMP, and Photoshop metadata chunks from embedded PNG and JPEG images.
-- **PII Redaction (`--client-safe`)**: Redacts telephone numbers, email addresses, SSNs, and credit cards from body text while preserving statutory contract and legal clause citations (e.g. `FAR 52.204-21` and `DFARS 252.204-7012`).
+- **PII Redaction (`--redact-pii`)**: Redacts telephone numbers, email addresses, SSNs, and credit cards from body text while preserving statutory contract and legal clause citations (e.g. `FAR 52.204-21` and `DFARS 252.204-7012`).
 
 ---
 

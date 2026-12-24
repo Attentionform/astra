@@ -9,9 +9,14 @@ import { CLI_NAME, CLI_VERSION, EXIT_OK, type GlobalOpts, print, printJson } fro
 import { failWithCode } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { selfCommand } from './self-command';
-import { cmdDoctor } from './doctor-cmd';
-import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Env } from './mcp-register';
-import { installInto, removeSkill, skillRoot, skillTargets } from './skill-cmd';
+import { copyKey, copyLine, entryKey, findCopies, removeCopy, updatable } from './copies';
+import { readState, scriptOf, stateFile, writeState } from '@attentionform/astra-mcp-server/update-check';
+import { looksLikeAstra, missingProgram, registrationCommand, startsThisProgram } from './entries';
+import { allowedDirError } from './named-files';
+import { doctorChecks, printChecks } from './doctor-cmd';
+import { ASSISTANTS, currentCommand, currentEnv, isDetected, register, unregister, type Env, documentsFolder } from './mcp-register';
+import { allowedDirs, folderPath } from './entry-kept';
+import { SKILL_AGENTS, hasSkill, installInto, removeSecondCopies, removeSkill, skillRoot, skillTargets } from './skill-cmd';
 
 /** Asks one question and gives the answer. */
 export type Ask = (question: string) => Promise<string>;
@@ -47,32 +52,57 @@ async function askAssistants(out: GlobalOpts, ask: Ask, found: string[]): Promis
   return [];
 }
 
-async function askFolder(out: GlobalOpts, ask: Ask, env: Env): Promise<string | null> {
-  const documents = path.join(env.home, 'Documents');
-  const suggestion = isFolder(documents) ? documents : null;
-  for (let tries = 0; tries < 3; tries++) {
-    const answer = (await ask(`Folder the assistants may read and write through ASTra${suggestion ? ` [${suggestion}]` : ''}: `)).trim();
-    const dir = answer === '' ? suggestion : path.resolve(expandHome(answer, env));
-    if (dir !== null && isFolder(dir)) return dir;
-    print(out, dir === null ? 'Name a folder.' : `"${dir}" is not a folder.`);
-  }
-  return null;
+/**
+ * A folder as a person gives it at a question: typed, pasted with the quotes a file manager adds, or dragged into a terminal that puts a
+ * backslash before each space.
+ */
+function folderTyped(answer: string, env: Env): string {
+  const bare = answer.replace(/^(["'])(.*)\1$/, '$2');
+  // Empty quotes name no folder; resolved as a path they would name the working folder.
+  if (bare.trim() === '') return '';
+  const dir = path.resolve(expandHome(bare, env));
+  if (isFolder(dir) || env.platform === 'win32' || bare !== answer) return dir;
+  const unescaped = path.resolve(expandHome(bare.replace(/\\(.)/g, '$1'), env));
+  return isFolder(unescaped) ? unescaped : dir;
 }
 
-/** Whether an entry starts this install of ASTra: the same program, and under Node the same script. */
-function startsThisProgram(command: string[], env: Env): boolean {
-  const plain = (part: string) => (env.platform === 'win32' ? path.resolve(part).toLowerCase() : path.resolve(part));
-  return selfCommand().every((part, i) => command[i] !== undefined && plain(command[i]) === plain(part));
+/** Asks for one folder after another until an empty answer. Null when no folder was named. */
+async function askFolders(out: GlobalOpts, ask: Ask, env: Env): Promise<string[] | null> {
+  const documents = documentsFolder(env);
+  const suggestion = isFolder(documents) ? documents : null;
+  const folders: string[] = [];
+  print(out, 'Which folders may the assistants read and write through ASTra? Give one at a time.');
+  // With no folder yet, three mistakes end the questions; after that only an empty answer does, so that no folder is left out unsaid.
+  for (let misses = 0; folders.length > 0 || misses < 3; ) {
+    const hint = folders.length > 0 ? ' (Enter to finish)' : suggestion ? ` [${suggestion}]` : '';
+    const answer = (await ask(`Folder ${folders.length + 1}${hint}: `)).trim();
+    if (answer === '' && folders.length > 0) return folders;
+    const dir = answer === '' ? suggestion : folderTyped(answer, env);
+    if (dir !== null && isFolder(dir)) {
+      if (folders.includes(dir)) print(out, `"${dir}" is in the list already.`);
+      else folders.push(dir);
+      misses = 0;
+    } else {
+      print(out, dir === null || dir === '' ? 'Name a folder.' : `"${dir}" is not a folder.`);
+      misses++;
+    }
+  }
+  return null;
 }
 
 function remove(out: GlobalOpts, env: Env): number {
   const removed: string[] = [];
   const failed: string[] = [];
+  const left: string[] = [];
   for (const id of IDS()) {
     try {
       const command = currentCommand(id, env);
-      // An entry that starts another copy of ASTra (an npm install, say) belongs to that copy, and so does the skill there.
-      if (command !== null && !startsThisProgram(command, env)) continue;
+      // An entry that starts another copy of ASTra (an npm install, say) belongs to that copy, and so does the skill there. One whose
+      // program is gone belongs to nobody any more, such as this install under an earlier Node.js.
+      if (command !== null && !startsThisProgram(command, env) && !(looksLikeAstra(command) && missingProgram(command) !== null)) {
+        left.push(`the astra server in ${ASSISTANTS[id].label}: it starts ${command.join(' ')}`);
+        continue;
+      }
       if (command !== null && unregister(id, env).action === 'removed') removed.push(`the astra server in ${ASSISTANTS[id].label}`);
     } catch (err: unknown) {
       failed.push(`${ASSISTANTS[id].label}: ${err instanceof Error ? err.message : String(err)}`);
@@ -85,13 +115,48 @@ function remove(out: GlobalOpts, env: Env): number {
     }
   }
   for (const line of removed) print(out, `removed ${line}`);
-  if (removed.length === 0 && failed.length === 0) print(out, 'Nothing to remove.');
-  if (failed.length > 0) return failWithCode(out, `not everything was removed. ${failed.join('; ')}`, 'E_IO', { removed }, 'remove the rest by hand');
-  printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, removed });
+  for (const line of left) print(out, `left ${line}`);
+  if (left.length > 0) print(out, `What was left belongs to another ASTra. Delete the \`astra\` entry in the assistant's settings, or run \`setup --remove\` with that copy if it has the command.`);
+  if (removed.length === 0 && left.length === 0 && failed.length === 0) print(out, 'Nothing to remove.');
+  if (failed.length > 0) return failWithCode(out, `not everything was removed. ${failed.join('; ')}`, 'E_IO', { removed, left }, 'remove the rest by hand');
+  printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, removed, left });
   return EXIT_OK;
 }
 
-export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = currentEnv(), ask?: Ask | null): Promise<number> {
+/** With more than one install: says which is which, and offers to leave only this one. Nothing is removed without a yes. */
+async function offerOneCopy(out: GlobalOpts, env: Env, ask: Ask | null, self: string[]): Promise<void> {
+  const copies = findCopies(env, self).filter(updatable);
+  const others = copies.filter((copy) => !copy.self);
+  const file = stateFile(env.vars, env.home, env.platform);
+  if (others.length === 0 || others.length === copies.length || readState(file).keepCopies) return;
+  print(out, 'There is more than one copy of ASTra on this computer:');
+  for (const copy of copies) print(out, `  ${copyLine(copy)}`);
+  const answer = ask ? (await ask('Remove the others, so that only this one is left? [y/N] ')).trim().toLowerCase() : null;
+  if (answer === null || !answer.startsWith('y')) {
+    if (answer !== null) writeState({ keepCopies: true }, file);
+    print(out, `Keeping more than one is fine: \`${CLI_NAME} update\` updates them all.`);
+    return;
+  }
+  for (const copy of others) {
+    try {
+      // The entries move first, so that no assistant is left with a program that is gone.
+      for (const id of IDS()) {
+        const command = currentCommand(id, env);
+        if (command === null || entryKey(command, env) !== copyKey(copy, env)) continue;
+        // Everything the entry asked of the server stays: folders and flags.
+        const asked = command.slice(scriptOf(command) === undefined ? 1 : 2);
+        register(id, [...registrationCommand(env), 'mcp', ...(asked[0] === 'mcp' ? asked.slice(1) : asked)], env);
+        print(out, `${ASSISTANTS[id].label}: server now starts this copy`);
+      }
+      removeCopy(copy, env);
+      print(out, `removed ${copy.file}`);
+    } catch (err: unknown) {
+      print(out, `${copy.file} was not removed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+}
+
+export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = currentEnv(), ask?: Ask | null, self: string[] = selfCommand()): Promise<number> {
   if (hasHelpFlag(args)) return printCommandHelp(out, 'setup');
   let chosenText: string | undefined;
   const given: string[] = [];
@@ -117,11 +182,11 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
   }
   if (removing) return remove(out, env);
   // Before anything is put in: the server would point into a folder that npm clears.
-  if (mcp && selfCommand().some((part) => part.split(path.sep).includes('_npx'))) {
+  if (mcp && self.some((part) => part.split(path.sep).includes('_npx'))) {
     return failWithCode(out, 'this program runs from a temporary npx folder', 'E_DEPENDENCY', {}, `install it first (npm install -g @attentionform/astra), or add --no-mcp to install only the skill`);
   }
-  const missing = given.find((dir) => !isFolder(dir));
-  if (missing !== undefined) return usage(out, `setup: --allowed-dir "${missing}" is not a folder`);
+  const badFolder = allowedDirError('setup', given);
+  if (badFolder !== undefined) return usage(out, badFolder);
 
   let reader: readline.Interface | undefined;
   if (ask === undefined) {
@@ -151,21 +216,46 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
       return EXIT_OK;
     }
 
-    let dirs = given;
-    if (mcp && dirs.length === 0) {
-      const documents = path.join(env.home, 'Documents');
-      const dir = ask ? await askFolder(out, ask, env) : isFolder(documents) ? documents : null;
-      if (dir === null) return usage(out, 'setup: say which folder the assistants may read and write with --allowed-dir <dir>');
-      dirs = [dir];
+    // The folders of each assistant. Without --allowed-dir an assistant that is set up keeps the folders it has: a second run (an upgrade) never
+    // widens or narrows what it may read and write. Only an assistant with no entry gets a folder now.
+    const foldersOf = new Map<string, string[]>();
+    if (mcp) {
+      const needsFolder: string[] = [];
+      for (const id of ids) {
+        let entry: string[] | null = null;
+        try {
+          entry = given.length > 0 ? null : currentCommand(id, env);
+        } catch {
+          // What it has cannot be read, so it is given no folder here: registering says what is wrong with it.
+          foldersOf.set(id, []);
+          continue;
+        }
+        // An entry with no folder is left with none: the person who wrote it chose that.
+        if (given.length > 0) foldersOf.set(id, given);
+        else if (entry !== null) foldersOf.set(id, allowedDirs(entry));
+        else needsFolder.push(id);
+      }
+      if (needsFolder.length > 0) {
+        const documents = documentsFolder(env);
+        const dirs = ask ? await askFolders(out, ask, env) : isFolder(documents) ? [documents] : null;
+        if (dirs === null) return usage(out, 'setup: say which folder the assistants may read and write with --allowed-dir <dir>');
+        for (const id of needsFolder) foldersOf.set(id, dirs);
+      }
     }
 
     const results: Array<Record<string, unknown>> = [];
+    const registered: string[] = [];
     const problems: string[] = [];
     const problem = (what: string, err: unknown) => {
-      problems.push(`${what}: ${err instanceof Error ? err.message : String(err)}`);
-      print(out, `${what}: not changed. ${err instanceof Error ? err.message : String(err)}`);
+      const why = err instanceof Error ? err.message : String(err);
+      const remedy = (err as { remedy?: string } | null)?.remedy;
+      const said = remedy ? `${why} (${remedy})` : why;
+      problems.push(`${what}: ${said}`);
+      // What state it was left in is in the remedy: a failed add can follow a removal.
+      print(out, `${what}: failed. ${said}`);
     };
-    for (const id of skill ? skillTargets(ids) : []) {
+    const present = Object.keys(SKILL_AGENTS).filter((id) => hasSkill(id, env.home, env.vars));
+    for (const id of skill ? skillTargets(ids, present, env.vars, env.home) : []) {
       try {
         const r = installInto(id, skillRoot(id, 'user', process.cwd(), env.home, env.vars), false);
         if ('error' in r) throw new Error(`${r.error}. ${r.remedy}`);
@@ -175,23 +265,39 @@ export async function cmdSetup(out: GlobalOpts, args: string[], env: Env = curre
         problem(`${ASSISTANTS[id].label} skill`, err);
       }
     }
+    if (skill) for (const dir of removeSecondCopies(env.home, env.vars)) print(out, `removed the second copy of the skill in ${dir}`);
     if (mcp) {
-      const command = [...selfCommand(), 'mcp', ...dirs.flatMap((dir) => ['--allowed-dir', dir])];
       for (const id of ids) {
+        const command = [...registrationCommand(env), 'mcp', ...foldersOf.get(id)!.flatMap((dir) => ['--allowed-dir', dir])];
         try {
           const change = register(id, command, env);
           results.push({ assistant: id, what: 'mcp', ...change });
+          // Kept as it is, for a drive that is not mounted comes back; but the person is told.
+          for (const dir of allowedDirs(command).filter((folder) => !isFolder(folderPath(folder)))) {
+            print(out, `${ASSISTANTS[id].label}: the folder ${dir} is not there. The server opens nothing in it until it is; to change the folders, run \`${CLI_NAME} setup --allowed-dir <dir>\`.`);
+          }
+          registered.push(id);
           print(out, `${ASSISTANTS[id].label}: server ${change.action} in ${change.file}${change.backup ? ` (before: ${change.backup})` : ''}`);
         } catch (err: unknown) {
           problem(`${ASSISTANTS[id].label} server`, err);
         }
       }
-      print(out, `The assistants may read and write: ${dirs.join(', ')}`);
+      for (const id of registered) {
+        const dirs = foldersOf.get(id)!;
+        print(out, `${ASSISTANTS[id].label} may read and write: ${dirs.length > 0 ? dirs.join(', ') : 'as its entry says (no folder named)'}`);
+      }
     }
-    print(out, 'Restart the assistants to load ASTra.\n');
-    if (!out.json) await cmdDoctor(out, []);
-    if (problems.length > 0) return failWithCode(out, `setup was not complete. ${problems.join('; ')}`, 'E_IO', { results }, 'fix what is named and run setup again');
-    printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, assistants: ids, results });
+    await offerOneCopy(out, env, ask, self);
+    // ASTra that cannot check a document cannot save one, so that is a setup that failed, whatever was written into the assistants.
+    const checks = await doctorChecks(env);
+    const broken = checks.filter((check) => check.state === 'broken');
+    printChecks(out, checks);
+    const wrong = [...problems, ...broken.map((check) => `${check.name}: ${check.detail}`)];
+    if (wrong.length > 0) {
+      return failWithCode(out, `setup was not complete. ${wrong.join('; ')}`, problems.length > 0 ? 'E_IO' : 'E_DEPENDENCY', { results, checks }, broken.find((check) => check.remedy)?.remedy ?? 'fix what is named and run setup again');
+    }
+    print(out, 'Restart the assistants to load ASTra.');
+    printJson(out, { ok: true, command: 'setup', version: CLI_VERSION, assistants: ids, results, checks });
     return EXIT_OK;
   } finally {
     reader?.close();

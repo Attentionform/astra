@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import * as http from 'node:http';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
-import { startHttpServer, type RunningHttpServer } from '../../packages/mcp-server/src/http';
+import { folderScrubber, startHttpServer, type RunningHttpServer } from '../../packages/mcp-server/src/http';
 
 const TOKEN = 'test-token-0123456789abcdef-0123456789';
 let work: string;
@@ -75,7 +75,8 @@ describe('authentication', () => {
     expect(wait).toBeGreaterThan(0);
     expect(wait).toBeLessThanOrEqual(60);
     expect(((await blocked.json()) as { remedy: string }).remedy).toBe(`Wait ${wait} seconds.`);
-    // Even the right token waits out the block from the same address: the throttle is for the address.
+    // The right token is still served from that address: callers behind one proxy share it.
+    expect((await fetch(url, { headers: { Authorization: `Bearer ${TOKEN}` } })).status).toBe(200);
     await strict.close();
   });
 });
@@ -118,6 +119,34 @@ describe('a job over HTTP', () => {
     expect(fs.readdirSync(path.join(work, 'sessions')).filter((n) => n.startsWith('s-'))).not.toContain(id);
   });
 
+  // The tools write a folder in the home folder from ~. On Windows the work folder of a server is in the home folder.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('names the file, and no folder, when the work folder is in the home folder', async () => {
+    const before = process.env.HOME;
+    process.env.HOME = work;
+    const sessions = path.join(work, 'at-home');
+    // A server of its own: it reads the home folder when it starts.
+    const own = await startHttpServer({ token: TOKEN, port: 0, workDir: sessions });
+    const usual = base;
+    base = `http://127.0.0.1:${own.port}`;
+    try {
+      const { sessionId } = await upload();
+      const folders = fs.readdirSync(sessions).filter((n) => n.startsWith('s-'));
+      for (const folder of folders) fs.chmodSync(path.join(sessions, folder), 0o500);
+      try {
+        const failed = await tool('export_document', { sessionId, format: 'html', outPath: 'locked.html' });
+        expect(failed.json.ok).toBe(false);
+        expect(failed.json.message).toContain('locked.html');
+        expect(JSON.stringify(failed.json)).not.toMatch(/~|at-home|redacted/);
+      } finally {
+        for (const folder of folders) fs.chmodSync(path.join(sessions, folder), 0o700);
+      }
+    } finally {
+      base = usual;
+      await own.close();
+      process.env.HOME = before;
+    }
+  });
+
   it('runs the commands of one session one after the other when they arrive together', async () => {
     const { sessionId } = await upload();
     const answers = await Promise.all([1, 2, 3].map((n) => tool('execute_batch', { sessionId, operations: append(`Parallel ${n}.`) })));
@@ -140,6 +169,12 @@ describe('a client cannot reach the server', () => {
       expect(r.json.code).toBe('E_SANDBOX');
     }
     expect((await tool('execute_batch', { sessionId, allowedDir: '/', operations: append('x') })).status).toBe(403);
+    // A folder for page images is not taken at all, so the answer does not ask for a file name such as export.pdf.
+    const folder = await tool('visual_inspect', { sessionId, outputDir: '/tmp/pages' });
+    expect(folder.status).toBe(400);
+    expect(folder.json.message).toContain('outputDir is not taken over HTTP');
+    expect(JSON.stringify(folder.json)).not.toContain('export.pdf');
+    expect((await tool('visual_inspect', { outputDir: '/tmp/pages' })).json.message).toContain('outputDir is not taken over HTTP');
     expect((await tool('compose_document', { sessionId, markdown: 'x', styleGuide: '/etc/passwd' })).status).toBe(400);
     expect((await call('GET', `/v1/documents/${sessionId}/files/..%2f..%2fetc%2fpasswd`)).status).toBe(400);
     // fetch tidies `..` out of a URL, so the raw request is sent with the path as an attacker would write it.
@@ -582,4 +617,39 @@ describe('settings the operator did not give', () => {
       else process.env.ASTRA_ALLOW_NETWORK_REFERENCES = before;
     }
   }, 60_000);
+});
+
+describe.skipIf(process.platform === 'win32')('the folders of the server in a text', () => {
+  const before = process.env.HOME;
+  afterAll(() => void (process.env.HOME = before));
+
+  it('go with the session name, however a tool spelled them', () => {
+    process.env.HOME = '/home/op';
+    const scrub = folderScrubber('/home/op/work', '/srv/a-much-longer-link-to-the-work-folder');
+    for (const root of ['/home/op/work', '~/work', '/srv/a-much-longer-link-to-the-work-folder']) {
+      expect(scrub(`outside (${root}/s-Ab12Cd), inside ${root}/s-Ab12Cd.`), root).toBe('outside (.), inside ..');
+      expect(scrub(`cannot write ${root}/s-Ab12Cd/locked.html`), root).toBe('cannot write locked.html');
+    }
+    expect(scrub('see ~/working/file.docx')).toBe('see ~/working/file.docx');
+    expect(scrub('see /home/op/working/file.docx')).toBe('see /home/op/working/file.docx');
+    expect(scrub('not in ~/work at all')).toBe('not in [redacted-path] at all');
+  });
+});
+
+
+describe('changing the token', () => {
+  const NEXT = 'next-token-0123456789abcdef-0123456789';
+
+  it('takes a second token beside the first, and refuses a weak one', async () => {
+    const own = await startHttpServer({ token: TOKEN, secondToken: `${NEXT}\n`, port: 0 });
+    try {
+      for (const [token, status] of [[TOKEN, 200], [NEXT, 200], ['wrong-token-wrong-token-wrong-token', 401]] as const) {
+        const r = await fetch(`http://127.0.0.1:${own.port}/v1/tools`, { headers: { Authorization: `Bearer ${token}` } });
+        expect(r.status, token).toBe(status);
+      }
+    } finally {
+      await own.close();
+    }
+    await expect(startHttpServer({ token: TOKEN, secondToken: 'short', port: 0 })).rejects.toThrow(/24 characters/);
+  });
 });

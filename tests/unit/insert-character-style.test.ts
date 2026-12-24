@@ -1,5 +1,6 @@
 /** A character style on inserted text, and on words of it (C5). */
 import { describe, it, expect } from 'vitest';
+import { told } from '../helpers/advice';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
 import { inEveryLayer } from '../helpers/layers';
@@ -10,7 +11,7 @@ const apply = async (operations: unknown[]): Promise<{ xml: string; errors: stri
   try {
     await doc.batch(operations as never);
   } catch (err) {
-    errors = (err as Error).message;
+    errors = told(err);
   }
   const xml = new AdmZip(await doc.toBuffer()).getEntry('word/document.xml')!.getData().toString('utf8');
   return { xml, errors };

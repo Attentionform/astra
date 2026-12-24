@@ -8,7 +8,7 @@ import {
   findMacroPartNames,
   macroChoiceError,
   macroRefusalError,
-  sanitizeDocxBuffer,
+  scrubDocxBuffer,
   sanitizePackageEntries,
 } from '@attentionform/astra-engine';
 import { run } from '../../packages/cli/src/cli';
@@ -136,13 +136,13 @@ describe('active content detection', () => {
 describe('sanitize gate', () => {
   it('refuses a macro package by default with zero output', () => {
     const buf = macroDocx();
-    expect(() => sanitizeDocxBuffer(buf, {})).toThrowError(/E_VALIDATION/);
-    expect(() => sanitizeDocxBuffer(buf, {})).toThrowError(/vbaProject\.bin/);
+    expect(() => scrubDocxBuffer(buf, {})).toThrowError(/E_VALIDATION/);
+    expect(() => scrubDocxBuffer(buf, {})).toThrowError(/vbaProject\.bin/);
   });
 
   it('preserve keeps macro bytes verbatim', () => {
     const buf = macroDocx();
-    const { buffer, report } = sanitizeDocxBuffer(buf, { allowMacros: true });
+    const { buffer, report } = scrubDocxBuffer(buf, { allowMacros: true });
     expect(entryNames(buffer)).toContain('word/vbaProject.bin');
     expect(readText(buffer, 'word/vbaProject.bin')).toBe('fake-vba-bytes');
     expect(report.macroParts).toContain('word/vbaProject.bin');
@@ -151,7 +151,7 @@ describe('sanitize gate', () => {
 
   it('strip removes macro parts and lists removals', () => {
     const buf = macroDocx();
-    const { buffer, report } = sanitizeDocxBuffer(buf, { stripMacros: true });
+    const { buffer, report } = scrubDocxBuffer(buf, { stripMacros: true });
     expect(entryNames(buffer)).not.toContain('word/vbaProject.bin');
     expect(report.strippedMacros).toContain('word/vbaProject.bin');
     expect(report.macroParts).toContain('word/vbaProject.bin');
@@ -217,16 +217,16 @@ describe('cli flags', () => {
     const input = tmpPath('macro-strip-in');
     const output = tmpPath('macro-strip-out');
     fs.writeFileSync(input, macroDocx());
-    const code = await run(['sanitize', input, output, '--strip-macros']);
+    const code = await run(['sanitize', input, output, '--macros', 'strip']);
     expect(code).toBe(0);
     expect(entryNames(fs.readFileSync(output))).not.toContain('word/vbaProject.bin');
   });
 
-  it('sanitize with both flags is a usage error', async () => {
+  it('sanitize --macros with another word is a usage error', async () => {
     const input = tmpPath('macro-both-in');
     const output = tmpPath('macro-both-out');
     fs.writeFileSync(input, macroDocx());
-    const code = await run(['sanitize', input, output, '--allow-macros', '--strip-macros']);
+    const code = await run(['sanitize', input, output, '--macros', 'sometimes']);
     expect(code).toBe(2);
     expect(fs.existsSync(output)).toBe(false);
   });

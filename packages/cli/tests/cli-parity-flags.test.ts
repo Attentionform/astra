@@ -25,15 +25,15 @@ describe('history window and page-image flags', () => {
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   it('history lists a window of the commits and says where the next one starts', () => {
-    const all = JSON.parse(run(['--json', 'history', doc]).stdout.trim().split('\n').pop() as string) as { totalCommits: number; history: Array<{ oid: string }>; nextOffset?: number };
+    const all = JSON.parse(run(['--json', 'history', doc]).stdout.trim().split('\n').pop() as string) as { totalCommits: number; history: Array<{ commitId: string }>; nextOffset?: number };
     expect(all.totalCommits).toBe(5);
     expect(all.history).toHaveLength(5);
     expect(all.nextOffset).toBeUndefined();
     const page = JSON.parse(run(['--json', 'history', doc, '--limit', '2']).stdout.trim().split('\n').pop() as string) as typeof all;
-    expect(page.history.map((c) => c.oid)).toEqual(all.history.slice(0, 2).map((c) => c.oid));
+    expect(page.history.map((c) => c.commitId)).toEqual(all.history.slice(0, 2).map((c) => c.commitId));
     expect(page.nextOffset).toBe(2);
     const last = JSON.parse(run(['--json', 'history', doc, '--limit=2', '--offset=4']).stdout.trim().split('\n').pop() as string) as typeof all;
-    expect(last.history.map((c) => c.oid)).toEqual([all.history[4].oid]);
+    expect(last.history.map((c) => c.commitId)).toEqual([all.history[4].commitId]);
     expect(last.nextOffset).toBeUndefined();
     expect(run(['history', doc, '--limit', '2']).stdout).toMatch(/showing 2 from 0 \(next --offset 2\)/);
   });

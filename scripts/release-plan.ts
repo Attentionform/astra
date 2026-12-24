@@ -109,7 +109,7 @@ export function planRelease(input: PlanInput): Plan {
   if (isSelected('validator-platforms') && binary) {
     for (const t of VALIDATOR_TARGETS) addRow('validator-platforms', platformPackageName(t.npmSuffix), binary.version);
   }
-  for (const unit of ['validator-wrapper', 'engine', 'cli', 'mcp-server'] as const) {
+  for (const unit of ['validator-wrapper', 'engine', 'mcp-server', 'cli'] as const) {
     if (isSelected(unit)) addRow(unit, manifests[unit].name, manifests[unit].version);
   }
 
@@ -125,7 +125,7 @@ export function planRelease(input: PlanInput): Plan {
   const unitOfName = new Map<string, Exclude<UnitId, 'validator-platforms'>>(
     (Object.keys(UNIT_DIRS) as Array<keyof typeof UNIT_DIRS>).map((u) => [manifests[u].name, u]),
   );
-  for (const unit of ['validator-wrapper', 'engine', 'cli', 'mcp-server'] as const) {
+  for (const unit of ['validator-wrapper', 'engine', 'mcp-server', 'cli'] as const) {
     if (!publish[unit]) continue;
     for (const [dep, range] of Object.entries(manifests[unit].dependencies ?? {})) {
       const provider = unitOfName.get(dep);

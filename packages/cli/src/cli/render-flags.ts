@@ -1,4 +1,4 @@
-import { type MarkupReport, type ReferenceReport, type RasterizerReport, type RendererReport, type TocReport } from '@attentionform/astra-engine';
+import { type MarkupReport, type ReferenceReport, type RasterizerReport, type RendererReport, type TocReport } from '@attentionform/astra-engine/internal';
 import { describeReferenceReport, markupNotes, parseRasterizerPreference, parseRendererPreference, tocNotes } from '@attentionform/astra-engine/internal';
 import { print, printStderr, type GlobalOpts } from './output';
 

@@ -166,8 +166,8 @@ describe('history reads MCP-created sidecar commits', () => {
       'Initial state',
     ]);
     expect(payload.currentCommit).toBe(mcpHead);
-    expect(payload.history.map((c: { oid: string }) => c.oid)).toEqual(mcp.history.map((c) => c.oid));
-    for (const c of payload.history) expect(c.oid).toMatch(/^[0-9a-f]{40}$/);
+    expect(payload.history.map((c: { commitId: string }) => c.commitId)).toEqual(mcp.history.map((c) => c.commitId));
+    for (const c of payload.history) expect(c.commitId).toMatch(/^[0-9a-f]{40}$/);
 
     const human = await runCli(['history', file]);
     expect(human.status).toBe(0);
@@ -181,13 +181,13 @@ describe('revert restores the recorded state and redo round-trips', () => {
     const { file, state1Bytes } = await setupTwoSaves('astra-hist-revert');
     const commits = await getHistory(file);
     const target = commits[1];
-    const targetPkg = await checkoutCommit(file, target.oid);
+    const targetPkg = await checkoutCommit(file, target.commitId);
 
     const r = await runCli(['--json', 'revert', file, '--steps', '1']);
     expect(r.status).toBe(0);
     const payload = JSON.parse(r.stdout);
     expect(payload.ok).toBe(true);
-    expect(payload.revertedToCommit).toBe(target.oid);
+    expect(payload.revertedToCommit).toBe(target.commitId);
 
     // Byte-level restore: whole file back to the recorded state-1 bytes,
     // and the restored document.xml byte-equals the commit's stored part.
@@ -206,7 +206,7 @@ describe('revert restores the recorded state and redo round-trips', () => {
   it('redo re-applies the state the revert replaced, then refuses a second redo', async () => {
     const { file, state2Bytes } = await setupTwoSaves('astra-hist-redo');
     const commits = await getHistory(file);
-    const preRevertOid = commits[0].oid;
+    const preRevertOid = commits[0].commitId;
 
     const rev = await runCli(['--json', 'revert', file, '--steps', '1']);
     expect(rev.status).toBe(0);
@@ -253,8 +253,8 @@ describe('preview-revert is read-only', () => {
     const payload = JSON.parse(r.stdout);
     expect(payload.ok).toBe(true);
     expect(payload.command).toBe('preview-revert');
-    expect(payload.targetOid).toBe(commits[1].oid);
-    expect(payload.currentHeadOid).toBe(commits[0].oid);
+    expect(payload.targetOid).toBe(commits[1].commitId);
+    expect(payload.currentCommitId).toBe(commits[0].commitId);
     expect(payload.totalCommits).toBe(3);
     expect(payload.affectedFiles).toContain('word/document.xml');
     expect(payload.diverged).toBe(false);
@@ -263,7 +263,7 @@ describe('preview-revert is read-only', () => {
     expect(fs.readFileSync(file).equals(before)).toBe(true);
     const after = await getHistory(file);
     expect(after.length).toBe(3);
-    expect(after[0].oid).toBe(commits[0].oid);
+    expect(after[0].commitId).toBe(commits[0].commitId);
   });
 });
 
@@ -295,7 +295,7 @@ describe('sidecar-absent refusal and explicit opt-in', () => {
     expect(payload.ok).toBe(true);
     expect(payload.initialized).toBe(true);
     expect(payload.totalCommits).toBe(1);
-    expect(payload.commitOid).toMatch(/^[0-9a-f]{40}$/);
+    expect(payload.commitId).toMatch(/^[0-9a-f]{40}$/);
     expect(fs.existsSync(path.join(dir, '.astra', 'doc.docx', '.git'))).toBe(true);
 
     const again = await runCli(['--json', 'history', file, '--init']);
@@ -327,12 +327,11 @@ describe('diverged working file fails closed', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('[E_CONFLICT]');
     // Remedy names both recording paths: MCP save and the standard-git sidecar.
-    expect(r.stderr).toContain('save_document');
-    expect(r.stderr).toContain('standard git repo');
+    expect(r.stderr).toContain('history <docx> --record');
     expect(fs.readFileSync(file).equals(before)).toBe(true);
     const commitsAfter = await getHistory(file);
     expect(commitsAfter.length).toBe(commitsBefore.length);
-    expect(commitsAfter[0].oid).toBe(commitsBefore[0].oid);
+    expect(commitsAfter[0].commitId).toBe(commitsBefore[0].commitId);
 
     const preview = await runCli(['--json', 'preview-revert', file]);
     expect(preview.status).toBe(0);
@@ -376,7 +375,7 @@ describe('commit failure rolls the working file back', () => {
 
     const commitsAfter = await getHistory(file);
     expect(commitsAfter.length).toBe(commitsBefore.length);
-    expect(commitsAfter[0].oid).toBe(commitsBefore[0].oid);
+    expect(commitsAfter[0].commitId).toBe(commitsBefore[0].commitId);
   });
 });
 
@@ -422,7 +421,7 @@ describe('killed-mid-init recovery, init refusals, and sidecar entry semantics',
     const payload = JSON.parse(init.stdout);
     expect(payload.initialized).toBe(true);
     expect(payload.totalCommits).toBe(1);
-    expect(payload.commitOid).toMatch(/^[0-9a-f]{40}$/);
+    expect(payload.commitId).toMatch(/^[0-9a-f]{40}$/);
 
     const after = await runCli(['history', file]);
     expect(after.status).toBe(0);
@@ -550,7 +549,7 @@ describe('killed-mid-init recovery, init refusals, and sidecar entry semantics',
     const after = await runCli(['history', file]);
     expect(after.status).toBe(0);
     expect(after.stdout).toContain('1 commit');
-    expect(after.stdout).toContain(String(payload.commitOid).slice(0, 7));
+    expect(after.stdout).toContain(String(payload.commitId).slice(0, 7));
     expect(fs.lstatSync(path.join(sidecarDir, '.git')).isSymbolicLink()).toBe(true);
   });
 });
@@ -578,7 +577,7 @@ describe('revert covers every package part (docProps included)', () => {
 
   it('revert restores the document properties recorded at the target commit, byte for byte', async () => {
     const { file, commits } = await twoSavesWithTitles('astra-hist-docprops');
-    const target = await checkoutCommit(file, commits[1].oid);
+    const target = await checkoutCommit(file, commits[1].commitId);
     const recordedCore = target.extra.get('docProps/core.xml');
     expect(recordedCore).toBeDefined();
     expect(target.complete).toBe(true);
@@ -679,30 +678,26 @@ describe('usage and depth gating', () => {
     expect(fs.readFileSync(tracked).equals(before)).toBe(true);
   });
 
-  it('git-ref-style positionals name the depth contract (--steps, history, MCP-only oid targeting)', async () => {
+  it('git-ref-style positionals name the depth contract (--steps, history), and no tool of the MCP server', async () => {
     const { file } = writeBlank('astra-hist-gitref');
     for (const ref of ['HEAD', 'HEAD~1', 'HEAD@{1}', '@{1}', '~', 'a'.repeat(40)]) {
       const res = await runCli(['revert', file, ref]);
       expect(res.status).toBe(2);
       expect(res.stderr).toContain('--steps');
       expect(res.stderr).toContain('astra history');
-      expect(res.stderr).toContain('MCP');
+      expect(res.stderr).not.toContain('MCP');
       expect(res.stderr).not.toContain('takes exactly one');
     }
     // preview-revert shares the parser and gets the same remedy.
     const preview = await runCli(['preview-revert', file, 'HEAD~1']);
     expect(preview.status).toBe(2);
     expect(preview.stderr).toContain('--steps');
-    // Each command names the MCP tool that really takes a commit oid.
-    expect(preview.stderr).toContain('preview_revert');
-    expect(preview.stderr).not.toContain('revert_document');
-    const reverted = await runCli(['revert', file, 'HEAD@{1}']);
-    expect(reverted.stderr).toContain('revert_document');
-    // redo only moves forward by depth: no commit-oid claim.
+    expect(preview.stderr).not.toContain('preview_revert');
+    // redo takes a document and nothing else, so it says that.
     const redone = await runCli(['redo', file, 'HEAD~1']);
     expect(redone.status).toBe(2);
-    expect(redone.stderr).toContain('--steps');
-    expect(redone.stderr).not.toContain('MCP');
+    expect(redone.stderr).toContain('redo takes exactly one');
+    expect(redone.stderr).toContain('astra redo --help');
     // A non-git second positional keeps the generic positional error.
     const generic = await runCli(['revert', file, 'other.docx']);
     expect(generic.status).toBe(2);
@@ -714,7 +709,7 @@ describe('usage and depth gating', () => {
     expect(payload.code).toBe('E_USAGE');
     expect(payload.remedy).toContain('--steps');
     expect(payload.remedy).toContain('astra history');
-    expect(payload.remedy).toContain('MCP');
+    expect(payload.remedy).not.toContain('MCP');
     // Refusals create no sidecar and write nothing.
     expect(fs.existsSync(path.join(path.dirname(file), '.astra'))).toBe(false);
   });

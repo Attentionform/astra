@@ -90,8 +90,8 @@ describe('mcp git history + revert + redo', () => {
     expect(hist.documentPath).toBe(file);
     expect(hist.totalCommits).toBe(1);
     expect(hist.history).toHaveLength(1);
-    expect(hist.currentCommit).toBe(hist.history[0].oid);
-    expect(hist.history[0].oid).toMatch(/^[0-9a-f]{40}$/);
+    expect(hist.currentCommit).toBe(hist.history[0].commitId);
+    expect(hist.history[0].commitId).toMatch(/^[0-9a-f]{40}$/);
     expect(hist.history[0].message).toBe('Initial state');
     expect(typeof hist.history[0].author).toBe('string');
     expect(hist.history[0].timestamp).toBeTruthy();
@@ -110,7 +110,7 @@ describe('mcp git history + revert + redo', () => {
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     expect(first.commitMessage).toBe('save_document: rev 1 (initial baseline)');
-    expect(first.commitOid).toMatch(/^[0-9a-f]{40}$/);
+    expect(first.commitId).toMatch(/^[0-9a-f]{40}$/);
 
     // Edited save with a multi-line custom message + author.
     await replaceAnchor(store, sessionId, 'Custom message probe');
@@ -161,7 +161,7 @@ describe('mcp git history + revert + redo', () => {
     expect(page1.history).toHaveLength(2);
     expect(page1.history[0].message).toBe('v3');
     expect(page1.history[1].message).toBe('v2');
-    expect(page1.currentCommit).toBe(page1.history[0].oid);
+    expect(page1.currentCommit).toBe(page1.history[0].commitId);
 
     const page2 = await GIT_HISTORY_HANDLERS.get_document_history(store, {
       sessionId,
@@ -202,7 +202,7 @@ describe('mcp git history + revert + redo', () => {
     const reverted = await GIT_HISTORY_HANDLERS.revert_document(store, { sessionId, steps: 1 });
     expect(reverted.ok).toBe(true);
     if (!reverted.ok) return;
-    expect(reverted.revertedToCommit).toBe(saveA.ok ? saveA.commitOid : '');
+    expect(reverted.revertedToCommit).toBe(saveA.ok ? saveA.commitId : '');
     expect(reverted.dirty).toBe(false);
     expect(reverted.path).toBe(file);
 
@@ -228,12 +228,12 @@ describe('mcp git history + revert + redo', () => {
     expect(before.totalCommits).toBe(4);
     const depthBefore = before.totalCommits;
     const headBefore = before.currentCommit;
-    const eraOneOid = before.history[2].oid;
+    const eraOneOid = before.history[2].commitId;
     expect(before.history[2].message).toBe('era-one');
 
     const reverted = await GIT_HISTORY_HANDLERS.revert_document(store, {
       sessionId,
-      commitOid: eraOneOid,
+      commitId: eraOneOid,
       message: 'backup restore',
     });
     expect(reverted.ok).toBe(true);
@@ -270,7 +270,7 @@ describe('mcp git history + revert + redo', () => {
     expect(redone.ok).toBe(true);
     if (!redone.ok) return;
     expect(redone.dirty).toBe(false);
-    expect(redone.commitOid).toMatch(/^[0-9a-f]{40}$/);
+    expect(redone.commitId).toMatch(/^[0-9a-f]{40}$/);
     expect(await searchTexts(store, sessionId, 'Redo beta text')).toBeGreaterThan(0);
     expect(Buffer.compare(await fs.promises.readFile(file), bytesBeta)).toBe(0);
 
@@ -334,14 +334,14 @@ describe('mcp git history + revert + redo', () => {
 
     const unknown = await GIT_HISTORY_HANDLERS.revert_document(store, {
       sessionId,
-      commitOid: 'f'.repeat(40),
+      commitId: 'f'.repeat(40),
     });
     expect(unknown.ok).toBe(false);
     if (!unknown.ok) expect(unknown.code).toBe('E_NOT_FOUND');
 
     const malformed = await GIT_HISTORY_HANDLERS.revert_document(store, {
       sessionId,
-      commitOid: 'not-an-oid',
+      commitId: 'not-an-oid',
     });
     expect(malformed.ok).toBe(false);
     if (!malformed.ok) expect(malformed.code).toBe('E_VALIDATION');
@@ -349,7 +349,7 @@ describe('mcp git history + revert + redo', () => {
     const both = await GIT_HISTORY_HANDLERS.revert_document(store, {
       sessionId,
       steps: 1,
-      commitOid: 'e'.repeat(40),
+      commitId: 'e'.repeat(40),
     });
     expect(both.ok).toBe(false);
     if (!both.ok) expect(both.code).toBe('E_VALIDATION');
@@ -469,7 +469,7 @@ describe('history/ux signaling pins', () => {
       expect(typeof entry.timestampMs).toBe('number');
       expect(typeof entry.opCount).toBe('number');
       expect(Array.isArray(entry.affectedNodeIds)).toBe(true);
-      expect(entry.resultingHeadOid).toBe(entry.oid);
+      expect(entry.resultingCommitId).toBe(entry.commitId);
     }
   });
 

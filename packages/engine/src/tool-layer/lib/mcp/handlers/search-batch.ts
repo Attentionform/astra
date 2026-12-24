@@ -1,8 +1,10 @@
 // MS-Q2b PART1_QUALITY Q2.2: verbatim split from lib/mcp-tool-adapter.ts (lines 1476-1776).
 // Zero logic edits.
+import { remedyAt, splitAtRemedy } from '../../../../errors';
+import { onlyRootsScoped } from '../../../../sandbox/extra-roots';
 import * as path from 'path';
 import { type BaseOperation, type OperationInput, getEngineErrorCode } from '../../../../internal';
-import { searchDocument, searchMatches, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '../../../../search';
+import { searchDocument, SEARCH_REGEX_MAX_PATTERN, SEARCH_REGEX_TIME_BUDGET_MS } from '../../../../search';
 import { assertEngineQuotas, BatchOperationsSchema, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, operationIssueRemedy, revisionsRemedy, validateOperationsStrict } from '../../../../internal';
 import { canonicalizeForMcp, soleNamedRoot, getMcpAllowedRoots, type McpSessionStore } from '../../session-store';
 import { assertPathAllowed, resolveMcpStyleGuide } from '../../../tools/compose-document';
@@ -86,7 +88,7 @@ export async function handleSearchContent(
         offset,
         limit,
       });
-      const matches: SearchMatch[] = searchMatches(result.hits);
+      const matches: SearchMatch[] = result.matches;
       const out = {
         ok: true as const,
         sessionId: handle.sessionId,
@@ -184,12 +186,11 @@ export async function handleExecuteBatch(
       'single edit = 1-item batch with canonical shapes';
     return invalidInput(`execute_batch: invalid operation batch. ${detail}. Remedy: ${remedy}.`);
   }
-  // Second gate: shared batch schema (caps + optional maxSteps) — same source the
+  // Second gate: shared batch schema (caps) — same source the
   // engine enforces, surfaced here with remedy before any mutation.
   const batchCheck = BatchOperationsSchema.safeParse({
     operations: parsed.data.operations,
     sequential: parsed.data.sequential,
-    maxSteps: parsed.data.maxSteps,
   });
   if (!batchCheck.success) {
     const detail = batchCheck.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
@@ -203,7 +204,7 @@ export async function handleExecuteBatch(
   }
   // Quota gate (E_QUOTA with remedy, fail-closed before mutation).
   try {
-    assertEngineQuotas(parsed.data.operations as unknown as BaseOperation[], parsed.data.maxSteps);
+    assertEngineQuotas(parsed.data.operations as unknown as BaseOperation[]);
   } catch (err: unknown) {
     return mcpErrorFrom(err, 'E_QUOTA', 'Split into smaller sequential batches and retry.');
   }
@@ -227,7 +228,10 @@ export async function handleExecuteBatch(
         if (explicit !== undefined) {
           batchAllowedDir = assertPathAllowed(explicit, getMcpAllowedRoots());
         } else if (path.isAbsolute(handle.filePath)) {
-          batchAllowedDir = canonicalizeForMcp(path.resolve(path.dirname(handle.filePath)));
+          // An agent's document may have been handed over by its host from another folder: that folder is not the agent's.
+          batchAllowedDir = onlyRootsScoped()
+            ? assertPathAllowed(path.dirname(handle.filePath), getMcpAllowedRoots())
+            : canonicalizeForMcp(path.resolve(path.dirname(handle.filePath)));
         } else if (soleNamedRoot() !== undefined) {
           batchAllowedDir = assertPathAllowed(soleNamedRoot()!, getMcpAllowedRoots());
         } else {
@@ -314,8 +318,7 @@ export async function handleExecuteBatch(
         res = await handle.engine.executeBatch({
           operations: parsed.data.operations as unknown as OperationInput[],
           sequential,
-          maxSteps: parsed.data.maxSteps,
-          ...(parsed.data.dryRun === true ? { dryRun: true } : {}),
+                ...(parsed.data.dryRun === true ? { dryRun: true } : {}),
           ...(batchAllowedDir !== undefined ? { allowedDir: batchAllowedDir } : {}),
         });
       } finally {
@@ -334,14 +337,14 @@ export async function handleExecuteBatch(
         const message = sanitizeMcpClientMessage(rawMessage);
         const hint = first && first.hint ? String(first.hint) : '';
         // Without a self-correction hint, the remedy that the operation's own error carries comes before any advice made up here.
-        const own = sanitizeMcpClientMessage(String(first?.remedy ?? '')).replace(/[.]+$/, '');
+        const own = first?.remedy ? sanitizeMcpClientMessage(String(first.remedy)).replace(/[.]+$/, '') : '';
         // Prefer the engine's own remedy when the failure text carries one
         // (e.g. jail names on sandbox refusals fall back here when no
         // self-correction hint applies); the generic text stays last.
         // Extracted from the sanitized message so path hygiene matches it.
         // First line only: later lines are rollback/context notes, not remedy.
         const firstLine = message.split('\n')[0];
-        const remedyIdx = firstLine.indexOf('Remedy:');
+        const remedyIdx = remedyAt(firstLine);
         const engineRemedy =
           remedyIdx >= 0
             ? firstLine.slice(remedyIdx + 'Remedy:'.length).replace(/\s+/g, ' ').trim().replace(/[.]+$/, '')
@@ -349,15 +352,17 @@ export async function handleExecuteBatch(
         // Preserve the engine failure code (E_SANDBOX/E_IO/E_LIMIT/...) from
         // the error text instead of collapsing everything to E_VALIDATION.
         const engineCode = getEngineErrorCode(rawMessage) ?? 'E_VALIDATION';
-        throw Object.assign(new Error(`execute_batch failed: ${message}`), {
+        // What to do is in `remedy` and only there: the words of a failure do not repeat it.
+        const words = (text: string): string => splitAtRemedy(text).words.trim();
+        const itemRemedy = (text: string): string => splitAtRemedy(text).remedy?.split(/\s+Rollback triggered\b/)[0].replace(/[.]+$/, '') ?? '';
+        throw Object.assign(new Error(`execute_batch failed: ${words(message)}`), {
           code: engineCode,
           // Every failed operation, so a client can say which one failed and why; the batch was rolled back.
-          operationErrors: res.errors.map((e) => ({
-            operationIndex: e.operationIndex,
-            error: sanitizeMcpClientMessage(String(e.error)).split('\n')[0],
-            ...(e.remedy ? { remedy: sanitizeMcpClientMessage(String(e.remedy)) } : {}),
-            ...(e.hint ? { hint: String(e.hint) } : {}),
-          })),
+          operationErrors: res.errors.map((e) => {
+            const full = sanitizeMcpClientMessage(String(e.error)).split('\n')[0];
+            const remedy = e.remedy ? sanitizeMcpClientMessage(String(e.remedy)) : itemRemedy(full);
+            return { operationIndex: e.operationIndex, error: words(full), ...(remedy ? { remedy } : {}), ...(e.hint ? { hint: String(e.hint) } : {}) };
+          }),
           remedy: hint !== '' ? hint : own !== '' ? own : engineRemedy !== '' ? engineRemedy : 'Re-read ids via inspect_document and retry the batch sequentially.',
         });
       }
@@ -378,6 +383,22 @@ export async function handleExecuteBatch(
           possiblyStaleBodyRefs: [],
           normalized: [],
           preview: res.preview ?? [],
+        };
+      }
+      // Deletes of ids that are not there, and nothing else: the document is as it was, so no revision, no history and no lost redo.
+      if (res.appliedCount === 0 && (res.skippedIds?.length ?? 0) > 0) {
+        return {
+          ok: true as const,
+          sessionId: handle.sessionId,
+          appliedCount: 0,
+          revision: handle.revision,
+          skippedIds: res.skippedIds,
+          warnings: [...(res.warnings ?? []), `nothing to delete: there is no ${res.skippedIds!.join(', ')} in the document`],
+          createdNodeIds: [],
+          results: [],
+          revisionsPending: res.revisionsPending ?? 0,
+          possiblyStaleBodyRefs: [],
+          normalized: [],
         };
       }
       const revision = store.bumpRevision(handle);

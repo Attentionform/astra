@@ -85,8 +85,8 @@ export class Workspace {
   /** The id of the one paragraph or table that contains `needle`, found the way a user finds it. */
   async find(docx: string, needle: string): Promise<string> {
     const { json } = await this.ok(['search', docx, needle]);
-    if (json.hits.length !== 1) throw new Error(`"${needle}" matched ${json.hits.length} places, expected 1: ${JSON.stringify(json.hits)}`);
-    return json.hits[0].id;
+    if (json.matches.length !== 1) throw new Error(`"${needle}" matched ${json.matches.length} places, expected 1: ${JSON.stringify(json.matches)}`);
+    return json.matches[0].id;
   }
 }
 

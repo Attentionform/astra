@@ -14,6 +14,11 @@ CASES = json.loads((Path(__file__).resolve().parents[2] / "tests" / "parity" / "
 FLAGS = re.compile(r"\s*\|\s*(\[[^\]]*\])?\s*$")
 
 
+def _snake(options):
+    """The shared cases name options as the protocol does; the Python methods take snake_case."""
+    return {re.sub(r"[A-Z]", lambda m: "_" + m.group(0).lower(), key): value for key, value in options.items()}
+
+
 def rows(doc):
     """[style, text] for each row of `inspect`: the first five columns are fixed, the rest is the text and the flags."""
     out = []
@@ -36,7 +41,7 @@ def resolve(doc, value):
 
 
 def subset(actual, expected):
-    return all(actual.get(k) == v for k, v in expected.items())
+    return all(actual.get(k) == v for k, v in _snake(expected).items())
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
@@ -59,7 +64,7 @@ def test_case(astra, case):
             if "result" in step:
                 assert subset(result, step["result"]), (result, step["result"])
         elif kind == "search_total":
-            assert doc.search(step["query"], **step.get("options", {}))["total"] == step["total"], step
+            assert doc.search(step["query"], **_snake(step.get("options", {})))["total"] == step["total"], step
         elif kind == "expect_error":
             before = rows(doc)
             with pytest.raises(BatchError) as caught:

@@ -1,5 +1,5 @@
-import { DocxParser, ToonGenerator } from '@attentionform/astra-engine';
-import { VISUAL_PROMPT_LAW, listHeaderFooterParagraphs, packageNotes, placeholderReport, readDocument } from '@attentionform/astra-engine/internal';
+import { DocxParser, ToonGenerator } from '@attentionform/astra-engine/internal';
+import { VISUAL_PROMPT_LAW, listHeaderFooterParagraphs, packageNotes, placeholderReport, readDocument, splitAtRemedy } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_OK, type Fidelity, type GlobalOpts, print, printJson, printStderr, resolveInspectWidth } from './output';
 import { cleanCliMessage, failHuman, rewriteMcpRemedies } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
@@ -226,12 +226,13 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
     // `> fidelity: lossy tier: <tier>` first line is a human banner, not a
     // row — strip it from stdout/JSON and re-emit on stderr (human mode
     // only). --json keeps the machine signal as the `fidelity` field below.
+    // Whoever asked for `full` got the most there is, so is told nothing.
     const bannerMatch = /^> fidelity:.*(?:\r?\n|$)/.exec(text);
     const fidelityBanner = bannerMatch ? bannerMatch[0].trimEnd() : `> fidelity: lossy tier: ${table.tier}`;
     const pureToon = bannerMatch ? text.slice(bannerMatch[0].length) : text;
     const canonicalBannerMatch = /^> fidelity:.*(?:\r?\n|$)/.exec(canonicalText);
     const pureCanonical = canonicalBannerMatch ? canonicalText.slice(canonicalBannerMatch[0].length) : canonicalText;
-    if (!out.json) printStderr(fidelityBanner);
+    if (!out.json && table.tier !== 'full') printStderr(fidelityBanner);
     print(out, pureToon.trimEnd());
     // The ids that --section accepts, so a caller never has to guess them (a long list is cut).
     const SECTION_IDS_SHOWN = 100;
@@ -335,7 +336,7 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
           // honest here because no image contradicts it).
           const telemetry = printCliVisualTelemetry(out, ast, summary, visualPage);
           const propRemedy = (err as { remedy?: unknown }).remedy;
-          const msgRemedy = /Remedy:\s*(.*)$/.exec(clean)?.[1];
+          const msgRemedy = splitAtRemedy(clean).remedy;
           const remedy =
             typeof propRemedy === 'string' && propRemedy.trim() !== ''
               ? cleanCliMessage(rewriteMcpRemedies(propRemedy))
@@ -343,8 +344,8 @@ export async function cmdInspect(out: GlobalOpts, args: string[]): Promise<numbe
                 ? msgRemedy
                 : 'install LibreOffice (soffice in PATH) and retry';
           const bare = clean.replace(/^\[?E_[A-Z_]+\]?:?\s*/, '').replace(/\s*Remedy:.*$/, '');
-          printStderr(`${CLI_NAME}: error: [${String(code)}] ${bare}. Remedy: ${remedy.replace(/\.$/, '')}; telemetry above still applies`);
-          visual = { telemetry, promptLaw: VISUAL_PROMPT_LAW, images: [], skipped: String(code) };
+          if (!out.json || out.verbose) printStderr(`${CLI_NAME}: error: [${String(code)}] ${bare}. Remedy: ${remedy.replace(/\.$/, '')}; telemetry above still applies`);
+          visual = { telemetry, promptLaw: VISUAL_PROMPT_LAW, images: [], skipped: String(code), error: bare, remedy };
         } else {
           return failHuman(out, err, { file, fallbackCode: 'E_VALIDATION' });
         }

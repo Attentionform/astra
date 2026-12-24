@@ -29,6 +29,8 @@ SETUP_ARGS=""
 NL='
 '
 add_setup() { SETUP_ARGS="$SETUP_ARGS${SETUP_ARGS:+$NL}$1"; }
+# A value with a line break would reach setup as two words.
+one_line() { case "$1" in *"$NL"*) die "$2 takes one line." ;; esac; }
 
 die() {
   printf 'install.sh: %s\n' "$1" >&2
@@ -45,8 +47,8 @@ while [ $# -gt 0 ]; do
     --no-setup) SETUP=0; shift ;;
     --no-skill|--no-mcp|--yes) add_setup "$1"; shift ;;
     # An empty word would be lost on the way to setup, which would then read the next option as the value.
-    --assistants|--allowed-dir) [ -n "${2:-}" ] || die "$1 needs a value."; add_setup "$1"; add_setup "$2"; shift 2 ;;
-    --assistants=?*|--allowed-dir=?*) add_setup "$1"; shift ;;
+    --assistants|--allowed-dir) [ -n "${2:-}" ] || die "$1 needs a value."; one_line "$2" "$1"; add_setup "$1"; add_setup "$2"; shift 2 ;;
+    --assistants=?*|--allowed-dir=?*) one_line "$1" "${1%%=*}"; add_setup "$1"; shift ;;
     --assistants=|--allowed-dir=) die "${1%=} needs a value." ;;
     -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option '$1'. Remedy: see --help." ;;
@@ -99,10 +101,8 @@ else
 fi
 
 if [ -n "$VERSION" ]; then
-  case "$VERSION" in
-    [0-9]*.[0-9]*.[0-9]*) ;;
-    *) die "'$VERSION' is not a version. Remedy: use a form like 0.6.0." ;;
-  esac
+  one_line "$VERSION" --version
+  printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "'$VERSION' is not a version. Remedy: use a form like 0.6.0."
   URL="$BASE/download/v$VERSION"
 else
   URL="$BASE/latest/download"
@@ -112,14 +112,14 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/astra-install.XXXXXX")" || die "cannot make a 
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
 fetch "$URL/SHA256SUMS" "$TMP/SHA256SUMS" || die "cannot download $URL/SHA256SUMS. Remedy: check the network and the version."
-LINE="$(grep -E "  astra-[0-9][^ ]*-$TARGET\.tar\.gz\$" "$TMP/SHA256SUMS" | head -n 1 || true)"
+LINE="$(grep -E "^[0-9a-fA-F]{64}  astra-[0-9][^ /]*-$TARGET\.tar\.gz\$" "$TMP/SHA256SUMS" | head -n 1 || true)"
 [ -n "$LINE" ] || die "this release has no build for $TARGET."
 WANT="${LINE%%  *}"
 ARCHIVE="${LINE#*  }"
 
 fetch "$URL/$ARCHIVE" "$TMP/$ARCHIVE" || die "cannot download $URL/$ARCHIVE."
 GOT="$(sha256 "$TMP/$ARCHIVE")"
-[ "$GOT" = "$WANT" ] || die "checksum mismatch for $ARCHIVE (expected $WANT, got $GOT). Nothing was installed."
+[ "$GOT" = "$(printf '%s' "$WANT" | tr 'A-F' 'a-f')" ] || die "checksum mismatch for $ARCHIVE (expected $WANT, got $GOT). Nothing was installed."
 
 tar -xzf "$TMP/$ARCHIVE" -C "$TMP" || die "cannot unpack $ARCHIVE. Nothing was installed."
 SRC="$TMP/${ARCHIVE%.tar.gz}"

@@ -58,8 +58,8 @@ describe('batch renumbers repeated paragraph ids', () => {
     expect(new DocxParser(fs.readFileSync(file)).getDuplicateParaIds()).toEqual([]);
     expect(await getHistoryCommitCount(getRepoDir(file))).toBe(before + 1);
     const entries = await getHistory(file);
-    expect(countId((await checkoutCommit(file, entries[0].oid)).xml, '5C5C5C5C')).toBe(1);
-    expect(countId((await checkoutCommit(file, entries[1].oid)).xml, '5C5C5C5C')).toBe(2);
+    expect(countId((await checkoutCommit(file, entries[0].commitId)).xml, '5C5C5C5C')).toBe(1);
+    expect(countId((await checkoutCommit(file, entries[1].commitId)).xml, '5C5C5C5C')).toBe(2);
   });
 
   it('records the file as it was before the batch when it differs from the head of the history', async () => {
@@ -75,8 +75,8 @@ describe('batch renumbers repeated paragraph ids', () => {
     await expect(run(['batch', other.file, other.ops])).resolves.toBe(0);
     expect(await getHistoryCommitCount(getRepoDir(other.file))).toBe(before + 2);
     const entries = await getHistory(other.file);
-    expect(countId((await checkoutCommit(other.file, entries[0].oid)).xml, '5C5C5C5C')).toBe(1);
-    expect(countId((await checkoutCommit(other.file, entries[1].oid)).xml, '5C5C5C5C')).toBe(2);
+    expect(countId((await checkoutCommit(other.file, entries[0].commitId)).xml, '5C5C5C5C')).toBe(1);
+    expect(countId((await checkoutCommit(other.file, entries[1].commitId)).xml, '5C5C5C5C')).toBe(2);
   });
 
   it('--strict keeps the refusal and leaves the file as it was', async () => {

@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import AdmZip from 'adm-zip';
 import { Document } from '../../packages/engine/src/index';
 import { inEveryLayer } from '../helpers/layers';
+import { told } from '../helpers/advice';
 
 const make = [
   { action: 'insert', type: 'paragraph', anchor: 'end', text: '[Client] meets [Client] on [Date: the day].', id: 'p' },
@@ -17,7 +18,7 @@ const ready = async (): Promise<Document> => {
   return doc;
 };
 const refused = async (doc: Document, operation: object): Promise<string> =>
-  doc.batch([operation] as never).then(() => '', (e: Error) => e.message);
+  doc.batch([operation] as never).then(() => '', (e: Error) => told(e));
 
 describe('fill', () => {
   it('fills by label or first words, every place only with all', async () => {

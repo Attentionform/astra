@@ -136,8 +136,10 @@ export function planTemplateSeed(parser: DocxParser, options?: { replaceEdited?:
   if (!body || !region) {
     return { kind: 'append', template, reason: 'TEMPLATE_BOOKMARKS_MISSING', message: `The ${REGION_START} and ${REGION_END} bookmarks are missing, duplicated or out of order, so nothing is replaced and the new content is appended.` };
   }
-  const pristine = pristineHashes(template, pageAt(parser, region.nodes[0]));
-  const untouched = pristine !== null && pristine !== undefined && pristine.region === hashNodes(region.nodes, otherPartsText(parser));
+  const page = pageAt(parser, region.nodes[0]);
+  const pristine = pristineHashes(template, page);
+  const now = hashNodes(region.nodes, otherPartsText(parser));
+  const untouched = pristine?.region === now;
   if (!untouched && options?.replaceEdited !== true) {
     return { kind: 'append', template, reason: 'TEMPLATE_REGION_EDITED', message: `You edited the sample body of the ${template} template, so your Markdown was added after it. Pass --replace-body (body: "replace") to replace it.` };
   }
@@ -155,16 +157,14 @@ export function planTemplateSeed(parser: DocxParser, options?: { replaceEdited?:
     return { kind: 'append', template, reason: 'TEMPLATE_REGION_EDITED', message: `The placeholder body of the ${template} template is empty, so the new content is appended.` };
   }
   let slot: ReturnType<typeof findSlot> = null;
-  const slotHash = pristine?.slots.title;
-  if (slotHash !== undefined) {
+  if (pristine?.slots.title !== undefined) {
     const found = findSlot(body, 'title');
-    if (found && hashNodes(found.nodes, otherPartsText(parser)) === slotHash) slot = found;
+    if (found && hashNodes(found.nodes, otherPartsText(parser)) === pristine.slots.title) slot = found;
   }
   let subtitleSlot: ReturnType<typeof findSlot> = null;
-  const subtitleHash = pristine?.slots.subtitle;
-  if (subtitleHash !== undefined) {
+  if (pristine?.slots.subtitle !== undefined) {
     const found = findSlot(body, 'subtitle');
-    if (found && hashNodes(found.nodes, otherPartsText(parser)) === subtitleHash) subtitleSlot = found;
+    if (found && hashNodes(found.nodes, otherPartsText(parser)) === pristine.slots.subtitle) subtitleSlot = found;
   }
   return { kind: 'replace', template, regionIds: ids, anchorId: ids[ids.length - 1], boundaries: [region.start, region.end], slot, subtitleSlot };
 }

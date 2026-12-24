@@ -1,10 +1,11 @@
 import * as fsp from 'fs/promises';
+import { chosenAuthor } from '../../../../git';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import { DocxParser, OperationEngine, ToonGenerator, getOriginalInfo, exportOriginal } from '../../../../internal';
 import { readOriginal, replaceFileAtomic, createVerifiedBackup, newRestoreBackupPath, getHistory, checkoutCommit, commitChange, isTrackedPackageFile, assertHistoryReadyForWrite, captureHistoryState, historyChangedSince, rollbackReplacedFile } from '../../../../internal';
 import type { DocHandle, McpSessionStore } from '../../session-store';
-import { collectTrackedExtrasForGit, resolveSessionOriginal, validateSaveTarget } from '../../session-store';
+import { collectTrackedExtrasForGit, resolveSessionOriginal, validateSaveTarget, assertSessionFileInReach } from '../../session-store';
 import { ExportOriginalDocumentSchema, RestoreOriginalDocumentSchema } from '../schemas';
 import { invalidInput, mcpErrorFrom } from '../errors';
 import { validateForBaseline, adoptBaseline } from '../baseline-gate';
@@ -30,6 +31,7 @@ export async function handleExportOriginalDocument(store: McpSessionStore, input
   if (!parsed.success) return invalidInput(`export_original_document: ${parsed.error.message}`);
   try {
     return await store.withSession(parsed.data.sessionId, async handle => {
+      assertSessionFileInReach(handle.filePath);
       if (!path.isAbsolute(handle.filePath)) refuse('E_VALIDATION', 'This memory session has no retained original.');
       await requireAvailableOriginal(handle);
       const outPath = validateSaveTarget(parsed.data.outPath);
@@ -46,7 +48,7 @@ export async function handleExportOriginalDocument(store: McpSessionStore, input
 async function confirmHistoryCurrent(handle: DocHandle, bytes: Buffer): Promise<{ oid: string; parser: DocxParser }> {
   const history = await getHistory(handle.filePath);
   if (!history[0]) refuse('E_CONFLICT', 'Cannot confirm history is current: there is no recorded head.');
-  const head = await checkoutCommit(handle.filePath, history[0].oid);
+  const head = await checkoutCommit(handle.filePath, history[0].commitId);
   if (!head.complete) refuse('E_CONFLICT', 'Cannot confirm history is current: the head is not a complete package snapshot. Save the document first.');
   const parser = new DocxParser(bytes, handle.macroPolicy);
   // getAST is part of the open/save pipeline and can hydrate parser caches. It never writes the file.
@@ -58,7 +60,7 @@ async function confirmHistoryCurrent(handle: DocHandle, bytes: Buffer): Promise<
   if (JSON.stringify(names) !== JSON.stringify(recorded) || names.some(name => !snapshot.get(name)!.equals(head.extra.get(name)!))) {
     refuse('E_CONFLICT', 'History is behind the file or the file was modified outside ASTra. Save or revert before restoring the original.');
   }
-  return { oid: history[0].oid, parser };
+  return { oid: history[0].commitId, parser };
 }
 
 /** Exact-byte restore. Candidate session is staged separately; normal serialization never overwrites the result. */
@@ -67,6 +69,7 @@ export async function handleRestoreOriginalDocument(store: McpSessionStore, inpu
   if (!parsed.success) return invalidInput(`restore_original_document: ${parsed.error.message}`);
   try {
     return await store.withSession(parsed.data.sessionId, async handle => {
+      assertSessionFileInReach(handle.filePath);
       if (!path.isAbsolute(handle.filePath)) refuse('E_VALIDATION', 'This memory session has no retained original.');
       await requireAvailableOriginal(handle);
       if (handle.revision !== handle.savedRevision && !parsed.data.discard) refuse('E_CONFLICT', 'The session has unsaved edits. Save first, or explicitly pass discard:true.');
@@ -98,7 +101,7 @@ export async function handleRestoreOriginalDocument(store: McpSessionStore, inpu
       };
       let replaced = false;
       let commitAttempted = false;
-      let commitOid: string | undefined;
+      let commitId: string | undefined;
       let durabilityUnconfirmed = false;
       try {
         // Keep the pre-restore state redoable. A redo quota never blocks a recovery: when the snapshot does not
@@ -115,7 +118,7 @@ export async function handleRestoreOriginalDocument(store: McpSessionStore, inpu
         replaced = true;
         durabilityUnconfirmed = write.durabilityUnconfirmed === true;
         commitAttempted = true;
-        commitOid = await commitChange(source, parser.readDocumentXml(), `Restore original file (sha256 ${hash(bytes)})`, collectTrackedExtrasForGit(parser));
+        commitId = await commitChange(source, parser.readDocumentXml(), `Restore original file (sha256 ${hash(bytes)})`, collectTrackedExtrasForGit(parser), undefined, chosenAuthor(handle.ast.settings.defaultAuthor));
         handle.parser = parser;
         handle.ast = ast;
         handle.engine = engine;
@@ -142,7 +145,7 @@ export async function handleRestoreOriginalDocument(store: McpSessionStore, inpu
       const cleanupFailed = await fsp.unlink(backup).then(() => false, () => true);
       return {
         ok: true as const, sessionId: handle.sessionId, path: source,
-        revision: handle.revision, dirty: false as const, commitOid, original,
+        revision: handle.revision, dirty: false as const, commitId, original,
         ...(durabilityUnconfirmed ? { durabilityUnconfirmed: true } : {}),
         ...(cleanupFailed ? { warning: `Restore succeeded but the temporary recovery backup could not be removed: ${backup}` } : {}),
       };

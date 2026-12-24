@@ -255,8 +255,8 @@ describe.skipIf(!POSIX)('render flags through the CLI', () => {
     const r = await cli(['--json', 'inspect', doc, '--visual', '--renderer', 'word']);
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).visual).toMatchObject({ skipped: 'E_DEPENDENCY', images: [] });
-    expect(r.stderr).toMatch(/\[E_DEPENDENCY\].*only available on Windows/);
-    expect(r.stderr).toMatch(/Remedy: .*--renderer auto/);
+    expect(JSON.parse(r.stdout).visual.error).toMatch(/only available on Windows/);
+    expect(JSON.parse(r.stdout).visual.remedy).toMatch(/--renderer auto/);
   });
 
   it('inspect --visual: a package whose references cannot be checked is not rendered (E_SECURITY), the inspection still works, and allowing network references renders it', async () => {
@@ -267,8 +267,7 @@ describe.skipIf(!POSIX)('render flags through the CLI', () => {
     const refused = await cli(['--json', 'inspect', doc, '--visual']);
     expect(refused.status, refused.stderr + refused.stdout.slice(0, 300)).toBe(0);
     expect(JSON.parse(refused.stdout).visual).toMatchObject({ skipped: 'E_SECURITY', images: [] });
-    expect(refused.stderr).toMatch(/\[E_SECURITY\]/);
-    expect(refused.stderr).toMatch(/--allow-network-references/);
+    expect(JSON.parse(refused.stdout).visual.remedy).toMatch(/--allow-network-references/);
     expect(fs.existsSync(`${path.join(base, 'seen')}.0`)).toBe(false); // the renderer never saw the file
     const allowed = await cli(['--json', 'inspect', doc, '--visual', '--allow-network-references']);
     expect(JSON.parse(allowed.stdout).visual.references).toMatchObject({ networkReferencesAllowed: true, scanFailed: true });

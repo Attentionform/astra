@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { callLate } from '../helpers/mcp-lives';
 
 /**
  * The standalone program (scripts/build-standalone.mjs) has the CLI, `astra mcp` and `astra --stdio-worker` in one file. These tests build it
@@ -84,6 +85,23 @@ describe.skipIf(!hasBun || !built)('the standalone program', () => {
     // The MCP server must not start on its own: one help text only.
     expect(run(['--help']).stdout).not.toContain('astra-mcp-server v');
   });
+
+  it('keeps the MCP server running between calls', async () => {
+    const { replies, status } = await callLate(bin, [], dir, noNodeEnv());
+    expect(replies).not.toContain('"isError":true');
+    expect(status).toBe(0);
+  }, 60_000);
+
+  const message = (body: object) => `${JSON.stringify({ jsonrpc: '2.0', ...body })}\n`;
+  const newDocument = (name: string) =>
+    message({ id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }) +
+    message({ method: 'notifications/initialized' }) +
+    message({ id: 2, method: 'tools/call', params: { name: 'new_document', arguments: { outPath: path.join(dir, name), template: 'blank' } } });
+
+  it('ends after a message too long to read', () => {
+    const r = run(['mcp', '--allowed-dir', dir], `${newDocument('long.docx')}${'x'.repeat(11 * 1024 * 1024)}\n`);
+    expect(r.signal).toBeNull();
+  }, 90_000);
 
   it('ends by itself after a command that validates', () => {
     writeFileSync(path.join(dir, 'x.txt'), '');

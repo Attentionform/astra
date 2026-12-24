@@ -1,14 +1,15 @@
 import * as fsp from 'fs/promises';
+import { styleReport, type StyleLine } from './style-report';
 import * as path from 'path';
 import { assertBatchHistoryWritable, extrasRecord, hasHistorySidecar, recordBatchRevision, refuseWhenHistoryBusy, trackedExtras } from './history-support';
 import { judgeGate, refuses, introducedText, toleratedFields, toleratedNote, type ToleratedVerdict } from './baseline-gate';
-import { type DocumentAST, DocxParser, OperationEngine, getEngineRemedy, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine';
-import { BASELINE_MAX_ERRORS, operationActions, operationJsonSchema, BatchOperationsSchema, operationExamples, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide, collectAstIdTexts, createdIdsAsSaved } from '@attentionform/astra-engine/internal';
+import { type DocumentAST, DocxParser, OperationEngine, getEngineRemedy, type DryRunPreview, type StyleGuideConfig } from '@attentionform/astra-engine/internal';
+import { BASELINE_MAX_ERRORS, operationActions, operationJsonSchema, BatchOperationsSchema, operationExamples, applyDocumentIdentity, operationIssueRemedy, commitStateIfDiffersFromHead, getDuplicateParaIdPolicy, chartHoleSizeSchemaRemedy, chartTypeSchemaRemedy, packageNotes, summarizeStyleGuide, collectAstIdTexts, createdIdsAsSaved, remedyAt } from '@attentionform/astra-engine/internal';
 import { CLI_NAME, EXIT_FAIL, EXIT_OK, type GlobalOpts, formatNormalizedInline, mergeNormalized, previewNormalizedForDisplay, print, printJson, printStderr, readEngineNormalized, readParserNormalizations, stringifyJsonPayload } from './output';
-import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode } from './errors';
+import { classifyFileReadError, cleanCliMessage, extractEngineRemedy, failWithCode, inferBatchCode, readErrRemedyProp, remedyForPostBatchValidation, rewriteMcpRemedies, withGatedEngineOutput, type KnownCliCode, splitRemedy } from './errors';
 import { hasHelpFlag, printCommandHelp, usage } from './usage';
 import { type ZipCeilingOverrides, clearDocumentBody, macroFlagsUsageError, macroOptsFromFlags, macroOutputRefusal, macroStripNameRefusal, parseMaxRatioFlag, parseMaxUncompressedBytesFlag, readDocx, readStdinText, withReproducibleEnv, withAuthorEnv, withZipCeilingEnv, writeDocx } from './io';
-import { resolveNamedGuide } from './named-files';
+import { allowedDirError, resolveNamedGuide } from './named-files';
 import { projectDefaults } from './config-cmd';
 
 /** Where to see an example of every action; added to the hints for an operation that the schema gate refused. */
@@ -30,13 +31,12 @@ export function batchSchemaPayload(): Record<string, unknown> {
 export interface OpsFile {
   operations: unknown[];
   sequential?: boolean;
-  maxSteps?: number;
   maxRatio?: number;
   maxUncompressedBytes?: number;
 }
 
 /** The keys an ops file may have besides a bare array. */
-const OPS_FILE_KEYS = ['operations', 'sequential', 'maxSteps', 'maxRatio', 'maxUncompressedBytes'] as const;
+const OPS_FILE_KEYS = ['operations', 'sequential', 'maxRatio', 'maxUncompressedBytes'] as const;
 
 export function parseOpsFile(raw: string): OpsFile {
   let parsed: unknown;
@@ -618,41 +618,17 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
   if (reproducible === true && noReproducible === true) return usage(out, 'batch --reproducible and --no-reproducible cannot be combined (deterministic is the default; use --no-reproducible to restore wall-clock)');
   const effectiveReproducible: boolean | undefined = noReproducible ? false : reproducible;
   const macroOpts = macroOptsFromFlags({ allowMacros, stripMacros });
+  const badFolder = allowedDirError('batch', [allowedDirRaw]);
+  if (badFolder !== undefined) return usage(out, badFolder);
   // Jail for image `filePath` inserts: explicit --allowed-dir wins, else the
-  // input document's own directory (never bare process.cwd()). Fail closed
-  // when the jail is unresolvable; batches without `filePath` ops pass it
-  // through inertly.
-  let batchAllowedDir: string | undefined;
-  {
-    const candidate = allowedDirRaw ?? path.dirname(path.resolve(file as string));
-    let candidateStat;
-    try {
-      candidateStat = await fsp.stat(candidate);
-    } catch (err: unknown) {
-      return failWithCode(
-        out,
-        `E_VALIDATION: batch --allowed-dir "${candidate}" does not exist or cannot be read.`,
-        'E_VALIDATION',
-        undefined,
-        'pass an existing directory holding the image files (or omit --allowed-dir to use the input document folder)',
-        err
-      );
-    }
-    if (!candidateStat.isDirectory()) {
-      return failWithCode(
-        out,
-        `E_VALIDATION: batch --allowed-dir "${candidate}" is not a directory.`,
-        'E_VALIDATION',
-        undefined,
-        'pass an existing directory holding the image files (or omit --allowed-dir to use the input document folder)',
-        `batch --allowed-dir not a directory: ${candidate}`
-      );
-    }
-    try {
-      batchAllowedDir = await fsp.realpath(candidate);
-    } catch {
-      batchAllowedDir = candidate;
-    }
+  // input document's own directory (never bare process.cwd()). A document whose
+  // folder is missing is reported when it is read; batches without `filePath`
+  // ops pass the folder through inertly.
+  let batchAllowedDir: string | undefined = allowedDirRaw ?? path.dirname(path.resolve(file as string));
+  try {
+    batchAllowedDir = await fsp.realpath(batchAllowedDir);
+  } catch {
+    /* the lexical form stays */
   }
   // A broken astra.json is reported by the handler of run.ts, before anything is read or written.
   const project = projectDefaults();
@@ -1036,7 +1012,6 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     : BatchOperationsSchema.safeParse({
         operations: engineOps,
         ...(opsFile.sequential !== undefined ? { sequential: opsFile.sequential } : {}),
-        ...(opsFile.maxSteps !== undefined ? { maxSteps: opsFile.maxSteps } : {}),
         ...(opsFile.maxRatio !== undefined ? { maxRatio: opsFile.maxRatio } : {}),
         ...(opsFile.maxUncompressedBytes !== undefined ? { maxUncompressedBytes: opsFile.maxUncompressedBytes } : {}),
         ...(sequential !== undefined ? { sequential } : {}),
@@ -1046,7 +1021,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       .slice(0, 3)
       .map((iss) => `${iss.path.join('.') || '(root)'}: ${iss.message}`)
       .join('; ');
-    // F5-CLI: cap violations (too_big on operations/maxSteps) are E_QUOTA,
+    // F5-CLI: cap violations (too_big on operations) are E_QUOTA,
     // shape violations are E_VALIDATION — both in human + --json.
     // Array-level overflow only (path length 1): a field-length violation
     // (e.g. operations.0.match too long) is E_VALIDATION, never quota.
@@ -1054,12 +1029,12 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       (iss) =>
         iss.code === 'too_big' &&
         iss.path.length === 1 &&
-        (String(iss.path[0] ?? '') === 'operations' || String(iss.path[0] ?? '') === 'maxSteps')
+        String(iss.path[0] ?? '') === 'operations'
     );
     const code: 'E_VALIDATION' | 'E_QUOTA' = isQuota ? 'E_QUOTA' : 'E_VALIDATION';
     const remedy =
       code === 'E_QUOTA'
-        ? 'split into batches of <= 500 operations (sequential:true) with an optional positive-integer maxSteps (omit for unbounded) and retry'
+        ? 'split into batches of <= 500 operations (sequential:true) and retry'
         : chartTypeSchemaRemedy(detail) ??
           chartHoleSizeSchemaRemedy(detail) ??
           operationIssueRemedy(engineOps, checked.error.issues, { pointer: BATCH_SCHEMA_POINTER }) ??
@@ -1208,7 +1183,6 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
         // Strict schema already gated the payload; engine re-validates deep values.
         operations: batchInput.operations as unknown as Parameters<OperationEngine['executeBatch']>[0]['operations'],
         sequential: batchInput.sequential,
-        maxSteps: batchInput.maxSteps,
         dryRun: ctx.dryRun,
         ...(ctx.allowedDir !== undefined ? { allowedDir: ctx.allowedDir } : {}),
       })
@@ -1233,7 +1207,8 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       // gets the same cleaned one-liners as the human output (never frames).
       const cleanErrors = res.errors.slice(0, 3).map((e) => ({
         operationIndex: (e as { operationIndex?: unknown }).operationIndex,
-        error: rewriteMcpRemedies(cleanCliMessage(String((e as { error?: unknown }).error ?? 'unknown'))),
+        // The same two fields as the reply itself: what failed, and what to do.
+        ...splitRemedy(rewriteMcpRemedies(cleanCliMessage(String((e as { error?: unknown }).error ?? 'unknown')))),
         hint:
           'hint' in (e as Record<string, unknown>) && typeof (e as { hint?: unknown }).hint === 'string'
             ? rewriteMcpRemedies(cleanCliMessage(String((e as { hint?: unknown }).hint)))
@@ -1312,6 +1287,18 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
             ) as { nodeId: string; preview: string }[])
           : [],
       });
+      return EXIT_OK;
+    }
+    // Deletes of ids that are not there, and nothing else: the file is not written again and history gets no entry. Another output file is
+    // a copy of it. Macros to strip are still to be taken out, and a copy of macro parts goes the usual way, which checks its name.
+    const elsewhere = path.resolve(target) !== path.resolve(file);
+    const macros = ctx.macroOpts !== undefined && 'stripMacros' in ctx.macroOpts ? true : elsewhere && parser.getMacroParts().length > 0;
+    if (res.appliedCount === 0 && clearCount === 0 && res.skippedIds.length > 0 && !macros) {
+      if (elsewhere) await writeDocx(target, docx);
+      const warning = `nothing to delete: there is no ${res.skippedIds.join(', ')} in the document`;
+      print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=0 skipped=${res.skippedIds.length})${rowSuffix}`);
+      printStderr(`${CLI_NAME}: NOTE: ${warning}`);
+      printJson(out, { ok: true, file, output: target, appliedCount: 0, cleared: 0, skippedIds: res.skippedIds, normalized: [], warnings: [warning] });
       return EXIT_OK;
     }
     // A saved document never carries a template placeholder as its title: write it from the content.
@@ -1395,7 +1382,8 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     const resolution = revisionResolutionOf(res);
     if (resolution) print(out, `revisions: resolved=${resolution.resolved} unresolved=${resolution.stuck}`);
     for (const w of batchWarnings) {
-      printStderr(`${CLI_NAME}: WARNING: ${w}`);
+      // The count that `replace` reports says what was done; it is not a warning.
+      printStderr(`${CLI_NAME}: ${/^Replaced \d+ occurrences? of /.test(w) ? 'NOTE' : 'WARNING'}: ${w}`);
     }
     if (resolution && resolution.stuck > 0) printStderr(`${CLI_NAME}: WARNING: ${resolution.summary}`);
     const notTracked = (res as { notTracked?: { operationIndex: number; action: string; reason: string }[] }).notTracked ?? [];
@@ -1403,6 +1391,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     if (typeof cleanup.cleanupSkipped === 'string') printStderr(`${CLI_NAME}: NOTE: package cleanup skipped: ${cleanup.cleanupSkipped}`);
     for (const s of staleRefs) print(out, `possibly-stale ${s.nodeId}: "${truncLine(s.preview, 120)}"`);
     if (tolerated) printStderr(`${CLI_NAME}: NOTE: ${toleratedNote(tolerated)}`);
+    const styleFindings = await styleReport(out, finalBytes, ctx.styleGuide, ctx.styleGuideWarnings, ctx.macroOpts);
     printJson(out, {
       ok: true,
       file,
@@ -1425,7 +1414,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       ...(typeof cleanup.cleanupSkipped === 'string' ? { cleanupSkipped: cleanup.cleanupSkipped } : {}),
       ...(Array.isArray(cleanup.existingDefects) && cleanup.existingDefects.length > 0 ? { existingDefects: cleanup.existingDefects } : {}),
       ...(ctx.styleGuide !== undefined ? { styleGuide: summarizeStyleGuide(ctx.styleGuide) } : {}),
-      ...(ctx.styleGuideWarnings !== undefined && ctx.styleGuideWarnings.length > 0 ? { styleWarnings: ctx.styleGuideWarnings } : {}),
+      ...(styleFindings.length > 0 ? { styleWarnings: styleFindings } : {}),
       ...(ctx.rowLabel !== undefined ? { row: ctx.rowLabel } : {}),
       ...(ctx.backupState.path !== undefined ? { backup: ctx.backupState.path } : {}),
       ...(ctx.reproducible ? { reproducible: true } : {}),
@@ -1551,7 +1540,7 @@ function engineRemedyValue(source: unknown): string | undefined {
   // `Remedy:` label); tolerate a labelled value from older engine builds.
   if (typeof source !== 'string') return undefined;
   const flat = source.replace(/\s+/g, ' ');
-  const idx = flat.indexOf('Remedy:');
+  const idx = remedyAt(flat);
   const tail = idx >= 0 ? flat.slice(idx + 'Remedy:'.length) : flat;
   const clean = rewriteMcpRemedies(cleanCliMessage(tail)).replace(/^Remedy:\s*/i, '').replace(/[.]+$/, '').trim();
   return clean === '' ? undefined : clean;
@@ -1563,7 +1552,7 @@ function engineRemedyOneLine(source: unknown): string | undefined {
   // undefined for the generic re-inspect fallback. Single-line, stack-cut,
   // CLI path-hygienic (absolute paths neutralize to <path>, as everywhere).
   const flat = String(source ?? '').replace(/\s+/g, ' ');
-  const idx = flat.indexOf('Remedy:');
+  const idx = remedyAt(flat);
   if (idx < 0) return undefined;
   return engineRemedyValue(flat.slice(idx));
 }
@@ -1733,6 +1722,9 @@ export async function runStreamSession(
   const openAst = await withGatedEngineOutput(out, () => parser.getAST());
   let engine = new OperationEngine(openAst, parser, opts.styleGuide !== undefined ? { styleGuide: opts.styleGuide } : undefined);
   let batchesApplied = 0;
+  // Whether any line changed the document, and whether any line was only deletes of ids that are not there.
+  let changedByLine = false;
+  let skippedOnly = false;
   let batchesFailed = 0;
   let consecutiveFailures = 0;
   let revision = 0;
@@ -1743,6 +1735,8 @@ export async function runStreamSession(
   const breakerTripped = (): boolean => breakerArmed && consecutiveFailures >= maxErrors;
 
   const stderrLine = (code: string, text: string, remedy?: string): void => {
+    // Each line's reply is on stdout; under --json that is the whole answer.
+    if (out.json && !out.verbose) return;
     const cleanText = text.replace(/[.]+$/, '').trim() || text;
     printStderr(
       remedy !== undefined && remedy !== ''
@@ -1755,6 +1749,9 @@ export async function runStreamSession(
   const flushToDisk = async (): Promise<
     { ok: true } | { ok: false; code: KnownCliCode; message: string; remedy: string }
   > => {
+    // As a single batch: deletes of ids that are not there, and nothing else, leave the file and its history as they were.
+    const stripping = opts.macroOpts !== undefined && 'stripMacros' in opts.macroOpts;
+    if (skippedOnly && !changedByLine && !stripping && path.resolve(target) === path.resolve(file)) return { ok: true };
     try {
       if (!skipValidate) {
         const validation = await withGatedEngineOutput(out, () => parser.validateOOXML({ maxErrors: BASELINE_MAX_ERRORS, officeVersion: out.officeVersion }));
@@ -1849,13 +1846,12 @@ export async function runStreamSession(
     }
     const clearOnly = engineOps.length === 0 && clearCount > 0;
     let batchData:
-      | { operations: unknown[]; sequential?: boolean; maxSteps?: number; maxRatio?: number; maxUncompressedBytes?: number }
+      | { operations: unknown[]; sequential?: boolean; maxRatio?: number; maxUncompressedBytes?: number }
       | null = null;
     if (!clearOnly) {
       const checked = BatchOperationsSchema.safeParse({
         operations: engineOps,
         ...(opsFile.sequential !== undefined ? { sequential: opsFile.sequential } : {}),
-        ...(opsFile.maxSteps !== undefined ? { maxSteps: opsFile.maxSteps } : {}),
         ...(opsFile.maxRatio !== undefined ? { maxRatio: opsFile.maxRatio } : {}),
         ...(opsFile.maxUncompressedBytes !== undefined ? { maxUncompressedBytes: opsFile.maxUncompressedBytes } : {}),
         ...(opts.sequential !== undefined ? { sequential: opts.sequential } : {}),
@@ -1869,7 +1865,7 @@ export async function runStreamSession(
           (iss) =>
             iss.code === 'too_big' &&
             iss.path.length === 1 &&
-            (String(iss.path[0] ?? '') === 'operations' || String(iss.path[0] ?? '') === 'maxSteps')
+            String(iss.path[0] ?? '') === 'operations'
         );
         const code: 'E_VALIDATION' | 'E_QUOTA' = isQuota ? 'E_QUOTA' : 'E_VALIDATION';
         return {
@@ -1877,7 +1873,7 @@ export async function runStreamSession(
           message: `invalid operations: ${detail}.`,
           remedy:
             code === 'E_QUOTA'
-              ? 'split into batches of <= 500 operations (sequential:true) with an optional positive-integer maxSteps (omit for unbounded) and retry'
+              ? 'split into batches of <= 500 operations (sequential:true) and retry'
               : chartTypeSchemaRemedy(detail) ??
                 chartHoleSizeSchemaRemedy(detail) ??
                 operationIssueRemedy(engineOps, checked.error.issues, { pointer: BATCH_SCHEMA_POINTER }) ??
@@ -1911,24 +1907,25 @@ export async function runStreamSession(
         engine = new OperationEngine(freshAst, fresh, opts.styleGuide !== undefined ? { styleGuide: opts.styleGuide } : undefined);
       }
       if (engineOps.length === 0) {
+        changedByLine = true;
         return { ok: true, appliedCount: clearCount };
       }
       const input = batchData as {
         operations: unknown[];
         sequential?: boolean;
-        maxSteps?: number;
       };
       const res = await withZipCeilingEnv(mergedCeilings, () =>
         withGatedEngineOutput(out, () =>
           engine.executeBatch({
             operations: input.operations as unknown as Parameters<OperationEngine['executeBatch']>[0]['operations'],
             sequential: input.sequential,
-            maxSteps: input.maxSteps,
             ...(opts.allowedDir !== undefined ? { allowedDir: opts.allowedDir } : {}),
           })
         )
       );
       if (!res.success) return { ...describeStreamEngineFailure(res), rollbackTriggered: res.rollbackTriggered };
+      if (res.appliedCount + clearCount === 0 && res.skippedIds.length > 0) skippedOnly = true;
+      else changedByLine = true;
       return { ok: true, appliedCount: res.appliedCount + clearCount };
     } catch (err: unknown) {
       const rawMsg = err instanceof Error ? err.message : String(err);
@@ -1953,7 +1950,7 @@ export async function runStreamSession(
     }
   };
 
-  const emitSummary = (exitCode: number, reason?: string): void => {
+  const emitSummary = (exitCode: number, reason?: string, styleWarnings: StyleLine[] = []): void => {
     emit({
       ok: exitCode === EXIT_OK,
       control: 'eof',
@@ -1962,9 +1959,7 @@ export async function runStreamSession(
       revision,
       exitCode,
       ...(reason !== undefined ? { reason } : {}),
-      ...(opts.styleGuideWarnings !== undefined && opts.styleGuideWarnings.length > 0
-        ? { styleWarnings: opts.styleGuideWarnings }
-        : {}),
+      ...(styleWarnings.length > 0 ? { styleWarnings } : {}),
     });
   };
 
@@ -1973,12 +1968,13 @@ export async function runStreamSession(
     batchesFailed += 1;
     consecutiveFailures += 1;
     const reason = breakerTripped() ? 'max_errors_exceeded' : undefined;
+    const said = splitRemedy(failure.message);
     emit({
       ok: false,
       index,
       code: failure.code,
-      error: failure.message,
-      ...(failure.remedy !== undefined ? { remedy: failure.remedy } : {}),
+      error: said.error,
+      ...(failure.remedy ?? said.remedy ? { remedy: failure.remedy ?? said.remedy } : {}),
       rollbackTriggered: failure.rollbackTriggered,
       ...(reason !== undefined ? { reason, consecutiveFailures } : {}),
     });
@@ -2026,7 +2022,7 @@ export async function runStreamSession(
       }
       const saved = await flushToDisk();
       if (!saved.ok) {
-        emit({ ok: false, control: 'save', index, code: saved.code, error: saved.message, remedy: saved.remedy });
+        emit({ ok: false, control: 'save', index, code: saved.code, error: splitRemedy(saved.message).error, remedy: saved.remedy });
         stderrLine(saved.code, saved.message, saved.remedy);
         earlyStop = 'save_failed';
         break;
@@ -2051,7 +2047,7 @@ export async function runStreamSession(
     // Abort / breaker / failed checkpoint: resident state is discarded by
     // simply not flushing (no panic-flush). Disk stays at the last
     // checkpoint, byte-identical to open when there was none.
-    emitSummary(EXIT_FAIL, earlyStop);
+    emitSummary(EXIT_FAIL, earlyStop, await styleReport({ ...out, json: true }, docx, undefined, opts.styleGuideWarnings));
     return EXIT_FAIL;
   }
   const saved = await flushToDisk();
@@ -2060,7 +2056,7 @@ export async function runStreamSession(
       ok: false,
       control: 'eof',
       code: saved.code,
-      error: saved.message,
+      error: splitRemedy(saved.message).error,
       remedy: saved.remedy,
       batchesApplied,
       batchesFailed,
@@ -2071,6 +2067,8 @@ export async function runStreamSession(
     return EXIT_FAIL;
   }
   const exitCode = batchesFailed === 0 ? EXIT_OK : EXIT_FAIL;
-  emitSummary(exitCode);
+  // The findings ride the summary line: nothing else is written to the stream of acks.
+  const written = opts.styleGuide !== undefined ? await fsp.readFile(target).catch(() => docx) : docx;
+  emitSummary(exitCode, undefined, await styleReport({ ...out, json: true }, written, opts.styleGuide, opts.styleGuideWarnings, macroOpts));
   return exitCode;
 }

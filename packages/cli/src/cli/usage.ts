@@ -1,6 +1,6 @@
 import { CLI_NAME, EXIT_OK, EXIT_USAGE, type GlobalOpts, formatCliOutput, printStderr, stringifyJsonPayload } from './output';
 import { cleanCliMessage, rewriteMcpRemedies } from './errors';
-import { operationActions, operationHelp } from '@attentionform/astra-engine/internal';
+import { operationActions, operationHelp, remedyAt } from '@attentionform/astra-engine/internal';
 
 export function printUsage(out: GlobalOpts): number {
   const text = [
@@ -10,7 +10,7 @@ export function printUsage(out: GlobalOpts): number {
     'Commands (exit 0 ok · 1 operational failure · 2 usage):',
     '  inspect  <docx> [--fidelity outline|compact|standard|full | --outline] [--section <id>] [--max-text <n>] [--width <n>] [--wrap] [--offset <n> --limit <n> | --around <id> [--window <n>]] [--max-tokens <n>] [--include comments|revisions|placeholders[,...]] [--review-offset <n>] [--review-limit <n>] [--revision <id>] [--comment <id>] [--no-legend] [--visual] [--page <n>] [--format png|jpeg] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]',
     '  validate <docx> [--max-errors <n>] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--style-guide <name|path>]',
-    '  sanitize <in.docx> <out.docx> [--client-safe] [--redact-pii] [--zero-retention] [--replacement-author <name>] [--accept-all-revisions] [--strip-comments] [--metadata-only] [--keep-revisions] [--keep-comments] [--force]',
+    '  sanitize <in.docx> <out.docx> [--profile recipient] [--revisions accept|keep] [--comments remove|keep] [--macros strip|keep] [--redact-pii] [--replacement-author <name>] [--force]',
     '  batch    <docx> [<ops.json|->] [--target-text <needle> --append <text>] [--append <text>] [--out <docx>] [--force] [--sequential|--no-sequential] [--no-validate] [--strict] [--no-history] [--schema [<action>]] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--dry-run] [--backup[=<path>]] [--matrix <vars.csv>] [--reproducible|--no-reproducible] [--author <name>] [--stream [--on-error abort|continue] [--max-errors <n>]] [--style-guide <name|path>]',
     '  replace  <docx> "old text" "new text" [--all] [--track-changes] [--dry-run] [--out <docx>]',
     '  append   <docx> "text" [--after "heading text"] [--track-changes] [--dry-run] [--out <docx>]',
@@ -29,14 +29,15 @@ export function printUsage(out: GlobalOpts): number {
     '  session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]',
     '  stats    <docx>',
     '  visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]',
-    '  history  <docx> [--init|--track|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]',
+    '  history  <docx> [--init|--track|--record|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]',
     '  preview-revert <docx> [--steps <n>]',
     '  revert   <docx> [--steps <n>]',
     '  redo     <docx>',
     '  help     <command>, or help <operation> for the keys and an example of a batch operation (insert, table, style, pageSetup and so on)',
     '  mcp      [--allowed-dir <dir>] [options of astra-mcp-server]  (serve the tools to an agent on standard input and output)',
-    '  setup    [--assistants <names|all|none>] [--allowed-dir <dir>] [--no-skill] [--no-mcp] [--yes] | --remove  (connect ASTra to your AI assistants; asks when run in a terminal)',
     '  mcp      add <assistant|all> [--allowed-dir <dir>] | remove <assistant|all> | list  (put that server into the settings of an AI assistant)',
+    '  setup    [--assistants <names|all|none>] [--allowed-dir <dir>] [--no-skill] [--no-mcp] [--yes] | --remove  (connect ASTra to your AI assistants; asks when run in a terminal)',
+    '  update   [--check] [--version <x.y.z>] [--yes] [--this-only] | --notice on|off  (update every ASTra program on this computer; asks first)',
     '  serve    --http [--host <addr>] [--port <n>] [--token-file <file>] [limits]  (the tools over HTTP for a web or mobile client; see docs/server-mode.md)',
     '  --stdio-worker [--allowed-dir <dir>] [--max-documents <n>] [--max-memory-mb <n>] [--show-paths]  (a JSON-lines worker on standard input and output; see docs/worker-protocol.md)',
     '',
@@ -47,9 +48,7 @@ export function printUsage(out: GlobalOpts): number {
     'Batch shortcuts (no ops file, no ids): `--target-text <needle> --append <text>` replaces one text-matched node;',
     '  lone `--append <text>` inserts a final paragraph. Both share the ops-file validation/rollback/exit codes.',
     'Single edit = 1-item batch. Failed batches roll back and never write.',
-    'Sanitize is fail-closed: bare `sanitize in out` keeps body text (metadata/rsids/authors/comments/revisions still stripped);',
-    '  add --redact-pii (or --client-safe bundle) for body PII redaction. Lone --redact-pii carries the metadata preset.',
-    'Sanitize --json carries survivors as warnings:[...] (bare and --metadata-only always warn; absent only when fully redacted and clean).',
+    'Sanitize removes metadata and keeps the text; a document with tracked changes, comments or macros also needs --profile recipient, or --revisions/--comments/--macros.',
     'Create/import refuse to overwrite without --force; batch/compose/normalize/export/visual --out targets do too (exit 2 naming the file).',
     'Inspect --visual adds spatial telemetry (<500 tok) + one headless page render (--page, PNG default, JPEG opt-in); missing renderer or Poppler degrades with E_DEPENDENCY hint.',
     'Rendering: --renderer auto|word|libreoffice picks the DOCX-to-PDF program (auto is Word on Windows when it is installed, else LibreOffice, and LibreOffice again if Word fails; word is Windows only and never falls back), --pdf-to-image auto|windows|poppler picks the page-image program (Windows: auto tries the built-in renderer, then Poppler); env ASTRA_RENDERER, ASTRA_PDF_TO_IMAGE. Network references in a document are not loaded unless --allow-network-references (env ASTRA_ALLOW_NETWORK_REFERENCES=1). Without --show-markup, Word draws the content only (tracked changes as if accepted, no comments) and LibreOffice draws tracked changes, deleted text included, but no comments; --show-markup (env ASTRA_SHOW_MARKUP=1) draws tracked changes and comments in both. That view scales pages, and the output shows author names, deleted text and comments.',
@@ -80,9 +79,13 @@ export function usage(out: GlobalOpts, message?: string, brief = false): number 
   const humanMsg = cleaned;
   // Under --json stdout must stay pure machine JSON: stderr goes quiet
   // unless --verbose keeps the human dump as an escape hatch.
+  // A mistake in a command gets the mistake and where to look. The whole list is for a person who typed no command.
+  const command = cleaned?.match(/^([a-z][a-z-]*)(?=[ :])/)?.[1];
+  const where = `Run \`${CLI_NAME} ${command !== undefined && commandHelpText(command) !== undefined ? `${command} ` : ''}--help\` for the options.`;
   if (!out.json || out.verbose) {
     if (humanMsg) printStderr(`${CLI_NAME}: usage error: ${humanMsg}`);
-    if (!brief) printStderr(
+    if (humanMsg && !brief && !humanMsg.includes('--help')) printStderr(where);
+    if (!humanMsg) printStderr(
     [
       `Usage: ${CLI_NAME} [--json] [--verbose] [--office-version <version>] [--version] [--help] <command> [args]`,
       '  --office-version <version>  Office schema version every validation runs against: Office2007, Office2010, Office2013, Office2016, Office2019, Office2021 or Microsoft365 (default Office2019; also ASTRA_OFFICE_VERSION)',
@@ -90,7 +93,7 @@ export function usage(out: GlobalOpts, message?: string, brief = false): number 
       'Commands (exit 0 ok · 1 operational failure · 2 usage):',
       '  inspect  <docx> [--fidelity outline|compact|standard|full | --outline] [--section <id>] [--max-text <n>] [--width <n>] [--wrap] [--offset <n> --limit <n> | --around <id> [--window <n>]] [--max-tokens <n>] [--include comments|revisions|placeholders[,...]] [--review-offset <n>] [--review-limit <n>] [--revision <id>] [--comment <id>] [--no-legend] [--visual] [--page <n>] [--format png|jpeg] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]',
       '  validate <docx> [--max-errors <n>] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--style-guide <name|path>]',
-      '  sanitize <in.docx> <out.docx> [--client-safe] [--redact-pii] [--zero-retention] [--replacement-author <name>] [--accept-all-revisions] [--strip-comments] [--metadata-only] [--keep-revisions] [--keep-comments] [--force]',
+      '  sanitize <in.docx> <out.docx> [--profile recipient] [--revisions accept|keep] [--comments remove|keep] [--macros strip|keep] [--redact-pii] [--replacement-author <name>] [--force]',
       '  batch    <docx> [<ops.json|->] [--target-text <needle> --append <text>] [--append <text>] [--out <docx>] [--force] [--sequential|--no-sequential] [--no-validate] [--strict] [--no-history] [--schema [<action>]] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--dry-run] [--backup[=<path>]] [--matrix <vars.csv>] [--reproducible|--no-reproducible] [--author <name>] [--stream [--on-error abort|continue] [--max-errors <n>]] [--style-guide <name|path>]',
       '  replace  <docx> "old text" "new text" [--all] [--track-changes] [--dry-run] [--out <docx>]',
       '  append   <docx> "text" [--after "heading text"] [--track-changes] [--dry-run] [--out <docx>]',
@@ -109,14 +112,15 @@ export function usage(out: GlobalOpts, message?: string, brief = false): number 
       '  session  open <docx> | batch <sessionId> <ops.json|-> | save <sessionId> [--out <docx>] | close <sessionId> | call [<sessionId>] <tool> [<json>|-] | status | stop [--force]',
       '  stats    <docx>',
       '  visual   <docx> [--page <n>] --out <render.png> [--format png|jpeg] [--force] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--allow-macros] [--strip-macros] [--renderer auto|word|libreoffice] [--pdf-to-image auto|windows|poppler] [--allow-network-references] [--show-markup]',
-      '  history  <docx> [--init|--track|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]',
+      '  history  <docx> [--init|--track|--record|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>]',
       '  preview-revert <docx> [--steps <n>]',
       '  revert   <docx> [--steps <n>]',
       '  redo     <docx>',
       '  help     <command>, or help <operation> for the keys and an example of a batch operation (insert, table, style, pageSetup and so on)',
       '  mcp      [--allowed-dir <dir>] [options of astra-mcp-server]  (serve the tools to an agent on standard input and output)',
-      '  setup    [--assistants <names|all|none>] [--allowed-dir <dir>] [--no-skill] [--no-mcp] [--yes] | --remove  (connect ASTra to your AI assistants; asks when run in a terminal)',
       '  mcp      add <assistant|all> [--allowed-dir <dir>] | remove <assistant|all> | list  (put that server into the settings of an AI assistant)',
+      '  setup    [--assistants <names|all|none>] [--allowed-dir <dir>] [--no-skill] [--no-mcp] [--yes] | --remove  (connect ASTra to your AI assistants; asks when run in a terminal)',
+      '  update   [--check] [--version <x.y.z>] [--yes] [--this-only] | --notice on|off  (update every ASTra program on this computer; asks first)',
       '  serve    --http [--host <addr>] [--port <n>] [--token-file <file>] [limits]  (the tools over HTTP for a web or mobile client; see docs/server-mode.md)',
       '  --stdio-worker [--allowed-dir <dir>] [--max-documents <n>] [--max-memory-mb <n>] [--show-paths]  (a JSON-lines worker on standard input and output; see docs/worker-protocol.md)',
       '',
@@ -133,17 +137,31 @@ export function usage(out: GlobalOpts, message?: string, brief = false): number 
     let errorText = cleaned ?? 'usage error';
     let remedy: string | undefined;
     {
-      const remIdx = errorText.indexOf('Remedy:');
+      const remIdx = remedyAt(errorText);
       if (remIdx >= 0) {
         const extracted = errorText.slice(remIdx + 'Remedy:'.length).trim().replace(/[.]+$/, '');
         if (extracted !== '') remedy = extracted;
         errorText = errorText.slice(0, remIdx).trim();
       }
     }
-    console.log(stringifyJsonPayload({ ok: false, error: errorText || 'usage error', code: USAGE_CODE, remedy: remedy ?? USAGE_REMEDY }));
+    console.log(stringifyJsonPayload({ ok: false, error: errorText || 'usage error', code: USAGE_CODE, remedy: remedy ?? (cleaned ? where : USAGE_REMEDY) }));
   }
   return EXIT_USAGE;
 }
+
+/** What Markdown `create --from-md` and `import` take: one list, so that the two helps cannot disagree. */
+const MARKDOWN_INPUT: readonly string[] = [
+  'Supported input: # to ###### headings, blank-line paragraphs, bullet and ordered lists (nested too), task lists, the tags <br> <sub> <sup> <u>,',
+  '  header-row tables, --- dividers, fenced code, [^label] footnotes, `> [!NOTE]`-style alert callouts (inline formatting kept), `> quote` blocks (Quote style, up to 3 levels), inline spans (**bold**,',
+  '  *italic*, `code`, [text](url)) applied as runs with real hyperlink targets, and standalone',
+  '  block images/charts (![alt](path)) resolved from --allowed-dir. Out-of-scope input',
+  '  (other raw HTML, custom styles, nested tables) fails closed with E_VALIDATION plus a line number and writes nothing.',
+  '  Front matter: `name: value` lines between two --- lines at the top fill placeholders (title, subtitle, client, author, date, or any name',
+  '  that `fill` lists); a name with no placeholder is reported.',
+  '  Subtitle: a line that is only italic (*text*), directly under the opening # title, gets the Subtitle style',
+  '  (the style is already italic, so the emphasis is dropped). For italic body text there, put another',
+  '  paragraph first or add plain text to the line.',
+];
 
 // ── Per-command help (every subcommand answers --help/-h with exit 0) ───────
 export function commandHelpText(cmd: string): string | undefined {
@@ -182,7 +200,7 @@ export function commandHelpText(cmd: string): string | undefined {
       '  --max-uncompressed-bytes <n>       zip-bomb total-bytes ceiling override in bytes (default 209715200; env ASTRA_MAX_UNCOMPRESSED_BYTES)',
       '  --allow-macros                     preserve macro/active-content parts byte-identical (default refuses E_VALIDATION naming the parts)',
       '  --strip-macros                     remove macro/active-content parts and continue (never with --allow-macros)',
-      'Tmp: visual work dir is 0700 under $ASTRA_TMPDIR (default os.tmpdir()), removed on success, kept + path logged on failure; rendered page images are 0600 in outDir (retained, path printed).',
+      'Tmp: visual work dir is 0700 under $ASTRA_TMPDIR (default os.tmpdir()), removed afterwards (ASTRA_KEEP_FAILED_TEMP=1 or --verbose keeps it after a failure); rendered page images are 0600 in outDir (retained, path printed).',
       'Exit 0 ok · 1 unreadable/corrupt docx · 2 bad flag/args. Node ids feed `batch` targets; a table cell is `<tableId>:r<row>c<col>` (1-based, as the r1c1 grid prints).',
       'Flags: [B]=bold [I]=italic [C:hex]=color [SZ:n]=half-points [RS:n]=run style [J:v]=just [N:id/level]=numbering (level from 1) [TBL]=table [IMG]=image [EQ]=equation [CITE]=citation [CMT]=comment [TRK]=tracked [DEL]/[INS]=paragraph deleted/inserted by a tracked change [del]/[ins] in a table=row or cell deleted/inserted [LNK]=link [BKMK]=bookmark [+ADDED]/[~MODIFIED]=diff [HDR]/[ZEBRA]=table look [CH:t]/[CH:?]=chart type/? [RID:id]=chart rel-id (spanN)/hidden-cover grid; placeholders [Image]/[Equation]/[Field]/[Page Break]/[Table RxC]/[Chart]/[3D Chart].',
       'Escapes: Text and Header write tabs and breaks as JSON string escapes (\\t tab, \\n line break, \\f page break, \\u000b column break, \\\\ backslash); keep them in the text of an operation, or the edit removes them.',
@@ -201,30 +219,25 @@ export function commandHelpText(cmd: string): string | undefined {
       '  --style-guide <name|path>          house style: bundled guide name (corporate, legal, technical, or `default`, the built-in guide) or guide .md path (cwd-anchored; remote URLs fail closed).',
       '                                     `legacy` is not a guide name here; it applies to create, import and compose only.',
       '                                     STYLE findings print after VALID and ride --json as styleWarnings (lint findings plus guide-parse notes as guide-parse entries; human STYLE/STYLE-NOTE lines stay too). Never flips exit 0; unknown names fail E_VALIDATION naming the available set.',
-      'Tmp: transient validation copy is 0600 under $ASTRA_TMPDIR (default os.tmpdir()); removed on success, kept + path logged on failure for forensics.',
+      'Tmp: transient validation copy is 0600 under $ASTRA_TMPDIR (default os.tmpdir()); removed afterwards (ASTRA_KEEP_FAILED_TEMP=1 or --verbose keeps it after a failure).',
       'Exit 0 valid · 1 invalid/unreadable/corrupt · 2 bad args.',
     ].join('\n'),
     sanitize: [
-      `Usage: ${CLI_NAME} sanitize <in.docx> <out.docx> [--client-safe] [--redact-pii] [--zero-retention] [--replacement-author <name>] [--accept-all-revisions] [--strip-comments] [--metadata-only] [--keep-revisions] [--keep-comments] [--allow-macros] [--strip-macros] [--force]`,
+      `Usage: ${CLI_NAME} sanitize <in.docx> <out.docx> [--profile recipient] [--revisions accept|keep] [--comments remove|keep] [--macros strip|keep] [--redact-pii] [--replacement-author <name>] [--force]`,
       '',
-      'Fail-closed metadata sanitizer. Prints SANITIZED <in> -> <out> (rsids/authors/exif/pii/revisions/comments/files counts).',
-      '  (bare, no flags)          = metadata preset: --zero-retention --accept-all-revisions --strip-comments + neutral author; body text kept intact.',
-      '  --metadata-only           alias of bare (same metadata preset, body text kept intact).',
-      '  --redact-pii              redact body-text PII (email/phone/ssn/cards) plus the metadata preset; --metadata-only wins over it for body text.',
-      '  --client-safe             bundle: metadata preset + body PII redaction (same as bare + --redact-pii; self-documenting for scripts).',
-      '  --zero-retention          report carries counts only, never original values',
-      '  --replacement-author <n>  neutral author written over tracked-change/comment authorship (default empty; requires a value, else exit 2)',
-      '  --accept-all-revisions    drop w:del text, unwrap w:ins (Word "accept all" semantics)',
-      '  --strip-comments          delete comment parts + reference elements (no dangling rels)',
-      '  --keep-revisions          with the metadata preset: leave tracked changes in the file (deleted text stays readable and revision dates stay). With --accept-all-revisions: exit 2.',
-      '  --keep-comments           with the metadata preset: leave comments in the file (comment dates stay; account ids in people.xml are still redacted). With --strip-comments: exit 2.',
-      '  --allow-macros            preserve macro/active-content parts byte-identical (default refuses E_VALIDATION naming the parts); the output must then be named .docm or .dotm',
-      '  --strip-macros            remove macro/active-content parts and continue (never with --allow-macros)',
-      '  --force                   replace <out.docx> when it already exists (default: refuse, exit 2). <out.docx> is never the same file as <in.docx>, with or without --force.',
-      '  Body PII redactions are disclosed as bodyRedactions=N with node locations on the SANITIZED line (and bodyPII in --json); bare keeps body text (bodyRedactions=0).',
-      '  The PII check looks for email addresses, phone numbers (formatted, or digits after a label such as "phone" or "tel"), US Social Security numbers and runs of 13 to 19 digits (card numbers). It does not look for other national ID numbers (for example CPF and CNPJ), names, addresses or unlabeled digit runs, so pii=0 and bodyRedactions=0 mean that none of these patterns was found. A NOTE on stderr repeats this (--json: piiCoverage).',
-      'Bare and --metadata-only always warn (body text kept); partial redaction flags, --keep-revisions and --keep-comments warn when markup survives. Under --json the same survivors are carried as warnings:[...] (absent only when fully redacted and clean).',
-      'Exit 0 ok · 1 IO failure · 2 bad flag/args or an output that exists (without --force) or is the input.',
+      'Writes a copy without what the document carries unseen: author names, revision ids, document properties and picture data (always).',
+      'The visible text is not changed unless you give --redact-pii.',
+      '  --profile recipient       for a copy to send outside: accept tracked changes, remove comments and macros. A flag given beside it wins.',
+      '  --revisions accept|keep   what to do with tracked changes',
+      '  --comments remove|keep    what to do with comments',
+      '  --macros strip|keep       what to do with macros and active content (keep needs a .docm or .dotm output)',
+      '  --redact-pii              also replace email addresses, phone numbers, US Social Security numbers and card numbers in the text with [redacted]',
+      '  --replacement-author <n>  name written over tracked-change and comment authorship (default empty)',
+      '  --force                   replace <out.docx> when it already exists. <out.docx> is never the same file as <in.docx>.',
+      'A document that has tracked changes, comments or macros, with no choice for them, is refused (E_NEEDS_CHOICE, exit 1): nothing is written, and the reply lists them.',
+      'The PII check looks for email addresses, phone numbers (formatted, or digits after a label such as "phone" or "tel"), US Social Security numbers and runs of 13 to 19 digits (card numbers). It does not look for other national ID numbers (for example CPF and CNPJ), names, addresses or unlabeled digit runs.',
+      'History beside the file keeps earlier versions: sanitize cleans the output only.',
+      'Exit 0 ok · 1 refused or IO failure · 2 bad flag/args or an output that exists (without --force) or is the input.',
     ].join('\n'),
     batch: [
       `Usage: ${CLI_NAME} batch <docx> [<ops.json|->] [--target-text <needle> --append <text>] [--append <text>] [--out <docx>] [--force] [--sequential|--no-sequential] [--no-validate] [--strict] [--no-history] [--max-ratio <n>] [--max-uncompressed-bytes <n>] [--dry-run] [--backup[=<path>]] [--matrix <vars.csv>] [--reproducible|--no-reproducible] [--author <name>] [--allow-macros] [--strip-macros] [--allowed-dir <dir>] [--stream [--on-error abort|continue] [--max-errors <n>]] [--style-guide <name|path>]`,
@@ -283,7 +296,7 @@ export function commandHelpText(cmd: string): string | undefined {
       '  Callout themes (engine operations/callout.ts THEMES): indigo|emerald|amber|slate|rose. Precedence: explicit op theme > guide defaultTheme > indigo fallback (unknown names render the fallback, loudly).',
       '  --schema            print canonical JSON examples per action (exit 0)',
       'Stored ops JSONs go stale after edits, and ids you supplied are session-scoped — refresh with `astra inspect` for fresh ids, `astra search <docx> <text>` to locate text, or `anchor:end` to append without an id.',
-      'Tmp: transient validation copy is 0600 under $ASTRA_TMPDIR (default os.tmpdir()); removed on success, kept + path logged on failure for forensics.',
+      'Tmp: transient validation copy is 0600 under $ASTRA_TMPDIR (default os.tmpdir()); removed afterwards (ASTRA_KEEP_FAILED_TEMP=1 or --verbose keeps it after a failure).',
       'CLI-level op extensions (rewritten before the engine schema gate):',
       '  insert type:heading level:1|2|3  -> styled Heading1..3 paragraph (level defaults to 1)',
       "  { action:'clearDoc' }            -> reset body to one empty paragraph, keep styles/props",
@@ -410,16 +423,7 @@ export function commandHelpText(cmd: string): string | undefined {
       'Output is validation-gated before writing (fail-closed).',
       'Refuses to overwrite an existing destination without --force (exit 2 naming the file); --force clobbers.',
       '  --from-md <file.md>  compose a Markdown file into the fresh document before writing (same compose path as compose_document: strict schema gate, quotas, structural checks, per-chunk atomic rollback, inline-span run splitting).',
-      '                        Supported input: #/##/### headings, blank-line paragraphs, flat bullet/ordered lists,',
-      '                        header-row tables, --- dividers, fenced code, [^label] footnotes, inline spans (**bold**,',
-      '                        *italic*, `code`, [text](url)) applied as runs with real hyperlink targets, `> [!NOTE]`-style',
-      '                        alert callouts (NOTE|TIP|IMPORTANT|WARNING|CAUTION compile to callout containers that keep inline formatting), `> quote` blocks (Quote style, nested up to 3 levels), and standalone',
-      '                        block images/charts (![alt](path)) resolved from --allowed-dir. Out-of-scope input',
-      '                        (raw HTML, custom styles, deeper headings, nested lists/tables,',
-      '                        task items) fails closed with E_VALIDATION plus a line number and writes nothing.',
-      '                        Subtitle: a line that is only italic (*text*), directly under the opening # title, gets the',
-      '                        Subtitle style (the style is already italic, so the emphasis is dropped). For italic body',
-      '                        text there, put another paragraph first or add plain text to the line.',
+      ...MARKDOWN_INPUT.map((line) => `                        ${line.trimStart()}`),
       '                        Block image/chart refs are read from the folder of the Markdown file and from --allowed-dir',
       '                        (outside both they are refused). A leading # heading fills the template title when it has one; the other headings then',
       '                        move up one level (## gives Heading 1), so the body keeps a Heading 1.',
@@ -448,16 +452,7 @@ export function commandHelpText(cmd: string): string | undefined {
       '                        defaultTheme, plus chart palette, callout, and code-block defaults where content omits styling.',
       '                        The new document takes the guide\'s palette, Font Family, Heading Font, Code Font, Widow Control and Margin',
       '                        (a --margins you give wins).',
-      'Supported input: # to ###### headings, blank-line paragraphs, bullet and ordered lists (nested too), task lists, the tags <br> <sub> <sup> <u>,',
-      '  header-row tables, --- dividers, fenced code, [^label] footnotes, `> [!NOTE]`-style alert callouts (inline formatting kept), `> quote` blocks (Quote style, up to 3 levels), inline spans (**bold**,',
-      '  *italic*, `code`, [text](url)) applied as runs with real hyperlink targets, and standalone',
-      '  block images/charts (![alt](path)) resolved from --allowed-dir. Out-of-scope input',
-      '  (other raw HTML, custom styles, nested tables) fails closed with E_VALIDATION plus a line number and writes nothing.',
-      '  Front matter: `name: value` lines between two --- lines at the top fill placeholders (title, subtitle, client, author, date, or any name',
-      '  that `fill` lists); a name with no placeholder is reported.',
-      '  Subtitle: a line that is only italic (*text*), directly under the opening # title, gets the Subtitle style',
-      '  (the style is already italic, so the emphasis is dropped). For italic body text there, put another',
-      '  paragraph first or add plain text to the line.',
+      ...MARKDOWN_INPUT,
       'Exit 0 ok · 1 read/validation/compose failure · 2 bad template/args.',
     ].join('\n'),
     compose: [
@@ -502,6 +497,21 @@ export function commandHelpText(cmd: string): string | undefined {
       'Only the `astra` entry is changed. The settings file is first copied to <file>.astra-backup, and a file that is not valid JSON is left as it is.',
       'Claude Code and Codex are changed with their own `mcp add` commands. Restart the assistant afterwards.',
       'Exit 0 ok · 1 a settings file could not be changed · 2 bad args.',
+    ].join('\n'),
+    update: [
+      `Usage: ${CLI_NAME} update [--check] [--version <x.y.z>] [--yes] [--this-only] | --notice on|off`,
+      '',
+      'Updates every ASTra program on this computer that a person or an assistant starts: the installed program and global npm installs.',
+      'It lists them first, and each is updated the way it was installed. The skill is refreshed; the folders of each assistant stay.',
+      '',
+      '  --check          list the copies and the newest version; change nothing.',
+      '  --version x.y.z  go to this version, also an older one.',
+      '  --yes            do not ask. Without a terminal and without --yes, nothing is changed.',
+      '  --this-only      only the copy that runs this command.',
+      '  --notice on|off  the line a day about a new version, at a terminal and in the MCP server. ASTRA_UPDATE_CHECK=off does the same.',
+      '',
+      'The check asks GitHub (installed program) or your npm registry (npm) for the version number. It sends nothing about you or a document.',
+      'Packages of a project (npm, pip) and Docker images are not touched.',
     ].join('\n'),
     skill: [
       `Usage: ${CLI_NAME} skill install --agent <claude|codex|gemini|opencode|antigravity|cursor|vscode|all> [--scope user|project] [--dir <folder>] [--force] | list | print [<file>]`,
@@ -610,17 +620,18 @@ export function commandHelpText(cmd: string): string | undefined {
       'Input is the saved on-disk file, whereas MCP visual_inspect renders in-memory session state',
       '  (including unsaved edits): save first for matching renders. `inspect --visual` is the same',
       '  renderer (alias: same --page/--format yields identical bytes).',
-      'Tmp: visual work dir is 0700 under $ASTRA_TMPDIR (default os.tmpdir()), removed on success, kept + path logged on failure; rendered page images are 0600 in outDir (retained, path printed).',
+      'Tmp: visual work dir is 0700 under $ASTRA_TMPDIR (default os.tmpdir()), removed afterwards (ASTRA_KEEP_FAILED_TEMP=1 or --verbose keeps it after a failure); rendered page images are 0600 in outDir (retained, path printed).',
       'Exit 0 ok · 1 unreadable/corrupt docx or render failure (no usable renderer or Poppler fails E_DEPENDENCY: install LibreOffice + poppler-utils, or on Windows install Word or use the built-in page renderer) · 2 bad args.',
     ].join('\n'),
     history: [
-      `Usage: ${CLI_NAME} history <docx> [--init|--track|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>] [--allow-macros] [--strip-macros]`,
+      `Usage: ${CLI_NAME} history <docx> [--init|--track|--record|--where|--export-original <out>|--restore-original] [--force] [--limit <n>] [--offset <n>] [--allow-macros] [--strip-macros]`,
       '',
       'List the recorded commit history of the document\'s .astra/ sidecar (newest first).',
       '  Listing is read-only; the sidecar is never created implicitly.',
       '  --where                 print the folder that holds (or would hold) the history of the document, and nothing else.',
       '  --export-original <out>  export the captured original byte for byte; --force permits replacement.',
       '  --restore-original      restore original bytes in place and record history; refuses unrecorded file changes.',
+      '  --record                add the file as it is now to its history, for a change another program made (revert and redo refuse such a file until then).',
       '  --force                 permits --export-original to replace an existing file; never bypasses restore conflicts.',
       '  --limit <1-100>, --offset <n>  list a window of the commits (default: all); the reply gives `nextOffset` when more follow.',
       '  A leftover .astra-init.lock requires manual inspection and removal only after confirming no initializer is active.',

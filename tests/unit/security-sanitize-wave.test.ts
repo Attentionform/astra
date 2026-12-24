@@ -6,7 +6,7 @@ import {
   executeImage,
   executeHyperlink,
   DocxParser,
-  sanitizeDocxBuffer,
+  scrubDocxBuffer,
   sanitizeCorePropertiesXml,
   parseCorePropertiesXml,
   assertNoForbiddenMarkup,
@@ -366,13 +366,13 @@ describe('Wave 1A Security & Sanitization Gates', () => {
       expect(() => assertNoForbiddenMarkup('<w:document><w:body/></w:document>')).not.toThrow();
     });
 
-    it('sanitizeDocxBuffer fails closed on ingress XXE in any XML part', () => {
+    it('scrubDocxBuffer fails closed on ingress XXE in any XML part', () => {
       const zip = buildCleanDocxZip();
       zip.addFile(
         'word/comments.xml',
         Buffer.from('<?xml version="1.0"?><!doctype root SYSTEM "http://attacker.com"><w:comments/>', 'utf8')
       );
-      expect(() => sanitizeDocxBuffer(zip.toBuffer())).toThrowError(/E_VALIDATION.*XXE/);
+      expect(() => scrubDocxBuffer(zip.toBuffer())).toThrowError(/E_VALIDATION.*XXE/);
     });
 
     it('parseCorePropertiesXml fails closed on case-insensitive <!doctype and <!entity', () => {
@@ -410,13 +410,13 @@ describe('Wave 1A Security & Sanitization Gates', () => {
       expect(isRogueZipEntry('[Content_Types].xml')).toBe(false);
     });
 
-    it('sanitizeDocxBuffer strips rogue entries while preserving valid parts', () => {
+    it('scrubDocxBuffer strips rogue entries while preserving valid parts', () => {
       const zip = buildCleanDocxZip();
       zip.addFile('/etc/passwd', Buffer.from('root:x:0:0:root:/root:/bin/bash'));
       zip.addFile('../../secret.env', Buffer.from('API_KEY=secret'));
       zip.addFile('C:\\windows\\system32\\cmd.exe', Buffer.from('binary-content'));
 
-      const { buffer, report } = sanitizeDocxBuffer(zip.toBuffer());
+      const { buffer, report } = scrubDocxBuffer(zip.toBuffer());
       expect(report.ok).toBe(true);
 
       const outZip = new AdmZip(buffer);
@@ -478,7 +478,7 @@ describe('Wave 1A Security & Sanitization Gates', () => {
       expect(r.xml).toContain('[redacted]');
     });
 
-    it('sanitizeDocxBuffer records bodyPII, propsPII, and purgedPII = bodyPII + propsPII', () => {
+    it('scrubDocxBuffer records bodyPII, propsPII, and purgedPII = bodyPII + propsPII', () => {
       const zip = new AdmZip();
       const docXml =
         `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
@@ -496,7 +496,7 @@ describe('Wave 1A Security & Sanitization Gates', () => {
         Buffer.from('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>', 'utf8')
       );
 
-      const { buffer, report } = sanitizeDocxBuffer(zip.toBuffer(), { zeroRetention: true });
+      const { buffer, report } = scrubDocxBuffer(zip.toBuffer(), { zeroRetention: true });
       expect(report.ok).toBe(true);
       expect(report.bodyPII).toBe(1);
       expect(report.propsPII).toBe(1);
