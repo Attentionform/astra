@@ -1739,6 +1739,12 @@ function boundDataParts(files: ReadonlyMap<string, Buffer>): Set<string> {
   return bound;
 }
 
+const decodeCharacterReferences = (value: string): string =>
+  value.replace(/&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});/g, (all, code: string) => {
+    const point = code[0] === 'x' ? parseInt(code.slice(1), 16) : Number(code);
+    return point <= 0x10ffff ? String.fromCodePoint(point) : all;
+  });
+
 /** The data stores through which a content control shows a document property. */
 const PROPERTY_STORES: Record<string, string> = {
   'docProps/core.xml': '{6C3C8BC8-F283-45AE-878A-BAB7291924A1}',
@@ -1755,18 +1761,45 @@ function unbindProperties(files: Map<string, Buffer>, changedParts: ReadonlySet<
   for (const [name, data] of files) {
     if (!name.startsWith('word/') || !name.endsWith('.xml')) continue;
     const xml = data.toString('utf8');
-    // The element, empty or with an end tag, a `>` inside a value of an attribute included.
-    const next = xml.replace(/<((?:[\w.-]+:)?dataBinding)\b(?:[^>"']|"[^"]*"|'[^']*')*?(?:\/>|>\s*<\/\1\s*>)/g, (element) => {
-      // Attribute by attribute: an XPath may itself name a storeItemID.
+    // The element, empty or with an end tag (comments between them), a `>` inside a value of an attribute included.
+    const next = xml.replace(/<((?:[\w.-]+:)?dataBinding)\b(?:[^>"']|"[^"]*"|'[^']*')*?(?:\/>|>(?:\s|<!--[\s\S]*?-->)*<\/\1\s*>)/g, (element) => {
+      // Attribute by attribute: an XPath may itself name a storeItemID. A value may be written with character references.
       const attributes = [...element.matchAll(/([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)];
-      const found = attributes.find(([, name]) => /(^|:)storeItemID$/.test(name!));
-      const store = found?.[2] ?? found?.[3];
-      return store !== undefined && stores.has(store.toUpperCase()) ? '' : element;
+      const bound = attributes.some(([, name, double, single]) => /(^|:)storeItemID$/.test(name!) && stores.has(decodeCharacterReferences(double ?? single ?? '').toUpperCase()));
+      return bound ? '' : element;
     });
     if (next === xml) continue;
     files.set(name, Buffer.from(next, 'utf8'));
     touched.add(name);
   }
+}
+
+/**
+ * Removes the preview picture of the document, with its relationship and content type. It shows the first page as it was when the file was
+ * saved, with everything that sanitize takes out still on it.
+ */
+function dropThumbnails(files: Map<string, Buffer>, touched: Set<string>): void {
+  const names = new Set([...files.keys()].filter((name) => /^docProps\/thumbnail\.[^/]+$/i.test(name)));
+  const rels = files.get('_rels/.rels')?.toString('utf8');
+  if (rels !== undefined) {
+    const next = removeElements(rels, 'Relationship', (element) => {
+      if (!/\bType\s*=\s*(["'])[^"']*\/metadata\/thumbnail\1/.test(element)) return false;
+      const target = /\bTarget\s*=\s*(["'])([^"']*)\1/.exec(element)?.[2];
+      if (target !== undefined) names.add(target.replace(/^\//, ''));
+      return true;
+    }).xml;
+    if (next !== rels) {
+      files.set('_rels/.rels', Buffer.from(next, 'utf8'));
+      touched.add('_rels/.rels');
+    }
+  }
+  for (const name of names) if (files.delete(name)) touched.add(name);
+  const types = files.get('[Content_Types].xml')?.toString('utf8');
+  if (types === undefined) return;
+  const next = removeElements(types, 'Override', (element) => names.has(/\bPartName\s*=\s*(["'])\/?([^"']*)\1/.exec(element)?.[2] ?? '')).xml;
+  if (next === types) return;
+  files.set('[Content_Types].xml', Buffer.from(next, 'utf8'));
+  touched.add('[Content_Types].xml');
 }
 
 function applyRevisionAndCommentPass(
@@ -2546,6 +2579,7 @@ export function sanitizePackageEntries(
 
   if (o.purgeBodyPII) bodyPII += scrubPiiLinks(out, touched, scanned);
   unbindProperties(out, touched, touched);
+  if (o.purgeAuthors || o.purgeExif || o.purgeBodyPII) dropThumbnails(out, touched);
 
   assertSanitizePostconditions(out, o, unresolvedRevisions);
   // What a reader would call a comment: the definitions that are gone, not the parts, markers and list entries that went with them.

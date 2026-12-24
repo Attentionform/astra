@@ -116,6 +116,8 @@ const list = (words: string[]) => `[${words.map((word) => JSON.stringify(word)).
 /** The settings text with the `astra` entry starting `command`. Throws when that cannot be done without touching anything else. */
 export function setCodexCommand(text: string, command: string[]): string {
   const [program, ...args] = command;
+  // A byte order mark stays in the file; the TOML parser does not take one.
+  if (text.startsWith('\uFEFF')) return `\uFEFF${setCodexCommand(text.slice(1), command)}`;
   const all = settings(text);
   const find = (name: string) => all.find((setting) => isDeepStrictEqual(setting.path, ['mcp_servers', 'astra', name]));
   const at = find('command');
@@ -129,13 +131,16 @@ export function setCodexCommand(text: string, command: string[]): string {
     else {
       const indent = /[ \t]*$/.exec(text.slice(0, at.keyStart))![0];
       const newline = text.indexOf('\n', at.valueEnd);
-      const eol = text.includes('\r\n') ? '\r\n' : '\n';
-      const end = newline < 0 ? text.length : newline - (text[newline - 1] === '\r' ? 1 : 0);
+      // The line end of this line, not of a text elsewhere in the file.
+      const crlf = newline > 0 && text[newline - 1] === '\r';
+      const eol = crlf ? '\r\n' : '\n';
+      const end = newline < 0 ? text.length : newline - (crlf ? 1 : 0);
       edits.push([end, end, `${eol}${indent}${name} = ${list(args)}`]);
     }
   }
   const changed = edits.sort((a, b) => b[0] - a[0]).reduce((whole, [from, to, value]) => whole.slice(0, from) + value + whole.slice(to), text);
-  const wanted = parse(text) as { mcp_servers: { astra: Record<string, unknown> } };
+  const wanted = parse(text) as { mcp_servers?: { astra?: Record<string, unknown> } };
+  if (typeof wanted.mcp_servers?.astra !== 'object') throw new Error('the astra entry is not written in a way that can be changed');
   Object.assign(wanted.mcp_servers.astra, { command: program, args });
   if (!isDeepStrictEqual(parse(changed), wanted)) throw new Error('the change would have altered other settings');
   return changed;

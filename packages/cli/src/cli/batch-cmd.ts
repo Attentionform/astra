@@ -1289,6 +1289,15 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       });
       return EXIT_OK;
     }
+    // Deletes of ids that are not there, and nothing else: the file is not written again and history gets no entry.
+    if (res.appliedCount === 0 && clearCount === 0 && res.skippedIds.length > 0) {
+      if (path.resolve(target) !== path.resolve(file)) await writeDocx(target, docx);
+      const warning = `nothing to delete: there is no ${res.skippedIds.join(', ')} in the document`;
+      print(out, `${ctx.label ?? 'BATCH'} OK ${file} -> ${target} (applied=0 skipped=${res.skippedIds.length})${rowSuffix}`);
+      printStderr(`${CLI_NAME}: NOTE: ${warning}`);
+      printJson(out, { ok: true, file, output: target, appliedCount: 0, cleared: 0, skippedIds: res.skippedIds, normalized: [], warnings: [warning] });
+      return EXIT_OK;
+    }
     // A saved document never carries a template placeholder as its title: write it from the content.
     try {
       applyDocumentIdentity(ast, parser);

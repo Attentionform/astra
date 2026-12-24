@@ -334,7 +334,7 @@ function keepSettings(file: string, before: string): void {
 /** Codex's `mcp add` writes its entry anew and drops what a person set in it, so an entry that is there is changed in the file. */
 function changeCodexEntry(file: string, command: string[]): void {
   try {
-    replaceFile(file, setCodexCommand(readText(file) ?? '', command));
+    replaceFile(file, setCodexCommand(fs.readFileSync(file, 'utf8'), command));
   } catch (err: unknown) {
     throw Object.assign(new Error(`the astra entry in "${file}" was left as it is: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`), {
       remedy: `in that file, set the entry mcp_servers.astra to command = ${JSON.stringify(command[0])} and args = ${JSON.stringify(command.slice(1))}`,

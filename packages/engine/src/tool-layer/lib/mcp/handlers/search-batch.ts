@@ -385,6 +385,22 @@ export async function handleExecuteBatch(
           preview: res.preview ?? [],
         };
       }
+      // Deletes of ids that are not there, and nothing else: the document is as it was, so no revision, no history and no lost redo.
+      if (res.appliedCount === 0 && (res.skippedIds?.length ?? 0) > 0) {
+        return {
+          ok: true as const,
+          sessionId: handle.sessionId,
+          appliedCount: 0,
+          revision: handle.revision,
+          skippedIds: res.skippedIds,
+          warnings: [...(res.warnings ?? []), `nothing to delete: there is no ${res.skippedIds!.join(', ')} in the document`],
+          createdNodeIds: [],
+          results: [],
+          revisionsPending: res.revisionsPending ?? 0,
+          possiblyStaleBodyRefs: [],
+          normalized: [],
+        };
+      }
       const revision = store.bumpRevision(handle);
       store.refreshByteSize(handle);
       // Display-only: bookkeeping rezipped through the core (healing +

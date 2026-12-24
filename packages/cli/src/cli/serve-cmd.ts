@@ -148,8 +148,8 @@ async function runHttpServe(server: typeof import('@attentionform/astra-mcp-serv
       return fs.readFileSync(file, 'utf8').trim();
     };
     if (opts['--token-file']) token = fromFile(opts['--token-file']);
-    const second = opts['--second-token-file'] ? fromFile(opts['--second-token-file']) : (process.env.ASTRA_SERVER_SECOND_TOKEN ?? '').trim();
-    if (opts['--second-token-file'] && second === '') {
+    const second = opts['--second-token-file'] !== undefined ? fromFile(opts['--second-token-file']) : (process.env.ASTRA_SERVER_SECOND_TOKEN ?? '').trim();
+    if (opts['--second-token-file'] !== undefined && second === '') {
       printStderr(`${CLI_NAME}: serve: the second token file "${opts['--second-token-file']}" is empty. Remedy: put the token in it, or leave the option out.`);
       return 2;
     }

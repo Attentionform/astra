@@ -59,6 +59,9 @@ describe('text that is bound to a property that is removed', () => {
   it.each([
     ['with an end tag', `<w:dataBinding w:xpath="/ns1:coreProperties[1]/ns0:title[1]" w:storeItemID="${stores.core}"></w:dataBinding>`],
     ['with an XPath that names a store', `<w:dataBinding w:xpath="/a[@storeItemID='x' and 1>0]" w:storeItemID="${stores.core}"/>`],
+    ['with a comment inside', `<w:dataBinding w:xpath="/a" w:storeItemID="${stores.core}"><!-- kept by a tool --></w:dataBinding>`],
+    ['with character references', `<w:dataBinding w:xpath="/a" w:storeItemID="&#x7B;${stores.core.slice(1, -1)}&#125;"/>`],
+    ['after an attribute of another namespace with the same name', `<w:dataBinding xmlns:foo="urn:x" foo:storeItemID="{0}" w:storeItemID="${stores.core}"/>`],
   ])('is unbound when the binding is written %s', (_name, binding) => {
     const docx = blank((zip) => {
       const body = read(zip.toBuffer(), 'word/document.xml').toString('utf8');
@@ -70,5 +73,22 @@ describe('text that is bound to a property that is removed', () => {
     const body = read(sanitizeDocxBuffer(docx).buffer, 'word/document.xml').toString('utf8');
     expect(body).toContain('Quarterly plan');
     expect(body).not.toContain('dataBinding');
+  });
+});
+
+describe('the preview picture of a document', () => {
+  const type = 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail';
+  it.each(['docProps/thumbnail.jpeg', 'docProps/preview.emf'])('is removed with what points to it (%s)', (name) => {
+    const docx = blank((zip) => {
+      put(zip, name, Buffer.from('ffd8ffe000104a464946', 'hex'));
+      put(zip, '_rels/.rels', Buffer.from(read(zip.toBuffer(), '_rels/.rels').toString('utf8').replace('</Relationships>', `<Relationship Id="rIdT" Type="${type}" Target="${name}"/></Relationships>`)));
+      put(zip, '[Content_Types].xml', Buffer.from(read(zip.toBuffer(), '[Content_Types].xml').toString('utf8').replace('</Types>', `<Override PartName="/${name}" ContentType="image/jpeg"/></Types>`)));
+    });
+    const out = sanitizeDocxBuffer(docx);
+    const zip = new AdmZip(out.buffer);
+    expect(zip.getEntry(name)).toBeNull();
+    expect(zip.readAsText('_rels/.rels')).not.toContain('thumbnail');
+    expect(zip.readAsText('[Content_Types].xml')).not.toContain(name);
+    expect(out.report.filesTouched).toContain(name);
   });
 });
