@@ -95,6 +95,12 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 ### Security
 
+- **A drawn document reads no file of your computer.** PDF export and page pictures no longer follow a document to a file on disk, whether it names it as a linked picture, inside an SVG picture, in an imported chunk or in an include field. A document whose references cannot be checked is not drawn.
+- **Sessions of the command line** are trusted only through a folder that is your own and closed to others.
+- **HTML and Markdown exports run nothing** that the document holds: colours must be colours, links must be web, mail, telephone or relative ones, and tags in text stay text.
+- **Sanitize removes more that is not on the pages** (stored data nothing shows, printer settings, mail-merge sources, XML comments, paths of pictures) and lists what is still there.
+- **The HTTP server refuses a document that would use up its memory** (`--max-xml-mb`).
+- `cross-spawn` 7.1.2, which closes command injection on Windows.
 - An agent can no longer read or write the history, the kept original or the file of a document that its host handed over from outside the agent's folders (`revert_document` could overwrite it).
 - `sanitize` also removes custom properties, the document title kept in the list of parts, the hyperlink base, content status, version and identifier, document variables, the attached template path, the author of an embedded workbook, and contact data in `customXml`.
 - Python `sanitized_copy()` no longer closes a document of the caller when the store is full, and a crash message no longer loses the program's last words.
