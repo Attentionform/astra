@@ -251,3 +251,73 @@ describe('faults the last review found', () => {
     expect(body(out).match(/<w:vMerge w:val="restart"\/>/g)).toHaveLength(2);
   });
 });
+
+describe('sanitize and hidden text in less common markup', () => {
+  const hid = '<w:vanish/>';
+  const tc = (inner: string, tcPr = '') => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${tcPr}</w:tcPr>${inner}</w:tc>`;
+  const tbl = (rows: string, cols = 1, tblPr = '') => `<w:tbl><w:tblPr>${tblPr}<w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>${'<w:gridCol w:w="4000"/>'.repeat(cols)}</w:tblGrid>${rows}</w:tbl>`;
+  const hiddenTr = (cells: string) => `<w:tr><w:trPr><w:hidden/></w:trPr>${cells}</w:tr>`;
+  const inControl = (row: string) => `<w:sdt><w:sdtPr><w:id w:val="7"/></w:sdtPr><w:sdtContent>${row}</w:sdtContent></w:sdt>`;
+
+  it.each([
+    ['w:dir', '<w:dir w:val="rtl">', '</w:dir>'],
+    ['w:bdo', '<w:bdo w:val="ltr">', '</w:bdo>'],
+    ['w:customXml', '<w:customXml w:element="x">', '</w:customXml>'],
+  ])('keeps visible text in %s under a hidden paragraph mark', (_name, open, close) => {
+    const out = remove(docx(p(`${open}${run('MARK-SHOWN')}${close}`, '<w:rPr><w:vanish/></w:rPr>') + p(run('after'))));
+    expect(body(out.buffer)).toContain('MARK-SHOWN');
+  });
+
+  it('passes a merge on from a hidden row that a content control holds', async () => {
+    const input = docx(tbl(inControl(hiddenTr(tc(p(run('MARK-SECRET')), '<w:vMerge w:val="restart"/>') + tc(p(run('h'))))) + `<w:tr>${tc(p(''), '<w:vMerge/>')}${tc(p(run('visible')))}</w:tr>`, 2) + p(run('after')));
+    const out = remove(input);
+    expect(everything(out.buffer)).not.toContain('MARK-SECRET');
+    expect(body(out.buffer)).toContain('<w:vMerge w:val="restart"/>');
+    await assertValidDocx(out.buffer, 'test');
+  });
+
+  it('removes a table whose only row is hidden inside a content control', async () => {
+    const out = remove(docx(tbl(inControl(hiddenTr(tc(p(run('MARK-SECRET')))))) + p(run('after'))));
+    expect(everything(out.buffer)).not.toContain('MARK-SECRET');
+    expect(body(out.buffer)).not.toContain('<w:tbl>');
+    await assertValidDocx(out.buffer, 'test');
+  });
+
+  it('leaves a header its paragraph when its hidden table goes', async () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const input = docx(p(run('body')), {
+      parts: { 'word/header1.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="${W}">${tbl(hiddenTr(tc(p(run('MARK-SECRET')))))}</w:hdr>` },
+      rels: `<Relationship Id="rIdH1" Type="${R}/header" Target="header1.xml"/>`,
+      types: '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>',
+    });
+    const out = remove(input);
+    expect(everything(out.buffer)).not.toContain('MARK-SECRET');
+    expect(new AdmZip(out.buffer).readAsText('word/header1.xml')).toMatch(/<w:p[ />]/);
+  });
+
+  it('finds and removes hidden equation text', async () => {
+    const input = docx(p(run('A ') + `<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><w:rPr>${hid}</w:rPr><m:t>MARK-SECRET</m:t></m:r></m:oMath>` + run(' B')));
+    expect(findReviewContent(input).hiddenText).toBe(1);
+    const out = remove(input);
+    expect(everything(out.buffer)).not.toContain('MARK-SECRET');
+    await assertValidDocx(out.buffer, 'test');
+  });
+
+  it('keeps a row shown when removing the hidden one above would let the table style hide it', async () => {
+    const input = docx(tbl(hiddenTr(tc(p(run('row0')))) + `<w:tr>${tc(p(run('MARK-SHOWN')))}</w:tr><w:tr>${tc(p(run('row2')))}</w:tr>`, 1, '<w:tblStyle w:val="HideFirst"/>') + p(run('after')), {
+      styles: '<w:style w:type="table" w:styleId="HideFirst"><w:name w:val="HideFirst"/><w:tblStylePr w:type="firstRow"><w:rPr><w:vanish/></w:rPr></w:tblStylePr></w:style>',
+    });
+    const out = remove(input);
+    expect(body(out.buffer)).toContain('MARK-SHOWN');
+    expect(findReviewContent(out.buffer).hiddenText).toBe(0);
+    await assertValidDocx(out.buffer, 'test');
+  });
+
+  it('looks through a long table in time that grows with its rows', () => {
+    const rows = Array.from({ length: 4000 }, (_, i) => `<w:tr>${tc(p(run(`r${i}`)))}</w:tr>`).join('');
+    const input = docx(tbl(rows) + p(run('after')));
+    const started = Date.now();
+    findReviewContent(input);
+    expect(Date.now() - started).toBeLessThan(4000);
+  });
+});
