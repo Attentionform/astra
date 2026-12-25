@@ -3149,6 +3149,17 @@ export class DocxParser {
   }
 
   /**
+   * The package with the paragraph ids that a reader is given written into the body. A caller that changes text outside the
+   * engine saves this first: in a file without ids they come from the text, so they would change with it.
+   *
+   * @internal
+   */
+  public rezipWithIds(options?: { reproducible?: boolean }): Buffer {
+    this.storedParts.delete('word/document.xml');
+    return this.rezip(options);
+  }
+
+  /**
    * Writes the document as a .docx package and returns its bytes.
    *
    * By default it refuses to write a document whose paragraph ids repeat, and it pins the zip times and the modified date so that the same document gives the same bytes.

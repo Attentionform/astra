@@ -297,6 +297,8 @@ export class AgentToolkit {
     const walk = (value: unknown): unknown => {
       if (typeof value === 'string') return hide(value);
       if (Array.isArray(value)) return value.map(walk);
+      // A date and the like says itself as JSON says it; taken apart by its keys it would be empty.
+      if (typeof (value as { toJSON?: unknown } | null)?.toJSON === 'function') return walk((value as { toJSON(): unknown }).toJSON());
       if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, walk(v)]));
       return value;
     };

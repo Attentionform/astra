@@ -200,3 +200,124 @@ describe('what removal must not break or leave', () => {
     await assertValidDocx(out, 'test');
   });
 });
+
+describe('faults the last review found', () => {
+  const inControl = (rows: string) => `<w:sdt><w:sdtPr/><w:sdtContent>${rows}</w:sdtContent></w:sdt>`;
+  const row = (text: string) => `<w:tr>${cell(text)}</w:tr>`;
+
+  it.each([
+    ['the only row is in a content control', 'lastRow', '0040', inControl(row('Shown.'))],
+    ['a middle row is in a content control', 'band2Horz', '0000', row('Shown.') + inControl(row('MARK-SECOND')) + row('Third.')],
+  ])('counts table rows right when %s', (_what, condition, look, rows) => {
+    const source = docx(table(`<w:tblStyle w:val="T"/><w:tblLook w:val="${look}"/>`, rows), {
+      styles: style('table', 'T', `<w:tblStylePr w:type="${condition}"><w:rPr><w:vanish/></w:rPr></w:tblStylePr>`),
+    });
+    const out = sanitizeDocxBuffer(source, { hiddenText: 'remove' }).buffer;
+    // A row that is the only one is the last one; a row in the middle is where it is, control or not.
+    if (condition === 'lastRow') expect(body(out)).not.toContain('Shown.');
+    else {
+      expect(body(out)).toContain('Shown.');
+      expect(body(out)).toContain('Third.');
+      expect(body(out)).not.toContain('MARK-');
+    }
+  });
+
+  const link = (inner: string) => `<w:hyperlink xmlns:r="${R}" r:id="r.L">${inner}</w:hyperlink>`;
+  const hidden = '<w:rPr><w:vanish/></w:rPr>';
+  const begin = `<w:r><w:fldChar w:fldCharType="begin"/></w:r>`;
+  const rest = `<w:r><w:instrText> REF x </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+  it.each([
+    ['beside the field character', link(`${run('MARK-TEXT', '<w:vanish/>')}${begin}`)],
+    ['inside an insertion', link(`<w:ins w:id="9" w:author="a" w:date="2026-01-01T00:00:00Z"><w:r>${hidden}<w:fldChar w:fldCharType="begin"/><w:t>MARK-TEXT</w:t></w:r></w:ins>`)],
+  ])('takes the address of a hidden link with its text %s, whatever the id looks like', (_what, inner) => {
+    const rels = `<Relationship Id="r.L" Type="${R}/hyperlink" Target="https://MARK-URL.example/" TargetMode="External"/><Relationship Id="rXL" Type="${R}/hyperlink" Target="https://kept.example/" TargetMode="External"/>`;
+    const out = sanitizeDocxBuffer(docx(p(run('Shown.') + inner + rest) + p(`<w:hyperlink xmlns:r="${R}" r:id="rXL">${run('kept')}</w:hyperlink>`), { rels }), { hiddenText: 'remove', revisions: 'keep' }).buffer;
+    expect(everything(out)).not.toContain('MARK-');
+    expect(everything(out)).toContain('https://kept.example/');
+  });
+
+  it('never moves the start of a bookmark past its end', async () => {
+    const gone = p(`<w:bookmarkStart w:id="5" w:name="myRef"/>${run('MARK-GONE', '<w:vanish/>')}`, '<w:rPr><w:vanish/></w:rPr>');
+    const after = table('', `<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p(`${run('cell')}<w:bookmarkEnd w:id="5"/>`)}</w:tc></w:tr>`);
+    const out = remove(docx(p(run('Before.')) + gone + after)).buffer;
+    expect(body(out).indexOf('w:name="myRef"')).toBeGreaterThan(-1);
+    expect(body(out).indexOf('w:name="myRef"')).toBeLessThan(body(out).indexOf('<w:bookmarkEnd w:id="5"'));
+    await assertValidDocx(out, 'test');
+  });
+
+  it('passes a merge on to every column it covered', () => {
+    const rows = `<w:tr><w:trPr><w:hidden/></w:trPr>${cell('MARK-ROW', '<w:gridSpan w:val="2"/><w:vMerge w:val="restart"/>')}</w:tr><w:tr>${cell('a', '<w:vMerge/>')}${cell('b', '<w:vMerge/>')}</w:tr>`;
+    const out = remove(docx(table('', rows).replace('<w:gridCol w:w="4000"/>', '<w:gridCol w:w="4000"/><w:gridCol w:w="4000"/>'))).buffer;
+    expect(body(out).match(/<w:vMerge w:val="restart"\/>/g)).toHaveLength(2);
+  });
+});
+
+describe('sanitize and hidden text in less common markup', () => {
+  const hid = '<w:vanish/>';
+  const tc = (inner: string, tcPr = '') => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${tcPr}</w:tcPr>${inner}</w:tc>`;
+  const tbl = (rows: string, cols = 1, tblPr = '') => `<w:tbl><w:tblPr>${tblPr}<w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>${'<w:gridCol w:w="4000"/>'.repeat(cols)}</w:tblGrid>${rows}</w:tbl>`;
+  const hiddenTr = (cells: string) => `<w:tr><w:trPr><w:hidden/></w:trPr>${cells}</w:tr>`;
+  const inControl = (row: string) => `<w:sdt><w:sdtPr><w:id w:val="7"/></w:sdtPr><w:sdtContent>${row}</w:sdtContent></w:sdt>`;
+
+  it.each([
+    ['w:dir', '<w:dir w:val="rtl">', '</w:dir>'],
+    ['w:bdo', '<w:bdo w:val="ltr">', '</w:bdo>'],
+    ['w:customXml', '<w:customXml w:element="x">', '</w:customXml>'],
+  ])('keeps visible text in %s under a hidden paragraph mark', (_name, open, close) => {
+    const out = remove(docx(p(`${open}${run('MARK-SHOWN')}${close}`, '<w:rPr><w:vanish/></w:rPr>') + p(run('after'))));
+    expect(body(out.buffer)).toContain('MARK-SHOWN');
+  });
+
+  it('passes a merge on from a hidden row that a content control holds', async () => {
+    const input = docx(tbl(inControl(hiddenTr(tc(p(run('MARK-SECRET')), '<w:vMerge w:val="restart"/>') + tc(p(run('h'))))) + `<w:tr>${tc(p(''), '<w:vMerge/>')}${tc(p(run('visible')))}</w:tr>`, 2) + p(run('after')));
+    const out = remove(input);
+    expect(everything(out.buffer)).not.toContain('MARK-SECRET');
+    expect(body(out.buffer)).toContain('<w:vMerge w:val="restart"/>');
+    await assertValidDocx(out.buffer, 'test');
+  });
+
+  it('removes a table whose only row is hidden inside a content control', async () => {
+    const out = remove(docx(tbl(inControl(hiddenTr(tc(p(run('MARK-SECRET')))))) + p(run('after'))));
+    expect(everything(out.buffer)).not.toContain('MARK-SECRET');
+    expect(body(out.buffer)).not.toContain('<w:tbl>');
+    await assertValidDocx(out.buffer, 'test');
+  });
+
+  it('leaves a header its paragraph when its hidden table goes', async () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const input = docx(p(run('body')), {
+      parts: { 'word/header1.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="${W}">${tbl(hiddenTr(tc(p(run('MARK-SECRET')))))}</w:hdr>` },
+      rels: `<Relationship Id="rIdH1" Type="${R}/header" Target="header1.xml"/>`,
+      types: '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>',
+    });
+    const out = remove(input);
+    expect(everything(out.buffer)).not.toContain('MARK-SECRET');
+    expect(new AdmZip(out.buffer).readAsText('word/header1.xml')).toMatch(/<w:p[ />]/);
+  });
+
+  it('finds and removes hidden equation text', async () => {
+    const input = docx(p(run('A ') + `<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><w:rPr>${hid}</w:rPr><m:t>MARK-SECRET</m:t></m:r></m:oMath>` + run(' B')));
+    expect(findReviewContent(input).hiddenText).toBe(1);
+    const out = remove(input);
+    expect(everything(out.buffer)).not.toContain('MARK-SECRET');
+    await assertValidDocx(out.buffer, 'test');
+  });
+
+  it('keeps a row shown when removing the hidden one above would let the table style hide it', async () => {
+    const input = docx(tbl(hiddenTr(tc(p(run('row0')))) + `<w:tr>${tc(p(run('MARK-SHOWN')))}</w:tr><w:tr>${tc(p(run('row2')))}</w:tr>`, 1, '<w:tblStyle w:val="HideFirst"/>') + p(run('after')), {
+      styles: '<w:style w:type="table" w:styleId="HideFirst"><w:name w:val="HideFirst"/><w:tblStylePr w:type="firstRow"><w:rPr><w:vanish/></w:rPr></w:tblStylePr></w:style>',
+    });
+    const out = remove(input);
+    expect(body(out.buffer)).toContain('MARK-SHOWN');
+    expect(findReviewContent(out.buffer).hiddenText).toBe(0);
+    await assertValidDocx(out.buffer, 'test');
+  });
+
+  it('looks through a long table in time that grows with its rows', () => {
+    const rows = Array.from({ length: 4000 }, (_, i) => `<w:tr>${tc(p(run(`r${i}`)))}</w:tr>`).join('');
+    const input = docx(tbl(rows) + p(run('after')));
+    const started = Date.now();
+    findReviewContent(input);
+    expect(Date.now() - started).toBeLessThan(4000);
+  });
+});

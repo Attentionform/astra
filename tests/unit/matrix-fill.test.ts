@@ -67,6 +67,18 @@ describe('batch --matrix on a letter', () => {
     expect(out).toContain('{{client}}');
   });
 
+  it('judges a run as code by its font', async () => {
+    const base = await made('fonts', 'x\n');
+    const zip = new AdmZip(base);
+    const font = (attributes: string) => `<w:p><w:r><w:rPr><w:rFonts ${attributes}/></w:rPr><w:t>{{client}}</w:t></w:r></w:p>`;
+    zip.updateFile('word/document.xml', Buffer.from(zip.readAsText('word/document.xml').replace('<w:body>', `<w:body>${font('w:hAnsi="Courier New"')}${font('w:ascii="Hack"')}${font('w:ascii="Monotype Corsiva"')}`)));
+    zip.writeZip(base);
+    expect(await run(['batch', base, '--matrix', write('four.csv', 'client\nAcme\n'), '--out', at('fonts-{{client}}.docx')]), errors()).toBe(0);
+    const out = new AdmZip(at('fonts-Acme.docx')).readAsText('word/document.xml');
+    expect(out.match(/\{\{client\}\}/g)).toHaveLength(2);
+    expect(out).toContain('>Acme<');
+  });
+
   it('writes nothing when the document asks for a column the file does not have', async () => {
     const letter = await made('typo', 'Dear {{clinet}}.\n');
     vi.mocked(console.error).mockClear();

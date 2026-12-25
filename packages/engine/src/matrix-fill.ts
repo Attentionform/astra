@@ -14,7 +14,7 @@ export const DATA_PLACEHOLDER = /\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g;
 const TEXT_PART = /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml$/i;
 /** The styles that Word, Pandoc and ASTra give to code; a name that only holds the letters, such as PostalCode, is not one. */
 const CODE_STYLE = /^(?:code(?:block|text|char)?|inlinecode|sourcecode|sourcetext|verbatim(?:char)?|macrotext(?:char)?|macro|htmlcode|htmlpreformatted|codesnippet)\d*$/i;
-const CODE_FONT = /consolas|courier|\bmono|mono\b|menlo|monaco|fira code|source code|inconsolata|iosevka|lucida console/i;
+const CODE_FONT = /consolas|courier|mono(?![a-z])|menlo|monaco|fira ?code|source ?code|inconsolata|iosevka|\bhack\b|lucida console|fixedsys|terminal/i;
 
 const property = (element: Element, properties: string, name: string): Element | undefined => {
   const holder = Array.from(element.childNodes).find((n) => (n as Element).tagName === properties) as Element | undefined;
@@ -23,7 +23,7 @@ const property = (element: Element, properties: string, name: string): Element |
 
 const isCodeRun = (run: Element): boolean => {
   const fonts = property(run, 'w:rPr', 'w:rFonts');
-  return CODE_STYLE.test(property(run, 'w:rPr', 'w:rStyle')?.getAttribute('w:val') ?? '') || CODE_FONT.test(fonts?.getAttribute('w:ascii') ?? '');
+  return CODE_STYLE.test(property(run, 'w:rPr', 'w:rStyle')?.getAttribute('w:val') ?? '') || ['w:ascii', 'w:hAnsi'].some((name) => CODE_FONT.test(fonts?.getAttribute(name) ?? ''));
 };
 
 interface Piece {

@@ -178,6 +178,8 @@ export interface BatchJob {
 export interface RunBatchJobCtx {
   /** Values of a data row were already written into `docx`, so a batch without operations has something to write. */
   filled?: boolean;
+  /** The input as it was read, where `docx` is a filled copy of it: --backup keeps this one. */
+  original?: Buffer;
   /** The verb that the run is for, as the result line says it. */
   label?: string;
   file: string;
@@ -251,60 +253,92 @@ export async function ensureBackupCopy(
   return undefined;
 }
 
-/** Split one CSV line (double-quote escaping, "" = literal quote). */
-export function splitCsvLine(line: string, source: string): string[] {
-  const fields: string[] = [];
-  let cur = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (inQuotes) {
-      if (c === '"') {
-        if (line[i + 1] === '"') {
-          cur += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        cur += c;
-      }
-    } else if (c === '"') {
-      inQuotes = true;
-    } else if (c === ',') {
-      fields.push(cur);
-      cur = '';
-    } else {
-      cur += c;
-    }
-  }
-  fields.push(cur);
-  if (inQuotes) {
-    throw new Error(
-      `E_VALIDATION: matrix CSV "${source}" has an unterminated quote. Remedy: balance the double quotes on every line and retry.`
-    );
-  }
-  return fields;
+/** Characters that XML, and so a Word file, cannot hold. */
+const NOT_IN_XML = /[\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+interface CsvRecord {
+  fields: string[];
+  /** The line of the file that the record starts on. */
+  line: number;
 }
 
 /**
- * Minimal CSV reader for --matrix: the first non-blank line is the header,
- * every later non-blank record is one data row (one row = one --out).
+ * CSV as spreadsheets read it. A double quote opens a quoted value only where the value starts, and `""` inside it is one
+ * quote; elsewhere a quote is a character, such as an inch mark. A record with nothing in it is left out. Text after a
+ * closing quote is refused, because guessing there can join two rows into one.
+ */
+function readCsv(raw: string, source: string): CsvRecord[] {
+  const text = raw.replace(/\r\n?/g, '\n');
+  const records: CsvRecord[] = [];
+  let fields: string[] = [];
+  let value = '';
+  let quoted = false;
+  let closed = false;
+  let line = 1;
+  let startedAt = 1;
+  let openedAt = 1;
+  const fail = (at: number, what: string): never => {
+    throw new Error(`E_VALIDATION: matrix CSV "${source}" line ${at} ${what}`);
+  };
+  const endValue = () => {
+    fields.push(value);
+    value = '';
+    closed = false;
+  };
+  const endRecord = () => {
+    endValue();
+    if (fields.some((field) => field.trim() !== '')) records.push({ fields, line: startedAt });
+    fields = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === '\n') line++;
+    if (quoted) {
+      if (c !== '"') value += c;
+      else if (text[i + 1] === '"') {
+        value += '"';
+        i++;
+      } else {
+        quoted = false;
+        closed = true;
+      }
+    } else if (c === ',') {
+      endValue();
+    } else if (c === '\n') {
+      endRecord();
+      startedAt = line;
+    } else if (closed) {
+      if (c !== ' ' && c !== '\t') {
+        fail(line, 'has text after the closing quote of a value. Remedy: put the whole value in quotes and write a quote inside it twice (""), then retry.');
+      }
+    } else if (c === '"' && value.trim() === '') {
+      quoted = true;
+      openedAt = line;
+    } else {
+      value += c;
+    }
+  }
+  if (quoted) fail(openedAt, 'opens a quoted value that never ends (unterminated quote). Remedy: close the quote, or write a quote inside a value twice (""), then retry.');
+  endRecord();
+  const unfit = records.find((record) => record.fields.some((field) => NOT_IN_XML.test(field)));
+  if (unfit) fail(unfit.line, 'holds a character that a Word file cannot hold (such as U+FFFE). Remedy: remove the character and retry.');
+  return records;
+}
+
+/**
+ * The --matrix file: the first record with content is the header, every later one is one data row (one row = one --out).
  */
 export function parseMatrixCsv(raw: string, source: string): { headers: string[]; rows: Array<Record<string, string>> } {
-  const lines = raw.replace(/\r\n?/g, '\n').split('\n');
-  const records: string[][] = [];
-  // A quoted value can go on over line breaks, such as a postal address: it ends where the quotes are even again.
-  let open: string | undefined;
-  for (const line of lines) {
-    const record = open === undefined ? line : `${open}\n${line}`;
-    open = (record.split('"').length - 1) % 2 === 1 ? record : undefined;
-    if (open === undefined && record.trim() !== '') records.push(splitCsvLine(record, source));
-  }
-  if (open !== undefined) records.push(splitCsvLine(open, source));
+  const read = readCsv(raw, source);
+  const records = read.map((record) => record.fields);
   if (records.length === 0) {
     throw new Error(
       `E_VALIDATION: matrix CSV "${source}" is empty. Remedy: pass a CSV whose first line is a header row (e.g. name,company) followed by one data row per output.`
+    );
+  }
+  if (records[0]!.length === 1 && records[0]![0]!.includes(';')) {
+    throw new Error(
+      `E_VALIDATION: matrix CSV "${source}" separates its values with semicolons. Remedy: save it as a comma-separated CSV and retry.`
     );
   }
   const headers = (records[0] as string[]).map((h) => h.trim());
@@ -331,7 +365,7 @@ export function parseMatrixCsv(raw: string, source: string): { headers: string[]
     const fields = records[r] as string[];
     if (fields.length !== headers.length) {
       throw new Error(
-        `E_VALIDATION: matrix CSV "${source}" row ${r} has ${fields.length} fields but the header has ${headers.length}. Remedy: give every row exactly ${headers.length} comma-separated values and retry.`
+        `E_VALIDATION: matrix CSV "${source}" row ${r} (line ${read[r]!.line}) has ${fields.length} fields but the header has ${headers.length}. Remedy: give every row exactly ${headers.length} comma-separated values and retry.`
       );
     }
     const row: Record<string, string> = {};
@@ -359,6 +393,25 @@ export function substituteMatrixString(template: string, row: Record<string, str
     }
     return row[key] as string;
   });
+}
+
+/**
+ * A value in a file name stays a file name: separators, and `.` or `..` alone, would choose another folder. Returns the
+ * row to use for --out and a note for each value that changed.
+ */
+function rowForFileName(row: Record<string, string>, template: string, ctx: string): { row: Record<string, string>; notes: string[] } {
+  const safe: Record<string, string> = { ...row };
+  const notes: string[] = [];
+  for (const [, key] of template.matchAll(MATRIX_VAR_RE)) {
+    const value = key === undefined ? undefined : row[key];
+    if (value === undefined || safe[key!] !== value) continue;
+    // eslint-disable-next-line no-control-regex
+    const cleaned = value.replace(/[/\\:\u0000-\u001f]/g, '-').replace(/^\s*\.{1,2}\s*$/, '-');
+    if (cleaned === value) continue;
+    safe[key!] = cleaned;
+    notes.push(`note: ${ctx}: {{${key}}} holds "${value}", which cannot be part of a file name; the file name uses "${cleaned}"`);
+  }
+  return { row: safe, notes };
 }
 
 export function substituteMatrixVars(value: unknown, row: Record<string, string>, ctx: string): unknown {
@@ -895,6 +948,8 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
     }
     const outTemplate = outPath as string;
     const seenOuts = new Set<string>();
+    const fileNameNotes: string[] = [];
+    let template: Buffer | undefined;
     jobs = [];
     for (let r = 0; r < rows.length; r++) {
       const row = rows[r] as Record<string, string>;
@@ -902,7 +957,9 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
       let rowOut: string;
       let rowOps: unknown;
       try {
-        rowOut = substituteMatrixString(outTemplate, row, `--out ${ctx}`);
+        const named = rowForFileName(row, outTemplate, ctx);
+        fileNameNotes.push(...named.notes);
+        rowOut = substituteMatrixString(outTemplate, named.row, `--out ${ctx}`);
         rowOps = substituteMatrixVars(opsFile.operations, row, ctx);
       } catch (err: unknown) {
         return failWithCode(out, err instanceof Error ? err.message : String(err), 'E_VALIDATION', undefined, undefined, err);
@@ -931,12 +988,17 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
       seenOuts.add(absOut);
       let rowDocx: Buffer;
       try {
-        rowDocx = fillDataPlaceholders(docx, row);
+        if (asked.length > 0 && template === undefined) {
+          // A file without paragraph ids gets them from its text: give them now, so ids taken from the template still name it.
+          template = await withZipCeilingEnv(flagCeilings, () => new DocxParser(docx, macroOpts).rezipWithIds({ reproducible: true }));
+        }
+        rowDocx = asked.length > 0 ? fillDataPlaceholders(template!, row) : docx;
       } catch (err: unknown) {
         return failWithCode(out, err instanceof Error ? err.message : String(err), inferBatchCode(err, 'E_VALIDATION'), undefined, undefined, err);
       }
       jobs.push({ opsFile: { ...opsFile, operations: rowOps as unknown[] }, docx: rowDocx, target: rowOut, rowLabel: ctx });
     }
+    for (const note of fileNameNotes) print(out, note);
   } else {
     jobs = [{ opsFile, target: (outPath ?? file) as string, rowLabel: undefined }];
   }
@@ -974,6 +1036,7 @@ export async function cmdBatch(out: GlobalOpts, args: string[], verb?: BatchVerb
     const code = await withReproducibleEnv(effectiveReproducible, () => withAuthorEnv(author, () => runBatchJob(out, {
       file,
       docx: job.docx ?? docx,
+      original: docx,
       filled: job.docx !== undefined && job.docx !== docx,
       opsFile: job.opsFile,
       ...(verb !== undefined ? { label: verb.name.toUpperCase() } : {}),
@@ -1155,7 +1218,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
       }
       const clearBusy = await refuseWhenHistoryBusy(out, { file, target, noHistory: ctx.noHistory === true });
       if (clearBusy !== undefined) return clearBusy;
-      const clearBackupCode = await ensureBackupCopy(out, file, docx, target, ctx.backupState);
+      const clearBackupCode = await ensureBackupCopy(out, file, ctx.original ?? docx, target, ctx.backupState);
       if (clearBackupCode !== undefined) return clearBackupCode;
       // Display-only: the gate above already rezipped through the core
       // (healing + logging); capture that log before the save rezip below
@@ -1394,7 +1457,7 @@ export async function runBatchJob(out: GlobalOpts, ctx: RunBatchJobCtx): Promise
     const prunedParts = Array.isArray(cleanup.prunedParts) ? cleanup.prunedParts : [];
     const busy = await refuseWhenHistoryBusy(out, { file, target, noHistory: ctx.noHistory === true });
     if (busy !== undefined) return busy;
-    const backupCode = await ensureBackupCopy(out, file, docx, target, ctx.backupState);
+    const backupCode = await ensureBackupCopy(out, file, ctx.original ?? docx, target, ctx.backupState);
     if (backupCode !== undefined) return backupCode;
     // Without validation nothing is built yet. A tolerated guard refusal has no bytes either, and this build raises it.
     const finalBytes = checkedBytes ?? parser.rezip({ reproducible: ctx.reproducible });
@@ -1934,6 +1997,12 @@ export async function runStreamSession(
       ...(flagCeilings.maxRatio !== undefined ? { maxRatio: flagCeilings.maxRatio } : {}),
       ...(flagCeilings.maxUncompressedBytes !== undefined ? { maxUncompressedBytes: flagCeilings.maxUncompressedBytes } : {}),
     };
+    // A line is all or nothing: the reset of clearDoc is taken back when the rest of the line fails.
+    const before = { parser, engine };
+    const takeBack = () => {
+      parser = before.parser;
+      engine = before.engine;
+    };
     try {
       if (clearCount > 0) {
         // Body reset runs against current resident bytes, then the session
@@ -1961,10 +2030,14 @@ export async function runStreamSession(
           })
         )
       );
-      if (!res.success) return { ...describeStreamEngineFailure(res), rollbackTriggered: res.rollbackTriggered };
+      if (!res.success) {
+        takeBack();
+        return { ...describeStreamEngineFailure(res), rollbackTriggered: res.rollbackTriggered };
+      }
       if (res.appliedCount + clearCount > 0) changedByLine = true;
       return { ok: true, appliedCount: res.appliedCount + clearCount };
     } catch (err: unknown) {
+      takeBack();
       const rawMsg = err instanceof Error ? err.message : String(err);
       const code = inferBatchCode(err, 'E_VALIDATION');
       const remedy =
