@@ -1997,6 +1997,12 @@ export async function runStreamSession(
       ...(flagCeilings.maxRatio !== undefined ? { maxRatio: flagCeilings.maxRatio } : {}),
       ...(flagCeilings.maxUncompressedBytes !== undefined ? { maxUncompressedBytes: flagCeilings.maxUncompressedBytes } : {}),
     };
+    // A line is all or nothing: the reset of clearDoc is taken back when the rest of the line fails.
+    const before = { parser, engine };
+    const takeBack = () => {
+      parser = before.parser;
+      engine = before.engine;
+    };
     try {
       if (clearCount > 0) {
         // Body reset runs against current resident bytes, then the session
@@ -2024,10 +2030,14 @@ export async function runStreamSession(
           })
         )
       );
-      if (!res.success) return { ...describeStreamEngineFailure(res), rollbackTriggered: res.rollbackTriggered };
+      if (!res.success) {
+        takeBack();
+        return { ...describeStreamEngineFailure(res), rollbackTriggered: res.rollbackTriggered };
+      }
       if (res.appliedCount + clearCount > 0) changedByLine = true;
       return { ok: true, appliedCount: res.appliedCount + clearCount };
     } catch (err: unknown) {
+      takeBack();
       const rawMsg = err instanceof Error ? err.message : String(err);
       const code = inferBatchCode(err, 'E_VALIDATION');
       const remedy =

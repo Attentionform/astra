@@ -106,3 +106,21 @@ describe('batch --matrix', () => {
     expect(text(at('ids-Acme.docx'))).toContain('Dear Acme,\nOffer for Acme');
   });
 });
+
+describe('batch --stream', () => {
+  it('keeps the document when a line that clears it fails', async () => {
+    const doc = await made('stream', 'PRECIOUS\n');
+    const bad = JSON.stringify([{ action: 'clearDoc' }, { action: 'replace', target: 'FFFFFFF0', find: 'x', text: 'y' }]);
+    const good = JSON.stringify([{ action: 'insert', type: 'paragraph', anchor: 'end', position: 'after', text: 'ADDED' }]);
+    const lines = write('lines.ndjson', `${bad}\n${good}\n`);
+    const { Readable } = await import('stream');
+    const input = vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from(fs.readFileSync(lines)) as never);
+    try {
+      await run(['batch', doc, '-', '--stream', '--on-error', 'continue']);
+    } finally {
+      input.mockRestore();
+    }
+    expect(text(doc), said()).toContain('PRECIOUS');
+    expect(text(doc)).toContain('ADDED');
+  });
+});
