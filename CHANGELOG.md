@@ -38,6 +38,7 @@ Packages released together: `@attentionform/astra-engine`, `@attentionform/astra
 
 - `sanitize` asks what to do with hidden text, as it does with comments: `--hidden-text remove|keep` (`hiddenText`, Python `hidden_text`). `--profile recipient` removes it.
 - `batch --matrix` fills `{{column}}` in the document itself, not only in the operations and `--out`; the ops file may be left out, a CSV value may span lines, and a `{{name}}` with no column refuses the run. A quote inside an unquoted value is a plain character, text after a closing quote is refused, empty rows are skipped, a value never names a folder in `--out` (`/`, `\` and `:` become `-`), and `--backup` keeps the input as it was.
+- A style guide's table fills no longer paint tables that have no header row or no lines, such as the layout of a cover, which became unreadable.
 - In `batch --stream`, a line that holds `clearDoc` and fails no longer leaves the document cleared.
 - `fill` reads a picture value from a file (`{"filePath": ...}`) over MCP, HTTP and the SDKs, not only in the CLI.
 - The built-in `newsletter` and `report` templates have no sample text outside a placeholder: `fill` lists their headlines, quote, table title and key point, and updates the contents entry of a heading it fills.

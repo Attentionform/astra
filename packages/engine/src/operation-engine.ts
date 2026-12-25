@@ -1930,8 +1930,12 @@ export class OperationEngine {
   private shadeNewTable(op: Record<string, unknown>, known: { has: (node: unknown) => boolean }): void {
     const hex = (v: unknown): string | undefined => (typeof v === 'string' && /^#?[0-9A-Fa-f]{6}$/.test(v) ? v.replace(/^#/, '').toUpperCase() : undefined);
     const params = (op['params'] as Record<string, unknown> | undefined) ?? {};
-    const headerFill = hex(params['headerFill'] ?? op['headerFill']) ?? hex(this.activeGuide?.tables?.headerFill);
-    const zebraFill = hex(params['zebraFill'] ?? op['zebraFill']) ?? hex(this.activeGuide?.tables?.alternatingFill);
+    // The guide's fills are for data tables: its header fill needs a header row, and a table without lines only holds a layout.
+    const given = (name: string): unknown => params[name] ?? op[name];
+    const headerRow = Array.isArray(given('headers')) ? (given('headers') as unknown[]).length > 0 : given('rows') === undefined;
+    const guideFills = given('borders') === 'none' ? undefined : this.activeGuide?.tables;
+    const headerFill = hex(given('headerFill')) ?? (headerRow ? hex(guideFills?.headerFill) : undefined);
+    const zebraFill = hex(given('zebraFill')) ?? hex(guideFills?.alternatingFill);
     if (!headerFill && !zebraFill) return;
     const table = this.ast.sections.flatMap((s) => s.nodes).find((n) => n.type === 'table' && !known.has(n));
     if (!table) return;
