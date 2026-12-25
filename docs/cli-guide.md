@@ -352,7 +352,7 @@ The match runs across runs and keeps the formatting around it. Text that a track
 | `--stream` | `flag` | Enables line-delimited JSONL streaming mode. |
 | `--on-error` | `abort\|continue` | Error policy for streaming mode (default: `abort`). |
 | `--max-errors <n>` | `number` | Consecutive error ceiling before stream terminates (default: `10`). |
-| `--matrix <file.csv>` | `string` | Mail merge: one output per CSV row. `{{column}}` is filled in the document (body, tables, headers, footers, notes), in the operations and in `--out`. The ops file may be left out. Text styled as code is left as written, and a `{{name}}` in the document with no column refuses the run. A quoted value may span lines. |
+| `--matrix <file.csv>` | `string` | Mail merge: one output per CSV row. `{{column}}` is filled in the document (body, tables, headers, footers, notes), in the operations and in `--out`. The ops file may be left out. Text styled as code is left as written, and a `{{name}}` in the document with no column refuses the run. A quoted value may span lines; a quote inside an unquoted value is a plain character; empty rows are skipped. In `--out`, a `/`, `\\` or `:` in a value becomes `-`, and the run says so. |
 | `--reproducible` | `flag` | Pins timestamps, ids and RSIDs to `SOURCE_DATE_EPOCH` (else 1980-01-01Z) so the same input gives byte-identical output. Off by default. |
 | `--no-reproducible` | `flag` | Forces real dates and ids even when `ASTRA_REPRODUCIBLE` or `SOURCE_DATE_EPOCH` is set. This is the default. |
 | `--author <name>` | `string` | Default author for tracked changes and comments that do not name one (also `ASTRA_AUTHOR`). An operation's own `author` wins. |
