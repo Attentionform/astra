@@ -222,9 +222,12 @@ export async function handleExecuteBatch(
       // silently gain them. Consulted only when needed; other batches pass
       // nothing and behave exactly as before.
       const opsList = parsed.data.operations as unknown as Array<Record<string, unknown>>;
-      const needsFiles = opsList.some(
-        (o) => typeof o?.['filePath'] === 'string' && (o['filePath'] as string).length > 0
-      );
+      // A filePath can sit inside an operation too, such as a picture value of `fill`.
+      const namesFile = (value: unknown): boolean =>
+        value !== null &&
+        typeof value === 'object' &&
+        Object.entries(value).some(([key, inner]) => (key === 'filePath' && typeof inner === 'string' && inner.length > 0) || namesFile(inner));
+      const needsFiles = opsList.some(namesFile);
       let batchAllowedDir: string | undefined;
       if (needsFiles) {
         const explicit = parsed.data.allowedDir;
